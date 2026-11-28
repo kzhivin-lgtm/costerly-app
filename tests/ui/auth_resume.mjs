@@ -3,6 +3,8 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {checkMemberLogout} from './member_logout.mjs';
+import {checkFilenameText} from './filename_security.mjs';
 const source=readFileSync('cloudflare/index.html','utf8');
 const firstBuild=source.match(/const BUILD_VERSION = "([^"]+)"/)[1];
 const config=statePath('auth-scenario.json'),provider=statePath('auth-provider.json');
@@ -74,7 +76,9 @@ try{
  assert.equal(deliveries,2);assert.equal(JSON.parse(readFileSync(provider,'utf8')).signins,1);
  assert.equal(await freshCore.getByRole('button',{name:'Fixture sign in',exact:true}).count(),0);
  await freshContext.close();
- writeFileSync(reportPath('auth-resume.json'),JSON.stringify({rounds:report,staleCookieRecoveredFromNewerTabSession:true,revokedSessionRejected:true,freshSignInThenVersionReloadRetained:true,versionFileRequests:versionReads},null,2));
+ const filenameText=await checkFilenameText(browser);
+ const memberLogout=await checkMemberLogout(browser,firstBuild);
+ writeFileSync(reportPath('auth-resume.json'),JSON.stringify({rounds:report,staleCookieRecoveredFromNewerTabSession:true,revokedSessionRejected:true,freshSignInThenVersionReloadRetained:true,versionFileRequests:versionReads,memberLogout,filenameText},null,2));
  console.log(JSON.stringify(report));
 }catch(error){await page.screenshot({path:reportPath('auth-resume-failure.png')}).catch(()=>{});console.error(await core.locator('body').innerText().catch(()=>'(navigating)'));throw error;}
 finally{await browser.close();await new Promise(r=>server.close(r));}

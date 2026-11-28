@@ -1135,10 +1135,25 @@ production ACL/RLS/RPC/storage metadata and safe local canaries inspected.
 Runtime/schema/Auth settings unchanged, production reads/EXPLAIN only, no writes.
 Findings, severity, evidence and untested limits are retained privately:
 /Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v3.11-security-inspection-20261128/report.md.
-Detailed findings have not been published to GitHub. Next actionable decision:
-owner approval of scoped P1 repairs, followed by P2 input-integrity hardening.
-These are recommendations pending decision, not an approved implementation queue.
-No new major/block/work number assigned. APPROVED recolor remains withdrawn.
+Detailed findings have not been published to GitHub.
+ACTIVE IMPLEMENTATION, OWNER-APPROVED Labor V3.12,28November2026:
+close shared-catalog browser writes, reject negative sale prices, keep filenames
+as text. Owner explicitly rejects periodic authorization/membership checks and
+added complexity for this small MVP. On successful employee-access removal,
+reset that user's open app sessions; existing sign-in membership gate rejects
+renewed company access. Proposed15s heartbeat and broader reauthorization are
+CANCELLED BY OWNER for this iteration, not pending implementation.
+Use the existing connected Streamlit runtime's one-shot rerun delivery, scoped
+by server-side user/company identity. No timer/poll/new endpoint/role schema.
+Native session adapter is pinned/tested against Streamlit1.64.0. Multi-runtime
+push delivery is outside this MVP implementation; deployment topology remains
+a verification limit, not a claim that local delivery spans separate replicas.
+Explicit0 remains valid; inspect old invalid prices without rewriting history.
+Context-safe filename serialization preserves exact text and existing preview UI.
+Before/after, tests and publication: notes/LABOR_V3_12_SECURITY_2026_11_28.md.
+Existing work reference3.17.4.6 retained for continuity, no new block assigned.
+APPROVED recolor stays withdrawn; other accepted workflow remains protected.
+
 
 DEFERRED AGENT PROPOSAL, P2, CI READY DIAGNOSTIC: one Profile ready failure
 following two Core document navigations; no server exception, unchanged Profile

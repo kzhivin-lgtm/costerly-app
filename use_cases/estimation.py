@@ -633,7 +633,13 @@ def _pricing_overrides_by_object(overrides_df: Any) -> dict[str, float]:
         object_key = str(row.get("object_key") or "")
         if not object_key:
             continue
-        overrides[object_key] = round(_number(row.get("value"), 0), 2)
+        try:
+            value = float(row.get("value"))
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Sale price must be a finite non-negative number.") from None
+        if not isfinite(value) or value < 0:
+            raise ValueError("Sale price must be a finite non-negative number.")
+        overrides[object_key] = round(value, 2)
     return overrides
 
 

@@ -121,3 +121,20 @@ def test_only_owned_pending_worker_can_render_progress_without_result_reads(monk
     assert reads == ([] if owned and not finished else ["scoped read"])
     if owned and not finished:
         assert result.data["rows"][0]["object_key"] == "one"
+
+
+@pytest.mark.parametrize('value', [-1, -0.01, float('nan'), float('inf'), -float('inf')])
+def test_sale_price_loader_rejects_negative_and_nonfinite_values(value):
+    import pandas as pd
+    from use_cases.estimation import _pricing_overrides_by_object
+    rows=pd.DataFrame([{'field':'sale_price_unit','object_key':'object','value':value}])
+    with pytest.raises(ValueError,match='finite non-negative'):
+        _pricing_overrides_by_object(rows)
+
+
+@pytest.mark.parametrize('value', [0, 0.01, 125.5])
+def test_sale_price_loader_keeps_zero_and_valid_prices(value):
+    import pandas as pd
+    from use_cases.estimation import _pricing_overrides_by_object
+    rows=pd.DataFrame([{'field':'sale_price_unit','object_key':'object','value':value}])
+    assert _pricing_overrides_by_object(rows)=={'object':value}

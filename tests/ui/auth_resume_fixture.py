@@ -28,7 +28,11 @@ class Provider:
   config=settings()
   if config.get('build_after_signin'):
    config['build']=config['build_after_signin'];config_path.write_text(json.dumps(config))
-  return SimpleNamespace(session=mint(data['generation']))
+  session=mint(data['generation'])
+  if config.get('member_logout'):
+   actor=str(st.query_params.get('actor') or 'owner')
+   session.access_token='fixture-actor:'+actor
+  return SimpleNamespace(session=session)
  def refresh_session(self,token):
   data=provider()
   if settings().get('revoked') or token!=f"synthetic-refresh-{data['generation']}":
@@ -37,14 +41,27 @@ class Provider:
   return SimpleNamespace(session=mint(data['generation']))
 auth._auth_client=lambda:SimpleNamespace(auth=Provider())
 def access(token,**_):
+ if settings().get('member_logout'):
+  actor=token.removeprefix('fixture-actor:')
+  company=None if actor=='member' and settings().get('member_removed') else 'fixture-company'
+  return auth.CompanyAccess('fixture-'+actor,'fixture@example.invalid',company,'owner' if actor=='owner' else 'member',token)
  return auth.CompanyAccess('fixture-user','fixture@example.invalid','fixture-company','owner',token)
 auth._company_access_via_rls=access
+class MemberClient:
+ def rpc(self,name,params):
+  assert name=='remove_company_member_access'
+  assert params=={'p_company_id':'fixture-company','p_owner_id':'fixture-owner','p_member_id':'fixture-member'}
+  return self
+ def execute(self):
+  config=settings();config['member_removed']=True;config_path.write_text(json.dumps(config))
+  return SimpleNamespace(data='fixture-member')
+if settings().get('member_logout'):auth._server_client=lambda:MemberClient()
 st.set_page_config(page_title='Auth resume fixture',layout='wide')
 st.session_state._runtime_run_sequence=int(st.session_state.get('_runtime_run_sequence',0))+1
 trace=new_runtime_trace(started_at=time.perf_counter(),session_state=st.session_state,requested_trace_id=st.query_params.get('obs_trace'),screen='upload',build_version=settings().get('build',LABOR_BUILD_VERSION))
 if not auth.sync_browser_auth_session(trace_id=trace.trace_id,run_id=trace.run_id,run_sequence=st.session_state._runtime_run_sequence):st.stop()
 current=auth.current_company_access(trace=trace)
-if current is None:
+if current is None or (settings().get('member_logout') and current.company_id is None):
  st.markdown('<div class="auth-brand">Sign in</div>',unsafe_allow_html=True)
  def signin():
   auth.sign_in('fixture@example.invalid','synthetic-password')
@@ -52,9 +69,13 @@ if current is None:
   st.form_submit_button('Fixture sign in',on_click=signin)
  _signal_ready(trace,'login')
 else:
+ st.session_state.auth_user_id=current.user_id
+ st.session_state.auth_company_id=current.company_id
  with st.container(key='costerly_header_controls'):st.button('Fixture rerun')
  st.markdown('<div class="upload-screen__hero">Authenticated Upload</div>',unsafe_allow_html=True)
  st.file_uploader('File',key='fixture_upload')
- st.markdown('<div data-auth-user="fixture-user">Signed in</div>',unsafe_allow_html=True)
+ st.markdown('<div data-auth-user="'+current.user_id+'">Signed in</div>',unsafe_allow_html=True)
+ if settings().get('member_logout') and current.user_id=='fixture-owner':
+  st.button('Fixture remove member',on_click=auth.remove_company_member,args=(current,'fixture-member'))
  st.caption('restore: '+str(st.session_state.get('_browser_auth_sync_outcome')))
  _signal_ready(trace,'upload',company_id='fixture-company')

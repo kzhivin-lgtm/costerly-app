@@ -47,6 +47,11 @@ from ui.browser_session import (
     write_fast_resume_cookie,
 )
 from state.session_resume import restore_resume_session, seal_resume_session
+from state.member_logout import (
+    consume_removed_session,
+    kick_out_member_sessions,
+    session_was_removed,
+)
 from state.legal_consent import (
     LegalDocumentSet,
     SUPPORT_EMAIL,
@@ -267,6 +272,15 @@ def sync_browser_auth_session(
     Store and clear commands are fire-and-forget so their component render
     cannot schedule a rerun that consumes the next user interaction.
     """
+    if consume_removed_session():
+        clear_auth_session()
+        st.session_state._browser_auth_pending = {
+            "action": "clear",
+            "issued_at": str(time.time_ns()),
+            "request_id": secrets.token_urlsafe(12),
+            "session": None,
+        }
+        st.session_state._browser_auth_latest_write = dict(st.session_state._browser_auth_pending)
     pending = st.session_state.get("_browser_auth_pending")
     has_memory_session = bool(
         st.session_state.get("auth_access_token")
@@ -1121,6 +1135,8 @@ def _company_access_via_rls(access_token: str, *, trace=None) -> CompanyAccess:
 
 
 def current_company_access(*, trace=None) -> CompanyAccess | None:
+    if session_was_removed():
+        return None
     access_token = st.session_state.get("auth_access_token")
     refresh_token = st.session_state.get("auth_refresh_token")
     if not access_token or not refresh_token:
@@ -1369,6 +1385,7 @@ def remove_company_member(access: CompanyAccess, member_user_id: str) -> None:
         "p_owner_id": fresh.user_id,
         "p_member_id": target,
     }).execute()
+    kick_out_member_sessions(user_id=target, company_id=fresh.company_id)
 
 
 def render_login_or_signup(invitation: InvitationContext | None) -> None:

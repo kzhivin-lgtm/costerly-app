@@ -3,6 +3,17 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V3.12 employee removal, owner approved 28 November 2026
+
+Only after accepted removal, send a one-shot logout to that user/company's native
+Streamlit sessions. Active sessions clear auth/cached company/browser storage and
+show Login, disconnected sessions clear when resumed. Owner/other users stay.
+No authorization heartbeat, periodic membership check or new push channel, as
+explicitly requested for this MVP. Failed removal never logs a member out.
+Existing fresh-login membership protection stays. Explicit0 price remains valid;
+negative/nonfinite sale prices are rejected and filenames remain plain data.
+Scope, process-local delivery limit and verification: LABOR_V3_12_SECURITY_2026_11_28.md.
+
 ## Labor V3.11 numeric cancellation, owner approved 28 November 2026
 
 In Project/Object/Profile numeric fields, empty blur/Tab and Escape restore the

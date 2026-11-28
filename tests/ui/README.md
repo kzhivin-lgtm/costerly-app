@@ -1,5 +1,14 @@
 # Persistent UI release contract
 
+Labor V3.12 extends the existing Auth suite with production removal/auth handlers
+and native Streamlit sessions: two idle member clients are logged out by one
+owner removal, while owner/other clients remain. Browser storage/resume cookie
+clear, stale tokens/fake expiry and fresh login cannot restore company access.
+There is no polling timer. Existing rotation/stale-cookie/deploy-refresh cases
+are retained. An inert filename canary exercises the actual HTML serializer,
+must not execute code and must preserve the exact multilingual quoted filename.
+Python and temp-SQL evidence cover failure/scope/zero/negative/nonfinite values.
+
 Labor V3.11 verifies real numeric empty-blur and Escape cancellation in Project,
 Object and Profile (custom and native machinery inputs), no Project price RPC,
 retained earlier unsaved hours and unchanged disabled Save. Explicit zero

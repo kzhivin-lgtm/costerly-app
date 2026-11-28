@@ -1039,7 +1039,10 @@ def test_owner_can_remove_member_but_not_self(monkeypatch):
 
     monkeypatch.setattr(company_auth, "current_company_access", lambda: owner)
     monkeypatch.setattr(company_auth, "_server_client", lambda: RpcClient())
+    kicks = []
+    monkeypatch.setattr(company_auth, "kick_out_member_sessions", lambda **kw: kicks.append(kw))
     company_auth.remove_company_member(owner, "user-2")
+    assert kicks == [{"user_id": "user-2", "company_id": "company-a"}]
     assert calls == [(
         "remove_company_member_access",
         {
@@ -4388,3 +4391,51 @@ def test_advance_payment_rejects_non_integer_or_outside_range_before_write(monke
     monkeypatch.setattr(company_profile,'assert_company_owner',lambda *a:None)
     monkeypatch.setattr(company_profile,'get_supabase_client',lambda:object())
     with pytest.raises(ValueError):company_profile.save_company_pricing(access,{'advance_payment_percent':advance})
+
+
+def test_failed_member_removal_never_kicks_out_a_session(monkeypatch):
+    owner = company_auth.CompanyAccess('owner', '', 'company', 'owner', 'token')
+    monkeypatch.setattr(company_auth, 'current_company_access', lambda: owner)
+    class Client:
+        def rpc(self, *_): return self
+        def execute(self): raise RuntimeError('write failed')
+    monkeypatch.setattr(company_auth, '_server_client', lambda: Client())
+    monkeypatch.setattr(company_auth, 'kick_out_member_sessions', lambda **_: pytest.fail('unaccepted removal'))
+    with pytest.raises(RuntimeError, match='write failed'):
+        company_auth.remove_company_member(owner, 'member')
+
+
+def test_removed_session_cannot_reuse_cached_access_and_clears_browser_state(monkeypatch):
+    state = type('State', (dict,), {'__getattr__': dict.__getitem__, '__setattr__': dict.__setitem__})()
+    state.update(auth_user_id='member', auth_company_id='company', auth_access_token='token', auth_refresh_token='refresh', auth_expires_at=9999999999)
+    monkeypatch.setattr(company_auth.st, 'session_state', state)
+    monkeypatch.setattr(company_auth, 'session_was_removed', lambda: True)
+    assert company_auth.current_company_access() is None
+    monkeypatch.setattr(company_auth, 'consume_removed_session', lambda: True)
+    commands=[]
+    monkeypatch.setattr(company_auth, 'browser_session_exchange', lambda **kw: commands.append(kw))
+    assert company_auth.sync_browser_auth_session() is True
+    assert commands[0]['action']=='clear' and commands[0]['session'] is None
+    assert 'auth_access_token' not in state and 'auth_company_id' not in state
+
+
+def test_member_logout_dispatch_is_scoped_event_driven_and_marks_disconnected_sessions(monkeypatch):
+    from state import member_logout as logout
+    def info(sid, user, company, connected=True):
+        calls=[]
+        session=SimpleNamespace(id=sid,session_state={'auth_user_id':user,'auth_company_id':company},request_rerun=lambda state:calls.append(state))
+        return SimpleNamespace(session=session,client=object() if connected else None,calls=calls)
+    entries=[info('a','member','company'),info('b','member','company'),info('c','member','foreign'),info('d','other','company'),info('e','member','company',False)]
+    queued=[]
+    instance=SimpleNamespace(_session_mgr=SimpleNamespace(list_sessions=lambda:entries),_get_async_objs=lambda:SimpleNamespace(eventloop=SimpleNamespace(call_soon_threadsafe=lambda cb:queued.append(cb))))
+    monkeypatch.setattr(logout.runtime,'exists',lambda:True)
+    monkeypatch.setattr(logout.runtime,'get_instance',lambda:instance)
+    monkeypatch.setattr(logout,'_REVOKED_SESSIONS',set())
+    logout.kick_out_member_sessions(user_id='member',company_id='company')
+    assert len(queued)==1 and all(not entry.calls for entry in entries)
+    queued[0]()
+    assert logout._REVOKED_SESSIONS=={'a','b','e'}
+    assert [len(entry.calls) for entry in entries]==[1,1,0,0,0]
+    monkeypatch.setattr(logout,'get_script_run_ctx',lambda **_:SimpleNamespace(session_id='a'))
+    assert logout.session_was_removed() and logout.consume_removed_session()
+    assert not logout.session_was_removed()

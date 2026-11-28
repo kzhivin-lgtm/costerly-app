@@ -5039,7 +5039,11 @@ def install_price_source_file_selection_guard(
         })();
         </script>
         """
-    markup = markup.replace("__FILE_PREVIEWS__", json.dumps(file_previews or []))
+    # JSON is embedded in an HTML script, whose parser also recognizes a
+    # closing script tag inside a JS string. Preserve the exact filename as
+    # data while preventing it from terminating the surrounding script.
+    preview_json = json.dumps(file_previews or []).replace("<", "\\u003c")
+    markup = markup.replace("__FILE_PREVIEWS__", preview_json)
     if markup_only:
         return markup
     components.html(

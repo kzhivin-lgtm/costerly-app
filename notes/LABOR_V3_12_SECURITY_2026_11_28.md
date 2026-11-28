@@ -1,0 +1,91 @@
+# Labor V3.12 MVP access and input hardening
+
+Owner-approved28November2026, continuation reference3.17.4.6. Baseline is the
+accepted V3.11 checkpoint, runtimea4052c00, records0fab9396. No new work block
+or separate architecture numbering is assigned.
+
+## Approved before/after and scope
+
+1. Shared catalog compatibility view: revoke browser-role/PUBLIC DML, retaining
+   existing SELECT and server service-role access. No catalog data is changed.
+2. Employee access removal: after the existing server-guarded removal RPC succeeds,
+   deliver one logout rerun to that user/company's native Streamlit sessions.
+   Clear local auth, cached company state and browser session/resume cookie via
+   the existing auth flow. Existing fresh-login membership lookup prevents
+   restored company access. Failure of removal sends no logout.
+   The owner explicitly rejects periodic authorization checks/heartbeat and a
+   broader auth redesign. These proposals are cancelled for this MVP iteration.
+3. Reject negative/nonfinite sale-price overrides at DB and server-read boundaries.
+   Explicit0 stays valid. Historical proposals and application rows are not rewritten.
+4. Encode filename data safely for its enclosing HTML script. Preserve exact
+   filename text, preview order, upload controls and existing UI behavior.
+
+## Runtime discipline and protected behavior
+
+Logout trigger: one accepted access-removal action. Scope: matching server-side
+user/company IDs in this Streamlit runtime's active/disconnected sessions.
+Frequency: once per removal, no timer/poll/request/observer/background listener.
+Dispatch uses the existing event loop and connected transport; a marked active
+session reruns once, a disconnected session clears on reconnection. Markers are
+consumed on auth clearing and stale session IDs pruned at the next removal.
+Queued company-access checks cannot reuse a marked cached identity.
+No auth provider/key changes, schema for sessions or new network endpoint.
+
+Streamlit1.64.0's native session-manager adapter is isolated in
+state/member_logout.py. Alternatives were a15s authorization heartbeat or an
+additional distributed push channel; owner rejected the former and requested
+the simplest MVP logout. This delivery is process-local, not a multi-replica
+revocation service. Production replica topology is not established by local
+tests; extending to several runtimes requires a later explicit decision.
+Client-controlled expiry and broader reauthorization hardening remain deferred
+by the owner's scope, not claimed independently repaired here.
+
+Protect all prior saved-estimate, tenant/admin boundaries, transition masks,
+fast Back/Last Estimate/reload, numeric Escape/empty blur/explicit0, APPROVING/
+APPROVED, price confirmation, quantity, progress readiness and PDF/history rules.
+No paid model calls or financial-engine changes are needed for this patch.
+
+## Scenario matrix and evidence
+
+- Temp SQL fixture/rollback: anonymous/authenticated catalog writes denied,
+  SELECT retained, service-role writes retained.0/positive prices accepted;
+  negative/NaN/infinity rejected. Existing invalid production price count0.
+- Python: failed removal cannot kick users, scope excludes different company/user,
+  disconnected marker consumed, revoked cached identity rejected and existing
+  browser clear command used. Negative/nonfinite loader values rejected,0 retained.
+- Real Streamlit/Chrome: two idle sessions for one member exit on the owner's
+  single removal click, with no member interaction. Owner/other user retained,
+  storage/cookie clear, stale tokens/fake expiry/relogin cannot restore membership.
+- Existing auth suite retains rotation, stale-cookie fallback, rejected token and
+  fresh-sign-in/deploy-refresh cases. Filename canary does not execute and exact
+  multilingual/quote/script-like filename round-trips unchanged.
+- Full local UI contract and exact-SHA remote release gate remain mandatory.
+  No failing assertion, existing scenario or publication barrier is weakened.
+
+[verified] Focused268 Python checks passed10.39s. Temporary SQL contract passed.
+Focused full auth/browser sequence passed, including two-session logout204ms
+and inert filename canary. These are synthetic local results, not production
+latency or authenticated owner acceptance. Full candidate verification pending.
+
+## Publication and rollback
+
+SQL: db/sql/2026_11_28_labor_v3_12_security.sql, explicitly authorized view
+permission and price-constraint changes. Apply transactionally after verification,
+then retain ACL/constraint receipts; no row updates or live destructive tests.
+Publish only through exact successful trusted UI release gate and normal
+tools/promote_ui_release.py. Verify real Core/wrapper/meta/version after rollout.
+Version identity and final SHA/gates/deployment receipts are added on completion.
+
+UI rollback uses the preserved V3.11 source with a new forward version through
+the normal full gate. Keep the catalog-write restriction and price constraint;
+never reopen this security hole or delete issued proposal history for UI rollback.
+
+## Owner acceptance after publication
+
+Use a disposable invited Team Member account, not the owner's account. Open
+two sessions for it, remove access in the owner's Profile/Users and observe
+both sessions return to Sign in. Owner remains usable. Reauthenticate the removed
+member and confirm company access is unavailable. Normal0/positive price works;
+negative input cannot become a saved negative price. Upload a valid source with
+quotes/Cyrillic/Hebrew in its filename and verify unchanged preview/text.
+Direct-API/SQL and script-canary adversarial tests are the agent's responsibility.
