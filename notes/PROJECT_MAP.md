@@ -6,6 +6,15 @@ Estimation 9.4 Parts Check uses the accepted File Review PDF handoff and
 publishes a private report from Objects. Work 3.17.4.6 and verification
 are recorded in [Estimation 9 Parts Check from Upload](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md).
 
+## Private security inspection
+
+Owner-requested initial V3.11 security inspection completed28November2026.
+Read-only metadata/code and local synthetic checks, no runtime or access changes.
+Private findings and evidence:
+/Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v3.11-security-inspection-20261128/report.md.
+Remediation awaits owner decision; TODO remains the only backlog. This report
+is separate from the immutable accepted V3.11 checkpoint and is not published.
+
 ## Entry Point
 
 - `app.py` sets Streamlit page config, applies global CSS, initializes state, and routes to screens.

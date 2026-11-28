@@ -1121,7 +1121,7 @@ source-equivalent full local633.740s. Numeric same-field keyboard blur race
 confirmed/fixed and retained in permanent checks; failed first candidate not
 published. Ordinary Markdown receipt is the only source/publication difference. Actual
 Railway077aa986/Pages/Core/wrapper/version/health parity verified20:36:52 UTC.
-FULL CHECKPOINT, OWNER REQUEST, P1, work3.17.4.6: owner accepts the current
+COMPLETED FULL CHECKPOINT, OWNER REQUEST, P1, work3.17.4.6: owner accepts the current
 V3.11 cycle and several hard reloads on different pages; remaining latency is
 acceptable for now. APPROVED recolor was withdrawn, keep current styling.
 Exact894 runtime files independently restored,1247 Python checks/four frozen
@@ -1129,14 +1129,16 @@ controls passed. Exact source/release receipts, runtime/records tags, bundle,
 manifest and final remote verification are preserved in
 notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md and its checkpoint.json.
 
-ACTIVE, USER-REQUESTED SECURITY AUDIT, P1, 28November2026: after checkpoint,
-review anonymous and authenticated nonadmin access, ID substitution/tenant
-isolation, admin routes/RPC, credentials in browser/Git, direct DB permissions,
-price/quantity tampering, auth brute force, XSS/uploads and prompt injection.
-Check payments/promo replay only if implemented. Read-only production metadata
-and safe local tests, no production business writes or speculative runtime fix.
-Separate verified vulnerabilities from untested risk and propose repairs.
-No new major/block/work number assigned; audit does not change runtime scope.
+COMPLETED INITIAL INSPECTION, USER-REQUESTED SECURITY AUDIT, P1,28November2026:
+owner clarified inspect/report only, discuss repairs later. Current code,
+production ACL/RLS/RPC/storage metadata and safe local canaries inspected.
+Runtime/schema/Auth settings unchanged, production reads/EXPLAIN only, no writes.
+Findings, severity, evidence and untested limits are retained privately:
+/Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v3.11-security-inspection-20261128/report.md.
+Detailed findings have not been published to GitHub. Next actionable decision:
+owner approval of scoped P1 repairs, followed by P2 input-integrity hardening.
+These are recommendations pending decision, not an approved implementation queue.
+No new major/block/work number assigned. APPROVED recolor remains withdrawn.
 
 DEFERRED AGENT PROPOSAL, P2, CI READY DIAGNOSTIC: one Profile ready failure
 following two Core document navigations; no server exception, unchanged Profile
