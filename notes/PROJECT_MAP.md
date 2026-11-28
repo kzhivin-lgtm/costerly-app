@@ -13,6 +13,13 @@ are recorded in [Estimation 9 Parts Check from Upload](ESTIMATION_V9_PARTS_CHECK
 
 ## UI Layer
 
+- Latest source publication: [Labor V3.11 numeric cancellation](LABOR_V3_11_NUMERIC_CANCEL_2026_11_28.md),
+  a4052c00 (runtime f52282bb). Empty blur/Escape restores focus-entry numbers
+  in Project/Object/Profile; explicit0 stays intentional. Existing same-field
+  keyboard blur race repaired, no navigation optimization. Clean1247/all10 CI
+  and source-equivalent local pass; exact runtime remains separate from records.
+  Actual Core/wrapper rollout verified; owner numeric acceptance pending, V3.8 retained.
+
 - Latest published runtime: [Labor V3.10 transitions](LABOR_V3_10_TRANSITIONS_2026_11_28.md),
   0a99c988. Owned document restoration uses bounded reads; unchanged Back keeps
   valid Project cache, saved edits still refresh. Approval reuses its committed

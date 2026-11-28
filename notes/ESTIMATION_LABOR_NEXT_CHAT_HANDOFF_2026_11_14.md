@@ -1,3 +1,26 @@
+[verified] Labor V3.11 source published28November2026, work3.17.4.6.
+Publication commit a4052c00c5f9db08bf4acfc24301a51f56aff2da, runtime source
+f52282bb6685d1fad07df72ea8c8d3357952a9d5, build
+labor-v3.11-b20261128201824-numeric-cancel-focus-detection-v8.4.29.
+Project/Object/Profile numeric Escape/empty blur restore focus-entry value,
+including earlier unsaved edits; explicit0 remains a real validated edit.
+Owner explicitly supersedes optional Profile clearing-toNULL by empty blur;
+initially empty values/backend NULL, text/identifiers and existing Save stay.
+Fixed the existing price blur timer stealing focus from keyboard reentry.
+Exact clean CI1247/all10 passed581.478s, run46186106188/job141106245021;
+full clean source-equivalent local1247/all10 passed633.740s. Only a Markdown
+receipt differs between local source and publication; no false exact-local-SHA
+claim. Official artifact15279159793 digest/CRC/SHA/results verified. Failed
+numeric candidate, invalid probes and unrelated ready failure retained; same
+code remote retry passed, no Profile repair claimed. Normal strict publisher
+accepted the exact candidate. Railway077aa986/Pages and actual served/executed
+Core/wrapper/version/health parity verified20:36:52 UTC.
+Owner accepts faster V3.10 Back/purple percentages and navigation as adequate
+for now; further transition optimization deferred. Back three0.765-1.095s,
+APPROVE10.213s(n1) has no end-to-end improvement despite return prep3.241s.
+No engine/schema/model/progress change. V3.8 full checkpoint immutable.
+[Release/evidence](LABOR_V3_11_NUMERIC_CANCEL_2026_11_28.md).
+
 [verified] Labor V3.10 published 28 November 2026, work 3.17.4.6.
 Runtime0a99c988d7c4e6da2863d855e3e267c286634779, build
 labor-v3.10-b20261128172554-reload-approve-back-detection-v8.4.29.

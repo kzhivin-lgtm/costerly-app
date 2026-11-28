@@ -31,8 +31,8 @@ still saves/reopens; Profile overhead/pricing/optional advance and native machin
 numeric fields cancel; saved Profile0 survives clear/reopen. Retain all old full
 gates, change only the explicitly superseded optional-clear UI expectation.
 
-Status: implementation active. Full local/exact clean CI/normal publisher and
-actual deployed Core/wrapper remain required. No production delivery claimed.
+Initial status at implementation: unpublished, full gates required. Final
+verification/publication record below supersedes that initial status.
 
 Focused native browser replay passed14.399s: Object hours, earlier unsaved hours,
 Object quantity, Project price with no RPC, Profile overhead/pricing and native
@@ -78,3 +78,35 @@ no claim of a harmless flake or a Profile repair. Preserve artifact and retry
 full remote gate once with this documentation-only receipt; runtime/tests are
 unchanged. If this same Profile failure repeats, stop blind retry and obtain
 ready-protocol evidence. No failed/pending candidate permits publication.
+
+## Final verification and release
+
+Publication candidate a4052c00c5f9db08bf4acfc24301a51f56aff2da, runtime source
+f52282bb6685d1fad07df72ea8c8d3357952a9d5. The only difference is this ordinary
+Markdown record; runtime/tests/dependencies/contract are byte-identical. No
+claim is made that a local run on f52282bb recorded a4052c00 as its commit.
+Full clean local1247/all10 passed633.740s. Exact clean remote a4052c00
+1247/all10 passed581.478s, run46186106188/job141106245021. All assertions and
+limits retained. Official artifact15279159793,1778959bytes, SHA256
+79cb77336385910b25ba4546e67d9ec2312aa4033697a3e29d58978e09691ccd verified
+for digest/size/CRC/clean exact SHA/unit count/every suite exit.
+
+The isolated valid keyboard race fails on8015e5c3 and passes after the small
+existing-timer repair. Project/Object/Profile cancellation and explicit zero,
+all saved scenarios and prior navigation/progress/PDF protections passed. No
+AI/schema/financial engine change; V3.10 material controls are retained, not
+claimed rerun for this UI-only patch.
+
+The earlier restored-document Profile ready failure remains unexplained. Its
+artifact/logs and source equivalence are retained; the unchanged full remote
+replay passed. This is not a claimed Profile runtime repair. Further transition
+optimization remains owner-deferred.
+
+Normal publisher verified trusted UI gate and active strict/no-bypass remote
+main ruleset, then published the exact candidate.
+Actual rollout verified: Railway077aa986-772e-4205-a748-5cf8886b70a3,
+GitHub deployment8135287297 and Pages check141109531524 succeeded. Fresh
+anonymous browser20:36:52 UTC showed Loading then Login; actual Core DOM,
+wrapper metadata/executed telemetry/version.json/health200 agree on V3.11. Authenticated owner acceptance of cancellation is pending.
+Permanent evidence:
+/Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v3.11-numeric-cancel-20261128/.

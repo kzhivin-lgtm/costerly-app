@@ -1108,13 +1108,24 @@ Back n4 median0.969s (three0.765-1.095s, one refresh3.577s), compared with older
 4.578s(n1). APPROVE10.213s(n1) is NOT an end-to-end improvement over7.067s(n1),
 although return preparation decreased4.085->3.241s. Project full reload8.074s
 cannot be directly compared with previous File Review11.517s. Small samples.
-ACTIVE, P1, USER REQUEST, Labor V3.11: numeric Escape/empty blur cancellation in
+IMPLEMENTATION/PUBLICATION VERIFIED, OWNER ACCEPTANCE PENDING, P1, USER REQUEST, Labor V3.11:
+numeric Escape/empty blur cancellation in
 Project/Object and explicitly Profile. Restore focus-entry value (including
 prior unsaved draft), explicit0 remains real edit under existing validation.
 Owner supersedes optional Profile clear-toNULL by blank blur; backend NULL and
 initially blank optional fields remain supported. No navigation optimization,
 new control/poll/request/write or text/contact/identifier change. Scope/scenarios:
 notes/LABOR_V3_11_NUMERIC_CANCEL_2026_11_28.md.
+Publication a4052c00, runtime f52282bb, clean CI1247/all10 passed581.478s and
+source-equivalent full local633.740s. Numeric same-field keyboard blur race
+confirmed/fixed and retained in permanent checks; failed first candidate not
+published. Ordinary Markdown receipt is the only source/publication difference. Actual
+Railway077aa986/Pages/Core/wrapper/version/health parity verified20:36:52 UTC.
+DEFERRED AGENT PROPOSAL, P2, CI READY DIAGNOSTIC: one Profile ready failure
+following two Core document navigations; no server exception, unchanged Profile
+source, full local and unchanged-source full remote replay passed. Cause unknown;
+retain failed artifact15278928669/logs. No Profile runtime fix or weakened test.
+Investigate only on recurrence, not part of further navigation optimization.
 IMPLEMENTATION/PUBLICATION VERIFIED, OWNER SPEED ACCEPTANCE PENDING, P1,
 OWNER-APPROVED Labor V3.10 package, same continuation work:
 full reload restoration, APPROVE -> Project and Object Back -> Project. Unchanged
