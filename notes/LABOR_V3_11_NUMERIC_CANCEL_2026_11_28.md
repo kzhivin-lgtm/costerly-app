@@ -66,3 +66,15 @@ helper performs real pointer entry for readiness and explicitly exercises the
 separate keyboard blur/refocus path. First candidate's full local passed629.029s
 but cannot authorize publication because its CI failed. Corrected build:
 labor-v3.11-b20261128201824-numeric-cancel-focus-detection-v8.4.29.
+
+Corrected code f52282bb CI run46185752658/job141105158171 failed Navigation
+Profile ready after two Core document navigations (restored_document), not its
+first ordinary Profile. Current/old-wrapper/mobile paths had passed. No server
+exception was recorded. Official failed artifact15278928669 digest
+70acf55d926ad55388af655406b183b0f3ec22475e332bd0189f424758c6fed4 verified.
+Profile runtime source is byte-identical to8015e5c3, whose full remote Navigation
+passed. The exact f52282bb local Navigation also passed132.418s. Cause unknown,
+no claim of a harmless flake or a Profile repair. Preserve artifact and retry
+full remote gate once with this documentation-only receipt; runtime/tests are
+unchanged. If this same Profile failure repeats, stop blind retry and obtain
+ready-protocol evidence. No failed/pending candidate permits publication.
