@@ -1,5 +1,5 @@
 // One acknowledgement-driven feedback path for the existing Profile Save actions.
-function installProfileSaveFeedback(win, companyId) {
+function installProfileSaveFeedback(win, companyId, numericFieldSuffixes = []) {
     const doc = win.document, key = '__costerlyProfileSaveFeedbackCleanup';
     win[key]?.();
     const selectors = {
@@ -12,6 +12,35 @@ function installProfileSaveFeedback(win, companyId) {
         labor: '[class*="st-key-labor_form_"] button',
     };
     let pending = null, saved = null;
+    const numericStarts = new WeakMap();
+    function numericInput(target) {
+        if (!target?.matches?.('input') || !doc.querySelector('.company-profile-heading')) return null;
+        const widget = target.closest('[class*="st-key-"]');
+        const keys = Array.from(widget?.classList || []);
+        return target.type === 'number' || keys.some(key => key.startsWith('st-key-') &&
+            numericFieldSuffixes.some(suffix => key.endsWith('_' + suffix))) ? target : null;
+    }
+    function focusNumeric(event) {
+        const field = numericInput(event.target);
+        if (field) numericStarts.set(field, field.value);
+    }
+    function restoreNumeric(field) {
+        if (!numericStarts.has(field)) return;
+        const value = numericStarts.get(field);
+        const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set;
+        setter.call(field, value);
+        field.dispatchEvent(new win.Event('input', {bubbles:true}));
+    }
+    function blurNumeric(event) {
+        const field = numericInput(event.target);
+        if (field && !field.value.trim()) restoreNumeric(field);
+    }
+    function keyNumeric(event) {
+        const field = numericInput(event.target);
+        if (!field || event.key !== 'Escape') return;
+        event.preventDefault();event.stopImmediatePropagation();
+        restoreNumeric(field);field.blur();
+    }
     const selectedTab = () => doc.querySelector('.st-key-company_profile_tab [aria-selected="true"]')?.textContent.trim();
     const labelNode = button => button?.querySelector('p') || button;
     const label = button => labelNode(button)?.textContent.trim();
@@ -79,8 +108,12 @@ function installProfileSaveFeedback(win, companyId) {
     }
     function cleanup() {
         clearSaved();stopPending();doc.removeEventListener('click',click,true);doc.removeEventListener('input',input,true);
+        doc.removeEventListener('focusin',focusNumeric,true);doc.removeEventListener('focusout',blurNumeric,true);
+        doc.removeEventListener('keydown',keyNumeric,true);
         if (win[key] === cleanup) delete win[key];
     }
     doc.addEventListener('click',click,true);doc.addEventListener('input',input,true);win[key] = cleanup;
+    doc.addEventListener('focusin',focusNumeric,true);doc.addEventListener('focusout',blurNumeric,true);
+    doc.addEventListener('keydown',keyNumeric,true);
     return cleanup;
 }

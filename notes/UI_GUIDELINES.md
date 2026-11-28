@@ -3,6 +3,18 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V3.11 numeric cancellation, owner approved 28 November 2026
+
+In Project/Object/Profile numeric fields, empty blur/Tab and Escape restore the
+value present when focus entered. Keep prior unsaved values and independent
+drafts. Explicit0 is an actual edit, subject to existing validation. This
+supersedes Profile optional-number clearing toNULL by empty blur; initially
+empty values/backend NULL/omitted terms remain supported. Text/identifiers stay.
+Extend current field handlers/Profile feedback with ephemeral focus snapshots,
+no new request/write/rerun/timer/observer. Keep explicit Save/approval/proposal,
+range/precision, failure/retry and every accepted navigation behavior.
+Scenario matrix/rollback: LABOR_V3_11_NUMERIC_CANCEL_2026_11_28.md.
+
 ## Labor V3.10 reload and return package, owner approved 28 November 2026
 
 Owned File Review document restores reuse the existing single-use restore-read

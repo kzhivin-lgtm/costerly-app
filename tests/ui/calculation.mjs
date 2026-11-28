@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync, rmSync, existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright';
+import {checkNumericCancellation} from './numeric_cancel.mjs';
 const config=statePath('scenario.json'), journal=statePath('browser-journal');
 const settings=value=>writeFileSync(config,JSON.stringify(value));
 const server=createServer(async(req,res)=>{
@@ -621,6 +622,8 @@ await materialRowGeometry();
 
   const hours=core.getByRole('textbox',{name:'Block Assembly hours',exact:true});
   await hours.waitFor();
+  report['cancelObjectHours'+width]=await checkNumericCancellation(hours);
+  assert.equal(await core.getByRole('button',{name:'Save changes',exact:true}).isDisabled(),true);
   await frame.waitForFunction(()=>window.__costerlyObjectDetailDraft?.context?.objectId==='object-001');
   const assembly=core.locator('[data-cost-band="assembly"]');
   const inputOpen=await assembly.evaluate(node=>node.open);
@@ -633,6 +636,8 @@ await materialRowGeometry();
   assert.equal((await frame.evaluate(()=>window.__costerlyObjectDetailDraft.pendingEdits()))[0].value,'40.5');
   await hours.press('Tab');
   const overhead=core.locator('[data-overhead-summary][data-overhead-ready="true"]');
+  await checkNumericCancellation(hours);
+  assert.equal((await frame.evaluate(()=>window.__costerlyObjectDetailDraft.pendingEdits()))[0].value,'40.5','Cancel retains an earlier unsaved edit');
   await overhead.waitFor();
   assert.equal(await overhead.locator('[contenteditable="true"]').count(),0);
   assert.equal(await hours.innerText(),'40.5');

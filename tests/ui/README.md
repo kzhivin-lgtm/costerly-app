@@ -1,5 +1,12 @@
 # Persistent UI release contract
 
+Labor V3.11 verifies real numeric empty-blur and Escape cancellation in Project,
+Object and Profile (custom and native machinery inputs), no Project price RPC,
+retained earlier unsaved hours and unchanged disabled Save. Explicit zero
+save/reopen remains. Owner explicitly supersedes optional Profile clear-toNULL:
+empty blur now retains the prior value, including0. Backend NULL tests stay.
+All navigation, approval, quantities, financial assertions and gate remain.
+
 Labor V3.10 extends Navigation's fixed-latency restore case with a real full
 outer reload to the same saved File Review. Every canonical source/publication/
 Project read must complete, Continue remains gated and no Parts Check launches.

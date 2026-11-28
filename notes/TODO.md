@@ -1101,6 +1101,20 @@ V3.6 preserves centering through deploy-cover fade and verifies it in browser
 tests. The exact rare surface described by owner is still unidentified; do not
 claim that this proves the identity of the earlier top-left message.
 CURRENT TRANSITION FOLLOW-UP, P1, 28 November 2026, work 3.17.4.6:
+OWNER REVIEW OF V3.10, 28 November2026: unchanged Back and purple percentages
+accepted; overall navigation considered acceptable for now. Further fundamental
+transition optimization is DEFERRED BY OWNER, including APPROVE return. Fresh
+Back n4 median0.969s (three0.765-1.095s, one refresh3.577s), compared with older
+4.578s(n1). APPROVE10.213s(n1) is NOT an end-to-end improvement over7.067s(n1),
+although return preparation decreased4.085->3.241s. Project full reload8.074s
+cannot be directly compared with previous File Review11.517s. Small samples.
+ACTIVE, P1, USER REQUEST, Labor V3.11: numeric Escape/empty blur cancellation in
+Project/Object and explicitly Profile. Restore focus-entry value (including
+prior unsaved draft), explicit0 remains real edit under existing validation.
+Owner supersedes optional Profile clear-toNULL by blank blur; backend NULL and
+initially blank optional fields remain supported. No navigation optimization,
+new control/poll/request/write or text/contact/identifier change. Scope/scenarios:
+notes/LABOR_V3_11_NUMERIC_CANCEL_2026_11_28.md.
 IMPLEMENTATION/PUBLICATION VERIFIED, OWNER SPEED ACCEPTANCE PENDING, P1,
 OWNER-APPROVED Labor V3.10 package, same continuation work:
 full reload restoration, APPROVE -> Project and Object Back -> Project. Unchanged

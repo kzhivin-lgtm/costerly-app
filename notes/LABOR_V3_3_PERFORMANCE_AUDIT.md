@@ -7,6 +7,26 @@ three-line PDF refinement3136a583 and V3.5 checkpoint retain their separate refs
 
 ## Labor V3.10 published reload/return package
 
+### Owner real-cycle acceptance and timing review, 28 November2026
+
+Owner accepts faster unchanged Back and purple percentage emphasis, considers
+navigation acceptable and defers further fundamental transition work for now.
+[verified] Matching V3.10 sample checked19:49:42 Israel: Back n4 median0.969s,
+three returns0.765/0.844/1.095s (server render17-21ms), one refresh3.577s (render
+2.795s). Previous Back4.578s was n1; samples are small/noncontrolled. APPROVE n1
+10.213s is not a user-visible improvement over previous7.067s. Callback5.304s
+includes draft0.192s/write1.872s/return preparation3.241s, versus previous return
+preparation4.085s. Do not present the inner-stage reduction as total speedup.
+Project reload8.074s (render2.963s, ready delivery18ms) has no same-screen old
+baseline; previous11.517s was File Review. A first Upload wrapper measured42.116s
+with ready-component-to-wrapper38.886s; foreground visibility/cause unknown.
+Do not claim42s of foreground waiting or repair browser guards speculatively.
+One upload_to_processing diagnostic timeout was followed by successful Processing
+and File Review, no new runtime repair authorized. Own rollout probes excluded.
+Read-only evidence:
+/Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v3.10-owner-transitions-20261128/.
+
+
 [verified] Runtime0a99c988: full File Review document restore reuses owned bounded
 publication/Project reads; cold Project reads also overlap. Unchanged Back no
 longer dirties current pricing, while actual Save/input invalidation remains.

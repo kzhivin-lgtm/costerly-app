@@ -207,11 +207,12 @@ def install_workflow_header_alignment_guard(
     )
 
 
-def install_company_profile_save_feedback(company_id: str) -> None:
+def install_company_profile_save_feedback(company_id: str, *, numeric_field_suffixes=()) -> None:
     """Reuse existing write receipts, no Profile rerun or persistence request."""
     script = Path(__file__).with_name("profile_save_feedback.js").read_text()
     components.html("<script>" + script + "\nconst cleanup = installProfileSaveFeedback(window.parent, "
-                    + json.dumps(str(company_id)) + ");window.addEventListener('pagehide', cleanup, {once:true});</script>",
+                    + json.dumps(str(company_id)) + ", " + json.dumps(list(numeric_field_suffixes))
+                    + ");window.addEventListener('pagehide', cleanup, {once:true});</script>",
                     height=0, width=0)
 
 
@@ -394,21 +395,25 @@ def install_company_metrics_input_guard() -> None:
             function handleFocus(event) {
                 const input = metricsInput(event.target);
                 if (input) {
+                    input.dataset.numericEditStart = input.textContent;
                     const cleaned = cleanNumber(input.textContent);
                     input.textContent = Number(cleaned) === 0 ? "" : cleaned;
                 }
                 const total = metricsTotalInput(event.target);
                 if (total) {
+                    total.dataset.numericEditStart = total.textContent;
                     const cleaned = cleanNumber(total.textContent);
                     total.textContent = Number(cleaned) === 0 ? "" : cleaned;
                 }
                 const percent = percentInput(event.target);
                 if (percent) {
+                    percent.dataset.numericEditStart = percent.value;
                     const cleaned = cleanNumber(percent.value);
                     percent.value = Number(cleaned) === 0 ? "" : formatPercent(cleaned, false);
                 }
                 const pricing = pricingInput(event.target);
                 if (pricing) {
+                    pricing.dataset.numericEditStart = pricing.textContent;
                     const cleaned = cleanNumber(pricing.textContent);
                     if (pricing.dataset.optionalPercent && cleaned && Number(cleaned) === 0) pricing.dataset.focusZero = cleaned;
                     pricing.textContent = Number(cleaned) === 0 ? "" : cleaned;
@@ -440,6 +445,12 @@ def install_company_metrics_input_guard() -> None:
             }
 
             function handleBlur(event) {
+                const numeric = metricsInput(event.target) || metricsTotalInput(event.target) || pricingInput(event.target) || percentInput(event.target);
+                if (numeric && numeric.dataset.numericEditStart !== undefined &&
+                    !cleanNumber("value" in numeric ? numeric.value : numeric.textContent)) {
+                    if ("value" in numeric) numeric.value = numeric.dataset.numericEditStart;
+                    else numeric.textContent = numeric.dataset.numericEditStart;
+                }
                 const input = metricsInput(event.target);
                 if (input) {
                     input.textContent = formatMoney(readNumber(input.textContent));
@@ -464,6 +475,13 @@ def install_company_metrics_input_guard() -> None:
             }
 
             function handleKeydown(event) {
+                const numeric = metricsInput(event.target) || metricsTotalInput(event.target) || pricingInput(event.target) || percentInput(event.target);
+                if (numeric && event.key === "Escape") {
+                    event.preventDefault(); event.stopImmediatePropagation();
+                    if ("value" in numeric) numeric.value = numeric.dataset.numericEditStart ?? numeric.value;
+                    else numeric.textContent = numeric.dataset.numericEditStart ?? numeric.textContent;
+                    numeric.blur(); return;
+                }
                 const percent = percentInput(event.target);
                 if (percent && event.key === "Backspace" && percent.value.endsWith("%")) {
                     event.preventDefault();
@@ -2127,6 +2145,9 @@ def install_objects_price_input_guard(
                 if (!ctx || isDisabled(ctx.input)) return;
                 const digits = inputDigits(saleInputValue(ctx.input));
                 ctx.input.dataset.editStartDigits = digits;
+                ctx.input.dataset.editStartManual = JSON.stringify(Object.hasOwn(manualPrices(), ctx.row.dataset.objectKey)
+                    ? {value: manualPrices()[ctx.row.dataset.objectKey]} : {});
+                ctx.input.dataset.editStartInvalid = ctx.input.getAttribute('aria-invalid') || '';
                 ctx.input.dataset.editDirty = "false";
                 setSaleInputValue(ctx.input, digits && Number(digits) === 0 ? "" : digits);
                 moveCaretToEnd(ctx.input);
@@ -2148,6 +2169,11 @@ def install_objects_price_input_guard(
             function handleKeydown(event) {
                 const quantity = quantityContext(event);
                 if (quantity) {
+                    if (event.key === "Escape") {
+                        event.preventDefault(); event.stopImmediatePropagation();
+                        quantity.input.textContent = quantity.input.dataset.savedQuantity || "1";
+                        quantity.input.blur(); return;
+                    }
                     if (event.key === "Enter") {
                         event.preventDefault();
                         quantity.input.blur();
@@ -2160,6 +2186,10 @@ def install_objects_price_input_guard(
                 }
                 const ctx = context(event);
                 if (!ctx) return;
+                if (event.key === "Escape" && !isDisabled(ctx.input)) {
+                    event.preventDefault(); event.stopImmediatePropagation();
+                    restorePriceEdit(ctx); ctx.input.blur(); return;
+                }
                 if (isDisabled(ctx.input)) {
                     event.preventDefault();
                     return;
@@ -2209,6 +2239,15 @@ def install_objects_price_input_guard(
                 updateProjectPricing();
             }
 
+            function restorePriceEdit(ctx) {
+                setSaleInputValue(ctx.input, ctx.input.dataset.editStartDigits || "");
+                const manual = JSON.parse(ctx.input.dataset.editStartManual || '{}');
+                if (Object.hasOwn(manual, 'value')) manualPrices()[ctx.row.dataset.objectKey] = manual.value;
+                else delete manualPrices()[ctx.row.dataset.objectKey];
+                ctx.input.dataset.editDirty = 'false';
+                if (!ctx.input.dataset.editStartInvalid) ctx.input.removeAttribute('aria-invalid');
+            }
+
             function handleBlur(event) {
                 const quantity = quantityContext(event);
                 if (quantity) {
@@ -2226,6 +2265,7 @@ def install_objects_price_input_guard(
                 }
                 const ctx = context(event);
                 if (!ctx || isDisabled(ctx.input)) return;
+                if (!inputDigits(saleInputValue(ctx.input))) restorePriceEdit(ctx);
                 if (ctx.input.dataset.editDirty !== "true" && ctx.input.dataset.editStartDigits === "0"
                     && !saleInputValue(ctx.input)) setSaleInputValue(ctx.input, "0");
                 const digits = sanitizeActive(ctx.input);
@@ -3285,6 +3325,7 @@ def install_object_detail_input_guard(
                 }
                 const ctx = inputContext(event);
                 if (!ctx) return;
+                ctx.input.dataset.editStartSaved = String(Boolean(saveButton()?.hasAttribute('data-saved')));
                 if (materialField(ctx.field)) {
                     const pending = draft.get(editKey(ctx));
                     const exact = pending?.value ?? ctx.input.dataset.materialPreviewValue ?? ctx.input.dataset.originalValue;
@@ -3324,6 +3365,11 @@ def install_object_detail_input_guard(
             function handleKeydown(event) {
                 const quantity = objectQuantityInput(event.target);
                 if (quantity) {
+                    if (event.key === "Escape") {
+                        event.preventDefault(); event.stopImmediatePropagation();
+                        quantity.textContent = quantity.dataset.editStartValue || quantity.dataset.originalValue || "1";
+                        quantity.blur(); return;
+                    }
                     if (event.key === "Enter") {
                         event.preventDefault();
                         quantity.blur();
@@ -3338,6 +3384,12 @@ def install_object_detail_input_guard(
                 }
                 const ctx = inputContext(event);
                 if (!ctx || ctx.input.classList.contains("object-detail-cell-input--text")) return;
+                if (event.key === "Escape") {
+                    event.preventDefault(); event.stopImmediatePropagation();
+                    setEditableValue(ctx.input, ctx.input.dataset.editStartValue ?? '');
+                    delete ctx.input.dataset.focusZero;
+                    ctx.input.blur(); return;
+                }
                 if ((event.key === "Backspace" || event.key === "Delete") && ctx.input.dataset.focusZero != null) {
                     delete ctx.input.dataset.focusZero;
                     if (materialField(ctx.field)) stageMaterialEdit(ctx);
@@ -3393,17 +3445,25 @@ def install_object_detail_input_guard(
             function handleBlur(event) {
                 const quantity = objectQuantityInput(event.target);
                 if (quantity) {
+                    if (!cleanNumber(quantity.textContent)) quantity.textContent = quantity.dataset.editStartValue || quantity.dataset.originalValue || "1";
                     stageMaterialEdit(objectQuantityContext(quantity), true);
                     return;
                 }
                 const ctx = inputContext(event);
                 if (!ctx) return;
+                if (!ctx.input.classList.contains("object-detail-cell-input--text") &&
+                    !cleanNumber(editableValue(ctx.input))) {
+                    setEditableValue(ctx.input, ctx.input.dataset.editStartValue ?? '');
+                }
                 if (ctx.input.dataset.focusZero != null) {
                     if (!editableValue(ctx.input)) setEditableValue(ctx.input, ctx.input.dataset.focusZero);
                     delete ctx.input.dataset.focusZero;
                 }
                 if (materialField(ctx.field)) {
                     stageMaterialEdit(ctx, true);
+                    if (ctx.input.dataset.editStartSaved === 'true' && !draft.size && !invalidMaterial()) {
+                        saveButton()?.setAttribute('data-saved', ''); updateSaveControls();
+                    }
                     return;
                 }
                 const nextValue = normalizeInputValue(ctx.input);
@@ -3417,6 +3477,7 @@ def install_object_detail_input_guard(
                     }
                 }
                 updateCalculations(ctx.input.closest(".object-detail-table-row"));
+                updateApprovalControl();
             }
 
             function findApproveButton(target) {

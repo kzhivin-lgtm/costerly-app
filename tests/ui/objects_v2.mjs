@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright';
+import {checkNumericCancellation} from './numeric_cancel.mjs';
 const config=statePath('scenario.json'),prices=statePath('objects-prices.json');
 let priceDelay=0,priceFailure=false,quantityDelay=0,quantityFailure=false;
 for(const file of ['object-approvals.json','object-names.json','objects-prices.json','object-quantities.json','generated-proposal.json','generated-proposal-history.json','generation-failure','proposal-delay','browser-journal'])rmSync(statePath(file),{force:true});
@@ -266,6 +267,12 @@ try{
  await core.getByRole('button',{name:'Expand technical metrics',exact:true}).waitFor();
  assert(!(await core.locator('.objects-cycle-metrics').isVisible()),'Collapsed metrics survive navigation/full render');
  const input=core.locator('.objects-pricing-row[data-object-key="object-001"] .objects-pricing-price-input');
+ const cancelledWrites=[];
+ const captureCancelledWrite=request=>{if(request.url().includes('/rest/v1/rpc/'))cancelledWrites.push(request.url());};
+ page.on('request',captureCancelledWrite);
+ report.cancelProjectPrice=await checkNumericCancellation(input);
+ page.off('request',captureCancelledWrite);
+ assert.deepEqual(cancelledWrites,[],'Cancelled numeric edits must not write a price override');
  async function editPrice(value){
   await input.fill(String(value));await input.press('Tab');
   const deadline=Date.now()+5000;
@@ -337,6 +344,7 @@ try{
  await frame.waitForFunction(()=>document.querySelector('.objects-workflow-stages [data-stage="2"]')?.dataset.state==='complete');
  await waitPrice('object-001',1750);priceDelay=0;
  const quantity=core.locator('.objects-pricing-row[data-object-key="object-001"] [data-object-quantity-input]');
+ report.cancelProjectQuantity=await checkNumericCancellation(quantity);
  await quantity.fill('2');await quantity.press('Tab');
  await core.locator('.objects-quantity-saving-overlay.is-visible').waitFor({state:'hidden'});
  await move(core.getByRole('link',{name:/^(Done|Review)$/i}),'object_detail');

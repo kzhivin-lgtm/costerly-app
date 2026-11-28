@@ -4,6 +4,7 @@ import { readFileSync,writeFileSync,rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { profileReadyRegressions } from './profile_ready_regression.mjs';
+import {checkNumericCancellation} from './numeric_cancel.mjs';
 const config=statePath('scenario.json'), expiry=statePath('auth-expired');
 const settings=value=>writeFileSync(config,JSON.stringify(value));
 const server=createServer((req,res)=>{
@@ -89,6 +90,7 @@ try{
  await ctx.core.locator('[data-company-settings-save="metrics"]').click();
  await ctx.core.getByRole('button',{name:'Saved',exact:true}).waitFor();
  await waitDb(data=>data.overhead_monthly[0][rentField]===321);
+ await checkNumericCancellation(rent);
  await tab(ctx,'Pricing Cost');
  await checkSaveCard(ctx.core.locator('[data-company-settings-save="pricing"]'));
  const reserve=ctx.core.locator('.company-pricing-input[data-field="warranty_reserve_percent"]');
@@ -102,6 +104,7 @@ try{
  await ctx.core.getByRole('button',{name:'Saved',exact:true}).waitFor();
  await waitDb(data=>data.overhead_settings[0].warranty_reserve_percent===7);
  await waitDb(data=>data.overhead_settings[0].advance_payment_percent===70);
+ await checkNumericCancellation(advance);
  await tab(ctx,'Overhead Expenses');
  assert.match(await ctx.core.locator('.company-metrics-monthly-input[data-field="rent_facilities_cost"]').innerText(),/321/);
  await tab(ctx,'Contacts');
@@ -129,6 +132,7 @@ try{
  await ctx.core.getByRole('textbox',{name:/^Working length/}).fill('2.8');
  await ctx.core.getByRole('textbox',{name:/^Working width/}).fill('2.07');
  await ctx.core.getByRole('textbox',{name:/^Working width/}).press('Tab');
+ await checkNumericCancellation(ctx.core.getByRole('textbox',{name:/^Working width/}),{native:true});
  assert.deepEqual(await buttonStyle(ctx.core.getByRole('button',{name:'Save',exact:true})),pricingButtonStyle,'Machinery uses Contacts button geometry and typography');
  await ctx.core.getByRole('button',{name:'Save',exact:true}).click();
  await ctx.core.getByRole('button',{name:'Saved',exact:true}).waitFor();
@@ -145,9 +149,9 @@ try{
  await advance.fill('');await advance.press('Tab');
  await ctx.core.locator('[data-company-settings-save="pricing"]').click();
  await ctx.core.getByRole('button',{name:'Saved',exact:true}).waitFor();
- await waitDb(data=>data.overhead_settings[0].advance_payment_percent===null);
+ await waitDb(data=>data.overhead_settings[0].advance_payment_percent===0);
  await tab(ctx,'Contacts');await tab(ctx,'Pricing Cost');
- assert.equal(await advance.innerText(),'','Cleared optional advance remains blank after reopening');
+ assert.equal(await advance.innerText(),'0%','Empty blur cancels clearing an optional numeric setting');
  await tab(ctx,'Machinery');
  assert.ok(await ctx.core.getByRole('radio',{name:'Yes',exact:true}).first().isChecked());
  await tab(ctx,'Labor Costs');

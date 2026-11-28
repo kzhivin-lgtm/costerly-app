@@ -5802,7 +5802,10 @@ def render_company_profile(
     finish_phase("server.company_profile_header", "p_header_ms")
 
     with st.container(key="company_profile_feedback_bridge"):
-        install_company_profile_save_feedback(str(access.company_id))
+        install_company_profile_save_feedback(str(access.company_id), numeric_field_suffixes=sorted({
+            field.key for spec in PROFILE_MACHINE_SPECS for field in spec.fields if field.kind == "number"
+        } | {"operator_rate", "gross_monthly_salary", "gross_hourly_rate", "total_monthly_cost",
+             "total_hourly_cost", "monthly_hours", "employment_factor"}))
     _render_profile_tabs(access, trace=trace, render_ready=render_ready)
 
 
