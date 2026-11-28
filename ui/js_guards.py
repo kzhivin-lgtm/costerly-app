@@ -2287,9 +2287,9 @@ def install_objects_price_input_guard(
                     parentWindow.setTimeout(() => {
                         const active = parentDoc.activeElement;
                         // A previous field's deferred cleanup must not alter
-                        // focus or selection after the user enters another field.
-                        if (active !== ctx.input && active?.closest?.("input, textarea, [contenteditable='true']")) return;
-                        if (active === ctx.input) active.blur();
+                        // focus or selection after any new edit, including
+                        // reentry into this same field before cleanup runs.
+                        if (active?.closest?.("input, textarea, [contenteditable='true']")) return;
                         const selection = parentWindow.getSelection ? parentWindow.getSelection() : null;
                         if (selection && ctx.input.contains(selection.anchorNode)) selection.removeAllRanges();
                     }, 0);

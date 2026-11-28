@@ -38,3 +38,31 @@ Focused native browser replay passed14.399s: Object hours, earlier unsaved hours
 Object quantity, Project price with no RPC, Profile overhead/pricing and native
 machinery number cancellation. Full exact gates remain pending. Build:
 labor-v3.11-b20261128200109-numeric-cancel-detection-v8.4.29.
+
+First exact candidate8015e5c3 was blocked by CI run46184380358/job141100869662:
+Project Escape retained9123 instead of1300. Local full execution passed that
+case, so the CI failure was investigated rather than ignored. An isolated
+controlled same-turn blur/refocus experiment confirmed the existing zero-delay
+blur cleanup callsactive.blur() on the new edit of the same node. The earlier
+probe shared the running full gate's port and was invalid; the valid experiment
+used8889/8896 and failed the active-focus assertion. Small repair: defer selection
+cleanup while ANY editable field is active, including the same field. No new
+timer or focus handler. Permanent Project case holds that new focus through
+cleanup and then verifies Escape/no price RPC. No assertion/limit is weakened.
+The failed candidate was not published; production remains V3.10.
+
+Diagnostic refinement: early isolated probes edited while the transition cover
+was still active, and one used an incorrect fixed1300 expectation instead of
+actual1324. They are invalid, not product counterexamples. Ready-state pointer
+entry bypasses the old timer; the meaningful distinction is keyboard reentry
+after pointerdown outside the price. The final controlled first-candidate run
+records the extra blur stack at the original timeout callback, same connected
+DOM node, active BODY and unintended9123 price write. This confirms the timer
+mechanism; the final same-condition after run is required before a new candidate.
+
+[verified] Final same-condition after experiment passes: no timeout-driven blur,
+the same input remains active, Escape returns its actual entry number. New
+helper performs real pointer entry for readiness and explicitly exercises the
+separate keyboard blur/refocus path. First candidate's full local passed629.029s
+but cannot authorize publication because its CI failed. Corrected build:
+labor-v3.11-b20261128201824-numeric-cancel-focus-detection-v8.4.29.

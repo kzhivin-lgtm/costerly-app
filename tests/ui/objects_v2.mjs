@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright';
-import {checkNumericCancellation} from './numeric_cancel.mjs';
+import {checkNumericCancellation,checkImmediateNumericReentry} from './numeric_cancel.mjs';
 const config=statePath('scenario.json'),prices=statePath('objects-prices.json');
 let priceDelay=0,priceFailure=false,quantityDelay=0,quantityFailure=false;
 for(const file of ['object-approvals.json','object-names.json','objects-prices.json','object-quantities.json','generated-proposal.json','generated-proposal-history.json','generation-failure','proposal-delay','browser-journal'])rmSync(statePath(file),{force:true});
@@ -270,6 +270,7 @@ try{
  const cancelledWrites=[];
  const captureCancelledWrite=request=>{if(request.url().includes('/rest/v1/rpc/'))cancelledWrites.push(request.url());};
  page.on('request',captureCancelledWrite);
+ await checkImmediateNumericReentry(input);
  report.cancelProjectPrice=await checkNumericCancellation(input);
  page.off('request',captureCancelledWrite);
  assert.deepEqual(cancelledWrites,[],'Cancelled numeric edits must not write a price override');
