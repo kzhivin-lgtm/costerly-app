@@ -18,23 +18,25 @@ are recorded in [Estimation 9 Parts Check from Upload](ESTIMATION_V9_PARTS_CHECK
   in Project/Object/Profile; explicit0 stays intentional. Existing same-field
   keyboard blur race repaired, no navigation optimization. Clean1247/all10 CI
   and source-equivalent local pass; exact runtime remains separate from records.
-  Actual Core/wrapper rollout verified; owner numeric acceptance pending, V3.8 retained.
+  Actual Core/wrapper rollout verified; owner accepts the tested V3.11 cycle.
+  Latest full preservation: [V3.11 checkpoint](LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md),
+  exact894 files, restored1247 checks/four controls; runtime and records separate.
 
-- Latest published runtime: [Labor V3.10 transitions](LABOR_V3_10_TRANSITIONS_2026_11_28.md),
+- Previous published runtime: [Labor V3.10 transitions](LABOR_V3_10_TRANSITIONS_2026_11_28.md),
   0a99c988. Owned document restoration uses bounded reads; unchanged Back keeps
   valid Project cache, saved edits still refresh. Approval reuses its committed
   plan and overlaps independent context/commercial reads. Percent color/weight
   only. Exact clean1247/all10 CI/full local, controls and actual production
   Core/wrapper parity passed. Owner speed acceptance pending; V3.8 preserved.
 
-- Latest published runtime: [Labor V3.9 Last Estimate](LABOR_V3_9_LAST_ESTIMATE_2026_11_28.md),
+- Previous published runtime: [Labor V3.9 Last Estimate](LABOR_V3_9_LAST_ESTIMATE_2026_11_28.md),
   a38d7278. Only the existing Last Estimate receipt opts into bounded independent
   restore reads. Same access/canonical data/readiness/15s deadline, all other
   callers unchanged. Exact clean 1241/all10 CI, full local stage coverage,
   four controls and actual Core/wrapper parity verified. Production speed
   acceptance pending; last accepted full checkpoint remains V3.8 below.
 
-- Latest owner-accepted preservation: [Labor V3.8 checkpoint](LABOR_V3_8_PRODUCTION_CHECKPOINT_2026_11_28.md),
+- Previous owner-accepted preservation: [Labor V3.8 checkpoint](LABOR_V3_8_PRODUCTION_CHECKPOINT_2026_11_28.md),
   runtimecb70b113,888 exact files, independently restored1231 checks/four controls.
   Late File Review field ACKs no longer clear Project; accepted restored
   Estimating -> Review delay remains. Fresh remaining transition priorities are

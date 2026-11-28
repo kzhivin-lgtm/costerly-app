@@ -107,6 +107,6 @@ main ruleset, then published the exact candidate.
 Actual rollout verified: Railway077aa986-772e-4205-a748-5cf8886b70a3,
 GitHub deployment8135287297 and Pages check141109531524 succeeded. Fresh
 anonymous browser20:36:52 UTC showed Loading then Login; actual Core DOM,
-wrapper metadata/executed telemetry/version.json/health200 agree on V3.11. Authenticated owner acceptance of cancellation is pending.
+wrapper metadata/executed telemetry/version.json/health200 agree on V3.11. Owner subsequently accepted the tested current V3.11 cycle, including several hard reloads on different pages; remaining latency acceptable for now. See LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md.
 Permanent evidence:
 /Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v3.11-numeric-cancel-20261128/.

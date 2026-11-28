@@ -1108,7 +1108,7 @@ Back n4 median0.969s (three0.765-1.095s, one refresh3.577s), compared with older
 4.578s(n1). APPROVE10.213s(n1) is NOT an end-to-end improvement over7.067s(n1),
 although return preparation decreased4.085->3.241s. Project full reload8.074s
 cannot be directly compared with previous File Review11.517s. Small samples.
-IMPLEMENTATION/PUBLICATION VERIFIED, OWNER ACCEPTANCE PENDING, P1, USER REQUEST, Labor V3.11:
+COMPLETED, OWNER-ACCEPTED V3.11, P1, USER REQUEST, 28November2026:
 numeric Escape/empty blur cancellation in
 Project/Object and explicitly Profile. Restore focus-entry value (including
 prior unsaved draft), explicit0 remains real edit under existing validation.
@@ -1121,6 +1121,23 @@ source-equivalent full local633.740s. Numeric same-field keyboard blur race
 confirmed/fixed and retained in permanent checks; failed first candidate not
 published. Ordinary Markdown receipt is the only source/publication difference. Actual
 Railway077aa986/Pages/Core/wrapper/version/health parity verified20:36:52 UTC.
+FULL CHECKPOINT, OWNER REQUEST, P1, work3.17.4.6: owner accepts the current
+V3.11 cycle and several hard reloads on different pages; remaining latency is
+acceptable for now. APPROVED recolor was withdrawn, keep current styling.
+Exact894 runtime files independently restored,1247 Python checks/four frozen
+controls passed. Exact source/release receipts, runtime/records tags, bundle,
+manifest and final remote verification are preserved in
+notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md and its checkpoint.json.
+
+ACTIVE, USER-REQUESTED SECURITY AUDIT, P1, 28November2026: after checkpoint,
+review anonymous and authenticated nonadmin access, ID substitution/tenant
+isolation, admin routes/RPC, credentials in browser/Git, direct DB permissions,
+price/quantity tampering, auth brute force, XSS/uploads and prompt injection.
+Check payments/promo replay only if implemented. Read-only production metadata
+and safe local tests, no production business writes or speculative runtime fix.
+Separate verified vulnerabilities from untested risk and propose repairs.
+No new major/block/work number assigned; audit does not change runtime scope.
+
 DEFERRED AGENT PROPOSAL, P2, CI READY DIAGNOSTIC: one Profile ready failure
 following two Core document navigations; no server exception, unchanged Profile
 source, full local and unchanged-source full remote replay passed. Cause unknown;
