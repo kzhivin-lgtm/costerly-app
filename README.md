@@ -1,11 +1,12 @@
 # Costerly
 
-Текущий production: **Labor V4.2**, уточнение29ноября2026,
-runtime `86c061339557befac724c870e80edd2b166749bd`. Утверждённый File Review, общее распознавание названия
-по роли текста/ячейкам/разным видам, заглавный Unknown и одинаковые disabled
-Search again/Add details. Технические проверки1396/11 и Core/wrapper parity
-успешны. LF1 fallback принят владельцем; production-приёмка исправленного Adda
-и оставшихся UI-сценариев открыта. [История и границы](notes/RELEASE_HISTORY.md).
+Текущий production: **Labor V4.3**,29ноября2026,
+runtime `4c55f530d2499b2c20e773a75570843504d1ceaf`. Materials в Object Details разделены на компактные
+раскрываемые группы с подытогами; Metal появляется только при конструкционном
+металле. Цены и формулы не изменены. Полный local gate и clean exact-SHA GitHub
+gate:1413 Python/11 browser suites, Core/wrapper delivery подтверждён.
+Свежая пользовательская приёмка группировки остаётся открытой.
+[История и границы](notes/RELEASE_HISTORY.md).
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
 Сохранён [checkpoint V3.12 с частичной приёмкой](notes/LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).

@@ -79,3 +79,46 @@ Full local gate subsequently passed:1413 Python checks and all11 mandatory brows
 suites,551.430s. Navigation119.210s, Calculation132.506s. This is a dirty-tree
 local gate, not the later clean exact-SHA GitHub artifact. Failed attempts above
 are retained separately. Remote gate and public delivery are still pending.
+
+## Published exact-SHA release
+
+LaborV4.3 published29November2026, work reference3.17.4.6 retained. Exact runtime
+`4c55f530d2499b2c20e773a75570843504d1ceaf`, build `labor-v4.3-b20261129152331-material-groups-detection-v8.4.29`.
+Normal `tools/promote_ui_release.py SHA --publish` promoted86c06133 to this SHA;
+GitHub main ref independently matched. Detection remains8.4.29. No new
+Estimation release, catalog policy, price formula, physical quantity or schema.
+
+- Full local gate:1413 Python checks/all11 browser suites,551.430s.
+- Clean exact-SHA [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46280699818/job/141401964770):
+  run46280699818, job141401964770, all1413/11 passed,563.592s.
+- Official artifact15318417217, ui-contract-4c55f530d2499b2c20e773a75570843504d1ceaf,1813936bytes;
+  SHA256 `9cd5698f54a2e92c40750051201e352e1a942522d3a16f7755d10f6b6f462b5f`.
+  Digest, ZIP CRC, exact clean SHA, every stage exit0, all11 suites and four
+  Navigation group-contract receipts were independently checked locally.
+- Main ruleset27499066 active, strict UI release gate from trusted App15368,
+  no bypass actors, deletion/non-fast-forward protections retained. Real remote
+  state checked after publication, not inferred from source or local hooks.
+- Candidate source archive5230403bytes, CRC passed; all18 staged files match ZIP
+  bytes. SHA256 `1a0f4b90abcc36e626bda75bf721e4c5aad2c44df1edfbd422e2fdbb293a186f`.
+  Existing backup helper, exclusions and5242880byte limit retained.
+  Owner's71 journal lines and untracked node_modules symlink preserved/excluded
+  from commit. This is a source backup, not a new accepted preservation checkpoint.
+- Core deployment8147620396, provider label `costerly / staging`, success
+ 16:03:05UTC. Provider label alone is not proof of public production delivery.
+  Public CUA browser then showed exact4.3 Core DOM and wrapper meta, ready iframe1.
+  Anonymous Sign in only, not authenticated Object acceptance.
+- Uncached public version.json and Core health returned200 at16:03:54UTC,
+  exact build and `ok` respectively. These agree with actual browser delivery.
+- Cloudflare Pages141402033869 success. Independent legacy Workers Builds
+ 141403347824 failure: output provides a build link only, textnull/annotations0.
+  This existing deferred integration is not claimed fixed or a passed check.
+  It did not replace the required trusted gate or actual delivery checks.
+
+UI behavior contract and the existing mandatory gate include the approved
+nesting. Only the superseded zero-nested-details expectation was replaced.
+Financial, scoped receipt, disabled/retry, auth, recovery, progress and persistence
+assertions remain. Earlier local failed attempts are retained above and privately.
+New grouping is technically deployed; owner's fresh authenticated Object
+acceptance remains open. Catalog work stays explicitly deferred. Fully accepted
+V3.11 and partialV3.12 checkpoints, filename/logout deferrals remain unchanged.
+No separate backup checkpoint or full user acceptance is claimed.

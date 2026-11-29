@@ -7,19 +7,20 @@
 
 ## Текущее состояние на 29 ноября 2026
 
-[verified] Production: **Labor V4.2**, commit `86c061339557befac724c870e80edd2b166749bd`,
-build `labor-v4.2-b20261129122012-file-review-subject-detection-v8.4.29`. Уточнение опубликовано29ноября2026 через штатный publisher.
-Exact-SHA clean GitHub gate:1396 Python/11 browser suites, локальный полный
-gate и source archive подтверждены отдельно. Core/wrapper DOM, uncached
-version.json и health200 совпадают. LF1 fallback принят владельцем; новый
-Adda extraction подтверждён на реальномOCR локально, production-приёмка открыта.
-[Состав и доказательства](LABOR_V4_2_FILE_REVIEW_2026_11_29.md).
+[verified] Production: **Labor V4.3**, commit `4c55f530d2499b2c20e773a75570843504d1ceaf`,
+build `labor-v4.3-b20261129152331-material-groups-detection-v8.4.29`. Опубликовано29ноября2026 штатным publisher.
+Внутри Materials один уровень компактных раскрываемых категорий, существующие
+цены, количества, формулы и общий итог сохранены. Full local gate:1413/11,
+551.430s. Clean exact-SHA GitHub gate:1413/11,563.592s, официальный артефакт
+проверен отдельно. Core/wrapper DOM, uncached version.json и health200 совпадают.
+Это техническая публикация; свежая приёмка владельцем в Object остаётся открытой.
+[Состав и доказательства](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md).
 
 Последний сохранённый checkpoint: **Labor V3.12 с частичной приёмкой**,
 [архив и восстановление](LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
 Его цены приняты, ручные filename/logout отложены, эти статусы не меняются.
 Последний полностью принятый checkpoint: **Labor V3.11**, runtime a4052c00,
-[архив](LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md). Новый checkpoint V4.2
+[архив](LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md). Новый checkpoint V4.3
 без production-приёмки не устанавливается.
 
 Номера релизов, номера КП V1/V2 и номера работ 3.17.4.6 не взаимозаменяемы.
@@ -28,6 +29,13 @@ Adda extraction подтверждён на реальномOCR локально
 runtime. Documentation-only обновление журналов не повышает версию приложения.
 
 ## Labor V4
+
+- **V4.3,29.11.2026**, runtime `4c55f530`: Object Materials, четыре группы для
+  Adda и условный Metal, native раскрытие, подытоги, Front panels внутри Panels
+  & timber. Старые строки/редакторы/receipt сохранены; ценовые ветки не менялись.
+  1413/11 local и clean exact-SHA gates, Core/wrapper delivery успешны.
+  Свежая пользовательская приёмка открыта.
+  [Протокол](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md#published-exact-sha-release).
 
 - **V4.2, уточнение29.11.2026**, runtime `86c06133`: общее различение
   названия и служебных реквизитов, subject/view внутри OCR HTML-ячейки,
