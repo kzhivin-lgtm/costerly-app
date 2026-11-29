@@ -85,3 +85,44 @@ expected version is synchronized, not removed; the entire existing Naming lab
 module is now mandatory in the same gate. Product/runtime source is unchanged
 from2268eb15; in-flight local UI evidence is retained, and the corrected exact
 commit still requires its own complete clean GitHub gate.
+
+
+## Published result
+
+[verified] LaborV4.2 published29November2026, exact runtime `bc021ff06ac7edb475487d502bf6f4efab9f77f2`,
+build `labor-v4.2-b20261129113030-file-review-identity-detection-v8.4.29`. Normal publisher verified the successful trusted exact-SHA
+check and active strict/no-bypass main rule before publication.
+[Official gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46258861034/job/141333739525):1351 Python checks/11 browser suites,
+clean exact commit, runtime execution579.81s. Official artifact
+15309248007 SHA256 `ca34c8cb34a88d4163442d5861e7dd93260030dc32248f6988c86920a7ef1d56` verified against GitHub
+digest, CRC, exact clean SHA and all required exits; new File Review browser
+geometry is present in all four Navigation contexts.
+
+Local evidence is deliberately separate: original worktree/UI run1321/11 passed
+667.666s, followed by expanded complete Python1351 passed46.20s and focused
+Naming40 passed. Only tests/verification selection and this record changed in
+the second candidate; product runtime is byte-identical to2268eb15. The local
+runner truthfully retains its old recorded HEAD/dirty state; the clean exact-SHA
+claim belongs to the official GitHub artifact, not a rewritten local report.
+
+Anonymous served check `2026-11-29T12:01:14.248358+00:00` verified Core DOM, wrapper DOM,
+fresh version.json and health200. Native Chrome control was unavailable; the
+available in-app browser is anonymous. This verifies delivery, not the owner's
+authenticated File Review or a fresh paid recognition result. Owner design
+approval is preserved; actual layout/naming production acceptance stays in TODO.
+The new naming policy applies to new processing. No historical project name or
+issued PDF was mass-rewritten. Existing security/filename manual deferrals remain.
+
+Evidence: `/Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v4.2-file-review-20261129/`.
+Validated final source archive5209305bytes, unchanged5MiB guard. Original71 local
+journal lines and node_modules remain uncommitted. No new checkpoint requested.
+Rollback remains a newly stamped forward revert through the full gate/publisher.
+
+Deployment8144699269 reported success (provider label costerly/staging); actual
+public Core/wrapper parity above independently verifies the intended site. Pages
+141336763272 succeeded. Separate legacy Workers Builds141337440292 failed again;
+its output exposes a Cloudflare build link but no cause. That pre-existing
+deferred integration remains separate in TODO, not silently declared repaired.
+Default Python User-Agent received403 from the public metadata route; ordinary
+browser and an ordinary HTTP User-Agent both returned the expected4.2 JSON and
+health200. No certificate, Auth or permission protection was changed.

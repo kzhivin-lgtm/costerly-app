@@ -26,12 +26,11 @@ checkpoint archive, records/FULL_CHAT_HANDOFF_PRIVATE.md. Это датиров�
 
 ## Текущий runtime и принятый checkpoint
 
-Production Labor V4.1: `dbaf688e4d1ecd13b30765bbd4c756d8fc28077f`, опубликован29 ноября.
-Только Processing по утверждённому эскизу, сглаживание на существующем таймере.
-Полный чистый local/exact-SHA gate1266/11 и фактическая Core/wrapper parity
-проверены. Владелец29 ноября принял обычный цикл Processing и оформление.
-[Точная публикация и матрица](LABOR_V4_1_PROCESSING_2026_11_29.md).
-V3.12 цены ранее приняты; его manual filename/logout по-прежнему отложены.
+Production Labor V4.2: `bc021ff06ac7edb475487d502bf6f4efab9f77f2`, опубликован29ноября2026.
+Утверждённый File Review и Naming/Project fallback технически проверены1351/11,
+Core/wrapper delivery подтверждён. [Протокол](LABOR_V4_2_FILE_REVIEW_2026_11_29.md).
+Эскиз принят; реальная production-приёмка интерфейса и новой загрузки открыта.
+Processing V4.1 ранее принят владельцем по обычному циклу.
 
 Последний принятый полный checkpoint Labor V3.11: runtime `a4052c00`, records
 `0fab9396`, 894 файлов, независимое восстановление, сохранённые gates/контроли.

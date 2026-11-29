@@ -7,19 +7,19 @@
 
 ## Текущее состояние на 29 ноября 2026
 
-[verified] Production: **Labor V4.1**, commit `dbaf688e4d1ecd13b30765bbd4c756d8fc28077f`,
-build `labor-v4.1-b20261129101036-processing-progress-detection-v8.4.29`. Полный чистый локальный и exact-SHA remote gate:
-1266 Python checks и11 browser suites. Реальные Core DOM, wrapper meta,
-исполненная telemetry, uncached version.json и health200 сверены после rollout.
-Владелец29 ноября принял обычный цикл Processing и новый дизайн; его скриншот
-подтверждает переход в File Review. Общий SLA всех документов не заявляется.
-[Проверки и границы приёмки](LABOR_V4_1_PROCESSING_2026_11_29.md).
+[verified] Production: **Labor V4.2**, commit `bc021ff06ac7edb475487d502bf6f4efab9f77f2`,
+build `labor-v4.2-b20261129113030-file-review-identity-detection-v8.4.29`. Опубликован29ноября2026 через штатный publisher.
+Exact-SHA clean GitHub gate:1351 Python checks/11 browser suites; локальная
+проверка и source archive подтверждены отдельно. Реальные Core/wrapper DOM,
+uncached version.json и health200 совпадают. Дизайн File Review утверждён;
+production-приёмка интерфейса и нового распознавания остаётся открытой.
+[Состав, источники и доказательства](LABOR_V4_2_FILE_REVIEW_2026_11_29.md).
 
 Последний сохранённый checkpoint: **Labor V3.12 с частичной приёмкой**,
 [архив и восстановление](LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
 Его цены приняты, ручные filename/logout отложены, эти статусы не меняются.
 Последний полностью принятый checkpoint: **Labor V3.11**, runtime a4052c00,
-[архив](LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md). Новый checkpoint V4.1
+[архив](LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md). Новый checkpoint V4.2
 без production-приёмки не устанавливается.
 
 Номера релизов, номера КП V1/V2 и номера работ 3.17.4.6 не взаимозаменяемы.
@@ -28,6 +28,12 @@ build `labor-v4.1-b20261129101036-processing-progress-detection-v8.4.29`. Пол
 runtime. Documentation-only обновление журналов не повышает версию приложения.
 
 ## Labor V4
+
+- **V4.2,29.11.2026**, runtime `bc021ff0`: File Review по утверждённому
+  левому превью, Metadata/dashboard/Unknown и disabled ADD DETAILS; фильтр
+  служебных надписей и короткий Project fallback по предметам.1351/11 exact-SHA
+  gate и served parity успешны, production-приёмка ожидается.
+  [Протокол](LABOR_V4_2_FILE_REVIEW_2026_11_29.md).
 
 | Версия | Дата | Что изменилось | Опубликованный runtime / доказательства |
 |---|---|---|---|

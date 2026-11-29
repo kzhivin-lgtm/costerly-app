@@ -1,10 +1,10 @@
 # Costerly
 
-Текущий production: **Labor V4.1**, опубликован 29 ноября 2026,
-runtime `dbaf688e4d1ecd13b30765bbd4c756d8fc28077f`. Processing обновлён по согласованному эскизу;
-технические проверки и Core/wrapper parity успешны. Владелец принял обычный цикл
-Processing и оформление29 ноября2026. [Протокол](notes/LABOR_V4_1_PROCESSING_2026_11_29.md).
-[Состав релизов и доказательства](notes/RELEASE_HISTORY.md).
+Текущий production: **Labor V4.2**, опубликован29ноября2026,
+runtime `bc021ff06ac7edb475487d502bf6f4efab9f77f2`. File Review обновлён по принятому эскизу,
+Naming/Project name отсекают служебные надписи и используют короткий fallback.
+Технические проверки1351/11 и Core/wrapper parity успешны; фактическая
+production-приёмка владельцем пока открыта.
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
 Сохранён [checkpoint V3.12 с частичной приёмкой](notes/LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
