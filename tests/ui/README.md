@@ -1,5 +1,13 @@
 # Persistent UI release contract
 
+Labor V4.1 adds `processing.mjs` to the mandatory complete gate (11 browser
+suites). It runs the actual Processing HTML/CSS/controller with an offline
+localhost document and controlled browser clock: fast/long stages, multiple
+Discovery batches, stable fill through DOM replacement, same-font inline timer,
+scoped colors, desktop/mobile, matching/stale File Review, failure, repeat upload
+and existing unconfirmed-upload recovery. These are synthetic browser controls,
+not a production-latency or owner-acceptance claim.
+
 Labor V3.12 extends the existing Auth suite with production removal/auth handlers
 and native Streamlit sessions: two idle member clients are logged out by one
 owner removal, while owner/other clients remain. Browser storage/resume cookie

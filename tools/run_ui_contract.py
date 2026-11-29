@@ -43,8 +43,16 @@ UNIT_TESTS = [
     "tests/test_agent_timing.py::test_v848_ada_compares_every_same_sheet_pair_independently_of_grouping",
     "tests/test_agent_timing.py::test_isometric_membership_uses_primary_attachment_without_extra_requests",
     "tests/test_agent_timing.py::test_presentation_render_without_technical_match_never_creates_registry_object",
+    "tests/test_agent_timing.py::test_processing_stage_shows_inline_timer_and_approved_subtitle",
+    "tests/test_agent_timing.py::test_processing_stage_starts_empty_until_elapsed_work_is_observed",
+    "tests/test_agent_timing.py::test_processing_stage_exposes_real_phase_and_completion",
+    "tests/test_agent_timing.py::test_processing_stage_exposes_a_terminal_failure_without_a_live_timer",
+    "tests/test_agent_timing.py::test_processing_error_path_terminates_the_browser_progress_shell",
+    "tests/test_agent_timing.py::test_processing_stage_exposes_expected_file_review_seconds",
+    "tests/test_agent_timing.py::test_processing_stage_retains_internal_plan_without_visible_forecast",
+    "tests/test_agent_timing.py::test_processing_progress_uses_file_specific_stage_plan_and_real_stage_signals",
 ]
-BROWSER_SUITES = ["navigation.mjs", "calculation.mjs", "objects_v2.mjs", "profile_save.mjs", "profile_recovery.mjs", "screen_recovery.mjs", "version_refresh.mjs", "auth_resume.mjs", "compatibility_recovery.mjs", "prices.mjs"]
+BROWSER_SUITES = ["navigation.mjs", "calculation.mjs", "objects_v2.mjs", "profile_save.mjs", "profile_recovery.mjs", "screen_recovery.mjs", "version_refresh.mjs", "auth_resume.mjs", "compatibility_recovery.mjs", "prices.mjs", "processing.mjs"]
 
 
 def main() -> int:

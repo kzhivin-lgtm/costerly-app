@@ -606,6 +606,43 @@ def apply_base_css() -> None:
             transition: width 140ms linear;
         }
 
+
+        /* Labor V4.1, scoped to the accepted Processing sketch. */
+        .post-upload-stage.processing-stage .post-upload-subtitle {
+            font-size: 18px !important;
+            font-weight: 400 !important;
+            line-height: 1.5 !important;
+            letter-spacing: 0 !important;
+            text-transform: none !important;
+            color: #706674 !important;
+            margin-top: 24px !important;
+            white-space: normal !important;
+        }
+
+        .post-upload-stage.processing-stage .post-upload-stage__timer {
+            display: inline-block;
+            margin: 0 0 0 20px;
+            font: inherit;
+            color: inherit;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .post-upload-stage.processing-stage .custom-progress-track {
+            background: #E2DCE9;
+        }
+
+        .post-upload-stage.processing-stage .custom-progress-fill {
+            background: var(--color-accent);
+            transition: width 200ms linear;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .post-upload-stage.processing-stage .custom-progress-fill {
+                transition: none;
+            }
+        }
+
         .custom-progress-fill.is-running {
             background: linear-gradient(
                 90deg,

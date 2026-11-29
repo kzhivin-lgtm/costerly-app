@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { chromium } from 'playwright';
+import { chromeOptions, reportPath } from './support.mjs';
+
+const python = process.env.VIRTUAL_ENV ? resolve(process.env.VIRTUAL_ENV, 'bin/python') : resolve('.venv/bin/python');
+const fixture = JSON.parse(execFileSync(python, ['tests/ui/processing_fixture.py'], { encoding: 'utf8' }));
+const browser = await chromium.launch(chromeOptions);
+const results = [];
+const errors = [];
+const upload = '<div class="upload-screen-active"><section data-testid="stFileUploaderDropzone"><input type="file"></section></div>';
+async function boot(width = 1280) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } });
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => route.abort());
+  await page.route('http://localhost/processing-fixture', route => route.fulfill({ contentType: 'text/html', body: '<html></html>' }));
+  await page.goto('http://localhost/processing-fixture');
+  await page.clock.install({ time: new Date('2026-11-29T10:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-11-29T10:00:01Z'));
+  await page.setContent(fixture.styles + upload + '<div id="stage-source" style="display:none"></div>' +
+    '<div id="unrelated" class="custom-progress-track"><div class="custom-progress-fill is-running"></div></div>' + fixture.script);
+  await page.locator('input[type=file]').setInputFiles({ name: 'drawing.pdf', mimeType: 'application/pdf', buffer: Buffer.from('offline fixture') });
+  await page.locator('#costerly-upload-processing-shell').waitFor();
+  await page.evaluate(() => { window.fixtureFill = document.querySelector('#costerly-upload-processing-shell .custom-progress-fill'); });
+  return page;
+}
+async function stage(page, name) {
+  await page.evaluate(markup => {
+    document.querySelector('#stage-source').innerHTML = markup;
+    const node = document.querySelector('#stage-source .post-upload-stage');
+    node.dataset.processingStageStartedAtMs = String(Date.now());
+  }, fixture.stages[name]);
+}
+async function progress(page) {
+  return page.evaluate(() => Number.parseFloat(document.querySelector('#costerly-upload-processing-shell .custom-progress-fill').style.width));
+}
+try {
+  for (const width of [1280, 390, 320]) {
+    const page = await boot(width);
+    const layout = await page.locator('#costerly-upload-processing-shell').evaluate(shell => {
+      const caption = shell.querySelector('.post-upload-subtitle');
+      const timer = shell.querySelector('.post-upload-stage__timer');
+      const a = getComputedStyle(caption), b = getComputedStyle(timer);
+      return { title: shell.querySelector('h1').textContent, text: shell.textContent,
+        caption: { font: a.fontFamily, size: a.fontSize, weight: a.fontWeight, color: a.color },
+        timer: { font: b.fontFamily, size: b.fontSize, weight: b.fontWeight, color: b.color },
+        inline: timer.parentElement === caption,
+        fills: shell.querySelectorAll('.custom-progress-fill').length,
+        fill: getComputedStyle(shell.querySelector('.custom-progress-fill')).backgroundColor,
+        track: getComputedStyle(shell.querySelector('.custom-progress-track')).backgroundColor,
+        unrelated: getComputedStyle(document.querySelector('#unrelated')).backgroundColor,
+        right: caption.getBoundingClientRect().right, width: innerWidth };
+    });
+    assert.equal(layout.title, 'Reading your file...');
+    assert(!/RFQ|Elapsed|\(F /.test(layout.text), JSON.stringify(layout));
+    assert.deepEqual(layout.caption, layout.timer);
+    assert.equal(layout.caption.size, '18px');
+    assert.equal(layout.inline, true);
+    assert.equal(layout.fills, 1);
+    assert.equal(layout.fill, 'rgb(128, 73, 198)');
+    assert.equal(layout.track, 'rgb(226, 220, 233)');
+    assert.equal(layout.unrelated, 'rgb(216, 90, 90)', 'Processing CSS must not recolor another screen');
+    assert(layout.right <= layout.width, JSON.stringify(layout));
+    assert.equal(await progress(page), 0);
+    await stage(page, 'pre_fusion');
+    await page.clock.runFor(8000);
+    const beforePlan = await progress(page);
+    assert(beforePlan > 0 && beforePlan < 24);
+    await stage(page, 'discovery_1');
+    await page.clock.runFor(29000);
+    const tailStart = await progress(page);
+    await page.clock.runFor(7800);
+    const tailEnd = await progress(page);
+    assert(tailEnd - tailStart > 0.5, `Slow stage must keep moving: ${tailStart} -> ${tailEnd}`);
+    assert(tailEnd < 100 * 38 / 60, 'Cannot spend the following unfinished stage');
+    const beforeReceipt = await progress(page);
+    await stage(page, 'membership_review');
+    const afterReceipt = await progress(page);
+    assert(afterReceipt - beforeReceipt < 0.25, `Receipt must not jump: ${beforeReceipt} -> ${afterReceipt}`);
+    await page.clock.runFor(1000);
+    assert(await progress(page) > afterReceipt);
+    assert(await page.evaluate(() => window.fixtureFill === document.querySelector('#costerly-upload-processing-shell .custom-progress-fill')));
+    const elapsed = await page.locator('#costerly-upload-processing-shell [data-processing-elapsed-label]').textContent();
+    assert.match(elapsed, /^\d\d:\d\d$/);
+    await page.screenshot({ path: reportPath(`processing-${width}.png`) });
+    results.push({ width, beforePlan, tailStart, tailEnd, beforeReceipt, afterReceipt, elapsed });
+    await page.close();
+  }
+
+  const multiple = await boot();
+  await stage(multiple, 'pre_fusion'); await multiple.clock.runFor(8000);
+  await stage(multiple, 'discovery_1');
+  await multiple.evaluate(() => {
+    const node = document.querySelector('#stage-source .post-upload-stage');
+    const plan = JSON.parse(node.dataset.processingPlan);
+    plan.stages.splice(1, 1, { id: 'discovery_1', expected_seconds: 15 }, { id: 'discovery_2', expected_seconds: 15 });
+    node.dataset.processingPlan = JSON.stringify(plan);
+    node.appendChild(document.createElement('span'));
+  });
+  await multiple.clock.runFor(5000);
+  const firstBatch = await progress(multiple);
+  await multiple.evaluate(() => { const node = document.querySelector('#stage-source .post-upload-stage'); node.dataset.processingStageId = 'discovery_2'; node.appendChild(document.createElement('span')); });
+  assert((await progress(multiple)) - firstBatch < 0.25);
+  await multiple.clock.runFor(2000);
+  assert(await progress(multiple) > firstBatch);
+  assert(await progress(multiple) < 100 * 38 / 60);
+  results.push('Multiple Discovery batches retain their own stage ranges without a receipt jump.');
+  await multiple.close();
+
+  const page = await boot();
+  await stage(page, 'pre_fusion'); await page.clock.runFor(8000);
+  await stage(page, 'discovery_1'); await page.clock.runFor(6000);
+  const beforeFast = await progress(page);
+  await stage(page, 'membership_review');
+  assert((await progress(page)) - beforeFast < 0.25, 'Fast completed stage must not teleport the bar');
+  await page.clock.runFor(2000);
+  assert(await progress(page) > 63, 'Catch-up must not strand a short file');
+
+  await stage(page, 'complete');
+  await page.clock.runFor(220);
+  await page.evaluate(() => {
+    document.querySelector('.upload-screen-active').remove();
+    const review = document.createElement('div'); review.id = 'review';
+    review.innerHTML = '<div id="costerly-file-review-screen-active"></div><div class="file-review-summary-card-marker" data-file-review-run-id="stale-run"></div><div class="file-review-detected-title">Items</div><div class="st-key-costerly_header_controls"><button>New Estimate</button><button>Profile</button></div>';
+    document.body.appendChild(review);
+  });
+  await page.clock.runFor(780);
+  assert(await progress(page) < 100, 'Stale review DOM must not confirm completion');
+  assert.equal(await page.locator('#costerly-upload-processing-shell').count(), 1);
+  await page.evaluate(() => { document.querySelector('.file-review-summary-card-marker').dataset.fileReviewRunId = 'processing-run-1'; document.querySelector('#review').appendChild(document.createElement('span')); });
+  await page.clock.runFor(300);
+  assert.equal(await page.locator('#costerly-upload-processing-shell').count(), 0);
+  assert.equal(await page.evaluate(() => window.__costerlyProcessingElapsedTimerV5), null);
+  results.push('Matching File Review readiness alone releases completion; stale run stays covered.');
+
+  await page.evaluate(upload => { document.querySelector('#review').remove(); document.querySelector('#stage-source').innerHTML = ''; document.body.insertAdjacentHTML('beforeend', upload); }, upload);
+  await page.locator('input[type=file]').setInputFiles({ name: 'second.pdf', mimeType: 'application/pdf', buffer: Buffer.from('second fixture') });
+  assert.equal(await progress(page), 0);
+  await stage(page, 'failed'); await page.clock.runFor(200);
+  assert.equal(await page.locator('#costerly-upload-processing-shell').count(), 0);
+  assert.equal(await page.evaluate(() => window.__costerlyProcessingElapsedTimerV5), null);
+  results.push('Second upload resets to zero; failure stops the timer and releases the shell.');
+  await page.close();
+
+  const pending = await boot(); await pending.clock.runFor(46000);
+  assert.equal(await pending.locator('#costerly-upload-processing-shell').count(), 0);
+  assert.equal(await pending.evaluate(() => window.__costerlyProcessingElapsedTimerV5), null);
+  results.push('Unconfirmed upload retains the existing actionable timeout recovery.');
+  await pending.close();
+  assert.deepEqual(errors, []);
+  writeFileSync(reportPath('processing.json'), JSON.stringify({ results, errors }, null, 2));
+  console.log('Processing contract passed:', results.length, 'controlled scenarios');
+} finally { await browser.close(); }

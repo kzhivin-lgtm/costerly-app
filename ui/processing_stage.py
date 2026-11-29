@@ -4,8 +4,8 @@ import html
 import json
 
 
-PROCESSING_TITLE = "Reading your RFQ file..."
-PROCESSING_SUBTITLE = "Detecting scope items for estimation"
+PROCESSING_TITLE = "Reading your file..."
+PROCESSING_SUBTITLE = "Identifying items for your estimate"
 PROCESSING_MARKER_ID = "costerly-processing-screen-active"
 
 
@@ -39,10 +39,6 @@ def post_upload_stage_html(
     if marker_id:
         marker_html = f'<div id="{html.escape(marker_id)}" style="display:none"></div>'
 
-    subtitle_html = ""
-    if subtitle:
-        subtitle_html = f'<div class="post-upload-subtitle">{html.escape(subtitle)}</div>'
-
     progress_html = ""
     if include_progress:
         value = max(0.0, min(1.0, float(progress_value)))
@@ -64,25 +60,17 @@ def post_upload_stage_html(
     timer_html = ""
     if elapsed_seconds is not None:
         seconds = max(0, int(elapsed_seconds))
-        forecast_html = ""
-        forecast_attr = ""
-        if expected_file_review_seconds is not None:
-            forecast_seconds = max(0, int(round(expected_file_review_seconds)))
-            forecast_label = f"F {forecast_seconds // 60:02d}:{forecast_seconds % 60:02d}"
-            forecast_attr = f' data-processing-forecast-label="{forecast_label}"'
-            forecast_html = (
-                ' <span class="post-upload-stage__forecast">'
-                f'({forecast_label})'
-                '</span>'
-            )
         timer_html = (
-            f'<div class="post-upload-stage__timer"{forecast_attr}>'
+            '<span class="post-upload-stage__timer">'
             '<span data-processing-elapsed-label>'
-            f'Elapsed {seconds // 60:02d}:{seconds % 60:02d}'
-            '</span>'
-            f'{forecast_html}'
-            '</div>'
+            f'{seconds // 60:02d}:{seconds % 60:02d}'
+            '</span></span>'
         )
+
+    subtitle_html = (
+        f'<div class="post-upload-subtitle">{html.escape(subtitle)}{timer_html}</div>'
+        if subtitle else timer_html
+    )
 
     complete_attr = ' data-processing-complete="true"' if complete else ""
     phase_attr = (
@@ -135,7 +123,6 @@ def post_upload_stage_html(
         f'{subtitle_html}'
         '</div>'
         f'{progress_html}'
-        f'{timer_html}'
         f'{error_html}'
         f'{slow_html}'
         '</div>'
@@ -165,6 +152,7 @@ def processing_stage_html(
     return post_upload_stage_html(
         title=PROCESSING_TITLE,
         subtitle=PROCESSING_SUBTITLE,
+        stage_class="processing-stage",
         marker_id=marker_id,
         include_progress=include_progress,
         progress_value=progress_value,

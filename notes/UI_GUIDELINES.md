@@ -3,6 +3,19 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V4.1 Processing, owner approved 29 November 2026
+
+Scope: Upload acknowledgement shell and real Processing, ending at the existing
+File Review handoff. Reading your file..., Identifying items for your estimate,
+then mm:ss in the same18px font/weight/color. Remove RFQ, Elapsed and visible
+forecast from Processing only. Purple fill on a neutral track; preserve shared
+styles on other screens. The existing200ms timer owns smooth bounded progress;
+real receipts release stage ranges, a pending stage approaches its boundary,
+completion remains tied to matching File Review readiness. Preserve one visible
+fill, zero start, no rollback/reset on DOM replacement, failure/timeout cleanup
+and fresh-upload reset. Estimating, Detection, data/models, navigation, auth and
+File Review metrics are unchanged. [Approved matrix and evidence](LABOR_V4_1_PROCESSING_2026_11_29.md).
+
 ## Labor V3.12 employee removal, owner approved 28 November 2026
 
 Only after accepted removal, send a one-shot logout to that user/company's native

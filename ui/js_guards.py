@@ -3738,7 +3738,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
             }
 
             const previousRuntime = parentWindow.__costerlyUploadInteractionRuntime;
-            if (previousRuntime && previousRuntime.version === "v1123") {
+            if (previousRuntime && previousRuntime.version === "v41") {
                 return;
             }
             if (previousRuntime && typeof previousRuntime.dispose === "function") {
@@ -3758,11 +3758,11 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 const REAL_PROCESSING_MARKER_ID = 'costerly-processing-screen-active';
                 const FILE_REVIEW_MARKER_ID = 'costerly-file-review-screen-active';
                 const SHELL_ACTIVE_CLASS = 'costerly-upload-processing-shell-active';
-                const SHELL_BOUND_ATTR = 'data-costerly-processing-shell-bound-v1123';
-                const GUARD_BOUND_ATTR = 'data-costerly-upload-interaction-bound-v1123';
-                const INSTALLED_FLAG = '__costerlyUploadInteractionGuardsV1123Installed';
+                const SHELL_BOUND_ATTR = 'data-costerly-processing-shell-bound-v41';
+                const GUARD_BOUND_ATTR = 'data-costerly-upload-interaction-bound-v41';
+                const INSTALLED_FLAG = '__costerlyUploadInteractionGuardsV41Installed';
                 const RUNTIME_KEY = '__costerlyUploadInteractionRuntime';
-                const RUNTIME_VERSION = 'v1123';
+                const RUNTIME_VERSION = 'v41';
                 const ELAPSED_STARTED_AT_KEY = '__costerlyProcessingElapsedStartedAtV5';
                 const ELAPSED_TIMER_KEY = '__costerlyProcessingElapsedTimerV5';
                 const LAST_ELAPSED_SECONDS_KEY = '__costerlyLastProcessingElapsedSecondsV5';
@@ -3884,8 +3884,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 function elapsedLabel(seconds) {
                     const minutes = Math.floor(seconds / 60);
                     const remainder = seconds % 60;
-                    return 'Elapsed ' +
-                        String(minutes).padStart(2, '0') + ':' +
+                    return String(minutes).padStart(2, '0') + ':' +
                         String(remainder).padStart(2, '0');
                 }
 
@@ -3917,43 +3916,6 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 function browserElapsedSeconds() {
                     const startedAt = Number(window[ELAPSED_STARTED_AT_KEY] || 0);
                     return startedAt ? Math.max(0, (Date.now() - startedAt) / 1000) : 0;
-                }
-
-                function updateForecastLabel(seconds) {
-                    if (!Number.isFinite(seconds) || seconds <= 0) return;
-                    const rounded = Math.round(seconds);
-                    const label = 'F ' + String(Math.floor(rounded / 60)).padStart(2, '0') +
-                        ':' + String(rounded % 60).padStart(2, '0');
-                    // The upload shell is deliberately the only visible bar
-                    // for the full lap. It was created before the forecast
-                    // existed, so add its forecast node instead of waiting for
-                    // a replaced server stage to become visible.
-                    const shellTimer = document.getElementById(SHELL_ID)
-                        ?.querySelector('.post-upload-stage__timer');
-                    if (shellTimer && !shellTimer.querySelector('.post-upload-stage__forecast')) {
-                        const forecastNode = document.createElement('span');
-                        forecastNode.className = 'post-upload-stage__forecast';
-                        shellTimer.appendChild(document.createTextNode(' '));
-                        shellTimer.appendChild(forecastNode);
-                    }
-                    document.querySelectorAll('[data-processing-forecast-label]').forEach((node) => {
-                        if (node.dataset.processingForecastLabel !== label) {
-                            node.dataset.processingForecastLabel = label;
-                        }
-                    });
-                    document.querySelectorAll('.post-upload-stage__forecast').forEach((node) => {
-                        const text = '(' + label + ')';
-                        if (node.textContent !== text) node.textContent = text;
-                    });
-                }
-
-                function syncForecastFromStage(stage) {
-                    const forecast = Number(
-                        stage?.dataset.processingExpectedFileReviewSeconds || 0
-                    );
-                    if (Number.isFinite(forecast) && forecast > 0) {
-                        updateForecastLabel(forecast);
-                    }
                 }
 
                 function processingPlan(stage) {
@@ -3994,18 +3956,22 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 function writeProgress(percent) {
                     const progressNode = visibleProgressNode(null);
                     if (!progressNode) return;
-                    const width = Math.max(0, Math.min(100, Number(percent || 0))).toFixed(1) + '%';
+                    const width = Math.max(0, Math.min(100, Number(percent || 0))).toFixed(2) + '%';
                     if (progressNode.style.width !== width) progressNode.style.width = width;
                 }
 
                 function advanceProgress(state, targetPercent) {
                     const now = Date.now();
                     const previous = Math.max(0, Number(state.highestPercent || 0));
+                    const elapsed = Math.max(0, (now - state.lastUpdatedAtMs) / 1000);
                     state.lastUpdatedAtMs = now;
-                    // The forecast has already supplied a continuous target.
-                    // A fixed pixels-per-second ceiling made a short file
-                    // physically incapable of reaching its own forecast.
-                    state.highestPercent = Math.max(previous, Math.min(99.2, targetPercent));
+                    const target = Math.max(previous, Math.min(99.2, targetPercent));
+                    // Catch up to a real receipt gradually, using the existing
+                    // interval. A fixed speed limit can strand short files far
+                    // behind; this follows both slow and fast file-shaped work.
+                    state.highestPercent = previous + (target - previous) * (
+                        1 - Math.exp(-elapsed / 0.45)
+                    );
                     return state.highestPercent;
                 }
 
@@ -4128,7 +4094,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         0, Number(serverPreFusion?.expected_seconds || 0)
                     );
                     const fullLapElapsedSeconds = browserElapsedSeconds();
-                    // F describes the user-visible lap. The server plan starts
+                    // The internal forecast describes the user-visible lap. The server plan starts
                     // only after file transfer and the Streamlit handoff, so
                     // add that already-observed interval exactly once.
                     if (!state.uiForecastSeconds) {
@@ -4173,32 +4139,27 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                             state.uiForecastSeconds,
                             fullLapElapsedSeconds + remainingExpected * observedMultiplier
                         );
-                    }
-                    const forecastSeconds = state.uiForecastSeconds;
-                    updateForecastLabel(forecastSeconds);
-                    const stageFloor = 100 * completedDuration / totalDuration;
-                    // The forecast creates a continuous pace. Exact stage
-                    // signals define the part of that pace that can honestly
-                    // be consumed: a slow model stage cannot spend later
-                    // stage progress, while a completed stage never leaves
-                    // the bar behind.
-                    const forecastPace = fullLapElapsedSeconds <= forecastSeconds
-                        ? 98.5 * fullLapElapsedSeconds / forecastSeconds
-                        : Math.min(
-                            99.2,
-                            98.5 + 0.7 * (1 - Math.exp(
-                                -(fullLapElapsedSeconds - forecastSeconds) / forecastSeconds
-                            ))
+                        state.stageExpectedSeconds = stageDurations[activeStageIndex] * observedMultiplier;
+                        state.stageDisplayFloor = Math.max(
+                            100 * completedDuration / totalDuration,
+                            Number(state.highestPercent || 0)
                         );
+                    }
+                    const stageFloor = 100 * completedDuration / totalDuration;
+                    // The forecast creates a continuous pace inside the actual
+                    // stage. Exact stage receipts release the next range. An
+                    // asymptotic approach keeps a slow request moving instead
+                    // of exhausting a guessed hard phase cap and standing still.
                     const nextStageFloor = 100 * (
                         completedDuration + stageDurations[activeStageIndex]
                     ) / totalDuration;
-                    const stageCeiling = activeStageIndex === stageDurations.length - 1
-                        ? 98.5
-                        : stageFloor + (nextStageFloor - stageFloor) * 0.92;
-                    const calculated = Math.max(
-                        stageFloor,
-                        Math.min(forecastPace, stageCeiling)
+                    const stageCeiling = activeStageIndex === plan.stages.length - 1
+                        ? 98.5 : nextStageFloor;
+                    const from = Math.max(stageFloor, Number(state.stageDisplayFloor || 0));
+                    const age = Math.max(0, fullLapElapsedSeconds - state.observedStageStartedAtElapsed);
+                    const approachSeconds = Math.max(1, Number(state.stageExpectedSeconds || 1) * 0.35);
+                    const calculated = from + Math.max(0, stageCeiling - from) * (
+                        age / (age + approachSeconds)
                     );
                     return advanceProgress(state, calculated);
                 }
@@ -4234,7 +4195,6 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         removeShell();
                         return;
                     }
-                    syncForecastFromStage(stage);
                     writeProgress(phaseProgress(stage));
                     if (fileReviewIsActive()) finalizeElapsed(seconds);
                 }

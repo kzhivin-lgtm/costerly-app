@@ -615,14 +615,16 @@ def test_benchmark_suffix_can_be_unique_per_run(monkeypatch):
     assert suffixed["detected_objects"][0]["run_id"] == run_id
 
 
-def test_processing_stage_shows_live_timer_and_original_subtitle():
+def test_processing_stage_shows_inline_timer_and_approved_subtitle():
     markup = processing_stage_html(
         progress_value=0.5,
         elapsed_seconds=65,
     )
 
-    assert "Elapsed 01:05" in markup
-    assert "Detecting scope items for estimation" in markup
+    assert 'Identifying items for your estimate<span class="post-upload-stage__timer">' in markup
+    assert 'data-processing-elapsed-label>01:05</span>' in markup
+    assert "Reading your file..." in markup
+    assert "Elapsed" not in markup and "RFQ" not in markup
     assert "taking longer than expected" not in markup
 
 
@@ -678,7 +680,7 @@ def test_processing_stage_exposes_expected_file_review_seconds():
     assert 'data-expected-file-review-seconds="72"' in markup
 
 
-def test_processing_stage_exposes_file_specific_plan_and_forecast_label():
+def test_processing_stage_retains_internal_plan_without_visible_forecast():
     markup = processing_stage_html(
         elapsed_seconds=4,
         expected_file_review_seconds=125,
@@ -688,8 +690,10 @@ def test_processing_stage_exposes_file_specific_plan_and_forecast_label():
         processing_run_token="run-1",
     )
 
-    assert "Elapsed 00:04" in markup
-    assert '<span class="post-upload-stage__forecast">(F 02:05)</span>' in markup
+    assert 'data-processing-elapsed-label>00:04</span>' in markup
+    assert 'data-expected-file-review-seconds="125"' in markup
+    assert 'post-upload-stage__forecast' not in markup
+    assert '(F ' not in markup
     assert 'data-processing-stage-id="discovery_1"' in markup
     assert "data-processing-plan=" in markup
 
@@ -855,7 +859,10 @@ def test_processing_progress_uses_file_specific_stage_plan_and_real_stage_signal
     assert "advanceProgress(state, calculated)" in source
     assert "function visibleProgressNode(stage)" in source
     assert "writeProgress(percent)" in source
-    assert "syncForecastFromStage(stage)" in source
+    assert 'syncForecastFromStage(stage)' not in source
+    assert "function updateForecastLabel(" not in source
+    assert "state.stageExpectedSeconds" in source
+    assert "Math.exp(-elapsed / 0.45)" in source
     assert "COSTERLY_UPLOAD_INTERACTION_GUARDS_V1_1_23" in source
     assert "costerly-upload-runtime-v1123-migrated" in source
     assert "parentWindow.location.reload();" in source
