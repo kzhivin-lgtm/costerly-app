@@ -108,6 +108,17 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Полное сохранение V4.3 и всех доступных записей
+
+**completed: preservation, приёмка partial.**29ноября2026, по явному запросу
+владельца, работа3.17.4.6.915 runtime файлов, bundle/manifest, независимое
+восстановление1489 Python/4 offline controls, retained exact-SHA1489/11 gate.
+Все notes/evidence/failed attempts/эскизы и private handoffs текущего чата,
+оба прежних checkpoints включены. Три недоступных ранних screenshot originals
+перечислены в archive receipt, сохранившиеся эскизы включены. Локальные71 строки
+и dependencies отделены от exact source. Runtime/main не меняется.
+[Протокол, final refs и restore](LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md).
+
 ### Materials V4.3: исправление категоризации и оформления
 
 **completed: техническое исправление и публикация.**29ноября2026,

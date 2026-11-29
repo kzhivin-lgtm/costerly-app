@@ -43,7 +43,7 @@ and [the verification procedure](../tests/ui/README.md).
 
 The current Labor continuation point is documented in
 [`ESTIMATION_LABOR_NEXT_CHAT_HANDOFF_2026_11_14.md`](ESTIMATION_LABOR_NEXT_CHAT_HANDOFF_2026_11_14.md),
-updated through Labor V4.2 on 29 November 2026. Sheet Processing lives in
+updated through Labor V4.3 on 29 November 2026. Sheet Processing lives in
 `use_cases/sheet_processing.py` with the CNC and panel-saw calculators; Block
 Assembly lives in `use_cases/block_assembly.py`. Both consume the saved Parts
 Check used by Materials. The legacy `labor_engine.py` is not the new runtime
@@ -141,10 +141,10 @@ to rebuild existing stages.
 
 ## Project Notes
 
-- Latest preservation: [Labor V3.12, partial owner acceptance](LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
-  Runtime9919392e,900 exact source files, independent restore1258 checks/four
-  frozen controls. Filename/logout manual checks stay deferred; V3.11 remains
-  the prior fully accepted checkpoint. Runtime is not redeployed for preservation.
+- Latest preservation: [Labor V4.3, partial owner acceptance](LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md).
+  Runtime24f7f019,915 exact files, independent restore1489 checks/four offline
+  controls; all available current-chat records and both priorV3.11/V3.12 sealed
+  checkpoints included. V3.11 remains fully accepted. Runtime is not redeployed.
 
 
 - `notes/TODO.md` is the only unfinished-task queue, including the nearest plan.

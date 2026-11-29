@@ -17,12 +17,11 @@ Full local gate1489/11:649.589s, clean exact-SHA GitHub1489/11:608.461s;
 Это техническое исправление; свежая приёмка владельца остаётся открытой.
 [Протокол](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md#published-acceptance-correction).
 
-Последний сохранённый checkpoint: **Labor V3.12 с частичной приёмкой**,
-[архив и восстановление](LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
-Его цены приняты, ручные filename/logout отложены, эти статусы не меняются.
-Последний полностью принятый checkpoint: **Labor V3.11**, runtime a4052c00,
-[архив](LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md). Новый checkpoint V4.3
-без production-приёмки не устанавливается.
+Последний сохранённый checkpoint: **Labor V4.3, partial owner acceptance**,
+[полный пакет и восстановление](LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),915 runtime файлов,
+независимое восстановление1489 checks/4 frozen controls. Runtime не передеплоен.
+Внутри сохранены частичныйV3.12 и последний полностью принятыйV3.11.
+Ручные Materials/filename/logout статусы не закрыты сохранением.
 
 Номера релизов, номера КП V1/V2 и номера работ 3.17.4.6 не взаимозаменяемы.
 Старые пространства имён Estimation V3.2 и Labor V3.2 различаются. Уточнение

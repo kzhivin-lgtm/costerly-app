@@ -10,9 +10,10 @@ Core/wrapper delivery подтверждён. Свежая приёмка вла
 [История и границы](notes/RELEASE_HISTORY.md).
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
-Сохранён [checkpoint V3.12 с частичной приёмкой](notes/LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
-V3.12 технически проверен; владелец принял ввод цены, ручные имя файла/logout
-отложены. Публикация и пользовательская приёмка учитываются отдельно.
+Сохранён [полный checkpoint V4.3 с частичной приёмкой](notes/LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),
+включая все доступные записи и оба предыдущихV3.11/V3.12 checkpoints.
+Preservation и пользовательская приёмка учитываются отдельно: Materials,
+filename/logout остаются с исходными границами в TODO.
 
 ## Журналы работы
 

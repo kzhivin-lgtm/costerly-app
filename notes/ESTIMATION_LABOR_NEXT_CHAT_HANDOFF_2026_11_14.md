@@ -44,6 +44,11 @@ Processing V4.1 ранее принят владельцем по обычном
 остаются отложены. V3.12 не объявляется полностью принятым checkpoint. Никакого нового runtime
 в ходе организации журналов не выпущено.
 
+Полное текущее сохранение: [checkpoint V4.3, partial acceptance](LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md).
+Внутри оба предыдущих checkpoints, все доступные notes/evidence/sketches,
+private handoff этого чата с готовым стартом и прежний конспектV3 на43 раздела.
+Runtime неизменён. Три отсутствующих early screenshot originals явно перечислены.
+
 ## Границы следующего действия
 
 Processing V4.1 принят владельцем. Следующий выбранный запрос: File Review,
