@@ -12,7 +12,7 @@ Owner-requested initial V3.11 security inspection completed28November2026.
 Read-only metadata/code and local synthetic checks, no runtime or access changes.
 Private findings and evidence:
 /Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v3.11-security-inspection-20261128/report.md.
-Remediation awaits owner decision; TODO remains the only backlog. This report
+Owner-approved MVP remediation is published as Labor V3.12; TODO remains the only backlog. This report
 is separate from the immutable accepted V3.11 checkpoint and is not published.
 
 ## Entry Point
@@ -27,7 +27,8 @@ is separate from the immutable accepted V3.11 checkpoint and is not published.
   safe filename JSON and one-shot native member logout without authorization polls.
   Native adapter: state/member_logout.py (process-local, pinned Streamlit1.64.0).
   Clean1258/all10 local/remote, four controls, applied SQL and actual Core/wrapper
-  parity verified. Owner manual acceptance pending, V3.11 full checkpoint retained.
+  parity verified. Owner accepts price input; filename/logout manual checks are deferred.
+  V3.11 full checkpoint retained.
 
 - Previous source publication: [Labor V3.11 numeric cancellation](LABOR_V3_11_NUMERIC_CANCEL_2026_11_28.md),
   a4052c00 (runtime f52282bb). Empty blur/Escape restores focus-entry numbers

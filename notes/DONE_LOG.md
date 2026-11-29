@@ -1,3 +1,8 @@
+[verified] Owner29November2026 accepts V3.12 sale-price input: minus removed,
+positive/explicit0 work. Filename preview and employee/two-session logout manual
+checks are explicitly deferred and separately recorded in the reconciled
+[authoritative backlog](TODO.md). No runtime or deployment change.
+
 [verified] Labor V3.12 published29November2026, continuation3.17.4.6.
 Exact9919392e, buildlabor-v3.12-b20261128211518-mvp-access-input-detection-v8.4.29.
 Browser catalog writes closed, negative/nonfinite sale prices rejected, filenames

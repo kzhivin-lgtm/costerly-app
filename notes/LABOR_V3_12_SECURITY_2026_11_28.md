@@ -134,3 +134,11 @@ node_modules symlink remain outside this change.
 Permanent evidence:
 /Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v3.12-mvp-security-20261129/.
 Owner real-cycle acceptance pending; accepted V3.11 full checkpoint remains.
+
+## Owner review29November2026
+
+[verified] Owner confirms minus is immediately removed from sale-price input;
+positive and explicit0 accepted. This price interaction is owner-accepted.
+Filename visual check and test-user/two-session logout check are DEFERRED BY OWNER,
+not failed and not completed manual acceptance. Their implementations and prior
+automated evidence remain verified. Current queue is notes/TODO.md.

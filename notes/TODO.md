@@ -1,5 +1,126 @@
 # TODO
 
+## Current queue, reconciled29November2026
+
+This is the current actionable view of this same authoritative backlog. Dated
+records below retain their original work numbers, experiments and evidence.
+Their historical ACTIVE/PENDING labels are not a second current queue. A later
+accepted release supersedes an earlier implementation task, without proving
+that every historical diagnostic has been resolved. Unknown acceptance is
+marked unknown rather than silently completed. No task is started by this view.
+
+### MVP owner acceptance
+
+- DEFERRED BY OWNER, P2, Labor V3.12: verify removal of a test employee with two
+  open browser sessions, automatic logout, unsuccessful restoration of company
+  access on fresh sign-in, and unaffected owner/other users. Implementation and
+  automated real-session tests passed; owner postpones account/incognito setup.
+- DEFERRED BY OWNER, P2, Labor V3.12: manually select a valid PDF/PNG with quoted,
+  Cyrillic/Hebrew filename and confirm literal name/preview. Serializer/canary
+  tests passed; owner postpones this visual check.
+- COMPLETED/OWNER-VERIFIED29November2026, Labor V3.12: sale-price input removes
+  minus, negative price cannot be entered, positive price and explicit0 accepted.
+  DB catalog-write restrictions and negative/nonfinite constraints are technically
+  verified; no separate owner SQL check is required.
+  [Release and acceptance evidence](LABOR_V3_12_SECURITY_2026_11_28.md).
+
+### Projects and commercial output
+
+- PENDING, P1, USER REQUEST: suggest existing Partners/Projects while typing,
+  scope by company/selected parent, bind stable IDs, preserve explicit creation,
+  rank spelling/address token variants without automatic merging. V3.3 identity
+  foundation is implemented. New work number remains unassigned.
+- DEFERRED/AWAITING AGREEMENT, P1, USER REQUEST,3.16.5: Project Summary/XLS for
+  ALL project materials AND work. Agree aggregation, duplicate merging, units,
+  suppliers and export fields before implementing UI/export.
+- DEFERRED/SCOPE UNCONFIRMED, P3: older separate "Add XLS proposal export"
+  request. Confirm whether a commercial-proposal spreadsheet is wanted in
+  addition to the purchasing summary; do not merge those different outcomes or
+  mark one completed by implementing the other.
+- DEFERRED BY OWNER, P2, remaining3.16.6 outcome: optional manual association of
+  a nameless/partnerless file with an existing project. Fake Unknown Partner
+  entities are cancelled; optional names and revision history already work.
+
+### Calculation and manufacturing
+
+- DEFERRED/AWAITING BOUNDARIES AND RATES, P1, USER REQUEST: automatic Additional
+  Assembly for lighting/profile/wiring/glass/mirror work beyond existing Block
+  Assembly. Existing manual hours are not a missing implementation. Preserve
+  included supplier work and avoid double counting.
+- PENDING DIAGNOSTIC, P2, USER REQUEST: Ada cabinet Packing has unresolved
+  envelopes for B02/B07/closure-A05. Inspect saved evidence before proposing a
+  recovery; do not fabricate dimensions or introduce new time norms.
+- DEFERRED/AWAITING CALCULATION CONTRACT, P2, USER REQUEST: solid-wood/layup and
+  coating extensions from the recorded discussion. Audio analysis is complete;
+  calculation table/rates and future personnel-rate integration are not approved
+  as an immediate implementation. Existing Part Coating is implemented.
+- DEFERRED, P2, USER REQUEST: connector/cable quantities and electrical specs for
+  lighting estimates, separate from the labor task above.
+- PENDING SCOPE/DIAGNOSTIC, P2: improve isolated object previews when locked Ada
+  boxes include a neighbouring view. Keep Naming and calculation evidence intact.
+
+### Price sources and later product features
+
+- PENDING, P2, USER REQUEST: wire Missing Objects/Search Again. Source inspection
+  confirms screens/file_review.py currently renders a static placeholder.
+- DEFERRED OWNER VALIDATION, P2,3.17.2.12: one legacy XLS import and one genuine
+  Cancel extraction check on production. Parser/cancellation implementation is
+  recorded; this is not an instruction to implement it again. Current bucket
+  metadata already includes the legacy XLS MIME type.
+- DEFERRED, P2, USER REQUEST,3.16.7: routing a scanned PDF containing several
+  invoices. Ordinary price-source extraction was owner-accepted; do not reopen it
+  from older "zero ready rows" records without a new witness.
+- DEFERRED/CONTRACT FIRST, P1,3.17.2.8: versioned construction-scenario library
+  and Staff Admin editor. Needs an agreed data/Estimation contract; no automatic
+  invention of supplier SKU/prices/routes or rewriting completed estimates.
+- DEFERRED, P1, USER REQUEST: separate Aluminium/PVC/glazing pilot catalog and
+  Resolver rules, based on that pilot's supplier documents and real estimates.
+  This is distinct from ordinary furniture-metal families.
+
+### Deferred performance, UI and verification work
+
+- DEFERRED BY OWNER, P2: further fundamental navigation/reload/APPROVE performance
+  work; V3.10/V3.11 cycle is acceptable for now. Admin has the lowest priority.
+- DEFERRED UNTIL RECURRENCE, P2: the15s Last Estimate failure, rare top-left
+  Loading/Updating surface, and separate Profile-ready/slow-ready diagnostics.
+  Preserve each witness and its trigger; no speculative repair or blind retry.
+- DEFERRED UNTIL OWNER ENDS UI PHASE, P2: consolidate accepted UI rules into a
+  complete rule -> scenario -> gate map. Current full release rule stays binding.
+- DEFERRED, P2: separate legacy Workers Builds integration, outside the successful
+  Railway/Core/Pages deployment. Do not report it fixed by a UI release.
+- DEFERRED/UI POLISH, P3: older Profile feedback/error-state consistency and
+  AI Confidence presentation requests. No unrequested notices/controls; current
+  accepted geometry and APPROVED styling stay.
+
+### Historical open work requiring status reconciliation before scheduling
+
+- UNKNOWN CURRENT ACCEPTANCE: older Detection/Parts repeatability, Ada/Floor06
+  membership/dimensions, stock-thickness/price coverage, catalogue resolver and
+  CNC/Laser foundation records. They include many already shipped/superseded
+  stages. Keep witnesses and work IDs, reconcile the specific outcome against
+  latest implementation/evidence before calling any of them a current P0 bug.
+- UNKNOWN/OLD MANUAL ACCEPTANCE: isolated PNG/PDF company-logo upload and older
+  worker-to-Pricing-Cost/Profile routes. No fresh failure is reported here.
+- OLD LOCAL ARTIFACT REVIEW: standalone Ada white/vector mockup visual acceptance
+  is not separately recorded. The integrated proposal generator/history already
+  has later owner-accepted checkpoints; do not reopen it from old mockup status.
+- AGENT PROPOSALS, NOT APPROVED: investor-deck business refinements and further
+  telemetry/abuse/security hardening beyond the owner's accepted MVP scope.
+
+### Completed history, not an active development queue
+
+PDF generation/download/version history/All Projects foundation; accepted
+progress and navigation repairs; APPROVING/APPROVED and numeric cancellation;
+Coating base and Preparation/Packing base; service-key rotation; former Profile,
+auth, routing and observability foundations. Exact receipts remain below.
+Current accepted full preservation is V3.11; V3.12's two manual checks above are
+explicitly deferred. Closed duplicates are not new implementation tasks.
+
+## Dated workstream records
+
+Original dated entries follow. Preserve their evidence and assigned references;
+use the reconciled queue above for present actionability.
+
 ## Workflow transitions
 
 IMPLEMENTED/PUBLISHED, OWNER LIVE ACCEPTANCE PENDING, P1, Objects V2.7,
@@ -1136,7 +1257,7 @@ Runtime/schema/Auth settings unchanged, production reads/EXPLAIN only, no writes
 Findings, severity, evidence and untested limits are retained privately:
 /Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v3.11-security-inspection-20261128/report.md.
 Detailed findings have not been published to GitHub.
-PUBLISHED/VERIFIED, OWNER ACCEPTANCE PENDING, Labor V3.12,29November2026:
+PUBLISHED/VERIFIED, OWNER ACCEPTANCE PARTIAL, Labor V3.12,29November2026:
 close shared-catalog browser writes, reject negative sale prices, keep filenames
 as text. Owner explicitly rejects periodic authorization/membership checks and
 added complexity for this small MVP. On successful employee-access removal,
@@ -1159,6 +1280,11 @@ Pages and actual Core/wrapper/version/health parity verified06:55:26UTC29Novembe
 Owner manual scenario: two idle member sessions, owner Remove Access, both to
 Login and fresh sign-in cannot restore company access; owner/other user retained.
 Positive/0 price and multilingual quoted filename preview remain usable.
+OWNER REVIEW29November2026: sale-price behavior accepted, minus is immediately
+removed, positive and explicit0 work. Owner explicitly defers the filename visual
+check and employee/two-session logout check. Record them as separate manual
+acceptance tasks in the current queue, not new implementation or failing checks.
+
 
 
 
@@ -9522,7 +9648,7 @@ cause from the local screenshot alone.
 - A broken core layer must be repaired and validated at its actual integration point. Disabling or bypassing it is not an acceptable primary fix; fallback behavior is only an additional production safety mechanism.
 - Every new two-file benchmark cycle starts two fresh instances on separate unused ports and opens both Chrome tabs automatically so `page-23.pdf` and `Металл (1).pdf` can run in parallel under the same code version. Keep older benchmark servers and result screens available for side-by-side comparison; stop them only on explicit request or when resource/port conflicts require cleanup.
 
-## Active
+## Historical Active ledger
 - 3.1.2 Pilot Fast Resume: remove the initial browser-session rerun with a
   30-minute encrypted partitioned resume cookie, retain sessionStorage as the
   compatibility fallback, and keep Supabase as the authority for user and
@@ -9767,7 +9893,7 @@ cause from the local screenshot alone.
   records why the smallest historical lists are not acceptance controls.
 - Object Detail approve action: remove stale screen fragment flicker after clicking Approve.
 
-## Later
+## Historical Later ledger
 - Large-PDF Detection routing: prevent Claude HTTP 413 before starting expensive work. Estimate the complete Messages payload size, including Base64 expansion, OCR context, prompt, and schema; never retry a non-retriable 413 through the fallback model. When the inline payload would approach the 32 MB Messages limit, upload the PDF once through the Anthropic Files API and pass its `file_id` instead of Base64. If the referenced document still exceeds the model context, split it into controlled page groups and reconcile one package-level object set. Persist OCR, upload, Detection, and failure timings for unsuccessful cycles.
 - Audit and replace brittle layout code in Objects pricing rows and Upload dropzone when the current estimation/overhead flow is stable.
 - Polish negative/error states with project button styles.
