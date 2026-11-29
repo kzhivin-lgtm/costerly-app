@@ -26,10 +26,12 @@ checkpoint archive, records/FULL_CHAT_HANDOFF_PRIVATE.md. Это датиров�
 
 ## Текущий runtime и принятый checkpoint
 
-Production Labor V4.2: `bc021ff06ac7edb475487d502bf6f4efab9f77f2`, опубликован29ноября2026.
-Утверждённый File Review и Naming/Project fallback технически проверены1351/11,
-Core/wrapper delivery подтверждён. [Протокол](LABOR_V4_2_FILE_REVIEW_2026_11_29.md).
-Эскиз принят; реальная production-приёмка интерфейса и новой загрузки открыта.
+Production Labor V4.2: `86c061339557befac724c870e80edd2b166749bd`, уточнение29ноября2026.
+Общие роли/HTML-ячейки названия, Unknown и native disabled parity проверены
+1396/11 и Core/wrapper delivery. LF1 fallback принят владельцем. РеальныйOCR
+Adda локально проходит, production-приёмка новой загрузки/UI остаётся открытой.
+Точные версии и доказательства находятся в [истории](RELEASE_HISTORY.md)
+и [протоколе](LABOR_V4_2_FILE_REVIEW_2026_11_29.md), незавершённое в TODO.
 Processing V4.1 ранее принят владельцем по обычному циклу.
 
 Последний принятый полный checkpoint Labor V3.11: runtime `a4052c00`, records

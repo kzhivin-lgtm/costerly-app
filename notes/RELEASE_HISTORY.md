@@ -7,13 +7,13 @@
 
 ## Текущее состояние на 29 ноября 2026
 
-[verified] Production: **Labor V4.2**, commit `bc021ff06ac7edb475487d502bf6f4efab9f77f2`,
-build `labor-v4.2-b20261129113030-file-review-identity-detection-v8.4.29`. Опубликован29ноября2026 через штатный publisher.
-Exact-SHA clean GitHub gate:1351 Python checks/11 browser suites; локальная
-проверка и source archive подтверждены отдельно. Реальные Core/wrapper DOM,
-uncached version.json и health200 совпадают. Дизайн File Review утверждён;
-production-приёмка интерфейса и нового распознавания остаётся открытой.
-[Состав, источники и доказательства](LABOR_V4_2_FILE_REVIEW_2026_11_29.md).
+[verified] Production: **Labor V4.2**, commit `86c061339557befac724c870e80edd2b166749bd`,
+build `labor-v4.2-b20261129122012-file-review-subject-detection-v8.4.29`. Уточнение опубликовано29ноября2026 через штатный publisher.
+Exact-SHA clean GitHub gate:1396 Python/11 browser suites, локальный полный
+gate и source archive подтверждены отдельно. Core/wrapper DOM, uncached
+version.json и health200 совпадают. LF1 fallback принят владельцем; новый
+Adda extraction подтверждён на реальномOCR локально, production-приёмка открыта.
+[Состав и доказательства](LABOR_V4_2_FILE_REVIEW_2026_11_29.md).
 
 Последний сохранённый checkpoint: **Labor V3.12 с частичной приёмкой**,
 [архив и восстановление](LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
@@ -29,7 +29,14 @@ runtime. Documentation-only обновление журналов не повы�
 
 ## Labor V4
 
-- **V4.2,29.11.2026**, runtime `bc021ff0`: File Review по утверждённому
+- **V4.2, уточнение29.11.2026**, runtime `86c06133`: общее различение
+  названия и служебных реквизитов, subject/view внутри OCR HTML-ячейки,
+  заглавный pending Unknown и одинаковые native disabled Search/Add details.
+  Принятый LF1 fallback сохранён. 1396/11 exact-SHA gate и delivery успешны;
+  свежая production-приёмка исправления остаётся открытой.
+  [Протокол](LABOR_V4_2_FILE_REVIEW_2026_11_29.md#published-universal-identity-follow-up-samelaborv42).
+
+- **V4.2, исходная публикация29.11.2026**, runtime `bc021ff0`: File Review по утверждённому
   левому превью, Metadata/dashboard/Unknown и disabled ADD DETAILS; фильтр
   служебных надписей и короткий Project fallback по предметам.1351/11 exact-SHA
   gate и served parity успешны, production-приёмка ожидается.

@@ -209,3 +209,49 @@ changes only identity logic, its negative controls and this receipt. The passed
 local11-browser evidence remains valid for byte-identical UI/fixtures/handlers;
 the entire mandatory Python selection is repeated, and the new exact commit
 still requires a complete clean GitHub gate. No checks/limits are removed.
+
+
+## Published universal identity follow-up, sameLaborV4.2
+
+[verified] Published runtime `86c061339557befac724c870e80edd2b166749bd`, build `labor-v4.2-b20261129122012-file-review-subject-detection-v8.4.29`. Normal exact-SHA
+publisher verified active strict main protection and trusted Actions app15368,
+without bypass. [Official full gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46268146925/job/141362776899):1396 Python checks and11 browser
+suites, clean exact commit, 556.28s. Official artifact
+15313012883, SHA256 `d62d08b9df4a8b97604ecc41e7ec741a19aa28c3df6c899158e7f1cecbbc18f4`, digest/CRC/all exits
+verified, including native144x46 equal disabled styles/not-allowed cursor in all
+four Navigation contexts. The local full gate passed separately in
+696.396s with1394 Python/11 browsers and truthfully records its prior HEAD/dirty worktree. The final raw-table-only identity correction then passed the entire expanded1396 Python selection; UI/fixtures/handlers remain byte-identical, so existing local browser evidence is reused. The clean exact-SHA claim belongs to the official artifact.
+
+This corrects the initial4.2 runtimebc021ff0 without changing the version or
+work3.17.4.6. The accepted LF1 fallback is unchanged. Pending Project Unknown
+is capitalized, Search again reuses Add details' native disabled control.
+Identity uses generic roles/table-cell subject association and multiple different
+views, not filename or a predefined model name. Real OCR replay and changed-name
+controls are evidence for extraction; authenticated full fresh production
+recognition and owner acceptance remain separate and open in TODO.
+
+First local attempt passed1375 Python/Navigation but Calculation timed out
+on disabled Last Estimate during startup. No limit/assertion/handler was weakened.
+A later universal run was cancelled when actual OCR invalidated the synthetic-only
+premise. The final full run and official clean run both retain all existing checks.
+The isolated first startup timeout's cause was not established; it is not presented
+as a fixed production defect.
+
+Source archive 5217370bytes passed the existing5MiB guard and CRC;
+every staged source path matched its archived bytes before commit. Original71
+journal lines and node_modules remain outside the commits. No preservation
+checkpoint or backup policy change was requested.
+
+Anonymous served delivery checked `2026-11-29T13:47:22.432184+00:00`: Core DOM, wrapper
+meta, uncached version.json and health200 agree on the new build. This is delivery
+evidence, not an authenticated owner run. Historical project names/issued PDFs
+were not mass-rewritten. Existing deferred filename/logout and legacy independent
+Workers-check work remain outside this correction.
+
+Private follow-up evidence: `/Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v4.2-file-review-followup-20261129/`.
+
+Superseded GitHub run46267269180 forfebe1473 ended cancelled after the new
+candidate push, not success. Final run46268146925 is the clean successful
+release evidence. Core deployment8145946502 reported success13:45:54UTC; its
+provider environment label is costerly / staging, so public served parity above
+is separately verified rather than inferred from that label.
