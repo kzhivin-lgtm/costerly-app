@@ -151,3 +151,19 @@ Price Sources и observability этапы не становятся новыми
 Проверены побайтное сохранение пяти исходных документов, 173 ссылки/якоря
 актуальных записей и точное сохранение обоих локальных дополнений. Изменения
 классифицированы как documentation-only; runtime/UI contract не изменён.
+
+### Сохранён V3.12 с частичной приёмкой и подробным конспектом чата
+
+**completed: техническое сохранение и передача контекста.** 29 ноября 2026,
+по отдельному запросу владельца, существующая работа3.17.4.6. Exact runtime
+9919392e,900 файлов, независимый bundle restore,1258 Python checks/4 frozen
+controls successful. Сохранены прежние полные local/remote1258/10 release receipts,
+source/records/tags, applied SQL и rollout evidence, manifest/replay/rollback.
+Цены приняты; имя файла и employee/two-session logout остаются deferred в ToDo.
+Это checkpoint с partial owner acceptance, V3.11 не заменён как предыдущий
+полностью принятый. Runtime/main не переопубликованы, версия остаётся V3.12.
+[Checkpoint и восстановление](LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
+Подробный локальный конспект содержит историю чата, причины регрессий, решения,
+проверки, риски, текущую очередь и готовый стартовый prompt. Он сохранён отдельно
+от публичного репозитория и включён в частные checkpoint records. Текущие задачи
+по-прежнему живут только в TODO.md.

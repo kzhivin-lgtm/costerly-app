@@ -141,6 +141,12 @@ to rebuild existing stages.
 
 ## Project Notes
 
+- Latest preservation: [Labor V3.12, partial owner acceptance](LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
+  Runtime9919392e,900 exact source files, independent restore1258 checks/four
+  frozen controls. Filename/logout manual checks stay deferred; V3.11 remains
+  the prior fully accepted checkpoint. Runtime is not redeployed for preservation.
+
+
 - `notes/TODO.md` is the only unfinished-task queue, including the nearest plan.
 - `notes/DONE_LOG.md` records completed outcomes and verification/acceptance.
 - `notes/RELEASE_HISTORY.md` records versions, runtime SHA and release evidence.

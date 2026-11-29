@@ -170,6 +170,9 @@ Admin имеет наименьший приоритет. Повторную о�
 
 **deferred, P2.** Источник: технический хвост.
 Успешные Core/Railway/Pages не доказывают исправление Workers Builds.
+[verified] При сверке 29 ноября 09:14UTC check141285530480 для638ab00e завершён
+failure, Pages и UI gate success. Причина Workers не исследовалась; статус
+остаётся deferred, новая починка не начата.
 
 ### Унифицировать старые Profile feedback/error состояния
 
