@@ -18,9 +18,10 @@ from agents.anthropic_adapter import (
     strip_schema_for_claude,
 )
 from agents.multilingual_evidence import multilingual_fallback_signal
+from agents.document_boilerplate import is_document_boilerplate, is_software_brand_name
 
 
-DOCUMENT_IDENTITY_VERSION = "document_identity_v5_multilingual_visual_fallback"
+DOCUMENT_IDENTITY_VERSION = "document_identity_v6_boilerplate_and_object_fallback"
 DOCUMENT_IDENTITY_PROMPT_PATH = Path(__file__).parent / "prompts" / "document_identity_prompt.md"
 _FIELDS = ("project_name", "client", "design_partner", "author", "document_date")
 _CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
@@ -72,10 +73,14 @@ def merge_document_identity_fallback(
         for field in _FIELDS
     }
     for field in _FIELDS:
+        if is_document_boilerplate(merged[field].get("value")):
+            merged[field] = unknown_document_identity()[field]
         if str(merged[field].get("value") or "unknown").casefold() != "unknown":
             continue
         candidate = visual_identity.get(field)
-        if isinstance(candidate, dict) and str(candidate.get("value") or "unknown").casefold() != "unknown":
+        if (isinstance(candidate, dict)
+                and str(candidate.get("value") or "unknown").casefold() != "unknown"
+                and not is_document_boilerplate(candidate.get("value"))):
             merged[field] = dict(candidate)
     return merged
 
@@ -115,6 +120,12 @@ def _ocr_rows(ocr_package: dict[str, Any]) -> list[tuple[int, list[list[str]]]]:
             table_rows = [
                 [" ".join(cell.split()) for cell in line.split("|") if " ".join(cell.split())]
                 for line in plain.splitlines()
+            ]
+            table_rows = [
+                [cell for cell in row if not is_document_boilerplate(
+                    cell, context=" ".join(part for nearby in table_rows[max(0, index-1):index+2] for part in nearby),
+                )]
+                for index, row in enumerate(table_rows)
             ]
             table_rows = [row for row in table_rows if row]
             if table_rows:
@@ -169,10 +180,19 @@ def _ocr_title_block_entries(ocr_package: dict[str, Any]) -> list[dict[str, Any]
         page_extents[page] = (max(max_right, entry["right"]), max(max_bottom, entry["bottom"]))
     return [
         entry for entry in raw_entries
-        if (
+        if not is_document_boilerplate(entry["text"]) and (
             (extent := page_extents.get(int(entry["page_number"]))) is not None
             and entry["top"] >= extent[1] * 0.78
             and entry["right"] >= extent[0] * 0.35
+            and not (is_software_brand_name(entry["text"]) and is_document_boilerplate(
+                entry["text"],
+                context=" ".join(
+                    nearby["text"] for nearby in raw_entries
+                    if nearby["page_number"] == entry["page_number"]
+                    and max(entry["top"], nearby["top"]) - min(entry["bottom"], nearby["bottom"]) <= 40
+                    and min(entry["right"], nearby["right"]) > max(entry["left"], nearby["left"])
+                ),
+            ))
         )
     ]
 
@@ -585,6 +605,9 @@ def validate_document_identity(
             raise ValueError("Document identity source page is invalid") from exc
         if not value or len(value) > 160:
             raise ValueError("Document identity value is invalid")
+        if is_document_boilerplate(value):
+            normalized[field] = unknown_document_identity()[field]
+            continue
         if value.casefold() == "unknown":
             if source_page != 0 or source_corner or source_label:
                 raise ValueError("Unknown document identity cannot cite a source")

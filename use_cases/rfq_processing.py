@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from uuid import uuid4
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -22,6 +22,7 @@ from agents.anthropic_adapter import (
 )
 from agents.detection_agent import run_detection_agent
 from agents.schemas.detection_schema import DETECTION_COVERAGE_WARNING_PREFIX
+from agents.document_boilerplate import is_document_boilerplate, project_name_from_objects
 from agents.document_identity import (
     DOCUMENT_IDENTITY_VERSION,
     document_identity_multilingual_signal,
@@ -487,8 +488,10 @@ def _run_deferred_document_identity(
     file_name: str,
     ocr_package: dict[str, Any],
     page_images: list[bytes] | None = None,
+    naming_future: Future | None = None,
+    detected_objects: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Fill explicit document fields after File Review is already available."""
+    """Resolve document fields, then use canonical objects only for an absent project."""
     started_at = datetime.now(UTC).isoformat()
     started = time.perf_counter()
     persistence_audit: list[dict[str, Any]] = []
@@ -508,6 +511,30 @@ def _run_deferred_document_identity(
                 # Identity is supplementary metadata. A visual fallback cannot
                 # invalidate Detection or discard the deterministic fields.
                 fallback_error = str(exc)
+        fallback_audit: dict[str, Any] = {"applied": False, "wait_seconds": 0.0}
+        if (str(identity["project_name"].get("value") or "unknown").casefold() == "unknown"
+                or identity["project_name"].get("source_label") == "ADDRESS_AS_PROJECT_FALLBACK"):
+            names: list[str] = []
+            if naming_future is not None:
+                before_wait = time.perf_counter()
+                # Submitted before this task in the same existing executor.
+                # Never block File Review/render or add another model/poll.
+                try:
+                    naming = naming_future.result()
+                    if naming.get("status") == "succeeded":
+                        names = list((naming.get("names") or {}).values())
+                except Exception as exc:
+                    fallback_audit["naming_error"] = str(exc)
+                fallback_audit["wait_seconds"] = round(time.perf_counter() - before_wait, 3)
+            else:
+                names = [str(item.get("object_name") or "") for item in detected_objects or []]
+            fallback = project_name_from_objects(names)
+            if fallback != "unknown":
+                identity["project_name"] = {
+                    "value": fallback, "source_page": 0,
+                    "source_corner": "object_names", "source_label": "CANONICAL_OBJECT_NAMES_FALLBACK",
+                }
+                fallback_audit.update(applied=True, names=names)
         for field, evidence in identity.items():
             value = str(evidence.get("value") or "unknown")
             if value == "unknown":
@@ -545,6 +572,7 @@ def _run_deferred_document_identity(
                     + int((visual_fallback or {}).get("output_tokens") or 0)
                 ),
                 "identity": identity,
+                "project_name_fallback": fallback_audit,
                 "crop_audit": (visual_fallback or result)["crop_audit"],
                 "visual_fallback": {
                     "attempted": visual_fallback is not None or bool(fallback_error),
@@ -816,6 +844,8 @@ def process_uploaded_rfq(
     )
 
     emit_progress("Saving results")
+    if is_document_boilerplate(detection_result["rfq_run"].get("project_name")):
+        detection_result["rfq_run"]["project_name"] = "unknown"
     upsert_rfq_detection_result(client, detection_result)
     preview_future = None
     if detection_result["detected_objects"]:
@@ -825,16 +855,6 @@ def process_uploaded_rfq(
             file_name=file_name, file_bytes=file_bytes,
             objects=deepcopy(detection_result["detected_objects"]),
             ocr_package=deepcopy(ocr_package), page_images=page_images,
-        )
-    if ocr_package:
-        document_identity_future = _NAMING_EXECUTOR.submit(
-            _run_deferred_document_identity,
-            client=client,
-            company_id=company_id,
-            run_id=run_id,
-            file_name=file_name,
-            ocr_package=deepcopy(ocr_package),
-            page_images=deepcopy(page_images),
         )
     if locked_objects is not None:
         naming_future = _NAMING_EXECUTOR.submit(
@@ -851,6 +871,18 @@ def process_uploaded_rfq(
             object_source_crops_by_id=deepcopy(naming_source_crops)
             if isinstance(naming_source_crops, dict) else None,
             provisional_project_name=str(detection_result["rfq_run"].get("project_name") or ""),
+        )
+    if ocr_package or detection_result["detected_objects"]:
+        document_identity_future = _NAMING_EXECUTOR.submit(
+            _run_deferred_document_identity,
+            client=client,
+            company_id=company_id,
+            run_id=run_id,
+            file_name=file_name,
+            ocr_package=deepcopy(ocr_package),
+            page_images=deepcopy(page_images),
+            naming_future=naming_future,
+            detected_objects=deepcopy(detection_result["detected_objects"]),
         )
 
     ocr_seconds = float(ocr_package.get("processing_seconds") or 0)

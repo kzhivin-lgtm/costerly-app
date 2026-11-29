@@ -113,6 +113,12 @@ def _ensure_object_edit(object_id: str, item: dict[str, object]) -> dict[str, ob
     return edits[object_id]
 
 
+def _metadata_display_value(field: str, value: object) -> str:
+    """Capitalize missing counterparties only in the editable projection."""
+    text = str(value or "unknown").strip() or "unknown"
+    return "Unknown" if field in {"partner", "client"} and text.casefold() == "unknown" else text
+
+
 def _sync_run_metadata_state(run_id: str, run: dict[str, object]) -> None:
     """Keep editable project metadata scoped to one RFQ run."""
     if st.session_state.get("file_review_run_metadata_run_id") == run_id:
@@ -147,7 +153,12 @@ def _commit_run_metadata(run_id: str, field: str, widget_key: str) -> None:
     previous_value = str(edits.get(field) or "unknown")
     submitted_value = str(st.session_state.get(widget_key) or "").strip()
     if not submitted_value:
-        st.session_state[widget_key] = previous_value
+        st.session_state[widget_key] = _metadata_display_value(field, previous_value)
+        st.session_state.file_review_metadata_save_error = None
+        return
+
+    if submitted_value == _metadata_display_value(field, previous_value):
+        st.session_state[widget_key] = submitted_value
         st.session_state.file_review_metadata_save_error = None
         return
 
@@ -157,7 +168,7 @@ def _commit_run_metadata(run_id: str, field: str, widget_key: str) -> None:
             values={field: submitted_value},
         )
     except Exception as exc:
-        st.session_state[widget_key] = previous_value
+        st.session_state[widget_key] = _metadata_display_value(field, previous_value)
         st.session_state.file_review_metadata_save_error = str(exc)
     else:
         saved_value = saved[field]
@@ -329,12 +340,7 @@ def _timing_html(timings: dict[str, object] | None) -> str:
             actual = round(float(timings.get("total_seconds") or 0))
         except (TypeError, ValueError):
             return "—"
-        try:
-            forecast = int(round(float(timings.get("forecast_seconds") or 0)))
-        except (TypeError, ValueError):
-            forecast = 0
-        suffix = f" (F: {forecast}s)" if forecast > 0 else ""
-        return f"{actual}s{suffix}"
+        return f"{actual}s"
 
     def forecast_attr() -> str:
         try:
@@ -359,12 +365,11 @@ def _timing_html(timings: dict[str, object] | None) -> str:
         if naming_status == "pending":
             naming_html = '<span>Naming <strong>pending</strong></span>'
         elif float(timings.get("naming_seconds") or 0) > 0:
-            naming_html = f'<span>Naming background <strong>{seconds("naming_seconds")}</strong></span>'
+            naming_html = f'<span>Naming <strong>{seconds("naming_seconds")}</strong></span>'
     except (TypeError, ValueError):
         pass
 
     return (
-        '<div class="file-review-divider"></div>'
         '<div class="file-review-timing-row">'
         f'<span>OCR <strong>{seconds("ocr_seconds")}</strong></span>'
         f'<span>Detection <strong>{seconds("detection_seconds")}</strong></span>'
@@ -405,10 +410,9 @@ def _merged_timings(
 def _review_card_metadata_html(run: dict[str, object]) -> str:
     """Build the static metadata portion below the live timing placeholder."""
     return (
-        '<div class="file-review-divider"></div>'
         '<details class="file-review-meta-details">'
         '<summary class="file-review-meta-summary">'
-        '<span class="file-review-meta-title">Technical metadata:</span>'
+        '<span class="file-review-meta-title">Metadata</span>'
         '</summary>'
         '<div class="file-review-meta-table">'
         f'{_metadata_rows_html(run)}'
@@ -448,7 +452,7 @@ def _publish_persisted_document_identity(
         edits[field] = value
         # This runs before the corresponding text_input is created inside this
         # fragment, so Streamlit accepts the replacement without a full rerun.
-        st.session_state[f"file_review_run_metadata.{field}"] = value
+        st.session_state[f"file_review_run_metadata.{field}"] = _metadata_display_value(field, value)
     return True
 
 
@@ -487,33 +491,30 @@ def _render_file_review_metadata_inputs(
         return
     _sync_run_metadata_state(run_id, run)
     for field, label in _RUN_METADATA_LABELS.items():
-        label_col, input_col = st.columns(
-            [1.8, 6.2], gap="small", vertical_alignment="center"
-        )
-        label_col.markdown(
-            f'<div class="file-review-label">{_escape(label)}:</div>',
-            unsafe_allow_html=True,
-        )
-        widget_key = f"file_review_run_metadata.{field}"
-        canonical_value = str(
-            st.session_state.file_review_run_metadata.get(field) or "unknown"
-        )
-        # A blank acknowledgement can survive a screen swap even though the
-        # File Review callback rejects empty metadata. Treat it as teardown
-        # residue, not as an edit, and hydrate the canonical saved value.
-        if widget_key not in st.session_state or not str(
-            st.session_state.get(widget_key) or ""
-        ).strip():
-            st.session_state[widget_key] = canonical_value
-        input_col.text_input(
-            label,
-            key=widget_key,
-            max_chars=240,
-            on_change=_commit_run_metadata,
-            args=(run_id, field, widget_key),
-            label_visibility="collapsed",
-        )
-    st.markdown(_review_card_metadata_html(run), unsafe_allow_html=True)
+        with st.container(
+            key=f"file_review_metadata_row_{field}",
+            horizontal=True, gap=16, vertical_alignment="center",
+        ):
+            with st.container(width=192):
+                st.html(f'<div class="file-review-label">{_escape(label)}:</div>')
+            widget_key = f"file_review_run_metadata.{field}"
+            canonical_value = _metadata_display_value(
+                field, st.session_state.file_review_run_metadata.get(field),
+            )
+            # Retain canonical rehydration for late empty acknowledgements.
+            # Unknown is display-only, never a newly created counterparty.
+            if widget_key not in st.session_state or not str(
+                st.session_state.get(widget_key) or ""
+            ).strip() or (
+                canonical_value == "Unknown" and st.session_state.get(widget_key) == "unknown"
+            ):
+                st.session_state[widget_key] = canonical_value
+            st.text_input(
+                label, key=widget_key, max_chars=240,
+                on_change=_commit_run_metadata,
+                args=(run_id, field, widget_key),
+                label_visibility="collapsed",
+            )
 
 
 def _render_review_card(
@@ -534,9 +535,12 @@ def _render_review_card(
             run_id,
             refresh_identity=refresh_identity,
         )
-        timing_slot = st.empty()
-        timing_slot.markdown(_timing_html(timings), unsafe_allow_html=True)
-        st.session_state[f"file_review_timing_slot.{run_id}"] = timing_slot
+        data = st.session_state.file_review_data_cache[run_id]
+        with st.container(key="file_review_summary_footer", gap=12):
+            st.html(_review_card_metadata_html(data["run"]))
+            timing_slot = st.empty()
+            timing_slot.html(_timing_html(timings))
+            st.session_state[f"file_review_timing_slot.{run_id}"] = timing_slot
 
 
 def _refresh_live_timing_row(run_id: str) -> None:
@@ -552,9 +556,8 @@ def _refresh_live_timing_row(run_id: str) -> None:
         return
     data = st.session_state.setdefault("file_review_data_cache", {}).get(run_id)
     persisted = data.get("timings") if isinstance(data, dict) else None
-    timing_slot.markdown(
+    timing_slot.html(
         _timing_html(_merged_timings(st.session_state.get("current_agent_timings"), persisted)),
-        unsafe_allow_html=True,
     )
 
 
@@ -583,7 +586,12 @@ def _render_object_card(item: dict[str, object]) -> None:
             'style="display:none!important;width:0;height:0;overflow:hidden;">&#8203;</span>',
             unsafe_allow_html=True,
         )
-        card_main, card_preview = st.columns([6.2, 2.2], gap="small", vertical_alignment="top")
+        row = st.container(
+            key=f"file_review_object_row_{object_id}",
+            horizontal=True, gap=16, vertical_alignment="center",
+        )
+        card_preview = row.container(width=145)
+        card_main = row.container(key=f"file_review_object_main_{object_id}", gap=16)
         preview_ref = item.get("preview_ref")
         preview_html = '<div class="file-review-preview-placeholder"><span></span></div>'
         if isinstance(preview_ref, str):
@@ -603,10 +611,7 @@ def _render_object_card(item: dict[str, object]) -> None:
                 '<span class="file-review-preview-spinner"></span>'
                 '</div>'
             )
-        card_preview.markdown(
-            f'<div class="file-review-preview-slot">{preview_html}</div>',
-            unsafe_allow_html=True,
-        )
+        card_preview.html(f'<div class="file-review-preview-slot">{preview_html}</div>')
 
         name_slot = card_main
 
@@ -628,37 +633,27 @@ def _render_object_card(item: dict[str, object]) -> None:
             ),
             label_visibility="collapsed",
         )
-        label_qty, label_ignore = name_slot.columns(
-            [1.3, 1.7], gap="small", vertical_alignment="top",
-        )
-        quantity_label_class = " file-review-top-label-warning" if item.get("review_required") else ""
-        label_qty.markdown(
-            '<div class="file-review-top-label file-review-top-label-center'
-            f'{quantity_label_class}">QTY</div>',
-            unsafe_allow_html=True,
-        )
-        label_ignore.markdown(
-            '<div class="file-review-top-label file-review-top-label-empty" aria-hidden="true">&nbsp;</div>',
-            unsafe_allow_html=True,
-        )
-        col_qty, col_ignore = name_slot.columns(
-            [1.3, 1.7], gap="small", vertical_alignment="top",
-        )
-        edit["quantity"] = col_qty.text_input(
-            "QTY",
-            value=str(edit.get("quantity") or "1"),
-            key=f"{edit_key}.quantity",
-            on_change=_mark_objects_launch_plan_stale,
-            label_visibility="collapsed",
-        )
-        col_ignore.button(
-            "IGNORE",
-            key=f"{edit_key}.ignore",
-            use_container_width=True,
-            type="secondary",
-            on_click=_toggle_object_ignored,
-            args=(object_id,),
-        )
+        with name_slot.container(horizontal=True, gap=16, vertical_alignment="bottom"):
+            with st.container(width=96, gap=8):
+                quantity_label_class = " file-review-top-label-warning" if item.get("review_required") else ""
+                st.html(
+                    '<div class="file-review-top-label file-review-top-label-center'
+                    f'{quantity_label_class}">QTY</div>',
+                )
+                edit["quantity"] = st.text_input(
+                    "QTY", value=str(edit.get("quantity") or "1"),
+                    key=f"{edit_key}.quantity",
+                    on_change=_mark_objects_launch_plan_stale,
+                    label_visibility="collapsed",
+                )
+            st.button(
+                "IGNORE", key=f"{edit_key}.ignore", width=144, type="secondary",
+                on_click=_toggle_object_ignored, args=(object_id,),
+            )
+            st.button(
+                "ADD DETAILS", key=f"{edit_key}.details", width=144,
+                type="secondary", disabled=True,
+            )
 
         if edit.get("ignored"):
             st.markdown(
@@ -1079,7 +1074,7 @@ def _render_missing_object_search() -> None:
         '<div class="file-review-missing-card">'
         '<div class="file-review-missing-collapsed">'
         '<div class="file-review-missing-title">Missing objects:</div>'
-        '<div class="file-review-search-button">Search again</div>'
+        '<button class="file-review-search-button" type="button" disabled>Search again</button>'
         '</div>'
         '</div>'
     )

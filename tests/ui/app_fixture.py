@@ -197,7 +197,7 @@ file_review.save_file_review_object_name=save_review_name
 file_review.load_file_review_data = lambda _: {
  'run':{'file_name':'ui-fixture.pdf','pages_detected':1,**fixture_project_metadata()},
  'objects':review_objects(),
- 'timings':{}, 'source':None,
+ 'timings':({'ocr_seconds':1.9,'detection_seconds':37.8,'naming_seconds':1.9,'total_seconds':48,'forecast_seconds':83,'full_cost':0.088} if scenario().get('file_review_layout') else {}), 'source':None,
 }
 file_review.load_file_review_naming_publication=lambda _run,**_kwargs:{
  'status':'succeeded','names':{item['object_id']:item['name'] for item in review_objects()}}

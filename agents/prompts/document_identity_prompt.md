@@ -28,3 +28,14 @@ label or role in `source_label`.
 
 Do not infer a missing Client or Partner from a logo, file name, address,
 telephone number, title-block position, drawing name, or document subject.
+
+Software/export/legal notices are never document identity. Ignore educational,
+student, evaluation, trial and non-commercial-use stamps, software publisher
+versions, and copyright/reproduction notices. Examples include SOLIDWORKS
+Educational Product / For Instructional Use Only, PRODUCED BY AN AUTODESK
+STUDENT VERSION, Vectorworks Educational Version, GSPublisherVersion and PDF
+trial purchase stamps. Read punctuation, line breaks and source-language
+variants as the same notice. A bare software brand or an arbitrary company
+watermark alone is not sufficient to reject a genuinely labelled project or
+company. Return unknown for a notice; never infer a Client or Partner from it.
+Project fallback from saved object names is handled separately by orchestration.

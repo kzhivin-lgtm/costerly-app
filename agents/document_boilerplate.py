@@ -1,0 +1,78 @@
+"""Reject administrative export notices only from automatic identity/name candidates.
+
+Keep original OCR and drawing evidence intact. A vendor name alone is not a
+notice: genuine project and company names can contain those same words.
+"""
+from __future__ import annotations
+
+import html
+import re
+import unicodedata
+from collections.abc import Iterable
+
+
+_VENDOR = re.compile(
+    r"\b(?:solid\s*works|auto\s*desk|auto\s*cad|revit|inventor|fusion\s*360|"
+    r"sketch\s*up|archi\s*cad|vector\s*works|brics\s*cad|draft\s*sight|"
+    r"rhino(?:ceros)?|onshape|pdf\s*xchange|foxit|nitro\s*pdf)\b"
+)
+_LICENSE = re.compile(
+    r"\b(?:educational|education|student|instructional|evaluation|trial|demo|"
+    r"unregistered|academic|non\s*commercial|not\s+for\s+(?:commercial|production)|"
+    r"учебн\w*|образовательн\w*|студенческ\w*|некоммерческ\w*)\b"
+)
+_NOTICE = re.compile(
+    r"\b(?:for\s+instructional\s+use\s+only|for\s+evaluation\s+(?:use\s+)?only|"
+    r"(?:not|forbid\w*)\s+for\s+commercial\s+use|for\s+non\s*commercial\s+use\s+only|"
+    r"all\s+rights\s+reserved|click\s+to\s+buy\s+now|"
+    r"reproduction\s+(?:is\s+)?(?:prohibited|forbidden)|"
+    r"только\s+для\s+учебн\w*\s+цел\w*)\b"
+)
+_EXPORT_STAMP = re.compile(r"\bgs\s*(?:publisher|educational|student)\s*version\b")
+_COPYRIGHT = re.compile(r"©\s*(?:\d{4}|\w)|\(\s*c\s*\)\s*\d{4}|\bcopyright\s+(?:©\s*)?\d{4}", re.I)
+_PLACEHOLDER = re.compile(r"(?:unknown|untitled|(?:object|item)\s*\d*)", re.I)
+
+
+def is_software_brand_name(value: object) -> bool:
+    """Identify only a standalone vendor label for bounded nearby-notice checks."""
+    text = re.sub(r"[^\w]+", " ", str(value or "").casefold()).strip()
+    return bool(_VENDOR.fullmatch(text))
+
+
+def is_document_boilerplate(value: object, *, context: object = "") -> bool:
+    """Recognize notice phrases, not bare software brands or arbitrary watermarks."""
+    raw = unicodedata.normalize("NFKC", html.unescape(str(value or "")))
+    text = re.sub(r"[^\w]+", " ", re.sub(r"<[^>]+>", " ", raw).casefold()).strip()
+    nearby = re.sub(r"[^\w]+", " ", str(context or "").casefold())
+    return bool(
+        _NOTICE.search(text)
+        or _EXPORT_STAMP.search(text)
+        or _COPYRIGHT.search(raw)
+        or (_VENDOR.search(text) and _LICENSE.search(text))
+        or (_VENDOR.fullmatch(text) and (_LICENSE.search(nearby) or _NOTICE.search(nearby)))
+    )
+
+
+def project_name_from_objects(names: Iterable[object]) -> str:
+    """Use one canonical name, or at most two short names plus an extra-kind count."""
+    candidates = [" ".join(str(value or "").split()) for value in names]
+    candidates = [
+        value for value in candidates
+        if value and not _PLACEHOLDER.fullmatch(value) and not is_document_boilerplate(value)
+        and not is_software_brand_name(value)
+    ]
+    if not candidates:
+        return "unknown"
+    if len(candidates) == 1:
+        return candidates[0][:160].rstrip()
+    distinct: list[str] = []
+    seen: set[str] = set()
+    for value in candidates:
+        # Author item codes distinguish objects, not project categories.
+        category = re.sub(r"^[A-Za-z]{0,4}\d+[A-Za-z]?\s+", "", value)
+        short = " ".join(category.split()[:3])
+        if short.casefold() not in seen:
+            distinct.append(short)
+            seen.add(short.casefold())
+    suffix = f" +{len(distinct)-2}" if len(distinct) > 2 else ""
+    return ", ".join(distinct[:2])[:72-len(suffix)].rstrip(" ,") + suffix

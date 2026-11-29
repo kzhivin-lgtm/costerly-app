@@ -1,5 +1,13 @@
 # Persistent UI release contract
 
+Labor V4.2 extends the existing Navigation suite with native File Review left
+preview/field alignment, compact control sizes, uniform metadata rows, local
+Metadata disclosure, disabled ADD DETAILS and the shorter timing labels.
+Identity/boilerplate tests are mandatory in the same full gate, covering vendor
+notice variants, real-name negatives, title priority, single/multiple-object
+fallback, Naming dependency/failure and manual-project CAS. The existing eleven
+browser suites and all previously protected scenarios remain required.
+
 Labor V4.1 adds `processing.mjs` to the mandatory complete gate (11 browser
 suites). It runs the actual Processing HTML/CSS/controller with an offline
 localhost document and controlled browser clock: fast/long stages, multiple

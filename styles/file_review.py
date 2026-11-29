@@ -17,7 +17,10 @@ def apply_file_review_css() -> None:
         .file-review-timing-row {
             display: flex;
             flex-wrap: wrap;
-            gap: 12px 24px;
+            gap: 10px 24px;
+            min-height: 36px;
+            align-items: center;
+            align-content: center;
             color: rgba(42, 31, 44, 0.7);
             font-family: var(--font-mono);
             font-size: 13px;
@@ -63,10 +66,10 @@ def apply_file_review_css() -> None:
             border: 1px solid rgba(42, 31, 44, 0.14);
             border-radius: 16px;
             box-shadow: 0 14px 28px rgba(0, 0, 0, 0.055);
-            padding: 32px 34px 26px 34px;
+            padding: 32px 32px 24px;
             box-sizing: border-box;
             color: var(--color-text-strong);
-            gap: 14px !important;
+            gap: 16px !important;
         }
 
         :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-summary-card-marker)
@@ -78,7 +81,9 @@ def apply_file_review_css() -> None:
             [data-testid="stTextInputRootElement"],
         :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-summary-card-marker)
             [data-testid="stTextInput"] div[data-baseweb="input"] {
+            height: 52px !important;
             min-height: 52px !important;
+            box-sizing: border-box;
             border: 1px solid #CEC5D1 !important;
             border-radius: var(--input-radius) !important;
             background: var(--input-bg) !important;
@@ -96,7 +101,8 @@ def apply_file_review_css() -> None:
 
         :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-summary-card-marker)
             [data-testid="stTextInput"] input {
-            min-height: 52px !important;
+            height: 50px !important;
+            min-height: 0 !important;
             color: var(--input-text) !important;
             background: transparent !important;
             border: 0 !important;
@@ -134,16 +140,20 @@ def apply_file_review_css() -> None:
         .file-review-label,
         .file-review-section-title,
         .file-review-meta-title {
-            font-size: 18px;
+            font-family: var(--font-mono);
+            font-size: 16px;
             line-height: 1.25;
-            font-weight: 700;
-            letter-spacing: 0.10em;
+            font-weight: 600;
+            letter-spacing: 0.08em;
             text-transform: uppercase;
             color: rgba(42, 31, 44, 0.58);
         }
 
         .file-review-label {
-            letter-spacing: 0.12em;
+            min-height: 52px;
+            display: flex;
+            align-items: center;
+            letter-spacing: 0.08em;
             color: rgba(42, 31, 44, 0.54);
         }
 
@@ -180,6 +190,7 @@ def apply_file_review_css() -> None:
         }
 
         .file-review-meta-summary {
+            min-height: 52px;
             list-style: none;
             cursor: pointer;
             display: flex;
@@ -199,7 +210,6 @@ def apply_file_review_css() -> None:
             font-size: 28px;
             line-height: 1;
             color: rgba(42, 31, 44, 0.60);
-            transform: translateY(-1px);
         }
 
         .file-review-meta-details:not([open]) .file-review-meta-summary::before {
@@ -252,7 +262,8 @@ def apply_file_review_css() -> None:
             border: 1px solid rgba(42, 31, 44, 0.14);
             border-radius: 16px;
             box-shadow: 0 14px 28px rgba(0, 0, 0, 0.055);
-            padding: 32px 34px 34px 34px;
+            padding: 32px;
+            gap: 16px !important;
             box-sizing: border-box;
             color: var(--color-text-strong);
             margin: 0 0 var(--review-card-gap) 0;
@@ -263,13 +274,13 @@ def apply_file_review_css() -> None:
         }
 
         :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker)
-            div[data-testid="stMarkdownContainer"]:has(.file-review-object-card-marker) {
+            > div[data-testid="stElementContainer"]:has(.file-review-object-card-marker) {
             display: none;
         }
 
         .file-review-top-label {
             height: calc(14px * 1.2);
-            margin: 0 0 8px 0;
+            margin: 0;
             color: rgba(42, 31, 44, 0.52);
             font-size: 14px;
             line-height: 1.2;
@@ -290,7 +301,7 @@ def apply_file_review_css() -> None:
         .file-review-preview-slot {
             width: 100%;
             display: flex;
-            justify-content: flex-end;
+            justify-content: flex-start;
         }
 
         .file-review-preview-box,
@@ -346,7 +357,9 @@ def apply_file_review_css() -> None:
             [data-testid="stTextInputRootElement"],
         :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker)
             [data-testid="stTextInput"] div[data-baseweb="input"] {
-            min-height: var(--input-height-md);
+            height: 46px;
+            min-height: 46px;
+            box-sizing: border-box;
             border: 1px solid var(--input-border) !important;
             border-radius: var(--input-radius) !important;
             background: var(--input-bg) !important;
@@ -397,7 +410,8 @@ def apply_file_review_css() -> None:
 
         :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker)
             [data-testid="stTextInput"] input {
-            min-height: var(--input-height-md);
+            height: 44px;
+            min-height: 0;
             color: var(--input-text) !important;
             background: transparent !important;
             border: 0 !important;
@@ -405,7 +419,7 @@ def apply_file_review_css() -> None:
             font-family: var(--font-sans) !important;
             font-size: var(--input-strong-font-size);
             line-height: var(--input-line-height);
-            font-weight: var(--input-strong-font-weight);
+            font-weight: 700;
             letter-spacing: var(--input-strong-letter-spacing);
             padding: var(--input-padding-y) var(--input-padding-x) !important;
             box-shadow: none !important;
@@ -428,15 +442,15 @@ def apply_file_review_css() -> None:
 
         :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker)
             [data-testid="stButton"] button {
-            height: var(--button-height-md) !important;
-            min-height: var(--button-height-md) !important;
+            height: 46px !important;
+            min-height: 46px !important;
             border: 1px solid rgba(42, 31, 44, 0.18) !important;
             border-radius: var(--button-radius) !important;
             background: var(--button-secondary-bg) !important;
             color: rgba(42, 31, 44, 0.72) !important;
             font-family: var(--font-sans) !important;
-            font-size: var(--button-font-size) !important;
-            font-weight: var(--button-font-weight) !important;
+            font-size: 14px !important;
+            font-weight: 400 !important;
             text-transform: uppercase !important;
             display: inline-flex !important;
             align-items: center !important;
@@ -446,10 +460,15 @@ def apply_file_review_css() -> None:
         }
 
         :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker)
-            [data-testid="stButton"] button:hover {
+            [data-testid="stButton"] button:not(:disabled):hover {
             border-color: rgba(214, 69, 63, 0.48) !important;
             background: var(--color-danger-bg) !important;
             color: var(--color-danger) !important;
+        }
+
+        :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker)
+            [data-testid="stButton"] button:disabled {
+            opacity: 0.55;
         }
 
         .file-review-native-conf-value {
@@ -491,7 +510,7 @@ def apply_file_review_css() -> None:
             border-radius: 16px;
             background: var(--color-surface);
             box-shadow: 0 14px 28px rgba(0, 0, 0, 0.055);
-            padding: 26px 34px 24px 34px;
+            padding: 32px;
             margin: 0;
         }
 
@@ -502,15 +521,17 @@ def apply_file_review_css() -> None:
         .file-review-missing-collapsed {
             display: flex;
             align-items: center;
-            gap: 22px;
+            gap: 16px;
+            flex-wrap: wrap;
         }
 
         .file-review-missing-title {
+            font-family: var(--font-mono);
             color: rgba(42, 31, 44, 0.58);
-            font-size: 18px;
+            font-size: 16px;
             line-height: 1.25;
-            font-weight: 700;
-            letter-spacing: 0.10em;
+            font-weight: 600;
+            letter-spacing: 0.08em;
             text-transform: uppercase;
         }
 
@@ -534,10 +555,37 @@ def apply_file_review_css() -> None:
             transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
         }
 
-        .file-review-search-button:hover {
+        .file-review-search-button:not(:disabled):hover {
             background: var(--button-secondary-bg-hover);
             color: var(--color-accent);
             border-color: rgba(128, 73, 198, 0.42);
+        }
+
+        .file-review-search-button:disabled {
+            opacity: 0.55;
+            cursor: default;
+        }
+
+        @media (max-width: 540px) {
+            [class*="st-key-file_review_metadata_row_"] {
+                flex-direction: column;
+                align-items: stretch !important;
+                gap: 8px !important;
+            }
+            [class*="st-key-file_review_metadata_row_"] > div {
+                width: 100% !important;
+                flex-basis: auto !important;
+            }
+            .file-review-label { min-height: 0; }
+            [class*="st-key-file_review_object_row_"] {
+                flex-direction: column;
+                align-items: stretch !important;
+            }
+            [class*="st-key-file_review_object_row_"] > div {
+                width: 100% !important;
+                flex-basis: auto !important;
+            }
+            .file-review-preview-slot { justify-content: center; }
         }
 
         @media (max-width: 760px) {

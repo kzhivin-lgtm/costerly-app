@@ -11,7 +11,8 @@
 build `labor-v4.1-b20261129101036-processing-progress-detection-v8.4.29`. Полный чистый локальный и exact-SHA remote gate:
 1266 Python checks и11 browser suites. Реальные Core DOM, wrapper meta,
 исполненная telemetry, uncached version.json и health200 сверены после rollout.
-Внешний вид утверждён по эскизу; новый production-цикл владельцем ещё не принят.
+Владелец29 ноября принял обычный цикл Processing и новый дизайн; его скриншот
+подтверждает переход в File Review. Общий SLA всех документов не заявляется.
 [Проверки и границы приёмки](LABOR_V4_1_PROCESSING_2026_11_29.md).
 
 Последний сохранённый checkpoint: **Labor V3.12 с частичной приёмкой**,

@@ -3,6 +3,21 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V4.2 File Review, owner approved29November2026
+
+Use the approved left-preview composition and compact dashboard, not the earlier
+right-preview layout. Preserve real keyed controls, saved crop, metadata/name CAS,
+late-ACK guards, Ignore/QTY behavior, deferred publication, Continue readiness,
+saved estimates/history and protected footer clearance. Metadata has no colon,
+left disclosure arrow; missing Client/Partner display Unknown without creating
+entities. ADD DETAILS and SEARCH AGAIN remain disabled. Naming drops background;
+Total lap hides the forecast suffix while retaining internal forecast metadata.
+Document Identity rejects software/license/export/copyright notices and uses
+saved canonical object names only when no credible project name exists; manual
+values and real document names win. No extra model call or polling is introduced.
+[Approved matrix, source research and evidence](LABOR_V4_2_FILE_REVIEW_2026_11_29.md).
+This supersedes only earlier File Review layout and visible forecast expectations.
+
 ## Labor V4.1 Processing, owner approved 29 November 2026
 
 Scope: Upload acknowledgement shell and real Processing, ending at the existing

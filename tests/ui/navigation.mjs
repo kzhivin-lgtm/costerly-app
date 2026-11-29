@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { checkLateFileReviewAcknowledgements } from './late_review_ack.mjs';
 import { checkLastEstimateRestore } from './last_estimate_restore.mjs';
+import { checkFileReviewLayout } from './file_review_layout.mjs';
 const lag=statePath('slow-objects-read');
 const journal=statePath('browser-journal');
 const config=statePath('scenario.json');
@@ -33,7 +34,7 @@ try {
   {name:'mobile',width:390,height:844},
   {name:'restored_document',width:1280,height:900,restoreDocument:true,lag:true},
  ]){
-  const scenarioSettings={objects_v2:!!cfg.restoreDocument,objects_refresh_delay:cfg.restoreDocument?0.8:0,delay:cfg.lag?{projects:1.25,account:1.25}:{}};
+  const scenarioSettings={file_review_layout:true,objects_v2:!!cfg.restoreDocument,objects_refresh_delay:cfg.restoreDocument?0.8:0,delay:cfg.lag?{projects:1.25,account:1.25}:{}};
   writeFileSync(config,JSON.stringify(scenarioSettings));
   rmSync(expiry,{force:true});
   const page=await browser.newPage({viewport:{width:cfg.width,height:cfg.height}});
@@ -162,6 +163,7 @@ try {
   await move('Profile to Admin',button('Admin'),'admin');
   await move('Admin to Projects',button('All Projects'),'projects');
   await move('Projects to Last Estimate',button('Last Estimate'),'file_review');
+  report['fileReviewLayout_'+cfg.name]=await checkFileReviewLayout(core,frame,cfg.width);
   const savedCrop=await core.locator('.file-review-preview-box img').getAttribute('src');
   assert.ok(savedCrop?.startsWith('data:image/svg+xml;base64,'));
   const cont=()=>core.getByRole('button',{name:/^continue to project$/i});

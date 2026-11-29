@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from agents.document_boilerplate import is_document_boilerplate, is_software_brand_name
+
 from agents.anthropic_adapter import (
     DEFAULT_CLAUDE_DETECTION_MODEL,
     create_claude_message,
@@ -18,7 +20,7 @@ from agents.anthropic_adapter import (
 )
 
 
-NAMING_LAB_VERSION = "naming_lab_v17_bound_visual_cue_evidence"
+NAMING_LAB_VERSION = "naming_lab_v18_reject_export_boilerplate"
 NAMING_PROMPT_PATH = Path(__file__).parent / "prompts" / "naming_agent_prompt.md"
 _NAMING_MIN_OUTPUT_TOKENS = 2_048
 _NAMING_MAX_OUTPUT_TOKENS = 12_288
@@ -448,6 +450,10 @@ def validate_locked_name_mapping(
             violations.append(
                 {"object_id": item["object_id"], "field": "name_en", "reason": "transport_placeholder"}
             )
+        if is_document_boilerplate(item.get("name_en")) or is_software_brand_name(item.get("name_en")):
+            violations.append({
+                "object_id": item["object_id"], "field": "name_en", "reason": "document_boilerplate",
+            })
         if original_words > 4:
             violations.append(
                 {

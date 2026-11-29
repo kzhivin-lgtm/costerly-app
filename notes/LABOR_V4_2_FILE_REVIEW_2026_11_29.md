@@ -1,0 +1,80 @@
+# Labor V4.2: File Review and automatic document identity
+
+Owner approved the final left-preview sketch and implementation/publication on
+29 November2026, then explicitly included Naming/Project name corrections in4.2.
+Existing work3.17.4.6 continues;4.2 is the owner-selected Labor release version,
+not a new hierarchical block. Production baseline is accepted ProcessingV4.1,
+runtime dbaf688e4d1ecd13b30765bbd4c756d8fc28077f (GitHub main verified).
+Last preservation remains V3.12 with partial acceptance; V3.11 remains the prior
+fully accepted preservation. Existing unrelated local journal edits are protected.
+
+## Approved scope and scenario matrix
+
+The owner's iterative sketch approvals establish the new visible layout below.
+Existing protected states/actions retain their accepted contract. No new notices,
+notifications, live voice/text flow, model route, table/schema or polling system.
+
+| Scenario | Visible result and protected boundary | Verification |
+|---|---|---|
+| Normal object | Saved145px crop on left, centered against name/control rows; compact96px QTY,144px Ignore and same-size disabled ADD DETAILS | Actual native Streamlit browser geometry |
+| Missing/pending crop | Existing placeholder/spinner in same left slot, no alternative evidence or changed crop | Existing preview checks and fixture |
+| Metadata closed/open | Centered Project/Partner/Client captions, uniform16px row gaps,52px fields; Metadata without colon, large left arrow; native disclosure remains local | Browser geometry and no-rerun disclosure |
+| Dashboard | Naming, actual Total lap only; OCR/Detection/cost semantics retained; compact36px row,12px Metadata/dashboard gap,24px bottom padding | Native fixture with actual timing markup |
+| Missing Client/Partner | Unknown display, internal unknown sentinel retained; untouched focus/blur makes no write or entity | Callback and browser checks |
+| Native editing, blank/late ACK, save/conflict/error | Existing valid persistence, rejected blank rehydration, errors and concurrency protection; no navigation from field callbacks | Existing late-ACK, naming-CAS and navigation suites |
+| Ignore / unignore / QTY | Existing immediate local state and launch-plan invalidation, same identifiers and destination readiness | Native browser plus Python callback checks |
+| ADD DETAILS / SEARCH AGAIN | Both remain visibly disabled/inert, no capture, dialog, microphone permission, request or rerun | Native disabled checks |
+| Desktop/narrow | No overlap/overflow; narrow fields/cards wrap while actions remain reachable; protected closing-action/Privacy clearance retained | Existing full suite plus File Review geometry |
+| New upload with CAD/license/copyright stamp | Notice excluded only from automatic identity/name candidates, including deterministic and visual output; original OCR/evidence unchanged | Primary-source notice corpus and controlled replay |
+| Known project / manual edit | Credible document identity wins; automatic writes retain existing expected-unknown CAS; manual values and issued history are never rewritten | Worker tests and existing saved-history suite |
+| Absent project, one/multiple objects | Existing Document Identity worker uses one saved canonical object name, or at most two distinct short names plus extra-kind count; no provisional Object/Unknown name | Worker tests and deterministic controls |
+| Naming/vision failure, navigation away, restore | No fabricated successful identity; deterministic facts survive visual failure; run-scoped work and normal terminal publication retained | Worker failure/CAS checks and existing async/readiness suites |
+
+Object Naming remains the owner of object names only. Document Identity remains
+owner of automatic Project metadata. Submit the already-existing Naming future
+first; only an absent Project (or address-only fallback) depends on its canonical
+result. This waits in the existing background worker, never the client event or
+render. No additional model call, executor, timer, observer, request loop or rerun.
+Existing meaningful title/address inference stays; actual object names outrank an
+address-only fallback. Pending/failure and raw OCR retain their original meaning.
+New-run notices are normalized before persistence. No bulk repair of old runs or
+manual metadata; previously issued commercial documents remain immutable.
+
+## Notice research and decision
+
+Match complete/contextual notice phrases, case/whitespace/punctuation variants
+and copyright/export signatures. Never blacklist a bare vendor name or arbitrary
+watermark, because those may contain genuine project/company information.
+Filtering is restricted to automatic identity and Naming candidates, never source
+OCR, dimensions, materials or technical evidence. Prompt guidance is paired with
+deterministic input/output checks. The observed SOLIDWORKS phrase comes from the
+owner's screenshot and the earlier controlled OCR replay, not an invented title.
+
+Primary references consulted during this task:
+
+- Autodesk: [educational plot stamps](https://www.autodesk.com/support/technical/article/caas/sfdcarticles/sfdcarticles/Educational-Plot-Stamp-Removal-Issues.html?st=student), [STUDENTDRAWING](https://help.autodesk.com/cloudhelp/2023/ENU/AutoCAD-Core/files/GUID-A6E37575-FA05-4192-BE84-F19F8C0CE56A.htm).
+- Dassault: [SOLIDWORKS student watermarks](https://3dswym.3dexperience.3ds.com/post/3dexperience-edu-students/watermarks-for-files-created-in-3dexperience-solidworks-for-students_UZNy0CDLR1SV3Bro5ZDbHA).
+- SketchUp: [custom watermarks](https://help.sketchup.com/en/sketchup/watermarking-model). A company watermark alone is not a license notice.
+- Vectorworks: [educational files](https://app-help.vectorworks.net/2026/eng/VW2026_Guide/Start/Opening_a_file.htm).
+- Graphisoft: [EDU licensing](https://help.graphisoft.com/SOLO/27/INT/_AC27_Help/022_Licensing/022_Licensing-2.htm).
+- PDF-XChange: [2026 license](https://downloads.pdf-xchange.com/PDFXLicense_2026.pdf), [vendor forum trial stamp](https://forum.pdf-xchange.com/viewtopic.php?t=45748).
+
+## Verification and acceptance
+
+Design accepted. [verified] Focused Python131 passed before the final narrow
+standalone-brand product guard; final identity subset54 passed before that guard.
+Native Streamlit browser checks passed1280/390/320px: label/input centers,
+preview/main centers, row gaps, disabled controls, local disclosure and Ignore
+round-trip. Markdown's default negative paragraph margin caused the first native
+alignment mismatch; structured blocks now use the existing st.html path, without
+positional offsets or extra render loops. The first complete local run stopped on the old top/right source assertion:
+1320 checks passed,1 owner-superseded layout expectation failed. That expectation
+now checks the approved left ordering; actual geometry is enforced by the new
+native browser assertions. Full local/remote verification follows. Backup reuses the exact prior V4.1/V3.12 preservation compressor and the
+established helper, preserving its unchanged5MiB guard/exclusions. Initial
+default-DEFLATE and default-LZMA attempts exceeded the guard and were removed
+by the helper. The recovered prior compressor uses preset9/extreme and chooses
+the smallest standard ZIP method per file; no source/exclusion/limit is relaxed. These synthetic checks are not fresh production recognition.
+Full local/exact-commit remote gate, actual ruleset, official artifact and served
+Core/wrapper agreement are required before calling publication verified.
+Fresh production recognition remains separate from synthetic/offline evidence.

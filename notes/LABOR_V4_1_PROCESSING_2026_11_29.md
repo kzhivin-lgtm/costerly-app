@@ -53,8 +53,11 @@ actual completion-before-review order. No product handoff repair was introduced.
 
 Fresh anonymous served check `2026-11-29T10:39:05.831Z` verified actual Core DOM,
 wrapper metadata/executed telemetry, uncached version.json and health200 all
-match V4.1. This verifies delivery, not authenticated owner acceptance of the
-real Processing cycle. Owner approved the sketch; production acceptance pending.
+match V4.1. This anonymous check verifies delivery separately. The owner then
+completed the ordinary Processing-to-File-Review cycle on29 November and stated
+that it worked well and the new design was liked. His screenshot confirms the
+File Review destination. That ordinary cycle and design are accepted; universal
+provider timings or a new full preservation checkpoint are not claimed.
 Existing V3.12 filename/logout manual checks remain deferred; V3.11 checkpoint
 is still the last fully accepted checkpoint. No new checkpoint requested.
 Legacy Workers check141311856141 failed separately; Pages and UI gate succeeded.

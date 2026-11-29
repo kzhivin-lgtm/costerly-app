@@ -43,3 +43,11 @@ identifier exactly and name only its physical category. Never remove, reorder
 or regenerate the child suffix.
 
 Use only the supplied locked identifiers, existing labels, source evidence pages, and local OCR snippets. Object identities and boundaries are final: do not perform object detection or estimation.
+
+Ignore software/export/license and copyright notices when choosing names:
+SOLIDWORKS educational/instructional text, AutoCAD/Autodesk student stamps,
+SketchUp/ArchiCAD/Vectorworks educational or trial notices, publisher-version
+strings and PDF trial purchase stamps are administrative text, not products.
+This applies across punctuation, line breaks and languages. Do not discard a
+real object-local label merely because it contains a vendor name. Keep the
+locked object set and select the supported physical product category instead.
