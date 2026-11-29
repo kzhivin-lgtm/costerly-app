@@ -2,6 +2,34 @@
 
 These are operating rules for changing the project without repeating avoidable mistakes.
 
+## Task Lifecycle and Records
+
+Owner decision, 29 November 2026. Maintain three distinct records:
+
+- `notes/TODO.md` is the single unfinished-task backlog. Group by product area;
+  record outcome, status, priority, source (owner request or agent proposal),
+  existing work number and relevant dependency/acceptance criteria.
+- Keep the nearest owner-selected plan inside that same ToDo. Pending priority
+  is not approval; an agent recommendation is not a selected task. Deferred work
+  is not reactivated without its trigger or an owner decision.
+- When the specified outcome is verified and accepted where required, move it
+  from ToDo to `notes/DONE_LOG.md`, with date, release/work reference, result,
+  verification and evidence. Do not leave a second active copy in ToDo.
+- Work completed directly in conversation may go straight to Done, without
+  inventing a prior ToDo entry. Record the actual completed outcome.
+- If implementation is verified but a separate manual acceptance is outstanding,
+  state that limit in Done and keep the specific acceptance task open in ToDo.
+  Neither publication nor code alone proves the whole task accepted.
+- Every runtime publication updates `notes/RELEASE_HISTORY.md`: exact version,
+  date, published SHA, user-visible change, checks and acceptance limits, linked
+  to its detailed release receipt. Do not copy that journal into README/handoff.
+- Preserve assigned work numbers and original evidence. Merge only duplicates
+  with the same outcome. Cancelled/rejected options stay in historical records,
+  outside the actionable queue. Unknown old acceptance stays explicitly unknown.
+- README, Project Map and handoff point to these authoritative records. Detailed
+  specifications/releases may retain dated scope, but must not become competing
+  current backlogs. Documentation-only maintenance does not bump deploy versions.
+
 ## Debugging Rule
 
 When something breaks, first identify the source of the behavior.

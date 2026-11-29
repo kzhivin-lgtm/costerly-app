@@ -1,0 +1,161 @@
+# Журнал версий
+
+Здесь записано, **что и в какой версии опубликовано**. Это не бэклог.
+Незавершённые задачи: [ToDo](TODO.md). Завершённые результаты: [Done Log](DONE_LOG.md).
+Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
+Запись о публикации не означает полной пользовательской приёмки.
+
+## Текущее состояние на 29 ноября 2026
+
+[verified] Production: **Labor V3.12**, commit
+`9919392ee963084139985bbd10916de0087cf59d`, build
+`labor-v3.12-b20261128211518-mvp-access-input-detection-v8.4.29`.
+Публикация и фактически исполняемые Core/wrapper проверены 29 ноября,
+06:55:26 UTC. Полный local/exact-SHA CI: 1258 Python checks и 10 browser suites,
+применённый SQL проверен. Владелец принял ввод цены; ручные имя файла/logout
+отложены. [Полный протокол](LABOR_V3_12_SECURITY_2026_11_28.md).
+
+Последний принятый полный checkpoint: **Labor V3.11**, runtime `a4052c00`,
+records `0fab9396`. [Архив, теги и восстановление](LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
+
+Номера релизов, номера КП V1/V2 и номера работ 3.17.4.6 не взаимозаменяемы.
+Старые пространства имён Estimation V3.2 и Labor V3.2 различаются. Уточнение
+трёх строк выпускалось под тем же публичным Labor V3.3, поэтому сохранены оба
+runtime. Documentation-only обновление журналов не повышает версию приложения.
+
+## Labor V3
+
+Даты ниже подтверждены протоколами; где UTC и израильская дата расходятся,
+указаны обе. Короткий SHA раскрывается до точного в протоколе.
+
+| Версия | Дата | Что изменилось | Опубликованный runtime / доказательства |
+|---|---|---|---|
+| V3.12 | 29.11.2026 | MVP доступ, неотрицательные цены, текстовые имена файлов, одноразовый logout сотрудника | `9919392e`, [протокол и границы приёмки](LABOR_V3_12_SECURITY_2026_11_28.md) |
+| V3.11 | 28.11.2026 | Escape/пустой blur возвращает число в Project/Object/Profile, 0 сохраняется | `a4052c00`, [релиз](LABOR_V3_11_NUMERIC_CANCEL_2026_11_28.md), [принятый checkpoint](LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md) |
+| V3.10 | 28.11.2026 | Reload, Back без правок, подготовка возврата APPROVE, сиреневые жирные проценты | `0a99c988`, [релиз и ограничения скорости](LABOR_V3_10_TRANSITIONS_2026_11_28.md) |
+| V3.9 | 28.11.2026 | Только Last Estimate, ограниченное объединение независимых чтений | `a38d7278`, [релиз](LABOR_V3_9_LAST_ESTIMATE_2026_11_28.md) |
+| V3.8 | 28.11.2026 | Исправлен пустой Project после восстановления Last Estimate | `cb70b113`, [релиз](LABOR_V3_8_PROJECT_RENDER_2026_11_28.md), [принятый checkpoint](LABOR_V3_8_PRODUCTION_CHECKPOINT_2026_11_28.md) |
+| V3.7 | 28.11.2026 | APPROVING/зелёный APPROVED, Last Estimate, нули на фокусе, LDSP без Part Coating | `d9177eb2`, [релиз](LABOR_V3_7_APPROVAL_2026_11_28.md) |
+| V3.6 | 28.11.2026 | Подготовленные переходы Project/Object/File Review и стартовые поверхности | `9ce04226`, [релиз](LABOR_V3_6_TRANSITIONS_2026_11_28.md) |
+| V3.5 | 28.11.2026 | Сглаживание длительных остановок прогресса | `4f11834c`, [принятый checkpoint](LABOR_V3_5_PRODUCTION_CHECKPOINT_2026_11_28.md) |
+| V3.4 | 28.11.2026 | Реальные этапы Project, прежние 70% перенесены к 90%, 100% после готовности | `997a4a33`, [история и проверка](LABOR_V3_3_PERFORMANCE_AUDIT.md) |
+| V3.3, уточнение строк | 28.11 Израиль / 27.11 UTC | Три строки сроков EN/HE, Installation в конце, без финальной точки | `3136a583`, [протокол](LABOR_V3_PDF_2026_11_27.md#three-line-terms-refinement-after-the-accepted-checkpoint27november2026) |
+| V3.3, исходный checkpoint | 27.11.2026 | Версии КП, immutable snapshots, файлы внутри проекта, иерархия All Projects | `a077dd84`, [принятый checkpoint](LABOR_V3_3_PRODUCTION_CHECKPOINT_2026_11_27.md) |
+| V3.2 | 27.11.2026 | Сроки EN/HE, нормализация логотипа, File Review gap, Generate/Download состояния | `8f06b549`, [публикация](LABOR_V3_PDF_2026_11_27.md#labor-v32-published-verification) |
+| V3.1 | 27.11.2026 | Исправление генерации с необязательными именем, Partner и Client | `2faed17f`, [публикация](LABOR_V3_PDF_2026_11_27.md#labor-v31-published-verification) |
+| V3 | 27.11.2026 | Генерация и первое/повторное скачивание PDF КП, согласованный макет | `07a2f7d8`, [публикация](LABOR_V3_PDF_2026_11_27.md#labor-v3-initial-verification-and-publication) |
+
+## Предыдущие линейки
+
+### Labor 2.x
+
+Указана дата релизной записи; фактические rollout receipts и границы приёмки
+находятся в протоколах. Старые checkpoints остаются неизменными.
+
+| Версия | Дата записи | Основной результат | Протокол |
+|---|---|---|---|
+| 2.21 | 26.11.2026 | Восстановление навигации расчёта, Profile spacing | [Релиз](LABOR_V2_21_NAVIGATION_RECOVERY_2026_11_26.md), [checkpoint](LABOR_V2_21_PRODUCTION_CHECKPOINT_2026_11_26.md) |
+| 2.20 | 26.11.2026 | Project, превью, advance payment, Profile UI | [Релиз](LABOR_V2_20_PROJECT_PROFILE_2026_11_26.md) |
+| 2.19 | 26.11.2026 | Общие числовые input-правила, границы Assembly | [Релиз](LABOR_V2_19_ASSEMBLY_INPUTS_2026_11_26.md) |
+| 2.18 | 26.11.2026 | Management, Production time, terminal work rows | [Релиз](LABOR_V2_18_MANAGEMENT_PRODUCTION_TIME_2026_11_26.md), [checkpoint](LABOR_V2_18_PRODUCTION_CHECKPOINT_2026_11_26.md) |
+| 2.17 | 25.11.2026 | Coating на общей табличной структуре | [Релиз](LABOR_V2_17_COATING_TABLE_2026_11_25.md) |
+| 2.16 | 25.11.2026 | Базовый Part Coating | [Релиз](LABOR_V2_16_PART_COATING_2026_11_25.md), [checkpoint](LABOR_V2_16_PRODUCTION_CHECKPOINT_2026_11_25.md) |
+| 2.15 | 25.11.2026 | Порог принятой OCR stock-role привязки | [Релиз и Ada witness](LABOR_V2_15_OCR_ROLE_THRESHOLD_2026_11_25.md) |
+| 2.14 | 24.11.2026 | Nested work/CNC rollups, Overhead суммы | [Релиз](LABOR_V2_14_NESTED_ROLLUPS_2026_11_24.md), [checkpoint](LABOR_V2_14_PRODUCTION_CHECKPOINT_2026_11_24.md) |
+| 2.13 | 24.11.2026 | Project disclosures, offline artwork | [Релиз](LABOR_V2_13_PROJECT_CNC_OFFLINE_2026_11_24.md) |
+| 2.12 | 24.11.2026 | Редактирование работ и CNC | [Релиз](LABOR_V2_12_WORK_EDITING_CNC_2026_11_24.md) |
+| 2.11 | 23.11.2026 | Disclosures и часовые поля | [Релиз](LABOR_V2_11_DISCLOSURE_HOURS_2026_11_23.md), [checkpoint](LABOR_V2_11_PRODUCTION_CHECKPOINT_2026_11_24.md) |
+| 2.10 | 23.11.2026 | Preparation/Packing | [Релиз](LABOR_V2_10_PREPARATION_PACKING_2026_11_23.md) |
+
+### Estimation 9.40-9.48, Objects и исторические Estimation V3.x
+
+| Версия | Дата записи | Основной результат | Протокол |
+|---|---|---|---|
+| Estimation 9.48 | 23.11.2026 | Prices lazy loading и четыре этапа Labor | [Релиз](ESTIMATION_V9_48_PRICES_LABOR_STRUCTURE_2026_11_23.md), [checkpoint](ESTIMATION_V9_48_PRODUCTION_CHECKPOINT_2026_11_23.md) |
+| Estimation 9.47 | 23.11.2026 | Profile/Overhead, Production monthly hours | [Релиз](ESTIMATION_V9_47_PROFILE_OVERHEAD_2026_11_23.md), [checkpoint](ESTIMATION_V9_47_PRODUCTION_CHECKPOINT_2026_11_23.md) |
+| Estimation 9.46 | 23.11.2026 | Save lock | [Релиз](ESTIMATION_V9_46_SAVE_LOCK_2026_11_23.md), [checkpoint](ESTIMATION_V9_46_PRODUCTION_CHECKPOINT_2026_11_23.md) |
+| Estimation 9.45 | 23.11.2026 | Unit cost | [Релиз](ESTIMATION_V9_45_UNIT_COST_2026_11_23.md) |
+| Estimation 9.44 | 23.11.2026 | Detail Save | [Релиз](ESTIMATION_V9_44_DETAIL_SAVE_2026_11_23.md) |
+| Estimation 9.43 | 23.11.2026 | Detail quantity | [Релиз](ESTIMATION_V9_43_DETAIL_QUANTITY_2026_11_23.md) |
+| Estimation 9.42 | 22.11.2026 | UI persistence | [Релиз](ESTIMATION_V9_42_UI_PERSISTENCE_2026_11_22.md) |
+| Estimation 9.41 | 22.11.2026 | Front panels | [Релиз](ESTIMATION_V9_41_FRONT_PANELS_2026_11_22.md), [checkpoint](ESTIMATION_V9_41_PRODUCTION_CHECKPOINT_2026_11_22.md) |
+| Estimation 9.40 | 22.11.2026 | Scoped front panels selection | [Релиз](ESTIMATION_V9_40_FRONT_PANELS_2026_11_22.md) |
+| Objects V2.7 | 22.11 Израиль / 21.11 UTC | Profile-ready coordination | [Релиз](OBJECTS_V2_7_RELEASE_2026_11_21.md) |
+| Objects V2.6 | 21.11.2026 | Objects presentation | [Релиз](OBJECTS_V2_6_RELEASE_2026_11_21.md), [checkpoint](OBJECTS_V2_6_PRODUCTION_CHECKPOINT_2026_11_21.md) |
+| Object Details V2.5 | 21.11.2026 | Compact Object presentation | [Релиз](OBJECT_DETAIL_V2_5_RELEASE_2026_11_21.md) |
+| Objects V2.4 | 21.11.2026 | Accepted Objects geometry | [Checkpoint](OBJECTS_V2_4_PRODUCTION_CHECKPOINT_2026_11_21.md) |
+| Estimation V3.3 | 22.11.2026 | Diagnostic rollback к runtime-equivalent источнику | [Исходная запись](LEGACY_WORK_JOURNAL_2026_11_29.md#source-readme), runtime `a6158588` |
+| Estimation V3.2 | 21.11.2026 | Source bindings, историческое имя версии | [Реализация](ESTIMATION_V3_2_SOURCE_BINDINGS_2026_11_20.md), [checkpoint](ESTIMATION_V3_2_SOURCE_BINDINGS_CHECKPOINT_2026_11_21.md) |
+
+### Ранние Labor V1.x / Estimation 9.x
+
+[Исходный подробный журнал](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md)
+содержит разделы ниже. Это указатель записей, включая кандидаты и checkpoints,
+а не заявление, что каждый эксперимент опубликован или принят. Точную дату,
+SHA и исход проверки читать в соответствующем разделе. Пробелы в нумерации
+не заполняются выдуманными релизами.
+
+- [Labor V1.3.4 shared presentation preview](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v134-shared-presentation-preview).
+- [Labor V1.3.3 accepted production checkpoint](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v133-accepted-production-checkpoint).
+- [Labor V1.3.3 Profile preloading and tab updates](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v133-profile-preloading-and-tab-updates).
+- [Labor V1.3.2.1 accepted checkpoint](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1321-accepted-checkpoint).
+- [Labor V1.3.2.1 open session and Profile tabs](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1321-open-session-and-profile-tabs).
+- [Labor V1.3.2 Projects, Profile and Admin transitions](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v132-projects-profile-and-admin-transitions).
+- [Labor V1.3.0.2 workflow checkpoint](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1302-workflow-checkpoint).
+- [Labor V1.3.0.1 first Review and reload](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1301-first-review-and-reload).
+- [Labor V1.3.0 stable workflow transitions](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v130-stable-workflow-transitions).
+- [Labor V1.2.25 material editor recovery](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1225-material-editor-recovery).
+- [Labor V1.2.24 production checkpoint](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1224-production-checkpoint).
+- [Labor V1.2.24 estimate recovery](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1224-estimate-recovery).
+- [Labor V1.2.23 Block Assembly](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1223-block-assembly).
+- [Labor V1.2.21 production checkpoint](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1221-production-checkpoint).
+- [Labor V1.2.19 restore from the V1.2.15 checkpoint](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1219-restore-from-the-v1215-checkpoint).
+- [Labor V1.2.17 Sheet Processing](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1217-sheet-processing).
+- [Labor V1.2.16 CNC comparison order](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1216-cnc-comparison-order).
+- [Labor V1.2.15 production checkpoint](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1215-production-checkpoint).
+- [Estimation 9.39 Object Detail footer spacing](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-939-object-detail-footer-spacing).
+- [Estimation 9.38 block Elements and hinge thresholds](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-938-block-elements-and-hinge-thresholds).
+- [Estimation 9.38 accepted production checkpoint](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-938-accepted-production-checkpoint).
+- [Estimation 9.37 linked elevations and material identity](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-937-linked-elevations-and-material-identity).
+- [Estimation 9.37 production checkpoint](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-937-production-checkpoint).
+- [Estimation 9.36 complementary overlay views](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-936-complementary-overlay-views).
+- [Estimation 9.35 labels by material family](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-935-labels-by-material-family).
+- [Estimation 9.34 material labels and quantity display](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-934-material-labels-and-quantity-display).
+- [Estimation 9.33 object purchase review and glass area](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-933-object-purchase-review-and-glass-area).
+- [Estimation 9.32 materials and purchase quantities](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-932-materials-and-purchase-quantities).
+- [Estimation 9.31 LED takeoff and purchasing](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-931-led-takeoff-and-purchasing).
+- [Estimation 9.30 single-view Front and Block PDFs](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-930-single-view-front-and-block-pdfs).
+- [Estimation 9.26 Object Detail overlay PDFs](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-926-object-detail-overlay-pdfs).
+- [Estimation 9.25 Finish evidence and compatible sheet purchasing](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-925-finish-evidence-and-compatible-sheet-purchasing).
+- [Estimation 9.24 Finish and compatible sheet stock candidate](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-924-finish-and-compatible-sheet-stock-candidate).
+- [Estimation 9.23 Object Detail save latency](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-923-object-detail-save-latency).
+- [Estimation 9.22 Object Detail save feedback](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-922-object-detail-save-feedback).
+- [Estimation 9.21 Object Detail and scoped material edits](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-921-object-detail-and-scoped-material-edits).
+- [Estimation 9.19 Scoped material edits and Front recovery](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-919-scoped-material-edits-and-front-recovery).
+- [Estimation 9.18 Object Detail approval and material editing](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-918-object-detail-approval-and-material-editing).
+- [Estimation 9.17 Front and supported tabletop recovery](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-917-front-and-supported-tabletop-recovery).
+- [Estimation 9.16 Wood-grain material decision](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-916-wood-grain-material-decision).
+- [Estimation 9.15 Drawer runs and sheet thickness](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-915-drawer-runs-and-sheet-thickness).
+- [Estimation 9.14 production checkpoint](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-914-production-checkpoint).
+- [Estimation 9.14 Materials quantity edits and display](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-914-materials-quantity-edits-and-display).
+- [Estimation 9.13 Materials unit price and quantity editing](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-913-materials-unit-price-and-quantity-editing).
+- [Estimation 9.12 Object Detail draft and save](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-912-object-detail-draft-and-save).
+- [Estimation 9.11 Object Detail material edits](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-911-object-detail-material-edits).
+- [Estimation 9.10 Object Detail Materials and Elements](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-910-object-detail-materials-and-elements).
+- [Estimation 9.9 Objects Estimation review and subtitles](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-99-objects-estimation-review-and-subtitles).
+- [Estimation 9.8 stock inheritance](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-98-stock-inheritance).
+- [Estimation 9.1](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-91).
+- [Estimation 9.2](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-92).
+- [Estimation 9.3](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-93).
+- [Estimation 9.4](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-94).
+- [Estimation 9.5](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-95).
+- [Estimation 9.6](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#estimation-96).
+
+### Detection и ранние Foundation этапы
+
+[Detection benchmark](DETECTION_BENCHMARK.md) сохраняет отдельные пространства
+версий, evidence, принятые результаты и эксперименты. Detection V8.4.29 в build
+Labor не означает, что каждый Labor-релиз менял Detection.
+Старые Auth/Profile/Price Sources/Resolver/Machinery этапы и их work numbers
+сохранены в [исходных ToDo/Done](LEGACY_WORK_JOURNAL_2026_11_29.md).
+Их не переименовываем и не объявляем повторно выполненными при миграции журналов.
