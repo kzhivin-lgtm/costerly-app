@@ -99,3 +99,38 @@ member and confirm company access is unavailable. Normal0/positive price works;
 negative input cannot become a saved negative price. Upload a valid source with
 quotes/Cyrillic/Hebrew in its filename and verify unchanged preview/text.
 Direct-API/SQL and script-canary adversarial tests are the agent's responsibility.
+
+## Verified publication29November2026
+
+[verified] Published exact commit9919392ee963084139985bbd10916de0087cf59d,
+build labor-v3.12-b20261128211518-mvp-access-input-detection-v8.4.29.
+Runtime is byte-identical to370b1bfb; only the filename-test Python fallback and
+ordinary release receipt differ. Full clean local1258/all10 passed636.691s.
+Exact clean remote1258/all10 passed522.399s, run46234700846/job141258038672.
+Official artifact15300290157,1772803bytes, SHA256
+2b07e315c9634345528799ae8e362e75b6a0657db0919c984d4b9f6d696b1cfe verified
+for digest/CRC/clean exact SHA and every required exit. Four retained frozen
+material controls passed with network blocked on the identical product runtime.
+CI two-idle-session logout226ms, owner/other retained, stale-token/relogin and
+filename canary passed. These timings are synthetic, not production guarantees.
+
+[verified] Approved SQL applied28November21:18UTC transactionally, invalid
+existing prices0, no application-row writes. Browser catalog INSERT/UPDATE/DELETE
+false for anon/authenticated, SELECT preserved and service-role UPDATE true.
+Both nonexecuting browser UPDATE plans now fail42501. New finite/nonnegative
+sale-price CHECK is validated. SQL SHA256
+58c643255047ab2dec7842fd7a4678d22e646ed4c6d747afa7a7587a4ac86334.
+
+Normal publisher verified actual strict trusted Actions15368/no-bypass main
+rule27499066 and published the exact checked commit. Railway deployment
+b75c4e3e-69fe-405e-9a5d-cf9bed3ed5b2/GitHub8141519412 and Pages141260683679
+succeeded. Fresh anonymous browser06:55:26UTC29November observed Loading then
+Login; actual Core DOM, wrapper meta/executed telemetry/version.json and health200
+all agree on V3.12. This does not claim authenticated owner acceptance.
+Separate legacy Workers integration remains deferred, not part of UI/Core/Pages
+release success. No test/gate was weakened. Existing71 unrelated TODO lines and
+node_modules symlink remain outside this change.
+
+Permanent evidence:
+/Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v3.12-mvp-security-20261129/.
+Owner real-cycle acceptance pending; accepted V3.11 full checkpoint remains.

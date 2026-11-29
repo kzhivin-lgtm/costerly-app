@@ -1,3 +1,15 @@
+[verified] Labor V3.12 published29November2026, continuation3.17.4.6.
+Exact9919392e, buildlabor-v3.12-b20261128211518-mvp-access-input-detection-v8.4.29.
+Browser catalog writes closed, negative/nonfinite sale prices rejected, filenames
+safely serialized. Successful member removal sends one-shot logout to native
+user/company sessions, no periodic authorization checks. Delivery is process-local;
+no distributed revocation service or broader auth redesign is claimed.
+Clean1258/all10 CI522.399s and full local636.691s passed; four frozen controls
+retained unchanged. SQL validated without business-row writes. Railway/Pages and
+actual executed Core/wrapper/version/health parity verified06:55:26UTC.
+Owner real-cycle acceptance pending; accepted V3.11 checkpoint remains immutable.
+[Scope, evidence and manual scenario](LABOR_V3_12_SECURITY_2026_11_28.md).
+
 [verified] Full V3.11 checkpoint complete: runtimea4052c00, records0fab9396,
 remote runtime/records tags verified; restored894 files,1247 Python checks/four
 frozen controls passed. Subsequent owner-requested security inspection is
