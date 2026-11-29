@@ -183,3 +183,31 @@ Hours; the selector was corrected to Labor Total, with no criterion weakened.
 Real production-renderer screenshots were inspected at desktop and mobile.
 This remains a dirty-tree local gate; clean exact-SHA remote verification and
 public delivery are still required before publication.
+
+## Published acceptance correction
+
+29November2026: runtime `24f7f0197311cd607664579ed814522d8d4c9159`, build `labor-v4.3-b20261129163911-catalog-groups-labor-style-detection-v8.4.29`,
+normal publisher promoted4c55f530 to this SHA. Work3.17.4.6/releaseV4.3 retained,
+Detection8.4.29 and existing prices/formulas unchanged. Initial4c55f530 owner
+rejection remains recorded; this correction still needs fresh owner acceptance.
+
+Local full gate1489/11:649.589s. Clean exact-SHA GitHub gate1489/11:608.461s,
+[run46286519462/job141420280140](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46286519462/job/141420280140).
+Artifact15321115287,1937889bytes, SHA256
+`11f4a10faa5d754b9b8d2307c7ff7f5afd493bd9c3ed889bff6e8ebc1ec7533f`.
+Digest/CRC/clean SHA/all stages/all11 suites and four exact Material/Labor style
+receipts checked independently. Source archive5239200bytes, CRC/all17 staged
+files match, SHA256 `474585b9cf6e41639e050adaa99b6df3bd56695495fbe4db5c601f0503e32653`.
+Existing backup helper/exclusions/5MiB limit retained; owner journal71 lines and
+node_modules preserved outside commit. Not an accepted preservation checkpoint.
+
+Remote ruleset27499066 active/strict, trusted App15368, no bypass, independently
+read after publication. Core deployment8148411637 success17:05:48UTC, provider
+label costerly / staging; actual public delivery independently confirmed in CUA:
+new exact Core DOM/wrapper meta, iframe ready1. Anonymous Sign in only. Public
+uncached version.json/health200 matched at2026-11-29T17:06:40.065278+00:00.
+Pages141423691506 success. Independent legacy Workers141423633840 was in_progress
+at the final delivery read, not claimed passed or fixed; existing deferral stays.
+No new timer/request/callback on grouping, no model/DB/schema/price-policy change.
+Fresh authenticated owner Object acceptance remains open; V3.11 fully accepted,
+V3.12 partial and filename/logout deferrals remain unchanged.

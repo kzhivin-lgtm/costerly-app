@@ -7,14 +7,15 @@
 
 ## Текущее состояние на 29 ноября 2026
 
-[verified] Production: **Labor V4.3**, commit `4c55f530d2499b2c20e773a75570843504d1ceaf`,
-build `labor-v4.3-b20261129152331-material-groups-detection-v8.4.29`. Опубликовано29ноября2026 штатным publisher.
-Внутри Materials один уровень компактных раскрываемых категорий, существующие
-цены, количества, формулы и общий итог сохранены. Full local gate:1413/11,
-551.430s. Clean exact-SHA GitHub gate:1413/11,563.592s, официальный артефакт
-проверен отдельно. Core/wrapper DOM, uncached version.json и health200 совпадают.
-Это техническая публикация; свежая приёмка владельцем в Object остаётся открытой.
-[Состав и доказательства](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md).
+[verified] Production: **Labor V4.3**, исправление приёмки, commit `24f7f0197311cd607664579ed814522d8d4c9159`,
+build `labor-v4.3-b20261129163911-catalog-groups-labor-style-detection-v8.4.29`. Все59 активных семейств, assumptions и неоценённые
+строки категоризируются; Furniture leg входит в Hardware. Строк вне групп нет,
+Other materials видна только для реально нетипизированных старых данных.
+Оформление групп/цифр/капслок/42px/стрелки использует Labor CSS. Цены сохранены.
+Full local gate1489/11:649.589s, clean exact-SHA GitHub1489/11:608.461s;
+официальный артефакт, strict/no-bypass и публичная доставка проверены отдельно.
+Это техническое исправление; свежая приёмка владельца остаётся открытой.
+[Протокол](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md#published-acceptance-correction).
 
 Последний сохранённый checkpoint: **Labor V3.12 с частичной приёмкой**,
 [архив и восстановление](LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
@@ -30,11 +31,19 @@ runtime. Documentation-only обновление журналов не повы�
 
 ## Labor V4
 
+- **V4.3, исправление приёмки29.11.2026**, runtime `24f7f019`: все59 семейств,
+  assumptions независимо отC/I/A, сохранённый family у неоценённых строк,
+  условная нейтральная категория вместо плоского хвоста. Общие с Labor CSS и
+  прямой browser computed-style regression.1489/11 exact-SHA и delivery успешны;
+  свежая пользовательская приёмка открыта.
+  [Протокол](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md#published-acceptance-correction).
+
 - **V4.3,29.11.2026**, runtime `4c55f530`: Object Materials, четыре группы для
   Adda и условный Metal, native раскрытие, подытоги, Front panels внутри Panels
   & timber. Старые строки/редакторы/receipt сохранены; ценовые ветки не менялись.
   1413/11 local и clean exact-SHA gates, Core/wrapper delivery успешны.
-  Свежая пользовательская приёмка открыта.
+  Приёмка29ноября не пройдена: пропуск готового компонента и отличие оформления
+  от Labor. Исправление выше сохраняет техническую историю этого runtime.
   [Протокол](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md#published-exact-sha-release).
 
 - **V4.2, уточнение29.11.2026**, runtime `86c06133`: общее различение

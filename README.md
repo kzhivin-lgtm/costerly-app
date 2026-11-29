@@ -1,11 +1,12 @@
 # Costerly
 
-Текущий production: **Labor V4.3**,29ноября2026,
-runtime `4c55f530d2499b2c20e773a75570843504d1ceaf`. Materials в Object Details разделены на компактные
-раскрываемые группы с подытогами; Metal появляется только при конструкционном
-металле. Цены и формулы не изменены. Полный local gate и clean exact-SHA GitHub
-gate:1413 Python/11 browser suites, Core/wrapper delivery подтверждён.
-Свежая пользовательская приёмка группировки остаётся открытой.
+Текущий production: **Labor V4.3**, исправление приёмки29ноября2026,
+runtime `24f7f0197311cd607664579ed814522d8d4c9159`. Materials использует оформление Labor:
+шрифт названий/сумм, uppercase,42px, отступы и заполненные стрелки. Все строки,
+включая assumptions, находятся в группах по сохранённому типу каталога. Покрыты59
+активных семейств; источникC/I/A не влияет на категорию. Цены/формулы сохранены.
+1489 Python/11 browser suites прошли local и clean exact-SHA GitHub gate;
+Core/wrapper delivery подтверждён. Свежая приёмка владельцем открыта.
 [История и границы](notes/RELEASE_HISTORY.md).
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
