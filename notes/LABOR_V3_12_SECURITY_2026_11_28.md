@@ -67,6 +67,16 @@ Focused full auth/browser sequence passed, including two-session logout204ms
 and inert filename canary. These are synthetic local results, not production
 latency or authenticated owner acceptance. Full candidate verification pending.
 
+First candidate370b1bfb exact clean remote1258/all10 passed541.331s, official
+artifact15282375811 digest8e4cc4bf2abb02c16337c78cbde8ccca2928af31e71712495016520dc7e73272
+verified. First local run stopped at a calculation-page load timeout, no server
+exception; cause unknown. Unchanged-code local replay passed that scenario and
+all preceding suites, then exposed an added harness error: filename test selected
+bare python when VIRTUAL_ENV was absent on macOS, spawn returned ENOENT/statusNULL.
+Focused execution had supplied VIRTUAL_ENV; CI supplies it through uv. Correct
+the test to use the checkout's .venv/bin/python fallback, preserving all canary
+assertions. No product runtime, existing scenario, limit or gate is changed.
+
 ## Publication and rollback
 
 SQL: db/sql/2026_11_28_labor_v3_12_security.sql, explicitly authorized view
