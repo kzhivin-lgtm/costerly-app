@@ -1,0 +1,297 @@
+[
+  {
+    "family": "acrylic_pmma",
+    "category": "plastics",
+    "group": "panels"
+  },
+  {
+    "family": "aluminium_composite_panel",
+    "category": "plastics",
+    "group": "panels"
+  },
+  {
+    "family": "angle",
+    "category": "metal_stock",
+    "group": "metal"
+  },
+  {
+    "family": "compact_laminate",
+    "category": "wood_panels",
+    "group": "panels"
+  },
+  {
+    "family": "composite_sandwich_panel",
+    "category": "plastics",
+    "group": "panels"
+  },
+  {
+    "family": "decorative_film_foil",
+    "category": "wood_surfaces",
+    "group": "panels"
+  },
+  {
+    "family": "edge_banding",
+    "category": "wood_surfaces",
+    "group": "panels"
+  },
+  {
+    "family": "engineered_quartz_mineral_hybrid",
+    "category": "stone",
+    "group": "panels"
+  },
+  {
+    "family": "fibreboard_hardboard",
+    "category": "wood_panels",
+    "group": "panels"
+  },
+  {
+    "family": "filler_hardener_thinner",
+    "category": "coating",
+    "group": "finishes"
+  },
+  {
+    "family": "flat_bar",
+    "category": "metal_stock",
+    "group": "metal"
+  },
+  {
+    "family": "glass",
+    "category": "glass",
+    "group": "glass"
+  },
+  {
+    "family": "gypsum_board",
+    "category": "",
+    "group": "panels"
+  },
+  {
+    "family": "hardware_connector",
+    "category": "hardware_fasteners",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_door_system",
+    "category": "hardware_systems",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_drawer_slide",
+    "category": "hardware_fittings",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_drawer_system",
+    "category": "hardware_systems",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_electrical_component",
+    "category": "hardware_systems",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_fastener",
+    "category": "hardware_fasteners",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_furniture_system",
+    "category": "hardware_systems",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_handle",
+    "category": "hardware_fittings",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_hinge",
+    "category": "hardware_fittings",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_leg_caster",
+    "category": "hardware_fittings",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_lift_system",
+    "category": "hardware_systems",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_lock_latch",
+    "category": "hardware_fittings",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_mounting_part",
+    "category": "hardware_fasteners",
+    "group": "hardware"
+  },
+  {
+    "family": "hardware_storage_system",
+    "category": "hardware_systems",
+    "group": "hardware"
+  },
+  {
+    "family": "hpl_cpl",
+    "category": "wood_surfaces",
+    "group": "panels"
+  },
+  {
+    "family": "lightweight_sandwich_panel",
+    "category": "wood_panels",
+    "group": "panels"
+  },
+  {
+    "family": "mdf_hdf",
+    "category": "wood_panels",
+    "group": "panels"
+  },
+  {
+    "family": "melamine_faced_particleboard",
+    "category": "wood_panels",
+    "group": "panels"
+  },
+  {
+    "family": "metal_flat_bar",
+    "category": "metal_stock",
+    "group": "metal"
+  },
+  {
+    "family": "metal_profile_angle_channel",
+    "category": "metal_stock",
+    "group": "metal"
+  },
+  {
+    "family": "metal_round_bar_rod_wire",
+    "category": "metal_stock",
+    "group": "metal"
+  },
+  {
+    "family": "metal_tube",
+    "category": "metal_stock",
+    "group": "metal"
+  },
+  {
+    "family": "mirror",
+    "category": "glass",
+    "group": "glass"
+  },
+  {
+    "family": "natural_stone_slab",
+    "category": "stone",
+    "group": "panels"
+  },
+  {
+    "family": "osb",
+    "category": "wood_panels",
+    "group": "panels"
+  },
+  {
+    "family": "packaging_material",
+    "category": "packaging",
+    "group": "finishes"
+  },
+  {
+    "family": "paint_lacquer_stain",
+    "category": "coating",
+    "group": "finishes"
+  },
+  {
+    "family": "particleboard",
+    "category": "wood_panels",
+    "group": "panels"
+  },
+  {
+    "family": "plywood",
+    "category": "wood_panels",
+    "group": "panels"
+  },
+  {
+    "family": "plywood_special",
+    "category": "wood_panels",
+    "group": "panels"
+  },
+  {
+    "family": "polycarbonate_petg_pvc_abs",
+    "category": "plastics",
+    "group": "panels"
+  },
+  {
+    "family": "porcelain_ceramic_slab",
+    "category": "stone",
+    "group": "panels"
+  },
+  {
+    "family": "powder_coating",
+    "category": "coating",
+    "group": "finishes"
+  },
+  {
+    "family": "primer",
+    "category": "coating",
+    "group": "finishes"
+  },
+  {
+    "family": "purchased_fabricated_component",
+    "category": "purchased_components",
+    "group": "hardware"
+  },
+  {
+    "family": "rectangular_tube",
+    "category": "metal_stock",
+    "group": "metal"
+  },
+  {
+    "family": "round_tube",
+    "category": "metal_stock",
+    "group": "metal"
+  },
+  {
+    "family": "sheet_metal",
+    "category": "metal_stock",
+    "group": "metal"
+  },
+  {
+    "family": "sheet_plastic",
+    "category": "plastics",
+    "group": "panels"
+  },
+  {
+    "family": "sintered_ultra_compact_surface",
+    "category": "stone",
+    "group": "panels"
+  },
+  {
+    "family": "solid_surface",
+    "category": "stone",
+    "group": "panels"
+  },
+  {
+    "family": "square_tube",
+    "category": "metal_stock",
+    "group": "metal"
+  },
+  {
+    "family": "terrazzo_engineered_agglomerate",
+    "category": "stone",
+    "group": "panels"
+  },
+  {
+    "family": "timber_solid_wood_panel",
+    "category": "wood_solid",
+    "group": "panels"
+  },
+  {
+    "family": "vinyl_film",
+    "category": "plastics",
+    "group": "panels"
+  },
+  {
+    "family": "wood_veneer",
+    "category": "wood_surfaces",
+    "group": "panels"
+  }
+]

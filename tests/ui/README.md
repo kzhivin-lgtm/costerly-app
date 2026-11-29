@@ -3,8 +3,12 @@
 Labor V4.3 adds grouped Materials in Object Details to the same mandatory gate:
 native nested disclosure, typed category/membership/subtotals, no empty categories,
 unchanged numeric/Front/Save/Approve flows and local no-rerun toggles. Only the
-old zero-nesting assertion changes. Legacy untyped rows and all earlier checks
-remain; this is presentation only, not a pricing-rule revision.
+old zero-nesting assertion changes. Owner correction29November requires no flat
+legacy rows: conditional Other materials contains genuinely untyped rows, catalog
+families and assumptions use their known group independently of C/I/A. All59
+active Global families, assumed/unpriced DTOs and exact computed Material/Labor
+title/value/height/arrow/caps/spacing/axis equality are in the same mandatory gate.
+All earlier checks remain; this is presentation, not a pricing-rule revision.
 
 Labor V4.2 extends the existing Navigation suite with native File Review left
 preview/field alignment, compact control sizes, uniform metadata rows, local

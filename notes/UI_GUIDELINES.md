@@ -11,7 +11,14 @@ Glass & mirrors, Hardware & electrical, Finishes & consumables. Only present
 categories appear. Start groups closed, allow several open, preserve disclosure
 and focused input nodes through draft previews, Front panels and save receipts.
 Front panels belongs inside Panels & timber. Functional LED/hardware overrides
-metal-name grouping. Old untyped rows retain their old table, not a new category.
+metal-name grouping. Owner correction29November supersedes the old untyped
+flat tail: all rows, including C/I/A assumptions, belong to a disclosure category.
+Use known Global catalog families/categories before legacy display wording; keep
+family metadata for unpriced rows. Only genuinely untyped legacy rows use a
+conditional Other materials category. Catalog-typed assumptions never go there.
+Material group titles, numbers, uppercase,42px cells, spacing and filled purple
+triangles use the same CSS rules as Labor subgroups, including mobile states.
+Do not restyle Labor to match the former Materials design.
 No price/recipe/allocation/quantity or backend change. Toggle is local, with no
 rerun/read/write/timer. Group subtotals use the original computed row costs.
 [Approved scope, matrix and verification](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md).

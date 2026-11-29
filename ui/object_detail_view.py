@@ -357,23 +357,15 @@ def _material_groups_html(section, header):
         total = material_group_total(rows)
         result.append(
             f'<details class="object-detail-material-group" data-material-group-key="{key}"{hidden}>'
-            '<summary class="object-detail-material-group-summary object-detail-cost-summary">'
-            f'<div class="object-detail-table-head object-detail-cost-title">{_escape(title)}</div>'
-            '<div class="object-detail-table-head object-detail-cost-total">'
+            '<summary class="object-detail-material-group-summary object-detail-table-head-row object-detail-cost-summary">'
+            f'<div class="object-detail-table-cell object-detail-cost-title">{_escape(title)}</div>'
+            '<div class="object-detail-table-cell object-detail-cost-total">'
             f'<span class="object-detail-cost-value" data-material-group-cost="{total if total is not None else ''}" data-material-group-total="{key}">{_money(total)}</span>'
             '</div></summary>'
             f'<div class="object-detail-material-group-body" data-material-group-body="{key}">'
             f'{controls}<div class="object-detail-table-head-row object-detail-material-column-headings">{header}</div>'
             f'{table_rows_html({**section, "rows": rows})}</div></details>'
         )
-    # Keep old untyped/custom rows visible without inventing another category.
-    other = grouped["other"]
-    hidden = " hidden" if not other else ""
-    result.append(
-        f'<div class="object-detail-material-ungrouped" data-material-group-body="other"{hidden}>'
-        f'<div class="object-detail-table-head-row object-detail-material-column-headings">{header}</div>'
-        f'{table_rows_html({**section, "rows": other})}</div>'
-    )
     return "".join(result)
 
 

@@ -977,6 +977,7 @@ def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: st
                 material["source_name"], family=material.get("family") or "",
                 specifications=material.get("specification"),
             ),
+            "material_family": material.get("family") or "",
             "required_material_value": material["quantity"],
             "required_material_unit": {"m2": "m²"}.get(material["unit"], material["unit"]), "total": None,
         } for material in checked.get("materials", ()) if material["requirement_id"] in missing)
@@ -992,6 +993,7 @@ def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: st
                 "unit": item.get("unit"), "unit_cost": item.get("unit_cost"), "qty": item.get("quantity"),
                 "cost": item.get("cost"), "price_source": raw.get("price_source"),
                 "material_plan_allocation": raw.get("material_plan_allocation"),
+                **{key: raw[key] for key in ("material_family", "category_code", "entity_role_code", "production_department_code") if raw.get(key)},
                 "locked": item.get("source") == "pricing_policy", "policy_percent": raw.get("percent"),
             })
     coating = calculate_part_coating(plan, object_id=object_id, source_lines=lines.to_dict('records'))

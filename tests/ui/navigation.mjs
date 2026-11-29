@@ -207,8 +207,9 @@ try {
   await page.screenshot({path:reportPath('object-details-compact-'+cfg.name+'.png'),fullPage:true});
   await materials.locator(':scope > summary').click();
   report['materialGroups_'+cfg.name]=await checkMaterialGroupDisclosures(core,frame);
-  await expandMaterials(core);
   await labor.locator(':scope > summary').click();
+  await page.screenshot({path:reportPath('material-labor-presentation-'+cfg.name+'.png'),fullPage:true});
+  await expandMaterials(core);
   const production=labor.locator('[data-cost-band="part-production"]');
   const assemblyStage=labor.locator('[data-cost-band="assembly-stage"]');
   for(const parent of [production,assemblyStage]){

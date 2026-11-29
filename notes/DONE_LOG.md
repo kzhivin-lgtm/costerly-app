@@ -122,7 +122,9 @@ Front panels внутри Panels & timber; Metal только для конст�
 1413 Python/11 browser suites прошли локально и на clean exact-SHA GitHub.
 Официальный артефакт, strict/no-bypass ruleset, штатная публикация и реальная
 доставка Core/wrapper проверены. Desktop/mobile real-data QA офлайн успешен.
-Свежая авторизованная приёмка владельцем остаётся в единственном TODO.
+Приёмка владельца29ноября не пройдена: Furniture leg осталась вне групп,
+оформление не совпало с Labor. Это исправляется в той жеV4.3, статус и критерии
+в единственном TODO; старый gate не доказывает новое требование.
 [Протокол](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md#published-exact-sha-release).
 
 ### Materials: источникA на зеркалах, стекле и ЛКМ

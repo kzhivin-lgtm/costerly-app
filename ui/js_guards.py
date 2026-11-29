@@ -2614,8 +2614,6 @@ def install_object_detail_input_guard(
                             cell.dataset.materialGroupCost = priced.length ? String(amount) : '';
                         }
                     }
-                    const ungrouped = parentDoc.querySelector('.object-detail-material-ungrouped');
-                    if (ungrouped) ungrouped.hidden = !costs.some(item => item.row.dataset.materialGroup === 'other');
                     materialHeader.textContent = known.length || !projected.length ? formatMoney(sum) : "—";
                     materialHeader.dataset.overheadMaterialCost = String(sum);
                     const label = materialHeader.parentElement.querySelector(".object-detail-cost-label");

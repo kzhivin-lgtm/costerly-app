@@ -534,30 +534,12 @@ def apply_object_detail_css() -> None:
         }
         .object-detail-cost-band:not([open]) > .object-detail-cost-summary .object-detail-cost-label { display: none; }
         .object-detail-cost-summary .object-detail-table-head { min-height: 64px; align-self: stretch; }
-        .object-detail-material-group { margin: 0; border-top: 1px solid rgba(42, 31, 44, 0.12); }
-        .object-detail-material-group[hidden], .object-detail-material-ungrouped[hidden] { display: none !important; }
-        .object-detail-material-group-summary {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) 132px;
-            min-width: 0;
-            background: #FFFFFF;
-        }
-        .object-detail-material-group-summary .object-detail-table-head {
-            min-height: 64px;
-            border-bottom: 0;
-            padding-inline: 16px !important;
-        }
-        .object-detail-material-group-summary .object-detail-cost-title {
-            padding-left: 26px !important;
-            font-size: 14px;
-            text-transform: none;
-            min-width: 0;
-            overflow-wrap: anywhere;
-        }
-        .object-detail-material-group-summary .object-detail-cost-title::before { color: var(--color-accent); }
-        .object-detail-material-group[open] > .object-detail-material-group-summary { background: rgba(42, 31, 44, 0.045); }
-        .object-detail-material-group-body, .object-detail-material-ungrouped { overflow-x: auto; }
-        .object-detail-material-group-summary .object-detail-cost-total { justify-content: center; }
+        .object-detail-material-group { margin: 0; }
+        .object-detail-material-group[hidden] { display: none !important; }
+        .object-detail-material-group-summary { grid-template-columns: var(--detail-grid); }
+        .object-detail-material-group-summary .object-detail-cost-title { grid-column: 1 / 6; }
+        .object-detail-material-group-summary .object-detail-cost-total { grid-column: 6; }
+        .object-detail-material-group-body { overflow-x: auto; }
         .object-detail-labor-band { margin-bottom: 8px; --detail-grid: var(--object-detail-cost-grid); }
         .object-detail-band-summary.object-detail-cost-summary {
             grid-template-columns: minmax(0, 1fr) 132px;
@@ -588,17 +570,17 @@ def apply_object_detail_css() -> None:
         .object-detail-labor-table .object-detail-cost-summary:not(.object-detail-band-summary) [data-labor-column="total"] { grid-column: 6; }
         .object-detail-labor-table .object-detail-table-head,
         .object-detail-work-row > :is(summary, .object-detail-leaf-summary) .object-detail-table-cell { padding-inline: 7px; }
-        .object-detail-work-row > .object-detail-cost-summary { background: none; }
-        .object-detail-work-row[open] > .object-detail-cost-summary { background: rgba(128, 73, 198, 0.075); }
-        .object-detail-work-row > .object-detail-cost-summary .object-detail-cost-title,
+        :is(.object-detail-work-row, .object-detail-material-group) > .object-detail-cost-summary { background: none; }
+        :is(.object-detail-work-row, .object-detail-material-group)[open] > .object-detail-cost-summary { background: rgba(128, 73, 198, 0.075); }
+        :is(.object-detail-work-row, .object-detail-material-group) > .object-detail-cost-summary .object-detail-cost-title,
         .object-detail-disclosure-title {
             font: 700 13px/1.24 var(--font-mono);
             letter-spacing: .04em;
             text-transform: uppercase;
             color: rgba(42, 31, 44, 0.68);
         }
-        .object-detail-work-row > :is(summary, .object-detail-leaf-summary) .object-detail-cost-title { padding-left: 20px; padding-block: 3px; }
-        .object-detail-work-row > :is(summary, .object-detail-leaf-summary) .object-detail-cost-value { font: 700 13px/1.24 var(--font-mono); }
+        :is(.object-detail-work-row, .object-detail-material-group) > :is(summary, .object-detail-leaf-summary) .object-detail-cost-title { padding-left: 20px; padding-block: 3px; }
+        :is(.object-detail-work-row, .object-detail-material-group) > :is(summary, .object-detail-leaf-summary) .object-detail-cost-value { font: 700 13px/1.24 var(--font-mono); }
         .object-detail-work-row > :is(summary, .object-detail-leaf-summary) [data-labor-column="hours"] { padding-block: 3px; }
         .object-detail-labor-review { padding: 8px 12px; margin: 0; }
         .object-detail-work-body { padding: 12px; }
@@ -616,7 +598,7 @@ def apply_object_detail_css() -> None:
         .object-detail-disclosure-summary::-webkit-details-marker { display: none; }
         .object-detail-disclosure-summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -3px; }
         details[open] > .object-detail-disclosure-summary { background: rgba(128, 73, 198, 0.075); }
-        .object-detail-work-row[open] > summary .object-detail-cost-title::before,
+        :is(.object-detail-work-row, .object-detail-material-group)[open] > summary .object-detail-cost-title::before,
         details[open] > .object-detail-disclosure-summary .object-detail-disclosure-title::before { transform: none; }
         .object-detail-disclosure-title { display: flex; align-items: center; }
         .object-detail-cnc-elements { padding: 0; }
@@ -700,7 +682,7 @@ def apply_object_detail_css() -> None:
         .object-detail-overhead-band .object-detail-group > .object-detail-table-row > :first-child { padding-left: 44px; }
 
         .object-detail-group-title,
-        .object-detail-work-row > :is(summary, .object-detail-leaf-summary) .object-detail-cost-title,
+        :is(.object-detail-work-row, .object-detail-material-group) > :is(summary, .object-detail-leaf-summary) .object-detail-cost-title,
         .object-detail-disclosure-title {
             display: flex;
             align-items: center;
@@ -708,7 +690,7 @@ def apply_object_detail_css() -> None:
         }
 
         .object-detail-group-title::before,
-        .object-detail-work-row > :is(summary, .object-detail-leaf-summary) .object-detail-cost-title::before,
+        :is(.object-detail-work-row, .object-detail-material-group) > :is(summary, .object-detail-leaf-summary) .object-detail-cost-title::before,
         .object-detail-disclosure-title::before {
             content: "▾";
             display: inline-flex;
@@ -726,7 +708,7 @@ def apply_object_detail_css() -> None:
         }
 
         .object-detail-group:not([open]) > summary .object-detail-group-title::before,
-        .object-detail-work-row:not([open]) > summary .object-detail-cost-title::before,
+        :is(.object-detail-work-row, .object-detail-material-group):not([open]) > summary .object-detail-cost-title::before,
         details:not([open]) > summary .object-detail-disclosure-title::before {
             content: "▸";
         }
@@ -1150,11 +1132,6 @@ def apply_object_detail_css() -> None:
             .object-detail-final-metric:nth-child(3) > * { grid-column: 2; }
             .object-detail-final-metric:nth-child(4) > * { grid-column: 3; }
             .object-detail-band-summary.object-detail-cost-summary { grid-template-columns: minmax(0, 1fr) 100px; }
-            .object-detail-material-group-summary { grid-template-columns: minmax(0, 1fr) 94px; }
-            .object-detail-material-group-summary .object-detail-table-head { padding-inline: 10px !important; }
-            .object-detail-material-group-summary .object-detail-cost-title { padding-left: 16px !important; font-size: 13px; }
-
-
             .object-detail-table {
                 display: block;
                 overflow-x: auto;
@@ -1168,7 +1145,7 @@ def apply_object_detail_css() -> None:
             .object-detail-table--cols-6[data-section="material"] :is(.object-detail-table-head-row, .object-detail-table-row) {
                 min-width: 609px;
             }
-            .object-detail-work-row > .object-detail-cost-summary .object-detail-cost-title { gap: 2px; padding-inline: 6px; }
+            :is(.object-detail-work-row, .object-detail-material-group) > .object-detail-cost-summary .object-detail-cost-title { gap: 2px; padding-inline: 6px; }
             .object-detail-work-row[data-labor-aggregate="true"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 12px; }
             .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 20px; }
             .object-detail-work-row[data-labor-detail="cnc"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 28px; }

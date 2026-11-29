@@ -122,3 +122,64 @@ New grouping is technically deployed; owner's fresh authenticated Object
 acceptance remains open. Catalog work stays explicitly deferred. Fully accepted
 V3.11 and partialV3.12 checkpoints, filename/logout deferrals remain unchanged.
 No separate backup checkpoint or full user acceptance is claimed.
+
+## Owner acceptance correction
+
+29November owner rejected two product outcomes in4c55f530: Furniture leg appeared
+outside the categories, and category titles/numbers/case/heights/arrows differed
+from existing Labor. Earlier automated passes proved only the then-written
+contract, not complete catalog coverage or visual equality with Labor. Same
+objective, work3.17.4.6 and releaseV4.3, no new work block. Prior price work stays
+deferred. No full acceptance or preservation checkpoint is claimed.
+
+Read-only real object420vL5TzR56p:15 material rows; Furniture leg has persisted
+family purchased_fabricated_component, sourceA,2 pieces at200ILS, total400ILS.
+The group classifier omitted that catalog family. SourceA itself is not filtered.
+The live catalog has59 active families and14 active categories. Private evidence:
+outputs/labor-v4.3-material-groups-correction-20261129, no writes/model calls.
+
+| Reachable case | Required outcome | Verification |
+|---|---|---|
+| Canonical family/C,I,A | Category follows catalog family, never price authority or misleading display words | All59 live-family coverage + renamed rows + real Booth seat |
+| Generic fabricated component | Hardware group even without exact SKU/price match | Assumption plan/render regression |
+| Incomplete source type | Reuse existing source-to-catalog taxonomy and known purchase form | Alias/legacy controls |
+| Truly untyped legacy row | Conditional neutral collapsed category, never flat/lost row or invented semantic type | Unknown/null/zero controls |
+| Group closed/open/keyboard | Original local disclosure and draft/receipt retention | Existing Navigation/Calculation |
+| Visual presentation | Exact existing Labor subgroup title/value/arrow/height/spacing, caps and states | Computed-style comparison desktop/mobile, real-data visual QA |
+| Edit/Save/Approve/navigation | Existing financial/scoped/auth behavior, prices and total unchanged | Entire existing gate retained |
+
+This owner request supersedes the old flat legacy fallback and independent
+64px/title-case Material header design. Neutral legacy category is conditional,
+not a permanent additional empty category. No new request/timer/model call for
+categorization or disclosure; existing assumption metadata must reach the UI.
+
+
+Correction implementation evidence:150 focused Python checks passed, including
+all59 live Global families, source-authority independence, assumption DTO and
+unpriced-family retention. Full mandatory Python selection1489 passed. The first
+browser attempt failed a new comparison because the test selected Labor Hours
+instead of Total; title/value/arrow/padding/height styles already matched. Fixed
+the diagnostic selector, retained the exact axis assertion. The next Navigation
+passed all four contexts136.638s: identical computed mono13/700/16.12px,
+uppercase titles, colors, spacing, triangles,42px summaries and Total axis.
+Screenshots of actual production renderers were inspected on desktop/mobile.
+Calculation then passed151.670s, earlier financial assertions retained.
+
+Offline real Booth seat:15 rows, Panels3885.96ILS, Hardware688.00ILS (including
+Furniture leg400.00ILS), Finishes761.52ILS, grand total5335.48ILS unchanged.
+No row is outside a category or in Other for this saved object. SourceA remains
+visible and does not affect category. No model/production write was used for
+this diagnosis. Truly untyped legacy rows alone use conditional Other materials.
+This is a UI projection of existing catalog families, not a price resolver or
+catalog taxonomy replacement. No per-row or Object-open catalog query is added.
+Runtime categorization remains synchronous/local with saved family metadata.
+
+Correction full local gate passed:1489 Python checks and all11 mandatory browser
+suites,649.589s. Navigation136.638s, Calculation151.670s. Computed title/value
+fonts, weight, case, colors, line heights, padding,42px rows, filled arrows and
+Total axes match existing Labor in current/old/mobile/restored contexts. Earlier
+first attempt failed a new test selector that compared Material Total to Labor
+Hours; the selector was corrected to Labor Total, with no criterion weakened.
+Real production-renderer screenshots were inspected at desktop and mobile.
+This remains a dirty-tree local gate; clean exact-SHA remote verification and
+public delivery are still required before publication.
