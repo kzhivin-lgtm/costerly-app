@@ -43,7 +43,7 @@ and [the verification procedure](../tests/ui/README.md).
 
 The current Labor continuation point is documented in
 [`ESTIMATION_LABOR_NEXT_CHAT_HANDOFF_2026_11_14.md`](ESTIMATION_LABOR_NEXT_CHAT_HANDOFF_2026_11_14.md),
-updated through Labor V3.12 on 29 November 2026. Sheet Processing lives in
+updated through Labor V4.1 on 29 November 2026. Sheet Processing lives in
 `use_cases/sheet_processing.py` with the CNC and panel-saw calculators; Block
 Assembly lives in `use_cases/block_assembly.py`. Both consume the saved Parts
 Check used by Materials. The legacy `labor_engine.py` is not the new runtime

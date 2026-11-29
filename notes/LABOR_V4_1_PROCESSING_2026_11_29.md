@@ -32,7 +32,38 @@ Internal forecast/history remain available; File Review metrics are unchanged.
 
 ## Verification and release
 
-Pending. Full local and exact-SHA remote gate, normal publisher, actual served
-Core/wrapper parity and owner production acceptance remain separate outcomes.
+[verified] Published exact runtime `dbaf688e4d1ecd13b30765bbd4c756d8fc28077f`, build `labor-v4.1-b20261129101036-processing-progress-detection-v8.4.29`.
+Normal publisher rechecked the actual strict trusted Actions/no-bypass main
+ruleset before publishing. Full clean local1266/11 passed654.62s;
+exact clean remote1266/11 passed622.3s,
+[run46251637160/job141310945500](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46251637160/job/141310945500).
+Official artifact15307030198 SHA256 `ad1fed82177df18ec44c93db4710228c9589c344bf5071195a5d31575764403b` verified
+against GitHub digest, ZIP CRC, clean exact SHA and all required exits.
+New Processing browser suite covers7 controlled scenarios; focused9 Python
+checks passed before the full gate. Source-scope verification confirms only
+Processing presentation/controller plus build metadata runtime changes;
+Estimating, Detection, SQL and unrelated browser handlers are unchanged.
+
+Identical-clock comparison: before,8.8s stationary tail and40.35-point fast-stage
+receipt jump; after, no hard-cap stationary tail or instantaneous receipt jump.
+These are controlled inputs, not a production timing measurement. Initial
+fixture probes exposed wall-clock drift and insecure about:blank crypto scope;
+the final test freezes its clock on an offline localhost origin and uses the
+actual completion-before-review order. No product handoff repair was introduced.
+
+Fresh anonymous served check `2026-11-29T10:39:05.831Z` verified actual Core DOM,
+wrapper metadata/executed telemetry, uncached version.json and health200 all
+match V4.1. This verifies delivery, not authenticated owner acceptance of the
+real Processing cycle. Owner approved the sketch; production acceptance pending.
+Existing V3.12 filename/logout manual checks remain deferred; V3.11 checkpoint
+is still the last fully accepted checkpoint. No new checkpoint requested.
+Legacy Workers check141311856141 failed separately; Pages and UI gate succeeded.
+It remains the existing deferred integration task, not a repaired part of V4.1.
+
+Permanent receipts:
+`/Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v4.1-processing-20261129/`.
+Validated precommit backup5191566bytes, unchanged5MiB guard, source bytes agree
+with runtime candidate. Full live paid Detection/estimation was not rerun solely
+for this UI change. No business-data writes or model/financial-engine changes.
 Prior71 local journal lines and node_modules symlink must remain uncommitted.
 Rollback is a new stamped forward revert through the same gate/publisher.

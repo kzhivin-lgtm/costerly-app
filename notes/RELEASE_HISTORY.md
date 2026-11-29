@@ -7,25 +7,30 @@
 
 ## Текущее состояние на 29 ноября 2026
 
-[verified] Production: **Labor V3.12**, commit
-`9919392ee963084139985bbd10916de0087cf59d`, build
-`labor-v3.12-b20261128211518-mvp-access-input-detection-v8.4.29`.
-Публикация и фактически исполняемые Core/wrapper проверены 29 ноября,
-06:55:26 UTC. Полный local/exact-SHA CI: 1258 Python checks и 10 browser suites,
-применённый SQL проверен. Владелец принял ввод цены; ручные имя файла/logout
-отложены. [Полный протокол](LABOR_V3_12_SECURITY_2026_11_28.md).
+[verified] Production: **Labor V4.1**, commit `dbaf688e4d1ecd13b30765bbd4c756d8fc28077f`,
+build `labor-v4.1-b20261129101036-processing-progress-detection-v8.4.29`. Полный чистый локальный и exact-SHA remote gate:
+1266 Python checks и11 browser suites. Реальные Core DOM, wrapper meta,
+исполненная telemetry, uncached version.json и health200 сверены после rollout.
+Внешний вид утверждён по эскизу; новый production-цикл владельцем ещё не принят.
+[Проверки и границы приёмки](LABOR_V4_1_PROCESSING_2026_11_29.md).
 
 Последний сохранённый checkpoint: **Labor V3.12 с частичной приёмкой**,
-[архив и точное восстановление](LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md). Цены приняты, две ручные проверки
-отложены. Это не меняет их статусы в ToDo.
-
-Последний принятый полный checkpoint: **Labor V3.11**, runtime `a4052c00`,
-records `0fab9396`. [Архив, теги и восстановление](LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
+[архив и восстановление](LABOR_V3_12_PRODUCTION_CHECKPOINT_2026_11_29.md).
+Его цены приняты, ручные filename/logout отложены, эти статусы не меняются.
+Последний полностью принятый checkpoint: **Labor V3.11**, runtime a4052c00,
+[архив](LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md). Новый checkpoint V4.1
+без production-приёмки не устанавливается.
 
 Номера релизов, номера КП V1/V2 и номера работ 3.17.4.6 не взаимозаменяемы.
 Старые пространства имён Estimation V3.2 и Labor V3.2 различаются. Уточнение
 трёх строк выпускалось под тем же публичным Labor V3.3, поэтому сохранены оба
 runtime. Documentation-only обновление журналов не повышает версию приложения.
+
+## Labor V4
+
+| Версия | Дата | Что изменилось | Опубликованный runtime / доказательства |
+|---|---|---|---|
+| V4.1 | 29.11.2026 | Только Processing: Reading your file..., inline mm:ss тем же шрифтом, без RFQ/Elapsed/F, сиреневая полоса и плавное ограниченное движение | `dbaf688e`, [протокол](LABOR_V4_1_PROCESSING_2026_11_29.md) |
 
 ## Labor V3
 
