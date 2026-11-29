@@ -1,4 +1,4 @@
-import { statePath, reportPath, fixturePath, chromeOptions } from './support.mjs';
+import { statePath, reportPath, fixturePath, chromeOptions, expandMaterials } from './support.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { checkLateFileReviewAcknowledgements } from './late_review_ack.mjs';
 import { checkLastEstimateRestore } from './last_estimate_restore.mjs';
 import { checkFileReviewLayout } from './file_review_layout.mjs';
+import { checkMaterialGroupDisclosures } from './material_groups.mjs';
 const lag=statePath('slow-objects-read');
 const journal=statePath('browser-journal');
 const config=statePath('scenario.json');
@@ -191,7 +192,7 @@ try {
   assert.equal(await labor.locator(':scope > summary .object-detail-labor-hours-value').isVisible(),true);
   const bandAxes=await frame.evaluate(()=>[...document.querySelectorAll('.object-detail-band-summary .object-detail-cost-value')].map(n=>{const b=n.getBoundingClientRect();return b.x+b.width/2;}));
   assert.equal(bandAxes.length,3);assert.ok(bandAxes.every(x=>Math.abs(x-bandAxes[0])<1),JSON.stringify(bandAxes));
-  assert.equal(await materials.locator('details').count(),0,'Material rows do not disclose another level');
+  assert.equal(await materials.locator('.object-detail-material-group details').count(),0,'Materials has only the approved category level');
   const previewSize=await core.locator('.object-detail-preview-placeholder').boundingBox();
   assert.equal(previewSize.width,240);assert.equal(previewSize.height,164);
   const detailCopy=await core.locator('body').innerText();
@@ -205,6 +206,8 @@ try {
   }
   await page.screenshot({path:reportPath('object-details-compact-'+cfg.name+'.png'),fullPage:true});
   await materials.locator(':scope > summary').click();
+  report['materialGroups_'+cfg.name]=await checkMaterialGroupDisclosures(core,frame);
+  await expandMaterials(core);
   await labor.locator(':scope > summary').click();
   const production=labor.locator('[data-cost-band="part-production"]');
   const assemblyStage=labor.locator('[data-cost-band="assembly-stage"]');
@@ -212,7 +215,7 @@ try {
    assert.equal(await parent.evaluate(node=>node.open),false);
    await parent.locator(':scope > summary').click();
   }
-  assert.equal(await materials.locator('.object-detail-cost-body > .object-detail-table-head-row > div').first().innerText(),'');
+  assert.equal(await materials.locator('.object-detail-material-group:not([hidden]) .object-detail-material-column-headings > div').first().innerText(),'');
   assert.equal(await labor.locator('.object-detail-cost-column-headings > div').first().innerText(),'');
   for(const row of [sheet,assembly]){
    assert.equal(await row.evaluate(node=>node.classList.contains('object-detail-table')),false);
@@ -223,13 +226,13 @@ try {
   // the new parent rows. Compare the protected axes at equal scroll positions.
   const tableScroll=await frame.evaluate(()=>{
    const tables=[document.querySelector('.object-detail-materials-band'),document.querySelector('[data-cost-band="labor"]')];
-   const before=tables.map(n=>n.scrollLeft);for(const n of tables)n.scrollLeft=0;
+   const before=tables.map(n=>n.scrollLeft);for(const n of [...tables,...document.querySelectorAll('.object-detail-material-group-body')])n.scrollLeft=0;
    return {before,after:tables.map(n=>n.scrollLeft)};
   });
   assert.deepEqual(tableScroll.after,[0,0]);
   console.log(cfg.name,'axis scroll precondition',JSON.stringify(tableScroll));
   const alignment=await frame.evaluate(()=>{
-   const cells=document.querySelector('.object-detail-materials-band .object-detail-cost-body > .object-detail-table-head-row').children;
+   const cells=document.querySelector('.object-detail-material-group:not([hidden]) .object-detail-material-column-headings').children;
    const center=node=>{const r=node.getBoundingClientRect();return r.x+r.width/2;};
    const head=document.querySelector('[data-cost-band="labor"] .object-detail-cost-column-headings');
    const reference=document.createElement('span');

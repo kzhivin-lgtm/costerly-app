@@ -3,6 +3,20 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V4.3 Materials, owner approved29November2026
+
+Object Details retains the original Materials total and editable row columns,
+inside one nested disclosure level: Panels & timber, optional structural Metal,
+Glass & mirrors, Hardware & electrical, Finishes & consumables. Only present
+categories appear. Start groups closed, allow several open, preserve disclosure
+and focused input nodes through draft previews, Front panels and save receipts.
+Front panels belongs inside Panels & timber. Functional LED/hardware overrides
+metal-name grouping. Old untyped rows retain their old table, not a new category.
+No price/recipe/allocation/quantity or backend change. Toggle is local, with no
+rerun/read/write/timer. Group subtotals use the original computed row costs.
+[Approved scope, matrix and verification](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md).
+Only earlier zero-nesting Materials expectations are superseded.
+
 ## Labor V4.2 File Review, owner approved29November2026
 
 Use the approved left-preview composition and compact dashboard, not the earlier

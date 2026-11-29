@@ -5,6 +5,7 @@ import json
 import math
 
 from ui.layout import _workflow_title_html
+from ui.material_groups import MATERIAL_GROUPS, material_group_key, material_group_rows, material_group_total
 
 
 MATERIAL_PURCHASE_COLUMNS = (
@@ -336,13 +337,44 @@ def table_rows_html(section) -> str:
     material = tuple(section["columns"]) == MATERIAL_PURCHASE_COLUMNS
     def attributes(row):
         if material:
-            return 'data-section="materials" ' + f'data-material-preview="{_escape(json.dumps(_material_preview(row)))}"'
+            return 'data-section="materials" ' + f'data-material-group="{material_group_key(row)}" ' + f'data-material-preview="{_escape(json.dumps(_material_preview(row)))}"'
         return f'data-section="{_escape(section["key"])}" data-row-key="{_escape(row["row_key"])}"'
     return ''.join(
         f'<div class="object-detail-table-row" {attributes(row)}>'
         + ''.join(f'<div class="object-detail-table-cell">{value}</div>' for value in _row_values(section, row))
         + '</div>' for row in section["rows"]
     )
+
+
+
+def _material_groups_html(section, header):
+    grouped = material_group_rows(section["rows"])
+    result = []
+    for key, title in MATERIAL_GROUPS:
+        rows = grouped[key]
+        controls = front_panels_html(section.get("front_panels")) if key == "panels" else ""
+        hidden = " hidden" if not rows and not controls else ""
+        total = material_group_total(rows)
+        result.append(
+            f'<details class="object-detail-material-group" data-material-group-key="{key}"{hidden}>'
+            '<summary class="object-detail-material-group-summary object-detail-cost-summary">'
+            f'<div class="object-detail-table-head object-detail-cost-title">{_escape(title)}</div>'
+            '<div class="object-detail-table-head object-detail-cost-total">'
+            f'<span class="object-detail-cost-value" data-material-group-cost="{total if total is not None else ''}" data-material-group-total="{key}">{_money(total)}</span>'
+            '</div></summary>'
+            f'<div class="object-detail-material-group-body" data-material-group-body="{key}">'
+            f'{controls}<div class="object-detail-table-head-row object-detail-material-column-headings">{header}</div>'
+            f'{table_rows_html({**section, "rows": rows})}</div></details>'
+        )
+    # Keep old untyped/custom rows visible without inventing another category.
+    other = grouped["other"]
+    hidden = " hidden" if not other else ""
+    result.append(
+        f'<div class="object-detail-material-ungrouped" data-material-group-body="other"{hidden}>'
+        f'<div class="object-detail-table-head-row object-detail-material-column-headings">{header}</div>'
+        f'{table_rows_html({**section, "rows": other})}</div>'
+    )
+    return "".join(result)
 
 
 def _table_html(section: dict[str, object], *, collapse_title: str | None = None) -> str:
@@ -370,7 +402,8 @@ def _table_html(section: dict[str, object], *, collapse_title: str | None = None
 
     body_parts: list[str] = []
     if material_table or section.get("flat"):
-        body_parts.append(table_rows_html(section))
+        if not (material_table and collapse_title):
+            body_parts.append(table_rows_html(section))
         if collapse_title:
             return (
                 f'<details class="{table_class} object-detail-cost-band object-detail-materials-band" '
@@ -379,9 +412,11 @@ def _table_html(section: dict[str, object], *, collapse_title: str | None = None
                 f'<div class="object-detail-table-head object-detail-cost-title">{_escape(collapse_title)}</div>'
                 '<div class="object-detail-table-head object-detail-cost-total">'
                 f'<span class="object-detail-cost-value" data-material-section-total>{_money(subtotal)}</span></div></summary>'
-                f'<div class="object-detail-cost-body">{front_panels_html(section.get("front_panels"))}'
-                f'<div class="object-detail-table-head-row">{header}</div>'
-                f'{"".join(body_parts)}</div></details>'
+                '<div class="object-detail-cost-body">'
+                + (_material_groups_html(section, header) if material_table else (
+                    front_panels_html(section.get("front_panels"))
+                    + f'<div class="object-detail-table-head-row">{header}</div>' + "".join(body_parts)))
+                + '</div></details>'
             )
         reference_attr = f' data-reference-table="{_escape(section_key)}"' if section.get("flat") else ''
         return (

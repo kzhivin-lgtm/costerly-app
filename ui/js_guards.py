@@ -2595,12 +2595,27 @@ def install_object_detail_input_guard(
                 }
                 const materialHeader = parentDoc.querySelector("[data-material-section-total]");
                 if (materialHeader) {
-                    const known = projected.filter(({base}) => base.total != null);
-                    const sum = known.reduce((total, {base, cost}) => total + (base.locked
+                    const costs = projected.map(({row, base, cost}) => ({row, cost: base.total == null ? null : (base.locked
                         ? Number(base.total) + (base.policy_basis === 'coating_area'
                             ? Number(base.total || 0) * (quantityEdit ? nextCount / count - 1 : 0)
                             : (base.policy_basis === "coatings" ? coatingDelta : materialDelta) * Number(base.policy_percent || 0) / 100)
-                        : cost), 0);
+                        : cost)}));
+                    const known = costs.filter(item => item.cost != null);
+                    const sum = known.reduce((total, item) => total + item.cost, 0);
+                    for (const group of parentDoc.querySelectorAll('.object-detail-material-group')) {
+                        const key = group.dataset.materialGroupKey;
+                        const members = costs.filter(item => item.row.dataset.materialGroup === key);
+                        const priced = members.filter(item => item.cost != null && Number.isFinite(item.cost));
+                        group.hidden = !members.length && !group.querySelector('[data-front-panels]');
+                        const cell = group.querySelector('[data-material-group-total]');
+                        if (cell) {
+                            const amount = priced.reduce((total, item) => total + item.cost, 0);
+                            cell.textContent = priced.length ? formatMoney(amount) : '—';
+                            cell.dataset.materialGroupCost = priced.length ? String(amount) : '';
+                        }
+                    }
+                    const ungrouped = parentDoc.querySelector('.object-detail-material-ungrouped');
+                    if (ungrouped) ungrouped.hidden = !costs.some(item => item.row.dataset.materialGroup === 'other');
                     materialHeader.textContent = known.length || !projected.length ? formatMoney(sum) : "—";
                     materialHeader.dataset.overheadMaterialCost = String(sum);
                     const label = materialHeader.parentElement.querySelector(".object-detail-cost-label");
@@ -2882,7 +2897,7 @@ def install_object_detail_input_guard(
                 submitDraft(false, true);
             }
 
-            function reconcileTableRows(body, rows, markup, key, update = () => {}) {
+            function reconcileTableRows(body, rows, markup, key, update = () => {}, rowHost = () => body) {
                 const old = new Map(rows.map(row => [key(row), row]));
                 const template = parentDoc.createElement('template');
                 template.innerHTML = markup;
@@ -2891,7 +2906,7 @@ def install_object_detail_input_guard(
                     const node = old.get(key(fresh)) || fresh;
                     if (node !== fresh) update(node, fresh);
                     retained.add(node);
-                    body.appendChild(node);
+                    rowHost(fresh, node).appendChild(node);
                 }
                 for (const row of old.values()) if (!retained.has(row)) row.remove();
             }
@@ -2904,7 +2919,11 @@ def install_object_detail_input_guard(
                     const data = rowPreview(row);
                     return data.purchase_quantity_line_id || data.item;
                 };
-                reconcileTableRows(body, materialRows(), result.material_rows_html, key);
+                reconcileTableRows(body, materialRows(), result.material_rows_html, key, undefined, (fresh, node) => {
+                    const group = fresh.dataset.materialGroup || 'other';
+                    node.dataset.materialGroup = group;
+                    return body.querySelector(`[data-material-group-body="${CSS.escape(group)}"]`) || body;
+                });
                 for (const group of result.front_panels || []) {
                     const input = parentDoc.querySelector(`[data-front-panels][data-line-id="${CSS.escape('__front_panels__:' + group.id)}"]`);
                     if (!input) continue;

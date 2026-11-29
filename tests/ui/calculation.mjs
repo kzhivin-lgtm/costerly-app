@@ -1,9 +1,10 @@
-import { statePath, reportPath, chromeOptions, checkClosingGap } from './support.mjs';
+import { statePath, reportPath, chromeOptions, checkClosingGap, expandMaterials } from './support.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync, rmSync, existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright';
 import {checkNumericCancellation} from './numeric_cancel.mjs';
+import {checkMaterialGroupTotals} from './material_groups.mjs';
 const config=statePath('scenario.json'), journal=statePath('browser-journal');
 const settings=value=>writeFileSync(config,JSON.stringify(value));
 const server=createServer(async(req,res)=>{
@@ -41,7 +42,7 @@ async function frontPanelChecks(){
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
   await core.getByRole('button',{name:/^continue to project$/i}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('.object-detail-materials-band > summary').click();
+  await expandMaterials(core);
   const picker=core.getByRole('combobox',{name:'Front panels',exact:true});
   await picker.waitFor();
   const placement=await picker.evaluate(input=>{
@@ -113,6 +114,7 @@ async function frontPanelChecks(){
    await core.getByRole('button',{name:'Save changes',exact:true}).waitFor();
    await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
    assert.equal(readFileSync(statePath('front-choice'),'utf8'),'mdf');
+   await checkMaterialGroupTotals(frame);
    assert.equal(await picker.inputValue(),'plywood');
    await picker.selectOption('mdf');
   }
@@ -120,7 +122,7 @@ async function frontPanelChecks(){
   assert.equal(readFileSync(statePath('front-choice'),'utf8'),'mdf');
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('.object-detail-materials-band > summary').click();
+  await expandMaterials(core);
   assert.equal(await core.getByRole('combobox',{name:'Front panels',exact:true}).inputValue(),'mdf');
   if(width===390){
    await core.getByRole('combobox',{name:'Front panels',exact:true}).selectOption('plywood');
@@ -138,7 +140,7 @@ async function frontPanelChecks(){
  await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
  await core.getByRole('button',{name:/^continue to project$/i}).click();
  await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
- await core.locator('.object-detail-materials-band > summary').click();
+ await expandMaterials(core);
  await frame.evaluate(()=>{
   const original=window.setTimeout;
   window.frontMaterialOriginalTimeout=original;
@@ -168,7 +170,7 @@ async function coatingChecks(){
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
   await core.getByRole('button',{name:/^continue to project$/i}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('.object-detail-materials-band > summary').click();
+  await expandMaterials(core);
   await core.locator('[data-cost-band="labor"] > summary').click();
   assert.equal(await core.locator('[data-cost-band="part-coating"]').evaluate(n=>n.tagName),'DIV');
   assert.equal(await core.locator('[data-cost-band="part-coating"]').isVisible(),false,'LDSP has no Part Coating stage');
@@ -183,7 +185,10 @@ async function coatingChecks(){
   await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   assert.equal(await core.locator('[data-cost-band="part-coating"]').isVisible(),true,'Finishing becomes visible after the existing material preview receipt');
   assert.equal(await hours.innerText(),'5.1');
+  await expandMaterials(core,['finishes']);
   await core.locator('.object-detail-materials-band').getByText('Wood lacquer',{exact:true}).waitFor();
+  await core.locator('[data-material-group-key="finishes"]').evaluate(n=>n.materialGroupWitness='retained');
+  await checkMaterialGroupTotals(frame);
   await core.locator('[data-cost-band="part-coating"] > .object-detail-cost-summary .object-detail-cost-title').click();
   assert.equal(await core.locator('[data-cost-band="part-coating"]').evaluate(n=>n.open),true);
   const coatingTable=core.locator('[data-reference-list="coating"]');
@@ -195,9 +200,12 @@ async function coatingChecks(){
   await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   assert.equal(await hours.innerText(),'1.2');
   assert.equal(await core.locator('.object-detail-unit-price').first().innerText(),boardPrice);
+  await expandMaterials(core,['finishes']);
   await core.locator('.object-detail-materials-band').getByText('Wood oil',{exact:true}).waitFor();
   assert.equal(await coatingTable.locator('[data-row-key="oil"]').innerText(),'Wood oil · 2.12 m² · 35 min/m² · ₪100/h');
   assert.equal(await coatingTable.evaluate(n=>n.coatingTableWitness),'retained','Update rows through the same receipt reconciler, preserving the table');
+  assert.equal(await core.locator('[data-material-group-key="finishes"]').evaluate(n=>n.open&&n.materialGroupWitness==='retained'),true,'Receipt retains the category and its open state');
+  await checkMaterialGroupTotals(frame);
   assert.equal(await core.getByText('Coating consumables',{exact:true}).count(),1);
   assert.equal(await core.getByText('Paint consumables',{exact:true}).count(),0);
   assert.deepEqual(await core.locator('[data-field="labor_hours"]:not([data-line-id="part-coating"])').evaluateAll(nodes=>nodes.map(n=>[n.dataset.lineId,n.dataset.originalValue])),other);
@@ -212,7 +220,7 @@ async function coatingChecks(){
   assert.equal(Number(persisted.labor_work['part-coating'].total),250);
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('.object-detail-materials-band > summary').click();
+  await expandMaterials(core);
   await core.locator('[data-cost-band="labor"] > summary').click();
   assert.equal(await picker.inputValue(),'veneered_mdf_oil');
   assert.equal(await hours.innerText(),'2.0');
@@ -306,7 +314,7 @@ async function detailSaveChecks(){
    const band=core.locator(selector);if(await band.evaluate(n=>n.open))await band.locator(':scope > summary').click();
   }
   report['collapseStates'+width]=collapseCases;
-  await core.locator('.object-detail-materials-band > summary').click();
+  await expandMaterials(core);
   const picker=core.getByRole('combobox',{name:'Front panels',exact:true});
   await picker.selectOption('mdf');
   const save=core.locator('.object-detail-material-save');
@@ -348,7 +356,8 @@ async function detailSaveChecks(){
   assert.equal(await net.innerText(),preview,JSON.stringify(await frame.evaluate(()=>({inputs:[...document.querySelectorAll('[data-field="labor_hours"]')].map(n=>({key:n.dataset.lineId,original:n.dataset.originalValue,text:n.textContent})),pending:window.__costerlyObjectDetailDraft.pendingEdits(),root:document.querySelector('[data-cost-band="labor"]').dataset,overhead:document.querySelector('[data-overhead-summary]').dataset}))));assert.equal(readFileSync(statePath('front-choice'),'utf8'),'mdf');
   assert.equal(Number(await core.locator('[data-cost-band="labor"]').getAttribute('data-labor-cost-quantity')),1);
   assert.equal(await save.evaluate(n=>n.classList.contains('object-detail-material-save--saved')),true);
-  await core.locator('.object-detail-materials-band > summary').click();
+  const materialBand=core.locator('.object-detail-materials-band');
+  if(await materialBand.evaluate(n=>n.open))await materialBand.locator(':scope > summary').click();
   await save.scrollIntoViewIfNeeded();
   const gap=await frame.evaluate(()=>{
    const actions=document.querySelector('.object-detail-footer-actions').getBoundingClientRect();
@@ -363,7 +372,7 @@ async function detailSaveChecks(){
   assert.ok(gap>=24,JSON.stringify({width,gap})); // Fixed Privacy remains clear; collapsed summary is no longer bottom-pinned.
   await page.screenshot({path:reportPath('detail-save-'+width+'.png'),fullPage:true});
   report['detailSave'+width]={seconds:(Date.now()-started)/1000,footerGap:gap,quantity:3,net:preview};
-  await core.locator('.object-detail-materials-band > summary').click();
+  await expandMaterials(core);
   await save.scrollIntoViewIfNeeded();
   // New business rows can make this card scroll. Check the same closing edge
   // at the actual page bottom, using the shared existing geometry probe.
@@ -378,7 +387,7 @@ async function detailSaveChecks(){
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByRole('button',{name:'Leave without saving',exact:true}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('.object-detail-materials-band > summary').click();
+  await expandMaterials(core);
   assert.equal(await picker.inputValue(),'mdf');
   settings({front_panels:true,front_delay:0.15,approval_delay:0.6});
   const pending=await core.getByRole('link',{name:'APPROVE',exact:true}).evaluate(n=>{
@@ -397,7 +406,7 @@ async function detailSaveChecks(){
   await approved.evaluate(n=>n.click());
   assert.equal(await core.locator('.object-detail-title--name').count(),1);
   assert.equal((readFileSync(journal,'utf8').match(/approve object/g)||[]).length,approvalCount,'Unchanged APPROVED does not submit another write');
-  await core.locator('.object-detail-materials-band > summary').click();
+  await expandMaterials(core);
   await picker.selectOption('plywood');
   await core.getByRole('button',{name:'Save changes',exact:true}).waitFor();
   await core.getByRole('link',{name:'APPROVE',exact:true}).waitFor();

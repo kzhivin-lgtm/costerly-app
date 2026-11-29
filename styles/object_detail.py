@@ -534,6 +534,30 @@ def apply_object_detail_css() -> None:
         }
         .object-detail-cost-band:not([open]) > .object-detail-cost-summary .object-detail-cost-label { display: none; }
         .object-detail-cost-summary .object-detail-table-head { min-height: 64px; align-self: stretch; }
+        .object-detail-material-group { margin: 0; border-top: 1px solid rgba(42, 31, 44, 0.12); }
+        .object-detail-material-group[hidden], .object-detail-material-ungrouped[hidden] { display: none !important; }
+        .object-detail-material-group-summary {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 132px;
+            min-width: 0;
+            background: #FFFFFF;
+        }
+        .object-detail-material-group-summary .object-detail-table-head {
+            min-height: 64px;
+            border-bottom: 0;
+            padding-inline: 16px !important;
+        }
+        .object-detail-material-group-summary .object-detail-cost-title {
+            padding-left: 26px !important;
+            font-size: 14px;
+            text-transform: none;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+        .object-detail-material-group-summary .object-detail-cost-title::before { color: var(--color-accent); }
+        .object-detail-material-group[open] > .object-detail-material-group-summary { background: rgba(42, 31, 44, 0.045); }
+        .object-detail-material-group-body, .object-detail-material-ungrouped { overflow-x: auto; }
+        .object-detail-material-group-summary .object-detail-cost-total { justify-content: center; }
         .object-detail-labor-band { margin-bottom: 8px; --detail-grid: var(--object-detail-cost-grid); }
         .object-detail-band-summary.object-detail-cost-summary {
             grid-template-columns: minmax(0, 1fr) 132px;
@@ -1126,6 +1150,10 @@ def apply_object_detail_css() -> None:
             .object-detail-final-metric:nth-child(3) > * { grid-column: 2; }
             .object-detail-final-metric:nth-child(4) > * { grid-column: 3; }
             .object-detail-band-summary.object-detail-cost-summary { grid-template-columns: minmax(0, 1fr) 100px; }
+            .object-detail-material-group-summary { grid-template-columns: minmax(0, 1fr) 94px; }
+            .object-detail-material-group-summary .object-detail-table-head { padding-inline: 10px !important; }
+            .object-detail-material-group-summary .object-detail-cost-title { padding-left: 16px !important; font-size: 13px; }
+
 
             .object-detail-table {
                 display: block;

@@ -1,5 +1,11 @@
 # Persistent UI release contract
 
+Labor V4.3 adds grouped Materials in Object Details to the same mandatory gate:
+native nested disclosure, typed category/membership/subtotals, no empty categories,
+unchanged numeric/Front/Save/Approve flows and local no-rerun toggles. Only the
+old zero-nesting assertion changes. Legacy untyped rows and all earlier checks
+remain; this is presentation only, not a pricing-rule revision.
+
 Labor V4.2 extends the existing Navigation suite with native File Review left
 preview/field alignment, compact control sizes, uniform metadata rows, local
 Metadata disclosure, disabled ADD DETAILS and the shorter timing labels.
