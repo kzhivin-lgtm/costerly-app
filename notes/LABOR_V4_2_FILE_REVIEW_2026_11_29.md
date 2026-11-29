@@ -198,3 +198,14 @@ The first pre-final full local gate had1375 Python checks and Navigation pass,
 then Calculation timed out waiting for enabled Last Estimate on Upload. Its
 failure is retained, not waived; no timeout or accepted assertion was weakened.
 The final candidate must pass that entire scenario and all eleven suites.
+
+A final general negative control found that the legacy generic-title ranking
+could choose an entire raw HTML table on one sheet when no administrative
+words appeared inside it. Reproduced with arbitrary English/Russian subjects,
+not the supplied drawing. Raw table markup is now excluded from generic Project
+candidates, while explicit table fields and repeated subject cells retain their
+existing priority. Candidatefebe1473 was not published. This final correction
+changes only identity logic, its negative controls and this receipt. The passed
+local11-browser evidence remains valid for byte-identical UI/fixtures/handlers;
+the entire mandatory Python selection is repeated, and the new exact commit
+still requires a complete clean GitHub gate. No checks/limits are removed.

@@ -290,3 +290,12 @@ def test_unlabelled_author_cell_cannot_become_a_project_from_html_expansion():
     ocr['evidence']['text_blocks'][0]['text'] = ('<table><tr><td>Лист 1</td>'
             '<td>Example Person</td><td>Orion Front view</td></tr></table>')
     assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value'] == 'unknown'
+
+
+@pytest.mark.parametrize('title', ['Orion Front view', 'Линия Вид сбоку'])
+def test_raw_html_table_is_not_a_generic_document_title(title):
+    ocr = {'evidence': {'text_blocks': [{'page_number': 1,
+            'text': '<table><tr><td>' + title + '</td></tr></table>',
+            'bbox': {'top_left_x': 100, 'top_left_y': 900,
+                     'bottom_right_x': 300, 'bottom_right_y': 950}}]}}
+    assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value'] == 'unknown'

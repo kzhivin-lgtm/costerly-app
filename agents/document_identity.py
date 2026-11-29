@@ -419,6 +419,7 @@ def _derive_semantic_title_block_identity(
             entry for entry in entries
             if len(re.sub(r"[^A-Za-zА-Яа-яЁёא-ת]", "", entry["text"])) >= 5
             and id(entry) not in view_subjects
+            and not re.search(r"<t(?:able|r|d|h)\b", entry["text"], re.I)
             and not _VIEW_ONLY.fullmatch(entry["text"])
             and not _SUBJECT_AND_VIEW.fullmatch(entry["text"])
             and not is_software_brand_name(entry["text"])
