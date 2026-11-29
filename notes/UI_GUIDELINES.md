@@ -18,6 +18,14 @@ values and real document names win. No extra model call or polling is introduced
 [Approved matrix, source research and evidence](LABOR_V4_2_FILE_REVIEW_2026_11_29.md).
 This supersedes only earlier File Review layout and visible forecast expectations.
 
+Owner follow-up29November: preserve accepted LF1 Bus seat, seating fallback.
+Exclude paper-format/scale/footer administration; a repeated subject bound to
+different view captions across title blocks can identify the shared subject.
+Never select it by uploaded filename or a predefined project/model name. Explicit Project A3
+and all manual edits remain valid. Unknown is capitalized for Project while
+pending as well. Search again uses the identical native disabled secondary
+control/style/cursor as Add details. Closing gaps/other scenarios are retained.
+
 ## Labor V4.1 Processing, owner approved 29 November 2026
 
 Scope: Upload acknowledgement shell and real Processing, ending at the existing

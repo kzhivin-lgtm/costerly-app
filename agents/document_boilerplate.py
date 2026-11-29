@@ -30,6 +30,15 @@ _NOTICE = re.compile(
 )
 _EXPORT_STAMP = re.compile(r"\bgs\s*(?:publisher|educational|student)\s*version\b")
 _COPYRIGHT = re.compile(r"©\s*(?:\d{4}|\w)|\(\s*c\s*\)\s*\d{4}|\bcopyright\s+(?:©\s*)?\d{4}", re.I)
+_DRAWING_ADMIN = re.compile(
+    r"^(?:(?:формат(?:\s+листа)?|paper\s+(?:size|format)|sheet\s+(?:size|format)|format)"
+    r"\s*[:=]?\s*(?:(?:iso|din)\s*)?[aаbбcс][0-6]"
+    r"|(?:масштаб|scale)\s*[:=]?\s*(?:\d+(?:[.,]\d+)?\s*:\s*\d+(?:[.,]\d+)?|n\s*t\s*s)"
+    r"|(?:копировал|проверил|утвердил|разработал|copied(?:\s+by)?|checked(?:\s+by)?|"
+    r"approved(?:\s+by)?|drawn\s+by)\s*:?)\s*[.]?$",
+    re.I,
+)
+_EXPORT_NOTICE = re.compile(r"\b(?:created|produced|exported|printed|generated|rendered|saved|made)\s+(?:by|with|using|in)\b")
 _PLACEHOLDER = re.compile(r"(?:unknown|untitled|(?:object|item)\s*\d*)", re.I)
 
 
@@ -45,10 +54,11 @@ def is_document_boilerplate(value: object, *, context: object = "") -> bool:
     text = re.sub(r"[^\w]+", " ", re.sub(r"<[^>]+>", " ", raw).casefold()).strip()
     nearby = re.sub(r"[^\w]+", " ", str(context or "").casefold())
     return bool(
-        _NOTICE.search(text)
+        _DRAWING_ADMIN.fullmatch(" ".join(raw.split()))
+        or _NOTICE.search(text)
         or _EXPORT_STAMP.search(text)
         or _COPYRIGHT.search(raw)
-        or (_VENDOR.search(text) and _LICENSE.search(text))
+        or (_VENDOR.search(text) and (_LICENSE.search(text) or _EXPORT_NOTICE.search(text)))
         or (_VENDOR.fullmatch(text) and (_LICENSE.search(nearby) or _NOTICE.search(nearby)))
     )
 

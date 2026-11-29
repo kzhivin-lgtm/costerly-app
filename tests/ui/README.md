@@ -7,6 +7,11 @@ Identity/boilerplate tests are mandatory in the same full gate, covering vendor
 notice variants, real-name negatives, title priority, single/multiple-object
 fallback, Naming dependency/failure and manual-project CAS. The existing eleven
 browser suites and all previously protected scenarios remain required.
+The sameV4.2 follow-up adds capitalized pending Project Unknown, identical native
+144x46 disabled Search again/Add details with not-allowed cursor, preserved28px
+closing gap, and generic identity controls: sheet administration, real Project
+A3, repeated subjects/different views including OCR HTML cells, arbitrary names
+and filename independence. Object-name fallback remains unchanged.
 
 Labor V4.1 adds `processing.mjs` to the mandatory complete gate (11 browser
 suites). It runs the actual Processing HTML/CSS/controller with an offline

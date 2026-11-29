@@ -21,7 +21,7 @@ from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.document_boilerplate import is_document_boilerplate, is_software_brand_name
 
 
-DOCUMENT_IDENTITY_VERSION = "document_identity_v6_boilerplate_and_object_fallback"
+DOCUMENT_IDENTITY_VERSION = "document_identity_v7_repeated_subject_not_sheet_metadata"
 DOCUMENT_IDENTITY_PROMPT_PATH = Path(__file__).parent / "prompts" / "document_identity_prompt.md"
 _FIELDS = ("project_name", "client", "design_partner", "author", "document_date")
 _CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
@@ -162,17 +162,29 @@ def _ocr_title_block_entries(ocr_package: dict[str, Any]) -> list[dict[str, Any]
                 bottom = float(bbox["bottom_right_y"])
             except (KeyError, TypeError, ValueError):
                 continue
-            text = " ".join(html.unescape(str(item.get("text") or "")).split())
-            if not text or right <= left or bottom <= top:
+            raw = str(item.get("text") or "")
+            texts = [" ".join(html.unescape(raw).split())]
+            # OCR can enclose the subject and view in one title-block table cell.
+            # Keep that real cell boundary, without treating unrelated table cells
+            # (signatures, sheet numbers, etc.) as new generic identity candidates.
+            # Coordinates remain those of the source table, not invented cell boxes.
+            for cell in re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]\s*>", raw, re.I | re.S):
+                plain = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", cell)).split())
+                if _SUBJECT_AND_VIEW.fullmatch(plain):
+                    texts.append(plain)
+            if right <= left or bottom <= top:
                 continue
-            key = (page_number, text, round(left), round(top), round(right), round(bottom))
-            if key in seen:
-                continue
-            seen.add(key)
-            raw_entries.append({
-                "page_number": page_number, "text": text,
-                "left": left, "top": top, "right": right, "bottom": bottom,
-            })
+            for text in texts:
+                if not text:
+                    continue
+                key = (page_number, text, round(left), round(top), round(right), round(bottom))
+                if key in seen:
+                    continue
+                seen.add(key)
+                raw_entries.append({
+                    "page_number": page_number, "text": text,
+                    "left": left, "top": top, "right": right, "bottom": bottom,
+                })
     page_extents: dict[int, tuple[float, float]] = {}
     for entry in raw_entries:
         page = int(entry["page_number"])
@@ -239,6 +251,66 @@ def _identity_value(entry: dict[str, Any], *, source_label: str) -> dict[str, An
         "source_corner": "ocr_title_block",
         "source_label": source_label,
     }
+
+
+_DRAWING_VIEW = (
+    r"(?:общий\s+вид|фронтальный\s+вид|боковой\s+вид|"
+    r"вид\s+(?:сбоку|спереди|сзади|сверху|снизу)|аксонометрия|изометрия|"
+    r"(?:general|front(?:al)?|side|rear|top|bottom|isometric|axonometric)\s+view)"
+)
+_VIEW_ONLY = re.compile(rf"^{_DRAWING_VIEW}[\s.]*$", re.I)
+_SUBJECT_AND_VIEW = re.compile(rf"^(.+?)\s*[,.:;-]?\s+({_DRAWING_VIEW})[\s.]*$", re.I)
+
+
+def _repeated_title_block_subject(
+    entries: list[dict[str, Any]], *, page_count: int,
+) -> tuple[dict[str, Any] | None, set[int]]:
+    """Find a common subject bound to changing view captions, not a sheet footer."""
+    bound_entries: set[int] = set()
+    by_page: dict[int, dict[str, dict[str, Any]]] = {}
+    page_entries: dict[int, list[dict[str, Any]]] = {}
+    for entry in entries:
+        page_entries.setdefault(int(entry["page_number"]), []).append(entry)
+    for entry in entries:
+        text = str(entry["text"]).strip()
+        if _VIEW_ONLY.fullmatch(text):
+            continue
+        combined = _SUBJECT_AND_VIEW.fullmatch(text)
+        if combined:
+            subject = combined.group(1).strip(" ,.:;-")
+            view_caption = combined.group(2).casefold()
+        else:
+            # OCR may return the model name and its view as separate blocks.
+            attached_views = [
+                other for other in page_entries[int(entry["page_number"])]
+                if _VIEW_ONLY.fullmatch(other["text"])
+                and 0 <= other["top"] - entry["bottom"] <= max(40, 2.5 * (entry["bottom"] - entry["top"]))
+                and min(entry["right"], other["right"]) > max(entry["left"], other["left"])
+            ]
+            if not attached_views:
+                continue
+            subject = text
+            view_caption = min(attached_views, key=lambda row: row["top"])["text"].strip(" .").casefold()
+        if (not 2 <= len(subject) <= 80 or len(re.sub(r"[^A-Za-zА-Яа-яЁёא-ת]", "", subject)) < 2
+                or is_document_boilerplate(subject) or is_software_brand_name(subject)
+                or any(pattern.search(subject) for pattern in (
+                    _TITLE_BLOCK_ADDRESS_RE, _TITLE_BLOCK_DESIGN_RE,
+                    _TITLE_BLOCK_ORGANIZATION_RE, _TITLE_BLOCK_ADMIN_RE,
+                ))):
+            continue
+        bound_entries.add(id(entry))
+        by_page.setdefault(int(entry["page_number"]), {})[subject.casefold()] = {**entry, "text": subject, "_view_caption": view_caption}
+    occurrences: dict[str, list[dict[str, Any]]] = {}
+    for subjects in by_page.values():
+        for key, entry in subjects.items():
+            occurrences.setdefault(key, []).append(entry)
+    ranked = sorted(occurrences.values(), key=lambda rows: -len(rows))
+    if (not ranked or len(ranked[0]) < 2 or len(ranked[0]) <= page_count / 2
+            or (len(ranked) > 1 and len(ranked[0]) == len(ranked[1]))):
+        return None, bound_entries
+    if len({row["_view_caption"] for row in ranked[0]}) < 2:
+        return None, bound_entries
+    return _identity_value(ranked[0][0], source_label="REPEATED_TITLE_BLOCK_SUBJECT"), bound_entries
 
 
 def _derive_semantic_title_block_identity(
@@ -336,9 +408,20 @@ def _derive_semantic_title_block_identity(
                 )
 
     if identity["project_name"]["value"] == "unknown":
+        repeated, view_subjects = _repeated_title_block_subject(
+            entries, page_count=len({page for page, _ in _ocr_rows(ocr_package)}),
+        )
+        if repeated:
+            identity["project_name"] = repeated
+
+    if identity["project_name"]["value"] == "unknown":
         project_candidates = [
             entry for entry in entries
             if len(re.sub(r"[^A-Za-zА-Яа-яЁёא-ת]", "", entry["text"])) >= 5
+            and id(entry) not in view_subjects
+            and not _VIEW_ONLY.fullmatch(entry["text"])
+            and not _SUBJECT_AND_VIEW.fullmatch(entry["text"])
+            and not is_software_brand_name(entry["text"])
             and not _TITLE_BLOCK_ADDRESS_RE.search(entry["text"])
             and not _TITLE_BLOCK_DESIGN_RE.search(entry["text"])
             and not _TITLE_BLOCK_ORGANIZATION_RE.search(entry["text"])
@@ -438,7 +521,7 @@ def _first_order_identifier(rows: list[list[str]]) -> str:
 
 
 def derive_document_identity_from_ocr(ocr_package: dict[str, Any]) -> dict[str, Any]:
-    """Extract only explicitly labelled identity facts from already available OCR."""
+    """Extract documented identity roles and evidence-backed common subjects."""
     identity = unknown_document_identity()
     project_candidates: list[tuple[int, str]] = []
     title_candidates_by_page: dict[int, set[str]] = {}
@@ -616,7 +699,11 @@ def validate_document_identity(
         if source_page not in allowed_pages or source_corner not in allowed_corners or not source_label:
             raise ValueError("Document identity populated value needs visible title-block evidence")
         non_identity_labels = ("file name", "drawing name", "sheet no", "revision")
-        if any(marker in source_label.casefold() for marker in non_identity_labels):
+        administrative_role = re.match(
+            r"^(?:paper\s+(?:size|format)|sheet\s+(?:size|format)|format|формат|scale|масштаб|software|программа)\b",
+            source_label, re.I,
+        )
+        if administrative_role or any(marker in source_label.casefold() for marker in non_identity_labels):
             raise ValueError("Document identity value cites a non-identity title-block label")
         normalized[field] = {
             "value": value,

@@ -440,7 +440,7 @@ def apply_file_review_css() -> None:
             padding-right: var(--input-padding-x) !important;
         }
 
-        :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker)
+        :is(.st-key-file_review_missing_card, :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker))
             [data-testid="stButton"] button {
             height: 46px !important;
             min-height: 46px !important;
@@ -459,16 +459,17 @@ def apply_file_review_css() -> None:
             line-height: 1 !important;
         }
 
-        :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker)
+        :is(.st-key-file_review_missing_card, :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker))
             [data-testid="stButton"] button:not(:disabled):hover {
             border-color: rgba(214, 69, 63, 0.48) !important;
             background: var(--color-danger-bg) !important;
             color: var(--color-danger) !important;
         }
 
-        :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker)
+        :is(.st-key-file_review_missing_card, :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker))
             [data-testid="stButton"] button:disabled {
             opacity: 0.55;
+            cursor: not-allowed;
         }
 
         .file-review-native-conf-value {
@@ -504,7 +505,7 @@ def apply_file_review_css() -> None:
             padding-left: 2px;
         }
 
-        .file-review-missing-card {
+        .st-key-file_review_missing_card {
             width: 100%;
             border: 1px solid rgba(42, 31, 44, 0.12);
             border-radius: 16px;
@@ -514,15 +515,8 @@ def apply_file_review_css() -> None:
             margin: 0;
         }
 
-        div[data-testid="stElementContainer"]:has(.file-review-missing-card) {
-            margin-bottom: var(--post-upload-heading-gap) !important;
-        }
-
-        .file-review-missing-collapsed {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-            flex-wrap: wrap;
+        .st-key-file_review_missing_card {
+            margin-bottom: 12px;
         }
 
         .file-review-missing-title {
@@ -533,37 +527,6 @@ def apply_file_review_css() -> None:
             font-weight: 600;
             letter-spacing: 0.08em;
             text-transform: uppercase;
-        }
-
-        .file-review-search-button {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 150px;
-            min-height: var(--button-height-md);
-            box-sizing: border-box;
-            border: 1px solid var(--button-secondary-border);
-            border-radius: var(--button-radius);
-            background: var(--button-secondary-bg);
-            color: var(--button-secondary-text);
-            font-family: var(--font-mono);
-            font-size: var(--button-font-size);
-            font-weight: var(--button-font-weight);
-            text-transform: uppercase;
-            cursor: pointer;
-            text-decoration: none;
-            transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
-        }
-
-        .file-review-search-button:not(:disabled):hover {
-            background: var(--button-secondary-bg-hover);
-            color: var(--color-accent);
-            border-color: rgba(128, 73, 198, 0.42);
-        }
-
-        .file-review-search-button:disabled {
-            opacity: 0.55;
-            cursor: default;
         }
 
         @media (max-width: 540px) {
@@ -591,7 +554,7 @@ def apply_file_review_css() -> None:
         @media (max-width: 760px) {
             .file-review-card,
             :is(div[data-testid="stVerticalBlock"], div[data-testid="stVerticalBlockBorderWrapper"]):has(> div[data-testid="stElementContainer"] .file-review-object-card-marker),
-            .file-review-missing-card {
+            .st-key-file_review_missing_card {
                 padding: 26px 22px 24px 22px;
                 border-radius: 14px;
             }

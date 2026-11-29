@@ -126,3 +126,75 @@ deferred integration remains separate in TODO, not silently declared repaired.
 Default Python User-Agent received403 from the public metadata route; ordinary
 browser and an ordinary HTTP User-Agent both returned the expected4.2 JSON and
 health200. No certificate, Auth or permission protection was changed.
+
+
+## Owner follow-up: Adda and disabled-button parity
+
+29November2026: owner found Project Формат A3 on his fresh Adda run. The supplied
+four-page raster PDF visibly repeats Adda above Общий вид / Фронтальный вид /
+Вид сбоку / Вид сверху, with Формат A3 separately in the bottom footer.
+A controlled transcription reproduces the current wrong choice. It is labelled
+synthetic, not misrepresented as the production OCR/ledger. Format was not in
+the administrative filter; the ordinary five-letter minimum excluded the
+four-letter Adda, and bottom-most ranking preferred the footer.
+
+Owner explicitly accepted LF1's final Bus seat, seating. Preserve that existing
+object-name fallback. Correct only drawing administration/common subject,
+temporary Project Unknown casing and Search again matching Add details.
+No new release number/block assigned, this is the sameV4.2 objective.
+
+| Follow-up scenario | Accepted result and boundary | Verification |
+|---|---|---|
+| Repeated subject with different views, separate/combined OCR blocks | Adda, not paper format or view caption; cite title-block subject | Controlled four-page input, original OCR unchanged |
+| Conflicting subjects, one-sheet view | No invented document-wide subject; existing object fallback remains | Negative controls |
+| Explicit Project A3/manual edit | Retain it; A3 is not a global forbidden word | Existing CAS plus new positive control |
+| Format A3/Формат А3/scale/producer notice | Exclude automatic administrative candidates; preserve raw document | Input/output/prompt checks |
+| LF1 completed / pending identity | Accepted Bus seat, seating unchanged; pending Unknown displayed capitalized, no sentinel write | Pure fallback and callback checks |
+| Both disabled actions | Same native Streamlit secondary144x46, identical computed style/not-allowed cursor, no action | Real browser desktop/mobile |
+| Native Missing card | Retain28px closing gap and all earlier wide-viewport/Privacy checks | Existing Calculation checks retained on native selector |
+
+Focused native browser passed1280/390/320 and2635/3840/5120 CSS widths: equal
+button appearance/cursor and28px closing gaps. The new subject check groups
+neighbours per page; no model call, worker, timer, poll or render path is added.
+Final full local/exact-SHA GitHub gate and served parity remain required.
+
+Owner reaffirmed universality: no filename/project-name condition. Production
+prompt contains no Adda example; the shared-subject rule uses title-block roles,
+spatial binding, majority repetition and at least two different view captions.
+Regression controls include arbitrary Latin/Cyrillic/Hebrew names, English/Russian
+views, an unrelated upload filename, identical-caption rejection and genuine
+Project A3. Adda remains a regression fixture/source receipt only.
+
+### Actual provider OCR invalidated the initial synthetic-only candidate
+
+The owner explicitly approved one control OCR via the existing Mistral path.
+Original four-pagePDF, SHA256
+`09dc963c8b7c9aa341085ae4dbc1bbd31be606ad9f94c95136ecdc646183d4b3`,
+was processed locally through unchanged rendered-pages OCR, four page requests,
+3.764s provider wall time. No production run or metadata write was created.
+The initial request was denied by automatic permission review; it was made only
+after explicit owner approval. No second OCR call was needed.
+
+[verified] Actual evidence stores subject/view inside HTML table cells. The
+initial synthetic-only candidate lost this boundary and chose Копировал after
+rejecting format. That candidate was not published. The in-flight universal
+gate was cancelled as invalidated, not counted as a pass. Final extraction
+recognizes subject/view in a real cell, retains the source table coordinates
+without inventing cell geometry and does not promote unrelated author/admin
+cells to generic identity candidates. Copy/check/approval role labels are
+administration too. Raw OCR remains unchanged.
+
+Replay on the saved actual OCR: published baseline39ec9b12 source chooses
+Формат А3; final candidate chooses Adda from repeated title-block subject.
+Replacing visible subject with Orion, Mira24, Линия and Hebrew text, combined
+with an unrelated upload filename, follows that visible subject in every case.
+Private source evidence and before/after receipt: outputs/labor-v4.2-file-review-followup-20261129/
+adda-provider-ocr.json and provider-replay-verification.json.
+This verifies actual OCR plus local identity extraction, not the complete
+authenticated production cycle or owner acceptance. Focused identity/Naming128
+checks pass. Full final local/exact-SHA gates and served build parity remain.
+
+The first pre-final full local gate had1375 Python checks and Navigation pass,
+then Calculation timed out waiting for enabled Last Estimate on Upload. Its
+failure is retained, not waived; no timeout or accepted assertion was weakened.
+The final candidate must pass that entire scenario and all eleven suites.

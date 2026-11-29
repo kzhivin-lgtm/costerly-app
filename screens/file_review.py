@@ -114,9 +114,9 @@ def _ensure_object_edit(object_id: str, item: dict[str, object]) -> dict[str, ob
 
 
 def _metadata_display_value(field: str, value: object) -> str:
-    """Capitalize missing counterparties only in the editable projection."""
+    """Capitalize missing identity only in the editable projection."""
     text = str(value or "unknown").strip() or "unknown"
-    return "Unknown" if field in {"partner", "client"} and text.casefold() == "unknown" else text
+    return "Unknown" if text.casefold() == "unknown" else text
 
 
 def _sync_run_metadata_state(run_id: str, run: dict[str, object]) -> None:
@@ -1069,17 +1069,11 @@ def _objects_estimation_seed_rows(
 
 
 def _render_missing_object_search() -> None:
-    """Render a static second-pass search placeholder until the flow is wired."""
-    card_html = (
-        '<div class="file-review-missing-card">'
-        '<div class="file-review-missing-collapsed">'
-        '<div class="file-review-missing-title">Missing objects:</div>'
-        '<button class="file-review-search-button" type="button" disabled>Search again</button>'
-        '</div>'
-        '</div>'
-    )
-
-    st.markdown(card_html, unsafe_allow_html=True)
+    """Use the same native disabled secondary control as Add details."""
+    with st.container(border=True, key="file_review_missing_card"):
+        with st.container(horizontal=True, gap=16, vertical_alignment="center"):
+            st.html('<div class="file-review-missing-title">Missing objects:</div>', width="content")
+            st.button("SEARCH AGAIN", key="file_review_search_again", width=144, type="secondary", disabled=True)
 
 
 def _render_file_review_header_only(render_header_controls: Callable[[], None] | None = None) -> None:

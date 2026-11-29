@@ -258,7 +258,7 @@ async function detailSaveChecks(){
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
   if(width===1758){
    await core.locator('.st-key-file_review_actions').waitFor();
-   await core.locator('.file-review-missing-card').waitFor();
+   await core.locator('.st-key-file_review_missing_card').waitFor();
    report.fileReviewZoom=[];
    for(const viewport of [{width:2635,height:1398},{width:3840,height:2100},{width:5120,height:2800}]){
     await page.setViewportSize(viewport);
@@ -266,7 +266,7 @@ async function detailSaveChecks(){
      await new Promise(requestAnimationFrame);
      const main=document.querySelector('[data-testid="stMain"]');main.scrollTop=main.scrollHeight;await new Promise(requestAnimationFrame);
      const actions=document.querySelector('.st-key-file_review_actions').getBoundingClientRect();
-     const content=document.querySelector('.file-review-missing-card').getBoundingClientRect();
+     const content=document.querySelector('.st-key-file_review_missing_card').getBoundingClientRect();
      const result={gap:actions.top-content.bottom,actionHeight:actions.height,viewport:innerHeight};
      main.scrollTop=0;await new Promise(requestAnimationFrame);return result;
     });

@@ -20,7 +20,7 @@ export async function checkClosingGap(frame,selector){
   const main=document.querySelector('[data-testid="stMain"]');
   main.scrollTop=main.scrollHeight;await new Promise(requestAnimationFrame);
   const node=document.querySelector(selector),rect=node.getBoundingClientRect();
-  const previous=selector.includes('file_review')?'.file-review-missing-card':selector.includes('objects_actions')?'.objects-pricing-summary':'.object-detail-overhead-band';
+  const previous=selector.includes('file_review')?'.st-key-file_review_missing_card':selector.includes('objects_actions')?'.objects-pricing-summary':'.object-detail-overhead-band';
   const content=document.querySelector(previous).getBoundingClientRect();
   const closing=selector.includes('object-detail')?document.querySelector('.object-detail-page-end').getBoundingClientRect():rect;
   const result={gap:innerHeight-46-rect.bottom,bottom:rect.bottom,height:innerHeight,

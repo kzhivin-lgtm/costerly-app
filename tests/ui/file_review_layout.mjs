@@ -15,12 +15,18 @@ export async function checkFileReviewLayout(core, frame, width) {
     const main=box(document.querySelector('[class*="st-key-file_review_object_main_"]'));
     const buttons=[...document.querySelectorAll('button')];
     const ignore=box(buttons.find(n=>n.innerText==='IGNORE'));
-    const details=box(buttons.find(n=>n.innerText==='ADD DETAILS'));
+    const detailsButton=buttons.find(n=>n.innerText==='ADD DETAILS');
+    const searchButton=buttons.find(n=>n.innerText==='SEARCH AGAIN');
+    const details=box(detailsButton);
+    const search=box(searchButton);
+    const appearance=n=>{const s=getComputedStyle(n);return [s.fontFamily,s.fontSize,s.fontWeight,s.color,s.backgroundColor,s.border,s.borderRadius,s.opacity,s.cursor];};
     const qty=box(document.querySelector('input[aria-label="QTY"]').closest('[data-testid="stTextInputRootElement"], [data-baseweb="input"]'));
     const metadata=document.querySelector('.file-review-meta-summary');
     const timing=document.querySelector('.file-review-timing-row');
     const summary=document.querySelector('.file-review-summary-card-marker').closest('[data-testid="stVerticalBlock"]');
-    return {inputs,labels,preview,main,ignore,details,qty,
+    return {inputs,labels,preview,main,ignore,details,search,qty,
+      disabledAppearances:[appearance(detailsButton),appearance(searchButton)],
+      nativeSearch:!!searchButton.closest('[data-testid="stButton"]'),
       metadata:box(metadata), timing:box(timing), summary:box(summary),
       markerSize:getComputedStyle(metadata,'::before').fontSize,
       overflow:document.documentElement.scrollWidth>innerWidth,
@@ -48,16 +54,22 @@ export async function checkFileReviewLayout(core, frame, width) {
   near(geometry.details.width,geometry.ignore.width,'Matching Add details width');
   near(geometry.details.height,geometry.ignore.height,'Matching Add details height');
   near(geometry.ignore.height,46,'Matching control height');
+  near(geometry.search.width,geometry.details.width,'Same Search/Add details width');
+  near(geometry.search.height,geometry.details.height,'Same Search/Add details height');
+  assert.deepEqual(geometry.disabledAppearances[0],geometry.disabledAppearances[1]);
+  assert.equal(geometry.disabledAppearances[0].at(-1),'not-allowed');
+  assert(geometry.nativeSearch,'Search again uses the same native button');
   near(geometry.qty.width,96,'Compact QTY');
   near(geometry.timing.y-geometry.metadata.bottom,12,'Compact Metadata/dashboard gap');
   assert.equal(geometry.markerSize,'28px');
   assert(!geometry.timingText.includes('background') && !geometry.timingText.includes('(F'));
   assert(geometry.timingText.includes('Naming') && geometry.timingText.includes('48s'));
   assert.equal(geometry.forecast,'83','Keep internal forecast metadata');
+  assert.equal(await core.getByRole('textbox',{name:'Project name',exact:true}).inputValue(),'Unknown');
   assert.equal(await core.getByRole('textbox',{name:'Partner',exact:true}).inputValue(),'Unknown');
   assert.equal(await core.getByRole('textbox',{name:'Client',exact:true}).inputValue(),'Unknown');
   assert(await core.getByRole('button',{name:'ADD DETAILS',exact:true}).isDisabled());
-  assert(await core.getByRole('button',{name:'Search again',exact:true}).isDisabled());
+  assert(await core.getByRole('button',{name:'SEARCH AGAIN',exact:true}).isDisabled());
   const renderId=await core.locator('[data-costerly-render-id]').last().getAttribute('data-costerly-render-id');
   const disclosure=core.locator('.file-review-meta-summary');
   await disclosure.click();

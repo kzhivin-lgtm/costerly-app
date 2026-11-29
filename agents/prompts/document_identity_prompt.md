@@ -14,8 +14,10 @@ Return `unknown` for a field unless the role and value are visibly explicit.
 For every populated field, cite the page, crop corner, and exact visible field
 label or role in `source_label`.
 
-- `project_name` is only a value explicitly labelled Project, Project Name, or
-  an unambiguous local-language equivalent.
+- `project_name` prefers a value explicitly labelled Project, Project Name, or
+  an unambiguous local-language equivalent. The only unlabelled exception is
+  one common visible subject repeated beside different view captions across
+  title blocks. A single sheet/view name is insufficient.
 - `client` is only a value explicitly labelled Client, Owner, Customer, or an
   unambiguous equivalent.
 - `design_partner` is only an explicitly labelled design office, architect
@@ -39,3 +41,13 @@ variants as the same notice. A bare software brand or an arbitrary company
 watermark alone is not sufficient to reject a genuinely labelled project or
 company. Return unknown for a notice; never infer a Client or Partner from it.
 Project fallback from saved object names is handled separately by orchestration.
+
+Paper formats/sizes (Format A3, Формат А3), scale, sheet numbers, copying and
+approval stamps are drawing administration, never Project names. View captions
+(General view, Front view, Side view, Общий вид, Вид сбоку) describe projections,
+not the project. When the same subject precedes different view captions across
+the document, use only the shared subject, excluding the view caption. This
+rule depends on the role, repetition, and spatial association of visible text,
+never the uploaded filename or a predefined project/model name. Repeating the
+same sheet caption alone is insufficient. Do not use a paper-format footer. A genuinely explicit Project value A3 remains A3; the mere letters
+A3 are not a global stop word. Never derive identity from a software/producer role.

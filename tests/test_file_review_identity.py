@@ -152,14 +152,15 @@ def test_naming_failure_does_not_publish_provisional_project(monkeypatch):
 
 
 @pytest.mark.parametrize('submitted', ['Unknown', ''])
-def test_unknown_counterparty_projection_and_blank_blur_do_not_write(monkeypatch, submitted):
+@pytest.mark.parametrize('field', ['project_name','partner','client'])
+def test_unknown_identity_projection_and_blank_blur_do_not_write(monkeypatch, submitted, field):
     st.session_state.clear()
-    st.session_state.file_review_run_metadata = {'partner': 'unknown'}
+    st.session_state.file_review_run_metadata = {field: 'unknown'}
     st.session_state['partner-widget'] = submitted
     monkeypatch.setattr(file_review, 'save_file_review_run_metadata', lambda **_: pytest.fail('No entity or metadata write for a display-only sentinel'))
-    file_review._commit_run_metadata('run', 'partner', 'partner-widget')
+    file_review._commit_run_metadata('run', field, 'partner-widget')
     assert st.session_state['partner-widget'] == 'Unknown'
-    assert st.session_state.file_review_run_metadata['partner'] == 'unknown'
+    assert st.session_state.file_review_run_metadata[field] == 'unknown'
 
 
 @pytest.mark.parametrize('name', ['GSPublisherVersion', 'SOLIDWORKS'])
@@ -168,3 +169,124 @@ def test_naming_cannot_return_an_export_notice_as_a_product(name):
         'object_id':'o1', 'name_en':name, 'name_original':'',
     }]})
     assert any(row.get('reason') == 'document_boilerplate' for row in validation['violations'])
+
+
+@pytest.mark.parametrize('notice', ['Формат A3', 'Формат А3', 'Format: A3', 'Paper size A3', 'Sheet format A2', 'Масштаб 1:5', 'Scale 1:10', 'Created with SketchUp', 'Exported by AutoCAD'])
+def test_drawing_administration_is_not_document_identity(notice):
+    assert is_document_boilerplate(notice)
+
+
+def _subject_ocr(*, combined=False, subject='Adda', pages=4, views=None):
+    views = views or ['Общий вид','Фронтальный вид','Вид сбоку','Вид сверху']
+    blocks=[]
+    for page in range(1,pages+1):
+        items=[(subject,(1100,800,1160,820)),(views[page-1],(1080,830,1250,855))]
+        if combined:
+            items=[(f'{subject} {views[page-1]}',(1080,800,1250,855))]
+        items.append(('Формат A3',(1400,970,1550,995)))
+        for text,b in items:
+            blocks.append({'page_number':page,'text':text,'bbox':dict(zip(('top_left_x','top_left_y','bottom_right_x','bottom_right_y'),b))})
+    return {'evidence':{'text_blocks':blocks}}
+
+
+@pytest.mark.parametrize('combined',[False,True])
+def test_adda_common_subject_wins_over_view_captions_and_a3_footer(combined):
+    ocr=_subject_ocr(combined=combined)
+    before=deepcopy(ocr)
+    project=derive_document_identity_from_ocr(ocr)['identity']['project_name']
+    assert project['value']=='Adda'
+    assert project['source_label']=='REPEATED_TITLE_BLOCK_SUBJECT'
+    assert ocr==before
+
+
+def test_one_sheet_view_cannot_become_a_document_project():
+    result=derive_document_identity_from_ocr(_subject_ocr(combined=True,pages=1))
+    assert result['identity']['project_name']['value']=='unknown'
+
+
+def test_explicit_project_a3_remains_valid_and_overrides_repeated_subject():
+    ocr=_subject_ocr()
+    ocr['evidence']['text_blocks'].append({'page_number':1,'text':'Project | A3'})
+    assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value']=='A3'
+
+
+def test_different_view_subjects_without_majority_remain_unresolved():
+    ocr=_subject_ocr()
+    for block in ocr['evidence']['text_blocks']:
+        if block['page_number']>2 and block['text']=='Adda':block['text']='Other model'
+    assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value']=='unknown'
+
+
+def test_view_caption_must_be_attached_to_the_subject_not_just_on_same_page():
+    ocr=_subject_ocr()
+    for block in ocr['evidence']['text_blocks']:
+        if block['text']=='Adda':
+            block['bbox']['top_left_x']=300
+            block['bbox']['bottom_right_x']=400
+    assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value']=='unknown'
+
+
+def test_visual_format_role_cannot_claim_a3_as_project():
+    identity=unknown_document_identity()
+    identity['project_name']={'value':'A3','source_page':1,'source_corner':'bottom_right','source_label':'Format'}
+    with pytest.raises(ValueError,match='non-identity'):
+        validate_document_identity(identity,allowed_pages={1},allowed_corners={'bottom_right'})
+
+
+def test_owner_accepted_lf1_fallback_is_unchanged():
+    assert project_name_from_objects(['Bus seat','seating'])=='Bus seat, seating'
+
+
+@pytest.mark.parametrize('field',['project_name','partner','client'])
+def test_pending_unknown_is_capitalized_without_changing_internal_sentinel(field):
+    assert file_review._metadata_display_value(field,'unknown')=='Unknown'
+    assert file_review._metadata_display_value(field,'A3')=='A3'
+
+
+@pytest.mark.parametrize('subject', ['Orion', 'Mira 24', 'Линия', 'ארון'])
+@pytest.mark.parametrize('combined', [False, True])
+def test_common_subject_rule_does_not_depend_on_any_specific_project_name(subject, combined):
+    ocr = _subject_ocr(subject=subject, combined=combined,
+                       views=['General view', 'Front view', 'Side view', 'Top view'])
+    assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value'] == subject
+
+
+def test_identical_repeated_view_caption_is_not_document_wide_subject_evidence():
+    ocr = _subject_ocr(subject='Orion', views=['Front view'] * 4)
+    assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value'] == 'unknown'
+
+
+def test_uploaded_filename_cannot_supply_the_subject():
+    ocr = _subject_ocr(subject='Orion')
+    ocr['file_name'] = 'Unrelated customer.pdf'
+    assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value'] == 'Orion'
+
+
+@pytest.mark.parametrize('subject', ['Orion', 'Mira 24', 'Линия', 'ארון'])
+def test_common_subject_inside_ocr_html_table_cell(subject):
+    ocr = _subject_ocr(subject=subject, combined=True)
+    for block in ocr['evidence']['text_blocks']:
+        if block['text'].startswith(subject):
+            block['block_type'] = 'table'
+            block['text'] = ('<table><tr><td>Лист 1</td><td rowspan="3"><b>'
+                             + block['text'].replace(' ', '</b><br/><b>', 1)
+                             + '</b></td><td>Масштаб</td></tr></table>')
+    original = deepcopy(ocr)
+    assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value'] == subject
+    assert ocr == original
+
+
+@pytest.mark.parametrize('role', ['Копировал', 'Checked by', 'Approved by:', 'Drawn by'])
+def test_empty_drafting_role_is_not_a_project_title(role):
+    assert is_document_boilerplate(role)
+    ocr = {'evidence': {'text_blocks': [{'page_number': 1, 'text': role,
+            'bbox': {'top_left_x': 100, 'top_left_y': 900,
+                     'bottom_right_x': 300, 'bottom_right_y': 950}}]}}
+    assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value'] == 'unknown'
+
+
+def test_unlabelled_author_cell_cannot_become_a_project_from_html_expansion():
+    ocr = _subject_ocr(subject='Orion', combined=True, pages=1)
+    ocr['evidence']['text_blocks'][0]['text'] = ('<table><tr><td>Лист 1</td>'
+            '<td>Example Person</td><td>Orion Front view</td></tr></table>')
+    assert derive_document_identity_from_ocr(ocr)['identity']['project_name']['value'] == 'unknown'
