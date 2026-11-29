@@ -24,7 +24,7 @@ from agents.ocr_adapter import build_page_title_fields
 
 
 def test_uses_semantic_category_naming_version():
-    assert NAMING_LAB_VERSION == "naming_lab_v17_bound_visual_cue_evidence"
+    assert NAMING_LAB_VERSION == "naming_lab_v18_reject_export_boilerplate"
 
 
 def test_naming_retries_a_truncated_response_with_the_same_locked_ids(monkeypatch):

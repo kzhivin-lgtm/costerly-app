@@ -78,3 +78,10 @@ the smallest standard ZIP method per file; no source/exclusion/limit is relaxed.
 Full local/exact-commit remote gate, actual ruleset, official artifact and served
 Core/wrapper agreement are required before calling publication verified.
 Fresh production recognition remains separate from synthetic/offline evidence.
+
+Additional pre-publication Naming regression selection:39 passed, one fixed
+version-v17 assertion failed after the intentional v18 prompt revision. The
+expected version is synchronized, not removed; the entire existing Naming lab
+module is now mandatory in the same gate. Product/runtime source is unchanged
+from2268eb15; in-flight local UI evidence is retained, and the corrected exact
+commit still requires its own complete clean GitHub gate.
