@@ -1260,3 +1260,10 @@ writes stay actionable and retain the latest accepted edit across fragment
 renders until actual server-rendered quantity acknowledges it. A locally
 restored text value alone cannot clear its durable-write receipt. Preserve all
 previous price/quantity/failure/reopen/auth/navigation/PDF and release checks.
+
+Owner decision30November2026: temporarily restore V4.5 product UI and its two
+browser visual contracts while retaining the V4.6 parallel gate and all original
+financial/auth/navigation scenarios. The V4.6-only detail/default/italic changes
+are deferred until the owner's V4.5 run and an explicit return decision. This
+does not weaken the required full selection or CI integrity. See
+notes/LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md, Owner-authorized return to V4.5.

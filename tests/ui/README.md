@@ -636,3 +636,10 @@ PDF checks require English heading only, EN/EN/HE/HE terms order/right edges,
 no duplicate Payment terms, and normalized Profile logo shapes at one71pt height
 with original aspect/left/top anchors and no contact overlap. Profile upload
 validation/storage implementation itself is unchanged.
+
+Owner decision30November2026: temporarily restore V4.5 product UI and its two
+browser visual contracts while retaining the V4.6 parallel gate and all original
+financial/auth/navigation scenarios. The V4.6-only detail/default/italic changes
+are deferred until the owner's V4.5 run and an explicit return decision. This
+does not weaken the required full selection or CI integrity. See
+notes/LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md, Owner-authorized return to V4.5.

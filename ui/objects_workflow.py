@@ -128,8 +128,8 @@ def update_header(slots: ObjectsHeaderSlots, *, metrics_html: str, data: dict, e
         slots.metrics.html(
             '<div class="objects-technical-metrics">'
             + metrics_html +
-            '<button type="button" class="objects-metrics-toggle" aria-expanded="false" '
-            'aria-label="Expand technical metrics"><span class="objects-metrics-chevron" aria-hidden="true"></span></button>'
+            '<button type="button" class="objects-metrics-toggle" aria-expanded="true" '
+            'aria-label="Collapse technical metrics"><span class="objects-metrics-chevron" aria-hidden="true"></span></button>'
             '</div>' if metrics_html else "", width="content",
         )
     slots.stages.html(stages_html(data, prices_set=prices_are_set(estimate_id, data), proposal_ready=proposal_ready,

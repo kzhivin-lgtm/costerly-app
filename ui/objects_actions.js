@@ -66,7 +66,7 @@
     const metricsHost = doc.querySelector('.st-key-objects_header_metrics');
     function applyMetricsView() {
         if (!metricsHost) return;
-        const collapsed = host.__costerlyObjectsMetricsCollapsed !== false;
+        const collapsed = host.__costerlyObjectsMetricsCollapsed === true;
         metricsHost.dataset.metricsCollapsed = String(collapsed);
         const button = metricsHost.querySelector('.objects-metrics-toggle');
         if (button) {
@@ -76,7 +76,7 @@
     }
     function toggleMetrics(event) {
         if (!event.target.closest?.('.objects-metrics-toggle') || !metricsHost?.contains(event.target)) return;
-        host.__costerlyObjectsMetricsCollapsed = host.__costerlyObjectsMetricsCollapsed === false;
+        host.__costerlyObjectsMetricsCollapsed = host.__costerlyObjectsMetricsCollapsed !== true;
         applyMetricsView();
     }
     // Only reconcile the existing metrics subtree when its 1.5s progress

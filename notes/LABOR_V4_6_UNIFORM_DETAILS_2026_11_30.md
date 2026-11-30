@@ -186,3 +186,35 @@ post-publish-checks.json and public-delivery.json under
 `/Users/qb/.codex/visualizations/2026/11/29/01a226a6-3c6e-78c1-9017-007d7ecf2f10/labor-v4.6-verification/`.
 Final record synchronization is documentation-only on codex/labor-v3-pdf;
 it does not redeploy runtime main or close the owner acceptance items.
+
+## Owner-authorized return to V4.5,30November2026
+
+Owner explicitly chose rollback first, then a fresh Lev1 production run, then
+revisit V4.6. Do not reapply V4.6 automatically. Same work3.17.4.6, no new block.
+This is not a claim that rollback fixes the reported symptom. Retain parallel
+CI and all full unit/browser selection, trusted final gate/ruleset/publisher.
+
+Candidate UI returns9 product/version files and2 matching browser contracts to
+V4.5 `de9b03b7aae35a525fd3dfe261711841d1fc5533`. Three version sources carry a new synchronized stamp
+`labor-v4.5-b20261130163929-rollback-from-v4.6-detection-v8.4.29`, so existing wrappers can recognize this publication.
+All other restored product/browser bytes match the exact V4.5 commit. Navigation,
+auth, persistence, calculation paths and provider versions are unchanged.
+Only V4.6-specific new visual assertions are withdrawn with the owner's
+authorized visual rollback; original financial/interaction scenarios and all
+16 additional CI integrity tests remain. Expected full Python count1505,
+all11 browser suites. Source backup, full local and clean exact-SHA remote gate,
+official artifact, active strict/no-bypass and public delivery remain required.
+
+The new owner hypothesis was tested on current V4.6 before source restoration:
+Meta/Cmd+Review opens the raw Core href in a separate top-level tab, bypassing
+the existing native bridge. With a resume cookie, the synthetic signed-in
+Object rendered cold; without it, the fresh tab had no auth storage and showed
+Login. The original wrapper tab remained on Project. This mechanism is verified;
+whether Cmd was held in the owner's incident is still likely, not directly
+observed. The same link/handler exists in V4.5, so rollback does not fix this
+modified-click path. Ordinary-click6-cycle navigation and real-auth/rotation/
+reload experiments passed, not proof that the owner incident is resolved.
+No new three-step recovery implementation or production auth change occurred.
+Evidence: kickout-command-click-probe.json under the V4.6 verification directory.
+UI rollback acceptance remains pending until the owner's public app.costerly.ai
+run. Current screenshots of top-level Core are not treated as wrapper acceptance.

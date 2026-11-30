@@ -171,10 +171,10 @@ def _joined_parts_html(joins):
         name = f"{block} {labels.get(role, role.replace('_', ' '))}"
         quantity = join["part_count"]
         count = f"{quantity} × " if quantity > 1 else ""
-        entries.append({"row_key": join["part_id"], "text": f"{count}{name}"})
+        entries.append(f"<li>{count}{escape(name)}</li>")
     if not entries:
         return ""
-    return "<p><strong>Visible parts with a joint</strong></p>" + work_details_html(entries)
+    return "<p><strong>Visible parts with a joint</strong></p><ul>" + "".join(entries) + "</ul>"
 
 
 def _supplier_stock_html(rows):
@@ -197,7 +197,7 @@ def _supplier_stock_html(rows):
         )
     return (
         '<details class="object-detail-table object-detail-cnc-breakdown" data-section="cnc">'
-        '<summary class="object-detail-disclosure-summary"><span class="object-detail-disclosure-title">Subcontractor sheet rates</span></summary>'
+        '<summary>Subcontractor sheet rates</summary>'
         '<table><thead><tr><th scope="col">Stock</th><th scope="col">Sheets and rate</th>'
         '<th scope="col">Amount</th></tr></thead>'
         f"<tbody>{''.join(entries)}</tbody></table></details>"
@@ -228,7 +228,7 @@ def _panel_saw_breakdown(panel_saw, *, tape_stock, tape_stock_complete, layout_c
                 and all(row["stock_ex_vat"] is not None for row in stock))
     return (
         '<details class="object-detail-table object-detail-cnc-breakdown" data-section="cnc">'
-        '<summary class="object-detail-disclosure-summary"><span class="object-detail-disclosure-title">Panel saw and manual work</span></summary>'
+        '<summary>Panel saw and manual work</summary>'
         f'<p class="object-detail-cnc-caption">{_sheets(shares)} sheets · Labor {_money(labor)}'
         f' · Estimated cost {_estimate(total, complete)}</p>'
         '<table><thead><tr><th scope="col">Operation</th><th scope="col">Minutes</th></tr></thead>'
@@ -249,9 +249,9 @@ def _cnc_time_breakdown(result, *, inline=False):
         f'<tr><td>{label}</td><td>{work[key]:.1f}</td></tr>' for label, key in breakdown
     )
     excluded = (
-        '<p><strong>Excluded from this calculation</strong></p>'
-        + work_details_html([{"row_key": str(index), "text": row['description']}
-                             for index, row in enumerate(issues)])
+        '<p><strong>Excluded from this calculation</strong></p><ul>'
+        + "".join(f"<li>{escape(row['description'])}</li>" for row in issues)
+        + "</ul>"
     ) if issues else ""
     joined = _joined_parts_html(result["joined_parts"])
     body = (
@@ -262,7 +262,7 @@ def _cnc_time_breakdown(result, *, inline=False):
     if inline:
         return '<div class="object-detail-table object-detail-cnc-breakdown" data-section="cnc">' + body + '</div>'
     return ('<details class="object-detail-table object-detail-cnc-breakdown" data-section="cnc">'
-            '<summary class="object-detail-disclosure-summary"><span class="object-detail-disclosure-title">CNC time breakdown</span></summary>' + body + '</details>')
+            '<summary>CNC time breakdown</summary>' + body + '</details>')
 
 
 def _cnc_sheet_html(result, *, elements_html, work):
