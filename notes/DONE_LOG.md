@@ -108,6 +108,20 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V4.5: единые роли кнопок и вторичные строки
+
+**completed: реализация, проверка и публикация; свежая production-приёмка отдельно.**
+30ноября2026, работа3.17.4.6, runtime `de9b03b7`. Основные действия на File
+Review/Project/Object: Mono16px, primary700/caps/lilac, secondary400/обычный
+регистр, Save Changes с заглавной C. Profile header возвращён к общему виду,
+внутренние кнопки Mono с прежними размерами. Source badges Materials начинают
+ось родителя, названия после17+6px; вторичные Labor-строки без bullets, общая
+типографика/42px/разделители/отступ. Object18px/400 и26px/700,40px и прежние оси.
+1489/11 local/clean exact-SHA gates, official artifact/remote enforcement и
+actual Core/wrapper delivery подтверждены. Saved/APPROVED/pending/error/retry,
+редакторы и финансовые сценарии сохранены. Отдельные приёмки и deferrals не закрыты.
+[Протокол](LABOR_V4_5_WORKFLOW_BUTTONS_2026_11_30.md#published-exact-sha-release).
+
 ### Object V4.4: утверждённая шапка и вложенные оси
 
 **completed: реализация, проверка и публикация; production-приёмка отдельно.**

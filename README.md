@@ -1,15 +1,15 @@
 # Costerly
 
-Текущий production: **Labor V4.4**,30ноября2026,
-runtime `78fe2fbef8cc349f2de637e474ab4dcf81a5e565`. В Object превью, нейтральные название/QTY и Self Cost
-собраны в верхнюю белую плашку, три равные кнопки находятся под ней. Вложенные
-Materials/parts выровнены, Front panels вмещает реальные варианты, листья без
-деталей не показывают стрелки. APPROVED использует мягкую палитру Saved,
-кнопки Profile используют IBM Plex Mono с сохранением размеров по роли.
+Текущий production: **Labor V4.5**,30ноября2026,
+runtime `de9b03b7aae35a525fd3dfe261711841d1fc5533`. В основных панелях File Review/Project/Object единый IBM Plex
+Mono16px: главные действия сиреневые,700/caps; Back/Save Changes/Set Prices,
+400/обычный регистр. Верхняя навигация Profile возвращена к общему виду,
+внутренние кнопки Profile остаются Mono. Кружки Materials начинаются на оси
+родителя, вторичные строки Labor без точек используют типографику материалов.
+Суммы Object18px/400 и Total26px/700, прежние40px/оси сохранены.
 1489 Python/11 browser suites прошли local и clean exact-SHA GitHub gate;
-официальный артефакт, remote enforcement и фактический Core/wrapper delivery
-подтверждены. Свежая приёмка владельцем открыта.
-[История и границы](notes/RELEASE_HISTORY.md).
+artifact, remote enforcement и фактическая доставка Core/wrapper подтверждены.
+Свежая приёмка владельцем открыта. [История и границы](notes/RELEASE_HISTORY.md).
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
 Сохранён [полный checkpoint V4.3 с частичной приёмкой](notes/LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),

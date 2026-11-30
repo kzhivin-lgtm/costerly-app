@@ -155,3 +155,46 @@ with the same original access invariants passed432ms, retaining a45ms intermedia
 stale-node trace. Auth implementation/app/fixture byte comparison againstV4.4
 shows no changes. Next complete local and exact-SHA remote gates run concurrently
 on the revised verification candidate; publication still awaits both successes.
+
+## Published exact-SHA release
+
+Published30November2026 via the normal promote_ui_release publisher, runtime
+`de9b03b7aae35a525fd3dfe261711841d1fc5533`, build `labor-v4.5-b20261130100717-workflow-button-roles-nested-rows-detection-v8.4.29`.
+Main was read independently after publication and matched the exact runtime.
+
+- Complete local final gate1489 Python/all11 browser suites passed699.413s.
+  It began as a development dirty-tree gate before candidate creation; the
+  independent verification confirms all19 candidate files remained byte-identical
+  throughout. Candidate and remaining local/remote work overlapped; publication
+  happened only after both complete gates passed, no selection reduced.
+- Clean exact-SHA [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46402095609/job/141790894315):run46402095609/job141790894315,
+  1489 Python/all11 browser suites passed599.975s, official report clean.
+- Official artifact15369958294,2019449bytes, SHA256
+  `267cea98ca04690e60a75270a4f1da38b5ac677bc02105f0a139f5cd7afee527`. Official digest, ZIP CRC, clean exact SHA, every stage
+  exit0, all11 suites and retained File Review/Materials receipts validated.
+- Source backup5230038bytes under unchanged5MiB guard, ZIP CRC and
+  all19 candidate files match. SHA256`4470e3f031841f232b1999a68a5d7594b506272fd5b26b5f8becb074983f2c9d`. Owner journal71 lines
+  and node_modules preserved outside commit. Generated pytest cache preserved
+  intact with test evidence, no source removed. This is not a full checkpoint.
+- Ruleset27499066 active/strict, GitHub Actions App15368, no bypass, main
+  deletion/non-fast-forward protection. Real remote state checked independently
+  before and after publication, not inferred from repository configuration.
+- Core deployment8163637036, provider label costerly / staging,
+  success2026-11-30T10:52:38Z. Actual public CUA load
+  separately showed exactly V4.5 in Core DOM/wrapper meta, iframe is-ready,
+  visible Sign in. Anonymous delivery, not authenticated owner acceptance.
+  Public version.json/Core health evidence is in public-delivery.json.
+- Отдельный legacy Workers check141798854321 имеет статус completed/failure; прежняя отложенная интеграция не объявлена исправленной.
+
+Evidence root:
+`/Users/qb/.codex/visualizations/2026/11/29/01a226a6-3c6e-78c1-9017-007d7ecf2f10/labor-v4.5-verification/`.
+Retains failed/targeted attempts, final local-auth-final gate and independent
+local-auth-final-verification.json, official-ui-contract and its independent
+validation, candidate-auth-backup, post-publish remote and public-delivery JSON.
+The separate legacy Workers output provides only build7aaccb95-6b4e-4e98-ac01-519be24982d8,
+annotations0, no failure cause. It is recorded, not diagnosed or repaired here.
+
+Implementation/publication technically complete. Fresh authenticated acceptance
+of the three action bars, Object details and Profile remains open in the same
+TODO entries. No new fully accepted checkpoint. Preserve V3.11, partial
+V3.12/V4.3 checkpoints and all unrelated deferrals. No new workstream started.

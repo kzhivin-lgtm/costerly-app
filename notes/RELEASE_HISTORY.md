@@ -7,16 +7,16 @@
 
 ## Текущее состояние на30ноября2026
 
-[verified] Production: **Labor V4.4**, commit `78fe2fbef8cc349f2de637e474ab4dcf81a5e565`,
-build `labor-v4.4-b20261130085402-object-header-nested-origins-detection-v8.4.29`. Утверждённая десктопная шапка Object, Self Cost и действия
-наверху; оси вложенных Materials/parts, полный Front panels selector, листья
-без стрелок. Мягкий APPROVED после server acknowledgement, Save без зелёного
-акцента после approval. Все кнопки Profile IBM Plex Mono, размеры по роли сохранены.
-Full local gate1489/11:671.229s, clean exact-SHA GitHub1489/11:575.810s.
-Официальный artifact digest/CRC, active strict/no-bypass ruleset и публичные
-Core/wrapper builds проверены независимо. Свежая production-приёмка владельца
-остаётся открытой; отдельный legacy Workers Builds failure не объявлен исправленным.
-[Протокол](LABOR_V4_4_OBJECT_HEADER_2026_11_30.md#published-exact-sha-release).
+[verified] Production: **Labor V4.5**, commit `de9b03b7aae35a525fd3dfe261711841d1fc5533`,
+build `labor-v4.5-b20261130100717-workflow-button-roles-nested-rows-detection-v8.4.29`. Единые роли основных действий на трёх экранах,
+исправленная граница шрифтов навигации/внутренних кнопок Profile. Materials:
+ось кружков и названия после них; вторичные Labor-строки без точек, общая
+типографика. Object18/26px,40px и прежние оси. Расчёты/сохранение/статусы прежние.
+Full local1489/11:699.413s, clean exact-SHA GitHub1489/11:599.975s.
+Official artifact digest/CRC, active strict/no-bypass и actual public
+Core/wrapper delivery проверены отдельно. Свежая приёмка владельцем открыта.
+Отдельный legacy Workers check141798854321 имеет статус completed/failure; прежняя отложенная интеграция не объявлена исправленной.
+[Протокол](LABOR_V4_5_WORKFLOW_BUTTONS_2026_11_30.md#published-exact-sha-release).
 
 Последний сохранённый checkpoint: **Labor V4.3, partial owner acceptance**,
 [полный пакет и восстановление](LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),915 runtime файлов,
@@ -30,6 +30,12 @@ Core/wrapper builds проверены независимо. Свежая produc
 runtime. Documentation-only обновление журналов не повышает версию приложения.
 
 ## Labor V4
+
+- **V4.5,30.11.2026**, runtime `de9b03b7`: роли кнопок File Review/Project/Object,
+  обычный шрифт верхней навигации Profile, круги Materials на оси родителя,
+  вторичные Labor-строки без точек, Object суммы18/26px.1489/11 local/clean
+  exact-SHA gates, official artifact и actual delivery успешны. Свежая приёмка открыта.
+  [Протокол](LABOR_V4_5_WORKFLOW_BUTTONS_2026_11_30.md#published-exact-sha-release).
 
 - **V4.4,30.11.2026**, runtime `78fe2fbe`: верхняя плашка Object с превью,
   названием/QTY и Self Cost, действия под плашкой. Вложенные оси Materials/parts,
