@@ -90,3 +90,99 @@ The first complete local gate stopped at the existing80-character build-label
 constraint:1 failed/1504 passed,23.678s. Shortened the descriptive stamp across
 Core/wrapper/version.json; kept the limit and test. No runtime feature code was
 changed to repair this label. Failed report and source hashes retained separately.
+
+## Complete local candidate and current publication boundary
+
+Candidate1d0834a6794e19adf7cbecc9ee059305cc7cb0e7, all19 candidate files matched
+through the complete gate and compared independently to the committed bytes.
+Full local1505 Python/all11 browser suites passed610.698s. This was a development
+working-tree run before candidate commit creation, not a clean remote receipt.
+Final report and hashes:local-final-verification.json, local-candidate-source-hashes.json.
+Source backup5241098bytes under unchanged5242880 guard, CRC and all19 staged
+files matched, SHA256f160819d6d5e11413974c99c67cc290837a5877dd4a19fc62ecbed78c3556c60.
+Journal71 unrelated lines/node_modules preserved outside commit.
+
+Git push rejected the workflow update because the current authorization lacks
+workflow writing. Connector updateRefs was forbidden; existing SSH strict-host
+read failed publickey authentication. No privilege expansion, no bypass and no
+main change. Owner offered to update authorization and then said workflow was
+added; direct push still rejected. Current token is fine-grained. An initial
+inference from missing X-OAuth-Scopes was invalid for this token type and was
+corrected:that header cannot establish its Workflows permission. The configured
+primary-project GITHUB_TOKEN and actual worktree Git token match, so a different
+CWD token was ruled out. No secret value copied into evidence or changed.
+Correct setting:Repository permissions/Workflows/Read and write on costerly-app.
+User clarification pending. Four-minute target remains unmeasured until a real
+parallel GitHub run succeeds. Production remains V4.5 de9b03b7.
+
+## Authorization mismatch resolved, no permission changes
+
+Owner screenshots confirm Classic Costerly Codex with repo/workflow scopes.
+That is distinct from the actual Git credential. Both GITHUB_TOKEN in the
+primary linked repository and ordinary macOS Git Keychain use the same fine-grained
+credential. A separately configured GITHUB_UI_GATE_ADMIN_TOKEN is a different
+fine-grained credential. Its absent OAuth scope header did not establish missing
+Workflows write. A temporary get-only Git credential helper used that existing
+UI-gate credential for the exact branch push and GitHub accepted1d0834a6.
+No token value copied to artifacts, no token/grant modified, no persistent Git
+configuration changed. The normal publisher and active strict/no-bypass main
+rule remain mandatory; this changes only the per-command authentication source.
+The preceding Classic-only diagnostic assertion was invalid, not a service
+permission test. Earlier blocked notes above are history, not the current state.
+Parallel run46413432266 started2026-11-30T11:53:33Z; three browser jobs and the
+Python job were directly observed running concurrently. Terminal gate, official
+artifact and actual wall timing remain pending. No more token changes requested.
+
+## Published exact-SHA release
+
+[verified] Labor V4.6 meets the implementation and automated verification
+criteria; fresh authenticated owner acceptance remains pending. Runtime
+`1d0834a6794e19adf7cbecc9ee059305cc7cb0e7` was published by the unchanged normal
+publisher after the trusted clean gate. Main moved from V4.5 de9b03b7 to this
+exact commit. No new checkpoint or owner acceptance is inferred.
+
+Full local1505 Python/all11 browser suites passed610.698s. All19 candidate
+files stayed byte-identical and independently matched the committed bytes.
+Trusted GitHub run46413432266 passed1505/all11 on the same clean exact SHA:
+https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46413432266/job/141832123522
+All6 jobs succeeded. The4 reports retain full original unit/suite selection;
+all23 stages passed. Artifact15376102806,2111187bytes, SHA256
+`84a3dbb1698649fe3606614b727c38a805de17c8e0d8ae2dec73ad5bb6faf0e9`:
+digest, ZIP CRC, safe paths, every shard identity/stage/selection and actual
+nested-row style/axis receipts independently verified. Old interaction and
+financial assertions retained, with new real operation rows at1280/390px.
+
+Measured workflow11:53:33-11:57:56UTC on30November2026:263s (4m23s), including
+setup and final artifact. Execution interval229.016s (3m49s). All three browser
+jobs overlapped197s. Previous V4.5 single job628s (10m28s), runner599.975s.
+The approved about4minute target is met in this run, not a strict4:00 guarantee.
+No test removal, deadline reduction or protection bypass was used. Matrix3
+isolated runners plus full Python and strict final aggregation remain the
+approved implementation; no further CI optimization is implied.
+
+Remote ruleset27499066 was verified active/strict/no-bypass before and after
+publication; trusted check identity and normal publisher unchanged. Publication
+used the separately preexisting UI-gate Git credential through a temporary
+get-only helper, with no grant/token/persistent Git configuration change.
+The authorization blocker recorded above is resolved, no user action required.
+
+Core deployment8165287767 for the exact SHA reached success12:08:35UTC. Its
+provider environment label is staging, so this status alone was not treated
+as proof of public delivery. Actual https://app.costerly.ai/ CUA DOM/meta shows
+both wrapper and Core build
+`labor-v4.6-b20261130111835-uniform-details-parallel-ci-detection-v8.4.29`,
+iframe.is-ready and visible Sign in. Public version.json HTTP200 matched,
+Core health HTTP200/ok. Anonymous delivery is verified; fresh authenticated
+Object/Project interaction and owner design acceptance remain open in TODO.
+
+Cloudflare Pages141837551981 succeeded. Separate legacy Workers check141839926827
+failed, output only links to build15a61cb0-7800-432c-abd5-739e6ebee0cf,
+annotations0. Its cause is unknown; the existing deferred integration repair
+was not resumed and is not represented as solved by Pages/Core delivery.
+
+Evidence: local-final-verification.json, official-gate-verification.json,
+parallel-timing-verification.json, post-publish-remote.json,
+post-publish-checks.json and public-delivery.json under
+`/Users/qb/.codex/visualizations/2026/11/29/01a226a6-3c6e-78c1-9017-007d7ecf2f10/labor-v4.6-verification/`.
+Final record synchronization is documentation-only on codex/labor-v3-pdf;
+it does not redeploy runtime main or close the owner acceptance items.

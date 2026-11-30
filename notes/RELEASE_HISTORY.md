@@ -7,16 +7,24 @@
 
 ## Текущее состояние на30ноября2026
 
-[verified] Production: **Labor V4.5**, commit `de9b03b7aae35a525fd3dfe261711841d1fc5533`,
-build `labor-v4.5-b20261130100717-workflow-button-roles-nested-rows-detection-v8.4.29`. Единые роли основных действий на трёх экранах,
-исправленная граница шрифтов навигации/внутренних кнопок Profile. Materials:
-ось кружков и названия после них; вторичные Labor-строки без точек, общая
-типографика. Object18/26px,40px и прежние оси. Расчёты/сохранение/статусы прежние.
-Full local1489/11:699.413s, clean exact-SHA GitHub1489/11:599.975s.
-Official artifact digest/CRC, active strict/no-bypass и actual public
-Core/wrapper delivery проверены отдельно. Свежая приёмка владельцем открыта.
-Отдельный legacy Workers check141798854321 имеет статус completed/failure; прежняя отложенная интеграция не объявлена исправленной.
-[Протокол](LABOR_V4_5_WORKFLOW_BUTTONS_2026_11_30.md#published-exact-sha-release).
+[verified] Production: **Labor V4.6**, commit `1d0834a6794e19adf7cbecc9ee059305cc7cb0e7`,
+build `labor-v4.6-b20261130111835-uniform-details-parallel-ci-detection-v8.4.29`.
+Все вторичные Object Details приведены к Packing/Trial Installation: единые
+13px/42px строки и разделители, ось ближайшей стрелки, без вложенных рамок,
+карточек и bullets. Native CNC, Elements/Common parts, Block Assembly и операции
+проверены вместе с coating/hardware/preparation. Project Dashboard закрыт по
+умолчанию, локальный toggle сохранён; нижние поясняющие подписи italic.
+Расчёты/редакторы/сохранение/статусы и прежняя компоновка сохранены.
+Full local1505/11:610.698s, clean exact-SHA GitHub1505/11:229.016s execution
+interval; весь workflow263s (4m23s) против V4.5 job628s (10m28s).
+Три изолированные browser-группы плюс Python, полный состав и прежние лимиты;
+единый обязательный gate проверяет все четыре clean exact-SHA отчёта.
+Official artifact digest/CRC, active strict/no-bypass и public Core/wrapper
+delivery проверены отдельно. Свежая авторизованная приёмка владельцем открыта.
+Отдельный legacy Workers check141839926827 completed/failure, output только
+Cloudflare build link, annotations0. Pages и UI gate success, причина Workers
+не установлена и отложенная починка не начиналась.
+[Протокол](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#published-exact-sha-release).
 
 Последний сохранённый checkpoint: **Labor V4.3, partial owner acceptance**,
 [полный пакет и восстановление](LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),915 runtime файлов,
@@ -30,6 +38,13 @@ Core/wrapper delivery проверены отдельно. Свежая приё
 runtime. Documentation-only обновление журналов не повышает версию приложения.
 
 ## Labor V4
+
+- **V4.6,30.11.2026**, runtime `1d0834a6`: все вторичные детали и оси по
+  Packing/Trial, без рамок; Dashboard закрыт, Project пояснения italic.
+  Полный1505/11 gate распараллелен без сокращения состава:263s весь GitHub
+  workflow,229.016s execution interval; local610.698s. Artifact/enforcement и
+  actual delivery успешны, свежая приёмка владельцем открыта.
+  [Протокол](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#published-exact-sha-release).
 
 - **V4.5,30.11.2026**, runtime `de9b03b7`: роли кнопок File Review/Project/Object,
   обычный шрифт верхней навигации Profile, круги Materials на оси родителя,

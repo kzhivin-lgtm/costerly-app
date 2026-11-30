@@ -108,6 +108,35 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V4.6: единые детали и Project defaults
+
+**completed: реализация, проверка и публикация; свежая приёмка владельцем отдельно.**
+30ноября2026, работа3.17.4.6, runtime `1d0834a6`. Все вторичные строки Object
+следуют Packing/Trial Installation:13px/42px, разделители, ближайшая ось стрелки,
+без вложенных рамок/карточек/bullets. Native CNC, Elements/Common parts,
+Block Assembly summary/operations и прочие вложения проверены на1280/390px.
+Project Dashboard закрыт по умолчанию, существующий локальный toggle и его
+состояние сохранены; нижние поясняющие подписи italic. Full local1505/11
+610.698s и clean exact-SHA GitHub1505/11 успешны, official artifact digest/CRC,
+active strict/no-bypass и actual Core/wrapper delivery подтверждены.
+Успешные автоматические проверки не заменяют свежую авторизованную приёмку.
+[Протокол](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#published-exact-sha-release).
+
+### GitHub gate V4.6: параллельность без сокращения покрытия
+
+**completed: утверждённая реализация и фактический замер.**30ноября2026,
+работа3.17.4.6. Вместо последовательных11 browser suites:3 изолированных
+browser jobs и независимый полный Python job, fail-fastfalse. Тот же required
+UI release gate проверяет4 clean exact-SHA отчёта, полный исходный состав,
+уникальность и успешность стадий, затем собирает общий официальный artifact.
+Все1505 Python/11 browser suites сохранены, deadline/ruleset/publisher прежние.
+Run46413432266:11:53:33-11:57:56UTC,263s (4m23s) весь workflow,229.016s
+execution interval; три browser job перекрывались197s. Предыдущий V4.5
+job628s, runner599.975s. Цель около4мин достигнута в этом прогоне;
+строгие4:00 и постоянный SLA не заявлены. Все6 jobs success, aggregate
+artifact15376102806 независимо проверен. Узкий cumulative docs-only skip сохранён.
+[Измерение и доказательства](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#published-exact-sha-release).
+
 ### Labor V4.5: единые роли кнопок и вторичные строки
 
 **completed: реализация, проверка и публикация; свежая production-приёмка отдельно.**

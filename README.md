@@ -1,15 +1,18 @@
 # Costerly
 
-Текущий production: **Labor V4.5**,30ноября2026,
-runtime `de9b03b7aae35a525fd3dfe261711841d1fc5533`. В основных панелях File Review/Project/Object единый IBM Plex
-Mono16px: главные действия сиреневые,700/caps; Back/Save Changes/Set Prices,
-400/обычный регистр. Верхняя навигация Profile возвращена к общему виду,
-внутренние кнопки Profile остаются Mono. Кружки Materials начинаются на оси
-родителя, вторичные строки Labor без точек используют типографику материалов.
-Суммы Object18px/400 и Total26px/700, прежние40px/оси сохранены.
-1489 Python/11 browser suites прошли local и clean exact-SHA GitHub gate;
-artifact, remote enforcement и фактическая доставка Core/wrapper подтверждены.
-Свежая приёмка владельцем открыта. [История и границы](notes/RELEASE_HISTORY.md).
+Текущий production: **Labor V4.6**,30ноября2026,
+runtime `1d0834a6794e19adf7cbecc9ee059305cc7cb0e7`. Все вторичные Object Details
+используют единые строки Packing/Trial Installation: общий шрифт, разделители,
+ось родительской стрелки, без рамок/плашек/точек. Project Dashboard по умолчанию
+закрыт, нижние поясняющие подписи italic. Прежние роли кнопок, суммы18/26px,
+редакторы, расчёты, сохранение и approval защищены полным gate.
+1505 Python/11 browser suites прошли local и clean exact-SHA GitHub;
+три browser-группы и Python работают параллельно. Весь workflow4m23s вместо
+V4.5 job10m28s, execution interval3m49s, без сокращения состава проверок.
+Artifact, active strict/no-bypass и фактическая доставка Core/wrapper подтверждены.
+Свежая приёмка владельцем открыта. Отдельный legacy Workers check завершён failure,
+его отложенная починка не входила в этот релиз.
+[История и границы](notes/RELEASE_HISTORY.md).
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
 Сохранён [полный checkpoint V4.3 с частичной приёмкой](notes/LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),
