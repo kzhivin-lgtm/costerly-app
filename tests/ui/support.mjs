@@ -14,7 +14,7 @@ export const chromeOptions = { headless: true, ...(process.env.COSTERLY_CHROME ?
 // V3.2: actions follow content at every zoom. Retain26px clearance at scroll end;
 // short pages may leave unused viewport below, never between business content/actions.
 export async function checkClosingGap(frame,selector){
- await frame.locator(selector).waitFor();
+ await frame.locator(selector).waitFor({state:selector==='.object-detail-page-end'?'attached':'visible'});
  await frame.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const result=await frame.evaluate(async selector=>{
   const main=document.querySelector('[data-testid="stMain"]');

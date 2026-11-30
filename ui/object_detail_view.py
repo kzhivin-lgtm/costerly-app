@@ -318,12 +318,19 @@ def front_panels_html(groups) -> str:
             + (' selected' if option["value"] == group["choice"] else '')
             + f'>{_escape(option["label"])}</option>' for option in options
         )
+        # Overlay the real option labels in a hidden intrinsic grid. The browser
+        # measures the widest rendered text, including the source alternative.
+        sizes = "".join(
+            f'<span class="object-detail-front-panels-size" aria-hidden="true">{_escape(option["label"])}</span>'
+            for option in options
+        )
         controls.append(
             '<label class="object-detail-front-panels-control">'
             f'<span>{_escape(label)}</span>'
+            f'<span class="object-detail-front-panels-picker">{sizes}'
             f'<select aria-label="{_escape(label)}" data-front-panels '
             f'data-field="front_material" data-line-id="__front_panels__:{_escape(group["id"])}" '
-            f'data-original-value="{_escape(group["choice"])}">{option_html}</select></label>'
+            f'data-original-value="{_escape(group["choice"])}">{option_html}</select></span></label>'
         )
     return '<div class="object-detail-front-panels">' + ''.join(controls) + '</div>' if controls else ''
 
@@ -755,7 +762,7 @@ def hero_label_html() -> str:
 def hero_details_html(data: dict[str, object]) -> str:
     """Render the object-specific heading details below the shared header row."""
     return (
-        '<div class="post-upload-shell object-detail-details">'
+        '<div class="object-detail-details">'
         '<h1 class="post-upload-title object-detail-title object-detail-title--name">'
         f'<span class="object-detail-object-name">{_escape(data["name"])}</span>'
         '</h1>'
@@ -763,7 +770,7 @@ def hero_details_html(data: dict[str, object]) -> str:
         f'data-run-id="{_escape(data.get("run_id") or "")}" '
         f'data-estimate-id="{_escape(data.get("estimate_id") or "")}" '
         f'data-object-key="{_escape(data.get("object_key") or "")}">'
-        '<span class="object-detail-info-label">QTY:</span>'
+        '<span class="object-detail-info-label">QTY</span>'
         '<span class="object-detail-info-value object-detail-quantity-input" '
         'data-object-quantity-input="true" contenteditable="true" inputmode="decimal" '
         f'tabindex="0">{_escape(_quantity(data["quantity"]))}</span>'
@@ -804,20 +811,21 @@ def detail_elements_html(groups: object, *, revision: object, object_id: object,
     return _elements_html(groups, revision=revision, object_id=object_id, assembly_details=assembly_details)
 
 
-def detail_summary_html(
-    data: dict[str, object],
-    *,
-    run_id: object,
-    estimate_id: object,
-    object_id: object,
+def detail_header_html(
+    data: dict[str, object], *, run_id: object, estimate_id: object, object_id: object,
 ) -> str:
-    """Render Object Detail totals and footer actions."""
+    """Compose the approved header from the existing preview, editor and totals."""
     return (
-        '<div class="object-detail-page-end">' + _final_html(data)
-        + _footer_html(
-            run_id=run_id,
-            estimate_id=estimate_id,
-            object_id=object_id,
-            approved=bool(data.get("approved")),
-        ) + "</div>"
+        '<div class="object-detail-header-card">'
+        + hero_preview_html(data) + hero_details_html(data) + _final_html(data)
+        + '</div>'
+        + _footer_html(run_id=run_id, estimate_id=estimate_id, object_id=object_id,
+                       approved=bool(data.get("approved")))
     )
+
+
+def detail_summary_html(
+    data: dict[str, object], *, run_id: object, estimate_id: object, object_id: object,
+) -> str:
+    """Retain the terminal Privacy-clearance marker; totals/actions live above."""
+    return '<div class="object-detail-page-end" aria-hidden="true"></div>'

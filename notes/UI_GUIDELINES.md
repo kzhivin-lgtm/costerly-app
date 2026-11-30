@@ -3,6 +3,21 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V4.4 Object presentation, owner approved30November2026
+
+The owner-approved header card moves source preview, name/quantity and the real
+Self Cost to the top, with three full-width actions directly below. Name/quantity
+are neutral; normal-case Self Cost is above Total. Desktop amounts use16px/400,
+Total24px/700,40px gaps and common right/caption/baseline axes. Card padding16px;
+long names wrap naturally. This supersedes the former terminal summary/actions
+and lilac Object name only, preserving fixed Privacy clearance at the page end.
+Desktop nested labels follow their parent's triangle axis; Front panels intrinsically
+fits every actual/source option. Empty leaves have no triangle. APPROVED uses
+Saved's soft success palette and clears Save's success emphasis only once
+approved. Profile button families become IBM Plex Mono, retaining role sizes.
+All existing write/draft/failure/navigation/quantity/cost paths remain protected.
+[Approved before/after and full matrix](LABOR_V4_4_OBJECT_HEADER_2026_11_30.md).
+
 ## Labor V4.3 Materials, owner approved29November2026
 
 Object Details retains the original Materials total and editable row columns,

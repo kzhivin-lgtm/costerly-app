@@ -185,13 +185,52 @@ def apply_object_detail_css() -> None:
             margin: 0 0 24px;
         }
 
-        .object-detail-details {
-            margin-top: 0;
-            display: flex;
-            flex-wrap: wrap;
+        .object-detail-header-card {
+            display: grid;
+            grid-template-columns: 145px minmax(155px, 1fr) minmax(350px, 1.38fr);
             align-items: center;
             gap: 24px;
+            padding: 16px;
+            margin: 0 0 20px;
+            border: 1px solid var(--color-border-soft);
+            border-radius: 14px;
+            background: var(--color-surface);
         }
+
+        .object-detail-header-card .object-detail-preview-placeholder {
+            width: 145px;
+            height: 145px;
+            min-height: 145px;
+            border-radius: 8px;
+        }
+        .object-detail-header-card .object-detail-preview-image { height: 143px; }
+        .object-detail-details {
+            min-width: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 18px;
+        }
+        .object-detail-header-card .object-detail-object-name {
+            color: var(--color-text-strong) !important;
+            text-transform: uppercase;
+        }
+        .object-detail-header-card .object-detail-info-row {
+            font-family: var(--font-mono);
+            letter-spacing: .04em;
+        }
+        .object-detail-header-card .object-detail-info-label { color: var(--color-text-strong); }
+        .object-detail-header-card .object-detail-quantity-input {
+            width: 58px;
+            min-height: 36px;
+            font: 700 14px/24px var(--font-mono);
+            color: var(--color-text-strong) !important;
+            -webkit-text-fill-color: var(--color-text-strong) !important;
+            caret-color: var(--color-text-strong);
+        }
+        .object-detail-page-end { height: 0; margin: 0; padding: 0; }
+
 
         /* The shared header's primary row contains only `Object:`. The legacy
            hero spacing belongs below a complete hero, not inside that title
@@ -202,8 +241,9 @@ def apply_object_detail_css() -> None:
 
         .object-detail-title--name {
             margin: 0 !important;
-            font-size: 28px !important;
-            line-height: 36px !important;
+            font-size: 24px !important;
+            line-height: 30px !important;
+            font-weight: 700 !important;
         }
 
         .object-detail-section {
@@ -456,6 +496,7 @@ def apply_object_detail_css() -> None:
         }
 
         .object-detail-element-group {
+            --object-detail-element-indent: 44px;
             border-top: 1px solid rgba(42, 31, 44, 0.12);
         }
 
@@ -466,7 +507,12 @@ def apply_object_detail_css() -> None:
         }
 
         .object-detail-element-group .object-detail-elements-table {
-            margin: 0 0 12px;
+            /* The existing 1px table border precedes first-cell text. */
+            margin: 0 0 12px calc(var(--object-detail-element-indent) + 10px);
+            width: calc(100% - var(--object-detail-element-indent) - 10px);
+        }
+        .object-detail-element-group .object-detail-elements-table :is(.object-detail-table-head-row, .object-detail-table-row) > :first-child {
+            padding-left: 0;
         }
 
         .object-detail-elements-empty {
@@ -539,7 +585,16 @@ def apply_object_detail_css() -> None:
         .object-detail-material-group-summary { grid-template-columns: var(--detail-grid); }
         .object-detail-material-group-summary .object-detail-cost-title { grid-column: 1 / 6; }
         .object-detail-material-group-summary .object-detail-cost-total { grid-column: 6; }
-        .object-detail-material-group-body { overflow-x: auto; }
+        .object-detail-material-group-body { --object-detail-material-content-origin: 31px; overflow-x: auto; }
+        .object-detail-material-group-body .object-detail-table-row > .object-detail-table-cell:first-child {
+            position: relative;
+            padding-left: var(--object-detail-material-content-origin);
+        }
+        .object-detail-material-group-body .object-detail-material-source {
+            position: absolute;
+            left: 7px;
+            margin: 0;
+        }
         .object-detail-labor-band { margin-bottom: 8px; --detail-grid: var(--object-detail-cost-grid); }
         .object-detail-band-summary.object-detail-cost-summary {
             grid-template-columns: minmax(0, 1fr) 132px;
@@ -605,8 +660,8 @@ def apply_object_detail_css() -> None:
         .object-detail-cnc-elements .object-detail-elements-section { margin: 0; }
         .object-detail-cnc-elements .object-detail-elements > summary { margin: 0; }
         .object-detail-cnc-elements .object-detail-element-groups { margin-top: 0; }
-        .object-detail-cnc-elements .object-detail-element-group { border-top: 0; }
-        .object-detail-cnc-elements .object-detail-element-group > summary { padding: 0 56px; }
+        .object-detail-cnc-elements .object-detail-element-group { --object-detail-element-indent: 56px; border-top: 0; }
+        .object-detail-cnc-elements .object-detail-element-group > summary { padding: 0 var(--object-detail-element-indent); }
         .object-detail-cnc-elements .object-detail-overlay-actions { top: 5px; right: 12px; }
         .object-detail-cnc-elements .object-detail-elements-section:has(.object-detail-overlay-actions) .object-detail-elements > summary { min-height: 42px; }
         .object-detail-work-row[data-labor-aggregate="true"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 32px; }
@@ -712,7 +767,7 @@ def apply_object_detail_css() -> None:
         details:not([open]) > summary .object-detail-disclosure-title::before {
             content: "▸";
         }
-        .object-detail-leaf-summary .object-detail-cost-title::before { content: ""; border: 0; }
+        .object-detail-work-row > .object-detail-leaf-summary .object-detail-cost-title::before { display: none; content: none; border: 0; }
 
         .object-detail-group-total {
             display: flex;
@@ -758,7 +813,7 @@ def apply_object_detail_css() -> None:
         .object-detail-front-panels {
             display: grid;
             gap: 10px;
-            padding: 14px 16px;
+            padding: 14px 16px 14px var(--object-detail-material-content-origin, 31px);
             border-bottom: 1px solid rgba(42, 31, 44, 0.09);
         }
 
@@ -771,10 +826,27 @@ def apply_object_detail_css() -> None:
             font-size: 14px;
         }
 
+        .object-detail-front-panels-control { flex-wrap: wrap; }
+        .object-detail-front-panels-picker {
+            display: inline-grid;
+            width: max-content;
+            max-width: 100%;
+            min-width: 0;
+        }
+        .object-detail-front-panels-size {
+            grid-area: 1 / 1;
+            padding: 8px 34px 8px 10px;
+            border: 1px solid transparent;
+            visibility: hidden;
+            white-space: pre;
+            overflow: hidden;
+            font: inherit;
+        }
         .object-detail-front-panels-control select {
             min-width: 0;
-            width: 180px;
-            max-width: 65%;
+            grid-area: 1 / 1;
+            width: 100%;
+            max-width: none;
             padding: 8px 34px 8px 10px;
             border: 1px solid rgba(42, 31, 44, 0.14);
             border-radius: 8px;
@@ -974,51 +1046,53 @@ def apply_object_detail_css() -> None:
 
         .object-detail-final {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) repeat(3, 132px);
-            grid-template-rows: 17px 32px;
-            gap: 10px 32px;
-            align-items: center;
-            padding: 10px 0 var(--object-detail-summary-bottom);
-            margin-top: 0;
+            grid-template-columns: repeat(3, max-content);
+            grid-template-rows: auto 15px 30px;
+            gap: 7px 40px;
+            align-items: baseline;
+            justify-self: end;
+            padding: 0;
+            margin: 0;
         }
-
         .object-detail-final-title {
-            grid-column: 1;
-            grid-row: 2;
-            font-family: var(--font-mono);
-            font-size: 22px;
-            line-height: 1.12;
-            font-weight: 700;
-            letter-spacing: 0.02em;
+            grid-column: 1 / -1;
+            grid-row: 1;
+            margin-bottom: 5px;
+            font: 700 16px/1.3 var(--font-mono);
+            letter-spacing: 0;
+            text-transform: none;
             white-space: nowrap;
             color: var(--color-text-strong);
+            text-align: right;
+            justify-self: end;
         }
-
         .object-detail-final-label {
-            grid-row: 1;
-            justify-self: center;
-            font-size: 12px;
-            margin: 0;
-            text-align: center;
-        }
-
-        .object-detail-final-metric { display: contents; }
-        .object-detail-final-metric:nth-child(2) > * { grid-column: 2; }
-        .object-detail-final-metric:nth-child(3) > * { grid-column: 3; }
-        .object-detail-final-metric:nth-child(4) > * { grid-column: 4; }
-
-        .object-detail-final-value {
             grid-row: 2;
-            justify-self: center;
-            font-family: var(--font-mono);
-            font-size: 20px;
-            font-weight: 700;
-            color: var(--color-text-strong);
-            text-align: center;
+            justify-self: end;
+            align-self: start;
+            font-size: 11px;
+            line-height: 1.3;
+            letter-spacing: 0;
+            margin: 0;
+            text-align: right;
+            white-space: nowrap;
         }
-
+        .object-detail-final-metric { display: contents; }
+        .object-detail-final-metric:nth-child(2) > * { grid-column: 1; }
+        .object-detail-final-metric:nth-child(3) > * { grid-column: 2; }
+        .object-detail-final-metric:nth-child(4) > * { grid-column: 3; }
+        .object-detail-final-value {
+            grid-row: 3;
+            justify-self: end;
+            font: 400 16px/1.25 var(--font-mono);
+            font-variant-numeric: tabular-nums;
+            color: var(--color-text-strong);
+            text-align: right;
+            white-space: nowrap;
+        }
         .object-detail-final-total {
-            font-size: 26px;
+            font-size: 24px;
+            font-weight: 700;
             color: var(--color-accent);
         }
 
@@ -1027,7 +1101,7 @@ def apply_object_detail_css() -> None:
             grid-auto-columns: minmax(0, 1fr);
             grid-auto-flow: column;
             gap: 18px;
-            margin-top: var(--object-detail-action-gap);
+            margin: 0 0 20px;
         }
 
         .st-key-object_detail_navigation_bridges {
@@ -1041,7 +1115,7 @@ def apply_object_detail_css() -> None:
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-family: var(--font-mono);
+            font-family: var(--font-mono) !important;
             font-size: var(--button-font-size);
             font-weight: var(--button-font-weight);
             text-decoration: none;
@@ -1100,9 +1174,9 @@ def apply_object_detail_css() -> None:
 
         .object-detail-footer-button.object-detail-approved,
         .object-detail-footer-button.object-detail-approved:hover {
-            background: #2f8d48;
-            border-color: #2f8d48;
-            color: white !important;
+            background: var(--color-success-bg);
+            border-color: var(--color-success);
+            color: var(--color-success) !important;
             cursor: default;
         }
 
@@ -1123,14 +1197,19 @@ def apply_object_detail_css() -> None:
                 width: min(240px, 100%);
             }
 
-            .object-detail-final { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto 17px 32px; gap: 12px; }
-            .object-detail-final-title { grid-column: 1 / -1; grid-row: 1; font-size: 18px; }
-            .object-detail-final-label { grid-row: 2; font-size: 10px; }
-            .object-detail-final-value { grid-row: 3; font-size: 16px; }
-            .object-detail-final-total { font-size: 18px; }
-            .object-detail-final-metric:nth-child(2) > * { grid-column: 1; }
-            .object-detail-final-metric:nth-child(3) > * { grid-column: 2; }
-            .object-detail-final-metric:nth-child(4) > * { grid-column: 3; }
+            .object-detail-header-card { grid-template-columns: 145px minmax(0, 1fr); gap: 16px; }
+            .object-detail-header-card .object-detail-final {
+                grid-column: 1 / -1;
+                grid-template-columns: repeat(3, max-content);
+                grid-template-rows: auto 15px 30px;
+                gap: 7px 24px;
+                justify-self: end;
+            }
+            .object-detail-header-card .object-detail-final-title { grid-column: 1 / -1; grid-row: 1; font-size: 16px; }
+            .object-detail-header-card .object-detail-final-label { grid-row: 2; font-size: 11px; }
+            .object-detail-header-card .object-detail-final-value { grid-row: 3; font-size: 16px; }
+            .object-detail-header-card .object-detail-final-total { font-size: 24px; }
+            .object-detail-cnc-elements .object-detail-element-group { --object-detail-element-indent: 28px; }
             .object-detail-band-summary.object-detail-cost-summary { grid-template-columns: minmax(0, 1fr) 100px; }
             .object-detail-table {
                 display: block;
@@ -1151,7 +1230,7 @@ def apply_object_detail_css() -> None:
             .object-detail-work-row[data-labor-detail="cnc"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 28px; }
             .object-detail-cnc-breakdown > .object-detail-disclosure-summary { padding-left: 32px; }
             .object-detail-disclosure-summary { padding-left: 20px; }
-            .object-detail-cnc-elements .object-detail-element-group > summary { padding-left: 28px; }
+            .object-detail-cnc-elements .object-detail-element-group > summary { padding-left: var(--object-detail-element-indent); }
             .object-detail-overhead-band .object-detail-group-summary { min-width: 760px; }
             .object-detail-labor-table > :is(summary, .object-detail-leaf-summary), .object-detail-cost-column-headings, .object-detail-work-row > :is(summary, .object-detail-leaf-summary) { min-width: 609px; }
             .object-detail-cost-band:not([open]) > .object-detail-cost-summary {

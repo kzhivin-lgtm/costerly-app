@@ -17,6 +17,7 @@ const browser=await chromium.launch(chromeOptions);
 const results=[];
 const closingGaps=[];
 async function checkSaveCard(button){
+ assert.match((await buttonStyle(button)).font,/IBM Plex Mono/);
  const geometry=await button.evaluate(node=>{
   const card=node.closest('.st-key-company_metrics_card,.st-key-company_pricing_card,.st-key-company_labor_card,[data-testid="stForm"]');
   const s=getComputedStyle(card);
@@ -71,6 +72,8 @@ const tab=async(ctx,name)=>{
  await ctx.core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const id=await ctx.core.locator('[data-costerly-render-id]').last().getAttribute('data-costerly-render-id');
  assert.notEqual(id,old);
+ const typography=await ctx.core.locator('button:visible').evaluateAll(nodes=>nodes.filter(n=>n.innerText.trim()).map(n=>({text:n.innerText,font:getComputedStyle(n.querySelector('p')||n).fontFamily})));
+ assert.ok(typography.every(n=>n.font.includes('IBM Plex Mono')),JSON.stringify(typography));
 };
 async function waitDb(predicate){
  for(let attempt=0;attempt<40;attempt++){
@@ -95,6 +98,7 @@ try{
  await checkSaveCard(ctx.core.locator('[data-company-settings-save="pricing"]'));
  const reserve=ctx.core.locator('.company-pricing-input[data-field="warranty_reserve_percent"]');
  const pricingButtonStyle=await buttonStyle(ctx.core.locator('[data-company-settings-save="pricing"]'));
+ assert.match(pricingButtonStyle.font,/IBM Plex Mono/);assert.equal(pricingButtonStyle.size,'19px');assert.equal(pricingButtonStyle.weight,'700');
  await reserve.fill('7');
  await reserve.press('Tab');
  const advance=ctx.core.locator('.company-pricing-input[data-field="advance_payment_percent"]');

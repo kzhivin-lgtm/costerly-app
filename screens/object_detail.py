@@ -194,22 +194,19 @@ def _render_object_detail(
     render_header_controls: Callable[[], None] | None = None,
 ) -> None:
     if render_header_controls is None:
-        st.markdown(object_detail_view.hero_html(data), unsafe_allow_html=True)
+        st.markdown(object_detail_view.hero_label_html(), unsafe_allow_html=True)
     else:
         render_screen_header(
             lambda: st.markdown(object_detail_view.hero_label_html(), unsafe_allow_html=True),
             render_header_controls,
-            render_below_title=lambda: st.markdown(
-                object_detail_view.hero_details_html(data),
-                unsafe_allow_html=True,
-            ),
-            render_below_controls=lambda: st.markdown(
-                '<div class="object-detail-preview-under-actions">'
-                f'{object_detail_view.hero_preview_html(data)}'
-                '</div>',
-                unsafe_allow_html=True,
-            ),
         )
+    st.markdown(
+        object_detail_view.detail_header_html(
+            data, run_id=context.run_id, estimate_id=context.estimate_id,
+            object_id=context.object_id,
+        ),
+        unsafe_allow_html=True,
+    )
     st.markdown(
         object_detail_view.detail_sections_html(data),
         unsafe_allow_html=True,

@@ -194,15 +194,17 @@ try {
   assert.equal(bandAxes.length,3);assert.ok(bandAxes.every(x=>Math.abs(x-bandAxes[0])<1),JSON.stringify(bandAxes));
   assert.equal(await materials.locator('.object-detail-material-group details').count(),0,'Materials has only the approved category level');
   const previewSize=await core.locator('.object-detail-preview-placeholder').boundingBox();
-  assert.equal(previewSize.width,240);assert.equal(previewSize.height,164);
+  assert.equal(previewSize.width,145);assert.equal(previewSize.height,145);
   const detailCopy=await core.locator('body').innerText();
   assert.ok(!/AI confidence|Subtotal based|some costs are still awaiting/i.test(detailCopy));
   if(cfg.width>760){
    const axis=await core.locator('.object-detail-final').evaluate(node=>{
-    const cy=n=>{const b=n.getBoundingClientRect();return b.y+b.height/2;};
-    return {title:cy(node.querySelector('.object-detail-final-title')),values:[...node.querySelectorAll('[data-final]')].map(cy)};
+    const title=node.querySelector('.object-detail-final-title').getBoundingClientRect();
+    const label=node.querySelector('.object-detail-final-metric:last-child .object-detail-final-label').getBoundingClientRect();
+    const total=node.querySelector('[data-final="total"]').getBoundingClientRect();
+    return {titleBottom:title.bottom,labelTop:label.top,right:title.right-total.right};
    });
-   assert.ok(axis.values.every(y=>Math.abs(y-axis.title)<1),JSON.stringify(axis));
+   assert.ok(axis.titleBottom<=axis.labelTop&&Math.abs(axis.right)<1,JSON.stringify(axis));
   }
   await page.screenshot({path:reportPath('object-details-compact-'+cfg.name+'.png'),fullPage:true});
   await materials.locator(':scope > summary').click();

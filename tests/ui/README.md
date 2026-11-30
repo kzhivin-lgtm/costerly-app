@@ -1,5 +1,16 @@
 # Persistent UI release contract
 
+Labor V4.4 extends the existing Calculation/Profile suites with the approved
+Object header: one actual quantity editor and Self Cost group above cost bands,
+full-width actions, long names/large amounts, neutral name/quantity,16/24px
+amounts,40px desktop gaps and shared caption/right axes. Native Front panels
+fits every real option; material and Common parts contents follow their parent
+arrow axis, empty leaves have no arrow. APPROVED uses Saved's soft green tokens
+and clears Save success emphasis only after acceptance. Profile buttons use
+IBM Plex Mono with existing role sizes and all existing save/recovery states.
+Only previous terminal action placement/name accent/solid approval-color checks
+are superseded; page-end Privacy clearance and all business scenarios remain.
+
 Labor V4.3 adds grouped Materials in Object Details to the same mandatory gate:
 native nested disclosure, typed category/membership/subtotals, no empty categories,
 unchanged numeric/Front/Save/Approve flows and local no-rerun toggles. Only the

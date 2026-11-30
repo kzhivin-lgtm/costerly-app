@@ -2432,6 +2432,7 @@ def install_object_detail_input_guard(
                 if (approved) button.setAttribute('aria-disabled', 'true');
                 else if (!button.hasAttribute('data-save-locked')) button.removeAttribute('aria-disabled');
                 button.textContent = approved ? 'APPROVED' : 'APPROVE';
+                return approved;
             };
             const updateSaveControls = message => {
                 lockSaveNavigation(Boolean(activeSave && !activeSave.preview));
@@ -2449,9 +2450,10 @@ def install_object_detail_input_guard(
                         parentDoc.body.appendChild(changing);
                     }
                 } else changing?.remove();
-                updateApprovalControl();
+                const approved = updateApprovalControl();
                 const button = saveButton();
                 if (!button) return;
+                if (approved) button.removeAttribute("data-saved");
                 const invalid = invalidMaterial();
                 const saved = button.hasAttribute("data-saved") && !draft.size && !activeSave && !invalid;
                 button.disabled = !draft.size || !!activeSave || invalid;

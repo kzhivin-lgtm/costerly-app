@@ -114,6 +114,16 @@ def apply_company_profile_css() -> None:
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4H5.8A1.8 1.8 0 0 0 4 5.8v12.4A1.8 1.8 0 0 0 5.8 20H10'/%3E%3Cpath d='M14 8l4 4-4 4'/%3E%3Cpath d='M8 12h10'/%3E%3C/svg%3E") center / contain no-repeat;
         }
 
+        .stApp:has(.company-profile-active) button,
+        .stApp:has(.company-profile-active) button p {
+            font-family: var(--font-mono) !important;
+        }
+
+        .stApp:has(.company-profile-active) [class*="st-key-costerly_header_controls"] div[data-testid="stButton"] button,
+        .stApp:has(.company-profile-active) [class*="st-key-costerly_header_controls"] div[data-testid="stButton"] button p {
+            font-family: var(--font-mono) !important;
+        }
+
         .stApp:has(.company-profile-active) button {
             min-height: var(--button-height-md);
             border-radius: var(--button-radius) !important;
@@ -2675,7 +2685,7 @@ def apply_company_profile_css() -> None:
             background: #8049C6 !important;
             border: 1px solid #8049C6 !important;
             color: #FFFFFF !important;
-            font-family: var(--font-sans) !important;
+            font-family: var(--font-mono) !important;
             font-size: 19px !important;
             font-weight: 700 !important;
             text-transform: uppercase !important;
@@ -2690,7 +2700,7 @@ def apply_company_profile_css() -> None:
         .stApp:has(.company-profile-active) .st-key-company_labor_card [data-testid="stButton"] button[kind="primary"] p,
         .stApp:has(.company-profile-active) .st-key-company_logo_card [data-testid="stButton"] button[kind="primary"] p {
             color: #FFFFFF !important;
-            font-family: var(--font-sans) !important;
+            font-family: var(--font-mono) !important;
             font-size: 19px !important;
             font-weight: 700 !important;
             text-transform: uppercase !important;
@@ -2959,7 +2969,7 @@ def apply_company_profile_css() -> None:
             display: flex;
             align-items: center;
             justify-content: center;
-            font-family: var(--font-sans);
+            font-family: var(--font-mono);
             font-size: 19px;
             font-weight: 700;
             text-decoration: none !important;
@@ -3078,7 +3088,7 @@ def apply_company_profile_css() -> None:
             border-radius: 7px;
             background: transparent;
             color: var(--color-text-muted);
-            font-family: var(--font-sans) !important;
+            font-family: var(--font-mono) !important;
             font-size: 20px;
             line-height: 1;
             cursor: pointer;
@@ -3120,7 +3130,7 @@ def apply_company_profile_css() -> None:
             border-radius: 8px !important;
             background: #FFFFFF;
             color: var(--color-text-strong);
-            font-family: var(--font-sans);
+            font-family: var(--font-mono);
             font-size: 14px !important;
             font-weight: 700;
             cursor: pointer;
@@ -3248,7 +3258,7 @@ def apply_company_profile_css() -> None:
             border-radius: 5px !important;
             background: transparent !important;
             color: var(--color-text-muted) !important;
-            font-family: var(--font-sans) !important;
+            font-family: var(--font-mono) !important;
             font-size: 16px !important;
             line-height: 1 !important;
             box-shadow: none !important;

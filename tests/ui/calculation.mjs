@@ -35,6 +35,40 @@ async function boot(value={},width=1280,height=1000){
  return {page,core,frame};
 }
 
+async function assertApprovedObjectHeader(core,width){
+ await core.locator('[data-costerly-screen="object_detail"][data-costerly-render-id]').waitFor({state:'attached'});
+ const header=core.locator('.object-detail-header-card');await header.waitFor();
+ assert.equal(await core.locator('[data-object-quantity-input]').count(),1);
+ assert.equal(await core.locator('.object-detail-final').count(),1);
+ const original=await header.evaluate(node=>{
+  const name=node.querySelector('.object-detail-object-name'),values=[...node.querySelectorAll('[data-final]')];
+  return {name:name.textContent,values:values.map(n=>n.textContent)};
+ });
+ for(const name of ['Booth seat with upholstered backrest','Reception booth seat, upholstered backrest and drawers']){
+  await header.evaluate((node,name)=>{
+   node.querySelector('.object-detail-object-name').textContent=name;
+   [...node.querySelectorAll('[data-final]')].forEach((n,i)=>n.textContent=['₪763\u202f558','₪137\u202f441','₪900\u202f999'][i]);
+  },name);
+  const layout=await header.evaluate(node=>{
+   const values=[...node.querySelectorAll('[data-final]')],labels=[...node.querySelectorAll('.object-detail-final-label')],rect=values.map(n=>n.getBoundingClientRect());
+   const title=node.querySelector('.object-detail-title--name'),n=title.getBoundingClientRect(),card=node.getBoundingClientRect();
+   const actions=document.querySelector('.object-detail-footer-actions'),a=actions.getBoundingClientRect(),band=document.querySelector('.object-detail-materials-band').getBoundingClientRect();
+   return {gap:[rect[1].left-rect[0].right,rect[2].left-rect[1].right],captions:labels.map(n=>n.getBoundingClientRect().top),right:labels.map((n,i)=>n.getBoundingClientRect().right-rect[i].right),
+    fonts:values.map(n=>({size:getComputedStyle(n).fontSize,weight:getComputedStyle(n).fontWeight})),
+    nameFont:getComputedStyle(title).fontSize,nameColor:getComputedStyle(title.querySelector('.object-detail-object-name')).color,nameLines:n.height/parseFloat(getComputedStyle(title).lineHeight),
+    after:a.top>=card.bottom&&band.top>=a.bottom,width:Math.abs(card.width-a.width),fits:rect[2].right<=card.right&&rect[0].left>=card.left&&node.scrollWidth<=node.clientWidth,
+    qtyColor:getComputedStyle(node.querySelector('[data-object-quantity-input]')).color,buttonFonts:[...actions.querySelectorAll('a,button')].map(n=>getComputedStyle(n).fontFamily)};
+  });
+  assert.equal(layout.after,true,JSON.stringify(layout));assert.ok(layout.width<1,JSON.stringify(layout));assert.equal(layout.fits,true,JSON.stringify(layout));
+  assert.deepEqual(layout.fonts,[{size:'16px',weight:'400'},{size:'16px',weight:'400'},{size:'24px',weight:'700'}]);
+  assert.ok(layout.buttonFonts.every(n=>n.includes('IBM Plex Mono')),JSON.stringify(layout));
+  assert.equal(layout.nameFont,'24px');assert.equal(layout.nameColor,'rgb(42, 31, 44)',JSON.stringify({width,layout}));assert.equal(layout.qtyColor,'rgb(42, 31, 44)',JSON.stringify({width,layout}));
+  assert.ok(layout.right.every(n=>Math.abs(n)<1),JSON.stringify(layout));assert.ok(Math.max(...layout.captions)-Math.min(...layout.captions)<1,JSON.stringify(layout));
+  if(width>=1000)assert.ok(layout.gap.every(n=>Math.abs(n-40)<1),JSON.stringify(layout));
+ }
+ await header.evaluate((node,original)=>{node.querySelector('.object-detail-object-name').textContent=original.name;[...node.querySelectorAll('[data-final]')].forEach((n,i)=>n.textContent=original.values[i]);},original);
+}
+
 async function frontPanelChecks(){
  for(const width of [1280,390]){
   for(const name of ['front-choice','full-cost-totals.json','full-cost-lines.json'])rmSync(statePath(name),{force:true});
@@ -42,17 +76,34 @@ async function frontPanelChecks(){
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
   await core.getByRole('button',{name:/^continue to project$/i}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
+  await assertApprovedObjectHeader(core,width);
   await expandMaterials(core);
   const picker=core.getByRole('combobox',{name:'Front panels',exact:true});
   await picker.waitFor();
   const placement=await picker.evaluate(input=>{
    const label=input.closest('label'), text=label.querySelector('span');
-   return {gap:input.getBoundingClientRect().left-text.getBoundingClientRect().right,
+   const selectRect=input.getBoundingClientRect(),labelRect=text.getBoundingClientRect();
+   return {gap:selectRect.left-labelRect.right,wrapped:selectRect.top>=labelRect.bottom,left:selectRect.left-labelRect.left,
     arrow:getComputedStyle(input).backgroundPosition,appearance:getComputedStyle(input).appearance};
   });
-  assert.ok(Math.abs(placement.gap-16)<1,JSON.stringify(placement));
+  assert.ok(placement.wrapped?width<1000&&Math.abs(placement.left)<1:Math.abs(placement.gap-16)<1,JSON.stringify(placement));
   assert.equal(placement.appearance,'none');
   assert.ok(placement.arrow.includes('12px'),JSON.stringify(placement));
+  const origins=await picker.evaluate(input=>{
+   const group=input.closest('.object-detail-material-group'),title=group.querySelector(':scope > summary .object-detail-cost-title');
+   const ts=getComputedStyle(title),arrow=getComputedStyle(title,'::before'),axis=title.getBoundingClientRect().left+parseFloat(ts.paddingLeft)+parseFloat(arrow.width)/2;
+   const label=input.closest('label').firstElementChild,rect=input.getBoundingClientRect();
+   const ghost=[...input.parentElement.querySelectorAll('.object-detail-front-panels-size')];
+   return {front:label.getBoundingClientRect().left-axis,names:[...group.querySelectorAll('.object-detail-material-name')].map(n=>n.getBoundingClientRect().left-axis),
+    visible:rect.right<=group.getBoundingClientRect().right,optionCount:input.options.length,ghostCount:ghost.length,
+    widest:Math.max(...ghost.map(n=>n.scrollWidth)),width:rect.width};
+  });
+  // The owner targets desktop. Narrow views retain the accepted compact summary
+  // indents while keeping the wider selector and material labels on one origin.
+  if(width>=1000){assert.ok(Math.abs(origins.front)<1,JSON.stringify({width,origins}));assert.ok(origins.names.every(n=>Math.abs(n)<1),JSON.stringify({width,origins}));}
+  else assert.ok(origins.names.every(n=>Math.abs(n-origins.front)<1),JSON.stringify({width,origins}));
+  assert.equal(origins.visible,true,JSON.stringify(origins));assert.equal(origins.ghostCount,origins.optionCount);
+  if(width>=1000)assert.ok(origins.width+2>=origins.widest,JSON.stringify(origins));
   assert.equal(await picker.inputValue(),'ldsp');
   assert.equal(await picker.locator('option').count(),6);
   assert.deepEqual(await picker.locator('option').allTextContents(),['LDSP','MDF Veneered · Lacquer','MDF Veneered · Oil','MDF Raw · Enamel/Lacquer','Plywood · Lacquer','Plywood · Oil']);
@@ -360,8 +411,8 @@ async function detailSaveChecks(){
   if(await materialBand.evaluate(n=>n.open))await materialBand.locator(':scope > summary').click();
   await save.scrollIntoViewIfNeeded();
   const gap=await frame.evaluate(()=>{
-   const actions=document.querySelector('.object-detail-footer-actions').getBoundingClientRect();
-   return innerHeight-46-actions.bottom;
+   const end=document.querySelector('.object-detail-page-end').getBoundingClientRect();
+   return innerHeight-46-end.bottom;
   });
   const collapsed=await frame.evaluate(()=>{
    const overhead=document.querySelector('.object-detail-overhead-band').getBoundingClientRect();
@@ -376,7 +427,7 @@ async function detailSaveChecks(){
   await save.scrollIntoViewIfNeeded();
   // New business rows can make this card scroll. Check the same closing edge
   // at the actual page bottom, using the shared existing geometry probe.
-  const expandedFooter=await checkClosingGap(frame,'.object-detail-footer-actions');
+  const expandedFooter=await checkClosingGap(frame,'.object-detail-page-end');
   assert.ok(expandedFooter.scrollable?Math.abs(expandedFooter.gap-26)<2:expandedFooter.gap>=24,JSON.stringify({width,...expandedFooter}));
   await picker.selectOption('plywood');
   await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
@@ -401,7 +452,9 @@ async function detailSaveChecks(){
   await core.getByRole('link',{name:'Done',exact:true}).click();
   const approved=core.getByRole('link',{name:'APPROVED',exact:true});
   await approved.waitFor();
-  assert.equal(await approved.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(47, 141, 72)');
+  assert.deepEqual(await approved.evaluate(n=>({bg:getComputedStyle(n).backgroundColor,color:getComputedStyle(n).color,border:getComputedStyle(n).borderColor})),
+   {bg:'rgb(228, 243, 236)',color:'rgb(31, 138, 91)',border:'rgb(31, 138, 91)'});
+  assert.equal(await core.locator('.object-detail-material-save').evaluate(n=>n.classList.contains('object-detail-material-save--saved')),false,'Accepted approval keeps success emphasis only on APPROVED');
   const approvalCount=(readFileSync(journal,'utf8').match(/approve object/g)||[]).length;
   await approved.evaluate(n=>n.click());
   assert.equal(await core.locator('.object-detail-title--name').count(),1);
@@ -622,6 +675,20 @@ await materialRowGeometry();
    assert.equal(await core.locator('[data-cost-band="labor"]').getAttribute('data-labor-total-hours'),before);
   };
   await assertCncRollup();
+  const leafGeometry=await core.locator('.object-detail-leaf-summary').evaluateAll(nodes=>nodes.map(n=>({key:n.parentElement.dataset.costBand,tag:n.parentElement.tagName,arrow:getComputedStyle(n.querySelector('.object-detail-cost-title'),'::before').display})));
+  assert.ok(leafGeometry.some(n=>n.key==='file-preparation'),JSON.stringify(leafGeometry));
+  assert.ok(leafGeometry.every(n=>n.tag==='DIV'&&n.arrow==='none'),JSON.stringify(leafGeometry));
+  const parts=core.locator('.object-detail-cnc-elements .object-detail-element-group');
+  for(const part of await parts.all()){
+   if(!await part.evaluate(n=>n.open))await part.locator(':scope > summary').click();
+   const origin=await part.evaluate(node=>{
+    const summary=node.querySelector(':scope > summary'),title=summary.querySelector('.object-detail-disclosure-title'),p=getComputedStyle(title,'::before');
+    const axis=title.getBoundingClientRect().left+parseFloat(p.width)/2;
+    const cells=[...node.querySelectorAll('.object-detail-elements-table :is(.object-detail-table-head-row,.object-detail-table-row)>:first-child')];
+    return cells.map(n=>n.getBoundingClientRect().left+parseFloat(getComputedStyle(n).paddingLeft)-axis);
+   });
+   assert.ok(origin.every(x=>Math.abs(x)<1),JSON.stringify({width,origin}));
+  }
   assert.equal(await core.getByRole('textbox',{name:'Sheet Processing hours',exact:true}).count(),0);
   for(const title of ['Labor','Part Production','Assembly','Preparation and Packing'])
    assert.equal(await core.getByRole('textbox',{name:title+' hours',exact:true}).count(),0);
