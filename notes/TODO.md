@@ -17,14 +17,15 @@
 **active, P1: утверждённый откат интерфейса кV4.5, работа3.17.4.6.**
 Владелец30ноября выбрал: сначалаV4.5, свежий прогон Lev1 владельцем, затем
 вернуться кV4.6. Не накатыватьV4.6 автоматически. Parallel CI сохраняется.
+Публичный деплой V4.7 (номер движется вперёд), поведение интерфейсаV4.5.
 Кандидат восстанавливает9 product/version файлов и2 соответствующих browser
-контракта к `de9b03b7`; build `labor-v4.5-b20261130163929-rollback-from-v4.6-detection-v8.4.29`.
+контракта к `de9b03b7`; build `labor-v4.7-b20261130165717-restore-v4.5-interface-detection-v8.4.29`.
 Новые V4.6-only visual assertions отозваны вместе с визуальным rollback;
 исходные protected/financial/auth сценарии, полный состав1505/11 и CI integrity
 сохранены. Публикация после full local/clean exact-SHA, artifact/enforcement и
 actual Core/wrapper delivery. До подтверждённой доставки production остаётсяV4.6.
 
-**pending, P1: свежий production-прогон владельца наV4.5 после отката.**
+**pending, P1: свежий production-прогон владельца наV4.7 с интерфейсомV4.5.**
 Открыть app.costerly.ai, Lev1 -> File Review -> Project -> Review/Back несколько
 раз обычным кликом; вход, адрес оболочки, prepared Object/Overhead и суммы.
 Сравнить с сообщёнными Login/тёмным skeleton/Loading Object Detail/Preparing

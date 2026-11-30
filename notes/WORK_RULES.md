@@ -157,6 +157,11 @@ deployment service. The technical build marker remains a separate identifier.
 Do not rewrite published history just to rename an older deployment. A
 documentation-only handoff does not allocate a new runtime version.
 
+Owner clarification30November2026: every new runtime deployment advances the
+public release number, including a rollback of product behavior. The return
+from V4.6 to the V4.5 interface is published as V4.7. Distinguish the new public
+release from the behavior/source baseline; preserve published history.
+
 ## Deployed Build Coherence Rule
 
 Cloudflare and Streamlit deploy independently, so equality in Git does not

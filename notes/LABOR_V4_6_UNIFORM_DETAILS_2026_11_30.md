@@ -196,7 +196,7 @@ CI and all full unit/browser selection, trusted final gate/ruleset/publisher.
 
 Candidate UI returns9 product/version files and2 matching browser contracts to
 V4.5 `de9b03b7aae35a525fd3dfe261711841d1fc5533`. Three version sources carry a new synchronized stamp
-`labor-v4.5-b20261130163929-rollback-from-v4.6-detection-v8.4.29`, so existing wrappers can recognize this publication.
+`labor-v4.7-b20261130165717-restore-v4.5-interface-detection-v8.4.29`, so existing wrappers can recognize this publication.
 All other restored product/browser bytes match the exact V4.5 commit. Navigation,
 auth, persistence, calculation paths and provider versions are unchanged.
 Only V4.6-specific new visual assertions are withdrawn with the owner's
@@ -218,3 +218,14 @@ No new three-step recovery implementation or production auth change occurred.
 Evidence: kickout-command-click-probe.json under the V4.6 verification directory.
 UI rollback acceptance remains pending until the owner's public app.costerly.ai
 run. Current screenshots of top-level Core are not treated as wrapper acceptance.
+
+Owner clarification30November2026: public deployment number must advance.
+Publish this rollback as LaborV4.7, restoring V4.5 behavior, not a V4.5-named
+publication. New coherent build `labor-v4.7-b20261130165717-restore-v4.5-interface-detection-v8.4.29`. Earlier candidate dab8d752 passed
+full local1505/11 in724.154s and full clean remote1505/11;
+it was never published. The only product changes after that full local run are
+the three version labels. Preserve the full interface evidence and independently
+compare the product bytes modulo labels, then run fresh local full Python plus
+Version Refresh/Auth Resume/Compatibility Recovery for the final labels and a
+new clean exact-SHA full1505/11 GitHub gate. This is explicit evidence reuse,
+not a claim that the earlier full local run used the final V4.7 labels.
