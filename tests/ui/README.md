@@ -54,6 +54,11 @@ Labor V3.12 extends the existing Auth suite with production removal/auth handler
 and native Streamlit sessions: two idle member clients are logged out by one
 owner removal, while owner/other clients remain. Browser storage/resume cookie
 clear, stale tokens/fake expiry and fresh login cannot restore company access.
+V4.5 observes completed logout by waiting for old authenticated DOM detachment,
+not just the first login-form delta. Original zero-marker/token/cookie/owner/other
+and stale/re-login assertions remain; both idle sessions share one15s deadline.
+A CPU4x diagnostic retained the transient stale-node evidence without changing
+auth runtime or reactivating the separate deferred production acceptance.
 There is no polling timer. Existing rotation/stale-cookie/deploy-refresh cases
 are retained. An inert filename canary exercises the actual HTML serializer,
 must not execute code and must preserve the exact multilingual quoted filename.

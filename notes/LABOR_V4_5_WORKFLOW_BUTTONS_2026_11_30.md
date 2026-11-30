@@ -120,3 +120,38 @@ Pre-commit source packaging reuses the established V3.12/V4.3 lossless per-file
 compression through the unchanged create_backup helper, exclusions and5MiB guard.
 Generated .pytest_cache was preserved with local gate evidence before packaging;
 no source or owner record removed. Verify ZIP CRC and all staged bytes.
+
+## First remote candidate blocked, authentication render diagnostic
+
+Candidatec426ad1788383daed157ce4e1b0b6b80fcd417b0 was NOT published. Its complete
+local gate passed647.491s. Remote run46398265392/job141777746022 passed unit,
+Navigation, Calculation, Objects, both Profile suites, screen recovery and version
+refresh, then failed Auth resume499.986s at member_logout.mjs:26: old authenticated
+DOM marker count1 after the sign-in form and browser-session clearing were seen.
+There was no server traceback. No UI role/typography criterion failed remotely.
+
+Official failed artifact15368903202,1891023bytes, SHA256
+`6515b0a56bc94686bf7fe2d4283002faf9dc19a7aa1ae379bf67ca222d5a0da8`,
+digest/CRC checked and retained with full job/server logs. Production stayedV4.4.
+
+A separate local diagnostic used the unchanged auth fixture and original logout
+assertions with CPU4x, four synthetic browser contexts and read-only DOM traces.
+All original access checks passed; two idle sessions finished logout397ms. It
+captured the visible login form alongside a stale old authenticated marker,
+removed39ms later. Owner/other session remained; old/forged token and re-login
+checks still rejected company access. No real users, provider IO or production
+mutation. Diagnostic files are under member-logout-diagnostic in the evidence root.
+
+The verification fix waits for detachment of the old marker as the completed
+render endpoint, retaining every original zero-marker/token/cookie/owner/other/
+stale-token/re-login assertion. All removal waits share one15s deadline and a
+final elapsed-time assertion, rather than extending timeouts per condition.
+Auth runtime, membership policy and its fixture are unchanged. This is not a
+restart of the owner's deferred manual employee-removal acceptance. Next candidate
+retains the same V4.5 runtime build because only verification/records changed.
+
+Corrected Auth suite passed19.709s (21.012s harness). The separate CPU4x run
+with the same original access invariants passed432ms, retaining a45ms intermediate
+stale-node trace. Auth implementation/app/fixture byte comparison againstV4.4
+shows no changes. Next complete local and exact-SHA remote gates run concurrently
+on the revised verification candidate; publication still awaits both successes.
