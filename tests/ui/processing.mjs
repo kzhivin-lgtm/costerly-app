@@ -19,7 +19,7 @@ async function boot(width = 1280) {
   await page.goto('http://localhost/processing-fixture');
   await page.clock.install({ time: new Date('2026-11-29T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-11-29T10:00:01Z'));
-  await page.setContent(fixture.styles + upload + '<div id="stage-source" style="display:none"></div>' +
+  await page.setContent(fixture.styles + upload + '<div id="reference-header" style="position:absolute;left:-10000px">' + fixture.referenceHeader + '</div>' + '<div id="stage-source" style="display:none"></div>' +
     '<div id="unrelated" class="custom-progress-track"><div class="custom-progress-fill is-running"></div></div>' + fixture.script);
   await page.locator('input[type=file]').setInputFiles({ name: 'drawing.pdf', mimeType: 'application/pdf', buffer: Buffer.from('offline fixture') });
   await page.locator('#costerly-upload-processing-shell').waitFor();
@@ -43,7 +43,10 @@ try {
       const caption = shell.querySelector('.post-upload-subtitle');
       const timer = shell.querySelector('.post-upload-stage__timer');
       const a = getComputedStyle(caption), b = getComputedStyle(timer);
+      const typography = node => {const s=getComputedStyle(node);return {font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,color:s.color,line:s.lineHeight};};
       return { title: shell.querySelector('h1').textContent, text: shell.textContent,
+        heading:typography(shell.querySelector('h1')),reference:typography(document.querySelector('#reference-header h1')),
+        marks:shell.querySelectorAll('h1 .workflow-title-mark img[src^="data:image/svg+xml"]').length,
         caption: { font: a.fontFamily, size: a.fontSize, weight: a.fontWeight, color: a.color },
         timer: { font: b.fontFamily, size: b.fontSize, weight: b.fontWeight, color: b.color },
         inline: timer.parentElement === caption,
@@ -53,7 +56,10 @@ try {
         unrelated: getComputedStyle(document.querySelector('#unrelated')).backgroundColor,
         right: caption.getBoundingClientRect().right, width: innerWidth };
     });
-    assert.equal(layout.title, 'Reading your file...');
+    assert.equal(layout.title, 'Reading your file');
+    assert.equal(layout.marks, 1);
+    assert.deepEqual(layout.heading, layout.reference);
+    assert.match(layout.text, /Identifying objects for your estimate/);
     assert(!/RFQ|Elapsed|\(F /.test(layout.text), JSON.stringify(layout));
     assert.deepEqual(layout.caption, layout.timer);
     assert.equal(layout.caption.size, '18px');
@@ -85,7 +91,7 @@ try {
     const elapsed = await page.locator('#costerly-upload-processing-shell [data-processing-elapsed-label]').textContent();
     assert.match(elapsed, /^\d\d:\d\d$/);
     await page.screenshot({ path: reportPath(`processing-${width}.png`) });
-    results.push({ width, beforePlan, tailStart, tailEnd, beforeReceipt, afterReceipt, elapsed });
+    results.push({ width, layout, beforePlan, tailStart, tailEnd, beforeReceipt, afterReceipt, elapsed });
     await page.close();
   }
 

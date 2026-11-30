@@ -126,7 +126,7 @@ def _project_history(project,versions,files):
             +'<div class="projects-calculations">'+_calculation_groups(items)+'</div></details>')
     legacy=[v for v in versions if str(v.get('source_file_id') or '') not in file_ids]
     # Historical records without a known original remain visible directly;
-    # inventing an Unknown File/Partner group would create false metadata.
+    # no source-file group is invented for these legacy versions.
     sections.append(_calculation_groups(legacy))
     return '<div class="projects-history">'+''.join(sections)+'</div>'
 
@@ -142,18 +142,20 @@ def _projects_table(data: dict[str, list[dict[str, Any]]]) -> str:
         return ('<details class="projects-project" data-project-id="'+escape(str(project.get('project_id') or ''),quote=True)+'">'
                 +'<summary>'+row+'</summary>'+_project_history(project,versions,data.get('files') or [])+'</details>')
     head=('<div class="projects-project-head"><div>Project</div><div>Client</div><div>Calculation</div><div>Total</div><div>PDF</div></div>')
+    def partner_markup(partner_id, name, owned):
+        return ('<details class="projects-partner" data-partner-id="'+escape(partner_id,quote=True)+'"><summary><span class="projects-partner-name">'
+            +escape(name)+'</span><span class="projects-partner-count">'
+            +str(len(owned))+' project'+('s' if len(owned)!=1 else '')+'</span></summary>'
+            +'<div class="projects-projects-body">'+head+''.join(project_markup(p) for p in owned)+'</div></details>')
     sections=[];assigned=set()
     for partner in partners:
         partner_id=str(partner.get('organization_id') or '')
-        owned=[p for p in projects if str(p.get('partner_organization_id') or '')==partner_id]
+        owned=[p for p in projects if partner_id and str(p.get('partner_organization_id') or '')==partner_id]
         assigned.update(str(p.get('project_id')) for p in owned)
         if not owned:continue
-        sections.append('<details class="projects-partner"><summary><span class="projects-partner-name">'
-            +escape(str(partner.get('name') or 'Partner'))+'</span><span class="projects-partner-count">'
-            +str(len(owned))+' project'+('s' if len(owned)!=1 else '')+'</span></summary>'
-            +'<div class="projects-projects-body">'+head+''.join(project_markup(p) for p in owned)+'</div></details>')
+        sections.append(partner_markup(partner_id, str(partner.get('name') or 'Partner'), owned))
     unassigned=[p for p in projects if str(p.get('project_id')) not in assigned]
-    if unassigned:sections.append('<div class="projects-projects-body">'+head+''.join(project_markup(p) for p in unassigned)+'</div>')
+    if unassigned:sections.append(partner_markup('unknown', 'Unknown', unassigned))
     return '<div class="projects-table-card">'+''.join(sections)+'</div>'
 
 

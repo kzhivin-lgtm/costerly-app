@@ -711,6 +711,21 @@ def apply_auth_css() -> None:
             color: #51475B !important;
         }
 
+        .stApp:has(.auth-screen-active) [data-testid="stTextInputRootElement"],
+        .stApp:has(.auth-screen-active) [data-testid="stTextInputRootElement"] > div {
+            background: #FFFFFF !important;
+            color: #51475B !important;
+        }
+
+        /* Native password visibility controls must stay light even when the
+           browser or Streamlit selects a dark theme. Keep their behavior. */
+        .stApp:has(.auth-screen-active) [data-testid="stTextInput"] button,
+        .stApp:has(.auth-screen-active) [data-testid="stTextInput"] button:is(:hover, :focus, :focus-visible, :active) {
+            color-scheme: light !important;
+            background: #FFFFFF !important;
+            color: #51475B !important;
+        }
+
         .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInput"]:focus-within [data-testid="stTextInputRootElement"],
         .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInput"]:focus-within div[data-baseweb="input"],
         .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInput"]:focus-within div[data-baseweb="base-input"] {

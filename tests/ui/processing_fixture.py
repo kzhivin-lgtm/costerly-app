@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path.cwd()))
 
 from styles import base
 from ui import js_guards
+from ui.layout import post_upload_title_html
 from ui.processing_stage import PROCESSING_MARKER_ID, processing_stage_html
 
 styles = []
@@ -38,4 +39,4 @@ for name in ['pre_fusion', 'discovery_1', 'membership_review', 'complete', 'fail
         processing_result_run_id='processing-run-1' if name == 'complete' else None,
         error_message='Processing failed: fixture failure' if name == 'failed' else None,
     )
-print(json.dumps({'styles': ''.join(styles), 'script': ''.join(scripts), 'stages': stages}))
+print(json.dumps({'styles': ''.join(styles), 'script': ''.join(scripts), 'stages': stages, 'referenceHeader': post_upload_title_html('Project')}))

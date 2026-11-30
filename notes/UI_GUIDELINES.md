@@ -3,6 +3,19 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V4.8, owner approved30November2026
+
+Reapply the approvedV4.6 presentation afterV4.7 restoredV4.5. Processing uses
+one existing workflow mark and ink heading Reading your file, subtitle
+Identifying objects for your estimate, retaining inline18px timer/progress.
+Object suppresses native aria-hidden Streamlit lazy skeletons, retaining bridge
+mounting and the single workflow transition. Partner history gives null/unmatched
+projects their own Unknown display accordion, without changing persisted ownership
+or frozen proposal history. Native password visibility stays functional and light
+in light/dark system themes and every button state. Multi-tab behavior remains
+design-only, no new lock/router/reconnect is authorized inV4.8.
+[Scope and verification](LABOR_V4_8_INTERFACE_2026_11_30.md).
+
 ## Labor V4.6 uniform secondary details, owner approved 30 November 2026
 
 Packing/Trial Installation is the standard for all Object secondary details:

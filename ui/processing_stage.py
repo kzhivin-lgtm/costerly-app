@@ -3,9 +3,11 @@ from __future__ import annotations
 import html
 import json
 
+from ui.layout import _workflow_title_html
 
-PROCESSING_TITLE = "Reading your file..."
-PROCESSING_SUBTITLE = "Identifying items for your estimate"
+
+PROCESSING_TITLE = "Reading your file"
+PROCESSING_SUBTITLE = "Identifying objects for your estimate"
 PROCESSING_MARKER_ID = "costerly-processing-screen-active"
 
 
@@ -119,7 +121,7 @@ def post_upload_stage_html(
         '<div class="post-upload-stage__inner">'
         '<div class="post-upload-shell">'
         f'{marker_html}'
-        f'<h1 class="post-upload-title">{html.escape(title)}</h1>'
+        f'<h1 class="post-upload-title workflow-title">{_workflow_title_html(title)}</h1>'
         f'{subtitle_html}'
         '</div>'
         f'{progress_html}'

@@ -34,13 +34,15 @@ def test_history_keeps_source_and_estimate_ids_distinct_even_with_identical_name
     assert html.count('Drawing.pdf')==2
 
 
-def test_optional_partner_and_legacy_unknown_source_do_not_hide_projects_or_invent_groups():
+def test_optional_partner_has_unknown_display_group_without_inventing_source_metadata():
     data=sample();data['organizations']=[];data['projects'][0]['partner_organization_id']=None
     data['projects'][0]['name']=None;data['files']=[]
     for version in data['versions']:version['source_file_id']=None
     html=_projects_table(data)
     assert 'projects-project-row' in html and 'V1' in html
-    assert 'Unknown' not in html and 'Untitled' not in html
+    assert 'data-partner-id="unknown"' in html and '>Unknown</span>' in html
+    assert 'projects-file' not in html and 'Untitled' not in html
+    assert data['organizations'] == [] and data['projects'][0]['partner_organization_id'] is None
     assert 'projects-empty' not in html
 
 
@@ -87,3 +89,30 @@ def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_nam
         query=parse_qs(urlsplit(version['proposal_pdf_url']).query)
         assert query['download']==[f"Frozen project_Saved partner_V{version['version_number']}.pdf"]
         assert '2026-' not in query['download'][0]
+
+
+def test_partner_groups_isolate_owned_null_and_orphan_projects_without_mutating_data():
+    from html.parser import HTMLParser
+    data=sample()
+    data['organizations'].append({'organization_id':'other','name':'Other studio'})
+    data['projects'] += [
+        {'project_id':'q','name':'Other project','partner_organization_id':'other'},
+        {'project_id':'null','name':'No partner','partner_organization_id':None},
+        {'project_id':'orphan','name':'Unavailable partner','partner_organization_id':'missing'},
+    ]
+    before=deepcopy(data)
+    class Groups(HTMLParser):
+        def __init__(self):super().__init__();self.stack=[];self.groups={}
+        def handle_starttag(self,tag,attrs):
+            if tag!='details':return
+            attrs=dict(attrs)
+            self.stack.append(attrs)
+            if attrs.get('class')=='projects-partner':self.groups[attrs['data-partner-id']]=[]
+            if attrs.get('class')=='projects-project':
+                partner=next(a['data-partner-id'] for a in reversed(self.stack) if a.get('class')=='projects-partner')
+                self.groups[partner].append(attrs['data-project-id'])
+        def handle_endtag(self,tag):
+            if tag=='details':self.stack.pop()
+    parser=Groups();parser.feed(_projects_table(data))
+    assert parser.groups=={'partner':['p'],'other':['q'],'unknown':['null','orphan']}
+    assert data==before

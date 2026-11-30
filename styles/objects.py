@@ -148,6 +148,10 @@ def apply_objects_css() -> None:
             font-weight: 500;
         }
 
+        .objects-pricing-materials,
+        .objects-pricing-suggestion,
+        .objects-pricing-summary-note { font-style: italic; }
+
         .objects-pricing-suggestion {
             font-size: 11px;
             white-space: nowrap;
@@ -718,11 +722,11 @@ def apply_objects_css() -> None:
             border-bottom: 1.5px solid currentColor;
             transform: rotate(225deg);
         }
-        .st-key-objects_header_metrics[data-metrics-collapsed="true"] .objects-cycle-metrics {
+        .st-key-objects_header_metrics:not([data-metrics-collapsed="false"]) .objects-cycle-metrics {
             /* Reserve the text width so the right-aligned arrow stays fixed. */
             visibility: hidden;
         }
-        .st-key-objects_header_metrics[data-metrics-collapsed="true"] .objects-metrics-chevron {
+        .st-key-objects_header_metrics:not([data-metrics-collapsed="false"]) .objects-metrics-chevron {
             transform: rotate(45deg);
         }
 

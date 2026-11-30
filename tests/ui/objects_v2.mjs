@@ -64,10 +64,18 @@ try{
  await move(core.getByRole('button',{name:/^continue to project$/i}),'objects');
  await core.locator('.objects-pricing-table').waitFor();
  await page.locator('iframe.is-ready').waitFor();
+ assert.equal(await core.locator('.objects-cycle-metrics').isVisible(),false,'Project Dashboard starts collapsed');
+ const notes=await core.locator('.objects-pricing-materials,.objects-pricing-suggestion,.objects-pricing-summary-note').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).fontStyle));
+ assert.ok(notes.length);assert.ok(notes.every(n=>n==='italic'),JSON.stringify(notes));
  assert.equal(await core.getByRole('link',{name:/^(Done|Review)$/i}).count(),0,'Review is not available before Object preparation');
  rmSync(statePath('hold-object-preparation'));
  await core.getByRole('link',{name:/^(Done|Review)$/i}).waitFor();
  report.preparedBeforeReview=true;
+ const metricDefaultJournal=readFileSync(statePath('browser-journal'),'utf8');
+ await core.getByRole('button',{name:'Expand technical metrics',exact:true}).click();
+ assert.equal(await core.locator('.objects-cycle-metrics').isVisible(),true);
+ assert.equal(readFileSync(statePath('browser-journal'),'utf8'),metricDefaultJournal,'Opening Dashboard has no read/write/rerun');
+
  const set=()=>core.getByRole('button',{name:'Set Prices',exact:true});
  const generate=()=>core.getByRole('button',{name:'GENERATE PROPOSAL',exact:true});
  assert(await set().isDisabled());assert(await generate().isDisabled());
@@ -558,6 +566,8 @@ try{
  await adminTitleCore.locator('.objects-pricing-table').waitFor();
  await adminTitleCore.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const adminTitleFrame=await(await adminTitlePage.locator('#costerly-app-frame').elementHandle()).contentFrame();
+ assert.equal(await adminTitleCore.locator('.objects-cycle-metrics').isVisible(),false,'Fresh Project defaults closed');
+ await adminTitleCore.getByRole('button',{name:'Expand technical metrics',exact:true}).click();
  report.adminTitleClearance=[];
  for(const width of [1280,901,390,1440]){
   await adminTitlePage.setViewportSize({width,height:1000});
@@ -604,7 +614,7 @@ try{
  await core.locator('.projects-table-card').waitFor();await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const authCount=()=>((readFileSync(statePath('browser-journal'),'utf8').match(/auth checked/g)||[]).length);
  const runsBefore=authCount();
- await core.locator('.projects-partner > summary').click();
+ await core.locator('.projects-partner:not([data-partner-id="unknown"]) > summary').click();
  const historyProject=core.locator('[data-project-id="history-project"]');
  await historyProject.locator(':scope > summary').click();
  assert.equal(await historyProject.locator('.projects-file').count(),2,'Different contents with the same filename stay distinct');
@@ -624,13 +634,17 @@ try{
  assert((await issuedFirst.locator('tbody').innerText()).includes('1 850'),'Old inputs are retained after newer prices');
  assert.equal(authCount(),runsBefore,'Native history expansion/download requires no Python rerun');
  assert.equal((readFileSync(statePath('browser-journal'),'utf8').match(/proposal generated/g)||[]).length,4,'History browsing never creates a version');
- const noPartner=core.locator('.projects-table-card > .projects-projects-body [data-project-id="partnerless"]');
+ const unknown=core.locator('.projects-partner[data-partner-id="unknown"]');
+ assert.equal(await unknown.locator('.projects-partner-name').innerText(),'Unknown');
+ assert.equal(await core.locator('.projects-partner:not([data-partner-id="unknown"]) [data-project-id="partnerless"]').count(),0);
+ await unknown.locator(':scope > summary').click();
+ const noPartner=unknown.locator('[data-project-id="partnerless"]');
  await noPartner.locator(':scope > summary').click();
  assert.equal(await noPartner.locator('.projects-calculation').count(),1,'Partnerless legacy history remains available');
- assert(!(await core.locator('.projects-table-card').innerText()).includes('Unknown Partner'));
+ assert.equal(authCount(),runsBefore,'Unknown expansion also stays local');
  await page.screenshot({path:reportPath('all-projects-version-history.png'),fullPage:true});
  await page.setViewportSize({width:390,height:1000});assert(await oldVersion.getByRole('link',{name:'PDF',exact:true}).isVisible());
- report.allProjects={twoSameNameSources:true,allVersionsVisible:true,oldInputsRetained:true,downloadUnchanged:true,noRerun:true,partnerless:true,mobile:true};
+ report.allProjects={twoSameNameSources:true,allVersionsVisible:true,oldInputsRetained:true,downloadUnchanged:true,noRerun:true,partnerless:true,unknownSeparate:true,mobile:true};
  await page.setViewportSize({width:1440,height:1000});
  await core.getByRole('button',{name:'New Estimate',exact:true}).click();
  await core.getByRole('button',{name:'Last Estimate',exact:true}).click();

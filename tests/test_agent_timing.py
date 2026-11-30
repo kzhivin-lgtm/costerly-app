@@ -621,9 +621,11 @@ def test_processing_stage_shows_inline_timer_and_approved_subtitle():
         elapsed_seconds=65,
     )
 
-    assert 'Identifying items for your estimate<span class="post-upload-stage__timer">' in markup
+    assert 'Identifying objects for your estimate<span class="post-upload-stage__timer">' in markup
     assert 'data-processing-elapsed-label>01:05</span>' in markup
-    assert "Reading your file..." in markup
+    assert "Reading your file" in markup
+    assert 'class="post-upload-title workflow-title"' in markup
+    assert markup.count('class="workflow-title-mark"') == 1
     assert "Elapsed" not in markup and "RFQ" not in markup
     assert "taking longer than expected" not in markup
 

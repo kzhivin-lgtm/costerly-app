@@ -84,6 +84,36 @@ try{
   writeFileSync(expiry,'expired');
   await move(ctx,'New Estimate','login');
   await ctx.core.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+  if(screen==='projects'){
+   const password=ctx.core.getByLabel('Password',{exact:true});
+   const field=ctx.core.locator('[data-testid="stTextInput"]').filter({has:password});
+   const eye=field.getByRole('button');
+   await password.fill('local visibility fixture');
+   const appearances=[];
+   for(const scheme of ['light','dark']){
+    await ctx.page.emulateMedia({colorScheme:scheme});
+    for(const state of ['rest','hover','focus','pressed']){
+     if(state==='rest')await ctx.core.getByText('Email',{exact:true}).click();
+     if(state==='hover')await eye.hover();
+     if(state==='focus')await eye.focus();
+     if(state==='pressed')await eye.click();
+     const style=await eye.evaluate(button=>({background:getComputedStyle(button).backgroundColor,
+      color:getComputedStyle(button).color,container:getComputedStyle(button.parentElement).backgroundColor,
+      root:getComputedStyle(button.closest('[data-testid="stTextInputRootElement"]')).backgroundColor,
+      input:getComputedStyle(button.closest('[data-testid="stTextInput"]').querySelector('input')).backgroundColor,
+      type:button.closest('[data-testid="stTextInput"]').querySelector('input').type}));
+     assert.equal(style.background,'rgb(255, 255, 255)',JSON.stringify({scheme,state,style}));
+     assert.equal(style.input,'rgb(255, 255, 255)');
+     assert.equal(style.container,'rgb(255, 255, 255)');
+     assert.equal(style.root,'rgb(255, 255, 255)');
+     appearances.push({scheme,state,...style});
+    }
+   }
+   assert(appearances.some(row=>row.type==='text')&&appearances.some(row=>row.type==='password'));
+   assert.equal(await password.inputValue(),'local visibility fixture');
+   await ctx.page.screenshot({path:reportPath('password-eye-system-dark.png')});
+   results.push({passwordEye:{lightAndDark:true,toggleRetained:true,appearances}});
+  }
   results.push('Expired auth from '+screen+' reached Login');
   await ctx.page.close();
   ctx=await boot();

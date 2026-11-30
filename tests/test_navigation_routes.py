@@ -1287,7 +1287,7 @@ def test_projects_workspace_loads_four_collections_concurrently():
 def test_projects_is_one_page_with_native_partner_disclosure_rows():
     source = Path("screens/projects.py").read_text()
 
-    assert '<details class="projects-partner">' in source
+    assert '<details class="projects-partner" data-partner-id="' in source
     assert "<div>Project</div><div>Client</div><div>Calculation</div><div>Total</div><div>PDF</div>" in source
     assert "st.button(" not in source
     assert "set_screen(" not in source

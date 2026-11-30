@@ -524,8 +524,7 @@ def apply_base_css() -> None:
             padding: 0 !important;
         }
 
-        /* Workflow alone reserves a mark column. Processing keeps its own
-           unchanged title markup and geometry. */
+        /* Processing and workflow headings share the brand mark and ink. */
         .workflow-title {
             position: relative;
             overflow: visible;
