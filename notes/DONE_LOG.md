@@ -121,6 +121,20 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V4.8: восстановленный UI и точечные исправления
+
+**completed: техническая реализация и доставка,30ноября2026, работа3.17.4.6.**
+Runtime5808ae1a, approved UI V4.6 восстановлен. Processing shared mark/ink +objects,
+Object служебные lazy placeholders скрыты без демонтажа bridges, null/unmatched
+Partner projects находятся в отдельной Unknown группе без DB изменений.
+Password eye сохраняет show/hide, поле/кнопка/контейнер светлые при light/dark и
+hover/focus/pressed. Реальный pending bridge проверен с задержанным response.
+Полные local1506/11 (703.973s) и clean exactSHA remote1506/11 (234.584s execution)
+успешны, artifact/strict ruleset и actual same-build publicdelivery подтверждены.
+Владелец подтвердил объём, не production acceptance. Новый checkpoint не создан.
+Multi-tab механизм не реализован. [Протокол](LABOR_V4_8_INTERFACE_2026_11_30.md).
+
+
 ### Labor V4.7: утверждённый возврат интерфейса V4.5
 
 **completed: технический откат, полная проверка и публикация.**30ноября2026,

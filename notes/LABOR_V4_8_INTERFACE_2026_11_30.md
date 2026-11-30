@@ -1,6 +1,6 @@
 # Labor V4.8: интерфейс
 
-Статус: implementation/verification pending. Работа3.17.4.6, public LaborV4.8.
+Статус: published, technical verification passed, owner production acceptance pending. Работа3.17.4.6, public LaborV4.8.
 
 Владелец30ноября подтвердил Cmd+новую Core-вкладку как триггер cold black loading
 и разрешил повторить весь UI V4.6 поверхV4.7. Это не acceptance всех сценариев.
@@ -39,3 +39,48 @@ Canonical app-ссылки и старые/directCore маршруты треб�
 Tab-lock сам по себе не cross-device security/DB concurrency protection.
 Новый router/reconnect/lock или автоперехват не одобрены. TODO остаётся единственным
 бэклогом, этот файл является протоколом release scope/evidence.
+
+
+## Проверка и публикация
+
+Runtime5808ae1a69fb79fa438955388eb70d074234189d, build
+`labor-v4.8-b20261130175102-interface-detection-v8.4.29`.
+Local полный1506/11:703.973s. Запуск до commit от базы683b176c с dirty tree;
+все24 файла hashed до/после и byte-identical с runtime commit. Это не clean local
+checkout; независимый официальный exactSHA gate clean,1506/11 без сокращений.
+Первый local attempt:1505 passed/1 failed, старое literal HTML assertion без
+нового data-partner-id. Оно обновлено под тот же native details contract;
+отдельный parser и actual browser проверяют изоляцию Partner/Unknown и no-rerun.
+Визуальный probe выявил тёмные края accessory container после первого button-only
+CSS, контейнер исправлен до runtime candidate. Light/dark8 native состояний и
+сохранение значения/show-hide проверены, screenshots отдельно сохранены.
+
+Серые40px blocks подтверждены как настоящие Streamlit stSkeleton, в том числе
+в0px custom material bridge. CSS scoped только Object/aria-hidden placeholders.
+Браузерный тест держит настоящий component response, проверяет displaynone/0px
+при смонтированном iframe, затем освобождает его и проходит editor/финансовые checks.
+Processing shared heading сравнивается с настоящим Project header1280/390/320,
+старые progress/timer/receipt/failure/repeat сценарии сохранены.
+
+GHA46478707657, gate142062556120, artifact15405304345,
+SHA25692d20602173859f9f0028605fdecca5b0aac68205a01903304ff9ed7208ccb36.
+CRC/safeZIP/exactSHA/clean/4shards/полный состав/новые и старые receipts проверены.
+Execution interval234.584s, весь workflow271s. Параллельная CI без изменений.
+Штатный publisher проверил active strict/no-bypass ruleset27499066/trustedApp15368;
+после публикации это подтверждено повторно. Main не обходился/не force-pushed.
+Candidate archive5235627bytes, CRC/all24 files/journal byte match под неизменным
+5242880 guard, lossless compression и прежние exclusions. Receipts в evidence.
+
+Actual anonymous public IABtab20: Core и wrapper одинаковогоV4.8 build, iframe
+is-ready, Sign in, Password input/button/accessory white. Public version.json200
+и Core health200/ok. Ранний urllib probe403 разрешён обычным UA read-only probe;
+готовность подтверждена настоящим browser DOM, не одним deployment status.
+Pages142066493312 success; отдельный legacy Workers142069818264 failure, причина
+unknown, не исправлялась в этой UI задаче. Fresh authenticated owner/model-output
+acceptance pending; полного нового checkpoint нет. Runtime published по прямому
+разрешению владельца, multi-tab обсуждение после готовности, без реализации.
+
+Evidence: local-full/gate-report.json, candidate-source-hashes.json,
+local-final-verification.json, official-gate-verification.json,
+public-delivery.json, remote-enforcement.json, candidate-backup-verification.json
+в labor-v4.8-verification каталоге текущего desktop task.

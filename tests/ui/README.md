@@ -8,6 +8,16 @@ Each shard and the final consolidated artifact preserve failure evidence.
 Local default runner still runs the full original sequence. No suite, assertion,
 deadline, remote rule, dependency lock or docs-only boundary is weakened.
 
+Labor V4.8 reapplies all V4.6 contracts after the owner-approved V4.7 return.
+Processing compares its mark/ink heading against the real shared Project header
+at1280/390/320 and retains every timer/progress case. Calculation holds the real
+Object material component response to verify native lazy skeletons stay hidden
+while the bridge remains mounted. Objects requires a separate native Unknown
+partner group, correct ownership and no rerun. Screen recovery checks the whole
+native password field/eye/accessory under light/dark system themes, rest/hover/
+focus/pressed, preserving show/hide and typed values. All prior checks remain.
+Multi-tab behavior is design-only, no lock/router/reconnect change in this release.
+
 Labor V4.6 extends Calculation to open every existing Labor detail, including
 native CNC operations, Elements/Common parts, assembly totals and per-block
 operations. Actual row font/height/dividers/parent axis and absence of enclosing

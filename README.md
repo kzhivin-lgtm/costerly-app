@@ -1,16 +1,14 @@
 # Costerly
 
-Текущий production: **Labor V4.7, интерфейс V4.5**,30ноября2026,
-runtime `386c825e9abe5208e5608a1afee40a907ff43ea4`. По явному решению владельца интерфейс
-возвращён к `de9b03b7`: все product bytes совпадают с V4.5 кроме новой синхронной
-метки сборки. Параллельная CI сохранена. Полный UI прошёл local1505/11 до
-переименования; финальные метки дополнительно1505/3 local и полный clean
-exact-SHA GitHub1505/11 gate; artifact, strict/no-bypass и
-фактическая доставка одинакового Core/wrapper build подтверждены.
-Следующий шаг: свежий прогон Lev1 владельцем на app.costerly.ai. V4.6 повторно
-не накатывать до его результата и решения. Отдельная проработка маршрутизации
-и новых вкладок записана в TODO. Откат не объявляется исправлением Cmd/Core пути.
-[Протокол](notes/LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#published-v47-restoring-v45).
+Текущий production: **Labor V4.8**,30ноября2026, runtime `5808ae1a69fb79fa438955388eb70d074234189d`.
+Возвращён approved UI V4.6, добавлены общий Processing heading/objects,
+скрытие Object lazy placeholders, отдельная Unknown группа в Partners и
+светлый native Password toggle. Local1506 Python/11 browser suites passed;
+clean exact-SHA remote1506/11, artifact, active strict/no-bypass и фактические
+Core/wrapper build `labor-v4.8-b20261130175102-interface-detection-v8.4.29` подтверждены.
+Свежий прогон владельца pending. Несколько вкладок: только обсуждение,
+реализация lock/router/reconnect не входит вV4.8.
+[Протокол](notes/LABOR_V4_8_INTERFACE_2026_11_30.md).
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
 Сохранён [полный checkpoint V4.3 с частичной приёмкой](notes/LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),

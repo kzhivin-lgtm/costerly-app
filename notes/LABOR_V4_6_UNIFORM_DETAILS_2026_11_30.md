@@ -263,3 +263,12 @@ Evidence directory: labor-v4.6-rollback-v4.5-verification alongside V4.6 evidenc
 Separate legacy Workers check142030277262 failed, Pages142027475543 and UI gate
 succeeded. Cause unknown; deferred integration repair not resumed. Final workflow
 17:00:28-17:04:46UTC,258s wall time (4m18s), full1505/11 retained.
+
+
+## Owner-authorized V4.8 reapplication
+
+30November: owner confirmed Cmd/newCoretab as the trigger and explicitly chose
+V4.8 reapplication of all V4.6 UI with the additional Processing/placeholder/
+Unknown/auth-eye requests. The earlier deferred return condition is superseded.
+V4.8 runtime5808ae1a published, technical1506/11/delivery passed, owner acceptance
+pending. Multi-tab only discussion. [Current protocol](LABOR_V4_8_INTERFACE_2026_11_30.md).
