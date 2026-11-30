@@ -1,12 +1,14 @@
 # Costerly
 
-Текущий production: **Labor V4.3**, исправление приёмки29ноября2026,
-runtime `24f7f0197311cd607664579ed814522d8d4c9159`. Materials использует оформление Labor:
-шрифт названий/сумм, uppercase,42px, отступы и заполненные стрелки. Все строки,
-включая assumptions, находятся в группах по сохранённому типу каталога. Покрыты59
-активных семейств; источникC/I/A не влияет на категорию. Цены/формулы сохранены.
+Текущий production: **Labor V4.4**,30ноября2026,
+runtime `78fe2fbef8cc349f2de637e474ab4dcf81a5e565`. В Object превью, нейтральные название/QTY и Self Cost
+собраны в верхнюю белую плашку, три равные кнопки находятся под ней. Вложенные
+Materials/parts выровнены, Front panels вмещает реальные варианты, листья без
+деталей не показывают стрелки. APPROVED использует мягкую палитру Saved,
+кнопки Profile используют IBM Plex Mono с сохранением размеров по роли.
 1489 Python/11 browser suites прошли local и clean exact-SHA GitHub gate;
-Core/wrapper delivery подтверждён. Свежая приёмка владельцем открыта.
+официальный артефакт, remote enforcement и фактический Core/wrapper delivery
+подтверждены. Свежая приёмка владельцем открыта.
 [История и границы](notes/RELEASE_HISTORY.md).
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).

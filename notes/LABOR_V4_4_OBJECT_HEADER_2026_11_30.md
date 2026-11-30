@@ -95,3 +95,49 @@ The lossless compact attempt was also rejected,5250727bytes,7847bytes over
 the same limit. The generated untracked .pytest_cache was moved intact into
 the local gate evidence folder before packaging again. No tracked source,
 record or staged byte was removed, and the helper/guard remain unchanged.
+
+## Published exact-SHA release
+
+Published30November2026 via the normal promote_ui_release publisher, runtime
+`78fe2fbef8cc349f2de637e474ab4dcf81a5e565`, build
+`labor-v4.4-b20261130085402-object-header-nested-origins-detection-v8.4.29`.
+The main ref was independently read after publication and matched this SHA.
+
+- Clean exact-SHA [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46387851573/job/141742591978):
+  run46387851573/job141742591978,1489 Python and all11 browser suites passed,
+  575.810s. No dirty working tree in the official report.
+- Official artifact15362126930,2011620bytes, SHA256
+  `6e27954222c13689f9bcb30ce63d13221897bc45751bc87c35a4aee3dc2992d6`.
+  Digest, ZIP CRC, clean exact SHA, every stage exit0,11 suites and retained
+  File Review/Material-group receipts were independently validated.
+- Candidate source backup5220292bytes, unchanged5MiB guard and exclusions,
+  ZIP CRC and all16 staged files byte-identical. SHA256
+  `0fbab86f963dd725838f07cd86bdd6953144e10835349e40430c28c50c9fa07e`.
+  Owner journal71 lines and node_modules preserved outside the commit.
+- Ruleset27499066 remains active/strict, trusted GitHub Actions App15368,
+  no bypass actors, main deletion/non-fast-forward protections. Actual remote
+  enforcement was checked before and independently after publication.
+- Core deployment8161676576, provider label costerly / staging, success at
+  09:21:40UTC. Provider naming alone is not proof of production delivery.
+  Fresh public CUA load showed exactly V4.4 in Core DOM and wrapper meta,
+  iframe is-ready, visible Sign in. Anonymous delivery, not authenticated
+  owner acceptance. First existing connection still had V4.3 and was explicitly
+  reloaded after provider success before recording delivery.
+- Public version.json (no-cache) and Core health returned200 with exact V4.4
+  and ok at09:23:04UTC. Earlier cache-busted HTTP probe returned403 and was
+  not counted as success; actual browser build evidence and subsequent endpoint
+  results are retained separately.
+- Separate legacy Workers Builds check141744497480 failure exposes only a
+  Cloudflare build link, annotations0, no cause in GitHub output. Pages/UI gate
+  passed; actual Core/wrapper delivery confirmed. This existing deferred issue
+  is not claimed fixed and no unrelated repair was started.
+
+Evidence root: this chat's labor-v4.4-verification folder, including local,
+official-ui-contract, official-gate-verification.json, candidate-backup.json,
+remote-checks/ruleset, post-publish-remote and public-delivery receipts.
+
+Implementation and publication are technically complete. Owner approved the
+mockup and release, but fresh authenticated Object/Profile production acceptance
+remains open in the same TODO entries. No new fully accepted checkpoint is
+claimed. Preserve fully accepted V3.11 and partial V3.12/V4.3 checkpoints and
+all existing deferrals. Release records do not resume another workstream.

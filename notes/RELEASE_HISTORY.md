@@ -5,17 +5,18 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
-## Текущее состояние на 29 ноября 2026
+## Текущее состояние на30ноября2026
 
-[verified] Production: **Labor V4.3**, исправление приёмки, commit `24f7f0197311cd607664579ed814522d8d4c9159`,
-build `labor-v4.3-b20261129163911-catalog-groups-labor-style-detection-v8.4.29`. Все59 активных семейств, assumptions и неоценённые
-строки категоризируются; Furniture leg входит в Hardware. Строк вне групп нет,
-Other materials видна только для реально нетипизированных старых данных.
-Оформление групп/цифр/капслок/42px/стрелки использует Labor CSS. Цены сохранены.
-Full local gate1489/11:649.589s, clean exact-SHA GitHub1489/11:608.461s;
-официальный артефакт, strict/no-bypass и публичная доставка проверены отдельно.
-Это техническое исправление; свежая приёмка владельца остаётся открытой.
-[Протокол](LABOR_V4_3_MATERIAL_GROUPS_2026_11_29.md#published-acceptance-correction).
+[verified] Production: **Labor V4.4**, commit `78fe2fbef8cc349f2de637e474ab4dcf81a5e565`,
+build `labor-v4.4-b20261130085402-object-header-nested-origins-detection-v8.4.29`. Утверждённая десктопная шапка Object, Self Cost и действия
+наверху; оси вложенных Materials/parts, полный Front panels selector, листья
+без стрелок. Мягкий APPROVED после server acknowledgement, Save без зелёного
+акцента после approval. Все кнопки Profile IBM Plex Mono, размеры по роли сохранены.
+Full local gate1489/11:671.229s, clean exact-SHA GitHub1489/11:575.810s.
+Официальный artifact digest/CRC, active strict/no-bypass ruleset и публичные
+Core/wrapper builds проверены независимо. Свежая production-приёмка владельца
+остаётся открытой; отдельный legacy Workers Builds failure не объявлен исправленным.
+[Протокол](LABOR_V4_4_OBJECT_HEADER_2026_11_30.md#published-exact-sha-release).
 
 Последний сохранённый checkpoint: **Labor V4.3, partial owner acceptance**,
 [полный пакет и восстановление](LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),915 runtime файлов,
@@ -29,6 +30,13 @@ Full local gate1489/11:649.589s, clean exact-SHA GitHub1489/11:608.461s;
 runtime. Documentation-only обновление журналов не повышает версию приложения.
 
 ## Labor V4
+
+- **V4.4,30.11.2026**, runtime `78fe2fbe`: верхняя плашка Object с превью,
+  названием/QTY и Self Cost, действия под плашкой. Вложенные оси Materials/parts,
+  intrinsically sized Front panels, настоящие листья без стрелок. Мягкий
+  APPROVED/Saved и Mono для кнопок Profile.1489/11 local/clean exact-SHA gate,
+  официальный артефакт и фактическая доставка успешны. Приёмка владельцем открыта.
+  [Протокол](LABOR_V4_4_OBJECT_HEADER_2026_11_30.md#published-exact-sha-release).
 
 - **V4.3, исправление приёмки29.11.2026**, runtime `24f7f019`: все59 семейств,
   assumptions независимо отC/I/A, сохранённый family у неоценённых строк,
