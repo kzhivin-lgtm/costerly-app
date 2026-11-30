@@ -160,7 +160,7 @@ def _row_values(section: dict[str, object], row: dict[str, object]) -> list[str]
             percent = _number_text(row.get("policy_percent"))
             basis = "coating materials" if row.get("policy_basis") == "coatings" else "primary materials"
             return [
-                _escape(row.get("item")),
+                f'<span class="object-detail-material-name">{_escape(row.get("item"))}</span>',
                 _escape(row.get('policy_description') or (f"{percent}% of {basis}" if percent else "Formula")),
                 _escape("Formula"),
                 _escape("—"),
@@ -493,14 +493,14 @@ def coating_table_section(audit) -> dict:
 
 
 def work_detail_rows_html(rows) -> str:
-    return ''.join(f'<li data-row-key="{_escape(row["row_key"])}">{_escape(row["text"])}</li>' for row in rows)
+    return ''.join(f'<li class="object-detail-table-cell" data-row-key="{_escape(row["row_key"])}">{_escape(row["text"])}</li>' for row in rows)
 
 
 def work_details_html(rows, *, key=None) -> str:
     if not rows and key is None:
         return ''
     attr = f' data-reference-list="{_escape(key)}"' if key else ''
-    return f'<ul{attr}>' + work_detail_rows_html(rows) + '</ul>'
+    return f'<ul class="object-detail-reference-list"{attr}>' + work_detail_rows_html(rows) + '</ul>'
 
 
 def coating_detail_rows(audit):
@@ -715,7 +715,7 @@ def _footer_html(
         'Back to Project'
         '</a>'
         '<button type="button" class="object-detail-footer-button object-detail-footer-button--secondary '
-        'object-detail-material-save" disabled>Save changes</button>'
+        'object-detail-material-save" disabled>Save Changes</button>'
         f'<a class="object-detail-footer-button object-detail-footer-button--primary'
         f'{" object-detail-approved" if approved else ""}" href="?{approve_params}" '
         'data-streamlit-bridge-key="object_detail_approve_bridge" '

@@ -1,4 +1,4 @@
-import { statePath, reportPath, fixturePath, chromeOptions, expandMaterials } from './support.mjs';
+import { statePath, reportPath, fixturePath, chromeOptions, expandMaterials, checkWorkflowActionTypography, checkHeaderButtonTypography } from './support.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -60,6 +60,7 @@ try {
   let frame=await (await page.locator('#costerly-app-frame').elementHandle()).contentFrame();
   const core=page.frameLocator('#costerly-app-frame');
   await core.getByRole('button',{name:'Last Estimate',exact:true}).waitFor();
+  const headerTypography=await checkHeaderButtonTypography(core);
   await page.locator('iframe.is-ready').waitFor();
   if(!cfg.old) await frame.waitForFunction(()=>window.__costerlyWorkflowTransition?.enabled());
   if(cfg.restoreDocument){
@@ -145,6 +146,8 @@ try {
     assert.ok(!(await frame.evaluate(()=>document.querySelector('.stMain').scrollTop)));
    } else assert.equal(covered.length,0);
    if(label.includes('New Estimate'))counts.clickToReadyMs=Date.now()-clickStarted;
+   report['actionTypography_'+screen+'_'+cfg.name]=await checkWorkflowActionTypography(core,screen);
+   if(screen!=='login')report['headerTypography_'+screen+'_'+cfg.name]=await checkHeaderButtonTypography(core,headerTypography);
    actions.push(counts);
    console.log(cfg.name, label, JSON.stringify(counts));
   }

@@ -1,4 +1,4 @@
-import { statePath, reportPath, fixturePath, chromeOptions } from './support.mjs';
+import { statePath, reportPath, fixturePath, chromeOptions, checkHeaderButtonTypography } from './support.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync,writeFileSync,rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -51,7 +51,7 @@ async function boot(value={},route='',readyObserver=null){
  await page.locator('iframe.is-ready').waitFor();
  const frame=await (await page.locator('#costerly-app-frame').elementHandle()).contentFrame();
  await frame.waitForFunction(()=>window.__costerlyWorkflowTransition?.enabled());
- return {page,core,frame};
+ return {page,core,frame,headerTypography:await checkHeaderButtonTypography(core)};
 }
 async function move(ctx,label,target){
  const offset=await ctx.page.evaluate(()=>navMessages.length);
@@ -72,7 +72,8 @@ const tab=async(ctx,name)=>{
  await ctx.core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const id=await ctx.core.locator('[data-costerly-render-id]').last().getAttribute('data-costerly-render-id');
  assert.notEqual(id,old);
- const typography=await ctx.core.locator('button:visible').evaluateAll(nodes=>nodes.filter(n=>n.innerText.trim()).map(n=>({text:n.innerText,font:getComputedStyle(n.querySelector('p')||n).fontFamily})));
+ const typography=await ctx.core.locator('button:visible').evaluateAll(nodes=>nodes.filter(n=>n.innerText.trim()&&!n.closest('[class*="st-key-costerly_header_controls"]')).map(n=>({text:n.innerText,font:getComputedStyle(n.querySelector('p')||n).fontFamily})));
+ await checkHeaderButtonTypography(ctx.core,ctx.headerTypography);
  assert.ok(typography.every(n=>n.font.includes('IBM Plex Mono')),JSON.stringify(typography));
 };
 async function waitDb(predicate){

@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,4 +45,35 @@ export async function expandMaterials(core, keys=null) {
   await group.waitFor({state:'visible'});
   if(!await group.evaluate(node=>node.open))await group.locator(':scope > summary').click();
  }
+}
+
+// V4.5: one role contract across the three existing workflow action bars.
+export async function checkWorkflowActionTypography(core,screen){
+ const selector={file_review:'.st-key-file_review_actions',objects:'.st-key-objects_actions',object_detail:'.object-detail-footer-actions'}[screen];
+ if(!selector)return null;
+ const bar=core.locator(selector);await bar.waitFor();
+ const rows=await bar.locator('button,a').evaluateAll(async nodes=>{
+  nodes.forEach(n=>getComputedStyle(n).backgroundColor);
+  await Promise.allSettled(nodes.flatMap(n=>n.getAnimations({subtree:true})).map(animation=>animation.finished));
+  return nodes.filter(n=>n.getClientRects().length).map(n=>{
+  const s=getComputedStyle(n.querySelector('p')||n);
+  return {text:n.textContent.trim(),primary:n.matches('[kind="primary"],.object-detail-footer-button--primary'),font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,case:s.textTransform,bg:getComputedStyle(n).backgroundColor};
+ });});
+ assert.equal(rows.length,screen==='file_review'?2:3,JSON.stringify({screen,rows}));
+ for(const r of rows){
+  assert.match(r.font,/IBM Plex Mono/,JSON.stringify({screen,r}));assert.equal(r.size,'16px');
+  assert.equal(r.weight,r.primary?'700':'400',JSON.stringify({screen,r}));
+  assert.equal(r.case,r.primary?'uppercase':'none',JSON.stringify({screen,r}));
+  if(['CONTINUE TO PROJECT','GENERATE PROPOSAL','APPROVE'].includes(r.text))assert.ok(['rgb(128, 73, 198)','rgb(111, 60, 180)'].includes(r.bg),JSON.stringify({screen,r}));
+ }
+ return rows;
+}
+export async function checkHeaderButtonTypography(core,baseline=null){
+ const rows=await core.locator('[class*="st-key-costerly_header_controls"] button').evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length&&n.innerText.trim()).map(n=>{
+  const s=getComputedStyle(n.querySelector('p')||n);return {text:n.innerText,font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,case:s.textTransform};
+ }).filter(n=>parseFloat(n.size)>0));
+ assert.ok(rows.length);assert.ok(rows.every(n=>!n.font.includes('IBM Plex Mono')),JSON.stringify(rows));
+ const reference=(baseline||rows)[0];
+ for(const r of rows)for(const key of ['font','size','weight','case'])assert.equal(r[key],reference[key],JSON.stringify({reference,r}));
+ return rows;
 }

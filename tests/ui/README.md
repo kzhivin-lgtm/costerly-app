@@ -1,5 +1,13 @@
 # Persistent UI release contract
 
+Labor V4.5 extends those same suites with action-role typography across File
+Review/Project/Object: actual label Mono16px, primary700/uppercase/lilac,
+secondary400/normal case, Save Changes capitalization. Profile nav is checked
+separately as Sans while internal buttons remain Mono. Material badges, rather
+than names, start at the parent arrow axis; reference rows reuse material body
+styles, indent and no bullets.18/26px header amounts supersede16/24px while
+40px desktop gaps and all prior write/recovery/financial cases remain.
+
 Labor V4.4 extends the existing Calculation/Profile suites with the approved
 Object header: one actual quantity editor and Self Cost group above cost bands,
 full-width actions, long names/large amounts, neutral name/quantity,16/24px

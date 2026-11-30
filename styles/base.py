@@ -705,6 +705,30 @@ def apply_base_css() -> None:
             cursor: not-allowed !important;
         }
 
+        /* V4.5: shared action roles. Native Markdown label wrappers have
+           their own font, so apply the role to the actual text as well. */
+        .stApp :is(.st-key-file_review_actions, .st-key-file_review_back_to_upload,
+                   .st-key-objects_actions, .object-detail-footer-actions) :is(button, a) {
+            --workflow-action-weight: 400;
+            --workflow-action-case: none;
+            font-family: var(--font-mono) !important;
+            font-size: var(--button-font-size) !important;
+            font-weight: var(--workflow-action-weight) !important;
+            text-transform: var(--workflow-action-case) !important;
+        }
+        .stApp :is(.st-key-file_review_actions, .st-key-file_review_back_to_upload,
+                   .st-key-objects_actions, .object-detail-footer-actions) :is(button, a) p {
+            font-family: var(--font-mono) !important;
+            font-size: var(--button-font-size) !important;
+            font-weight: var(--workflow-action-weight) !important;
+            text-transform: var(--workflow-action-case) !important;
+        }
+        .stApp :is(.st-key-file_review_actions, .st-key-objects_actions,
+                   .object-detail-footer-actions) :is([kind="primary"], .object-detail-footer-button--primary) {
+            --workflow-action-weight: 700;
+            --workflow-action-case: uppercase;
+        }
+
         /* This must follow the global button contract above. The shared
            header is intentionally compact on every non-Processing screen. */
         .stApp [class*="st-key-costerly_header_controls"] div[data-testid="stButton"] button {

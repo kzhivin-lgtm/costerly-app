@@ -2460,7 +2460,7 @@ def install_object_detail_input_guard(
                 button.classList.toggle("object-detail-material-save--saved", saved);
                 button.toggleAttribute("data-save-error", Boolean(message));
                 button.title = message || "";
-                button.textContent = activeSave ? (activeSave.preview ? "Calculating…" : "Saving…") : message ? "Retry save" : saved ? "Saved" : "Save changes";
+                button.textContent = activeSave ? (activeSave.preview ? "Calculating…" : "Saving…") : message ? "Retry save" : saved ? "Saved" : "Save Changes";
                 setStatus(message || (saved ? "Changes saved" : ""), saved && !message);
             };
             __MOVE_CARET_TO_END__

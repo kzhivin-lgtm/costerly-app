@@ -114,13 +114,8 @@ def apply_company_profile_css() -> None:
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4H5.8A1.8 1.8 0 0 0 4 5.8v12.4A1.8 1.8 0 0 0 5.8 20H10'/%3E%3Cpath d='M14 8l4 4-4 4'/%3E%3Cpath d='M8 12h10'/%3E%3C/svg%3E") center / contain no-repeat;
         }
 
-        .stApp:has(.company-profile-active) button,
-        .stApp:has(.company-profile-active) button p {
-            font-family: var(--font-mono) !important;
-        }
-
-        .stApp:has(.company-profile-active) [class*="st-key-costerly_header_controls"] div[data-testid="stButton"] button,
-        .stApp:has(.company-profile-active) [class*="st-key-costerly_header_controls"] div[data-testid="stButton"] button p {
+        .stApp:has(.company-profile-active) button:not([class*="st-key-costerly_header_controls"] button),
+        .stApp:has(.company-profile-active) button:not([class*="st-key-costerly_header_controls"] button) p {
             font-family: var(--font-mono) !important;
         }
 

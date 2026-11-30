@@ -35,6 +35,20 @@ async function boot(value={},width=1280,height=1000){
  return {page,core,frame};
 }
 
+async function checkReferenceRows(work){
+ const rows=await work.locator(':scope > .object-detail-work-body > .object-detail-reference-list > li').evaluateAll(nodes=>nodes.map(n=>{
+  const row=n.closest('.object-detail-work-row'),title=row.querySelector(':scope > summary .object-detail-cost-title');
+  const ts=getComputedStyle(title),arrow=getComputedStyle(title,'::before'),s=getComputedStyle(n);
+  const axis=title.getBoundingClientRect().left+parseFloat(ts.paddingLeft)+parseFloat(arrow.width)/2;
+  const text=document.createRange();text.selectNodeContents(n);
+  const material=getComputedStyle(document.querySelector('.object-detail-material-group-body .object-detail-table-cell'));
+  return {offset:text.getBoundingClientRect().left-axis,marker:s.listStyleType,font:s.fontFamily,size:s.fontSize,
+   referenceFont:material.fontFamily,referenceSize:material.fontSize,height:n.getBoundingClientRect().height,border:s.borderBottomWidth};
+ }));
+ assert.ok(rows.length,JSON.stringify(rows));
+ for(const r of rows){assert.ok(Math.abs(r.offset)<1,JSON.stringify(r));assert.equal(r.marker,'none');assert.equal(r.font,r.referenceFont);assert.equal(r.size,r.referenceSize);assert.ok(r.height>=42);assert.equal(r.border,'1px');}
+}
+
 async function assertApprovedObjectHeader(core,width){
  await core.locator('[data-costerly-screen="object_detail"][data-costerly-render-id]').waitFor({state:'attached'});
  const header=core.locator('.object-detail-header-card');await header.waitFor();
@@ -60,7 +74,7 @@ async function assertApprovedObjectHeader(core,width){
     qtyColor:getComputedStyle(node.querySelector('[data-object-quantity-input]')).color,buttonFonts:[...actions.querySelectorAll('a,button')].map(n=>getComputedStyle(n).fontFamily)};
   });
   assert.equal(layout.after,true,JSON.stringify(layout));assert.ok(layout.width<1,JSON.stringify(layout));assert.equal(layout.fits,true,JSON.stringify(layout));
-  assert.deepEqual(layout.fonts,[{size:'16px',weight:'400'},{size:'16px',weight:'400'},{size:'24px',weight:'700'}]);
+  assert.deepEqual(layout.fonts,[{size:'18px',weight:'400'},{size:'18px',weight:'400'},{size:'26px',weight:'700'}]);
   assert.ok(layout.buttonFonts.every(n=>n.includes('IBM Plex Mono')),JSON.stringify(layout));
   assert.equal(layout.nameFont,'24px');assert.equal(layout.nameColor,'rgb(42, 31, 44)',JSON.stringify({width,layout}));assert.equal(layout.qtyColor,'rgb(42, 31, 44)',JSON.stringify({width,layout}));
   assert.ok(layout.right.every(n=>Math.abs(n)<1),JSON.stringify(layout));assert.ok(Math.max(...layout.captions)-Math.min(...layout.captions)<1,JSON.stringify(layout));
@@ -94,14 +108,15 @@ async function frontPanelChecks(){
    const ts=getComputedStyle(title),arrow=getComputedStyle(title,'::before'),axis=title.getBoundingClientRect().left+parseFloat(ts.paddingLeft)+parseFloat(arrow.width)/2;
    const label=input.closest('label').firstElementChild,rect=input.getBoundingClientRect();
    const ghost=[...input.parentElement.querySelectorAll('.object-detail-front-panels-size')];
-   return {front:label.getBoundingClientRect().left-axis,names:[...group.querySelectorAll('.object-detail-material-name')].map(n=>n.getBoundingClientRect().left-axis),
+   return {front:label.getBoundingClientRect().left-axis,badges:[...group.querySelectorAll('.object-detail-material-source')].map(n=>n.getBoundingClientRect().left-axis),names:[...group.querySelectorAll('.object-detail-material-name')].map(n=>n.getBoundingClientRect().left-axis),
     visible:rect.right<=group.getBoundingClientRect().right,optionCount:input.options.length,ghostCount:ghost.length,
     widest:Math.max(...ghost.map(n=>n.scrollWidth)),width:rect.width};
   });
   // The owner targets desktop. Narrow views retain the accepted compact summary
   // indents while keeping the wider selector and material labels on one origin.
-  if(width>=1000){assert.ok(Math.abs(origins.front)<1,JSON.stringify({width,origins}));assert.ok(origins.names.every(n=>Math.abs(n)<1),JSON.stringify({width,origins}));}
-  else assert.ok(origins.names.every(n=>Math.abs(n-origins.front)<1),JSON.stringify({width,origins}));
+  if(width>=1000){assert.ok(Math.abs(origins.front)<1,JSON.stringify({width,origins}));assert.ok(origins.badges.length&&origins.badges.every(n=>Math.abs(n)<1),JSON.stringify({width,origins}));}
+  else assert.ok(origins.badges.every(n=>Math.abs(n-origins.front)<1),JSON.stringify({width,origins}));
+  assert.ok(origins.names.every(n=>Math.abs(n-origins.front-23)<1),JSON.stringify({width,origins}));
   assert.equal(origins.visible,true,JSON.stringify(origins));assert.equal(origins.ghostCount,origins.optionCount);
   if(width>=1000)assert.ok(origins.width+2>=origins.widest,JSON.stringify(origins));
   assert.equal(await picker.inputValue(),'ldsp');
@@ -135,7 +150,7 @@ async function frontPanelChecks(){
   assert.equal(immediate.shadow,'none');assert.equal(immediate.padding,'0px');assert.equal(immediate.border,'0px');
   await core.getByRole('button',{name:'Calculating…',exact:true}).waitFor();
   await page.screenshot({path:reportPath('front-material-changing-'+width+'.png')});
-  await core.getByRole('button',{name:'Save changes',exact:true}).waitFor();
+  await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
   assert.equal(await core.locator('.object-detail-material-changing').count(),0);
   assert.equal(await picker.inputValue(),'mdf');
   assert.equal(await core.locator('.object-detail-material-name').first().innerText(),'MDF 17 mm');
@@ -154,7 +169,7 @@ async function frontPanelChecks(){
    await picker.selectOption('ldsp');
    await picker.selectOption('mdf');
    assert.equal(await core.locator('.object-detail-material-changing').count(),1);
-   await core.getByRole('button',{name:'Save changes',exact:true}).waitFor();
+   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
    await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   }
   await save.click();
@@ -162,7 +177,7 @@ async function frontPanelChecks(){
    await core.getByRole('button',{name:'Saving…',exact:true}).waitFor();
    await picker.selectOption('plywood');
    assert.equal(await core.locator('.object-detail-material-changing').count(),1);
-   await core.getByRole('button',{name:'Save changes',exact:true}).waitFor();
+   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
    await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
    assert.equal(readFileSync(statePath('front-choice'),'utf8'),'mdf');
    await checkMaterialGroupTotals(frame);
@@ -232,7 +247,7 @@ async function coatingChecks(){
   const root=core.locator('[data-cost-band="labor"]');
   const other=await core.locator('[data-field="labor_hours"]:not([data-line-id="part-coating"])').evaluateAll(nodes=>nodes.map(n=>[n.dataset.lineId,n.dataset.originalValue]));
   await picker.selectOption('veneered_mdf');
-  await core.getByRole('button',{name:'Save changes',exact:true}).waitFor();
+  await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
   await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   assert.equal(await core.locator('[data-cost-band="part-coating"]').isVisible(),true,'Finishing becomes visible after the existing material preview receipt');
   assert.equal(await hours.innerText(),'5.1');
@@ -244,10 +259,11 @@ async function coatingChecks(){
   assert.equal(await core.locator('[data-cost-band="part-coating"]').evaluate(n=>n.open),true);
   const coatingTable=core.locator('[data-reference-list="coating"]');
   assert.equal(await coatingTable.locator('[data-row-key="lacquer"]').innerText(),'Wood lacquer · 2.12 m² · 40 min/m² · ₪100/h · Batch preparation included');
+  await checkReferenceRows(core.locator('[data-cost-band="part-coating"]'));
   await coatingTable.evaluate(n=>n.coatingTableWitness='retained');
   const boardPrice=await core.locator('.object-detail-unit-price').first().innerText();
   await picker.selectOption('veneered_mdf_oil');
-  await core.getByRole('button',{name:'Save changes',exact:true}).waitFor();
+  await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
   await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   assert.equal(await hours.innerText(),'1.2');
   assert.equal(await core.locator('.object-detail-unit-price').first().innerText(),boardPrice);
@@ -461,7 +477,7 @@ async function detailSaveChecks(){
   assert.equal((readFileSync(journal,'utf8').match(/approve object/g)||[]).length,approvalCount,'Unchanged APPROVED does not submit another write');
   await expandMaterials(core);
   await picker.selectOption('plywood');
-  await core.getByRole('button',{name:'Save changes',exact:true}).waitFor();
+  await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
   await core.getByRole('link',{name:'APPROVE',exact:true}).waitFor();
   await save.click();await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
   assert.equal(await core.getByRole('link',{name:'APPROVED',exact:true}).count(),0);
@@ -490,7 +506,7 @@ async function specialAssemblyChecks(){
   await hardware.fill('1.0');await hardware.press('Tab');
   const changed=Number(await core.locator('[data-cost-band="labor"]').getAttribute('data-labor-total-hours'));
   assert(Math.abs(changed-Number(base)-(1-.625))<.00001,'Hardware changes only its own share');
-  await core.getByRole('button',{name:'Save changes',exact:true}).click();await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
+  await core.getByRole('button',{name:'Save Changes',exact:true}).click();await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
   await core.locator('[data-cost-band="labor"] > summary').click();await core.locator('[data-cost-band="assembly-stage"] > summary').click();
   assert.equal(await hardware.innerText(),'1.0');assert.equal(await additional.innerText(),'14.0');
@@ -612,7 +628,7 @@ await materialRowGeometry();
   await core.locator('[data-cost-band="assembly-stage"] > summary').click();
   await zero.focus();assert.equal(await zero.innerText(),'');
   await zero.press('Tab');assert.equal(await zero.innerText(),'0.0');
-  assert.equal(await core.getByRole('button',{name:'Save changes',exact:true}).isDisabled(),true,'Focus and untouched blur do not create a material draft');
+  assert.equal(await core.getByRole('button',{name:'Save Changes',exact:true}).isDisabled(),true,'Focus and untouched blur do not create a material draft');
   await core.locator('[data-cost-band="assembly-stage"] > summary').click();
   const preparation=core.locator('[data-cost-band="preparation-packing"]');
   assert.equal(await preparation.locator(':scope > summary [data-labor-column="total"]').innerText(),'₪16');
@@ -625,6 +641,7 @@ await materialRowGeometry();
   assert.equal(await packing.evaluate(n=>n.open),packingOpen);
   await packing.locator(':scope > summary .object-detail-cost-title').click();
   assert.match(await packing.innerText(),/B01 · M · 1 × 15 min/);
+  await checkReferenceRows(packing);
   for(const key of ['part-production','assembly-stage'])await core.locator(`[data-cost-band="${key}"] > summary`).click();
   const openCnc=async()=>{
    const sheet=core.locator('[data-cost-band="sheet-processing"]');
@@ -699,7 +716,7 @@ await materialRowGeometry();
   const hours=core.getByRole('textbox',{name:'Block Assembly hours',exact:true});
   await hours.waitFor();
   report['cancelObjectHours'+width]=await checkNumericCancellation(hours);
-  assert.equal(await core.getByRole('button',{name:'Save changes',exact:true}).isDisabled(),true);
+  assert.equal(await core.getByRole('button',{name:'Save Changes',exact:true}).isDisabled(),true);
   await frame.waitForFunction(()=>window.__costerlyObjectDetailDraft?.context?.objectId==='object-001');
   const assembly=core.locator('[data-cost-band="assembly"]');
   const inputOpen=await assembly.evaluate(node=>node.open);

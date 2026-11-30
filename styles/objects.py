@@ -679,9 +679,6 @@ def apply_objects_css() -> None:
             border-color: rgba(52, 168, 83, 0.48) !important;
             color: #26763B !important;
         }
-        .stApp .st-key-objects_actions button {
-            text-transform: none !important;
-        }
         .st-key-objects_actions {
             padding-top: 0;
         }
@@ -810,10 +807,6 @@ def apply_objects_css() -> None:
             background: var(--document-icon-color);
             color: white;
             font: 700 8px/11px Arial, sans-serif;
-        }
-        .stApp .st-key-objects_actions [class*="st-key-objects_generate_proposal_"] button,
-        .stApp .st-key-objects_actions .st-key-final_approval_approved button {
-            text-transform: uppercase !important;
         }
         @media (max-width: 900px) {
             .st-key-objects_header_toolbar {

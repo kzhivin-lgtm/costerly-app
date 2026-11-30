@@ -1,0 +1,122 @@
+# Labor V4.5: workflow action roles and nested row alignment
+
+Owner requested and authorized implementation/publication30November2026 after
+reviewing V4.4 production screenshots11:37 and11:41. Existing work3.17.4.6,
+same ongoing Labor/MVP stream, no new block. GitHub main version was read as
+V4.4. Baseline runtime78fe2fbef8cc349f2de637e474ab4dcf81a5e565, records47c39892.
+V4.4 design was liked, but owner reported badge/list/button inconsistencies.
+This is partial visual acceptance, not full production-flow acceptance.
+
+## Approved before / after
+
+1. Materials: the parent triangle axis now locates the left edge of C/I/A badges,
+   rather than the material name. Names follow17px badge+6px gap. Reserve that
+   column for unmarked/formula rows too. Front panels remains on the parent axis;
+   existing category membership, numeric columns, editors and source meanings stay.
+2. Secondary Labor details (coating, hardware, additional work, trial installation,
+   packing) retain their real list semantics/row keys but lose bullet dots. Reuse
+   normal table-cell type/42px rows/borders and align text with the nearest parent
+   triangle axis. No fabricated disclosure or C/I/A badges. Keep reference-list
+   receipt reconciliation and retained DOM nodes.
+3. Object header amounts18px/400, Total26px/700, desktop40px gaps, previous
+   caption/right/baseline axes. Source preview, name/QTY, padding and action placement
+   remain. Narrow views retain usable reflow, with12px amount gaps to fit six-digit
+   values at the requested larger sizes. Owner targets desktop, no mobile redesign.
+4. Profile: internal button families stay IBM Plex Mono with their previous role
+   sizes/weights. The shared top navigation returns to its ordinary shared rendered-text
+   contract across all pages. V4.4's broad family rule unintentionally included it;
+   exclude navigation at the owning Profile selector instead of changing global nav.
+5. File Review, Project and Object main action bars share one CSS role rule:
+   IBM Plex Mono16px; primary CONTINUE TO PROJECT/GENERATE PROPOSAL/APPROVE use
+   bold700/uppercase/lilac. Secondary Back to Upload, Back to File Review,
+   Back to Project, Save Changes and Set Prices use400/normal case. Save Changes
+   has capital C on initial render and subsequent client reconciliation.
+   Existing Saved/APPROVED soft-green confirmations, generated Download Proposal,
+   disabled, calculating/saving/approving, error/retry and locks retain their states.
+
+These owner-approved changes explicitly supersede only V4.4's name-at-axis,
+16/24px amount sizes, all-Profile-buttons-including-nav font expectation, and
+previous secondary action weight/case/Save label. Previous functional and
+interaction requirements remain protected.
+
+## Verification matrix and release boundary
+
+- Existing Navigation: actual native button label styles and HTML links on all
+  three bars, primary/secondary roles; common top navigation matches the initial ordinary header.
+- Existing Calculation: badge starts at parent axis, name follows17+6px; widest
+  real/source selector preserved;18/26px six-digit/long-name geometry and40px
+  desktop gaps. Packing/coating reference rows match material body typography,
+ 42px/border, correct parent indent and no marker. Existing row receipt/node
+  retention, writes, financial/quantity/material/focus/keyboard/error flows stay.
+- Existing Profile suites: internal text buttons Mono, shared nav Sans, original
+  role sizes and all save/retry/recovery scenarios.
+- Full tools/run_ui_contract.py local and exact-SHA trusted GitHub gate remain
+  mandatory; normal promote_ui_release publisher, actual public Core/wrapper
+  delivery and separate owner production acceptance. No new model calls,
+  callback, timer, observer, background work, data schema or pricing rules.
+
+Do not touch the owner's71 journal lines or node_modules symlink. Preserve
+fully accepted V3.11 and partial V3.12/V4.3 checkpoints. Glass/mirror/LKM pricing,
+filename/logout checks and legacy Workers integration remain deferred.
+
+## Diagnostic verification
+
+First full local attempt:1489 Python passed25.172s. The added Navigation family
+assertion failed8.156s because it assumed the parent button's Space Grotesk was
+also the native paragraph's actual family. The ordinary label is Source Sans;
+Profile's broad V4.4 label override was the defect. Revised the new assertion to
+compare actual visible label family/size/weight/case with the initial unchanged
+ordinary header on every screen, and explicitly reject Mono in shared nav.
+No old check removed and no product-style compensation added for this test error.
+
+Second full local attempt:1489 Python passed23.345s; Navigation failed the new
+actual-label Mono check11.933s. A focused12.094s browser diagnostic confirmed a
+native Markdown DIV between button and paragraph declares Source Sans/400/14px,
+so p:inherit inherits that DIV rather than the Mono button. Replaced the shared
+inheritance assumption with explicit label family/size and inherited custom role
+variables for weight/case. No global navigation change. Reference rows reuse the
+existing table-cell font inheritance instead of a separate font declaration.
+
+Third full attempt:1489 Python passed23.192s. Navigation reached Object and
+confirmed Mono16px/700/uppercase APPROVE, but the added exact color test sampled
+rgb126/71/196 during the existing140ms hover transition rather than either
+endpoint. The test now waits for actual existing button animations to settle,
+without disabling animations or changing runtime behavior. No arbitrary sleep.
+Reference-list spacing is scoped directly to its owning work-body to override
+framework list defaults; shared table-cell typography remains reused.
+
+Fourth full attempt:1489 Python passed23.487s. Navigation passed the new action
+roles/header equality checks through current/old/narrow/restored contexts and
+all existing transitions, then the added nav helper incorrectly required a
+header after the deliberate Sign out -> login transition (90.301s). Login
+intentionally has no header. Scoped only that new helper to non-login screens;
+all earlier auth/logout/transition assertions remain. Runtime was unchanged.
+
+Fifth full attempt:1489 Python passed23.366s, Navigation passed135.275s.
+Calculation reached the new coating-row comparison71.860s and measured list
+text16px versus13px for material cells. Extended the existing table-cell rule
+with a more-specific reference-row selector, so framework li defaults cannot
+override the same shared size/line-height/border/min-height declaration. No
+separate type scale and no new test criterion. Follow-up is targeted Calculation
+before the next mandatory complete gate.
+
+Targeted Calculation passed completely149.650s (150.943s harness), including
+coating/packing row equality and source-list node retention after receipts,
+header18/26px six-digit cases on desktop/narrow,40px desktop gaps, badge origins
+and all pre-existing financial/edit/save/approve scenarios. Final candidate build
+`labor-v4.5-b20261130100717-workflow-button-roles-nested-rows-detection-v8.4.29`
+is coherent in Core/wrapper. Run the complete final gate before committing.
+
+## Candidate preparation while full local verification completes
+
+Final-build local unit23.172s, Navigation134.091s and Calculation151.019s passed.
+The unchanged full gate is still running its remaining suites. Prepare a normal
+reversible candidate push so the independent clean exact-SHA remote gate overlaps
+remaining local verification. Publication is prohibited until both full gates
+finish successfully and artifact/enforcement checks pass. No check is skipped
+or reduced, and no checkpoint is established by candidate creation.
+
+Pre-commit source packaging reuses the established V3.12/V4.3 lossless per-file
+compression through the unchanged create_backup helper, exclusions and5MiB guard.
+Generated .pytest_cache was preserved with local gate evidence before packaging;
+no source or owner record removed. Verify ZIP CRC and all staged bytes.

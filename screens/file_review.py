@@ -1094,7 +1094,7 @@ def _back_to_upload_button(*, clear_processing_error: bool = False) -> None:
             reset_new_estimate_session(clear_upload_widget=True)
         set_screen("upload")
 
-    st.button("BACK TO UPLOAD", type="secondary", on_click=return_to_upload)
+    st.button("Back to Upload", key="file_review_back_to_upload", type="secondary", on_click=return_to_upload)
 
 
 def _back_to_upload_from_review() -> None:
@@ -1277,7 +1277,7 @@ def render_file_review_screen(
         col_back, col_next = st.columns(2, gap="small")
 
     col_back.button(
-        "BACK TO UPLOAD",
+        "Back to Upload",
         type="secondary",
         use_container_width=True,
         on_click=_back_to_upload_from_review,

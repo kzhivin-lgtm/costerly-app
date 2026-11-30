@@ -3,6 +3,22 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V4.5 action roles and nested row origins, owner approved30November2026
+
+The three main File Review/Project/Object action bars share IBM Plex Mono16px.
+Primary actions are700/uppercase/lilac; Back actions, Save Changes and Set Prices
+are400/normal case. Preserve truthful pending, disabled, failure/retry and the
+existing Saved/APPROVED/issued-proposal success states. Compact top navigation
+retains its ordinary shared rendered-text family on every page, including Profile;
+Profile internal buttons remain Mono with previous role sizes.
+Materials places the left edge of C/I/A on the parent triangle axis, then the
+name after17px+6px. Front panels retains that axis. Secondary Labor reference
+lists use indented normal table rows without bullets, retaining source text and
+row keys. Object amounts18/26px, regular/bold respectively, same desktop40px
+spacing and aligned captions/right edges. These are explicit owner supersessions
+of the corresponding V4.4 type/axis expectations only.
+[Before/after and verification](LABOR_V4_5_WORKFLOW_BUTTONS_2026_11_30.md).
+
 ## Labor V4.4 Object presentation, owner approved30November2026
 
 The owner-approved header card moves source preview, name/quantity and the real
