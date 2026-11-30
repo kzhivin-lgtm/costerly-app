@@ -1,5 +1,22 @@
 # Persistent UI release contract
 
+Owner approved30November: GitHub runs the same full Python selection and three
+isolated browser groups in parallel. The required UI release gate keeps its name
+and trusted app, requires all upstream jobs to succeed and strictly aggregates
+four clean exact-SHA reports with every existing suite/stage exactly once.
+Each shard and the final consolidated artifact preserve failure evidence.
+Local default runner still runs the full original sequence. No suite, assertion,
+deadline, remote rule, dependency lock or docs-only boundary is weakened.
+
+Labor V4.6 extends Calculation to open every existing Labor detail, including
+native CNC operations, Elements/Common parts, assembly totals and per-block
+operations. Actual row font/height/dividers/parent axis and absence of enclosing
+frames/bullets match Packing; Overhead child axes are checked too. Objects V2
+requires Dashboard initially closed, local open/close preserved through markup
+replacement with zero rerun/read/write, and italic lower explanatory notes.
+The earlier expanded-dashboard geometry is still checked after explicit opening.
+All business/auth/recovery/financial scenarios and mandatory gate remain.
+
 Labor V4.5 extends those same suites with action-role typography across File
 Review/Project/Object: actual label Mono16px, primary700/uppercase/lilac,
 secondary400/normal case, Save Changes capitalization. Profile nav is checked

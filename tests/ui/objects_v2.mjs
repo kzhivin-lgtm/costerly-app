@@ -64,10 +64,18 @@ try{
  await move(core.getByRole('button',{name:/^continue to project$/i}),'objects');
  await core.locator('.objects-pricing-table').waitFor();
  await page.locator('iframe.is-ready').waitFor();
+ assert.equal(await core.locator('.objects-cycle-metrics').isVisible(),false,'Project Dashboard starts collapsed');
+ const notes=await core.locator('.objects-pricing-materials,.objects-pricing-suggestion,.objects-pricing-summary-note').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).fontStyle));
+ assert.ok(notes.length);assert.ok(notes.every(n=>n==='italic'),JSON.stringify(notes));
  assert.equal(await core.getByRole('link',{name:/^(Done|Review)$/i}).count(),0,'Review is not available before Object preparation');
  rmSync(statePath('hold-object-preparation'));
  await core.getByRole('link',{name:/^(Done|Review)$/i}).waitFor();
  report.preparedBeforeReview=true;
+ const metricDefaultJournal=readFileSync(statePath('browser-journal'),'utf8');
+ await core.getByRole('button',{name:'Expand technical metrics',exact:true}).click();
+ assert.equal(await core.locator('.objects-cycle-metrics').isVisible(),true);
+ assert.equal(readFileSync(statePath('browser-journal'),'utf8'),metricDefaultJournal,'Opening Dashboard has no read/write/rerun');
+
  const set=()=>core.getByRole('button',{name:'Set Prices',exact:true});
  const generate=()=>core.getByRole('button',{name:'GENERATE PROPOSAL',exact:true});
  assert(await set().isDisabled());assert(await generate().isDisabled());
@@ -558,6 +566,8 @@ try{
  await adminTitleCore.locator('.objects-pricing-table').waitFor();
  await adminTitleCore.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const adminTitleFrame=await(await adminTitlePage.locator('#costerly-app-frame').elementHandle()).contentFrame();
+ assert.equal(await adminTitleCore.locator('.objects-cycle-metrics').isVisible(),false,'Fresh Project defaults closed');
+ await adminTitleCore.getByRole('button',{name:'Expand technical metrics',exact:true}).click();
  report.adminTitleClearance=[];
  for(const width of [1280,901,390,1440]){
   await adminTitlePage.setViewportSize({width,height:1000});

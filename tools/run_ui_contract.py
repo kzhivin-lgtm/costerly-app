@@ -1,6 +1,7 @@
 """Run the saved UI contract locally or in CI and retain timing/failure evidence."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import argparse
 import json
 import os
@@ -56,11 +57,27 @@ UNIT_TESTS = [
 BROWSER_SUITES = ["navigation.mjs", "calculation.mjs", "objects_v2.mjs", "profile_save.mjs", "profile_recovery.mjs", "screen_recovery.mjs", "version_refresh.mjs", "auth_resume.mjs", "compatibility_recovery.mjs", "prices.mjs", "processing.mjs"]
 
 
+# Balanced using the measured V4.5 official artifact. Each GitHub matrix job
+# owns its fixture processes, state and localhost ports on an isolated runner.
+BROWSER_GROUPS = {
+    "calculation": ["calculation.mjs", "profile_recovery.mjs", "prices.mjs", "processing.mjs"],
+    "navigation": ["navigation.mjs", "objects_v2.mjs", "version_refresh.mjs"],
+    "profile": ["profile_save.mjs", "screen_recovery.mjs", "auth_resume.mjs", "compatibility_recovery.mjs"],
+}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--browser-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--browser-only", action="store_true")
+    mode.add_argument("--unit-only", action="store_true")
+    parser.add_argument("--browser-group", choices=BROWSER_GROUPS)
     parser.add_argument("--output", type=Path, default=ROOT / ".ui-artifacts")
     args = parser.parse_args()
+    if args.unit_only and args.browser_group:
+        parser.error("--unit-only cannot select a browser group")
+    run_unit = not (args.browser_only or args.browser_group)
+    suites = BROWSER_GROUPS[args.browser_group] if args.browser_group else ([] if args.unit_only else BROWSER_SUITES)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     state = output / "state"
@@ -72,6 +89,10 @@ def main() -> int:
     started = time.perf_counter()
     report = {
         "status": "running",
+        "scope": args.browser_group or ("unit" if args.unit_only else "browser" if args.browser_only else "full"),
+        "unit_tests": UNIT_TESTS if run_unit else [],
+        "browser_suites": suites,
+        "started_at": datetime.now(timezone.utc).isoformat(),
         "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)),
         "stages": [],
@@ -93,9 +114,9 @@ def main() -> int:
             raise RuntimeError(f"{label} failed; publication is not allowed")
 
     try:
-        if not args.browser_only:
+        if run_unit:
             run("unit", [sys.executable, "-m", "pytest", "-q", "--tb=short", *UNIT_TESTS])
-        for suite in BROWSER_SUITES:
+        for suite in suites:
             before = time.perf_counter()
             # Independent processes keep intentional failure/caching scenarios
             # from inheriting data cached by an earlier browser suite.
@@ -151,6 +172,7 @@ def main() -> int:
                 server.wait()
         if server_log is not None:
             server_log.close()
+        report["completed_at"] = datetime.now(timezone.utc).isoformat()
         report["total_seconds"] = round(time.perf_counter() - started, 3)
         (output / "gate-report.json").write_text(json.dumps(report, indent=2) + "\n")
         print(f"UI gate {report['status']}: {report['total_seconds']:.3f}s", flush=True)

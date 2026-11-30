@@ -49,6 +49,56 @@ async function checkReferenceRows(work){
  for(const r of rows){assert.ok(Math.abs(r.offset)<1,JSON.stringify(r));assert.equal(r.marker,'none');assert.equal(r.font,r.referenceFont);assert.equal(r.size,r.referenceSize);assert.ok(r.height>=42);assert.equal(r.border,'1px');}
 }
 
+async function checkAllDetailRows(core,width,requireAssemblyDetails=false){
+ const root=core.locator('[data-cost-band="labor"]');
+ for(const detail of await root.locator('details').all()){
+  if(await detail.isVisible()&&!await detail.evaluate(n=>n.open)){
+   const title=detail.locator(':scope > summary').locator('.object-detail-cost-title,.object-detail-disclosure-title,.object-detail-group-title').first();
+   await title.click();
+  }
+ }
+ const audit=await root.evaluate(root=>{
+  const material=getComputedStyle(document.querySelector('.object-detail-material-group-body .object-detail-table-cell'));
+  const axis=detail=>{
+   const title=detail.querySelector(':scope > summary .object-detail-cost-title,:scope > summary .object-detail-disclosure-title');
+   const s=getComputedStyle(title),p=getComputedStyle(title,'::before');
+   return title.getBoundingClientRect().left+parseFloat(s.paddingLeft)+parseFloat(p.width)/2;
+  };
+  const result=[];
+  for(const container of root.querySelectorAll('.object-detail-work-body > .object-detail-table,.object-detail-elements-table,.object-detail-reference-list')){
+   if(!container.getBoundingClientRect().height)continue;
+   const parent=container.closest('details'),expected=axis(parent),cs=getComputedStyle(container);
+   const cells=[...container.querySelectorAll(':scope > li, :scope > .object-detail-table-row > :first-child, :scope > .object-detail-table-head-row > :first-child, :scope > table > tbody > tr > :first-child, :scope > table > thead > tr > :first-child')];
+   const rows=cells.map(n=>{const s=getComputedStyle(n);return {text:n.textContent,offset:n.getBoundingClientRect().left+parseFloat(s.paddingLeft)-expected,
+    font:s.fontFamily,size:s.fontSize,height:n.getBoundingClientRect().height,border:s.borderBottomWidth,marker:s.listStyleType,
+    header:n.matches('th,.object-detail-table-head')};});
+   result.push({kind:container.className,parent:parent.dataset.costBand||parent.querySelector(':scope > summary').textContent,
+    border:cs.borderLeftWidth,radius:cs.borderTopLeftRadius,referenceFont:material.fontFamily,referenceSize:material.fontSize,rows});
+  }
+  return result;
+ });
+ assert.ok(audit.some(a=>a.parent==='cnc-operator'),JSON.stringify(audit));
+ assert.ok(audit.some(a=>a.parent==='assembly'),JSON.stringify(audit));
+ assert.ok(audit.some(a=>a.kind.includes('elements-table')),JSON.stringify(audit));
+ if(requireAssemblyDetails)assert.ok(audit.some(a=>a.parent.includes('Assembly details')),JSON.stringify(audit));
+ for(const a of audit){
+  assert.equal(a.border,'0px',JSON.stringify(a));assert.equal(a.radius,'0px',JSON.stringify(a));
+  assert.ok(a.rows.length,JSON.stringify(a));
+  for(const row of a.rows){
+   assert.ok(Math.abs(row.offset)<1,JSON.stringify({width,parent:a.parent,...row}));
+   assert.ok(row.height>=42,JSON.stringify({width,parent:a.parent,...row}));
+   assert.equal(row.size,a.referenceSize);assert.equal(row.border,'1px');
+   if(!row.header)assert.equal(row.font,a.referenceFont,JSON.stringify(row));
+   if(a.kind.includes('reference-list'))assert.equal(row.marker,'none');
+  }
+ }
+ const suffix=width+(requireAssemblyDetails?'-operations':'');
+ report['allDetailRows'+suffix]=audit;
+ await core.locator('[data-cost-band="cnc-operator"]').screenshot({path:reportPath('nested-cnc-'+suffix+'.png')});
+ await core.locator('[data-cost-band="assembly"]').screenshot({path:reportPath('nested-assembly-'+suffix+'.png')});
+ await core.locator('.object-detail-cnc-elements').screenshot({path:reportPath('nested-elements-'+suffix+'.png')});
+}
+
 async function assertApprovedObjectHeader(core,width){
  await core.locator('[data-costerly-screen="object_detail"][data-costerly-render-id]').waitFor({state:'attached'});
  const header=core.locator('.object-detail-header-card');await header.waitFor();
@@ -511,6 +561,7 @@ async function specialAssemblyChecks(){
   await core.locator('[data-cost-band="labor"] > summary').click();await core.locator('[data-cost-band="assembly-stage"] > summary').click();
   assert.equal(await hardware.innerText(),'1.0');assert.equal(await additional.innerText(),'14.0');
   await core.locator('[data-cost-band="hardware-fitting"] > summary .object-detail-cost-title').click();
+  await checkAllDetailRows(core,width,true);
   await page.screenshot({path:reportPath('special-assembly-'+width+'.png'),fullPage:true});
   assert.equal(await core.locator('[data-testid="stException"]').count(),0);
   await page.close();
@@ -713,6 +764,7 @@ await materialRowGeometry();
   assert.ok(!/In-house|Subcontractor|Materials \+ labor/.test(await cncSheet.innerText()));
   assert.match(await core.locator('.object-detail-cost-column-headings').innerText(),/SOCIAL \+25%/);
 
+  await checkAllDetailRows(core,width);
   const hours=core.getByRole('textbox',{name:'Block Assembly hours',exact:true});
   await hours.waitFor();
   report['cancelObjectHours'+width]=await checkNumericCancellation(hours);
@@ -759,6 +811,12 @@ await materialRowGeometry();
    assert.ok(Math.abs(Number(await overhead.getAttribute('data-overhead-labor-hours'))-expected)<1e-9);
    await overhead.locator('details').first().evaluate(node=>{node.open=true;});
    await overhead.locator('.object-detail-group').first().evaluate(node=>{node.open=true;});
+   const overheadAxis=await overhead.locator('.object-detail-group').first().evaluate(group=>{
+    const title=group.querySelector(':scope > summary .object-detail-group-title'),s=getComputedStyle(title),p=getComputedStyle(title,'::before');
+    const axis=title.getBoundingClientRect().left+parseFloat(s.paddingLeft)+parseFloat(p.width)/2;
+    return [...group.querySelectorAll(':scope > .object-detail-table-row > :first-child')].map(n=>n.getBoundingClientRect().left+parseFloat(getComputedStyle(n).paddingLeft)-axis);
+   });
+   assert.ok(overheadAxis.every(x=>Math.abs(x)<1),JSON.stringify(overheadAxis));
    const allocation=await overhead.locator('.object-detail-table-row[data-line-id]').first().locator(':scope > div').nth(2).innerText();
    assert.ok(allocation.includes(expected.toFixed(1).replace(/[.]0$/,'')+'h /'),JSON.stringify({expected,allocation}));
    const group=overhead.locator('.object-detail-group').first();

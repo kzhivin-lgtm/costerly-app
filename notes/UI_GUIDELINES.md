@@ -3,6 +3,23 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V4.6 uniform secondary details, owner approved 30 November 2026
+
+Packing/Trial Installation is the standard for all Object secondary details:
+plain body rows, 13px normal body font, at least42px height, thin horizontal
+separators, no bullets, no enclosing border/radius/card. Native CNC operation
+rows, joined/excluded rows, Elements/Common parts, assembly summary/operations,
+Hardware Fitting, Additional Assembly and coating use that same presentation.
+The first content starts on the nearest parent's triangle axis, preserving the
+hierarchy, column meanings, numbers, row identity, editors and local disclosure.
+Overhead children follow the same axis. This supersedes former framed native
+CNC/assembly/Elements details and the44px Overhead child inset only.
+Project technical Dashboard starts collapsed; the existing local toggle and
+chosen state survive progress-fragment replacement without new reads/reruns.
+Project lower explanatory notes use italic. Primary/secondary action roles,
+18/26px Object amounts and other accepted behavior remain unchanged.
+[Scope and verification](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md).
+
 ## Labor V4.5 action roles and nested row origins, owner approved30November2026
 
 The three main File Review/Project/Object action bars share IBM Plex Mono16px.

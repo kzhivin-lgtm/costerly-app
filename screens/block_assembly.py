@@ -1,7 +1,7 @@
 """Render the shop assembly total and its breakdown in Elements."""
 
 from html import escape
-from ui.object_detail_view import _money
+from ui.object_detail_view import _money, work_details_html
 
 
 _OPERATIONS = {
@@ -41,18 +41,21 @@ def _summary_row(block, label, *, total=False, quantity=1, payroll_share=None):
 
 
 def _details(block, *, quantity=1):
-    lines = [
-        f'<li>{escape(_OPERATIONS[op["operation"]])} · {op["quantity"] * quantity:g} × {op["minutes_per_unit"]} min '
-        f'= {op["active_minutes"] * quantity:g} min</li>' for op in block["operations"]
+    rows = [
+        {"row_key": f"{block['block_id']}:{index}",
+         "text": f'{_OPERATIONS[op["operation"]]} · {op["quantity"] * quantity:g} × {op["minutes_per_unit"]} min '
+                 f'= {op["active_minutes"] * quantity:g} min'}
+        for index, op in enumerate(block["operations"])
     ]
-    lines.extend(f'<li>{escape(issue)}</li>' for issue in block["issues"])
-    if not lines:
+    rows.extend({"row_key": f"{block['block_id']}:issue:{index}", "text": issue}
+                for index, issue in enumerate(block["issues"]))
+    if not rows:
         return ""
     return (
-        '<details class="object-detail-table object-detail-cnc-breakdown">'
+        '<details class="object-detail-element-group object-detail-assembly-details">'
         '<summary class="object-detail-disclosure-summary">'
         f'<span class="object-detail-disclosure-title">{escape(block["block_id"])} · Assembly details</span></summary>'
-        f'<ul>{"".join(lines)}</ul></details>'
+        + work_details_html(rows) + '</details>'
     )
 
 

@@ -101,3 +101,91 @@ def test_labor_fixture_wrapper_does_not_capture_a_previous_script_namespace():
     old.clear()  # Streamlit can release the preceding script's globals.
     assert current['fixture_labor_loader']('fixture-client',identity=('c','r','e','o'))=={'status':'ready'}
     assert calls==[(('fixture-client',),{'identity':('c','r','e','o')})]
+
+
+def _complete_parallel_reports():
+    from tools.run_ui_contract import BROWSER_GROUPS, UNIT_TESTS
+    reports = {}
+    for scope in ["unit", *BROWSER_GROUPS]:
+        suites = [] if scope == "unit" else BROWSER_GROUPS[scope]
+        stages = [{"name": "unit", "seconds": 31, "exit_code": 0}] if scope == "unit" else [
+            {"name": name, "seconds": 1, "exit_code": 0}
+            for suite in suites for name in (Path(suite).stem + "_server_start", Path(suite).stem)]
+        reports[scope] = {"scope": scope, "status": "passed", "commit": "candidate",
+            "working_tree_dirty": False, "unit_tests": UNIT_TESTS if scope == "unit" else [],
+            "browser_suites": suites, "stages": stages, "total_seconds": 31,
+            "started_at": "2026-11-30T12:00:00+00:00", "completed_at": "2026-11-30T12:00:31+00:00"}
+    return copy.deepcopy(reports)
+
+
+def test_parallel_gate_requires_every_original_suite_once():
+    from tools.aggregate_ui_contract import aggregate_reports
+    from tools.run_ui_contract import BROWSER_SUITES, UNIT_TESTS
+    report = aggregate_reports(_complete_parallel_reports(), "candidate")
+    assert report["status"] == "passed" and report["working_tree_dirty"] is False
+    assert report["browser_suites"] == BROWSER_SUITES and report["unit_tests"] == UNIT_TESTS
+    assert len([stage for stage in report["stages"] if stage.get("exit_code") == 0]) == 23
+    assert report["total_seconds"] == 31 and report["summed_shard_seconds"] == 124
+
+
+@pytest.mark.parametrize("defect", ["missing", "extra", "failed", "skipped", "old_sha", "dirty",
+                                  "missing_suite", "missing_unit", "missing_stage", "duplicate_stage", "failed_stage", "bad_time"])
+def test_parallel_gate_rejects_partial_stale_dirty_or_failed_evidence(defect):
+    from tools.aggregate_ui_contract import aggregate_reports
+    reports = _complete_parallel_reports()
+    if defect == "missing": del reports["profile"]
+    elif defect == "extra": reports["untrusted"] = copy.deepcopy(reports["unit"])
+    elif defect in ("failed", "skipped"): reports["profile"]["status"] = defect
+    elif defect == "old_sha": reports["navigation"]["commit"] = "old"
+    elif defect == "dirty": reports["unit"]["working_tree_dirty"] = True
+    elif defect == "missing_suite": reports["calculation"]["browser_suites"].pop()
+    elif defect == "missing_unit": reports["unit"]["unit_tests"].pop()
+    elif defect == "missing_stage": reports["calculation"]["stages"].pop()
+    elif defect == "duplicate_stage": reports["navigation"]["stages"].append(copy.deepcopy(reports["navigation"]["stages"][0]))
+    elif defect == "failed_stage": reports["profile"]["stages"][-1]["exit_code"] = 1
+    elif defect == "bad_time": reports["unit"]["total_seconds"] = float("nan")
+    with pytest.raises(ValueError): aggregate_reports(reports, "candidate")
+
+
+def test_parallel_workflow_keeps_one_required_final_gate_and_all_shards():
+    import yaml
+    from tools.run_ui_contract import BROWSER_GROUPS
+    workflow = yaml.load(Path(".github/workflows/ui-contract.yml").read_text(), Loader=yaml.BaseLoader)
+    jobs = workflow["jobs"]
+    assert jobs["ui-release-gate"]["name"] == "UI release gate"
+    assert set(jobs["ui-release-gate"]["needs"]) == {"plan", "unit", "browser"}
+    assert jobs["ui-release-gate"]["if"] == "always()"
+    assert jobs["browser"]["strategy"]["matrix"]["group"] == list(BROWSER_GROUPS)
+    assert jobs["browser"]["strategy"]["fail-fast"] == "false"
+    assert jobs["browser"]["strategy"]["max-parallel"] == "3"
+    for key in ("unit", "browser", "ui-release-gate"):
+        assert jobs[key]["timeout-minutes"] == "15"
+        upload = next(step for step in jobs[key]["steps"] if step.get("uses", "").startswith("actions/upload-artifact@"))
+        assert upload["if"].startswith("always()") and upload["with"]["if-no-files-found"] == "error"
+    assert "--unit-only" in next(step["run"] for step in jobs["unit"]["steps"] if step.get("name") == "Run complete Python contract")
+    verify = next(step for step in jobs["ui-release-gate"]["steps"] if step.get("name") == "Verify gate completion")
+    assert 'test "$UNIT_RESULT" = success' in verify["run"] and 'test "$BROWSER_RESULT" = success' in verify["run"]
+    assert "aggregate_ui_contract.py" in verify["run"]
+
+
+@pytest.mark.parametrize("collision", [False, True])
+def test_parallel_final_artifact_preserves_all_shards_and_fails_on_copy_error(tmp_path, monkeypatch, collision):
+    from tools.aggregate_ui_contract import main
+    parts, output = tmp_path / "parts", tmp_path / "final"
+    for scope, report in _complete_parallel_reports().items():
+        directory = parts / scope
+        directory.mkdir(parents=True)
+        (directory / "gate-report.json").write_text(json.dumps(report))
+        (directory / "witness.log").write_text(scope)
+    if collision:
+        (output / "shards" / "unit").mkdir(parents=True)
+    monkeypatch.setattr("sys.argv", ["aggregate", "--parts", str(parts), "--output", str(output), "--sha", "candidate"])
+    assert main() == (1 if collision else 0)
+    result = json.loads((output / "gate-report.json").read_text())
+    assert result["status"] == ("failed" if collision else "passed")
+    if not collision:
+        assert len(result["shards"]) == 4
+        assert list(output.rglob("gate-report.json")) == [output / "gate-report.json"]
+        for scope in _complete_parallel_reports():
+            assert (output / "shards" / scope / "witness.log").read_text() == scope
+            assert (output / "shards" / scope / "shard-report.json").is_file()

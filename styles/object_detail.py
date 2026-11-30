@@ -507,9 +507,8 @@ def apply_object_detail_css() -> None:
         }
 
         .object-detail-element-group .object-detail-elements-table {
-            /* The existing 1px table border precedes first-cell text. */
-            margin: 0 0 12px calc(var(--object-detail-element-indent) + 10px);
-            width: calc(100% - var(--object-detail-element-indent) - 10px);
+            margin: 0 0 0 calc(var(--object-detail-element-indent) + 11px);
+            width: calc(100% - var(--object-detail-element-indent) - 11px);
         }
         .object-detail-element-group .object-detail-elements-table :is(.object-detail-table-head-row, .object-detail-table-row) > :first-child {
             padding-left: 0;
@@ -644,14 +643,14 @@ def apply_object_detail_css() -> None:
         .object-detail-work-row[data-labor-aggregate="true"] > .object-detail-work-body > .object-detail-work-row { --object-detail-work-indent: 32px; }
         .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row { --object-detail-work-indent: 44px; }
         .object-detail-work-row[data-labor-detail="cnc"] > .object-detail-work-body > .object-detail-work-row { --object-detail-work-indent: 56px; }
-        .object-detail-work-body { padding: 12px; }
+        .object-detail-work-body { padding: 0; }
         .object-detail-work-body:has(> .object-detail-reference-list) { padding: 0; }
         .object-detail-work-body > .object-detail-reference-list {
             list-style: none;
             margin: 0;
             padding: 0 0 0 calc(var(--object-detail-work-indent) + 11px);
         }
-        .object-detail-work-body .object-detail-reference-list > .object-detail-table-cell {
+        .object-detail-labor-body .object-detail-reference-list > .object-detail-table-cell {
             justify-content: flex-start;
             list-style: none;
             margin: 0;
@@ -659,6 +658,66 @@ def apply_object_detail_css() -> None:
             font-weight: 400;
             text-transform: none;
         }
+        /* Every secondary detail uses the Packing/Trial Installation row contract.
+           Containers have no card edge; the first text starts at its parent's
+           triangle axis. Column grids and financial values remain unchanged. */
+        .object-detail-reference-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+        .object-detail-labor-body :is(.object-detail-work-body, .object-detail-element-group) .object-detail-table,
+        .object-detail-labor-body .object-detail-cnc-breakdown {
+            border: 0;
+            border-radius: 0;
+            box-shadow: none;
+            background: transparent;
+        }
+        .object-detail-work-body > .object-detail-table {
+            margin: 0 0 0 calc(var(--object-detail-work-indent) + 11px);
+            width: calc(100% - var(--object-detail-work-indent) - 11px);
+        }
+        .object-detail-work-body > .object-detail-table :is(.object-detail-table-head-row, .object-detail-table-row) > :first-child {
+            padding-left: 0;
+        }
+        .object-detail-labor-body .object-detail-table .object-detail-table-head {
+            background: transparent;
+        }
+        .object-detail-labor-body .object-detail-cnc-breakdown table {
+            border: 0;
+            border-radius: 0;
+            border-collapse: collapse;
+            font: inherit;
+        }
+        .object-detail-labor-body .object-detail-cnc-breakdown tr { height: 42px; }
+        .object-detail-labor-body .object-detail-cnc-breakdown :is(th, td) {
+            border: 0;
+            border-bottom: 1px solid rgba(42, 31, 44, 0.12);
+            padding: 8px 12px;
+            background: transparent;
+            color: var(--color-text-strong);
+            font-family: inherit;
+            font-size: 13px;
+            line-height: 1.24;
+            font-weight: 400;
+        }
+        .object-detail-labor-body .object-detail-cnc-breakdown :is(th, td):first-child { padding-left: 0; }
+        .object-detail-labor-body .object-detail-cnc-breakdown thead th {
+            font: 700 13px/1.24 var(--font-mono);
+            letter-spacing: .04em;
+            text-transform: uppercase;
+        }
+        .object-detail-labor-body .object-detail-cnc-breakdown tfoot :is(th, td) { font-weight: 700; }
+        .object-detail-labor-body .object-detail-cnc-breakdown > .object-detail-reference-list { padding: 0; }
+        .object-detail-labor-body .object-detail-cnc-breakdown > p { padding-inline: 0 12px; }
+        .object-detail-labor-body details.object-detail-cnc-breakdown > .object-detail-disclosure-summary { padding: 0; }
+        .object-detail-labor-body details.object-detail-cnc-breakdown > :is(table, .object-detail-reference-list, p) {
+            margin-left: 11px;
+            width: calc(100% - 11px);
+        }
+        .object-detail-assembly-details { --object-detail-element-indent: calc(var(--object-detail-work-indent) + 12px); }
+        .object-detail-assembly-details > .object-detail-disclosure-summary { padding: 0 var(--object-detail-element-indent); }
+        .object-detail-assembly-details > .object-detail-reference-list { padding-left: calc(var(--object-detail-element-indent) + 11px); }
         div.object-detail-work-row > .object-detail-work-body { display: none; }
         .object-detail-leaf-summary { cursor: default; }
         .object-detail-disclosure-summary {
@@ -755,7 +814,7 @@ def apply_object_detail_css() -> None:
         }
         .object-detail-overhead-band .object-detail-group-title { grid-column: 1; padding-left: 20px; }
         .object-detail-overhead-band .object-detail-group-total:last-child { grid-column: 4; }
-        .object-detail-overhead-band .object-detail-group > .object-detail-table-row > :first-child { padding-left: 44px; }
+        .object-detail-overhead-band .object-detail-group > .object-detail-table-row > :first-child { padding-left: 31px; }
 
         .object-detail-group-title,
         :is(.object-detail-work-row, .object-detail-material-group) > :is(summary, .object-detail-leaf-summary) .object-detail-cost-title,
