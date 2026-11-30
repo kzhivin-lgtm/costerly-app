@@ -1,18 +1,16 @@
 # Costerly
 
-Текущий production: **Labor V4.6**,30ноября2026,
-runtime `1d0834a6794e19adf7cbecc9ee059305cc7cb0e7`. Все вторичные Object Details
-используют единые строки Packing/Trial Installation: общий шрифт, разделители,
-ось родительской стрелки, без рамок/плашек/точек. Project Dashboard по умолчанию
-закрыт, нижние поясняющие подписи italic. Прежние роли кнопок, суммы18/26px,
-редакторы, расчёты, сохранение и approval защищены полным gate.
-1505 Python/11 browser suites прошли local и clean exact-SHA GitHub;
-три browser-группы и Python работают параллельно. Весь workflow4m23s вместо
-V4.5 job10m28s, execution interval3m49s, без сокращения состава проверок.
-Artifact, active strict/no-bypass и фактическая доставка Core/wrapper подтверждены.
-Свежая приёмка владельцем открыта. Отдельный legacy Workers check завершён failure,
-его отложенная починка не входила в этот релиз.
-[История и границы](notes/RELEASE_HISTORY.md).
+Текущий production: **Labor V4.7, интерфейс V4.5**,30ноября2026,
+runtime `386c825e9abe5208e5608a1afee40a907ff43ea4`. По явному решению владельца интерфейс
+возвращён к `de9b03b7`: все product bytes совпадают с V4.5 кроме новой синхронной
+метки сборки. Параллельная CI сохранена. Полный UI прошёл local1505/11 до
+переименования; финальные метки дополнительно1505/3 local и полный clean
+exact-SHA GitHub1505/11 gate; artifact, strict/no-bypass и
+фактическая доставка одинакового Core/wrapper build подтверждены.
+Следующий шаг: свежий прогон Lev1 владельцем на app.costerly.ai. V4.6 повторно
+не накатывать до его результата и решения. Отдельная проработка маршрутизации
+и новых вкладок записана в TODO. Откат не объявляется исправлением Cmd/Core пути.
+[Протокол](notes/LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#published-v47-restoring-v45).
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
 Сохранён [полный checkpoint V4.3 с частичной приёмкой](notes/LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),

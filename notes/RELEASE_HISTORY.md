@@ -7,24 +7,21 @@
 
 ## Текущее состояние на30ноября2026
 
-[verified] Production: **Labor V4.6**, commit `1d0834a6794e19adf7cbecc9ee059305cc7cb0e7`,
-build `labor-v4.6-b20261130111835-uniform-details-parallel-ci-detection-v8.4.29`.
-Все вторичные Object Details приведены к Packing/Trial Installation: единые
-13px/42px строки и разделители, ось ближайшей стрелки, без вложенных рамок,
-карточек и bullets. Native CNC, Elements/Common parts, Block Assembly и операции
-проверены вместе с coating/hardware/preparation. Project Dashboard закрыт по
-умолчанию, локальный toggle сохранён; нижние поясняющие подписи italic.
-Расчёты/редакторы/сохранение/статусы и прежняя компоновка сохранены.
-Full local1505/11:610.698s, clean exact-SHA GitHub1505/11:229.016s execution
-interval; весь workflow263s (4m23s) против V4.5 job628s (10m28s).
-Три изолированные browser-группы плюс Python, полный состав и прежние лимиты;
-единый обязательный gate проверяет все четыре clean exact-SHA отчёта.
-Official artifact digest/CRC, active strict/no-bypass и public Core/wrapper
-delivery проверены отдельно. Свежая авторизованная приёмка владельцем открыта.
-Отдельный legacy Workers check141839926827 completed/failure, output только
-Cloudflare build link, annotations0. Pages и UI gate success, причина Workers
-не установлена и отложенная починка не начиналась.
-[Протокол](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#published-exact-sha-release).
+[verified] Production: **Labor V4.7, restore V4.5 interface**,
+commit `386c825e9abe5208e5608a1afee40a907ff43ea4`, build `labor-v4.7-b20261130165717-restore-v4.5-interface-detection-v8.4.29`.
+Восстановлен product runtime `de9b03b7`, единственное отличие нового продукта:
+три синхронные метки сборки. Parallel CI и полный состав1505/11 сохранены.
+Full local UI body:724.154s (1505/11); final labels follow-up
+1505/3:91.878s. Clean exact-SHA remote1505/11:217.126s
+execution interval. Official artifact SHA256 `97f1a742c65b993ad19eb5465555c443b0017dbf71c91995cf7c357dd0747608`,
+CRC/clean/shards/selections и protected UI receipts проверены. Штатный publisher,
+active strict/no-bypass и public Core/wrapper delivery подтверждены отдельно.
+Прогон владельца наV4.7 с UI V4.5 pending. Отдельный legacy Workers
+check142030277262 failure; Pages и gate success, actual delivery подтверждены. V4.6 отложена до результата и решения владельца;
+автоматическое повторное применение не разрешено. Root cause всех замеченных
+UI симптомов не объявлен исправленным. Cmd/Core новая вкладка воспроизведена
+локально отдельно; пользователь запросил проработку маршрутизации.
+[Протокол](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#published-v47-restoring-v45).
 
 Последний сохранённый checkpoint: **Labor V4.3, partial owner acceptance**,
 [полный пакет и восстановление](LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),915 runtime файлов,
@@ -38,6 +35,11 @@ Cloudflare build link, annotations0. Pages и UI gate success, причина Wo
 runtime. Documentation-only обновление журналов не повышает версию приложения.
 
 ## Labor V4
+
+- **V4.7,30.11.2026: возврат интерфейсаV4.5 послеV4.6**, runtime `386c825e`: по явному
+  решению владельца вернуть product UI к `de9b03b7`, сохранить parallel CI.
+  Full1505/11 local/remote gates и delivery успешны, свежий прогон владельца
+  ожидается. V4.6 не возвращать автоматически. [Протокол](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#published-v47-restoring-v45).
 
 - **V4.6,30.11.2026**, runtime `1d0834a6`: все вторичные детали и оси по
   Packing/Trial, без рамок; Dashboard закрыт, Project пояснения italic.

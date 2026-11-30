@@ -229,3 +229,37 @@ compare the product bytes modulo labels, then run fresh local full Python plus
 Version Refresh/Auth Resume/Compatibility Recovery for the final labels and a
 new clean exact-SHA full1505/11 GitHub gate. This is explicit evidence reuse,
 not a claim that the earlier full local run used the final V4.7 labels.
+
+## Published V4.7 restoring V4.5
+
+[verified] Owner-authorized rollback published as `386c825e9abe5208e5608a1afee40a907ff43ea4` through
+the normal publisher. Product source tree matches V4.5 de9b03b7 exactly except
+the three coherent new build labels: `labor-v4.7-b20261130165717-restore-v4.5-interface-detection-v8.4.29`. Parallel CI unchanged.
+Full local UI body1505/all11 passed724.154s on dab8d752;
+all16 source files matched through that run. Only3 build labels then changed
+for the publicV4.7 name. Fresh exact-final-SHA local1505 Python and the3
+Version Refresh/Auth Resume/Compatibility Recovery suites passed
+91.878s; final product bytes modulo labels independently
+match the full-tested body and V4.5. No exact-final-SHA full11 local run is claimed. Trusted clean exact-SHA full GitHub gate passed:
+https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46468371697/job/142025991133
+Official aggregate artifact15403005482, SHA256
+`97f1a742c65b993ad19eb5465555c443b0017dbf71c91995cf7c357dd0747608`, independently verified for digest/CRC/safe paths,
+all4 clean exact-SHA shard reports, original complete unit/browser selection,
+all successful stages and preserved V4.5 protected UI receipts.
+Active strict/no-bypass enforcement and the trusted check identity were retained.
+Actual public Core/wrapper DOM builds match the new V4.7 stamp, app ready,
+public version.json and Core health passed. These delivery observations do not
+replace the owner's fresh authenticated Lev1/Review/Back acceptance.
+
+No migration, stored-estimate rewrite, auth/reconnect/router change or restoration
+of V4.6 was performed. Source and record backups retain all data/records under
+the unchanged exclusions/5MiB guard. Unrelated71 journal lines and node_modules
+link remain outside the release commits. The last fully accepted checkpoint
+remains V3.11; partial V3.12/V4.3 are protected. V4.6 source/artifact/backup stay
+available. Owner next tests V4.5, then decides about V4.6. Routing/new-tab support
+is a separate owner-requested design objective, not an accepted implementation.
+Evidence directory: labor-v4.6-rollback-v4.5-verification alongside V4.6 evidence.
+
+Separate legacy Workers check142030277262 failed, Pages142027475543 and UI gate
+succeeded. Cause unknown; deferred integration repair not resumed. Final workflow
+17:00:28-17:04:46UTC,258s wall time (4m18s), full1505/11 retained.

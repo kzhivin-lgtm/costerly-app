@@ -14,22 +14,16 @@
 
 ## Ближайший план
 
-**active, P1: утверждённый откат интерфейса кV4.5, работа3.17.4.6.**
-Владелец30ноября выбрал: сначалаV4.5, свежий прогон Lev1 владельцем, затем
-вернуться кV4.6. Не накатыватьV4.6 автоматически. Parallel CI сохраняется.
-Публичный деплой V4.7 (номер движется вперёд), поведение интерфейсаV4.5.
-Кандидат восстанавливает9 product/version файлов и2 соответствующих browser
-контракта к `de9b03b7`; build `labor-v4.7-b20261130165717-restore-v4.5-interface-detection-v8.4.29`.
-Новые V4.6-only visual assertions отозваны вместе с визуальным rollback;
-исходные protected/financial/auth сценарии, полный состав1505/11 и CI integrity
-сохранены. Публикация после full local/clean exact-SHA, artifact/enforcement и
-actual Core/wrapper delivery. До подтверждённой доставки production остаётсяV4.6.
+[verified] Утверждённый откат опубликован: LaborV4.7 (интерфейсV4.5) `386c825e`,
+product база `de9b03b7`, parallel CI сохранена. Local UI body1505/11, финальные labels1505/3, полный remote1505/11,
+artifact/enforcement и actual same-build Core/wrapper delivery подтверждены.
+V4.6 автоматически не возвращать. [Протокол](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#published-v47-restoring-v45).
 
-**pending, P1: свежий production-прогон владельца наV4.7 с интерфейсомV4.5.**
+**active, P1: свежий production-прогон владельца наV4.7 с интерфейсомV4.5.**
 Открыть app.costerly.ai, Lev1 -> File Review -> Project -> Review/Back несколько
 раз обычным кликом; вход, адрес оболочки, prepared Object/Overhead и суммы.
 Сравнить с сообщёнными Login/тёмным skeleton/Loading Object Detail/Preparing
-Overhead на отдельном Core. НовуюV4.6 рассматривать только после результата.
+Overhead на отдельном Core. Повторное применение измененийV4.6 рассматривать только после результата.
 
 **pending, P1: проработать публичную маршрутизацию и новые вкладки.**
 Источник: владелец30ноября2026 явно запросил отдельную проработку маршрутизации.
@@ -53,9 +47,10 @@ rotation и wrapper reload прошли, production acceptance ими не за�
 технические trace сохранены в evidence V4.6. Трёхступенчатое восстановление
 не реализовывалось. Принятый внешний вид offline-перехода остаётся отдельным.
 
-**deferred, P2: вернуть изменения интерфейсаV4.6 после прогонаV4.5.**
+**deferred, P2: вернуть изменения интерфейсаV4.6 после прогонаV4.7 с UI V4.5.**
 Сохранены commit1d0834a6, точный candidate backup и все1505/11 receipts.
-Триггер: результат нового прогона владельца и решение вернуться кV4.6.
+Триггер: результат нового прогона владельца и решение вернуть измененияV4.6.
+Публичный номер следующего релиза продолжает расти, не переименовывать его вV4.6.
 Требования: единые Packing/Trial строки для всех вложений, закрытый Dashboard,
 italic пояснения, сохранение всех protected-сценариев. Ценовые ветки/Detection
 не меняются. V4.6 в полном пользовательском цикле не принята.
@@ -419,6 +414,10 @@ Admin имеет наименьший приоритет. Повторную о�
 обязательный release gate действует уже сейчас и не ослабляется.
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+V4.7: check142030277262 completed/failure, Pages и UI gate success, actual
+Core/wrapper V4.7 подтверждены отдельно. Причина legacy Workers unknown,
+отложенная починка не входила в откат интерфейса.
 
 V4.6: check141839926827 completed/failure, output содержит только ссылку на
 Cloudflare build15a61cb0-7800-432c-abd5-739e6ebee0cf, annotations0. UI gate и
