@@ -113,7 +113,14 @@ export async function checkFileReviewLayout(core, frame, width) {
   await project.focus();assert.equal(await project.inputValue(),'','A real prior name also clears on focus');
   await project.press('Escape');assert.equal(await project.inputValue(),'Tverskaya','Escape restores a real name');
   await project.focus();await project.fill('Unknown');await project.press('Enter');
-  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
+  // Metadata commits rerender their own fragment, without a navigation cover.
+  // A hidden cover is not a Save acknowledgement. Retain the existing timeout
+  // and assert the final server-reconciled value, rather than an intermediate ACK.
+  await frame.waitForFunction(()=>{
+    const input=document.querySelector('input[aria-label="Project name"]');
+    return input?.value==='Unknown'&&!input.closest('[data-stale="true"]');
+  });
   assert.equal(await project.inputValue(),'Unknown');
+  assert.equal(JSON.parse(readFileSync(metadataPath,'utf8')).project_name,'Unknown','Metadata is durably committed');
   return geometry;
 }

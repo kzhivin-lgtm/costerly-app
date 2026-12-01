@@ -99,3 +99,10 @@ Owner acceptance remains pending until this live check. No new feature block
 or checkpoint is authorized by this technical delivery.
 
 Candidate build: `labor-v5.4-b20261201221312-saved-result-approval`.
+
+
+Preflight finding: the navigation test once asserted `Unknown` immediately after
+Enter while a prior `Tverskaya` fragment ACK was still visible. The durable
+fixture record was already `Unknown`; Escape assertions had passed. The test
+now awaits the reconciled value with its existing timeout and also checks the
+persisted record. No production metadata behavior or deadline was changed.
