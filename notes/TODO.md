@@ -14,27 +14,22 @@
 
 ## Ближайший план
 
-[verified] LaborV4.9 опубликован:fab9fc1a, работы3.17.4.6/3.17.4.7. Полный local
-1522/11 и clean exact-SHA remote1522/11, artifact/CRC/shards, strict/no-bypass gate,
-штатный publisher и actual same-build Core/executed wrapper delivery подтверждены.
-Anonymous public blocked-no-Core, working reload и close/handoff прошли.
-[Протокол](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
+**active, P1: по прямой команде владельца вернуть production наV4.8.**
+1декабря: «откатываюсь на4.8, делаем откат, потом будем…». Это явное изменение
+текущего плана:4.9/предложенная4.10 сейчас не продолжаются. Возвращаем runtime и
+контракт проверенного5808ae1a, сохраняя коммиты4.9/историю/пользовательские правки.
+Локальная alias-правка не опубликована, сохранена отдельным patch. Candidate
+rollback ещё не опубликован: local unit, стандартный backup, clean exact-SHA
+remote gate, штатный publisher и фактические Core/wrapper проверки обязательны.
+Владелец уточнил: публичный номер4.10, текст «Откат к4.8». Нового
+checkpoint до фактических проверок и user cycle не объявлять.
 
-**active, P1: production-приёмкаV4.9.** Вкладки: автоматическая передача следующей
-по порядку после close, сохранение working reload; без signal первая работает,
-остальные статичны до manual refresh. Без кнопок. PDF и тексты опубликованы.
-V4.8 частично принят владельцем: Processing, возврат V4.6 details, исчезновение
-серых плашек и Partners/Projects. Неупомянутые auth/light-dark eye/финансовые/
-model-output сценарии не закрывать за владельца. Трёхступенчатый reconnect вне4.9.
-Владелец1декабря09:25 показал ошибку Detection на File Review, диагностируется ниже.
-Следующий полный cycle и fresh generated PDF остаются открытыми. Checkpoints и
-история сохранены, цены/расчёты не менялись. Разовый архивный предел5.1MiB для4.9
-явно разрешён; backup5263663bytes/926files CRC/every-byte verified.
-
-Последний полностью принятый checkpointV3.11; partialV3.12/V4.3 сохранены.
-[Протокол](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#owner-authorized-return-to-v4530november2026).
-Не возобновлять отложенные Price Resolver/стекло/зеркала, проверки безопасности,
-legacy Workers и невыбранный Partner/Project autocomplete.
+До отката в main стоит fab9fc1a (V4.9), delivery подтверждён, пользовательский
+прогон не прошёл Detection validation. Approved4.9 UI/PDF/tab scope сохраняется
+в Git/protocol, но **deferred** до отдельного решения владельца после прогона4.8.
+Последний полностью принятый checkpointV3.11, partialV3.12/V4.3 сохранены.
+Не возобновлять отложенные Price Resolver/стекло/зеркала, security acceptance,
+legacy Workers или autocomplete. [Протокол4.9](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
 
 ## Приёмка MVP безопасности
 
@@ -106,28 +101,52 @@ Core/wrapper parity прошли. На новой загрузке провер�
 Приёмка исправленного Adda остаётся открытой.
 
 
+### Проверка навигации delivery-record коммита4.9
+
+**pending, P2: определить причину timeout и повторно проверить.** Docs-only
+9b275069 корректно запустил полный gate: Navigation9500ms timeout при Open Profile
+before restart в restored scenario, run46600054197. Прочитаны direct job logs и
+artifact15463127963: Account marker есть, fresh app-ready не дождались. Причина
+unknown; runtime идентичен ранее прошедшему fab9fc1a, deadline не менялся.
+Перезапуск failed jobs получил403 от integration и CLI identity. Main остаётся
+fab9fc1a, docs-only не promoted. Этот результат не объявлен пройденным.
+
 ## Detection: свежий production-инцидент
 
 ### Ошибка presentation render decision,1декабря09:25
 
-**active, P1: диагностика.** Источник: скриншот владельца на File Review.
-[verified] RFQ processing failed: Detection visual-registry response failed
-validation: V7.11 presentation render decision is invalid. Local validator имеет
-несколько отдельных условий с этим текстом, по скриншоту точная ветка unknown.
-Код Detection междуV4.8/V4.9 не менялся; это не доказывает причину сбоя и не
-закрывает пользовательский cycle. Проверить сохранённый ответ конкретного прогона,
-сопоставить IDs/типы/повторы со схемой и воспроизвести offline до исправления.
-Read-only production query автоматически отклонён: требуется явное разрешение
-использовать существующий Supabase config основного checkout и raw diagnostics,
-которые могут содержать текст чертежа. Вопрос отправлен, до ответа внешнее чтение
-не повторять/не обходить. Нет model retry, DB write, weakening validator или
-нового Detection deploy. Номер отдельной работы ещё не назначен.
+**active, P1: завершить исправление совместимости типов.** Владелец явно разрешил
+read-only диагностику через существующий Supabase config. Найдены два сбоя
+Lev_1.pdf09:24/09:26 и последний успешный от30ноября20:23. [verified] В новых
+ответах два вида имеют isometric_3d, в прежнем isometric_technical; IDs/привязки
+те же. Обе literal версии validator+policy4.8/4.9 принимают старые и отвергают
+новые данные без браузера. Причина отказа подтверждена, причина изменения ответа
+модели unknown. В4.9 agents/prompts/OCR/dependency lock не менялись. Параметры
+Discovery, модели, prompt/context lengths, input tokens, PNG byte counts,
+OCR-кандидаты и crop/coordinate audits совпадают. Новые provider request IDs
+различаются, Discovery завершился end_turn. Полный OCR failed payload в usage
+ledger не найден; сравнивались сохранённые кандидатные/координатные данные.
+Связь с вкладками в проверенных параметрах не найдена, полностью исключённой
+не объявлена. Official Anthropic/Mistral status1December: systems operational,
+не доказательство неизменности model outputs.
+
+Локальная правка добавляет ровно isometric_3d в общее существующее attachment-only
+правило, сохраняет исходный class, проверки доказательств/целей/IDs и запрет
+создавать предмет/связывать два технических предмета через изометрию. Оба failed
+ответа и прежний successful проходят ту же привязку с2 фактами.52 профильных
+checks и полный Python contract1530 passed (local unit29.135s). Свежий RFQ после
+правки не запускался, commit/deploy отсутствуют; дополнительного model call нет.
+Evidence: detection-render-decision-2026-12-01/versioned-validator-comparison.json,
+offline-normalization-experiment.json, local-unit/gate-report.json. Номер отдельной
+работы ещё не назначен. Позднее один живой прямой вызов из исходников4.8 на
+контролируемом входе также вернул isometric_3d, без браузера/вкладок. Дальнейшая
+диагностика/публикация этой правки остановлены прямым решением об откате4.8.
 
 ## Проекты и коммерческие документы
 
 ### Labor V4.9: компактный PDF коммерческого предложения
 
-**active, P1: production-приёмка опубликованного PDF.** Источник: владелец,30ноября2026,
+**deferred, P1: вернуться к PDF4.9 только по отдельному решению владельца после отката4.8.** Источник: владелец,30ноября2026,
 продолжение работы3.17.4.6. Финальный sketch-v4 принят для интеграции.
 Обычные2-3 предмета, итоги и полный EN/HE блок должны помещаться на одном A4;
 при необходимом продолжении итоги/условия не разрывать. Сохранить реальные цены,

@@ -15,11 +15,10 @@ from use_cases.company_logo import _content_bbox, CARD_BORDER_COLOR, OUTPUT_SIZE
 
 ROOT = Path(__file__).resolve().parents[1]
 FONTS = ROOT / 'assets/fonts/proposal'
-INK = '#000000'
-MUTED = '#000000'
+INK = '#342e29'
+MUTED = '#84786d'
 PURPLE = '#7e47c4'
-RULE = '#d6d6d6'
-MONEY_SPACE_EM = .3
+RULE = '#e4ded6'
 LEFT, RIGHT = 51., 544.
 
 
@@ -35,7 +34,7 @@ def optional_metadata(value):
 def money(value):
     if value is None or value == '':
         return ''
-    return '₪' + f'{round(float(value)):,}'.replace(',', '\u202f')
+    return '₪' + f'{round(float(value)):,}'.replace(',', ' ')
 
 
 @lru_cache(maxsize=12)
@@ -104,33 +103,7 @@ class ProposalDocument:
         return 'fallback', fallback_font()
 
     def width(self, value, size, face='body'):
-        return sum(size * MONEY_SPACE_EM if c == '\u202f' else
-                   self._font_for(c, face)[1].text_length(c, fontsize=size) for c in value)
-
-    def _money_text(self, value, x, top, width, size, face, color, align):
-        # The bundled Plex faces have no U+202F glyph. Preserve the existing
-        # numerals and draw only the invisible space at the UI's narrow advance.
-        # ActualText keeps the selected/copied separator semantically U+202F.
-        groups = value.split('\u202f')
-        tx = x + (width - self.width(value, size, face)) * {'left':0,'center':.5,'right':1}[align]
-        selected = font(self.fonts[face])
-        self.page.insert_font(fontname=self.fonts[face], fontbuffer=selected.buffer)
-        for index, group in enumerate(groups):
-            group_width = self.width(group, size, face)
-            self.text(group, tx, top, group_width, size, face, color)
-            tx += group_width
-            if index == len(groups)-1:
-                continue
-            point = pymupdf.Point(tx, top + size*1.05)
-            previous = set(self.page.get_contents())
-            factor = size*MONEY_SPACE_EM / selected.text_length(' ', fontsize=size)
-            self.page.insert_text(point, ' ', fontname=self.fonts[face], fontsize=size,
-                                  color=_rgb(color), morph=(point,pymupdf.Matrix(factor,1)))
-            for ref in set(self.page.get_contents()) - previous:
-                stream = self.doc.xref_stream(ref)
-                self.doc.update_stream(ref,b'/Span <</ActualText <FEFF202F>>> BDC\n'+stream+b'\nEMC')
-            tx += size*MONEY_SPACE_EM
-        return size*1.42
+        return sum(self._font_for(c, face)[1].text_length(c, fontsize=size) for c in value)
 
     def wrap(self, value, width, size, face='body'):
         result = []
@@ -147,8 +120,6 @@ class ProposalDocument:
         return result or ['']
 
     def text(self, value, x, top, width, size=10, face='body', color=INK, align='left', html_layout=False):
-        if isinstance(value,str) and value.startswith('₪') and '\u202f' in value:
-            return self._money_text(value,x,top,width,size,face,color,align)
         value = clean(value)
         if not value:
             return 0.
@@ -188,7 +159,7 @@ class ProposalDocument:
         return len(lines) * lineheight
 
     def rule(self, y):
-        self.page.draw_line((LEFT,y),(RIGHT,y),color=_rgb(RULE),width=.4)
+        self.page.draw_line((LEFT,y),(RIGHT,y),color=_rgb(RULE),width=.55)
 
     def _footer_lines(self):
         p = self.profile
@@ -206,30 +177,30 @@ class ProposalDocument:
 
     def new_page(self, *, table_header=True):
         self.page = self.doc.new_page(width=595, height=842)
-        self.page.draw_rect(self.page.rect, color=None, fill=(1,1,1), fill_opacity=1, overlay=False)
+        self.page.draw_rect(self.page.rect, color=None, fill=(1,1,1))
+        logo_right = LEFT
+        logo_bottom = 48.
+        if self.logo:
+            payload, (width,height) = logo_image(self.logo)
+            # Profile already normalizes the artwork. Keep one visible height;
+            # only exceptionally wide artwork is bounded by the A4 paper width.
+            scale = min(71/height,(RIGHT-LEFT)/width)
+            logo_right,logo_bottom = LEFT+width*scale,48+height*scale
+            self.page.insert_image(pymupdf.Rect(LEFT,48,logo_right,logo_bottom), stream=payload, keep_proportion=True)
         p = self.profile
         street = ' '.join(clean(p.get(k)) for k in ['address_street','address_house_number'] if clean(p.get(k)))
         city = ', '.join(clean(p.get(k)) for k in ['address_city','address_postal_code'] if clean(p.get(k)))
         contacts = [street,city,clean(p.get('address_country')),clean(p.get('public_phone')),
                     clean(p.get('public_email')),clean(p.get('website_url'))]
-        y = 39.
+        contact_x = max(310.,logo_right+24)
+        y = 51.
+        if RIGHT-contact_x < 120:
+            contact_x,y = 310.,logo_bottom+14
         for line in filter(None,contacts):
-            y += self.text(line,310,y,RIGHT-310,8.5,color=MUTED,align='right')
-        spans = [span for block in self.page.get_text('dict')['blocks']
-                 for line in block.get('lines',[]) for span in line['spans']]
-        top = min((span['bbox'][1] for span in spans),default=39.)
-        bottom = max((span['bbox'][3] for span in spans),default=98.)
-        logo_box = pymupdf.Rect(LEFT,top,286,bottom)
-        if self.logo:
-            payload,(width,height) = logo_image(self.logo)
-            scale = min(logo_box.width/width,logo_box.height/height)
-            visible_width,visible_height = width*scale,height*scale
-            logo_top = logo_box.y0+(logo_box.height-visible_height)/2
-            rect = pymupdf.Rect(LEFT,logo_top,LEFT+visible_width,logo_top+visible_height)
-            self.page.insert_image(rect,stream=payload,keep_proportion=True)
-        # The accepted header has no rule between logo/contacts and the title.
-        self.header_y = bottom+14
-        self.y = self.header_y+16
+            y += self.text(line,contact_x,y,RIGHT-contact_x,8.5,color=MUTED,align='right')
+        self.header_y = max(148., y + 20,logo_bottom+20)
+        self.rule(self.header_y)
+        self.y = self.header_y + 24
         self._footer()
         if self.doc.page_count > 1:
             if self.project:
@@ -258,28 +229,10 @@ class ProposalDocument:
             raise ValueError('Proposal block is taller than one page')
 
     def heading(self, partner, client, version_number, issued_at, timezone='Asia/Jerusalem'):
-        prefix = 'Commercial Proposal: ' if self.project else 'Commercial Proposal'
-        start_y = self.y
-        self.text(prefix,LEFT,start_y,RIGHT-LEFT,21.5,'mono')
-        self.y += 21.5*1.42
+        self.text('Commercial Proposal:' if self.project else 'Commercial Proposal',LEFT,self.y,360,21.5,'mono')
+        self.y += 31
         if self.project:
-            x = LEFT+self.width(prefix,21.5,'mono')
-            first = self.project
-            if self.width(first,21.5,'boldmono') > RIGHT-x:
-                end = 0
-                while end < len(first) and self.width(first[:end+1],21.5,'boldmono') <= RIGHT-x:
-                    end += 1
-                word = first.rfind(' ',0,end+1)
-                if word > 0:
-                    end = word
-                first = self.project[:end].rstrip()
-                rest = self.project[end:].lstrip()
-            else:
-                rest = ''
-            if first:
-                self.text(first,x,start_y,RIGHT-x,21.5,'boldmono',PURPLE)
-            if rest:
-                self.y += self.text(rest,LEFT,self.y,RIGHT-LEFT,21.5,'boldmono',PURPLE)
+            self.y += self.text(self.project,LEFT,self.y,RIGHT-LEFT,21.5,'mono')
         for label, value in [('Partner',partner),('Client',client)]:
             if optional_metadata(value):
                 self.y += 4 + self.text(label + ': ' + optional_metadata(value),LEFT,self.y+4,RIGHT-LEFT,9,color=MUTED)
@@ -289,11 +242,11 @@ class ProposalDocument:
             stamp = stamp.astimezone(ZoneInfo(timezone))
         label = f'V{int(version_number)}' + (' · ' + stamp.strftime('%d %B %Y').lstrip('0') if stamp else '')
         self.y += self.text(label,LEFT,self.y,RIGHT-LEFT,8.5,color=MUTED,align='right')
-        self.y += 11
+        self.y += 17
         self.table_header()
 
     def table_header(self):
-        for value,x,width,align in [('QTY',286,39,'center'),
+        for value,x,width,align in [('DESCRIPTION',LEFT,227,'left'),('QTY',286,39,'center'),
                                      ('UNIT PRICE',339,95,'right'),('TOTAL',449,95,'right')]:
             self.text(value,x,self.y,width,8.3,'mono',MUTED,align)
         self.y += 24
@@ -305,23 +258,23 @@ class ProposalDocument:
         text_lines=[(v,12.3,'medium',INK) for v in name_lines]+[(v,8.4,'body',MUTED) for v in detail_lines if v]
         first=True
         while text_lines:
-            self.ensure(64 if first else 45)
+            self.ensure(82 if first else 45)
             available=self.bottom-self.y-24
             used=0.; chunk=[]
             while text_lines and used+text_lines[0][1]*1.42 <= available:
                 line=text_lines.pop(0);chunk.append(line);used+=line[1]*1.42
             if not chunk:
                 raise ValueError('Proposal row cannot fit')
-            height=max(62 if first else 35,used+20)
+            height=max(80 if first else 35,used+24)
             top=self.y
             if first and image:
-                self.page.insert_image(pymupdf.Rect(LEFT+4,top+7,LEFT+62,top+55),stream=preview_image(image),keep_proportion=True)
+                self.page.insert_image(pymupdf.Rect(LEFT+4,top+12,LEFT+62,top+68),stream=preview_image(image),keep_proportion=True)
             if first:
                 for value,x,width,align in [(clean(row.get('quantity')),286,39,'center'),
                                             (money(row.get('sale_price_unit')),334,100,'right'),
                                             (money(row.get('sale_price_total')),444,100,'right')]:
-                    self.text(value,x,top+22,width,12,'mono',align=align)
-            y=top+12
+                    self.text(value,x,top+29,width,12,'mono',align=align)
+            y=top+14
             for value,size,face,color in chunk:
                 y+=self.text(value,126,y,150,size,face,color)
             self.y+=height
@@ -330,10 +283,10 @@ class ProposalDocument:
             if text_lines:self.new_page()
 
     def service(self, row):
-        self.ensure(30, table_header=False)
-        self.text(clean(row.get('name')) or clean(row.get('object_key')).title(),LEFT,self.y+9,350,11)
-        self.text(money(row.get('sale_price_unit')),420,self.y+9,124,12,'mono',align='right')
-        self.y+=30;self.rule(self.y)
+        self.ensure(42, table_header=False)
+        self.text(clean(row.get('name')) or clean(row.get('object_key')).title(),LEFT,self.y+14,350,11)
+        self.text(money(row.get('sale_price_unit')),420,self.y+14,124,12,'mono',align='right')
+        self.y+=42;self.rule(self.y)
 
     def totals(self):
         summary=self.snapshot.get('summary') or {}
@@ -364,8 +317,10 @@ class ProposalDocument:
         term_lines=[line for term in terms for line in self.wrap(term,RIGHT-LEFT,8)]
         line_pitch=18.
         terms_height=len(term_lines)*line_pitch
-        self.ensure(79+terms_height, table_header=False)
+        self.ensure(107+terms_height, table_header=False)
         self.y+=11
+        self.text('Prices in ILS, excluding VAT',LEFT,self.y,RIGHT-LEFT,8,color=MUTED)
+        self.y+=28
         vat=summary.get('vat_percent')
         vat_label=f'VAT {vat:g}%' if isinstance(vat,(int,float)) else 'VAT'
         amount_size = min(20., *(width * 20 / max(self.width(money(summary.get(key)), 20, face), 1)

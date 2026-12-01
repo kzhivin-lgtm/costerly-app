@@ -375,14 +375,8 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         const status = doc.createElement("span");
         status.className = "costerly-workflow-status";
         status.setAttribute("role", "status");
-        const objectName = find(".object-detail-object-name")?.textContent.trim();
-        status.textContent = name === "object_detail_approve_to_objects"
-            ? "Approving: " + (objectName || "Object")
-            : ["sign_out", "profile_to_sign_out", "upload_to_sign_out", "projects_to_sign_out"].includes(name)
-                ? "Signing out..."
-                : local ? "Loading…" : "Opening " + names[target] + "…";
-        status.style.maxWidth = "calc(100vw - 48px)";
-        status.style.overflowWrap = "anywhere";
+        status.textContent = name === "object_detail_approve_to_objects" ? "Approving…"
+            : local ? "Loading…" : "Opening " + names[target] + "…";
         cover.append(status);
         doc.body.append(cover);
 

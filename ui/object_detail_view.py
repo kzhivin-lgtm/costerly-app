@@ -5,7 +5,6 @@ import json
 import math
 
 from ui.layout import _workflow_title_html
-from ui.workflow_links import public_workflow_url
 from ui.material_groups import MATERIAL_GROUPS, material_group_key, material_group_rows, material_group_total
 
 
@@ -698,23 +697,29 @@ def _footer_html(
     object_id: object,
     approved: bool = False,
 ) -> str:
-    back_href = html.escape(public_workflow_url("objects", run_id=str(run_id or ""), estimate_id=str(estimate_id or "")), quote=True)
-    # Opening/copying an action link must never approve through a GET request.
-    # The normal click retains the existing approval bridge and its ACK path.
-    approve_href = html.escape(public_workflow_url("object_detail", run_id=str(run_id or ""), estimate_id=str(estimate_id or ""), object_id=str(object_id or "")), quote=True)
+    back_params = (
+        f"screen=objects&run_id={html.escape(str(run_id or ''))}"
+        f"&estimate_id={html.escape(str(estimate_id or ''))}"
+    )
+    approve_params = (
+        f"screen=object_detail&run_id={html.escape(str(run_id or ''))}"
+        f"&estimate_id={html.escape(str(estimate_id or ''))}"
+        f"&object_id={html.escape(str(object_id or ''))}"
+        "&od_snapshot=[]&od_approve_after=1"
+    )
     return (
         '<div class="object-detail-footer-actions">'
         f'<a class="object-detail-footer-button object-detail-footer-button--secondary" '
         'data-streamlit-bridge-key="object_detail_back_bridge" '
-        f'href="{back_href}" target="_top">'
+        f'href="?{back_params}" target="_self">'
         'Back to Project'
         '</a>'
         '<button type="button" class="object-detail-footer-button object-detail-footer-button--secondary '
         'object-detail-material-save" disabled>Save Changes</button>'
         f'<a class="object-detail-footer-button object-detail-footer-button--primary'
-        f'{" object-detail-approved" if approved else ""}" href="{approve_href}" '
+        f'{" object-detail-approved" if approved else ""}" href="?{approve_params}" '
         'data-streamlit-bridge-key="object_detail_approve_bridge" '
-        f'target="_top" data-object-detail-approve="true" data-approved="{str(approved).lower()}" '
+        f'target="_self" data-object-detail-approve="true" data-approved="{str(approved).lower()}" '
         + ('aria-disabled="true"' if approved else "") + f'>{"APPROVED" if approved else "APPROVE"}</a>'
         '</div>'
         '<p class="object-detail-material-edit-status" role="status" aria-live="polite"></p>'

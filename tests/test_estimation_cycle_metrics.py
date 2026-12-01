@@ -61,22 +61,6 @@ def _mount_objects_table():
 
 
 def test_cycle_reports_first_active_review_per_object_and_total_cost(monkeypatch):
-    from html.parser import HTMLParser
-    from urllib.parse import urlsplit, parse_qs
-    def active_reviews(markup):
-        class Links(HTMLParser):
-            def __init__(self):super().__init__();self.links=[]
-            def handle_starttag(self,tag,attrs):
-                attrs=dict(attrs)
-                if tag=='a' and 'objects-pricing-review-button' in attrs.get('class','').split():
-                    self.links.append(attrs)
-        parsed=Links();parsed.feed(markup)
-        for link in parsed.links:
-            url=urlsplit(link['href'])
-            assert url.scheme=='https' and url.netloc
-            assert parse_qs(url.query)['screen']==['object_detail']
-            assert link['target']=='_top'
-        return parsed.links
     tick = [101.0]
     future = Future()
     monkeypatch.setattr(objects, "perf_counter", lambda: tick[0])
@@ -103,18 +87,18 @@ def test_cycle_reports_first_active_review_per_object_and_total_cost(monkeypatch
     assert "Total lap <strong>1.0s" in html and "TC <strong>Pending" in html
     assert "R1 <strong>—" in html
     assert "R2 <strong>—" in html
-    assert not active_reviews(html)
+    assert 'href="?screen=object_detail' not in html
 
     tick[0] = 107.25
     a["status"] = "review_required"
     app.session_state["test_rows"] = [a, b]
     waiting = render()
-    assert "R1 <strong>—" in waiting and not active_reviews(waiting)
+    assert "R1 <strong>—" in waiting and 'href="?screen=object_detail' not in waiting
     app.session_state["object_detail_data_cache"] = {("estimate", "a"): {"quantity": 1}}
     html = render()
     assert "R1 <strong>7.2s" in html
     assert "R2 <strong>—" in html
-    assert len(active_reviews(html)) == 1
+    assert html.count('href="?screen=object_detail') == 1
 
     tick[0] = 115.5
     b["status"] = "completed"
@@ -127,7 +111,7 @@ def test_cycle_reports_first_active_review_per_object_and_total_cost(monkeypatch
     assert "Total lap <strong>15.5s" in html and "TC <strong>0.21</strong>" in html
     assert "R1 <strong>7.2s" in html
     assert "R2 <strong>15.5s" in html
-    assert len(active_reviews(html)) == 2
+    assert html.count('href="?screen=object_detail') == 2
 
     tick[0] = 200.0
     assert render() == html

@@ -406,3 +406,19 @@ Supabase credentials/raw production diagnostics without explicit consent. User
 question sent, no bypass or repeated read pending that consent. New incident is
 recorded in authoritative TODO, no Detection repair/deploy or accepted checkpoint
 claimed by these release records.
+
+
+## Owner stops4.9 and requests actualV4.8 rollback,1December2026
+
+Explicit instruction supersedes the proposed4.10: roll production back to4.8,
+then investigate later. Product and test files are restored byte-identically from
+5808ae1a, including original1506/11 contract. Remove only4.9-only runtime/tests;
+retain current docs/history and unrelated owner legacy journal. No forced main
+push. Gate, standard backup and normal publisher remain required. Unpublished
+alias draft saved at detection-render-decision-2026-12-01/unpublished-alias-fix.patch.
+No further model call or diagnosis work during rollback. Earlier one live
+Discovery call from isolated4.8 produced isometric_3d as well; raw evidence stays
+local. This does not substitute for the owner's whole production cycle.
+
+Owner final naming correction: deploy as LaborV4.10, description rollback toV4.8.
+This supersedes the literal4.8 deployment label, not the restored product code.

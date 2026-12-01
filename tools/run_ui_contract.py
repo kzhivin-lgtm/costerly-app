@@ -21,7 +21,7 @@ UNIT_TESTS = [
     "tests/test_company_profile_preload.py", "tests/test_company_access.py",
     "tests/test_prices_lazy_groups.py", "tests/test_price_sources.py",
     "tests/test_estimation_labor_v1.py",
-    "tests/test_navigation_routes.py", "tests/test_workflow_links.py", "tests/test_workflow_header.py",
+    "tests/test_navigation_routes.py", "tests/test_workflow_header.py",
     "tests/test_objects_workflow.py", "tests/test_final_approval.py", "tests/test_proposal_pdf.py", "tests/test_project_history.py", "tests/test_file_review_name_concurrency.py",
     "tests/test_estimation_cycle_metrics.py",
     "tests/test_objects_pricing_progress.py",

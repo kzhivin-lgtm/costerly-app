@@ -169,7 +169,7 @@ def test_branded_document_uses_native_text_requisites_frozen_version_and_date():
         assert len(pdf)==1
         text='\n'.join(p.get_text() for p in pdf)
         assert 'V3' in text and '27 November 2026' in text
-        for expected in ['V3','123456789','Saved bank','12345','estimated with','plywood 18 mm fronts','Partner: Studio','Client: Customer','₪2 400']:
+        for expected in ['V3','123456789','Saved bank','12345','estimated with','plywood 18 mm fronts','Partner: Studio','Client: Customer','₪2 400']:
             assert expected in text
         assert 'DO NOT DUPLICATE HEADER' not in text
         assert 'Workshop Ltd' not in text
@@ -200,8 +200,6 @@ def test_many_rows_and_long_mixed_names_preserve_every_object():
 def test_summary_on_its_own_page_does_not_repeat_an_empty_object_table():
     snapshot=_snapshot()
     snapshot['rows']=[{**snapshot['rows'][0],'name':f'Cabinet {i}'} for i in range(4)]
-    snapshot['production_time_working_days']=15
-    snapshot['advance_payment_percent']=70
     result=build_proposal_pdf(profile={},project_name='ADA',partner_name='Studio',client_name='Customer',snapshot=snapshot)
     with pymupdf.open(stream=result,filetype='pdf') as pdf:
         assert len(pdf)>1
@@ -277,23 +275,19 @@ def test_owner_footer_revision_aligns_both_languages_and_omits_legal_name():
 
 
 @pytest.mark.parametrize('width,height',[(600,600),(1800,600),(3000,600),(600,1500)])
-def test_profile_normalized_logos_fit_contact_height_left_aligned_without_overlap(width,height):
+def test_profile_normalized_logos_use_one_pdf_height_without_contact_overlap(width,height):
     from use_cases.company_logo import normalize_company_logo
     from use_cases.proposal_document import logo_image
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"><rect width="{width}" height="{height}" fill="#8049c6"/></svg>'.encode()
     normalized=normalize_company_logo(svg)
     _,size=logo_image(normalized.png_bytes)
-    result=build_proposal_pdf(profile={'address_street':'Herzl','address_house_number':'100','address_city':'Tel Aviv Jaffa','public_phone':'+972 53 425 4735','public_email':'contact@fixture.invalid','website_url':'company1.co.il'},project_name='A3',
+    result=build_proposal_pdf(profile={'public_email':'contact@fixture.invalid'},project_name='A3',
         partner_name='',client_name='',snapshot=_snapshot(),logo_bytes=normalized.png_bytes)
     with pymupdf.open(stream=result,filetype='pdf') as pdf:
         page=pdf[0];rect=page.get_image_rects(page.get_images()[0][0])[0]
-        contacts=[page.search_for(value)[0] for value in ('Herzl 100','Tel Aviv Jaffa','+972 53 425 4735','contact@fixture.invalid','company1.co.il')]
-        top=min(box.y0 for box in contacts);bottom=max(box.y1 for box in contacts)
-        expected_height=min(bottom-top,235*size[1]/size[0])
-        assert abs(rect.height-expected_height)<.01 and abs(rect.x0-51)<.01
-        assert abs((rect.y0+rect.y1)/2-(top+bottom)/2)<.01
-        assert rect.x1<=286.01 and rect.y0>=top-.01 and rect.y1<=bottom+.01
+        assert abs(rect.height-71)<.01 and abs(rect.y0-48)<.01 and abs(rect.x0-51)<.01
         assert abs(rect.width/rect.height-size[0]/size[1])<.001
+        contacts=page.search_for('contact@fixture.invalid')
         assert contacts and all((rect & box).is_empty for box in contacts)
 
 
@@ -467,105 +461,3 @@ def test_frozen_pdf_date_uses_the_saved_local_timezone_at_midnight():
     result=build_proposal_pdf(profile={},project_name='A3',partner_name='',client_name='',snapshot=snapshot)
     with pymupdf.open(stream=result,filetype='pdf') as pdf:text=pdf[0].get_text()
     assert '28 November 2026' in text and 'V2' in text
-
-
-@pytest.mark.parametrize('object_count',[2,3])
-@pytest.mark.parametrize('metadata',[False,True])
-def test_compact_a4_keeps_ordinary_objects_totals_and_full_terms_together(object_count,metadata):
-    from use_cases.company_logo import normalize_company_logo
-    # Normal and extreme artwork stay left-aligned within the contact-height
-    # area; the existing aspect/overlap test covers the other logo proportions.
-    logo=normalize_company_logo(b'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200"><rect width="600" height="200" fill="#8049c6"/></svg>')
-    snapshot=_snapshot()
-    snapshot['production_time_working_days']=15
-    snapshot['advance_payment_percent']=70
-    snapshot['rows']=[
-        {'name':'Vanity unit','quantity':1,'sale_price_unit':10597,'sale_price_total':10597,
-         'materials':'Plywood 18 mm fronts · LED · Mirror'},
-        {'name':'Corner display cabinet','quantity':1,'sale_price_unit':32337,'sale_price_total':32337,
-         'materials':'Plywood 18 mm fronts · LED · Mirror · Glass boxes'},
-    ]
-    if object_count==3:
-        snapshot['rows'].append({'name':'Display shelf','quantity':1,'sale_price_unit':1200,
-                                'sale_price_total':1200,'materials':'Plywood 18 mm fronts · LED · Mirror'})
-    profile={'address_street':'Herzl','address_house_number':'100','address_city':'Tel Aviv Jaffa',
-             'address_postal_code':'6608089','public_phone':'+972 53 425 4735',
-             'public_email':'hello@company1.co.il','website_url':'company1.co.il',
-             'company_registration_number':'337791438','bank_name':'Discount','bank_number':'012',
-             'branch_number':'077','account_number':'19099735','iban':'IL839999990000000000001','swift':'TESTILITXXX'}
-    result=build_proposal_pdf(profile=profile,project_name='Adda',
-        partner_name='Studio' if metadata else '',client_name='Customer' if metadata else '',
-        snapshot=snapshot,logo_bytes=logo.png_bytes)
-    with pymupdf.open(stream=result,filetype='pdf') as pdf:
-        assert len(pdf)==1,'Ordinary three-object quotes, including optional short metadata, fit A4'
-        page=pdf[0];text=page.get_text()
-        assert tuple(page.rect)==(0,0,595,842)
-        for row in snapshot['rows']:assert row['name'] in text
-        for value in ['Delivery','Installation','Project Price','VAT 18%','Project Total',
-                      'Preliminary production time estimate:','approximately 15 working days',
-                      '70% advance payment','Installation time is not included','הערכה ראשונית','ההתקנה']:
-            assert value in text
-        assert 'Prices in ILS' not in text
-        # Rendering still prints the frozen values; layout must not recompute finances.
-        assert '₪2 712' in text and '₪488' in text and '₪3 200' in text
-        if metadata:assert 'Partner: Studio' in text and 'Client: Customer' in text
-        spans=[span for block in page.get_text('dict')['blocks'] for line in block.get('lines',[]) for span in line['spans']]
-        terms_start=next(s['origin'][1] for s in spans if s['text']=='Preliminary production time estimate:')
-        terms=[s for s in spans if s['origin'][1]>=terms_start-.2 and abs(s['size']-8)<.1]
-        assert len({round(s['origin'][1],1) for s in terms})==6
-        assert max(s['bbox'][3] for s in terms)<708,'Terms do not collide with the footer reserve'
-
-
-def test_every_proposal_page_has_opaque_white_paper_and_native_content():
-    snapshot=_snapshot();snapshot['production_time_working_days']=15;snapshot['advance_payment_percent']=70
-    snapshot['rows']=[{**snapshot['rows'][0],'name':f'Cabinet {i}'} for i in range(12)]
-    result=build_proposal_pdf(profile={},project_name='Adda',partner_name='',client_name='',snapshot=snapshot)
-    with pymupdf.open(stream=result,filetype='pdf') as pdf:
-        assert len(pdf)>1
-        for page in pdf:
-            assert any(p['fill']==(1,1,1) and p['fill_opacity']==1 and
-                       p['rect'].contains(page.rect) for p in page.get_drawings())
-            pix=page.get_pixmap(alpha=False)
-            for x in (10,30,565,585):
-                for y in (10,100,300,500,700,830):
-                    assert pix.pixel(x,y)==(255,255,255)
-            assert page.get_text().strip(),'The page remains native selectable text'
-            assert all(info['bbox'][2]-info['bbox'][0]<page.rect.width*.9
-                       for info in page.get_image_info()),'No full-page raster background'
-            assert 'Prices in ILS' not in page.get_text()
-        # A larger document may continue, but totals and every EN/HE term stay together.
-        pages_with_total=[p for p in pdf if 'Project Total' in p.get_text()]
-        assert len(pages_with_total)==1
-        text=pages_with_total[0].get_text()
-        assert 'Preliminary production time estimate:' in text and 'הערכה ראשונית' in text
-        assert 'Installation time is not included' in text and 'ההתקנה' in text
-
-
-def test_approved_pdf_title_palette_rules_and_narrow_currency_copy():
-    snapshot=_snapshot();snapshot['production_time_working_days']=15;snapshot['advance_payment_percent']=70
-    result=build_proposal_pdf(profile={'address_street':'Herzl','address_house_number':'100',
-        'public_email':'office@example.com','website_url':'example.com'},project_name='Adda',
-        partner_name='',client_name='',snapshot=snapshot)
-    with pymupdf.open(stream=result,filetype='pdf') as pdf:
-        assert len(pdf)==1
-        page=pdf[0];text=page.get_text()
-        assert 'Commercial Proposal: Adda' in text and 'DESCRIPTION' not in text
-        spans=[s for b in page.get_text('dict')['blocks'] for l in b.get('lines',[]) for s in l['spans']]
-        colored=[s for s in spans if s['text'].strip() and s['color']!=0]
-        assert colored[0]['text']=='Adda'
-        assert ''.join(s['text'] for s in colored[1:])=='₪3200'
-        assert all(s['color']==0x7e47c4 and 'SemiBold' in s['font'] for s in colored)
-        assert all(s['color'] in (0,0x7e47c4) for s in spans)
-        assert '₪1\u202f200' in text and '₪2\u202f400' in text
-        assert '₪2\u202f712' in text and '₪3\u202f200' in text
-        chars=[c for b in page.get_text('rawdict')['blocks'] for l in b.get('lines',[]) for s in l['spans'] for c in s['chars']]
-        widths=sorted(round(c['bbox'][2]-c['bbox'][0],2) for c in chars if c['c']=='\u202f')
-        assert widths==[3.6,3.6,6.0,6.0],widths
-        contact_bottom=max(page.search_for(value)[0].y1 for value in ('Herzl 100','office@example.com','example.com'))
-        drawings=page.get_drawings()
-        rules=[item for p in drawings for item in p['items'] if item[0]=='l' and abs(item[1].x-51)<.1 and abs(item[2].x-544)<.1]
-        assert not any(abs(item[1].y-contact_bottom-14)<.1 for item in rules)
-        assert all(p['color'] is None or max(p['color'])-min(p['color'])<.0001 for p in drawings)
-        assert all(p['width']<=.401 for p in drawings if p['color'] is not None)
-        assert any(p['fill'] and abs(p['fill'][0]-126/255)<.001 and abs(p['fill'][1]-71/255)<.001
-                   and p['rect'].y0>700 for p in drawings),'The complete footer brand retains its original purple'

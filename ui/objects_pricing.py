@@ -3,9 +3,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 import html
 import math
+from urllib.parse import quote
 import hashlib
-
-from ui.workflow_links import public_workflow_url
 
 
 def _escape(value: object) -> str:
@@ -250,18 +249,22 @@ def _review_action_html(
     if review_action_ready(row) or row.get("detail_navigation_failed"):
         action_label = "Retry" if row.get("detail_navigation_failed") else "Done" if row.get("reviewed") else "Review"
         action_class = " objects-pricing-review-button--done" if row.get("reviewed") else ""
+        object_id = quote(str(row.get("object_key") or ""))
         navigation_key = object_detail_navigation_key(row.get("object_key"))
-        href = _attribute(public_workflow_url(
-            "object_detail", route_token=str(row.get("route_token") or ""),
-            run_id=str(run_id or ""), estimate_id=str(estimate_id or ""),
-            object_id=str(row.get("object_key") or ""),
-        ))
+        route_token = quote(str(row.get("route_token") or ""))
+        estimate_param = quote(str(estimate_id or ""))
+        run_param = quote(str(run_id or ""))
+        href = (
+            f"?screen=object_detail&route_token={route_token}"
+            if route_token
+            else f"?screen=object_detail&run_id={run_param}&estimate_id={estimate_param}&object_id={object_id}"
+        )
         return (
             f'<a class="objects-pricing-review-button{action_class}" '
             f'data-streamlit-bridge-key="{navigation_key}" '
             f'data-object-id="{_escape(row.get("object_key"))}" '
             f'href="{href}" '
-            f'target="_top">{action_label}</a>'
+            f'target="_self">{action_label}</a>'
         )
 
     action_label = "Estimating" if status == "running" or row.get("detail_navigation_ready") is False else "Failed" if status == "failed" else "Pending"

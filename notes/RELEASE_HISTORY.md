@@ -37,6 +37,11 @@ runtime. Documentation-only обновление журналов не повы�
 
 ## Labor V4
 
+- **01.12.2026: owner-requested rollback toV4.8, candidate pending**.
+  Restore the exact5808ae1a runtime and original1506/11 contract through a new
+  guarded commit. Preserve4.9 history and local draft. Main remains4.9 until
+  gate/publisher/actual delivery succeed. Owner subsequently clarified the release name: V4.10, rollback to V4.8.
+
 - **V4.9,01.12.2026: вкладки, тексты и PDF**, runtime `fab9fc1a`.
   Local/clean remote1522/11, artifact/enforcement/actual same-build delivery и
   anonymous public reload/handoff подтверждены. Fresh owner acceptance interrupted

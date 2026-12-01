@@ -3,32 +3,19 @@ import assert from 'node:assert/strict';
 import { readFileSync,writeFileSync,rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
-import { checkSingleTab } from './single_tab.mjs';
 const config=statePath('scenario.json'), expiry=statePath('auth-expired');
 const settings=value=>writeFileSync(config,JSON.stringify(value));
-let wrapperBootHold=null;
-const holdWrapperBoot=()=>{
- let release,arrived;const waiting=new Promise(resolve=>{release=resolve;});
- const requested=new Promise(resolve=>{arrived=resolve;});
- wrapperBootHold={waiting,release,arrived};
- return {requested,release:()=>{release();wrapperBootHold=null;}};
-};
-const server=createServer(async(req,res)=>{
- if(req.url==='/test-held-start.js'){
-  const hold=wrapperBootHold;if(hold){hold.arrived();await hold.waiting;}
-  return res.writeHead(200,{'Content-Type':'text/javascript'}).end('');
- }
+const server=createServer((req,res)=>{
  if(req.url.startsWith('/api/'))return res.writeHead(202).end();
- let html=readFileSync('cloudflare/index.html','utf8').replace('data-src="https://core.costerly.ai/?embed=true"','data-src="http://127.0.0.1:8789/?embed=true"');
- if(wrapperBootHold)html=html.replace('<script>','<script src="/test-held-start.js"></script><script>');
+ const html=readFileSync('cloudflare/index.html','utf8').replace('data-src="https://core.costerly.ai/?embed=true"','data-src="http://127.0.0.1:8789/?embed=true"');
  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);
 });
 await new Promise(resolve=>server.listen(8796,'127.0.0.1',resolve));
 const browser=await chromium.launch(chromeOptions);
 const results=[];
-async function boot(value={},route='',context=null){
+async function boot(value={},route=''){
  rmSync(expiry,{force:true});settings(value);
- const page=context?await context.newPage():await browser.newPage({viewport:{width:1280,height:900}});
+ const page=await browser.newPage({viewport:{width:1280,height:900}});
  page.setDefaultTimeout(10000);
  await page.addInitScript(()=>{
   if(window!==top)return;
@@ -55,7 +42,6 @@ async function move(ctx,label,target){
  assert.equal(await ctx.core.locator('[data-testid="stException"]').count(),0);
 }
 try{
- results.push({singleTab:await checkSingleTab(browser,boot,settings,holdWrapperBoot)});
  for(const width of [1280,390]){
   const ctx=await boot();await ctx.page.setViewportSize({width,height:900});
   await ctx.page.evaluate(()=>sessionStorage.setItem('offline-auth-canary','retained'));
@@ -133,10 +119,7 @@ try{
   ctx=await boot();
   await move(ctx,label,screen);
   const offset=await ctx.page.evaluate(()=>navMessages.length);
-  const signOutStatus=await ctx.core.locator('.st-key-company_sign_out button').evaluate(button=>{
-   button.click();return document.querySelector('#costerly-workflow-transition [role="status"]')?.textContent;
-  });
-  assert.equal(signOutStatus,'Signing out...');
+  await ctx.core.locator('.st-key-company_sign_out button').click();
   await ctx.page.waitForFunction(offset=>navMessages.slice(offset).some(
    event=>event.type==='costerly:app-ready'&&event.id&&event.screen==='login'),offset);
   await ctx.core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});

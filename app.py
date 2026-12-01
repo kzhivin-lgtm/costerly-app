@@ -52,7 +52,6 @@ from ui.js_guards import (
     signal_app_ready_to_embed,
 )
 from ui.app_header import render_app_header
-from ui.public_entry import redirect_core_entry
 from use_cases.latest_estimate import (
     load_latest_estimate_route_for_run,
     load_latest_file_review_route,
@@ -384,8 +383,6 @@ def _render_screen(
 
 
 def main() -> None:
-    if redirect_core_entry():
-        return
     run_started_epoch_ms = round(time.time() * 1000, 3)
     init_started_at = time.perf_counter()
     init_state()

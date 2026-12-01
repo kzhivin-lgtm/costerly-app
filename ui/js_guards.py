@@ -2035,8 +2035,6 @@ def install_objects_price_input_guard(
             function confirmAfterPendingWrites(event) {
                 const button = event.target.closest?.('.st-key-objects_set_prices button, [class*="st-key-objects_generate_proposal_"] button, a.objects-pricing-review-button');
                 if (!button || button.disabled) return;
-                if (button.matches("a.objects-pricing-review-button") &&
-                    (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
                 if (button.getAttribute("aria-busy") === "true") {
                     event.preventDefault();
                     event.stopImmediatePropagation();
@@ -3521,7 +3519,6 @@ def install_object_detail_input_guard(
             }
 
             function confirmDiscard(event) {
-                if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 const back = event.target && event.target.closest
                     ? event.target.closest('[data-streamlit-bridge-key="object_detail_back_bridge"]')
                     : null;
@@ -3576,7 +3573,6 @@ def install_object_detail_input_guard(
             }
 
             async function prepareApproveSnapshot(event) {
-                if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 const button = findApproveButton(event.target);
                 if (button && (parentWindow[SUBMITTING_KEY] || button.classList.contains('object-detail-approved'))) {
                     event.preventDefault();event.stopImmediatePropagation();return;

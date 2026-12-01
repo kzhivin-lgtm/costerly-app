@@ -3,6 +3,15 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Owner-requested rollback to Labor V4.8,1December2026
+
+The owner explicitly withdraws V4.9 from production and requests the verified
+V4.8 runtime (5808ae1a). Restore that exact product/test tree through the protected
+publisher; preserve all V4.9 commits and unrelated owner edits. V4.9 tab/PDF/copy
+work and the unpublished isometric_3d compatibility draft are deferred until the
+owner's V4.8 cycle and a separate resume decision. Do not automatically reapply.
+No new major/block is assigned, and no new accepted checkpoint is claimed.
+
 ## Labor V4.9, approved scope, technical delivery verified
 
 Approved copy: Reading your file... / Detecting objects for the estimate,
