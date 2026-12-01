@@ -150,7 +150,6 @@ async function frontPanelChecks(){
   if(width===1280){
    const bridge=core.locator('.st-key-object_detail_material_edit');
    await bridge.locator('[data-testid="stSkeleton"]').waitFor({state:'attached'});
-   await core.locator('.object-detail-shell').waitFor({state:'visible'}); // The skeleton-hiding CSS is scoped to this real Object root.
    const pending=await bridge.locator('[data-testid="stSkeleton"]').evaluateAll(ns=>ns.map(n=>({
     display:getComputedStyle(n).display,height:n.getBoundingClientRect().height,
     iframe:!!n.parentElement.querySelector('iframe')})));

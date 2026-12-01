@@ -98,7 +98,7 @@ suppression and authenticated production speed require the owner's run.
 Owner acceptance remains pending until this live check. No new feature block
 or checkpoint is authorized by this technical delivery.
 
-Candidate build: `labor-v5.4-b20261201224946-saved-result-approval`.
+Candidate build: `labor-v5.4-b20261201225647-saved-result-approval`.
 
 
 Preflight metadata diagnosis: native React acknowledgements can briefly restore
@@ -140,3 +140,13 @@ purchases and an initial shared sheet fully allocated before any approval.
 77 focused calculation/export controls passed. No production estimate was
 migrated or rewritten. The complete recovery suite also passed the font/spacing
 and original 15-second watchdog controls.
+
+
+The remote held-placeholder artifact confirmed a covered intermediate render:
+Object markup coexisted with the outgoing Project DOM before screen CSS was
+fully reconciled. Waiting only for an Object root was insufficient. The
+transport-only material bridge skeleton is now hidden by the existing global
+base stylesheet independently of route/root readiness. The original immediate
+held-placeholder assertion is restored; screen timeouts and business skeletons
+remain unchanged. This fixes the owning style lifecycle instead of delaying the
+assertion.

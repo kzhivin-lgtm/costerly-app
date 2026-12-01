@@ -659,6 +659,13 @@ def apply_base_css() -> None:
             );
         }
 
+        /* Transport-only component: its native loading shell is never content.
+           Keep this in base CSS so route deltas cannot expose a40px skeleton
+           before Object-specific CSS and its root have been reconciled. */
+        .st-key-object_detail_material_edit [data-testid="stSkeleton"] {
+            display: none !important;
+        }
+
         button,
         input,
         textarea,
