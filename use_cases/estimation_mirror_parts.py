@@ -5,12 +5,13 @@ from decimal import Decimal, ROUND_HALF_UP
 from math import isfinite
 import re
 
+from use_cases.finished_glass_pricing import VERSION, catalog_rate, set_authority, source_labels
+
 
 MIRROR_SET_REQUIREMENT = "cb-finished-mirror-set"
 MIRROR_QUOTE_REQUIREMENT = "cb-finished-mirror-quote"
 MIRROR_SET_NAME = "Finished mirrors"
 _CENT = Decimal("0.01")
-_ALLOWANCE_ILS_M2 = Decimal(325)
 _STANDARD_PROCESSING = "Cut to size, polished edges"
 _SPECIAL_SPEC = re.compile(
     r"\b(?:round|oval|arch(?:ed)?|bevel(?:led|ed)?|faceted|low[ -]iron|extra[ -]clear|bronze|"
@@ -69,7 +70,7 @@ def _supplier_price(offers, *, length, width, thickness, area):
     return min(prices) if prices else None
 
 
-def finished_mirror_part(row, measurements, *, multiplier, offers):
+def finished_mirror_part(row, measurements, *, multiplier, offers=(), catalogs=None):
     length, width, thickness = (measurements.get(axis, {}).get("mm") for axis in ("length", "width", "thickness"))
     count = row.get("quantity")
     note = (row.get("material_note") or {}).get("source_text")
@@ -82,6 +83,7 @@ def finished_mirror_part(row, measurements, *, multiplier, offers):
         or any(row.get(key) for key in ("holes", "hole_count", "cutouts", "corner_radius_mm", "bevel", "special_processing"))
         or _SPECIAL_SPEC.search(" ".join(str(text) for text in (row.get("material_hint"), note) if text))
     )
+    catalog_price = None
     price = total = None
     authority = supplier = offer_id = None
     processing = "Quote required"
@@ -91,12 +93,13 @@ def finished_mirror_part(row, measurements, *, multiplier, offers):
             price, supplier, offer_id = matched
             authority = "israel_reference"
             processing = f"{_STANDARD_PROCESSING} · {supplier}"
-        elif thickness == 4:
-            price = area * _ALLOWANCE_ILS_M2
-            authority = "assumption"
-            processing = f"{_STANDARD_PROCESSING} (estimate)"
         else:
-            processing = f"{_STANDARD_PROCESSING} · quote required"
+            catalog_price = catalog_rate(catalogs, family='mirror', thickness=thickness, kind='silver')
+            if catalog_price:
+                price = area * Decimal(catalog_price['rate_ils_m2'])
+                authority = catalog_price['authority']
+                supplier = None
+                processing = _STANDARD_PROCESSING
         if price is not None:
             price = price.quantize(_CENT, rounding=ROUND_HALF_UP)
             total = price * Decimal(str(count * multiplier))
@@ -105,7 +108,7 @@ def finished_mirror_part(row, measurements, *, multiplier, offers):
         "length_mm": length, "width_mm": width, "thickness_mm": thickness,
         "thickness_estimated": thickness_assumed,
         "quantity": count * multiplier if _positive(count) else None,
-        "processing": processing, "authority": authority, "supplier": supplier, "offer_id": offer_id,
+        "processing": processing, "authority": authority, "catalog_price": catalog_price, "supplier": supplier, "offer_id": offer_id,
         "unit_price": float(price) if price is not None else None,
         "total": float(total) if total is not None else None,
     }
@@ -114,8 +117,9 @@ def finished_mirror_part(row, measurements, *, multiplier, offers):
 def finished_mirror_set(parts):
     priced = all(part["total"] is not None for part in parts)
     return {
+        'pricing_version': VERSION, 'catalog_authorities': source_labels(parts),
         "parts": parts,
         "piece_count": sum(part["quantity"] for part in parts) if all(part["quantity"] is not None for part in parts) else None,
         "set_price": float(sum(Decimal(str(part["total"])) for part in parts)) if priced else None,
-        "authority": "israel_reference" if all(part["authority"] == "israel_reference" for part in parts) else "assumption",
+        "authority": set_authority(parts),
     }

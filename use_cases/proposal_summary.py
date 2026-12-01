@@ -45,6 +45,8 @@ def capture_summary_sources(*, client, company_id, estimate_id):
     rows = fetch_rfq_estimate_material_plan(client, estimate_id)
     plan = rows.iloc[0].get("plan_payload") or {} if not rows.empty else {}
     candidates = {str(line.get("candidate_id") or "") for line in plan.get("lines") or []}
+    candidates.update(key for line in plan.get("lines") or []
+                      for key in (line.get("label_specifications") or {}).get("catalog_candidate_ids", []))
     company_ids = [key.split(":")[1] for key in candidates if key.startswith("company-offer:")]
     reference_ids = [key.split(":")[2] for key in candidates if key.startswith("israel-reference:") and len(key.split(":")) > 2]
     result = {}
@@ -99,6 +101,10 @@ def summary_rows(snapshot):
         if not ids:
             continue
         source = sources.get(str(row.get("candidate_id") or ""), {})
+        if row.get("catalog_candidate_ids"):
+            included = [sources.get(key, {}) for key in row["catalog_candidate_ids"]]
+            source = {field: ", ".join(sorted({str(item[field]) for item in included if item.get(field)})) or None
+                      for field in ("supplier_name", "material_id")}
         material_rows.append({
             "name": row["item"], "objects": sorted(names[oid] for oid in ids),
             "unit": row.get("purchase_unit"), "quantity": row.get("purchase_quantity_value"),

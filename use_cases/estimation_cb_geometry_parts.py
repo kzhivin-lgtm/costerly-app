@@ -19,12 +19,17 @@ VENEERED_MDF = "veneered_mdf"
 SOLID_WOOD = "solid_wood"
 _VENEER_PANEL_LAYUP = {"finished_mm": 40, "layer_mm": 20, "layer_count": 2}
 _SOLID_WOOD_NOTE = re.compile(
-    r"\bsolid[ -]+(?:wood|timber|oak|ash|beech|maple|walnut|pine|birch)\b|"
-    r"\bмассив(?:а|ом)?\b|עץ מלא|עץ גושני", re.IGNORECASE,
+    r"\bsolid[ -]+(?:(?:European|American|white|red)[ -]+)?(?:wood|timber|oak|ash|beech|maple|walnut|pine|birch)\b|"
+    r"\bмассив(?:а|е|ом|у)?\b|"
+    r"\b(?:oak|ash|beech|maple|walnut|pine|birch)(?:[ -]+(?:wood|timber))?[ -]+(?:boards?|planks?|lumber)\b|"
+    r"\b(?:дубов|ясенев|буков|кленов|орехов|соснов|березов|берёзов)\w*\s+доск\w*\b|"
+    r"\bдоск\w*\s+(?:из\s+)?(?:дуба|ясеня|бука|кл[её]на|ореха|сосны|бер[её]зы)\b|"
+    r"עץ מלא|עץ גושני", re.IGNORECASE,
 )
 _NON_SOLID_QUALIFIER = re.compile(
     r"\b(?:not|imitation|effect|look|style|optional|veneer\w*|mdf|hpl|plywood|"
-    r"or|either|имитац\w*|не|или|под|шпон\w*|мдф|фанер\w*)\b|פורניר", re.IGNORECASE,
+    r"or|either|имитац\w*|не|или|шпон\w*|мдф|фанер\w*)\b|"
+    r"\bпод\s+(?:массив|дуб|ясень|бук|орех|сосн|дерев)\w*|פורניר", re.IGNORECASE,
 )
 _FRAME_SURFACES = {"frame_cap", "frame_side", "vertical_rib"}
 _NEARBY_THICKNESS_MM = 4

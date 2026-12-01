@@ -1202,7 +1202,7 @@ def _finished_part_purchase_row(*, package, family, pieces_per_set, sets, set_pr
         name += " · quote required"
     return {
         "item": name, "material_family": family,
-        "price_source": ("I" if package.get("authority") == "israel_reference" else "A") if total is not None else None,
+        "price_source": {"company": "C", "israel_reference": "I"}.get(package.get("authority"), "A") if total is not None else None,
         "pieces_per_set": pieces_per_set,
         "required_material_value": pieces_per_set * sets if pieces_per_set is not None else None,
         "required_material_unit": "piece", "purchase_unit": "set", "purchase_quantity_value": sets,
@@ -1666,6 +1666,7 @@ def _project_material_purchase_rows(plan_snapshot: dict[str, Any], *, include_me
                 "purchase_unit": _purchase_unit_display(line).split(" ", 1)[0],
                 "object_ids": sorted({str(a.get("object_id")) for a in line.get("allocations") or []}),
                 "candidate_id": line.get("candidate_id"),
+                "catalog_candidate_ids": (line.get("label_specifications") or {}).get("catalog_candidate_ids", []),
                 "supplier_name": line.get("supplier_name"),
                 "material_id": line.get("material_id"),
             } if include_metadata else {}),

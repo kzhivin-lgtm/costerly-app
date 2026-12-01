@@ -82,6 +82,8 @@ def _stock_alias_family(note, family_alias_context):
     text = normalize_material_phrase(note)
     matches = set()
     for family, context in family_alias_context.items():
+        if family == "timber_solid_wood_panel" and not is_explicit_solid_wood_note(note):
+            continue
         for alias in context.get("family_aliases", ()):
             phrase = normalize_material_phrase(alias)
             if phrase and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text):
@@ -99,6 +101,8 @@ def _ocr_stock_alias_family(note, family_alias_context):
     observed = token[0].replace("ph", "f").replace("n", "h")
     matches = set()
     for family, context in family_alias_context.items():
+        if family == "timber_solid_wood_panel" and not is_explicit_solid_wood_note(note):
+            continue
         for alias in context.get("family_aliases", ()):
             phrase = normalize_material_phrase(alias)
             if not re.fullmatch(r"[а-яё]{6,}", phrase):
@@ -176,7 +180,8 @@ def _part_material_identity(hint, known_family, catalog_names):
     families = {code for code, name in catalog_names if tokens <= name}
     if not family and len(families) == 1:
         family = next(iter(families))
-    return family, hint
+    # A descriptive hint/catalog match cannot replace a bound OCR material note.
+    return (None if family == "timber_solid_wood_panel" else family), hint
 
 
 def _estimated_part_dimensions(row, owner_parts, object_parts, envelope):
@@ -344,7 +349,7 @@ def _worktop_cutout_requirements(row, part_source, object_quantity, materials, s
 
 
 def build_cb_material_demand(*, parts_report, input_row, allowed_material_families, catalog_names=(),
-                             family_alias_context=None, mirror_offers=(), front_material_choices=None):
+                             family_alias_context=None, mirror_offers=(), front_material_choices=None, catalogs=None):
     """Emit a requirement for every identified part, retaining provisional evidence."""
     family_alias_context = family_alias_context or {}
     payload = input_row["input_payload"]
@@ -448,7 +453,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             elif not role and not source_family:
                 family, identity_hint = _part_material_identity(row.get("material_hint") or row["role"],
                                                                family, catalog_names)
-                if not family and (alias_family := _stock_alias_family(identity_hint, family_alias_context)):
+                if not family and (alias_family := _stock_alias_family(identity_hint, family_alias_context)) and alias_family != "timber_solid_wood_panel":
                     family = alias_family
                     if family == "gypsum_board":
                         identity_hint = None
@@ -563,11 +568,11 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                         identity_hint = None
             key = (demand_role, family, name, basis, unit, tuple(sorted(spec.items())), fallback_reason,
                    variant, finish_group)
-            if role == "mirror":
+            if role == "mirror" or family == "mirror":
                 # Keep the legacy grouping slot so later requirements keep their saved override IDs.
                 materials.setdefault(key, {})
                 mirror_dimensions = dict(row["dimensions"])
-                mirror = finished_mirror_part(row, mirror_dimensions, multiplier=multiplier, offers=mirror_offers)
+                mirror = finished_mirror_part(row, mirror_dimensions, multiplier=multiplier, offers=mirror_offers, catalogs=catalogs)
                 if mirror["thickness_estimated"]:
                     mirror_dimensions["thickness"] = {
                         "mm": mirror["thickness_mm"], "basis": "construction_assumption",
@@ -634,7 +639,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                             edge["finish_group"] = _declared_edge_finish(notes)
                         edge_runs.append({"part_id": part_id, **edge})
     if glass_parts:
-        glass_set = finished_glass_set(glass_parts)
+        glass_set = finished_glass_set(glass_parts, catalogs=catalogs)
         materials[("finished_glass_set",)] = {
             "requirement_id": GLASS_SET_REQUIREMENT, "source_name": GLASS_SET_NAME,
             "family": "glass", "material_role": "finished_glass_set", "specification": {},
@@ -705,7 +710,8 @@ def build_cb_material_facts(*, parts_report, input_rows, catalog_context, object
         item = build_cb_material_demand(parts_report=parts_report, input_row=row, allowed_material_families=allowed,
                                        catalog_names=catalog_names,
                                        family_alias_context=catalog_context.get("family_alias_context"),
-                                       mirror_offers=catalog_context["catalogs"].get("finished_mirror_offers", ()))
+                                       mirror_offers=catalog_context["catalogs"].get("finished_mirror_offers", ()),
+                                       catalogs=catalog_context["catalogs"])
         if item["company_id"] != catalog_context["company_id"] or item["object_id"] in facts:
             raise ValueError("Parts costing requires matching catalog tenant and unique object inputs")
         groups = front_material_groups(item["materials"])
@@ -717,7 +723,7 @@ def build_cb_material_facts(*, parts_report, input_rows, catalog_context, object
                 parts_report=parts_report, input_row=row, allowed_material_families=allowed,
                 catalog_names=catalog_names, family_alias_context=catalog_context.get("family_alias_context"),
                 mirror_offers=catalog_context["catalogs"].get("finished_mirror_offers", ()),
-                front_material_choices=selected,
+                front_material_choices=selected, catalogs=catalog_context["catalogs"],
             )
         facts[item["object_id"]] = classify_front_materials(item, effective, groups, choices)
         run_ids.add(item["run_id"])

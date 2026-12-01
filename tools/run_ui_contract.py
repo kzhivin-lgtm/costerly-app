@@ -40,7 +40,7 @@ UNIT_TESTS = [
     "tests/test_estimation_front_structure.py", "tests/test_estimation_object_inventory.py",
     "tests/test_estimation_v9_inventory.py", "tests/test_estimation_parts_check_runtime.py",
     "tests/test_estimation_cb_geometry_parts.py", "tests/test_estimation_display_parts.py",
-    "tests/test_estimation_cb_material_demand.py",
+    "tests/test_estimation_cb_material_demand.py", "tests/test_finished_glass_pricing.py",
     "tests/test_estimation_front_panels.py",
     "tests/test_estimation_runtime.py", "tests/test_estimation_material_plan_norms.py",
     "tests/test_estimation_locator_plane.py",

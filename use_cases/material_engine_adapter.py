@@ -1532,7 +1532,11 @@ def build_material_plan(
                     candidate_id=f"finished-{family}-set:{object_id}", material_family=family, selection_key=selection_key,
                     purchase_kind="piece", price_per_purchase_unit=finished_set["set_price"], authority=authority,
                     display_name=material["source_name"],
-                    label_specifications={f"{family}_pieces_per_set": finished_set["piece_count"]},
+                    label_specifications={f"{family}_pieces_per_set": finished_set["piece_count"],
+                        **({'catalog_authorities': finished_set['catalog_authorities'],
+                            'catalog_candidate_ids': sorted({part['catalog_price']['candidate_id']
+                                for part in finished_set['parts'] if part.get('catalog_price')})}
+                           if finished_set.get('pricing_version') else {})},
                 )
                 candidates[candidate.candidate_id] = candidate
                 demands.append(MaterialDemand(

@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from use_cases.estimation_cb_material_demand import build_cb_material_demand, calculate_cb_materials
+from tests.test_finished_glass_pricing import glass_catalog
 
 
 def _input(quantity=1):
@@ -45,31 +46,31 @@ def test_finished_glass_parts_price_one_set_and_keep_breakdown_for_quantity_edit
     ]
     plan = calculate_cb_materials(
         parts_report={"stage": "Parts Check", "run_id": "run-1", "objects": {"object-1": {"parts": rows}}},
-        input_rows=[_input()], catalog_context={"company_id": "company-1", "families": ["glass"], "catalogs": {}},
+        input_rows=[_input()], catalog_context={"company_id": "company-1", "families": ["glass"], "catalogs": glass_catalog()},
     )["material_plan"]
     line, = plan["lines"]
-    assert line["total_cost"] == 109.21
-    assert plan["object_material_costs"][0]["cost_ex_vat"] == 109.21
+    assert line["total_cost"] == 45.60
+    assert plan["object_material_costs"][0]["cost_ex_vat"] == 45.60
     material, = _material_rows_from_plan(plan, object_id="object-1")
     assert material["item"] == "Tempered glass set · 4 mm"
     assert (material["required_material_value"], material["purchase_unit"], material["unit_price_display"]) == (3, "set", "Variable")
     elements, = [entry for entry in _element_groups(plan["parts_check"]["object-1"]) if entry.get("priced")]
     assert [(row["label"], row["size"], row["total"]) for row in elements["rows"]] == [
-        ("Glass lid", "544 × 300 mm", 60.90), ("End glass wall", "292 × 111 mm", 48.31),
+        ("Glass lid", "544 × 300 mm", 32.64), ("End glass wall", "292 × 111 mm", 12.96),
     ]
     repriced, _ = replan_material_norm_snapshot(
         plan, {}, {"object-1": 2}, {}, changed_keys={line["selection_key"]}, quantity_ratios={"object-1": Decimal(2)},
     )
     material, = _material_rows_from_plan(repriced, object_id="object-1")
     assert material["item"] == "Tempered glass set · 4 mm"
-    assert (material["required_material_value"], material["purchase_quantity_value"], material["total"]) == (6, 2, 218.42)
+    assert (material["required_material_value"], material["purchase_quantity_value"], material["total"]) == (6, 2, 91.20)
 
 
 def test_unquotable_glass_set_does_not_fall_back_to_a_square_metre_price():
     row = _part("glass_box_end_wall", material_hint="tempered glass")
     plan = calculate_cb_materials(
         parts_report={"stage": "Parts Check", "run_id": "run-1", "objects": {"object-1": {"parts": [row]}}},
-        input_rows=[_input()], catalog_context={"company_id": "company-1", "families": ["glass"], "catalogs": {}},
+        input_rows=[_input()], catalog_context={"company_id": "company-1", "families": ["glass"], "catalogs": glass_catalog()},
     )["material_plan"]
     assert plan["lines"] == []
     assert plan["parts_check"]["object-1"]["unpriced_requirements"] == ["cb-finished-glass-set"]
@@ -88,26 +89,26 @@ def test_finished_mirrors_price_each_piece_and_keep_special_shapes_for_quote():
     result = calculate_cb_materials(
         parts_report={"stage": "Parts Check", "run_id": "run-1",
                       "objects": {"object-1": {"parts": [standard, special, missing_size]}}},
-        input_rows=[_input()], catalog_context={"company_id": "company-1", "families": ["mirror"], "catalogs": {}},
+        input_rows=[_input()], catalog_context={"company_id": "company-1", "families": ["mirror"], "catalogs": glass_catalog()},
     )
     plan = result["material_plan"]
     line, = plan["lines"]
-    assert line["total_cost"] == 125.78
+    assert line["total_cost"] == 116.10
     priced, = plan["object_material_costs"]
-    assert priced["cost_ex_vat"] == 125.78
+    assert priced["cost_ex_vat"] == 116.10
     assert "finished_mirror_quote_required" in plan["reason_codes"]
     groups = _element_groups(plan["parts_check"]["object-1"])
     details, = [group for group in groups if group.get("priced")]
     assert len(details["rows"]) == 3
     assert [(r["unit_price"], r["thickness_estimated"]) for r in details["rows"]] == [
-        (None, True), (None, True), (125.78, True),
+        (None, True), (None, True), (116.10, True),
     ]
     repriced, _ = replan_material_norm_snapshot(
         plan, {}, {"object-1": 2}, {}, changed_keys={line["selection_key"]}, quantity_ratios={"object-1": Decimal(2)},
     )
     repriced["object_quantities"] = {"object-1": 2}
     priced, quote = _object_detail_material_rows(repriced, pd.DataFrame(), "object-1")
-    assert (priced["required_material_value"], priced["total"], priced["price_source"]) == (2, 251.56, "A")
+    assert (priced["required_material_value"], priced["total"], priced["price_source"]) == (2, 232.20, "I")
     assert (quote["required_material_value"], quote["total"]) == (4, None)
 
 
@@ -126,7 +127,7 @@ def test_complete_matching_supplier_tariff_takes_priority_for_finished_mirror():
     assert (part["supplier"], part["unit_price"], part["total"]) == ("Test glazier", 186.44, 372.88)
     cut_only = {**offer, "included_services": ["cut_to_size"]}
     part = finished_mirror_part(mirror, dims, multiplier=1, offers=[cut_only])
-    assert (part["authority"], part["unit_price"]) == ("assumption", 125.78)
+    assert (part["authority"], part["unit_price"]) == (None, None)
     assert finished_mirror_part(mirror, {**dims, "thickness": {"mm": 5}}, multiplier=1, offers=[offer])["unit_price"] is None
 
 
@@ -412,7 +413,7 @@ def test_unlisted_part_and_missing_dimensions_keep_a_priced_requirement():
     mirror["dimensions"]["thickness"] = {"mm": None}
     component = _part("new_component_kind", owner_id="B02", quantity=None,
                       material_hint="Uncatalogued component", dimensions={})
-    context = {"company_id": "company-1", "families": {"mirror"}, "catalogs": {}}
+    context = {"company_id": "company-1", "families": {"mirror"}, "catalogs": glass_catalog()}
     result = calculate_cb_materials(
         parts_report={"stage": "Parts Check", "run_id": "run-1",
                       "objects": {"object-1": {"parts": [mirror, component]}}},
@@ -427,7 +428,7 @@ def test_unlisted_part_and_missing_dimensions_keep_a_priced_requirement():
     assert plan["parts_check"]["object-1"]["unpriced_requirements"] == []
     assert {line["purchase_kind"] for line in plan["lines"]} == {"piece"}
     mirror_line, = [line for line in plan["lines"] if line["selection_key"].startswith("mirror|")]
-    assert mirror_line["total_cost"] == 152.10
+    assert mirror_line["total_cost"] == 140.40
 
 
 def test_worktop_surface_areas_are_preserved_without_inventing_end_material():
