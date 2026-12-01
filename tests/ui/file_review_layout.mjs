@@ -116,11 +116,16 @@ export async function checkFileReviewLayout(core, frame, width) {
   // Metadata commits rerender their own fragment, without a navigation cover.
   // A hidden cover is not a Save acknowledgement. Retain the existing timeout
   // and assert the final server-reconciled value, rather than an intermediate ACK.
+  const acknowledgementDeadline=Date.now()+9000; // Within this suite's existing 9.5s action timeout.
+  while(Date.now()<acknowledgementDeadline && (!existsSync(metadataPath) ||
+      JSON.parse(readFileSync(metadataPath,'utf8')).project_name!=='Unknown')) {
+    await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  assert.equal(JSON.parse(readFileSync(metadataPath,'utf8')).project_name,'Unknown','Metadata is durably committed');
   await frame.waitForFunction(()=>{
     const input=document.querySelector('input[aria-label="Project name"]');
     return input?.value==='Unknown'&&!input.closest('[data-stale="true"]');
-  });
+  },null,{timeout:Math.max(1,acknowledgementDeadline-Date.now())});
   assert.equal(await project.inputValue(),'Unknown');
-  assert.equal(JSON.parse(readFileSync(metadataPath,'utf8')).project_name,'Unknown','Metadata is durably committed');
   return geometry;
 }
