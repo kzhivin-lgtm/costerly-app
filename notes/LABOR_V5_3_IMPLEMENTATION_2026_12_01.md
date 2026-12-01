@@ -67,3 +67,6 @@ Current code diverges: approve_object_estimate queues material review purchasing
 ## V5.4 implementation authorized
 
 1 December: owner explicitly authorized V5.4 implementation, all three Approve controls, unchanged Back and subsequent deployment. The read-only investigation restriction above describes the earlier diagnostic phase. [Current implementation and acceptance boundaries](LABOR_V5_4_IMPLEMENTATION_2026_12_02.md).
+
+
+The authorized V5.4 repair is now publicly delivered, runtime789a54db. Current technical receipts, owner acceptance and the separate pre-existing metadata reentry edge are tracked in [V5.4](LABOR_V5_4_IMPLEMENTATION_2026_12_02.md#published-result) and notes/TODO.md; earlier pending-investigation wording above is historical.
