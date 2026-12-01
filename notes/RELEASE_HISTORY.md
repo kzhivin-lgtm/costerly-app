@@ -5,6 +5,14 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.3, опубликовано1декабря2026
+
+Совместимые C/I ставки стекла и зеркал считаются полной закупочной стоимостью готовых обработанных деталей, без прежних фиксированных allowances и повторной обработки. Остальные Assumption сохранены. Явные алиасы массива расширены, обход OCR evidence gate через broad family aliases закрыт; производство/покрытие V5.2 и Additional Assembly не меняются. Реальный saved ADA replay: LED5ч+короба8ч+зеркала3ч=16ч, стекло I1098.14₪, зеркала C350.00/420.07₪. Новые расчёты используют новый контракт; сохранённые issued PDF/XLSX не переписываются.
+
+[verified] Runtime `6aaea79355fb708f32078e909c0eaea74449842d`, build `labor-v5.3-b20261201195025-catalog-glass-solid-aliases` опубликован штатным protected publisher. Local1684/11 passed709.388s; clean exact-SHA remote1684/11 passed403.03s, workflow46730913323, gate142946592811, official artifact15534421267. Digest/CRC/четыре clean shards независимо проверены. Реальные Core/meta/executed wrapper/version.json совпали, blocked tab без Core/reload/handoff прошли 2026-12-01T20:05:47.067Z. Owner-приёмка отделена от автоматических проверок.
+
+[Полный протокол и checklist](LABOR_V5_3_IMPLEMENTATION_2026_12_01.md). Runtime заменяет CoreV5.2/57c53bb; новый accepted checkpoint не объявлен.
+
 ## Checkpoint V5.1,1декабря2026: Summary принят
 
 Владелец принял Summary («summary окей») и запросил checkpoint. Подсказки и

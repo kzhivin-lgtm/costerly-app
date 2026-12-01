@@ -168,6 +168,12 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V5.3: каталожные готовые детали и строгий допуск массива
+
+**completed technical implementation/delivery; owner acceptance pending,1декабря2026, работы3.17.4.6/3.17.4.9.** [verified] Runtime `6aaea79355fb708f32078e909c0eaea74449842d`, build `labor-v5.3-b20261201195025-catalog-glass-solid-aliases` опубликован штатным protected publisher. Local1684/11 passed709.388s; clean exact-SHA remote1684/11 passed403.03s, workflow46730913323, gate142946592811, official artifact15534421267. Digest/CRC/четыре clean shards независимо проверены. Реальные Core/meta/executed wrapper/version.json совпали, blocked tab без Core/reload/handoff прошли 2026-12-01T20:05:47.067Z. Owner-приёмка отделена от автоматических проверок.
+
+Совместимые Company/Israel закупки без A для стекла/зеркал, прочие A сохранены. Контроль ADA16ч и source-bound solid aliases прошли. Старая сверка wrapper V5.2 закрыта штатной публикацией V5.3; следующая функциональность не начиналась. [Протокол](LABOR_V5_3_IMPLEMENTATION_2026_12_01.md#published-result).
+
 ### Labor V5.1: Summary XLSX, Partner/Project и Approving
 
 **completed: technical delivery,1December2026.** Summary3.16.5, autocomplete3.17.4.8,
