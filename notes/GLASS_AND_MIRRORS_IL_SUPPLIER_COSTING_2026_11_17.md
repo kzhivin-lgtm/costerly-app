@@ -180,3 +180,9 @@ Live Israel Reference read:108 glass and24 mirror positions.4mm clear float180IL
 The approved next pricing outcome is catalog-backed finished-part purchasing, retaining the owner's existing assembly hours and excluding A for these two purchases only. A missing compatible price must not silently become zero/A; resolve it as requiring a price. Preserve exact geometry, once-only ownership/quantity, manual edits, historic issued snapshots and relevant regression/UI gates. No runtime, catalog, estimate or issued-document write was performed during this clarification. Release number/deployment was not assigned here.
 
 Receipts: /Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-glass-led-review/ contains live-glass-mirror-catalog.json, company-glass-mirror-catalog.json, fabricated-offers.json, ada-parts-check.json, ada-led-review.json and ada-saved-labor.json. Catalog/live reads and saved replay are separate from fresh user/model acceptance.
+
+## Selected next release scope: Labor V5.3
+
+The owner selected finishing this material package before adding another block and requested its exact release contents. Next application release is V5.3 after verified production V5.2/57c53bb. It comprises catalog-backed finished glass/mirror pricing (existing work3.17.4.6) and the identified strict solid-note/alias correction (continuation3.17.4.9). Keep existing LED grouping/hours, glass bonding and mirror assembly, general Assumption, manufacturing/coating norms and accepted UI. Separate electrics is cancelled. A new visual-only solid classifier and other feature blocks are outside this package.
+
+This records the selected scope; implementation, tests and production publication of V5.3 have not yet occurred. Before publication retain the full local/exact-SHA gate and actual served Core/wrapper checks. The authoritative queue and acceptance criteria are in notes/TODO.md, under Labor V5.3.
