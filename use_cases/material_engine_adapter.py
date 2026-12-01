@@ -298,6 +298,19 @@ def material_review_purchases(snapshot, *, review_order=(), overrides=None, chan
             ]}
 
 
+
+def settle_material_purchases(snapshot, *, object_order=(), overrides=None, changed_keys=None):
+    """Finish common-stock purchasing before confirmation, in stable source order.
+
+    Retain the historic JSON field for compatibility. It is an allocation order,
+    not a list of approved objects; confirmation never changes this order.
+    """
+    owners = {str(a['object_id']) for line in snapshot.get('lines', ()) for a in line.get('allocations', ())}
+    order = list(dict.fromkeys([*(object_order or ()), *(snapshot.get('material_review_order') or ()), *sorted(owners)]))
+    result = material_review_purchases(snapshot, review_order=order, overrides=overrides, changed_keys=changed_keys)
+    result['purchase_allocation_policy'] = 'saved_object_order_v1'
+    return result
+
 def _material_quantity_sources(facts):
     """Recover exact counts where a quantity edit crosses part rounding."""
     totals, part_counts = {}, {}

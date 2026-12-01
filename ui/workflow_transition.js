@@ -342,9 +342,9 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         const reload = doc.createElement("button");
         reload.type = "button";
         reload.textContent = "Reload page";
-        reload.style.cssText = "margin:0.35rem auto 0;padding:0.5rem 1rem;cursor:pointer;";
+        reload.className = "costerly-workflow-retry";
         reload.addEventListener("click", () => post({type: "costerly:workflow-navigation-reload",
-                                                    transitionId: transition.id}));
+            transitionId: transition.id, ...(transition.returnPath ? {returnPath: transition.returnPath} : {})}));
         transition.cover.append(reload);
         reload.focus({preventScroll: true});
         post({type: "costerly:transition-failed", transitionId: transition.id,
@@ -389,6 +389,16 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         const app = doc.querySelector(".stApp");
         const transition = {id, name, target, cover, status, app, local,
                             wasInert: Boolean(app?.inert), from: displayed};
+        // Read-only recovery returns to the intended Project. Repeating a
+        // lost confirmation request is unnecessary and can show Approved in
+        // the outgoing Object instead of the accepted destination.
+        if (name === "object_detail_approve_to_objects" || name === "object_detail_to_objects") {
+            const back = find('[data-streamlit-bridge-key="object_detail_back_bridge"]');
+            if (back?.href) {
+                const url = new URL(back.href, hostOrigin);
+                if (url.origin === hostOrigin) transition.returnPath = url.pathname + url.search;
+            }
+        }
         pending = transition;
         protection("cover_start", transition);
         if (local) {

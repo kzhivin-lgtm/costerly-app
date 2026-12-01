@@ -553,7 +553,7 @@ def _render_file_review_metadata_inputs(
             ):
                 st.session_state[widget_key] = canonical_value
             st.text_input(
-                label, key=widget_key, max_chars=240,
+                label, key=widget_key, max_chars=240, autocomplete="off",
                 on_change=_commit_run_metadata,
                 args=(run_id, field, widget_key),
                 label_visibility="collapsed",

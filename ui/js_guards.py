@@ -2460,6 +2460,8 @@ def install_object_detail_input_guard(
                 const saved = button.hasAttribute("data-saved") && !draft.size && !activeSave && !invalid;
                 button.disabled = !draft.size || !!activeSave || invalid;
                 button.classList.toggle("object-detail-material-save--saved", saved);
+                button.toggleAttribute("data-saving", Boolean(activeSave && !activeSave.preview));
+                button.setAttribute("aria-busy", String(Boolean(activeSave && !activeSave.preview)));
                 button.toggleAttribute("data-save-error", Boolean(message));
                 button.title = message || "";
                 button.textContent = activeSave ? (activeSave.preview ? "Calculating…" : "Saving…") : message ? "Retry save" : saved ? "Saved" : "Save Changes";

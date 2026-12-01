@@ -433,7 +433,7 @@ class _Frame:
 def test_approval_and_manual_purchase_publish_review_order_with_scoped_costs(monkeypatch):
     import pandas as pd
     from use_cases import estimation
-    from use_cases.material_engine_adapter import material_review_purchases, object_purchase_key
+    from use_cases.material_engine_adapter import settle_material_purchases, object_purchase_key
 
     alloc = [{"object_id": oid, "material_requirement_id": "hdf", "demand_id": oid, "area_mm2": area}
              for oid, area in (("A", 3_436_000), ("B", 10_791_000))]
@@ -443,7 +443,7 @@ def test_approval_and_manual_purchase_publish_review_order_with_scoped_costs(mon
         "price_per_purchase_unit": 105, "purchase_quantity": 6, "total_cost": 630,
         "currency": "ILS", "authority": "company", "allocations": alloc,
     }]}
-    saved = material_review_purchases(raw)
+    saved = settle_material_purchases(raw, object_order=("A", "B"))
     objects = {oid: {"object_id": oid, "quantity": 1, "approved": False} for oid in ("A", "B")}
     overrides = {}
     monkeypatch.setattr(runtime, "fetch_rfq_estimate_material_plan", lambda *_: pd.DataFrame([{"plan_payload": saved}]))
@@ -467,7 +467,7 @@ def test_approval_and_manual_purchase_publish_review_order_with_scoped_costs(mon
     runtime._recalculate_edited_material_lines(
         object(), "estimate", "run", "company", set(), set(), {}, {}, {}, approve_objects=("A",),
     )
-    assert objects["A"]["approved"] and saved["material_review_order"] == ["A"]
+    assert objects["A"]["approved"] and saved["material_review_order"] == ["A", "B"]
     assert purchase_quantities() == {"A": 2, "B": 4}
 
     override_key = object_purchase_key("B", "hdf")

@@ -211,8 +211,9 @@ def object_detail_navigation_key(object_id: object) -> str:
 
 def review_action_ready(row: dict[str, object]) -> bool:
     """The row exposes an active link to the object preview."""
-    return (not _is_project_cost_row(row) and _row_status(row) in {"completed", "review_required"}
-            and row.get("detail_navigation_ready") is not False)
+    # A missing view cache is not a new estimation job. The covered Object
+    # route can await its own read without relabelling completed neighbours.
+    return not _is_project_cost_row(row) and _row_status(row) in {"completed", "review_required"}
 
 
 def cycle_metrics_html(rows, *, elapsed, ready_seconds, cost_usd, running):
@@ -264,7 +265,7 @@ def _review_action_html(
             f'target="_top">{action_label}</a>'
         )
 
-    action_label = "Estimating" if status == "running" or row.get("detail_navigation_ready") is False else "Failed" if status == "failed" else "Pending"
+    action_label = "Estimating" if status == "running" else "Failed" if status == "failed" else "Pending"
     return (
         '<span class="objects-pricing-review-button objects-pricing-review-button--disabled" '
         'aria-disabled="true">'

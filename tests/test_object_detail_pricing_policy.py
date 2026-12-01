@@ -257,13 +257,14 @@ def test_legacy_object_approval_uses_existing_costs(monkeypatch):
         raise AssertionError("Approval recalculated a saved total")
 
     monkeypatch.setattr(estimation, "_recalculate_object_estimate_totals", unexpected_recalculation)
-    monkeypatch.setattr(estimation, "update_rfq_object_estimate_approved", lambda _, **values: approved.append(values))
+    monkeypatch.setattr(estimation, "update_rfq_object_estimate_approved", lambda _, **values: approved.append(values) or {'approved': True})
 
-    monkeypatch.setattr(estimation, "fetch_rfq_estimate_material_plan", lambda *_a: pd.DataFrame())
+    monkeypatch.setattr(estimation, "fetch_rfq_estimate_material_plan", lambda *_a: (_ for _ in ()).throw(AssertionError("No material read on confirmation")))
+    monkeypatch.setattr(estimation, "fetch_rfq_object_confirmation", lambda *a, **kw: {"status": "completed", "approved": False})
 
     estimation.approve_object_estimate(estimate_id="estimate-1", object_id="object-1")
 
-    assert approved == [{"estimate_id": "estimate-1", "object_id": "object-1", "approved": True}]
+    assert approved == [{"estimate_id": "estimate-1", "object_id": "object-1", "approved": True, "expected_status": "completed"}]
 
 
 def test_quantity_and_material_draft_uses_new_quantity_in_one_scoped_job(monkeypatch):

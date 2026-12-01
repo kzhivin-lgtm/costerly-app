@@ -39,7 +39,7 @@ from use_cases.estimation_parts_check_runtime import VERSION, load_parts_check, 
 from use_cases.estimation_cb_material_demand import build_cb_material_facts, calculate_cb_materials
 from use_cases.estimation_labor_v1 import build_sheet_layout
 from use_cases.material_engine_adapter import (
-    material_review_purchases, object_purchase_key, replan_material_norm_snapshot, reprice_material_purchase_snapshot,
+    settle_material_purchases, object_purchase_key, replan_material_norm_snapshot, reprice_material_purchase_snapshot,
 )
 from use_cases.estimation_material_context import build_estimation_material_context
 from use_cases.estimation_assumption_fallbacks import persist_material_assumption_fallbacks
@@ -281,31 +281,22 @@ def _recalculate_edited_material_lines(
     for line in saved["lines"]:
         if any(row["object_id"] in ratios for row in line["allocations"]):
             changed_stock.add(line["selection_key"])
-    review_order = saved.get("material_review_order")
-    if review_order is not None:
-        approved = {oid for oid, row in object_contexts.items() if row.get("approved")}
-        review_order = [oid for oid in review_order if oid in approved]
-        review_order.extend(oid for oid in object_contexts if oid in approved and oid not in review_order)
-        edited_objects = set(ratios) | {oid for oid, _ in norm_edits}
-        edited_objects.update(
-            oid for oid in object_contexts if any(key.startswith(f"object:{oid}:") for key in purchase_edits)
-        )
-        reset_from = next((index for index, oid in enumerate(review_order) if oid in edited_objects), len(review_order))
-        reset_approvals = set(review_order[reset_from:])
-        review_order = review_order[:reset_from]
-        review_order.extend(oid for oid in approve_objects if oid in object_contexts and oid not in review_order)
-        affected_owners = set(norm_edits) | {
-            (row["object_id"], row["material_requirement_id"])
-            for line in saved["lines"] for row in line["allocations"] if row["object_id"] in ratios
-        }
-        clear_purchase_keys = {
-            object_purchase_key(row["object_id"], line["selection_key"])
-            for line in saved["lines"] for row in line["allocations"]
-            if (row["object_id"], row["material_requirement_id"]) in affected_owners
-        } - purchase_keys
-    else:
-        reset_approvals = set()
-        clear_purchase_keys = norm_keys - purchase_keys
+    review_order = list(dict.fromkeys([*(saved.get('material_review_order') or ()), *sorted(object_contexts)]))
+    edited_objects = set(ratios) | {oid for oid, _ in norm_edits}
+    edited_objects.update(oid for oid in object_contexts if any(
+        key.startswith(f'object:{oid}:') for key in purchase_edits))
+    edited_objects.update(row['object_id'] for line in saved['lines'] if line['selection_key'] in purchase_edits
+                          for row in line['allocations'])
+    affected_owners = set(norm_edits) | {
+        (row['object_id'], row['material_requirement_id'])
+        for line in saved['lines'] for row in line['allocations'] if row['object_id'] in ratios
+    }
+    clear_purchase_keys = {
+        (object_purchase_key(row['object_id'], line['selection_key'])
+         if saved.get('material_review_order') is not None else line['selection_key'])
+        for line in saved['lines'] for row in line['allocations']
+        if (row['object_id'], row['material_requirement_id']) in affected_owners
+    } - purchase_keys
     for key in clear_purchase_keys:
         purchases.pop(key, None)
     purchases.update({key: {"purchase_quantity": value} for key, value in purchase_edits.items()})
@@ -325,23 +316,15 @@ def _recalculate_edited_material_lines(
         if outcome is None:
             raise ValueError("The edited quantity cannot be priced with the saved purchase unit.")
         snapshot, changed = outcome
-    if review_order is None:
-        manual_purchases = {key: purchases[key] for key in purchase_keys - changed_stock if key in purchases}
-        if manual_purchases:
-            snapshot, repriced = reprice_material_purchase_snapshot(snapshot, manual_purchases)
-            changed.update(repriced)
-
-    if review_order is not None:
-        previous_review_order = saved["material_review_order"]
-        review_keys = changed_stock | {line["selection_key"] for line in saved["lines"]
-                                      if any(object_purchase_key(row["object_id"], line["selection_key"]) in purchase_edits
-                                             for row in line["allocations"])}
-        snapshot = material_review_purchases(snapshot, review_order=review_order, overrides=purchases,
-                                             changed_keys=review_keys if review_order == previous_review_order else None)
-        previous_cost = {(row["object_id"], row["material_requirement_id"]): row["cost_ex_vat"]
-                         for row in saved["object_material_costs"]}
-        changed = {(row["object_id"], row["material_requirement_id"]) for row in snapshot["object_material_costs"]
-                   if row["cost_ex_vat"] != previous_cost.get((row["object_id"], row["material_requirement_id"]))}
+    review_keys = changed_stock | {line['selection_key'] for line in saved['lines'] if any(
+        object_purchase_key(row['object_id'], line['selection_key']) in purchase_edits
+        or line['selection_key'] in purchase_edits for row in line['allocations'])}
+    snapshot = settle_material_purchases(snapshot, object_order=review_order, overrides=purchases,
+        changed_keys=review_keys)
+    previous_cost = {(row['object_id'], row['material_requirement_id']): row['cost_ex_vat']
+                     for row in saved['object_material_costs']}
+    changed = {(row['object_id'], row['material_requirement_id']) for row in snapshot['object_material_costs']
+               if row['cost_ex_vat'] != previous_cost.get((row['object_id'], row['material_requirement_id']))}
     # A changed norm must be published even if the rounded purchase cost is
     # unchanged (for example, both areas still fit into the same two sheets).
     changed.update(norm_edits)
@@ -391,15 +374,13 @@ def _recalculate_edited_material_lines(
         client, estimate_id=estimate_id, plan_snapshot=snapshot, changed_requirements=changed,
         changed_quantity_objects=set(ratios),
         object_contexts=object_contexts,
-        protected_approval_objects=set(review_order or ()),
+        protected_approval_objects=set(object_contexts) - edited_objects,
         preserve_labor=not bool(ratios),
     )
     upsert_rfq_estimate_material_plan(
         client, estimate_id=estimate_id, company_id=company_id,
         plan_payload=snapshot, plan_status=snapshot["status"],
     )
-    for oid in reset_approvals - set(approve_objects):
-        update_rfq_object_estimate_approved(client, estimate_id=estimate_id, object_id=oid, approved=False)
     for oid in approve_objects:
         update_rfq_object_estimate_approved(client, estimate_id=estimate_id, object_id=oid, approved=True)
     return {**snapshot, "_object_detail_receipts": receipts} if receipts else snapshot
@@ -523,7 +504,7 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
             raise ValueError("The saved material geometry is not available for this edit.")
         snapshot, changed = outcome
         affected.update(changed)
-        snapshot = material_review_purchases(snapshot, review_order=snapshot.get("material_review_order", ()),
+        snapshot = settle_material_purchases(snapshot, object_order=snapshot.get("material_review_order", ()),
                                              changed_keys=numeric_keys)
     if purchase_edits:
         if snapshot.get('material_review_order') is not None:
@@ -534,7 +515,7 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                 for row in line['allocations'])}
             overrides = {**snapshot.get('review_purchase_overrides', {}),
                          **{key: {'purchase_quantity': value} for key, value in purchase_edits.items()}}
-            snapshot = material_review_purchases(snapshot, review_order=snapshot['material_review_order'],
+            snapshot = settle_material_purchases(snapshot, object_order=snapshot['material_review_order'],
                                                  overrides=overrides, changed_keys=keys)
             changed = {(row['object_id'], row['material_requirement_id']) for row in snapshot['object_material_costs']
                        if row['cost_ex_vat'] != costs_before.get((row['object_id'], row['material_requirement_id']))}

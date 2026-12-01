@@ -21,3 +21,17 @@
                 font-size: clamp(20px, 6vw, 24px);
             }
         }
+
+.costerly-workflow-retry {
+    margin: 24px 0 0;
+    min-height: 42px;
+    padding: 8px 20px;
+    border: 1px solid #CDBADE;
+    border-radius: 6px;
+    background: #FFFFFF;
+    color: #3B2E48;
+    font: 400 16px/1.2 var(--font-mono);
+    cursor: pointer;
+}
+.costerly-workflow-retry:hover { border-color: #8C52CA; background: #F2ECF8; }
+.costerly-workflow-retry:focus-visible { outline: 2px solid #8C52CA; outline-offset: 3px; }

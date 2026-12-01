@@ -74,10 +74,11 @@ try{
  assert.equal(await core.locator('.objects-cycle-metrics').isVisible(),false,'Project Dashboard starts collapsed');
  const notes=await core.locator('.objects-pricing-materials,.objects-pricing-suggestion,.objects-pricing-summary-note').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).fontStyle));
  assert.ok(notes.length);assert.ok(notes.every(n=>n==='italic'),JSON.stringify(notes));
- assert.equal(await core.getByRole('link',{name:/^(Done|Review)$/i}).count(),0,'Review is not available before Object preparation');
+ assert.equal(await core.getByRole('link',{name:/^(Done|Review)$/i}).count(),1,'Completed calculation stays Review while its read-only view prepares');
+ assert.equal(await core.getByText('Estimating',{exact:true}).count(),0,'View preparation must not pretend to be estimation');
  rmSync(statePath('hold-object-preparation'));
  await core.getByRole('link',{name:/^(Done|Review)$/i}).waitFor();
- report.preparedBeforeReview=true;
+ report.completedReviewIndependentOfViewPreparation=true;
  const metricDefaultJournal=readFileSync(statePath('browser-journal'),'utf8');
  await core.getByRole('button',{name:'Expand technical metrics',exact:true}).click();
  assert.equal(await core.locator('.objects-cycle-metrics').isVisible(),true);

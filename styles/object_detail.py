@@ -1045,6 +1045,23 @@ def apply_object_detail_css() -> None:
             cursor: wait;
         }
 
+        .object-detail-material-save[data-saving]::before {
+            content: "";
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            margin-right: 9px;
+            border: 2px solid #BEDDF5;
+            border-top-color: #2196F3;
+            border-radius: 50%;
+            animation: object-detail-saving-spin 0.8s linear infinite;
+        }
+        @keyframes object-detail-saving-spin {
+            to { transform: rotate(360deg); }
+        }
+        .object-detail-material-save[data-saving]:disabled {
+            opacity: 1;
+        }
         .object-detail-material-save:disabled {
             opacity: 0.55;
             cursor: default;

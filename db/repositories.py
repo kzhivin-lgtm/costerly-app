@@ -1147,7 +1147,7 @@ def update_rfq_object_estimate_totals(
     vat_amount: float | None,
     self_cost_total: float | None,
     approved: bool | None = None,
-) -> None:
+) -> dict | None:
     """Persist deterministic self-cost totals for one object estimate."""
     values = {
         "self_cost_ex_vat": self_cost_ex_vat,
@@ -1157,35 +1157,42 @@ def update_rfq_object_estimate_totals(
     }
     if approved is not None:
         values["approved"] = approved
-    client.table("rfq_object_estimates").update(values).eq(
+    response = client.table("rfq_object_estimates").update(values).eq(
         "estimate_id",
         estimate_id,
     ).eq(
         "object_id",
         object_id,
     ).execute()
+    rows = response.data or []
+    return rows[0] if rows else None
 
 
 def update_rfq_object_estimate_approved(
-    client: Client,
-    *,
-    estimate_id: str,
-    object_id: str,
-    approved: bool,
-) -> None:
-    """Persist Object Detail approval state."""
-    client.table("rfq_object_estimates").update(
-        {
-            "approved": approved,
-            "updated_at": datetime.now(UTC).isoformat(),
-        },
-    ).eq(
-        "estimate_id",
-        estimate_id,
-    ).eq(
-        "object_id",
-        object_id,
-    ).execute()
+    client: Client, *, estimate_id: str, object_id: str, approved: bool,
+    expected_updated_at: str | None = None, expected_status: str | None = None,
+) -> dict:
+    """Persist confirmation of one unchanged saved object, with optional CAS."""
+    query = client.table('rfq_object_estimates').update({
+        'approved': approved, 'updated_at': datetime.now(UTC).isoformat(),
+    }).eq('estimate_id', estimate_id).eq('object_id', object_id)
+    if expected_updated_at is not None:
+        query = query.eq('updated_at', expected_updated_at)
+    if expected_status is not None:
+        query = query.eq('status', expected_status)
+    rows = query.execute().data or []
+    if not rows:
+        raise ValueError('The object changed while approving. Reopen its current saved result.')
+    return rows[0]
+
+
+def fetch_rfq_object_confirmation(client: Client, *, estimate_id: str, object_id: str) -> dict:
+    rows = (client.table('rfq_object_estimates').select(
+        'object_id,company_id,quantity,status,approved,updated_at,self_cost_ex_vat,vat_amount,self_cost_total'
+    ).eq('estimate_id', estimate_id).eq('object_id', object_id).limit(1).execute().data or [])
+    if not rows:
+        raise PermissionError('Object is not part of this estimate')
+    return rows[0]
 
 
 def update_rfq_object_estimate_quantity(

@@ -342,17 +342,13 @@ def _material_editor(context: ObjectDetailContext) -> None:
             data = front_material_preview_receipt(estimate_id=context.estimate_id, object_id=context.object_id, plan=plan)
         else:
             phase = "receipt"
-            base = st.session_state.get("object_detail_data_cache", {}).get(key, {})
             data = (plan.get("_object_detail_receipts") or {}).get(context.object_id) if isinstance(plan, dict) else None
             if data is None:
                 data = load_object_detail_material_receipt(estimate_id=context.estimate_id, object_id=context.object_id)
             st.session_state.pop('object_detail_front_preview', None)
-            st.session_state.pop("approved_object_keys", None)
-            _mark_objects_estimation_dirty(context.estimate_id)
-            if base:
-                # Preserve the section schema and source/preview fields.
-                st.session_state.setdefault("object_detail_data_cache", {})[key] = _merge_detail_receipt(base, data, approved=False)
-                st.session_state.setdefault("object_detail_data_cache_dirty", set()).discard(context.estimate_id)
+            st.session_state.setdefault("approved_object_keys", set()).discard(context.object_id)
+            _reconcile_saved_details(context.estimate_id, context.object_id, plan if isinstance(plan, dict) else {}, data,
+                refresh_labor=any(edit.get("field") in {"object_quantity", "front_material"} for edit in edits))
         result.update(
             **({"approved": False} if not preview else {}),
             rows=object_detail_view.material_preview_rows(data),
@@ -443,54 +439,65 @@ def _merge_detail_receipt(base: dict, receipt: dict, *, approved: bool) -> dict:
             "self_cost": {**base.get("self_cost", {}), **receipt.get("self_cost", {})}}
 
 
-def _prepare_approved_return(estimate_id: str, object_id: str, approval: dict) -> None:
-    """Reuse committed allocation receipts and the existing commercial projection.
+def _reconcile_saved_details(estimate_id: str, object_id: str, plan: dict, receipt: dict, *, refresh_labor: bool = False) -> None:
+    """Prepare only committed dependencies during Save, before Changes saved."""
+    from screens.estimation_labor_v1 import _calculate, _load_overhead_context
 
-    Approval has already been acknowledged. A failed read must never turn that
-    accepted write into a claimed failure, or expose an old allocation as ready.
-    """
-    key = (estimate_id, object_id)
-    base = st.session_state.get("object_detail_data_cache", {}).get(key)
-    comparisons = st.session_state.get("labor_v1_comparisons", {})
-    identity = next((identity for identity in comparisons if identity[2:] == key), None)
-    previous_labor = comparisons.get(identity) if identity else None
-    if identity is None and base and base.get("company_id") and base.get("run_id"):
-        identity = (str(base["company_id"]), str(base["run_id"]), estimate_id, object_id)
-    changed = approval.get("costs_changed") is not False
-    refresh_inputs = changed or estimate_id in st.session_state.get("objects_estimation_cache_dirty", set())
-    plan = approval.get("material_plan") or {}
-    if changed:
-        _mark_objects_estimation_dirty(estimate_id)
-        if base:
-            receipt = (plan.get("_object_detail_receipts") or {}).get(object_id)
-            if receipt is None:
-                receipt = load_object_detail_material_receipt(estimate_id=estimate_id, object_id=object_id)
-            base = _merge_detail_receipt(base, receipt, approved=True)
-    # Save invalidates the Python Labor cache even though the browser receives
-    # updated metrics in-place. Prepare that missing state before exposing Done.
-    if base and identity and (changed or not previous_labor or not
-                              {"assembly", "preparation", "overhead_context"}.issubset(previous_labor)):
-        from screens.estimation_labor_v1 import _calculate, _load_overhead_context
-        client = get_supabase_client()
-        labor = _calculate(client, identity=identity, parallel_reads=True,
-                           **({"plan": plan} if plan else {}))
-        labor["overhead_context"] = (previous_labor["overhead_context"]
-            if previous_labor and "overhead_context" in previous_labor
-            else _load_overhead_context(client, identity[0], parallel_reads=True))
-        st.session_state.setdefault("labor_v1_comparisons", {})[identity] = labor
-    if base:
-        st.session_state.setdefault("object_detail_data_cache", {})[key] = {**base, "approved": True}
-        st.session_state.setdefault("object_detail_data_cache_dirty", set()).discard(estimate_id)
+    cache = st.session_state.setdefault("object_detail_data_cache", {})
+    receipts = {**(plan.get("_object_detail_receipts") or {}), object_id: receipt}
+    comparisons = st.session_state.setdefault("labor_v1_comparisons", {})
+    # A post-write view/read failure must leave Project reconcilable, never
+    # expose an old Done row as though the edited configuration were confirmed.
+    st.session_state.setdefault("objects_estimation_cache_dirty", set()).add(estimate_id)
     project = st.session_state.get("objects_estimation_data_cache", {}).get(estimate_id)
     if project:
-        project = refresh_objects_estimation_prices(estimate_id, project,
-                    parallel_reads=True, company_id=(identity[0] if identity else project.get("company_id")),
-                    **({"refresh_inputs": True} if refresh_inputs else {}))
-        st.session_state.objects_estimation_data_cache[estimate_id] = project
+        st.session_state.objects_estimation_data_cache[estimate_id] = {**project, "rows": [
+            {**row, "reviewed": bool(receipts[str(row.get("object_key"))].get("approved", False))}
+            if str(row.get("object_key")) in receipts else row for row in project.get("rows", ())]}
+    for oid, saved in receipts.items():
+        key = (estimate_id, oid)
+        base = cache.get(key)
+        if base:
+            cache[key] = _merge_detail_receipt(base, saved, approved=bool(saved.get("approved", False)))
+        # A pre-Save in-flight snapshot must never overwrite the committed one.
+        st.session_state.setdefault("object_detail_prefetch_futures", {}).pop(key, None)
+        st.session_state.setdefault("object_detail_prefetch_failed", set()).discard(key)
+        identities = [identity for identity in comparisons if identity[2:] == key]
+        for identity in identities if refresh_labor else ():
+            previous = comparisons.pop(identity)
+            client = get_supabase_client()
+            current = _calculate(client, identity=identity, parallel_reads=True, plan=plan)
+            current["overhead_context"] = (previous["overhead_context"] if "overhead_context" in previous
+                else _load_overhead_context(client, identity[0], parallel_reads=True))
+            comparisons[identity] = current
+    st.session_state.setdefault("object_detail_data_cache_dirty", set()).discard(estimate_id)
+    project = st.session_state.get("objects_estimation_data_cache", {}).get(estimate_id)
+    if project:
+        # Save reads the canonical commercial projection once. Approve/Back reuse it.
+        refreshed = refresh_objects_estimation_prices(estimate_id, project, refresh_inputs=True,
+            parallel_reads=True, company_id=project.get("company_id"))
+        st.session_state.objects_estimation_data_cache[estimate_id] = refreshed
         st.session_state.setdefault("objects_estimation_cache_dirty", set()).discard(estimate_id)
         st.session_state.setdefault("objects_estimation_pricing_dirty", set()).discard(estimate_id)
-    elif not changed:
-        st.session_state.setdefault("objects_estimation_pricing_dirty", set()).add(estimate_id)
+    else:
+        st.session_state.setdefault("objects_estimation_cache_dirty", set()).add(estimate_id)
+
+
+def _prepare_approved_return(estimate_id: str, object_id: str, approval: dict) -> None:
+    """Reconcile an acknowledged confirmation without pricing or preparation."""
+    cache = st.session_state.setdefault("object_detail_data_cache", {})
+    key = (estimate_id, object_id)
+    canonical = approval.get("object") or {}
+    st.session_state.setdefault("object_detail_prefetch_futures", {}).pop(key, None)
+    st.session_state.pop("object_detail_approval_error", None)
+    if key in cache:
+        cache[key] = {**cache[key], "approved": True,
+                      **({"updated_at": canonical["updated_at"]} if canonical.get("updated_at") else {})}
+    project = st.session_state.get("objects_estimation_data_cache", {}).get(estimate_id)
+    if project:
+        st.session_state.objects_estimation_data_cache[estimate_id] = {**project, "rows": [
+            {**row, "reviewed": True} if str(row.get("object_key")) == object_id else row
+            for row in project.get("rows", ())]}
 
 
 def _approve_current_object_and_return(
@@ -506,29 +513,32 @@ def _approve_current_object_and_return(
                     estimate_id=estimate_id, object_id=object_id) if user_id else []
         phases["draft_ms"] = (perf_counter() - started) * 1000
         if edits:
-            approved = apply_object_detail_snapshot(
+            # Restored legacy drafts still use their existing delta Save path.
+            # Never confirm or discard the draft before that save completes.
+            saved = apply_object_detail_snapshot(
                 estimate_id=estimate_id, object_id=object_id,
                 run_id=str(run_id or st.session_state.get("current_run_id") or ""),
-                edits=edits, approve=True)
-            delete_rfq_object_detail_draft(client, user_id=user_id,
-                                          estimate_id=estimate_id, object_id=object_id)
-            if not approved:
+                edits=edits, approve=False)
+            if not saved:
                 st.session_state.object_detail_approval_error = (
                     "Saving the updated material quantities. Approve once the totals are ready.")
-                _mark_objects_estimation_dirty(estimate_id)
                 return
-            approval = {"costs_changed": True}
+            receipt = load_object_detail_material_receipt(estimate_id=estimate_id, object_id=object_id)
+            _reconcile_saved_details(estimate_id, object_id, {}, receipt)
+            delete_rfq_object_detail_draft(client, user_id=user_id,
+                                          estimate_id=estimate_id, object_id=object_id)
+        cached = st.session_state.get("object_detail_data_cache", {}).get((estimate_id, object_id), {})
+        if cached.get("approved") and not recalculate:
+            approval = {"costs_changed": False, "approved": True}
         else:
-            cached = st.session_state.get("object_detail_data_cache", {}).get((estimate_id, object_id), {})
-            if cached.get("approved") and not recalculate:
-                return
             approval = approve_object_estimate(estimate_id=estimate_id, object_id=object_id,
-                                               recalculate=recalculate)
+                **({"expected_updated_at": cached["updated_at"]} if cached.get("updated_at") else {}))
         phases["write_ms"] = (perf_counter() - started) * 1000 - phases["draft_ms"]
     except Exception as exc:
         _LOG.exception("Could not approve object %s in estimate %s", object_id, estimate_id)
         report_runtime_failure("object_detail.approve", exc, estimate_id=estimate_id, object_id=object_id)
-        st.session_state.object_detail_approval_error = "Could not approve the object. Please try again."
+        st.session_state.object_detail_approval_error = (str(exc) if isinstance(exc, ValueError)
+            else "Could not approve the object. Please try again.")
         return
     prepared = perf_counter()
     try:

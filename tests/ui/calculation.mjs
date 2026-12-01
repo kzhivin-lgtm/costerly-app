@@ -1,5 +1,6 @@
 import { statePath, reportPath, chromeOptions, checkClosingGap, expandMaterials, checkBrandAlignment } from './support.mjs';
 import assert from 'node:assert/strict';
+import { checkApprovalScenarios } from './approval_confirmation.mjs';
 import {readFileSync, writeFileSync, rmSync, existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright';
@@ -467,6 +468,11 @@ async function detailSaveChecks(){
    assert.equal(state.busy,'true');assert.equal(state.links.length,2);
    assert.ok(state.links.every(n=>n.disabled==='true'&&n.tab==='-1'&&n.background==='rgb(247, 247, 247)'&&n.color==='rgb(159, 155, 156)'),JSON.stringify(state));
    await core.getByRole('button',{name:'Saving…',exact:true}).waitFor();
+   const spinner=await save.evaluate(n=>({busy:n.hasAttribute('data-saving'),aria:n.getAttribute('aria-busy'),
+    content:getComputedStyle(n,'::before').content,color:getComputedStyle(n,'::before').borderTopColor,
+    animation:getComputedStyle(n,'::before').animationName}));
+   assert.equal(spinner.busy,true);assert.equal(spinner.aria,'true');assert.equal(spinner.content,'""');
+   assert.equal(spinner.color,'rgb(33, 150, 243)');assert.equal(spinner.animation,'object-detail-saving-spin');
    const approve=core.locator('[data-object-detail-approve]');
    await approve.focus();await approve.press('Enter');
    await page.screenshot({path:reportPath('save-navigation-locked-'+width+'.png')});
@@ -479,6 +485,7 @@ async function detailSaveChecks(){
   assert.equal(page.url(),originalUrl);assert.equal(await picker.inputValue(),'mdf');
   assert.equal(await net.innerText(),preview);
   assert.equal(await save.getAttribute('data-save-error'),'');
+  assert.equal(await save.getAttribute('data-saving'),null,'Failure stops the in-button spinner');
   assert.equal(await save.evaluate(n=>n.classList.contains('object-detail-material-save--saved')),false);
   assert.ok(await core.locator('.object-detail-material-edit-status').evaluate(n=>n.getBoundingClientRect().height<=1 && getComputedStyle(n).clipPath==='inset(50%)'));
   assert.equal(existsSync(statePath('front-choice')),false);
@@ -1004,6 +1011,7 @@ await materialRowGeometry();
  report.tallObject=tallObject;
  await unknown.page.close();
  console.log(JSON.stringify({freshFrames:report.fresh.length,...report[1280],mobile:report[390]}));
+ report.approvalV54=await checkApprovalScenarios({boot,settings,journal});
  writeFileSync(reportPath('calculation.json'),JSON.stringify(report,null,2));
 }catch(error){
  let index=0;

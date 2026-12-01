@@ -106,7 +106,7 @@ def test_parallel_approved_price_refresh_keeps_canonical_plan_and_pdf_basis(monk
     assert actual["proposal_source"]["material_plan_updated_at"] == "committed"
 
 
-def test_review_waits_for_its_own_snapshot_and_failed_preparation_can_retry(monkeypatch):
+def test_completed_status_is_independent_of_view_cache_and_failed_preparation_can_retry(monkeypatch):
     st.session_state.clear()
     future = Future()
     monkeypatch.setattr(objects, "submit_object_detail_prefetch", lambda **_: future)
@@ -115,8 +115,9 @@ def test_review_waits_for_its_own_snapshot_and_failed_preparation_can_retry(monk
     objects._prefetch_completed_object_details(estimate_id="e", company_id="c", data=data)
     row = objects._with_object_navigation_readiness(data, "e")["rows"][0]
     assert objects._object_navigation_pending(data, "e")
-    assert not objects_pricing.review_action_ready(row)
-    assert 'aria-disabled="true"' in objects_pricing._review_action_html(row, estimate_id="e", run_id="r")
+    assert objects_pricing.review_action_ready(row)
+    assert '>Review</a>' in objects_pricing._review_action_html(row, estimate_id="e", run_id="r")
+    assert 'Estimating' not in objects_pricing._review_action_html(row, estimate_id="e", run_id="r")
     assert "detail_navigation_ready" not in data["rows"][0]
     future.set_result({"quantity": 1})
     objects._prefetch_completed_object_details(estimate_id="e", company_id="c", data=data)
@@ -129,7 +130,7 @@ def test_review_waits_for_its_own_snapshot_and_failed_preparation_can_retry(monk
     for _ in range(2):
         objects._prefetch_completed_object_details(estimate_id="e", company_id="c", data=data)
     row = objects._with_object_navigation_readiness(data, "e")["rows"][0]
-    assert not objects_pricing.review_action_ready(row)
+    assert objects_pricing.review_action_ready(row)
     assert '>Retry</a>' in objects_pricing._review_action_html(row, estimate_id="e", run_id="r")
     st.session_state.current_estimate_id = "e"
     objects._open_object_detail("one")
@@ -207,62 +208,54 @@ def test_cold_file_review_reads_overlap_only_after_ownership_is_accepted(monkeyp
     assert set(calls) == {"owned", "run", "objects", "usage"}
 
 
-@pytest.mark.parametrize("costs_changed", [False, True])
-def test_approval_handoff_uses_committed_receipt_and_canonical_commercial_projection(monkeypatch, costs_changed):
+def test_approval_handoff_preserves_committed_projection_and_neighbour_snapshots(monkeypatch):
     from screens import estimation_labor_v1 as labor
     st.session_state.clear()
     identity = ("c", "r", "e", "one")
-    base = {"quantity": 1, "approved": False, "preview_url": "owned-preview",
-            "sections": [{"key": "material", "columns": ["Material"], "rows": ["old"]}]}
-    st.session_state.object_detail_data_cache = {("e", "one"): base, ("e", "two"): {"approved": True}}
-    st.session_state.labor_v1_comparisons = {identity: {"status": "ready", "overhead_context": {"status": "ready"}}}
-    st.session_state.objects_estimation_data_cache = {"e": {"rows": [{"object_key": "one", "status": "completed"}]}}
-    receipt = {"sections": [{"key": "material", "rows": ["committed"]}], "cost_quantity": 3, "self_cost": {"excl_vat": 42}}
-    monkeypatch.setattr(object_detail, "approve_object_estimate", lambda **_: {
-        "costs_changed": costs_changed, **({"material_plan": {"revision": "new", "_object_detail_receipts": {"one": receipt}}} if costs_changed else {})})
-    monkeypatch.setattr(object_detail, "load_object_detail_material_receipt", lambda **_: pytest.fail("Receipt was already returned"))
-    monkeypatch.setattr(object_detail, "get_supabase_client", object)
-    monkeypatch.setattr(labor, "_calculate", lambda *a, **kw: {"status": "ready", "assembly": {}, "preparation": {}})
-    monkeypatch.setattr(object_detail, "refresh_objects_estimation_prices", lambda e, cached, **kw: {**cached, **({"material_plan": {"revision": "new"}} if kw.get("refresh_inputs") else {}), "rows": [
-        {"object_key": "one", "quantity": 3, "status": "completed", "reviewed": True},
-        {"object_key": "two", "status": "completed", "reviewed": not costs_changed}]})
+    base = {"quantity": 1, "approved": False, "updated_at": "saved-v1", "preview_url": "owned-preview",
+            "sections": [{"key": "material", "columns": ["Material"], "rows": ["committed"]}]}
+    neighbour = {"approved": True, "self_cost": {"excl_vat": 50}}
+    st.session_state.object_detail_data_cache = {("e", "one"): base, ("e", "two"): neighbour}
+    ready_labor = {"status": "ready", "assembly": {}, "preparation": {}, "overhead_context": {"status": "ready"}}
+    st.session_state.labor_v1_comparisons = {identity: ready_labor}
+    st.session_state.objects_estimation_data_cache = {"e": {"rows": [
+        {"object_key": "one", "status": "completed", "quantity": 3, "sale_price_total": 126},
+        {"object_key": "two", "status": "completed", "reviewed": True}]}}
+    calls = []
+    def approve(**kwargs):
+        calls.append(kwargs)
+        return {"costs_changed": False, "object": {"approved": True, "updated_at": "confirmed-v1"}}
+    monkeypatch.setattr(object_detail, "approve_object_estimate", approve)
+    monkeypatch.setattr(object_detail, "load_object_detail_material_receipt", lambda **_: pytest.fail("Confirmation must not read cost receipts"))
+    monkeypatch.setattr(object_detail, "refresh_objects_estimation_prices", lambda *a, **kw: pytest.fail("Confirmation must not refresh Project"))
+    monkeypatch.setattr(labor, "_calculate", lambda *a, **kw: pytest.fail("Confirmation must not calculate Labor"))
     object_detail._approve_current_object_and_return(estimate_id="e", object_id="one")
+    assert calls == [{"estimate_id": "e", "object_id": "one", "expected_updated_at": "saved-v1"}]
     assert st.session_state.screen == "objects"
-    data = st.session_state.object_detail_data_cache[("e", "one")]
-    assert data["approved"] is True and data["preview_url"] == "owned-preview"
-    assert data["sections"][0]["columns"] == ["Material"]
-    if costs_changed:
-        assert data["sections"][0]["rows"] == ["committed"] and data["cost_quantity"] == 3
-        assert ("e", "two") not in st.session_state.object_detail_data_cache
-        assert st.session_state.objects_estimation_data_cache["e"]["material_plan"] == {"revision": "new"}
-    assert identity in st.session_state.labor_v1_comparisons
-    assert "e" not in st.session_state.objects_estimation_cache_dirty
-    assert "e" not in st.session_state.objects_estimation_pricing_dirty
-    row = objects._with_object_navigation_readiness(st.session_state.objects_estimation_data_cache["e"], "e")["rows"][0]
+    saved = st.session_state.object_detail_data_cache[("e", "one")]
+    assert saved == {**base, "approved": True, "updated_at": "confirmed-v1"}
+    assert st.session_state.object_detail_data_cache[("e", "two")] is neighbour
+    assert st.session_state.labor_v1_comparisons[identity] is ready_labor
+    rows = st.session_state.objects_estimation_data_cache["e"]["rows"]
+    assert all(row["reviewed"] for row in rows) and rows[0]["sale_price_total"] == 126
+    row = objects._with_object_navigation_readiness({"rows": rows}, "e")["rows"][0]
     assert '>Done</a>' in objects_pricing._review_action_html(row, estimate_id="e", run_id="r")
-    monkeypatch.setattr(object_detail, "approve_object_estimate", lambda **_: pytest.fail("Unchanged approved Object wrote again"))
+    st.session_state.screen = "object_detail"
     object_detail._approve_current_object_and_return(estimate_id="e", object_id="one")
+    assert len(calls) == 1 and st.session_state.screen == "objects"
 
 
-@pytest.mark.parametrize("write_fails", [False, True])
-def test_approval_failure_is_distinct_from_preparation_failure(monkeypatch, write_fails):
+def test_approval_failure_keeps_object_actionable(monkeypatch):
     st.session_state.clear()
     st.session_state.screen = "object_detail"
     st.session_state.object_detail_data_cache = {("e", "one"): {"approved": False}}
     def fail(*a, **kw):
         raise ConnectionError("controlled failure")
-    monkeypatch.setattr(object_detail, "approve_object_estimate", fail if write_fails else lambda **_: {"costs_changed": True})
-    monkeypatch.setattr(object_detail, "load_object_detail_material_receipt", fail)
+    monkeypatch.setattr(object_detail, "approve_object_estimate", fail)
     monkeypatch.setattr(object_detail, "report_runtime_failure", lambda *a, **kw: None)
     object_detail._approve_current_object_and_return(estimate_id="e", object_id="one")
-    if write_fails:
-        assert st.session_state.screen == "object_detail"
-        assert st.session_state.object_detail_approval_error
-        assert not st.session_state.object_detail_data_cache[("e", "one")]["approved"]
-    else:
-        assert st.session_state.screen == "objects" and "one" in st.session_state.approved_object_keys
-        assert not st.session_state.get("object_detail_approval_error")
-        assert not st.session_state.object_detail_data_cache
+    assert st.session_state.screen == "object_detail" and st.session_state.object_detail_approval_error
+    assert not st.session_state.object_detail_data_cache[("e", "one")]["approved"]
 
 
 def test_completed_preparation_seeds_existing_labor_cache_once(monkeypatch):
@@ -324,23 +317,17 @@ def test_preparation_refresh_stops_with_real_streamlit_fragment_context():
     assert app.markdown[0].value == "Prepared Object"
 
 
-def test_first_approval_returns_committed_allocation_receipts(monkeypatch):
+def test_first_approval_confirms_persisted_result_without_allocation_job(monkeypatch):
     from use_cases import estimation, estimation_runtime
-    client = object()
-    committed = {"revision": "accepted", "_object_detail_receipts": {"one": {"self_cost": {"excl_vat": 42}}}}
-    future = Future(); future.set_result(committed)
-    calls = []
-    monkeypatch.setattr(estimation, "get_supabase_client", lambda: client)
+    monkeypatch.setattr(estimation, "get_supabase_client", object)
     monkeypatch.setattr(estimation, "_assert_screen_estimate_access", lambda *a: None)
-    monkeypatch.setattr(estimation, "fetch_rfq_estimate_material_plan", lambda *a: pd.DataFrame([
-        {"plan_payload": {"material_review_order": []}}]))
-    monkeypatch.setattr(estimation, "_object_material_context", lambda *a, **kw: {"run_id": "r", "company_id": "c"})
-    monkeypatch.setattr(estimation_runtime, "queue_material_plan_recalculation", lambda **kw: calls.append(kw) or future)
-    monkeypatch.setattr(estimation, "update_rfq_object_estimate_approved", lambda *a, **kw: pytest.fail("Allocation approval bypassed"))
-    result = estimation.approve_object_estimate(estimate_id="e", object_id="one")
-    assert result == {"costs_changed": True, "material_plan": committed}
-    assert calls == [{"estimate_id": "e", "run_id": "r", "company_id": "c",
-                     "purchase_keys": frozenset(), "approve_objects": ("one",)}]
+    monkeypatch.setattr(estimation, "fetch_rfq_object_confirmation", lambda *a, **kw: {
+        "object_id": "one", "status": "completed", "approved": False, "updated_at": "v1"})
+    monkeypatch.setattr(estimation_runtime, "queue_material_plan_recalculation", lambda **kw: pytest.fail("Confirmation must not recalculate purchases"))
+    calls=[]
+    monkeypatch.setattr(estimation, "update_rfq_object_estimate_approved", lambda *a, **kw: calls.append(kw) or {"approved": True})
+    assert estimation.approve_object_estimate(estimate_id="e", object_id="one")["costs_changed"] is False
+    assert calls == [{"estimate_id": "e", "object_id": "one", "approved": True, "expected_updated_at": "v1", "expected_status": "completed"}]
 
 
 def test_approval_refresh_preserves_pdf_input_identity_even_when_prices_are_unchanged(monkeypatch):
@@ -368,31 +355,17 @@ def test_approval_refresh_preserves_pdf_input_identity_even_when_prices_are_unch
     assert pricing_signature(fresh) != pricing_signature(old_identity)
 
 
-def test_post_save_approval_restores_labor_readiness_before_project_done(monkeypatch):
+def test_post_save_approval_reuses_labor_without_repreparing_it(monkeypatch):
     from screens import estimation_labor_v1 as labor
     st.session_state.clear()
-    st.session_state.screen = "object_detail"
-    st.session_state.object_detail_data_cache = {("e", "one"): {
-        "company_id": "c", "run_id": "r", "approved": False, "quantity": 1}}
-    st.session_state.objects_estimation_data_cache = {"e": {"rows": [{"object_key": "one", "status": "completed"}]}}
-    st.session_state.objects_estimation_cache_dirty = {"e"}
-    calls = []
-    def calculate(client, *, identity, parallel_reads=False):
-        assert st.session_state.screen == "object_detail"
-        assert parallel_reads is True
-        calls.append(identity)
-        return {"status": "ready", "assembly": {}, "preparation": {}}
-    monkeypatch.setattr(object_detail, "get_supabase_client", object)
-    monkeypatch.setattr(object_detail, "approve_object_estimate", lambda **kw: {"costs_changed": False})
-    monkeypatch.setattr(labor, "_calculate", calculate)
-    monkeypatch.setattr(labor, "_load_overhead_context", lambda *a, **kw: {"status": "ready"})
-    monkeypatch.setattr(object_detail, "refresh_objects_estimation_prices", lambda e, data, **kw: {
-        **data, "rows": [{"object_key": "one", "status": "completed", "reviewed": True}]})
-    object_detail._approve_current_object_and_return(estimate_id="e", object_id="one")
-    assert calls == [("c", "r", "e", "one")]
-    assert st.session_state.screen == "objects"
-    assert st.session_state.labor_v1_comparisons[("c", "r", "e", "one")]["overhead_context"] == {"status": "ready"}
-    assert st.session_state.object_detail_data_cache[("e", "one")]["approved"]
+    identity=("c", "r", "e", "one")
+    ready={"status": "ready", "assembly": {}, "preparation": {}, "overhead_context": {"status": "ready"}}
+    st.session_state.labor_v1_comparisons={identity: ready}
+    st.session_state.object_detail_data_cache={("e", "one"): {"approved": False}}
+    monkeypatch.setattr(labor, "_calculate", lambda *a, **kw: pytest.fail("Save already prepared Labor"))
+    object_detail._prepare_approved_return("e", "one", {"costs_changed": False})
+    assert st.session_state.labor_v1_comparisons[identity] is ready
+    assert st.session_state.object_detail_data_cache[("e", "one")]["approved"] is True
 
 
 def test_preparation_completion_is_painted_before_its_interval_is_stopped(monkeypatch):
@@ -418,10 +391,10 @@ def test_preparation_completion_is_painted_before_its_interval_is_stopped(monkey
     arguments = dict(estimate_id="e", run_id="r", company_id="c",
                      initial_state=objects.ObjectsScreenState(data=data), live=False, preparing_details=True)
     objects._render_live_objects_content(**arguments)
-    assert rendered == [False]
+    assert rendered == [True]
     assert stopped == [], "The only painted frame is still Estimating; cancelling now strands it"
     objects._render_live_objects_content(**arguments)
-    assert rendered == [False, True]
+    assert rendered == [True, True]
     assert stopped == [2]
 
 

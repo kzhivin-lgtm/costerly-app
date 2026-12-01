@@ -1,0 +1,101 @@
+# Labor V5.4: confirmation of saved results
+
+Status: active implementation and release verification, owner acceptance pending.
+Authorized by the owner on 1 December 2026: implement V5.4, check all three
+Approve paths and unchanged Back, then deploy. Continuation of 3.17.4.6 and
+3.17.4.8, no new product block. V5.3 is the delivery baseline; V4.11 remains the
+last fully accepted checkpoint. This document does not establish a checkpoint.
+
+## Confirmed cause and scope
+
+The V5.3 owner run showed an accepted approval followed by a browser readiness
+timeout. The server action took 10.13 seconds, including 6.17 seconds writing
+and 3.43 seconds preparing the return. The unchanged 15-second browser deadline
+expired after the accepted write. The precise cause of the lost ready receipt
+remains unknown. Recovery reopened the outgoing Object.
+
+Purchasing previously used `material_review_order` as an approval queue.
+Editing an earlier object truncated that queue and reset the entire tail,
+including objects without changed costs. Explicit Save also invalidated every
+Object/Labor cache. Approve then rebuilt Labor and reread Project prices.
+Presentation cache absence was shown as Estimating even for terminal objects.
+
+## Approved behavior and implementation
+
+- Initial calculation and explicit Save finish shared-stock allocations before
+  a result can be confirmed. The existing allocation engine and manual purchase
+  overrides are retained. A stable saved object order replaces click order.
+  The historic JSON field remains compatible; it represents allocation order,
+  not confirmation membership. New snapshots identify the allocation policy.
+  Editing one stock does not rebuild unrelated stock. No mass migration of
+  existing estimates or issued documents runs during Approve.
+- Approve verifies ownership, terminal status and the saved object revision,
+  then updates only that object's confirmation. A conditional update rejects
+  concurrent edits or a restarted calculation. It neither rewrites material
+  lines nor recalculates costing. An accepted duplicate is read-only.
+- Save then Approve confirms the saved result without another calculation.
+  Dirty Approve uses one Save with its real dependencies, waits for its durable
+  response, then confirms. A failed Save retains edits and does not approve.
+  Legacy restored drafts retain their existing delta-save path.
+- Save merges committed receipts into affected detail snapshots and refreshes
+  the canonical commercial projection once before acknowledging Changes saved.
+  Physical quantity/front changes prepare affected Labor views during Save;
+  purchase-only and hours edits reuse ready views and their saved overrides.
+  Unaffected neighbours and their approval flags remain cached. A genuine
+  dependent cost change can still invalidate the affected neighbour.
+- Warm Approve and unchanged Back return the cached Project. Background detail
+  preparation is read-only. Terminal calculation status stays Review/Done while
+  a missing view prepares behind the covered Object route. Project has no
+  presentation-only polling interval; the actual estimation interval remains.
+- The Save button displays a blue spinner before Saving. It stops on success
+  and failure. No additional save overlay or heartbeat was introduced.
+- Reload recovery uses the shared button style and a 24px text gap. For an
+  Object-to-Project transition it reloads a validated, read-only Project route,
+  never repeats the mutation. The watchdog remains 15 seconds.
+- Project/Partner/Client disable native autocomplete. Existing scoped app
+  suggestions, first-letter matching, transliteration, keyboard layout,
+  one-error allowance, clear-on-focus and Escape/empty restoration remain.
+  Company sharing and the underlying ownership schema are unchanged.
+
+## Verification and acceptance boundaries
+
+The targeted browser control passed both A→B and B→A, preserving both Done.
+Twenty warm no-edit returns preserved prices and statuses with no Estimating
+frame or new Object/Labor/Overhead preparation. Local unchanged Approve was
+287–308ms, Save→Approve 286ms, dirty Approve 835ms, Back 297–338ms. These are
+isolated local fixture measurements, not production latency claims.
+
+The controlled lost-ready test let the write succeed, suppressed the Project
+ready receipt, waited for the real 15-second timeout and recovered Project
+without a second approval write. This does not reproduce the owner's unknown
+original DOM/readiness failure.
+
+Read-only replay of saved real ADA inputs preserved LED 5h + glass boxes 8h +
+mirrors 3h = 16h. Glass I 1098.14₪, mirrors C 350₪ and 420.07₪ remain priced
+through the catalog. Other Assumption, solid manufacturing/coating, manual
+edits and frozen PDF/Summary are protected by the full regression gate.
+
+Full exact-SHA local/clean GitHub results and actual public Core/wrapper
+delivery are recorded below after completion. Owner Chrome form-history
+suppression and authenticated production speed require the owner's run.
+
+## Owner checklist
+
+1. Open a ready object, change nothing and Approve. Return directly to Project,
+   keep the same prices, show Done, retain the neighbour's state.
+2. Change one material quantity or Labor hours, Save Changes, wait for Saved,
+   then Approve. The second action only confirms the saved result.
+3. Change a value and press Approve directly. Save once, confirm once and return
+   to Project. The edited value must remain when reopened.
+4. Confirm A then B, repeat in reverse order, then open/back ten times without
+   edits. Both Done and all prices remain; no false Estimating.
+5. During Save, the blue spinner appears inside the button and stops afterward.
+6. In Project/Partner/Client, no email/numbers/browser-history popup. Existing
+   scoped suggestions still work; blank/Escape restores the previous value.
+7. If the rare transition timeout occurs, use Reload page. Accepted confirmation
+   must remain saved and recovery should open Project. No need to force it.
+
+Owner acceptance remains pending until this live check. No new feature block
+or checkpoint is authorized by this technical delivery.
+
+Candidate build: `labor-v5.4-b20261201221312-saved-result-approval`.

@@ -17,6 +17,7 @@ from db.repositories import (
     fetch_rfq_estimate_lines_for_object,
     fetch_rfq_estimate_material_plan,
     fetch_rfq_object_estimates,
+    fetch_rfq_object_confirmation,
     fetch_rfq_object_quantity,
     fetch_rfq_detected_objects,
     fetch_rfq_detected_object_presentation,
@@ -746,9 +747,9 @@ def _detail_batch_net(snapshot):
 
 
 def load_object_detail_data(
-    *, estimate_id: str, object_id: str, company_id: str | None = None,
+    *, estimate_id: str, object_id: str, company_id: str | None = None, refresh_costs: bool = True,
 ) -> dict[str, Any]:
-    """Load one object's persisted estimation lines for Object Detail."""
+    """Load saved detail; background navigation preparation must remain read-only."""
     client = get_supabase_client()
     _assert_screen_estimate_access(client, estimate_id, company_id=company_id)
 
@@ -808,7 +809,12 @@ def load_object_detail_data(
         preview_url = preview_future.result()
     vat_percent = _number(settings.get("vat_percent"), 18)
     employer_load_percent = _number(settings.get("employer_load_percent"), 25)
-    if material_plan.get("parts_check_source"):
+    if not refresh_costs:
+        saved_cost = next((row.get("raw_agent_json") or {} for row in lines_df.to_dict("records")
+                           if row.get("source") == _FULL_COST_SOURCE), {})
+        object_row.update({key: saved_cost[key] for key in
+                           ("version", "partial", "part_coating", "solid_wood") if key in saved_cost})
+    if refresh_costs and material_plan.get("parts_check_source"):
         updated = _recalculate_object_estimate_totals(
             client, estimate_id=estimate_id, object_id=object_id, object_row=object_row,
             settings=settings, lines_df=lines_df, plan_snapshot=material_plan,
@@ -889,6 +895,7 @@ def load_object_detail_data(
         "quantity": canonical_quantity,
         "cost_quantity": _number((material_plan.get("object_quantities") or {}).get(object_id), canonical_quantity),
         "approved": bool(object_row.get("approved")),
+        "updated_at": object_row.get("object_updated_at") or object_row.get("updated_at"),
         "material_plan_ready": plan_status == "planned",
         "material_plan_status": plan_status,
         "confidence": "—",
@@ -945,6 +952,8 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
         "sections": [{"key": "material", "rows": _object_detail_material_rows(plan, lines, object_id),
                       "front_panels": front_panel_controls(plan, lines.to_dict("records"), object_id)}],
         "quantity": _number(obj.get("quantity"), 1),
+        "approved": bool(obj.get("approved")),
+        "updated_at": obj.get("updated_at"),
         "cost_quantity": _number((plan.get("object_quantities") or {}).get(object_id), _number(obj.get("quantity"), 1)),
         "labor": cost_snapshot.get("labor"), "overhead": cost_snapshot.get("overhead"),
         "part_coating": cost_snapshot.get('part_coating'),
@@ -1577,34 +1586,25 @@ def _estimation_preview_url(
 
 
 def approve_object_estimate(
-    *,
-    estimate_id: str,
-    object_id: str,
-    recalculate: bool = False,
+    *, estimate_id: str, object_id: str, recalculate: bool = False,
+    expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
-    """Mark one object estimate approved in Supabase."""
+    """Confirm the persisted result; purchasing/costing belongs to initial/Save."""
     client = get_supabase_client()
     _assert_screen_estimate_access(client, estimate_id)
-    if recalculate:
-        _recalculate_object_estimate_totals(
-            client,
-            estimate_id=estimate_id,
-            object_id=object_id,
-        )
-    rows = fetch_rfq_estimate_material_plan(client, estimate_id)
-    plan = _first_row(rows).get("plan_payload") or {}
-    if plan.get("material_review_order") is not None and object_id not in plan["material_review_order"]:
-        from use_cases.estimation_runtime import queue_material_plan_recalculation
-
-        obj = _object_material_context(client, estimate_id=estimate_id, object_id=object_id)
-        committed = queue_material_plan_recalculation(
-            estimate_id=estimate_id, run_id=str(obj["run_id"]), company_id=str(obj["company_id"]),
-            purchase_keys=frozenset(), approve_objects=(object_id,),
-        ).result(timeout=12)
-        return {"costs_changed": True, "material_plan": committed}
-    else:
-        update_rfq_object_estimate_approved(client, estimate_id=estimate_id, object_id=object_id, approved=True)
-        return {"costs_changed": bool(recalculate)}
+    obj = fetch_rfq_object_confirmation(client, estimate_id=estimate_id, object_id=object_id)
+    if obj.get('status') not in {'completed', 'review_required'}:
+        raise ValueError('The object is not ready to approve.')
+    if obj.get('approved'):
+        return {'costs_changed': False, 'approved': True, 'object': obj}
+    if expected_updated_at and obj.get('updated_at') != expected_updated_at:
+        raise ValueError('The object changed. Reopen its current saved result before approving.')
+    saved = update_rfq_object_estimate_approved(client, estimate_id=estimate_id, object_id=object_id,
+        approved=True, expected_status=obj['status'],
+        **({'expected_updated_at': obj['updated_at']} if obj.get('updated_at') else {}))
+    if not saved:
+        raise RuntimeError('Confirmation was not acknowledged. Please retry.')
+    return {'costs_changed': False, 'approved': True, 'object': {**obj, **saved}}
 
 
 def _object_material_context(client: Any, *, estimate_id: str, object_id: str) -> dict[str, Any]:
@@ -1876,7 +1876,7 @@ def save_object_detail_material_edits(
         ))
         if labor_hours:
             _recalculate_object_estimate_totals(client, estimate_id=estimate_id, object_id=object_id,
-                                                object_row=obj, plan_snapshot=plan)
+                                                object_row=obj, plan_snapshot=plan, approved=False)
         receipt = Future()
         receipt.set_result(plan)
         return receipt
@@ -2157,6 +2157,9 @@ def apply_material_plan_allocations(
             receipts[object_id] = _project_detail_receipt(
                 {**object_context, "object_id": object_id}, object_rows, plan_snapshot, cost_summary)
             receipts[object_id]["self_cost"]["vat_percent"] = _number(settings.get("vat_percent"), 18)
+            receipts[object_id]['approved'] = cost_summary.get('approved', bool(object_context.get('approved')))
+            receipts[object_id]['proposal_input_basis'] = cost_summary.get('basis_sha256')
+            receipts[object_id]['updated_at'] = cost_summary.get('object_updated_at')
     return receipts
 
 
@@ -2596,9 +2599,13 @@ def _recalculate_object_estimate_totals(
         cost_changed = any(_number(object_row.get(key), -1) != value for key, value in fields.items())
         effective_approval = approved if approved is not None else False if cost_changed else None
         if changed or cost_changed or effective_approval is not None:
-            update_rfq_object_estimate_totals(client, estimate_id=estimate_id, object_id=object_id,
+            written = update_rfq_object_estimate_totals(client, estimate_id=estimate_id, object_id=object_id,
                                                **fields, approved=effective_approval)
-        return {**summary, **({"approved": effective_approval} if effective_approval is not None else {})}
+            version = (written or {}).get('updated_at') if isinstance(written, dict) else None
+        else:
+            version = object_row.get('updated_at')
+        return {**summary, 'object_updated_at': version,
+                **({'approved': effective_approval} if effective_approval is not None else {})}
     if checked_material_plan:
         material_total /= _number(object_row.get("quantity"), 1) or 1
     employer_load = round(labor_base_total * employer_load_percent / 100, 2)

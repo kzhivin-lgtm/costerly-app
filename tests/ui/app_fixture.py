@@ -39,6 +39,21 @@ import os
 STATE = Path(os.environ['COSTERLY_UI_STATE_DIR'])
 STATE.mkdir(parents=True, exist_ok=True)
 sample = json.loads((Path(__file__).parent / 'fixtures/saved_estimate.json').read_text())
+# V5.4 pair scenario exercises real shared Project/session cache behaviour.
+fixture_config = json.loads((STATE/'scenario.json').read_text()) if (STATE/'scenario.json').exists() else {}
+if fixture_config.get('approval_pair'):
+ def clone_second(value):
+  return json.loads(json.dumps(value).replace('object-001', 'object-002').replace('Saved bench', 'Second bench'))
+ sample['objects'].append(clone_second(sample['objects'][0]))
+ sample['lines'].extend(clone_second(sample['lines']))
+ sample['parts']['objects']['object-002']=clone_second(sample['parts']['objects']['object-001'])
+ for row in sample['plans']:
+  plan=row['plan_payload']
+  plan['parts_check']['object-002']=clone_second(plan['parts_check']['object-001'])
+  plan['object_quantities']['object-002']=1
+  plan['object_material_costs'].extend(clone_second(plan['object_material_costs']))
+  for line in plan['lines']:
+   line['allocations'].extend(clone_second(line['allocations']))
 sample['run_id'] = sample['routes'][0]['run_id']
 estimate_id = sample['routes'][0]['estimate_id']
 for fixture_object in sample['parts']['objects'].values():
@@ -280,7 +295,8 @@ estimation.fetch_company_overhead_settings = lambda *args: pd.DataFrame([])
 estimation._with_saved_led_catalog_specs = lambda _client, plan: plan
 estimation._with_saved_element_ownership = lambda _client, checked, *a, **kw: checked
 def read_presentation(_client, **scope):
- assert scope == {'company_id': company_id, 'run_id': run_id, 'object_id': 'object-001'}
+ assert scope['company_id']==company_id and scope['run_id']==run_id
+ assert scope['object_id'] in ('object-001','object-002')
  record('preview read object-001')
  return sample['review_objects'][0]
 estimation.fetch_rfq_detected_object_presentation = read_presentation
@@ -405,10 +421,13 @@ public_entry._is_core_host=lambda:bool(scenario().get('public_entry'))
 object_detail.get_supabase_client=Client
 object_detail.fetch_rfq_object_detail_draft=lambda *a,**kw:[]
 def approve_saved_object(**kwargs):
- assert kwargs['estimate_id']==estimate_id and kwargs['object_id']=='object-001'
+ assert kwargs['estimate_id']==estimate_id and kwargs['object_id'] in ('object-001','object-002')
  sleep(float(scenario().get('approval_delay',0)))
- record('approve object')
- (STATE / 'object-approvals.json').write_text(json.dumps({'object-001':True}))
+ if scenario().get('approval_failure'):raise ConnectionError('Controlled confirmation failure')
+ record('approve object '+kwargs['object_id'])
+ saved=json.loads((STATE/'object-approvals.json').read_text()) if (STATE/'object-approvals.json').exists() else {}
+ saved[kwargs['object_id']]=True
+ (STATE / 'object-approvals.json').write_text(json.dumps(saved))
  return {'costs_changed':False}
 object_detail.approve_object_estimate=approve_saved_object
 if scenario().get('objects_v2'):
@@ -741,6 +760,11 @@ if scenario().get('last_estimate_latency'):
 if scenario().get('public_entry') and st.context.is_embedded is False:
  record('public-entry-source '+json.dumps({'url':st.context.url,'query':st.query_params.to_dict(),
   'entry_names':list(app.redirect_core_entry.__code__.co_names)}))
+# V5.4 removed the presentation-only Project timer. Keep this historical
+# regression control on the actual active-estimation fragment, where late
+# native File Review acknowledgements must still be harmless.
+if scenario().get('late_review_ack') and (STATE/'hold-object-preparation').exists():
+ st.session_state.estimation_batch_future=Future()
 app.main()
 if scenario().get('late_review_ack'):
  from streamlit.runtime.scriptrunner import get_script_run_ctx

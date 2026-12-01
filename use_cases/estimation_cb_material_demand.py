@@ -19,7 +19,7 @@ from use_cases.estimation_mirror_parts import (
     MIRROR_QUOTE_REQUIREMENT, MIRROR_SET_NAME, MIRROR_SET_REQUIREMENT, finished_mirror_part, finished_mirror_set,
 )
 from use_cases.estimation_structural_bom import _CONSTRUCTION_MATERIAL_NAMES, _FAMILY_PREFERENCE
-from use_cases.material_engine_adapter import build_material_plan, material_plan_input_fingerprint, material_plan_snapshot, material_review_purchases
+from use_cases.material_engine_adapter import build_material_plan, material_plan_input_fingerprint, material_plan_snapshot, settle_material_purchases
 from use_cases.material_identity_resolution import normalize_material_phrase
 from use_cases.price_source_taxonomy import catalog_taxonomy_for_family, material_rule_for_text
 
@@ -775,9 +775,9 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
         facts_by_object=facts, catalogs=catalogs, material_norm_overrides=material_norm_overrides,
         material_purchase_overrides=material_purchase_overrides, resolve_oversized_cnc=True,
     )
-    snapshot = material_review_purchases(
+    snapshot = settle_material_purchases(
         material_plan_snapshot(result, input_fingerprint=fingerprint),
-        review_order=material_review_order, overrides=material_purchase_overrides,
+        object_order=material_review_order, overrides=material_purchase_overrides,
     )
     allocations = {(row["object_id"], row["material_requirement_id"]) for row in snapshot["object_material_costs"]}
     unresolved = set(snapshot["unresolved_requirement_ids"])

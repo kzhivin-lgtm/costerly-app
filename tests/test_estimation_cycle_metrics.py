@@ -109,7 +109,8 @@ def test_cycle_reports_first_active_review_per_object_and_total_cost(monkeypatch
     a["status"] = "review_required"
     app.session_state["test_rows"] = [a, b]
     waiting = render()
-    assert "R1 <strong>—" in waiting and not active_reviews(waiting)
+    assert "R1 <strong>7.2s" in waiting and len(active_reviews(waiting)) == 1
+    assert "Estimating" not in waiting.split("Base &amp; drawers", 1)[-1].split("Tall cabinet", 1)[0]
     app.session_state["object_detail_data_cache"] = {("estimate", "a"): {"quantity": 1}}
     html = render()
     assert "R1 <strong>7.2s" in html

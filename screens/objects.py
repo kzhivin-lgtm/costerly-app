@@ -703,7 +703,7 @@ def _load_prepared_object_navigation(**kwargs) -> dict[str, object]:
     """Prepare the existing Object/Labor/Overhead payload in the owned executor."""
     from screens.estimation_labor_v1 import _calculate, _load_overhead_context
 
-    data = load_object_detail_data(**kwargs)
+    data = load_object_detail_data(**kwargs, refresh_costs=False)
     identity = (str(data.get("company_id") or kwargs["company_id"]), str(data.get("run_id") or ""),
                 kwargs["estimate_id"], kwargs["object_id"])
     client = get_supabase_client()
@@ -757,7 +757,7 @@ def _prefetch_completed_object_details(
 
 
 def _with_object_navigation_readiness(data: dict[str, object], estimate_id: str | None) -> dict[str, object]:
-    """Expose Review only for this Object's successfully prepared snapshot."""
+    """Track view preparation separately from the persisted calculation status."""
     cache = st.session_state.get("object_detail_data_cache", {})
     dirty = st.session_state.get("object_detail_data_cache_dirty", set())
     failed = st.session_state.get("object_detail_prefetch_failed", set())
@@ -1149,8 +1149,8 @@ def render_objects_screen(
     if _final_approval_ready(screen_state.data):
         _load_existing_proposal_url(company_id=company_id, estimate_id=estimate_id, data=screen_state.data)
     live = bool(estimate_id and isinstance(st.session_state.get("estimation_batch_future"), Future))
-    # The timed fragment can enable Review without a full app rerun. Its
-    # native buttons must already exist for all objects in the prepared batch.
+    # Terminal rows are actionable independently of the presentation cache.
+    # Keep native bridges present while the active calculation fragment runs.
     action_data = _data_with_progress(screen_state.data, estimate_id)
     _prefetch_completed_object_details(estimate_id=estimate_id, company_id=company_id, data=action_data)
     preparing_details = not live and _object_navigation_pending(action_data, estimate_id)
@@ -1158,7 +1158,7 @@ def render_objects_screen(
     # One fragment and delta path for both running and saved estimates. A
     # full rerun must replace the same subtree, rather than moving a stale
     # pricing table between a fragment and the app root.
-    st.fragment(_render_live_objects_content, run_every=1.5 if live or preparing_details else None)(
+    st.fragment(_render_live_objects_content, run_every=1.5 if live else None)(
         estimate_id=estimate_id, run_id=run_id, company_id=company_id,
         initial_state=screen_state, live=live,
         header_slots=header_slots,

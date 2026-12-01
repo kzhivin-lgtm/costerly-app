@@ -7,7 +7,7 @@ from use_cases.estimation_front_panels import FRONT_MATERIALS, front_panel_contr
 from use_cases.material_engine import MaterialSupplyCandidate, plan_material_purchases
 from use_cases.material_engine_adapter import (
     MaterialEngineResult, _snapshot_material_demands, _snapshot_allocation_weight, _split_purchase_cost,
-    build_material_plan, material_plan_snapshot, material_review_purchases,
+    build_material_plan, material_plan_snapshot, settle_material_purchases,
 )
 
 
@@ -45,9 +45,8 @@ def _replan_line(line, snapshot):
         candidate_display_names=((candidate.candidate_id, line['display_name']),),
         candidate_purchase_forms=((candidate.candidate_id, line),),
     ))
-    if snapshot.get('material_review_order') is not None:
-        result = material_review_purchases(result, review_order=snapshot['material_review_order'],
-                                          overrides=snapshot.get('review_purchase_overrides', {}))
+    result = settle_material_purchases(result, object_order=snapshot.get('material_review_order') or (),
+                                       overrides=snapshot.get('review_purchase_overrides', {}))
     return result['lines'][0]
 
 
@@ -221,6 +220,9 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
     snapshot.update(lines=lines, input_fingerprint=None,
                     object_material_costs=[{'object_id': oid, 'material_requirement_id': req, 'cost_ex_vat': float(value)}
                                            for (oid, req), value in sorted(costs.items()) if (oid, req) in live_owners])
+    snapshot['material_review_order'] = list(dict.fromkeys([*(snapshot.get('material_review_order') or ()),
+        *sorted({a['object_id'] for line in lines for a in line['allocations']})]))
+    snapshot['purchase_allocation_policy'] = 'saved_object_order_v1'
     snapshot.setdefault('front_panel_groups', {})[object_id] = stored_groups
     snapshot.setdefault('front_panel_choices', {}).setdefault(object_id, {}).update(choices)
     checked = snapshot.get('parts_check', {}).get(object_id)

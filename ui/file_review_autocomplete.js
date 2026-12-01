@@ -121,6 +121,7 @@
   }
   function focus(event) {
     const input=event.target;if(!metadata(input))return;
+    input.setAttribute('autocomplete','off');
     close();active=input;snapshots.set(input,{original:input.value});
     input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');
     setValue(input,'');
