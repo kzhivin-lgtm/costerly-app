@@ -13,6 +13,19 @@
 
 ## Принято владельцем
 
+### Summary V5.1 принят, правка ширины и шрифта только на следующий деплой
+
+**completed: owner acceptance Summary,1декабря2026, работа3.16.5.** Владелец:
+«summary окей». Единственная следующая правка: ширина MATERIAL/B9, used in
+object/C5, unit/QTY/денежных D:G2.3; строки позиций10 pt, единый стабильный
+шрифт. Внесение прямо отложено до следующего деплоя. Текущий шаблон/runtime
+не изменён. Точные требования и проверка правки остаются в единственном TODO.
+
+**Граница:** подсказки Partner/Project3.17.4.8 и Approving3.17.4.6 владелец пока
+не проверил. «Не думаю, что там будут ошибки» не подтверждает живую приёмку.
+По прямому запросу сохраняется checkpoint V5.1 с этими границами и сохранённым
+полностью принятым V4.11 внутри. [Checkpoint](LABOR_V5_1_PRODUCTION_CHECKPOINT_2026_12_01.md).
+
 ### Summary: принят макет и формат для Labor V5.1
 
 **completed: layout/format owner acceptance, 1 декабря 2026, работа 3.16.5.**
@@ -178,9 +191,10 @@ cleanup passed, no project version created. MIME addition preserved private buck
 and10 MiB limit. Catalog warm read351ms on actual shared HTTP/1.1 client; this is
 a read diagnostic, not end-to-end owner latency acceptance.
 
-**Граница:** owner-приёмка нового рабочего проекта ещё pending, произвольный
-смысловой перевод названий остаётся в TODO. Новый accepted checkpoint не объявлен;
-последний принятый checkpoint V4.11 сохранён. Второй производственный блок не начат.
+**Граница, обновлено после owner-проверки:** Summary принят 1 декабря2026.
+Подсказки/Approving владелец ещё не проверил; произвольный смысловой перевод
+остаётся в TODO. Запрошен checkpoint V5.1 с частичной owner-приёмкой, полностью
+принятый V4.11 сохраняется. Второй производственный блок не начат.
 [Протокол](LABOR_V5_1_IMPLEMENTATION_2026_12_01.md).
 
 ### Labor V4.11: опубликована реализация и проверена совместимость Detection

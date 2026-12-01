@@ -1,6 +1,6 @@
 # Labor V5.1, frozen Summary and metadata suggestions
 
-Status: technical delivery completed, owner acceptance pending. Not a new accepted checkpoint. Authorized
+Status: technical delivery completed; Summary owner-accepted. Partner/Project and Approving owner checks remain unknown. Checkpoint preservation requested. Authorized
 by the owner on 1 December 2026, “Хорошо, делаем 5-1”. Baseline: accepted V4.11
 runtime `d1c82ec0`, records checkpoint `1f5e3704`. Existing work references:
 Summary 3.16.5, Approving display 3.17.4.6, autocomplete 3.17.4.8. The latter is
@@ -134,3 +134,16 @@ Owner fresh end-to-end acceptance and arbitrary semantic translation remain
 open in TODO.md. No new backup/checkpoint, production estimate or proposal
 version was created for verification. Record changes preserve the independently
 added strategy backlog and pre-existing LEGACY journal changes outside this commit.
+
+
+## Owner checkpoint decision,1December2026
+
+The owner accepted Summary (“summary окей”), explicitly said suggestions and
+Approving were not checked yet, and requested a checkpoint. Expecting no errors
+is not evidence of acceptance. The only requested Summary refinement is assigned
+to the next deployment: MATERIAL/B9, used-in-object/C5, unit/QTY/material money
+D:G2.3, fixed10pt in position rows without dynamic shrink. Widths are interpreted
+as cm in the existing LibreOffice layout, not raw Excel character units. The
+current runtime/template are preserved. Future acceptance and the exact pending
+change live in TODO.md. Checkpoint records:
+[LABOR_V5_1_PRODUCTION_CHECKPOINT_2026_12_01.md](LABOR_V5_1_PRODUCTION_CHECKPOINT_2026_12_01.md).
