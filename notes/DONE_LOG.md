@@ -168,6 +168,12 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V5.4: сохранённый расчёт и стабильные Approve/Back
+
+**completed technical delivery; owner acceptance pending,2декабря2026,3.17.4.6/3.17.4.8.** Runtime `789a54db2d095c3800e3bf8f46285738c3afa3eb`, build `labor-v5.4-b20261201225647-saved-result-approval`. Полный local gate:1703 Python/11 browser suites, 781.2s; clean exact-SHA GitHub1703/11, [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46764966841/job/143067982106), run46764966841. Официальный artifact перепроверен по SHA256/CRC и четырём shard receipts. Публикация через tools/promote_ui_release.py, protected main обновлён без обхода. Фактические Core, wrapper meta, executed wrapper и version.json совпадают; reload, вторая вкладка без Core и handoff прошли 2026-12-01T23:21:14.932Z. Owner-приёмка трёх Approve/Back, живой скорости и native popup в его Chrome остаётся pending. Новый accepted checkpoint не объявлен.
+
+[Протокол](LABOR_V5_4_IMPLEMENTATION_2026_12_02.md#published-result).
+
 ### Labor V5.3: каталожные готовые детали и строгий допуск массива
 
 **completed technical implementation/delivery; owner acceptance pending,1декабря2026, работы3.17.4.6/3.17.4.9.** [verified] Runtime `6aaea79355fb708f32078e909c0eaea74449842d`, build `labor-v5.3-b20261201195025-catalog-glass-solid-aliases` опубликован штатным protected publisher. Local1684/11 passed709.388s; clean exact-SHA remote1684/11 passed403.03s, workflow46730913323, gate142946592811, official artifact15534421267. Digest/CRC/четыре clean shards независимо проверены. Реальные Core/meta/executed wrapper/version.json совпали, blocked tab без Core/reload/handoff прошли 2026-12-01T20:05:47.067Z. Owner-приёмка отделена от автоматических проверок.

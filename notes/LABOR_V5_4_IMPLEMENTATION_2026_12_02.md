@@ -1,6 +1,6 @@
 # Labor V5.4: confirmation of saved results
 
-Status: active implementation and release verification, owner acceptance pending.
+Status: technical implementation, full verification and public delivery complete; owner acceptance pending.
 Authorized by the owner on 1 December 2026: implement V5.4, check all three
 Approve paths and unchanged Back, then deploy. Continuation of 3.17.4.6 and
 3.17.4.8, no new product block. V5.3 is the delivery baseline; V4.11 remains the
@@ -150,3 +150,93 @@ base stylesheet independently of route/root readiness. The original immediate
 held-placeholder assertion is restored; screen timeouts and business skeletons
 remain unchanged. This fixes the owning style lifecycle instead of delaying the
 assertion.
+
+
+## Published result
+
+Runtime `789a54db2d095c3800e3bf8f46285738c3afa3eb`, build `labor-v5.4-b20261201225647-saved-result-approval`. Полный local gate:1703 Python/11 browser suites, 781.2s; clean exact-SHA GitHub1703/11, [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46764966841/job/143067982106), run46764966841. Официальный artifact перепроверен по SHA256/CRC и четырём shard receipts. Публикация через tools/promote_ui_release.py, protected main обновлён без обхода. Фактические Core, wrapper meta, executed wrapper и version.json совпадают; reload, вторая вкладка без Core и handoff прошли 2026-12-01T23:21:14.932Z. Owner-приёмка трёх Approve/Back, живой скорости и native popup в его Chrome остаётся pending. Новый accepted checkpoint не объявлен.
+
+Exact-candidate browser receipts:
+
+```json
+[
+  {
+    "scenario": "unchanged pair",
+    "order": [
+      "object-001",
+      "object-002"
+    ],
+    "approveMs": [
+      432,
+      442
+    ],
+    "backMs": [
+      368,
+      382,
+      355,
+      376,
+      368,
+      363,
+      385,
+      366,
+      374,
+      379
+    ],
+    "noEstimating": true,
+    "noNewPreparation": true
+  },
+  {
+    "scenario": "unchanged pair",
+    "order": [
+      "object-002",
+      "object-001"
+    ],
+    "approveMs": [
+      448,
+      431
+    ],
+    "backMs": [
+      372,
+      367,
+      371,
+      365,
+      377,
+      391,
+      367,
+      374,
+      385,
+      377
+    ],
+    "noEstimating": true,
+    "noNewPreparation": true
+  },
+  {
+    "scenario": "Save then Approve",
+    "approvedMs": 421,
+    "oneSave": true,
+    "oneConfirmation": true
+  },
+  {
+    "scenario": "dirty Approve",
+    "approvedMs": 872,
+    "oneSave": true,
+    "oneConfirmation": true
+  },
+  {
+    "scenario": "dirty Save failure and retry",
+    "retainedEdits": true,
+    "noPrematureConfirmation": true,
+    "oneConfirmation": true
+  },
+  {
+    "scenario": "lost ready receipt",
+    "watchdogMs": 15000,
+    "recoveredProject": true,
+    "oneConfirmation": true
+  }
+]
+```
+
+An earlier identical local run completed the functional assertions but timed out taking the final diagnostic screenshot. The unchanged candidate passed the full rerun; no tests or timeouts were relaxed. Screenshot infrastructure root cause is unknown.
+
+Local runtime/test sources match the candidate. Existing unrelated notes remain uncommitted; the official GitHub checkout is clean. The V5.3 metadata rapid-reentry edge remains a separate pending backlog item, not a claimed fix.

@@ -5,6 +5,14 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.4, опубликовано2декабря2026
+
+Approve подтверждает сохранённый результат без нового costing и перераспределения закупок. Initial/Save завершают общую закупку в стабильном порядке; реальные edits обновляют только зависимости, без сброса approval по хвосту очереди. Три пути Approve, A→B/B→A и20 no-edit Back проверены. Готовые соседи сохраняют кеш/Done; read-only background preparation больше не пишет цены, ложный Estimating и presentation-only Project poll убраны. Добавлены синий spinner внутри Save, общая стилизация recovery и read-only возврат в Project после потерянного ready; native autocomplete подавлен, scoped app suggestions сохранены.
+
+Runtime `789a54db2d095c3800e3bf8f46285738c3afa3eb`, build `labor-v5.4-b20261201225647-saved-result-approval`. Полный local gate:1703 Python/11 browser suites, 781.2s; clean exact-SHA GitHub1703/11, [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46764966841/job/143067982106), run46764966841. Официальный artifact перепроверен по SHA256/CRC и четырём shard receipts. Публикация через tools/promote_ui_release.py, protected main обновлён без обхода. Фактические Core, wrapper meta, executed wrapper и version.json совпадают; reload, вторая вкладка без Core и handoff прошли 2026-12-01T23:21:14.932Z. Owner-приёмка трёх Approve/Back, живой скорости и native popup в его Chrome остаётся pending. Новый accepted checkpoint не объявлен.
+
+[Протокол и owner checklist](LABOR_V5_4_IMPLEMENTATION_2026_12_02.md#published-result).
+
 ## Labor V5.3, опубликовано1декабря2026
 
 Совместимые C/I ставки стекла и зеркал считаются полной закупочной стоимостью готовых обработанных деталей, без прежних фиксированных allowances и повторной обработки. Остальные Assumption сохранены. Явные алиасы массива расширены, обход OCR evidence gate через broad family aliases закрыт; производство/покрытие V5.2 и Additional Assembly не меняются. Реальный saved ADA replay: LED5ч+короба8ч+зеркала3ч=16ч, стекло I1098.14₪, зеркала C350.00/420.07₪. Новые расчёты используют новый контракт; сохранённые issued PDF/XLSX не переписываются.
