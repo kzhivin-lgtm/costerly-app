@@ -16,8 +16,7 @@
             const label = download.querySelector('p');
             if (label) label.textContent = 'GENERATE PROPOSAL';
         }
-        const secondary = doc.querySelector('.objects-pricing-downloads a.objects-document-button');
-        if (secondary) {
+        for (const secondary of doc.querySelectorAll('.objects-pricing-downloads a.objects-document-button')) {
             secondary.removeAttribute('href');
             secondary.setAttribute('aria-disabled', 'true');
         }

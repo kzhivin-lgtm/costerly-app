@@ -66,6 +66,7 @@ def invalidate_proposal(estimate_id: str, *, session=None) -> None:
     for name in ('objects_set_price_basis', 'objects_confirmed_proposal_data', 'proposal_basis_by_estimate'):
         session.setdefault(name, {}).pop(key, None)
     session.setdefault('proposal_pdf_urls_by_estimate', {})[key] = None
+    session.setdefault('proposal_summary_urls_by_estimate', {})[key] = None
     if (session.get('proposal_first_download') or {}).get('estimate_id') == key:
         session.pop('proposal_first_download', None)
 

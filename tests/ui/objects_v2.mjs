@@ -11,6 +11,13 @@ writeFileSync(config,JSON.stringify({objects_v2:true,detail_prefetch:true}));
 writeFileSync(statePath('hold-object-preparation'),'hold');
 
 const server=createServer(async(req,res)=>{
+ if(/^\/generated-summary-v\d+\.xlsx$/.test(req.url)){
+  const version=Number(req.url.match(/-v(\d+)/)[1]);
+  const path=statePath('summary-v'+version+'.xlsx');
+  if(!existsSync(path))return res.writeHead(404).end();
+  return res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+   'Content-Disposition':`attachment; filename="V${version}_Summary.xlsx"`}).end(readFileSync(path));
+ }
  if(/^\/generated-proposal(?:-v\d+)?\.pdf$/.test(req.url)){
   const version=Number(req.url.match(/-v(\d+)/)?.[1]||1);
   return res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="Proposal_V${version}.pdf"`}).end(`%PDF-1.4\nfixture proposal V${version}\n`);
@@ -124,7 +131,7 @@ try{
  assert(!(await core.locator('[title]').evaluateAll(nodes=>nodes.map(node=>node.title).join(' '))).match(/subtotal/i));
  assert.deepEqual(await core.locator('.objects-workflow-stages strong').allTextContents(),['Review Objects','Set Prices','Generate Proposal']);
  assert.equal(await core.locator('.objects-workflow-stages [data-stage="2"] small, .objects-workflow-stages [data-stage="3"] small').count(),0);
- assert(await core.getByRole('button',{name:'Project Summary',exact:true}).isDisabled());
+ assert(await core.getByRole('button',{name:'Download Summary',exact:true}).isDisabled());
  assert(await core.getByRole('button',{name:'Download Proposal',exact:true}).isDisabled());
  assert.equal(await core.locator('.objects-document-icon--excel').innerText(),'X');
  const iconState=()=>frame.evaluate(()=>[...document.querySelectorAll('.objects-document-button')].map(n=>{
@@ -469,15 +476,15 @@ try{
  const download=core.locator('.objects-pricing-downloads').getByRole('link',{name:'Download Proposal',exact:true});await download.waitFor();
  const availableIcons=await iconState();report.documentIcons.available=availableIcons;
  assert.equal(availableIcons[0].x,availableIcons[1].x);
- assert.equal(availableIcons[0].color,initialIcons[0].color,'Project Summary remains disabled and grey');
+ assert.equal(availableIcons[0].color,'rgb(40, 121, 76)','Issued Summary is green');
  assert.equal(availableIcons[1].color,'rgb(180, 59, 70)','Available PDF is red');
- const summaryButton=core.getByRole('button',{name:'Project Summary',exact:true});
- const futureExcelColor=await summaryButton.evaluate(n=>{
-  n.disabled=false;
-  try{return getComputedStyle(n.querySelector('.objects-document-icon--excel')).color;}
-  finally{n.disabled=true;}
- });
- assert.equal(futureExcelColor,'rgb(40, 121, 76)','Available Excel appearance is green; no export is enabled');
+ const summaryLink=core.getByRole('link',{name:'Download Summary',exact:true});
+ const summaryDownloadPromise=page.waitForEvent('download',{timeout:10000});await summaryLink.click();
+ const summaryDownload=await summaryDownloadPromise;assert.equal(await summaryDownload.failure(),null);
+ assert.equal(summaryDownload.suggestedFilename(),'V1_Summary.xlsx');
+ const summaryBytes=readFileSync(await summaryDownload.path());assert.equal(summaryBytes.subarray(0,2).toString(),'PK');
+ const repeatSummaryPromise=page.waitForEvent('download',{timeout:10000});await summaryLink.click();
+ const repeatSummary=await repeatSummaryPromise;assert.deepEqual(readFileSync(await repeatSummary.path()),summaryBytes);
  assert.equal(await download.getAttribute('href'),'http://127.0.0.1:8798/generated-proposal.pdf');
  assert.equal(await completedDownload.getAttribute('href'),await download.getAttribute('href'));
  const greenDownloadPromise=page.waitForEvent('download',{timeout:10000});await completedDownload.click();
@@ -496,7 +503,8 @@ try{
  assert.equal(await revokedDownload.getAttribute('href'),null,'An input edit immediately revokes the issued action');
  assert.equal(await revokedDownload.getAttribute('aria-disabled'),'true');
  assert.equal(await revokedDownload.innerText(),'GENERATE PROPOSAL');
- assert.equal(await core.locator('.objects-pricing-downloads a').getAttribute('href'),null,'The secondary old PDF is also inactive');
+ assert.equal(await core.locator('.objects-pricing-downloads .objects-document-button:has(.objects-document-icon--pdf)').getAttribute('href'),null,'The secondary old PDF is also inactive');
+ assert.equal(await core.locator('.objects-pricing-downloads .objects-document-button:has(.objects-document-icon--excel)').getAttribute('href'),null,'Summary is revoked by the same edit');
  await set().click();await generate().waitFor();assert(await generate().isEnabled());
  const version2Promise=page.waitForEvent('download',{timeout:10000});await generate().click();
  const version2=await version2Promise;assert.equal(version2.suggestedFilename(),'Proposal_V2.pdf');

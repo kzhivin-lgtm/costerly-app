@@ -3,10 +3,13 @@ from __future__ import annotations
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 import html
+import json
+from pathlib import Path
 import time
 from typing import Callable
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 from observability.runtime import report_runtime_failure
 from state.session import set_screen
@@ -38,6 +41,7 @@ from use_cases.estimation_originals import (
     stored_original_from_metadata,
 )
 from db.supabase_client import get_supabase_client
+from use_cases.project_suggestions import load_project_suggestions, matching_project, canonical_key
 
 
 _RUN_METADATA_LABELS = {
@@ -143,6 +147,25 @@ def _sync_run_metadata_state(run_id: str, run: dict[str, object]) -> None:
     st.session_state.file_review_metadata_save_error = None
 
 
+def _suggestions_catalog(run_id):
+    company_id = str(get_company_id() or '')
+    scope = company_id + ':' + str(run_id)
+    cache = st.session_state.setdefault('file_review_suggestion_catalogs', {})
+    if scope not in cache:
+        try:
+            cache[scope] = load_project_suggestions(get_supabase_client(), company_id)
+        except Exception as exc:
+            report_runtime_failure('file_review.suggestions', exc, rfq_run_id=run_id)
+            cache[scope] = {'company_id':company_id, 'organizations':[], 'projects':[], 'unavailable':True}
+    return cache[scope]
+
+
+def _install_metadata_input_runtime():
+    source = (Path(__file__).parents[1] / 'ui/file_review_autocomplete.js').read_text()
+    with st.container(key='file_review_metadata_runtime'):
+        components.html('<script>' + source + '</script>', height=0, width=0)
+
+
 def _commit_run_metadata(run_id: str, field: str, widget_key: str) -> None:
     """Persist an edit without navigating on a late widget acknowledgement.
 
@@ -162,6 +185,17 @@ def _commit_run_metadata(run_id: str, field: str, widget_key: str) -> None:
         st.session_state.file_review_metadata_save_error = None
         return
 
+    company_id = str(get_company_id() or '')
+    catalog = st.session_state.get('file_review_suggestion_catalogs', {}).get(company_id + ':' + str(run_id), {})
+    bound_project = None
+    if field == 'project_name':
+        bound_project = matching_project(catalog, partner=edits.get('partner'), project=submitted_value)
+        if bound_project:
+            submitted_value = bound_project['name']
+    elif field == 'partner':
+        exact = [row for row in catalog.get('organizations', []) if canonical_key(row['name']) == canonical_key(submitted_value)]
+        if len(exact) == 1:
+            submitted_value = exact[0]['name']
     try:
         saved = save_file_review_run_metadata(
             run_id=run_id,
@@ -173,6 +207,15 @@ def _commit_run_metadata(run_id: str, field: str, widget_key: str) -> None:
     else:
         saved_value = saved[field]
         edits[field] = saved_value
+        st.session_state[widget_key] = _metadata_display_value(field, saved_value)
+        selections = st.session_state.setdefault('file_review_selected_projects', {})
+        if field == 'partner':
+            selections.pop(str(run_id), None)
+        elif field == 'project_name':
+            selections.pop(str(run_id), None)
+            if bound_project:
+                selections[str(run_id)] = {'company_id':company_id, 'project_id':bound_project['project_id'],
+                    'project_name':saved_value, 'partner':edits.get('partner')}
         cache = st.session_state.setdefault("file_review_data_cache", {})
         data = cache.get(run_id)
         if isinstance(data, dict) and isinstance(data.get("run"), dict):
@@ -524,10 +567,14 @@ def _render_review_card(
     refresh_identity: bool = True,
 ) -> None:
     """Render editable project metadata inside the established summary card."""
+    catalog = _suggestions_catalog(run_id)
+    payload = {**catalog, 'run_id':str(run_id),
+               'partner':(st.session_state.get('file_review_run_metadata') or {}).get('partner')}
     with st.container(border=True):
         st.markdown(
             '<span class="file-review-summary-card-marker" '
             f'data-file-review-run-id="{html.escape(run_id)}" '
+            f'data-file-review-suggestions="{html.escape(json.dumps(payload, ensure_ascii=False), quote=True)}" '
             'aria-hidden="true"></span>',
             unsafe_allow_html=True,
         )
@@ -535,6 +582,8 @@ def _render_review_card(
             run_id,
             refresh_identity=refresh_identity,
         )
+        if catalog.get('unavailable'):
+            st.error('Could not load Partner/Project suggestions. You can enter a name manually or reload to try again.')
         data = st.session_state.file_review_data_cache[run_id]
         with st.container(key="file_review_summary_footer", gap=12):
             st.html(_review_card_metadata_html(data["run"]))
@@ -1260,6 +1309,7 @@ def render_file_review_screen(
             refresh_identity=prepared_data is None,
         )
     install_workflow_header_alignment_guard()
+    _install_metadata_input_runtime()
 
     _render_file_review_dynamic_content(
         run_id,

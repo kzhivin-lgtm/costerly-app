@@ -29,7 +29,8 @@ from use_cases.object_detail_runtime import submit_object_detail_prefetch
 from use_cases.final_approval import final_approval
 from ui.objects_workflow import pricing_signature
 from use_cases.estimation_progress import EstimationCycle, clear_estimate_progress, get_estimate_progress
-from use_cases.proposal_pdf import load_estimate_proposal_url
+from use_cases.proposal_pdf import load_estimate_proposal_urls
+from use_cases.project_suggestions import selected_project_id
 from db.supabase_client import get_supabase_client
 from db.workflow_routes import ensure_object_workflow_route_tokens, workflow_route_key
 from state.company_auth import company_auth_enabled
@@ -575,6 +576,7 @@ def _render_pricing_table(
             run_id=run_id,
             cycle_html="" if header_slots is not None else metrics_html,
             production_time_working_days=data.get('production_time_working_days'),
+            proposal_summary_url=st.session_state.get('proposal_summary_urls_by_estimate', {}).get(str(estimate_id)),
             proposal_pdf_url=(
                 st.session_state.get("proposal_pdf_urls_by_estimate", {}).get(str(estimate_id))
                 if estimate_id
@@ -795,6 +797,7 @@ def _complete_final_approval(*, company_id: str, run_id: str, estimate_id: str) 
             run_id=run_id,
             estimate_id=estimate_id,
             confirmed_data=confirmed,
+            project_id=confirmed.get('target_project_id'),
             trace=trace,
         )
         if not result.get('proposal_pdf_url'):
@@ -813,6 +816,7 @@ def _complete_final_approval(*, company_id: str, run_id: str, estimate_id: str) 
         st.session_state.setdefault("proposal_pdf_urls_by_estimate", {})[estimate_id] = result.get(
             "proposal_pdf_url"
         )
+        st.session_state.setdefault('proposal_summary_urls_by_estimate', {})[estimate_id] = result.get('proposal_summary_url')
         st.session_state.setdefault('proposal_basis_by_estimate', {})[estimate_id] = basis
         st.session_state['proposal_first_download'] = {
             'token': uuid4().hex, 'url': result['proposal_pdf_url'], 'estimate_id': estimate_id,
@@ -839,6 +843,10 @@ def _set_objects_prices(*, estimate_id: str) -> None:
                 'rows','project_costs','summary','production_time_working_days','advance_payment_percent',
                 'company_id','project_name','design_partner','client','proposal_source')
         }
+        selected = st.session_state.get('file_review_selected_projects', {}).get(str(st.session_state.get('current_run_id') or ''))
+        st.session_state['objects_confirmed_proposal_data'][estimate_id]['target_project_id'] = selected_project_id(
+            selected, company_id=state.data.get('company_id') or get_company_id(),
+            project_name=state.data.get('project_name'), partner=state.data.get('design_partner', state.data.get('partner'))) if selected else None
         st.session_state['objects_confirmed_proposal_data'][estimate_id]['proposal_request_id'] = (
             previous.get('proposal_request_id') if same_basis else None) or uuid4().hex
         st.session_state["objects_price_confirmation_id"] = st.session_state.get("objects_price_confirmation_id", 0) + 1
@@ -858,12 +866,14 @@ def _load_existing_proposal_url(*, company_id: str, estimate_id: str | None, dat
     if estimate_key in cache:
         return
     try:
-        cache[estimate_key] = load_estimate_proposal_url(
+        documents = load_estimate_proposal_urls(
             client=get_supabase_client(),
             company_id=company_id,
             estimate_id=estimate_key,
             current_data=data,
         )
+        cache[estimate_key] = documents.get('proposal_pdf_url')
+        st.session_state.setdefault('proposal_summary_urls_by_estimate', {})[estimate_key] = documents.get('proposal_summary_url')
         if cache[estimate_key]:
             st.session_state.setdefault('proposal_basis_by_estimate', {})[estimate_key] = pricing_signature(data)
     except Exception:

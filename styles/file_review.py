@@ -570,6 +570,7 @@ def apply_file_review_css() -> None:
                 font-size: 17px;
             }
         }
+        .st-key-file_review_metadata_runtime { display: none !important; }
         </style>
         """,
         unsafe_allow_html=True,

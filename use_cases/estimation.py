@@ -168,7 +168,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     partial = material_partial or not labor or labor["partial"] or overhead["status"] != "ready"
     summary = {"version": _FULL_COST_SOURCE, "build": LABOR_BUILD_VERSION,
                "basis_sha256": basis, "labor_basis_sha256": labor_basis, "quantity": quantity,
-               "materials_batch": material_batch, "labor": labor, "overhead": overhead,
+               "materials_batch": material_batch, "summary_materials": projected, "labor": labor, "overhead": overhead,
                "quantity_basis": "per_priced_configuration",
                "partial": bool(partial), "self_cost_ex_vat": net, "vat_amount": vat,
                "self_cost_total": round(net + vat, 2),
@@ -1630,7 +1630,7 @@ def _purchase_unit_label(purchase_kind: object) -> str:
     }.get(str(purchase_kind or ""), "purchase unit")
 
 
-def _project_material_purchase_rows(plan_snapshot: dict[str, Any]) -> list[dict[str, Any]]:
+def _project_material_purchase_rows(plan_snapshot: dict[str, Any], *, include_metadata: bool = False) -> list[dict[str, Any]]:
     """Return actual estimate-wide purchases, never per-object consumption norms."""
     result = []
     for line in plan_snapshot.get("lines") or []:
@@ -1653,6 +1653,13 @@ def _project_material_purchase_rows(plan_snapshot: dict[str, Any]) -> list[dict[
             "purchase": f"{quantity_text} {_purchase_unit_display(line)}",
             "unit_price": _number(line.get("price_per_purchase_unit"), 0),
             "total_cost": cost,
+            **({"purchase_quantity_value": quantity,
+                "purchase_unit": _purchase_unit_display(line).split(" ", 1)[0],
+                "object_ids": sorted({str(a.get("object_id")) for a in line.get("allocations") or []}),
+                "candidate_id": line.get("candidate_id"),
+                "supplier_name": line.get("supplier_name"),
+                "material_id": line.get("material_id"),
+            } if include_metadata else {}),
             "price_source": {"company": "C", "israel_reference": "I"}.get(
                 str(line.get("authority") or ""), "A"
             ),

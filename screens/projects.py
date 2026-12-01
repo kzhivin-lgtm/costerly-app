@@ -106,7 +106,7 @@ def _calculation_groups(versions):
                 +'<summary><strong>V'+str(int(version.get('version_number') or 0))+'</strong>'
                 +'<span>'+_calculation_time(version.get('approved_at'),version.get('timezone'))+'</span>'
                 +'<span class="projects-total">'+_money(summary.get('total'))+'</span>'
-                +_pdf_link(version.get('proposal_pdf_url'))+'</summary>'+_objects_table(version)+'</details>')
+                +_pdf_link(version.get('proposal_pdf_url'))+_summary_link(version.get('proposal_summary_url'))+'</summary>'+_objects_table(version)+'</details>')
         result.append('<details class="projects-calculation" data-estimate-id="'+escape(estimate_id,quote=True)+'">'
                       +'<summary>'+escape(label)+'</summary><div class="projects-version-list">'+''.join(history)+'</div></details>')
     return ''.join(result)
@@ -176,3 +176,10 @@ def render_projects_screen(
         st.error("Projects are temporarily unavailable")
         return
     st.markdown(_projects_table(data), unsafe_allow_html=True)
+
+
+def _summary_link(url):
+    parsed = urlsplit(str(url or ''))
+    if parsed.scheme not in {'http', 'https'} or not parsed.netloc:
+        return ''
+    return '<a class="projects-pdf-link" href="'+escape(str(url),quote=True)+'" target="_blank" rel="noopener noreferrer" download>Summary XLS</a>'

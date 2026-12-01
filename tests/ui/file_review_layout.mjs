@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import {checkBrandAlignment} from './support.mjs';
+import {checkBrandAlignment, statePath} from './support.mjs';
+import {createRequire} from 'node:module';
+import {existsSync,readFileSync} from 'node:fs';
+const {rank}=createRequire(import.meta.url)('../../ui/file_review_autocomplete.js');
+const projects=[{id:'latin',name:'Tverskaya'},{id:'cyrillic',name:'Тверская'}];
+for(const query of ['T','TV','TVD','Т','ТВ','Ему'])assert.equal(rank(query,projects).length,2,query);
+assert.equal(rank('TVDX',projects).length,0,'A second incorrect character exhausts the one-error budget');
+
 
 export async function checkFileReviewLayout(core, frame, width) {
   await core.getByRole('button',{name:'ADD DETAILS',exact:true}).waitFor();
@@ -78,5 +85,34 @@ export async function checkFileReviewLayout(core, frame, width) {
   assert(await core.locator('.file-review-meta-details').evaluate(n=>n.open));
   await disclosure.click();
   assert.equal(await core.locator('[data-costerly-render-id]').last().getAttribute('data-costerly-render-id'),renderId,'Disclosure is local, without a rerun');
+  const metadataPath=statePath('project-metadata.json');
+  const before=existsSync(metadataPath)?readFileSync(metadataPath,'utf8'):null;
+  for(const name of ['Project name','Partner','Client']) {
+    const field=core.getByRole('textbox',{name,exact:true});
+    await field.focus();assert.equal(await field.inputValue(),'','Focus clears the visible value');
+    await field.press('Tab');assert.equal(await field.inputValue(),'Unknown','Empty blur restores the value');
+    await field.focus();await field.fill('Cancelled draft');await field.press('Escape');
+    assert.equal(await field.inputValue(),'Unknown','Escape restores the prior canonical value');
+  }
+  assert.equal(existsSync(metadataPath)?readFileSync(metadataPath,'utf8'):null,before,'Cancellation performs no metadata write');
+  const project=core.getByRole('textbox',{name:'Project name',exact:true});
+  await project.focus();
+  for(const query of ['T','TV','TVD','Т','Ему']) {
+    await project.fill(query);
+    await core.locator('#costerly-file-review-options').getByRole('option',{name:'Tverskaya',exact:true}).waitFor();
+    assert.equal(await core.locator('#costerly-file-review-options').getByRole('option',{name:'Тверская',exact:true}).count(),0,'Other-parent projects remain hidden');
+  }
+  await project.fill('TVDX');assert.equal(await core.locator('#costerly-file-review-options').count(),0);
+  await project.press('Escape');assert.equal(await project.inputValue(),'Unknown');
+  await project.focus();await project.fill('T');
+  await core.locator('#costerly-file-review-options').getByRole('option',{name:'Tverskaya',exact:true}).click();
+  await project.waitFor();
+  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
+  assert.equal(await project.inputValue(),'Tverskaya','Explicit option commits the canonical name');
+  await project.focus();assert.equal(await project.inputValue(),'','A real prior name also clears on focus');
+  await project.press('Escape');assert.equal(await project.inputValue(),'Tverskaya','Escape restores a real name');
+  await project.focus();await project.fill('Unknown');await project.press('Enter');
+  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
+  assert.equal(await project.inputValue(),'Unknown');
   return geometry;
 }

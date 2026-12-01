@@ -361,11 +361,11 @@ def _self_cost_unit_html(row: dict[str, object]) -> str:
     )
 
 
-def _summary_html(summary: dict[str, object], *, proposal_pdf_url: str | None = None) -> str:
+def _summary_html(summary: dict[str, object], *, proposal_pdf_url: str | None = None, proposal_summary_url: str | None = None) -> str:
     """Render project-level price summary."""
     return (
         '<div class="objects-pricing-summary">'
-        f'{_downloads_html(proposal_pdf_url)}'
+        f'{_downloads_html(proposal_pdf_url, proposal_summary_url)}'
         '<div aria-hidden="true"></div>'
         '<div class="objects-pricing-summary-price">'
         '<div class="objects-pricing-summary-title">Project Price</div>'
@@ -383,7 +383,7 @@ def _summary_html(summary: dict[str, object], *, proposal_pdf_url: str | None = 
     )
 
 
-def _downloads_html(proposal_pdf_url: str | None) -> str:
+def _downloads_html(proposal_pdf_url: str | None, proposal_summary_url: str | None = None) -> str:
     pdf_icon = '<span class="objects-document-icon objects-document-icon--pdf" aria-hidden="true">PDF</span>'
     download = (
         f'<a class="objects-document-button" href="{html.escape(proposal_pdf_url, quote=True)}" '
@@ -393,9 +393,16 @@ def _downloads_html(proposal_pdf_url: str | None) -> str:
     )
     return (
         '<div class="objects-pricing-downloads">'
-        '<button class="objects-document-button" type="button" disabled>'
-        '<span class="objects-document-icon objects-document-icon--excel" aria-hidden="true"><span>X</span></span>'
-        'Project Summary</button>'
+        + (
+            '<a class="objects-document-button" href="' + html.escape(proposal_summary_url, quote=True)
+            + '" target="_blank" rel="noopener noreferrer" download>'
+            '<span class="objects-document-icon objects-document-icon--excel" aria-hidden="true"><span>X</span></span>'
+            'Download Summary</a>' if proposal_summary_url else
+            '<button class="objects-document-button" type="button" disabled>'
+            '<span class="objects-document-icon objects-document-icon--excel" aria-hidden="true"><span>X</span></span>'
+            'Download Summary</button>'
+        )
+        +
         f'{download}'
         '</div>'
     )
@@ -444,6 +451,7 @@ def _pricing_table_html(
     estimate_id: str | None,
     run_id: str | None,
     proposal_pdf_url: str | None = None,
+    proposal_summary_url: str | None = None,
     cycle_html: str = "",
     production_time_working_days: int | None = None,
 ) -> str:
@@ -470,7 +478,7 @@ def _pricing_table_html(
         f'{object_rows}'
         f'{_production_time_html(production_time_working_days, estimate_id=estimate_id, run_id=run_id)}'
         f'{project_cost_rows}'
-        f'{_summary_html(summary, proposal_pdf_url=proposal_pdf_url)}'
+        f'{_summary_html(summary, proposal_pdf_url=proposal_pdf_url, proposal_summary_url=proposal_summary_url)}'
         '</div>'
         '</div>'
     )

@@ -89,8 +89,8 @@ def test_final_approval_freezes_fresh_priced_snapshot(monkeypatch):
         lambda **kwargs: "001/project-1/version-1.pdf",
     )
     monkeypatch.setattr(
-        "use_cases.final_approval.load_estimate_proposal_url",
-        lambda **kwargs: "https://signed.example/proposal.pdf",
+        "use_cases.final_approval.load_estimate_proposal_urls",
+        lambda **kwargs: {"proposal_pdf_url":"https://signed.example/proposal.pdf","proposal_summary_url":"https://signed.example/summary.xlsx"},
     )
 
     monkeypatch.setattr('use_cases.final_approval.capture_proposal_document', lambda **_: {'template':'labor-v3'})
@@ -104,6 +104,7 @@ def test_final_approval_freezes_fresh_priced_snapshot(monkeypatch):
     assert payload['p_snapshot']['advance_payment_percent']==70
     assert result["proposal_pdf_path"] == "001/project-1/version-1.pdf"
     assert result["proposal_pdf_url"] == "https://signed.example/proposal.pdf"
+    assert result['proposal_summary_url'] == 'https://signed.example/summary.xlsx'
 
 
 def test_final_approval_rejects_unapproved_object(monkeypatch):
@@ -145,7 +146,7 @@ def test_retry_renders_the_first_stored_document_without_recapturing_profile(mon
         if len(attempts)==1:raise RuntimeError('storage unavailable')
         return '001/project-1/version-1.pdf'
     monkeypatch.setattr('use_cases.final_approval.publish_proposal_pdf',publish)
-    monkeypatch.setattr('use_cases.final_approval.load_estimate_proposal_url',lambda **_:'https://example.test/proposal.pdf')
+    monkeypatch.setattr('use_cases.final_approval.load_estimate_proposal_urls',lambda **_:{'proposal_pdf_url':'https://example.test/proposal.pdf'})
     data=_approved_data()
     with pytest.raises(RuntimeError,match='storage unavailable'):
         final_approval(company_id='001',run_id='run-1',estimate_id='estimate-1',confirmed_data=data)
@@ -166,7 +167,7 @@ def test_changed_confirmed_revision_creates_next_version_and_retry_keeps_it(monk
     monkeypatch.setattr('use_cases.final_approval.assert_run_owned',lambda *a:None)
     monkeypatch.setattr('use_cases.final_approval.assert_estimate_owned',lambda *a:None)
     monkeypatch.setattr('use_cases.final_approval.capture_proposal_document',lambda **_:captures.append(1) or {'profile':{'public_email':f'email-{len(captures)}'}})
-    monkeypatch.setattr('use_cases.final_approval.load_estimate_proposal_url',lambda **kw:kw['version_id']+'.pdf')
+    monkeypatch.setattr('use_cases.final_approval.load_estimate_proposal_urls',lambda **kw:{'proposal_pdf_url':kw['version_id']+'.pdf'})
     def publish(**kwargs):
         published.append(kwargs)
         return kwargs['version_id']+'.pdf'

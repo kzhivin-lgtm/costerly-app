@@ -160,6 +160,11 @@ app.resolve_workflow_route_token = lambda *a, **kw: {
 }
 file_review.get_supabase_client = Client
 file_review.get_company_id = lambda: company_id
+file_review.load_project_suggestions = lambda _client, company: {
+ 'company_id':company, 'organizations':[{'organization_id':'studio-a','name':'Studio A'}],
+ 'projects':[{'project_id':'tverskaya-none','name':'Tverskaya','partner_organization_id':None},
+             {'project_id':'tverskaya-a','name':'Тверская','partner_organization_id':'studio-a'}]}
+
 file_review.evidence_signed_url = lambda **kw: preview_url if kw['storage_ref'] == preview_ref else None
 file_review._record_first_file_review_render = lambda *_: None
 if not hasattr(file_review,'_fixture_original_sync_naming'):
@@ -418,7 +423,18 @@ if scenario().get('objects_v2'):
    history.append(deepcopy(current));history_path.write_text(json.dumps(history,default=str))
   (STATE / 'generated-proposal.json').write_text(json.dumps(current,default=str))
   url='http://127.0.0.1:8798/'+('generated-proposal.pdf' if version==1 else f'generated-proposal-v{version}.pdf')
-  return {'project_id':'project-one','version_id':f'version-{version}','version_number':version,'proposal_pdf_url':url}
+  from use_cases.proposal_summary import build_summary_xlsx, SUMMARY_TEMPLATE
+  summary_path=STATE/f'summary-v{version}.xlsx'
+  if not summary_path.exists():
+   zero={'hours':0,'taxes':0,'pay':0,'total':0}
+   export_rows=[{'object_id':obj['object_key'],'source':'object_costs_v3_1','raw_agent_json':{
+    'materials_batch':1000,'summary_materials':[{'item':'Fixture material','unit':'piece','qty':1,'unit_cost':1000,'total':1000}],
+    'labor':zero,'labor_work':{'sheet-processing':zero}}} for obj in current['rows']]
+   summary_path.write_bytes(build_summary_xlsx(snapshot={**current,'document':{'summary_template':SUMMARY_TEMPLATE,
+    'project':{'project_name':current.get('project_name') or ''},'issued_at':'2026-12-01T10:00:00Z'},
+    'calculation':{'lines':export_rows,'material_plan':{'plan_payload':{}}}}))
+  return {'project_id':'project-one','version_id':f'version-{version}','version_number':version,'proposal_pdf_url':url,
+          'proposal_summary_url':f'http://127.0.0.1:8798/generated-summary-v{version}.xlsx'}
  objects.final_approval=generate_proposal
  def saved_proposal_url(**kwargs):
   if not (STATE / 'generated-proposal.json').exists():return None
@@ -427,6 +443,12 @@ if scenario().get('objects_v2'):
   version=saved['version_number']
   return 'http://127.0.0.1:8798/'+('generated-proposal.pdf' if version==1 else f'generated-proposal-v{version}.pdf')
  objects.load_estimate_proposal_url=saved_proposal_url
+ def saved_proposal_urls(**kwargs):
+  pdf=saved_proposal_url(**kwargs)
+  if not pdf:return {}
+  saved=json.loads((STATE/'generated-proposal.json').read_text())
+  return {'proposal_pdf_url':pdf,'proposal_summary_url':f"http://127.0.0.1:8798/generated-summary-v{saved['version_number']}.xlsx"}
+ objects.load_estimate_proposal_urls=saved_proposal_urls
 def guarded_load(screen, data):
  settings=scenario()
  record('load '+screen)

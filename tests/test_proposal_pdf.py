@@ -569,3 +569,122 @@ def test_approved_pdf_title_palette_rules_and_narrow_currency_copy():
         assert all(p['width']<=.401 for p in drawings if p['color'] is not None)
         assert any(p['fill'] and abs(p['fill'][0]-126/255)<.001 and abs(p['fill'][1]-71/255)<.001
                    and p['rect'].y0>700 for p in drawings),'The complete footer brand retains its original purple'
+
+
+@pytest.mark.parametrize('failure',['summary','pdf','reference',None])
+def test_paired_publication_has_no_ready_reference_before_both_uploads(monkeypatch,failure):
+    from types import SimpleNamespace
+    from use_cases.proposal_pdf import publish_proposal_pdf
+    from use_cases.proposal_summary import SUMMARY_TEMPLATE
+    calls=[]
+    class Client:
+        storage=None
+        def from_(self,bucket):assert bucket=='project-proposals';return self
+        def upload(self,path,payload,file_options):
+            kind='summary' if path.endswith('.xlsx') else 'pdf';calls.append(kind)
+            if failure==kind:raise RuntimeError(kind+' unavailable')
+            assert payload==({'summary':b'PK frozen','pdf':b'%PDF frozen'}[kind])
+            assert file_options['upsert']=='false','Neither issued document may be overwritten'
+        def table(self,name):assert name=='project_versions';return self
+        def update(self,value):
+            assert calls==['summary','pdf'];calls.append('reference');return self
+        def eq(self,*args):return self
+        def execute(self):return SimpleNamespace(data=[] if failure=='reference' else [{}])
+    client=Client();client.storage=client
+    monkeypatch.setattr('use_cases.proposal_pdf.build_proposal_pdf',lambda **_:b'%PDF frozen')
+    monkeypatch.setattr('use_cases.proposal_summary.build_summary_xlsx',lambda **_:b'PK frozen')
+    kwargs=dict(client=client,company_id='c',project_id='p',version_id='v',run_id='r',
+                snapshot={'document':{'company_id':'c','run_id':'r','summary_template':SUMMARY_TEMPLATE}})
+    if failure:
+        with pytest.raises(RuntimeError):publish_proposal_pdf(**kwargs)
+    else:assert publish_proposal_pdf(**kwargs)=='c/p/v.pdf'
+    assert calls=={'summary':['summary'],'pdf':['summary','pdf'],
+                   'reference':['summary','pdf','reference'],None:['summary','pdf','reference']}[failure]
+
+
+@pytest.mark.parametrize('code,status,accepted',[
+    ('Duplicate',409,True),('ResourceAlreadyExists',400,True),('AccessDenied',403,False),
+    ('InvalidMimeType',400,False),('Duplicate',500,False),
+])
+def test_retry_retains_first_summary_and_does_not_hide_other_storage_errors(monkeypatch,code,status,accepted):
+    from types import SimpleNamespace
+    from storage3.exceptions import StorageApiError
+    from use_cases.proposal_pdf import publish_proposal_pdf
+    from use_cases.proposal_summary import SUMMARY_TEMPLATE
+    class Client:
+        def __init__(self):self.storage=self;self.pdf_uploads=0;self.references=0
+        def from_(self,*args):return self
+        def upload(self,path,payload,file_options):
+            if path.endswith('.xlsx'):
+                assert file_options['upsert']=='false'
+                raise StorageApiError('stored bytes remain',code,status)
+            self.pdf_uploads+=1
+        def table(self,*args):return self
+        def update(self,*args):self.references+=1;return self
+        def eq(self,*args):return self
+        def execute(self):return SimpleNamespace(data=[{}])
+    client=Client()
+    monkeypatch.setattr('use_cases.proposal_pdf.build_proposal_pdf',lambda **_:b'%PDF')
+    monkeypatch.setattr('use_cases.proposal_summary.build_summary_xlsx',lambda **_:b'PK')
+    kwargs=dict(client=client,company_id='c',project_id='p',version_id='v',run_id='r',
+                snapshot={'document':{'company_id':'c','run_id':'r','summary_template':SUMMARY_TEMPLATE}})
+    if accepted:
+        assert publish_proposal_pdf(**kwargs)=='c/p/v.pdf'
+        assert client.pdf_uploads==client.references==1
+    else:
+        with pytest.raises(StorageApiError):publish_proposal_pdf(**kwargs)
+        assert client.pdf_uploads==client.references==0
+
+
+@pytest.mark.parametrize('path',['c/p/v.pdf','another/p/v.pdf'])
+def test_new_pair_uses_frozen_project_version_filenames_and_rejects_foreign_path(path):
+    from types import SimpleNamespace
+    from use_cases.proposal_pdf import load_estimate_proposal_urls
+    from use_cases.proposal_summary import SUMMARY_TEMPLATE
+    class Client:
+        def __init__(self):self.storage=self;self.names=[]
+        def table(self,name):assert name=='project_versions';return self
+        def select(self,columns):assert columns!='snapshot';return self
+        def eq(self,*args):return self
+        def order(self,*args,**kwargs):return self
+        def limit(self,*args):return self
+        def execute(self):return SimpleNamespace(data=[{
+            'project_id':'p','version_id':'v','version_number':3,'proposal_pdf_path':path,
+            'summary_template':SUMMARY_TEMPLATE,'project':{'project_name':'ADA','design_partner':'Studio'},
+        }])
+        def from_(self,*args):return self
+        def create_signed_url(self,path,expiry,options):
+            self.names.append(options['download']);return {'signedURL':'signed/'+path}
+    client=Client();result=load_estimate_proposal_urls(client=client,company_id='c',estimate_id='e')
+    if path.startswith('c/'):
+        assert result=={'proposal_pdf_url':'signed/c/p/v.pdf','proposal_summary_url':'signed/c/p/v.xlsx'}
+        assert client.names==['ADA_V3.pdf','ADA_V3_Summary.xlsx']
+    else:assert result=={} and client.names==[]
+
+
+def test_partial_pair_retry_keeps_both_first_uploaded_files(monkeypatch):
+    from types import SimpleNamespace
+    from storage3.exceptions import StorageApiError
+    from use_cases.proposal_pdf import publish_proposal_pdf
+    from use_cases.proposal_summary import SUMMARY_TEMPLATE
+    class Client:
+        def __init__(self):self.storage=self;self.files={};self.accept_reference=False
+        def from_(self,*args):return self
+        def upload(self,path,payload,file_options):
+            assert file_options['upsert']=='false'
+            if path in self.files:raise StorageApiError('exists','Duplicate',409)
+            self.files[path]=payload
+        def table(self,*args):return self
+        def update(self,*args):return self
+        def eq(self,*args):return self
+        def execute(self):return SimpleNamespace(data=[{}] if self.accept_reference else [])
+    client=Client();render_number=[0]
+    def pdf(**kwargs):render_number[0]+=1;return f'%PDF render {render_number[0]}'.encode()
+    monkeypatch.setattr('use_cases.proposal_pdf.build_proposal_pdf',pdf)
+    monkeypatch.setattr('use_cases.proposal_summary.build_summary_xlsx',lambda **_:f'PK render {render_number[0]}'.encode())
+    kwargs=dict(client=client,company_id='c',project_id='p',version_id='v',run_id='r',
+                snapshot={'document':{'company_id':'c','run_id':'r','summary_template':SUMMARY_TEMPLATE}})
+    with pytest.raises(RuntimeError,match='reference'):publish_proposal_pdf(**kwargs)
+    first=dict(client.files);client.accept_reference=True
+    assert publish_proposal_pdf(**kwargs)=='c/p/v.pdf'
+    assert render_number[0]==2 and client.files==first

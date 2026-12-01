@@ -377,7 +377,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         status.setAttribute("role", "status");
         const objectName = find(".object-detail-object-name")?.textContent.trim();
         status.textContent = name === "object_detail_approve_to_objects"
-            ? "Approving: " + (objectName || "Object")
+            ? "Approving: " + (objectName || "Object").replace(/(^|[\s-])([\p{L}])/gu, (match, prefix, letter) => prefix + letter.toLocaleUpperCase())
             : ["sign_out", "profile_to_sign_out", "upload_to_sign_out", "projects_to_sign_out"].includes(name)
                 ? "Signing out..."
                 : local ? "Loading…" : "Opening " + names[target] + "…";

@@ -7,7 +7,7 @@ from db.company_access import assert_estimate_owned, assert_run_owned
 from db.supabase_client import get_supabase_client
 from use_cases.estimation import load_objects_estimation_data
 from use_cases.proposal_basis import _json_safe, pricing_signature
-from use_cases.proposal_pdf import load_estimate_proposal_url, publish_proposal_pdf, capture_proposal_document
+from use_cases.proposal_pdf import load_estimate_proposal_urls, publish_proposal_pdf, capture_proposal_document
 
 
 
@@ -47,7 +47,7 @@ def final_approval(
     if existing and project_id and str(existing['project_id']) != str(project_id):
         raise ValueError('An issued estimate cannot be moved to another project')
     if existing and existing.get('proposal_pdf_path'):
-        return {**existing,'created':False,'proposal_pdf_url':load_estimate_proposal_url(
+        return {**existing, 'created':False, **load_estimate_proposal_urls(
             client=client,company_id=company_id,estimate_id=estimate_id,version_id=existing['version_id'])}
     snapshot = _json_safe({
         "production_time_working_days": data.get('production_time_working_days'),
@@ -57,6 +57,7 @@ def final_approval(
         "summary": summary,
         "proposal_basis_sha256": pricing_signature(data),
         "target_project_id": project_id,
+        "estimate_id": estimate_id,
         **{key: data.get(key) for key in ('project_name','design_partner','client','proposal_source','proposal_request_id')},
     })
     if not existing:
@@ -85,7 +86,7 @@ def final_approval(
     snapshot = stored_rows[0]['snapshot']
     if stored_rows[0].get('proposal_pdf_path'):
         result['proposal_pdf_path'] = stored_rows[0]['proposal_pdf_path']
-        result['proposal_pdf_url'] = load_estimate_proposal_url(client=client,company_id=company_id,estimate_id=estimate_id,version_id=result['version_id'])
+        result.update(load_estimate_proposal_urls(client=client,company_id=company_id,estimate_id=estimate_id,version_id=result['version_id']))
         return result
     result["proposal_pdf_path"] = publish_proposal_pdf(
         client=client,
@@ -98,10 +99,6 @@ def final_approval(
                               'issued_at':stored_rows[0].get('approved_at') or snapshot.get('document',{}).get('issued_at')}},
         trace=trace,
     )
-    result["proposal_pdf_url"] = load_estimate_proposal_url(
-        client=client,
-        company_id=company_id,
-        estimate_id=estimate_id,
-        version_id=result['version_id'],
-    )
+    result.update(load_estimate_proposal_urls(
+        client=client,company_id=company_id,estimate_id=estimate_id,version_id=result['version_id']))
     return result

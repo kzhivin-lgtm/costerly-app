@@ -8,6 +8,13 @@ Each shard and the final consolidated artifact preserve failure evidence.
 Local default runner still runs the full original sequence. No suite, assertion,
 deadline, remote rule, dependency lock or docs-only boundary is weakened.
 
+Labor V5.1 adds frozen XLSX/source reconciliation, failure/retry/immutable upload
+and scoped project suggestion checks to the same Python selection. Navigation
+also checks live first-letter/transliteration/one-typo suggestions, explicit
+selection and focus-clear/empty-blur/Escape restore. Objects downloads actual
+XLSX bytes twice and revokes both links on edits. Calculation checks the
+approved Approving Title Case. Existing suites, assertions and deadlines remain.
+
 Labor V4.11 restores the entire V4.9 scope and adds measured visible-SVG left-axis
 and preserved mark/text gap checks for Processing/File Review/Profile/Object in
 the existing suites. Detection unit checks cover both spellings before Membership,
