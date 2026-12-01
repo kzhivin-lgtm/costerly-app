@@ -100,7 +100,7 @@ def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_nam
             summary=parse_qs(urlsplit(version['proposal_summary_url']).query)
             assert summary['download']==[expected+'_Summary.xlsx']
         else:assert version['proposal_summary_url'] is None
-    assert _projects_table(result).count('>Summary XLS</a>')==(3 if paired else 0)
+    assert _projects_table(result).count('aria-label="Summary XLS"')==(3 if paired else 0)
 
 
 def test_partner_groups_isolate_owned_null_and_orphan_projects_without_mutating_data():

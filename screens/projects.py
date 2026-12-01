@@ -182,4 +182,4 @@ def _summary_link(url):
     parsed = urlsplit(str(url or ''))
     if parsed.scheme not in {'http', 'https'} or not parsed.netloc:
         return ''
-    return '<a class="projects-pdf-link" href="'+escape(str(url),quote=True)+'" target="_blank" rel="noopener noreferrer" download>Summary XLS</a>'
+    return '<a class="projects-pdf-link" href="'+escape(str(url),quote=True)+'" target="_blank" rel="noopener noreferrer" aria-label="Summary XLS" download>XLS</a>'
