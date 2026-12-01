@@ -1,16 +1,17 @@
 # Costerly
 
-Текущий production: **Labor V4.9**,1декабря2026, runtime `fab9fc1a9db87a1a13eaacd09181acd2285b94d1`.
-Согласованные тексты Processing/Approve/Signing out, одна рабочая вкладка с
-автоматической передачей по очереди либо статичной заглушкой/manual refresh,
-public workflow links и компактный белый PDF с логотипом компании из Profile.
-Local1522 Python/11 browser suites и clean exact-SHA remote1522/11 прошли;
-обязательный active strict/no-bypass gate и фактическая Core/wrapper версия
-`labor-v4.9-b20261130214824-pdf-tabs-detection-v8.4.29` подтверждены. Public reload/handoff
-проверены в отдельном анонимном browser context без бизнес-записей.
-Свежая приёмка владельца не завершена:1декабря показан сбой Detection validation
-на File Review, причина пока unknown. Код Detection в4.9 не менялся.
-[Протокол](notes/LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
+Текущий production: **Labor V4.10, откат кV4.8**,1декабря2026, runtime `65d9ea4b98a0aadcb1502bca6a91509b23e9f896`.
+Код/тесты/tools совпадают с провереннойV4.8 (5808ae1a), кроме трёх build-меток.
+Local1506 Python passed; clean exact-SHA1506/11 gate passed221.763s execution,
+262s весь workflow. Normal publisher и actual Core/meta/executed wrapper/version
+`labor-v4.10-b20261201084647-rollback-v4.8-detection-v8.4.29` подтверждены.
+V4.9 tab/PDF/copy changes withdrawn, история сохранена для отдельного решения.
+
+В работе по прямому решению владельца: **Labor V4.11**, возврат всегоV4.9,
+канонизация изометрии и выравнивание Processing/File Review/Profile/Object.
+[Состав и доказательства](notes/LABOR_V4_11_RESTORE_AND_TERMINOLOGY_2026_12_01.md).
+Свежий RFQ-прогон владельца после отката ещё не подтверждён.
+[Протокол](notes/LABOR_V4_10_ROLLBACK_2026_12_01.md).
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
 Сохранён [полный checkpoint V4.3 с частичной приёмкой](notes/LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),

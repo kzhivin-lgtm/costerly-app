@@ -106,6 +106,7 @@ from agents.schemas.detection_registry_schema import (
 from agents.schemas.detection_visual_map_schema import (
     DETECTION_VISUAL_MAP_JSON_SCHEMA,
     normalize_detection_visual_map_group_ids,
+    normalize_detection_representation_kinds,
     validate_detection_visual_map,
 )
 from agents.schemas.detection_schema import (
@@ -10594,6 +10595,7 @@ def run_anthropic_detection_visual_registry_agent(
             ),
         }
 
+    representation_kind_normalization_audit: list[dict[str, Any]] = []
     empty_discovery_responses: list[dict[str, Any]] = []
 
     def read_discovery_response(
@@ -10613,7 +10615,8 @@ def run_anthropic_detection_visual_registry_agent(
 
     def parse_discovery_response(raw_text: str, *, pages: list[int]) -> Any:
         if raw_text:
-            payload = json.loads(raw_text)
+            payload, kind_audit = normalize_detection_representation_kinds(json.loads(raw_text))
+            representation_kind_normalization_audit.extend(kind_audit)
             return _decode_discovery_page_coverage(payload, pages=pages) if ordinary_haiku_discovery else payload
         # No response claims exist. Omitted coverage sends these pages through
         # the same recovery path as any other missing Discovery page.
@@ -12384,6 +12387,7 @@ def run_anthropic_detection_visual_registry_agent(
         "v8_4_5_global_batched_assembly_scope": copy.deepcopy(
             v845_global_batched_assembly_scope_audit,
         ),
+        "representation_kind_normalization_audit": representation_kind_normalization_audit,
         "v5_9_proposal_decision_audit": proposal_model_payload,
         "v5_9_review_decision_audit": copy.deepcopy(review_raw_payload),
         "v7_11_presentation_render_decisions": copy.deepcopy(

@@ -39,6 +39,8 @@ def apply_company_profile_css() -> None:
         }
 
         .company-profile-heading {
+            /* Same SVG whitespace, at the established 42px mark size. */
+            transform: translateX(-6.818805px);
             display: flex;
             align-items: center;
             gap: 8px;

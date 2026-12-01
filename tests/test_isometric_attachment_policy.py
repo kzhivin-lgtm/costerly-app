@@ -124,3 +124,19 @@ def test_isometric_explicit_endpoint_cannot_bridge_technical_hypotheses():
         ]}], {"iso"})
     assert projected[0]["group_ids"] == ["a", "b"]
     assert projected[0]["evidence"] == [{"group_id_a": "a", "group_id_b": "b"}]
+
+
+def test_provider_kind_normalization_preserves_input_ids_and_unknown_values():
+    from agents.schemas.detection_visual_map_schema import normalize_detection_representation_kinds
+    payload = {"visual_groups": [group("iso", "isometric_3d"), group("front", "orthographic_elevation"),
+                                 group("unknown", "unrecognized"), None], "classifications": []}
+    before = deepcopy(payload)
+    normalized, audit = normalize_detection_representation_kinds(payload)
+    assert payload == before
+    assert [g["group_id"] for g in normalized["visual_groups"] if g] == ["iso", "front", "unknown"]
+    assert normalized["visual_groups"][0]["representation_kind"] == "isometric_technical"
+    assert normalized["visual_groups"][2:] == before["visual_groups"][2:]
+    assert audit == [{"group_id": "iso", "page_number": 1, "from": "isometric_3d", "to": "isometric_technical"}]
+    assert normalize_detection_representation_kinds(normalized) == (normalized, [])
+    for malformed in [None, [], {}, {"visual_groups": "wrong"}]:
+        assert normalize_detection_representation_kinds(malformed) == (malformed, [])

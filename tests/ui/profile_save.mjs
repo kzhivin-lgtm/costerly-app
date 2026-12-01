@@ -1,4 +1,4 @@
-import { statePath, reportPath, fixturePath, chromeOptions, checkHeaderButtonTypography } from './support.mjs';
+import { statePath, reportPath, fixturePath, chromeOptions, checkHeaderButtonTypography, checkBrandAlignment } from './support.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync,writeFileSync,rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -86,6 +86,7 @@ async function waitDb(predicate){
 try{
  const ctx=await boot();
  await move(ctx,'Profile','account');
+ await checkBrandAlignment(ctx.core,'profile');
  await checkSaveCard(ctx.core.locator('[data-company-settings-save="metrics"]'));
  const rent=ctx.core.locator('.company-metrics-monthly-input[data-field="rent_facilities_cost"]');
  const rentField=await rent.getAttribute('data-field');

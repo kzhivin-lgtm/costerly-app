@@ -5,24 +5,25 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Кандидат Labor V4.11,1декабря2026
+
+По прямому решению владельца вернуть полный составV4.9, нормализовать входной
+isometric_3d в основной isometric_technical до Membership и выровнять видимый
+левый край mark в Processing/File Review/Profile/Object без изменения gap.
+Локальные unit1525 и frozen pipeline3/3 прошли. Полный local1525/11 gate passed564.148s. Remote gate и публикация
+ещё не объявлены завершёнными. [Протокол](LABOR_V4_11_RESTORE_AND_TERMINOLOGY_2026_12_01.md).
+
 ## Текущее состояние на1декабря2026
 
-[verified] Production: **Labor V4.9**, commit `fab9fc1a9db87a1a13eaacd09181acd2285b94d1`,
-build `labor-v4.9-b20261130214824-pdf-tabs-detection-v8.4.29`. Работы3.17.4.6/3.17.4.7.
-Тексты Processing/current-name Approve/Signing out, одна рабочая вкладка,
-FIFO/сохранение reload при наличии сигналов либо static/manual refresh,
-public routes/read-only modified Approve и согласованный native company PDF.
-Local1522/11:757.951s; clean exact-SHA remote1522/11:233.838s execution,
-268s весь workflow46596549826. Official artifact/CRC/shards/source parity прошли.
-Normal publisher и active strict/no-bypass ruleset27499066/trustedApp15368.
-Actual public browser07:22UTC: Core/meta/executed wrapper/version.json имеют один
-build, iframe ready; no Core в blocked tab, рабочий reload и close/handoff прошли.
-Pages142470174595 success. Legacy Workers142471893321 failure остаётся отдельной
-deferred интеграцией, не failure обязательного UI gate. Архив5263663bytes/926files
-валидирован с явно разрешённым для4.9 лимитом5.1MiB; обычный guard не изменён.
-Свежий owner cycle не принят: скриншот09:25 показывает Detection visual-registry
-validation failure, причина не установлена. Detection runtime не менялся в4.9.
-[Протокол](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
+[verified] Production: **Labor V4.10, откат кV4.8**, commit `65d9ea4b98a0aadcb1502bca6a91509b23e9f896`,
+build `labor-v4.10-b20261201084647-rollback-v4.8-detection-v8.4.29`. По прямому решению владельца восстановлен
+product/test/tool tree5808ae1a; изменены только три build/version метки.
+Local1506 Python passed15.569s; clean exact-SHA1506/11 gate passed221.763s execution,
+262s workflow46610613940. Official artifact15469281107 CRC/shards checked.
+Normal protected publisher; actual public Core/meta/executed wrapper/version09:05UTC
+совпадают, iframe ready, V4.9 tab gate отсутствует. Fresh owner RFQ cycle pending.
+Непубликованная alias-правка не включена. ИсторияV4.9 сохранена, возврат отложен.
+[Протокол](LABOR_V4_10_ROLLBACK_2026_12_01.md).
 
 Последний сохранённый checkpoint: **Labor V4.3, partial owner acceptance**,
 [полный пакет и восстановление](LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),915 runtime файлов,
@@ -37,10 +38,10 @@ runtime. Documentation-only обновление журналов не повы�
 
 ## Labor V4
 
-- **01.12.2026: owner-requested rollback toV4.8, candidate pending**.
-  Restore the exact5808ae1a runtime and original1506/11 contract through a new
-  guarded commit. Preserve4.9 history and local draft. Main remains4.9 until
-  gate/publisher/actual delivery succeed. Owner subsequently clarified the release name: V4.10, rollback to V4.8.
+- **V4.10,01.12.2026: откат кV4.8**, runtime `65d9ea4b`. Exact product parity
+  с5808ae1a кроме новых меток. Full clean remote1506/11 и actual delivery passed.
+  V4.9 отложена, fresh owner cycle pending.
+  [Протокол](LABOR_V4_10_ROLLBACK_2026_12_01.md).
 
 - **V4.9,01.12.2026: вкладки, тексты и PDF**, runtime `fab9fc1a`.
   Local/clean remote1522/11, artifact/enforcement/actual same-build delivery и

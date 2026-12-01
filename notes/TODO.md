@@ -14,22 +14,23 @@
 
 ## Ближайший план
 
-**active, P1: по прямой команде владельца вернуть production наV4.8.**
-1декабря: «откатываюсь на4.8, делаем откат, потом будем…». Это явное изменение
-текущего плана:4.9/предложенная4.10 сейчас не продолжаются. Возвращаем runtime и
-контракт проверенного5808ae1a, сохраняя коммиты4.9/историю/пользовательские правки.
-Локальная alias-правка не опубликована, сохранена отдельным patch. Candidate
-rollback ещё не опубликован: local unit, стандартный backup, clean exact-SHA
-remote gate, штатный publisher и фактические Core/wrapper проверки обязательны.
-Владелец уточнил: публичный номер4.10, текст «Откат к4.8». Нового
-checkpoint до фактических проверок и user cycle не объявлять.
+[verified] Опубликована **V4.10: откат кV4.8**, runtime65d9ea4b98a0aadcb1502bca6a91509b23e9f896.
+Весь runtime/test/tool tree byte-identical5808ae1a, кроме трёх новых build меток.
+Local1506 Python passed, clean exact-SHA1506/11 gate221.763s execution/262s workflow,
+artifact/CRC/shards, normal publisher и actual Core/executed wrapper parity прошли.
 
-До отката в main стоит fab9fc1a (V4.9), delivery подтверждён, пользовательский
-прогон не прошёл Detection validation. Approved4.9 UI/PDF/tab scope сохраняется
-в Git/protocol, но **deferred** до отдельного решения владельца после прогона4.8.
-Последний полностью принятый checkpointV3.11, partialV3.12/V4.3 сохранены.
-Не возобновлять отложенные Price Resolver/стекло/зеркала, security acceptance,
-legacy Workers или autocomplete. [Протокол4.9](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
+**active, P1: Labor V4.11, возобновление полного составаV4.9 по прямому решению
+владельца1декабря2026.** В4.10 тот же Detection отказ повторился. В4.11 вернуть
+PDF/copy/public routes/single-tab guardV4.9; нормализовать входной isometric_3d
+в основной isometric_technical до Membership; выровнять видимый левый край mark
+в Processing, File Review, Company profile и Object по основному блоку, сохранив
+размер и mark/text gap. Работы3.17.4.6 и3.17.4.7 сохраняются, нового блока нет.
+Проверки: полный Python/UI contract, frozen replay старого и двух ошибочных
+ответов, clean exact-SHA remote gate, protected publisher, actual build parity.
+Свежая пользовательская приёмка RFQ и нового PDF остаётся отдельной.
+[Протокол](LABOR_V4_11_RESTORE_AND_TERMINOLOGY_2026_12_01.md).
+Полностью принятый checkpointV3.11 и partialV3.12/V4.3 сохранены.
+Не начинать другие deferred backlog работы.
 
 ## Приёмка MVP безопасности
 
@@ -115,7 +116,7 @@ fab9fc1a, docs-only не promoted. Этот результат не объявл
 
 ### Ошибка presentation render decision,1декабря09:25
 
-**active, P1: завершить исправление совместимости типов.** Владелец явно разрешил
+**active, P1: включить канонизацию вV4.11, явно разрешено владельцем.** Владелец явно разрешил
 read-only диагностику через существующий Supabase config. Найдены два сбоя
 Lev_1.pdf09:24/09:26 и последний успешный от30ноября20:23. [verified] В новых
 ответах два вида имеют isometric_3d, в прежнем isometric_technical; IDs/привязки
@@ -130,23 +131,25 @@ ledger не найден; сравнивались сохранённые кан
 не объявлена. Official Anthropic/Mistral status1December: systems operational,
 не доказательство неизменности model outputs.
 
-Локальная правка добавляет ровно isometric_3d в общее существующее attachment-only
-правило, сохраняет исходный class, проверки доказательств/целей/IDs и запрет
-создавать предмет/связывать два технических предмета через изометрию. Оба failed
-ответа и прежний successful проходят ту же привязку с2 фактами.52 профильных
-checks и полный Python contract1530 passed (local unit29.135s). Свежий RFQ после
-правки не запускался, commit/deploy отсутствуют; дополнительного model call нет.
-Evidence: detection-render-decision-2026-12-01/versioned-validator-comparison.json,
-offline-normalization-experiment.json, local-unit/gate-report.json. Номер отдельной
-работы ещё не назначен. Позднее один живой прямой вызов из исходников4.8 на
-контролируемом входе также вернул isometric_3d, без браузера/вкладок. Дальнейшая
-диагностика/публикация этой правки остановлены прямым решением об откате4.8.
+Исторический draft добавлял alias в attachment-only set и был снят перед
+откатом4.10, его52/1530 checks не являются проверкой нового кандидата.
+В4.11 основной термин остаётся isometric_technical, isometric_3d является только
+точным входным alias. Нормализация выполняется один раз на Discovery ingress,
+до классификации/Membership и остальных потребителей, исходный spelling/ID/page
+сохраняется в audit. Не меняются промпты/модели/OCR, membership/proof/target/ID
+ограничения и запрет склеивания предметов через изометрию, нет дополнительных
+provider calls. [verified] Полный offline pipeline старого и двух failed ответов
+возвращает по одному предмету с прежними Discovery/Membership/Same-sheet вызовами,
+сеть запрещена. OCR для replay взят из успешного сохранённого прогона, полный
+failed OCR ledger отсутствует; свежий production RFQ не подменяется replay.
+Номер отдельной работы Detection не назначен. Причина изменения spelling моделью
+остаётся unknown. Исторические источники: detection-render-decision-2026-12-01/.
 
 ## Проекты и коммерческие документы
 
 ### Labor V4.9: компактный PDF коммерческого предложения
 
-**deferred, P1: вернуться к PDF4.9 только по отдельному решению владельца после отката4.8.** Источник: владелец,30ноября2026,
+**active, P1: восстановить PDF4.9 вV4.11, явно разрешено владельцем.** Источник: владелец,30ноября2026,
 продолжение работы3.17.4.6. Финальный sketch-v4 принят для интеграции.
 Обычные2-3 предмета, итоги и полный EN/HE блок должны помещаться на одном A4;
 при необходимом продолжении итоги/условия не разрывать. Сохранить реальные цены,

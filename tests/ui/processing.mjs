@@ -43,8 +43,11 @@ try {
       const caption = shell.querySelector('.post-upload-subtitle');
       const timer = shell.querySelector('.post-upload-stage__timer');
       const a = getComputedStyle(caption), b = getComputedStyle(timer);
+      const ink = node => {const r=node.querySelector('.workflow-title-mark img').getBoundingClientRect();return {left:r.left+r.width*19.4823/120,gap:node.querySelector('.workflow-title-text').getBoundingClientRect().left-r.left-r.width*105/120};};
+      const mark=ink(shell.querySelector('h1')), referenceMark=ink(document.querySelector('#reference-header h1'));
       const typography = node => {const s=getComputedStyle(node);return {font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,color:s.color,line:s.lineHeight};};
       return { title: shell.querySelector('h1').textContent, text: shell.textContent,
+        alignment:{mark,referenceGap:referenceMark.gap,axis:caption.getBoundingClientRect().left,progress:shell.querySelector('.custom-progress-track').getBoundingClientRect().left},
         heading:typography(shell.querySelector('h1')),reference:typography(document.querySelector('#reference-header h1')),
         marks:shell.querySelectorAll('h1 .workflow-title-mark img[src^="data:image/svg+xml"]').length,
         caption: { font: a.fontFamily, size: a.fontSize, weight: a.fontWeight, color: a.color },
@@ -56,10 +59,13 @@ try {
         unrelated: getComputedStyle(document.querySelector('#unrelated')).backgroundColor,
         right: caption.getBoundingClientRect().right, width: innerWidth };
     });
-    assert.equal(layout.title, 'Reading your file');
+    assert.equal(layout.title, 'Reading your file...');
     assert.equal(layout.marks, 1);
+    assert(Math.abs(layout.alignment.mark.left-layout.alignment.axis)<1,JSON.stringify(layout.alignment));
+    assert(Math.abs(layout.alignment.mark.left-layout.alignment.progress)<1,JSON.stringify(layout.alignment));
+    assert(Math.abs(layout.alignment.mark.gap-layout.alignment.referenceGap)<.1,JSON.stringify(layout.alignment));
     assert.deepEqual(layout.heading, layout.reference);
-    assert.match(layout.text, /Identifying objects for your estimate/);
+    assert.match(layout.text, /Detecting objects for the estimate/);
     assert(!/RFQ|Elapsed|\(F /.test(layout.text), JSON.stringify(layout));
     assert.deepEqual(layout.caption, layout.timer);
     assert.equal(layout.caption.size, '18px');

@@ -3,7 +3,21 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
-## Owner-requested rollback to Labor V4.8,1December2026
+## Labor V4.11, approved restoration and alignment,1December2026
+
+The owner explicitly resumes the entire V4.9 scope below after the V4.10 rollback
+reproduced the same Detection error. Restore V4.9 PDF/copy/public links/tab guard.
+At Discovery ingress normalize the exact provider alias isometric_3d to the
+established isometric_technical. Keep original spelling/IDs/pages in diagnostic
+audit, canonical attachment-only/proof/target policy, models, prompts and call count.
+Processing, File Review, Company profile and Object: visible mark starts at the
+main content axis. Translate the complete mark/title group by the original SVG's
+horizontal whitespace. Retain size, typography, mark/text gap and event paths.
+Project's already cropped/left-aligned mark stays unchanged. Full previous tests,
+new measured geometry and exact-SHA remote enforcement remain required. Owner
+acceptance and fresh model recognition remain separate from frozen replay.
+
+## Historical owner-requested rollback to Labor V4.8,1December2026
 
 The owner explicitly withdraws V4.9 from production and requests the verified
 V4.8 runtime (5808ae1a). Restore that exact product/test tree through the protected

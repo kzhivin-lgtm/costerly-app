@@ -621,9 +621,9 @@ def test_processing_stage_shows_inline_timer_and_approved_subtitle():
         elapsed_seconds=65,
     )
 
-    assert 'Identifying objects for your estimate<span class="post-upload-stage__timer">' in markup
+    assert 'Detecting objects for the estimate<span class="post-upload-stage__timer">' in markup
     assert 'data-processing-elapsed-label>01:05</span>' in markup
-    assert "Reading your file" in markup
+    assert "Reading your file..." in markup
     assert 'class="post-upload-title workflow-title"' in markup
     assert markup.count('class="workflow-title-mark"') == 1
     assert "Elapsed" not in markup and "RFQ" not in markup
@@ -1522,12 +1522,13 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
         assert audit["empty_discovery_responses"][1]["attempt"] == "coverage_recovery"
 
 
+@pytest.mark.parametrize("kind", ["isometric_technical", "isometric_3d"])
 @pytest.mark.parametrize("matched", [True, False])
-def test_isometric_membership_uses_primary_attachment_without_extra_requests(matched):
+def test_isometric_membership_uses_primary_attachment_without_extra_requests(matched, kind):
     proposal = _visual_registry_payload({"visual_groups": [
         {"group_id": "iso", "page_number": 1, "location_hint": "left",
          "visual_description": "technical isometric of stepped drawer cabinet",
-         "representation_kind": "isometric_technical"},
+         "representation_kind": kind},
         {"group_id": "front", "page_number": 1, "location_hint": "right",
          "visual_description": "dimensioned elevation of stepped drawer cabinet",
          "representation_kind": "orthographic_elevation"},
@@ -1559,6 +1560,10 @@ def test_isometric_membership_uses_primary_attachment_without_extra_requests(mat
     policy = usage["raw_usage"]["semantic_ledger_audit"]["v7_11_presentation_render"]
     assert policy["accepted_edge_count"] == int(matched)
     assert policy["attachment_view_kinds"] == {"view-001": "isometric_technical"}
+
+    assert usage["raw_usage"]["representation_kind_normalization_audit"] == ([{
+        "group_id": "iso", "page_number": 1, "from": "isometric_3d", "to": "isometric_technical",
+    }] if kind == "isometric_3d" else [])
 
 
 @pytest.mark.parametrize("kind", ["presentation_render", "isometric_technical"])

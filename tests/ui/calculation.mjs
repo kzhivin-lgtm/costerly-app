@@ -1,4 +1,4 @@
-import { statePath, reportPath, chromeOptions, checkClosingGap, expandMaterials } from './support.mjs';
+import { statePath, reportPath, chromeOptions, checkClosingGap, expandMaterials, checkBrandAlignment } from './support.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync, rmSync, existsSync} from 'node:fs';
 import {createServer} from 'node:http';
@@ -107,6 +107,7 @@ async function checkAllDetailRows(core,width,requireAssemblyDetails=false){
 async function assertApprovedObjectHeader(core,width){
  await core.locator('[data-costerly-screen="object_detail"][data-costerly-render-id]').waitFor({state:'attached'});
  const header=core.locator('.object-detail-header-card');await header.waitFor();
+ await checkBrandAlignment(core,'object');
  assert.equal(await core.locator('[data-object-quantity-input]').count(),1);
  assert.equal(await core.locator('.object-detail-final').count(),1);
  const original=await header.evaluate(node=>{
@@ -523,10 +524,11 @@ async function detailSaveChecks(){
   await expandMaterials(core);
   assert.equal(await picker.inputValue(),'mdf');
   settings({front_panels:true,front_delay:0.15,approval_delay:0.6});
+  const approvedObjectName=(await core.locator('.object-detail-object-name').textContent()).trim();
   const pending=await core.getByRole('link',{name:'APPROVE',exact:true}).evaluate(n=>{
    n.click();return {button:n.textContent,status:document.querySelector('#costerly-workflow-transition [role="status"]')?.textContent};
   });
-  assert.equal(pending.button,'APPROVING');assert.equal(pending.status,'Approving…');
+  assert.equal(pending.button,'APPROVING');assert.equal(pending.status,'Approving: '+approvedObjectName);
   await core.locator('.objects-pricing-table').waitFor();
   await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
   assert.equal(await core.getByRole('link',{name:'Done',exact:true}).count(),1,'Acknowledged approval has a ready Done snapshot immediately on return');

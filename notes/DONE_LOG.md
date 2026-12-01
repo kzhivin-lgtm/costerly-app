@@ -121,6 +121,26 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V4.11: подтверждена совместимость сохранённых Detection ответов
+
+**completed: offline repair verification,1декабря2026; production acceptance pending.**
+Полный run_detection_agent с сетью, запрещённой на socket boundary, обработал
+прежний успешный и оба упавших ответа Lev_1.pdf: каждый даёт один предмет,
+одинаковые6 unique View IDs и0 unassigned, по3 provider stubs без новых запросов.
+Нормализация exact isometric_3d -> isometric_technical на Discovery ingress,
+исходные spelling/IDs/pages в audit; ограничения attachment/proof не ослаблены.
+1525 Python checks прошли, браузерная/remote проверка и fresh RFQ отдельные.
+[Протокол](LABOR_V4_11_RESTORE_AND_TERMINOLOGY_2026_12_01.md).
+
+### Labor V4.10: откат кV4.8
+
+**completed: technical rollback delivery,1December2026.** Runtime65d9ea4b,
+product/test/tool tree5808ae1a кроме трёх синхронных меток. Local1506 и clean
+remote1506/11, artifact/shards, normal publisher и actual Core/wrapper parity
+проверены. История4.9 сохранена, alias-правка не включена. Fresh owner RFQ
+acceptance pending. [Протокол](LABOR_V4_10_ROLLBACK_2026_12_01.md).
+
+
 ### Labor V4.9: техническая реализация и доставка
 
 **completed: technical delivery,1December2026, works3.17.4.6/3.17.4.7.** Runtime

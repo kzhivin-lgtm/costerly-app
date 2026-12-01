@@ -2,8 +2,172 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script data-costerly-tab-gate>
+      (() => {
+        const resource = 'costerly:working-tab:v1';
+        const ownerKey = 'costerly:working-tab-owner:v1';
+        const resumeKey = 'costerly:working-tab-resume:v1';
+        const slotKey = 'costerly:working-tab-slot:v1';
+        const orderKey = 'costerly:working-tab-order:v1';
+        const presencePrefix = resource + ':present:';
+        const docId = crypto.randomUUID();
+        const abort = new AbortController();
+        const automatic = !!navigator.locks?.request && 'onpageswap' in window && typeof PageSwapEvent !== 'undefined' &&
+          'activation' in PageSwapEvent.prototype;
+        document.documentElement.dataset.costerlyTabMode = automatic ? 'automatic' : 'static';
+        let release = null;
+        let releasePresence = null;
+        let pending = false;
+        let retryRequested = false;
+        let watching = false;
+        let order = null;
+        let swapping = false;
+        let resolveReady;
+        const gate = window.__costerlyTabGate = {
+          active: false, ended: false,
+          ready: new Promise(resolve => { resolveReady = resolve; }),
+        };
+        function read() { return JSON.parse(localStorage.getItem(ownerKey) || 'null'); }
+        function write(value) {
+          if (value) localStorage.setItem(ownerKey, JSON.stringify(value));
+          else localStorage.removeItem(ownerKey);
+        }
+        let tabId = crypto.randomUUID();
+        try {
+          const ticket = JSON.parse(sessionStorage.getItem(resumeKey) || 'null');
+          sessionStorage.removeItem(resumeKey);
+          const owner = read();
+          if (ticket && owner?.phase === 'reload' && owner.tabId === ticket.tabId && owner.ticket === ticket.ticket) {
+            tabId = ticket.tabId; order = owner.order;
+          } else if (performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+            const slot = JSON.parse(sessionStorage.getItem(slotKey) || 'null');
+            if (slot) { tabId = slot.tabId; order = slot.order; }
+          }
+        } catch { paint(true); return; }
+        function paint(failed = false) {
+          if (gate.active || gate.ended) return;
+          const mask = document.getElementById('app-loading-mask');
+          if (!mask) { document.addEventListener('DOMContentLoaded', () => paint(failed), {once:true}); return; }
+          document.documentElement.dataset.costerlyTabState = failed ? 'failed' : 'waiting';
+          const view = document.createElement('div');
+          view.id = 'secondary-tab-view';
+          view.className = 'connection-message costerly-workflow-status';
+          view.style.cssText = 'padding:24px;max-width:calc(100vw - 48px);box-sizing:border-box;';
+          const heading = document.createElement('div');
+          heading.className = 'connection-heading';
+          const mark = document.querySelector('#connection-error-view')?.content.querySelector('img')?.cloneNode(true);
+          if (mark) heading.append(mark);
+          const title = document.createElement('span');
+          title.id = 'secondary-tab-heading';
+          title.textContent = failed ? 'Something went wrong.' : 'costerly.ai is already open in another tab';
+          heading.append(title); view.append(heading);
+          if (!failed) {
+            const subtitle = document.createElement('span');
+            subtitle.id = 'secondary-tab-subtitle';
+            subtitle.textContent = 'Please continue working in original tab :)';
+            view.append(subtitle);
+          }
+          mask.replaceChildren(view);
+        }
+        function request() {
+          if (gate.ended || gate.active) return;
+          if (pending || watching) { retryRequested = true; return; }
+          retryRequested = false;
+          pending = true;
+          const options = automatic ? {signal:abort.signal} : {ifAvailable:true};
+          navigator.locks.request(resource, options, async lock => {
+            if (gate.ended) return;
+            if (!lock) { paint(); return; }
+            const owner = read();
+            // V4.10 deliberately ran without this gate. Its predecessor can
+            // leave an unconsumed reload ticket, which is no longer a live
+            // reservation. Native locks still protect any live legacy tab.
+            if (automatic && owner?.phase === 'reload' && owner.protocol === 2 && owner.tabId !== tabId) { paint(); return; }
+            if (automatic && !(owner?.phase === 'reload' && owner.tabId === tabId)) {
+              const snapshot = await navigator.locks.query();
+              const older = snapshot.held.filter(lock => lock.name.startsWith(presencePrefix))
+                .map(lock => ({name:lock.name,order:Number(lock.name.slice(presencePrefix.length).split(':')[0])}))
+                .filter(lock => lock.order < order).sort((a,b) => a.order-b.order)[0];
+              if (older) {
+                // Wait for the older live document to leave, including a crash.
+                // Native release notification replaces polling or a stale tab list.
+                watching = true;
+                navigator.locks.request(older.name,{signal:abort.signal},() => {})
+                  .then(() => { watching = false; request(); })
+                  .catch(error => { if (error.name !== 'AbortError') paint(true); });
+                paint(); return;
+              }
+            }
+            if (gate.ended) return;
+            gate.active = true;
+            document.documentElement.dataset.costerlyTabState = 'active';
+            write({tabId,docId,order,phase:'active',protocol:2});
+            resolveReady(true);
+            await new Promise(resolve => { release = resolve; });
+          }).catch(error => { if (error.name !== 'AbortError') paint(true); })
+            .finally(() => {
+              pending = false;
+              if (retryRequested && !watching) request();
+            });
+        }
+        function beforeLeave() {
+          if (!gate.active) return;
+          try { if (read()?.tabId === tabId) write(null); } catch {}
+        }
+        function pageSwap(event) {
+          if (!gate.active || gate.ended) return;
+          try {
+            const target = new URL(event.activation?.entry?.url || '', location.href);
+            const appPath = /^\/(?:[reo]\/|recover(?:\/|$)|confirm(?:\/|$)|start\/|join\/)/.test(target.pathname) || target.pathname === '/';
+            swapping = target.origin === location.origin && appPath && !!event.activation;
+            if (!swapping) return;
+            const ticket = crypto.randomUUID();
+            sessionStorage.setItem(resumeKey, JSON.stringify({tabId,ticket}));
+            write({tabId,docId,order,ticket,phase:'reload',protocol:2});
+          } catch { swapping = false; }
+        }
+        function stop() {
+          abort.abort();
+          window.removeEventListener('storage', storageChanged);
+          document.getElementById('costerly-app-frame')?.remove();
+          const mask = document.getElementById('app-loading-mask');
+          if (mask) {
+            mask.className = 'app-loading-mask';
+            const status = document.createElement('span');
+            status.className = 'costerly-workflow-status'; status.textContent = 'Loading…';
+            mask.replaceChildren(status);
+          }
+          if (!swapping) beforeLeave();
+          gate.ended = true;
+          gate.active = false;
+          if (releasePresence) releasePresence();
+          if (release) release();
+        }
+        function storageChanged(event) { if (event.key === ownerKey) request(); }
+        window.addEventListener('beforeunload', beforeLeave);
+        if (automatic) window.addEventListener('pageswap', pageSwap);
+        window.addEventListener('pagehide', stop, {once:true});
+        window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+        if (automatic) window.addEventListener('storage', storageChanged);
+        if (!navigator.locks?.request) { paint(true); return; }
+        paint();
+        if (!automatic) { request(); return; }
+        navigator.locks.request(orderKey,{signal:abort.signal},() => {
+          if (!Number.isSafeInteger(order) || order < 1) {
+            order = Number(localStorage.getItem(orderKey) || 0)+1;
+            localStorage.setItem(orderKey,String(order));
+          }
+          sessionStorage.setItem(slotKey,JSON.stringify({tabId,order}));
+        }).then(() => navigator.locks.request(presencePrefix+order+':'+tabId+':'+docId,
+          {signal:abort.signal},async () => {
+            if (gate.ended) return;
+            request();
+            await new Promise(resolve => { releasePresence = resolve; });
+          })).catch(error => { if (error.name !== 'AbortError') paint(true); });
+      })();
+    </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="labor-v4.10-b20261201084647-rollback-v4.8-detection-v8.4.29" />
+    <meta name="costerly-wrapper-version" content="labor-v4.11-b20261201092737-pdf-tabs-isometric-alignment" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -92,6 +256,8 @@
       }
       .connection-message { display: flex; flex-direction: column; align-items: center; gap: 12px; }
       .connection-heading { display: flex; align-items: center; justify-content: center; gap: 12px; }
+      #secondary-tab-view .connection-heading { align-items: flex-start; }
+      #secondary-tab-view span { overflow-wrap: anywhere; }
       .connection-mark { width: 32px; height: 32px; object-fit: contain; flex: none; }
       .is-offline ~ .embed-footer-mask { z-index: 11; }
       @media (max-width: 760px) {
@@ -123,6 +289,7 @@
         color: #3B2E48;
         text-decoration: underline;
       }
+
     </style>
   </head>
 
@@ -137,18 +304,31 @@
         <span>Are you connected to the internet?</span>
       </div>
     </template>
+    <template id="costerly-frame-template">
     <iframe
       id="costerly-app-frame"
       data-src="https://core.costerly.ai/?embed=true"
       title="costerly.ai"
       allow="clipboard-write; clipboard-read; fullscreen"
     ></iframe>
+    </template>
     <div class="embed-footer-mask">
       <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>
     </div>
     <script>
-      (() => {
-        const BUILD_VERSION = "labor-v4.10-b20261201084647-rollback-v4.8-detection-v8.4.29";
+      (async () => {
+        const gate = window.__costerlyTabGate;
+        await gate.ready;
+        if (gate.ended) return;
+        const template = document.getElementById('costerly-frame-template');
+        const createdFrame = template.content.firstElementChild.cloneNode(true);
+        template.after(createdFrame);
+        const initialMask = document.getElementById('app-loading-mask');
+        const initialStatus = document.createElement('span');
+        initialStatus.className = 'costerly-workflow-status';
+        initialStatus.textContent = 'Loading…';
+        initialMask.replaceChildren(initialStatus);
+        const BUILD_VERSION = "labor-v4.11-b20261201092737-pdf-tabs-isometric-alignment";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
@@ -402,7 +582,7 @@
         });
         document.addEventListener("visibilitychange", revalidateConnection);
         window.addEventListener("pageshow", (event) => {
-          if (!event.persisted) return;
+          if (gate.ended || !event.persisted) return;
           resumePending = true;
           revalidateConnection();
         });
@@ -568,6 +748,13 @@
         }
 
         window.addEventListener("message", (event) => {
+          if (event.origin === appOrigin && event.source === frame.contentWindow &&
+              event.data?.type === "costerly:public-entry" && typeof event.data.path === "string" &&
+              event.data.path.startsWith("/") && !event.data.path.startsWith("//")) {
+            const entry = new URL(event.data.path, location.origin);
+            if (entry.origin === location.origin) location.replace(entry.href);
+            return;
+          }
           if (event.origin === appOrigin && event.source === frame.contentWindow &&
               event.data?.type === "costerly:workflow-protection" && event.data.traceId === traceId &&
               ["compatible", "cover_start", "cover_end", "recovery_start", "recovery_end", "update_deferred", "update_requested"].includes(event.data.phase)) {

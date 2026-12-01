@@ -537,6 +537,14 @@ def apply_base_css() -> None:
             padding-left: 1.38em;
         }
 
+        /* Move the complete title, preserving its mark/text gap. Visible SVG
+           artwork starts at x=19.4823 in a 120px artboard, scaled to 1.12em. */
+        .processing-stage .workflow-title-primary,
+        .post-upload-shell:has(> #costerly-file-review-screen-active) .workflow-title-primary,
+        .object-detail-shell .workflow-title-primary {
+            transform: translateX(-0.1818348em);
+        }
+
         .workflow-title-mark {
             position: absolute;
             left: 0;

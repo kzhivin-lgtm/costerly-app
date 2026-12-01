@@ -6,8 +6,8 @@ import json
 from ui.layout import _workflow_title_html
 
 
-PROCESSING_TITLE = "Reading your file"
-PROCESSING_SUBTITLE = "Identifying objects for your estimate"
+PROCESSING_TITLE = "Reading your file..."
+PROCESSING_SUBTITLE = "Detecting objects for the estimate"
 PROCESSING_MARKER_ID = "costerly-processing-screen-active"
 
 

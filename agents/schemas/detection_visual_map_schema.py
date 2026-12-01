@@ -51,6 +51,31 @@ class DetectionVisualMapSchemaError(ValueError):
     pass
 
 
+def normalize_detection_representation_kinds(result: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Normalize the observed provider spelling at Discovery ingress only.
+
+    Technical isometrics retain their established attachment-only semantics.
+    Unknown kinds and malformed rows are left for the existing validators.
+    The input remains intact, and the audit preserves every original spelling.
+    """
+    if not isinstance(result, dict) or not isinstance(result.get("visual_groups"), list):
+        return result, []
+    groups = result["visual_groups"]
+    audit = [
+        {"group_id": group.get("group_id"), "page_number": group.get("page_number"),
+         "from": "isometric_3d", "to": "isometric_technical"}
+        for group in groups
+        if isinstance(group, dict) and group.get("representation_kind") == "isometric_3d"
+    ]
+    if not audit:
+        return result, []
+    return {**result, "visual_groups": [
+        {**group, "representation_kind": "isometric_technical"}
+        if isinstance(group, dict) and group.get("representation_kind") == "isometric_3d"
+        else group for group in groups
+    ]}, audit
+
+
 def normalize_detection_visual_map_group_ids(result: dict[str, Any]) -> dict[str, Any]:
     """Canonicalize provider group IDs without changing visual content.
 
