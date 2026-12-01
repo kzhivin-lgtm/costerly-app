@@ -31,6 +31,7 @@
     background: #FFFFFF;
     color: #3B2E48;
     font: 400 16px/1.2 var(--font-mono);
+    font-family: var(--font-mono) !important;
     cursor: pointer;
 }
 .costerly-workflow-retry:hover { border-color: #8C52CA; background: #F2ECF8; }

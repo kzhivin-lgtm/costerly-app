@@ -98,7 +98,7 @@ suppression and authenticated production speed require the owner's run.
 Owner acceptance remains pending until this live check. No new feature block
 or checkpoint is authorized by this technical delivery.
 
-Candidate build: `labor-v5.4-b20261201221312-saved-result-approval`.
+Candidate build: `labor-v5.4-b20261201224251-saved-result-approval`.
 
 
 Preflight metadata diagnosis: native React acknowledgements can briefly restore
@@ -119,3 +119,11 @@ the test first opens cold Review under the cover and returns from the fully
 ready Object before measuring that independent click. The complete Objects
 suite passed this control, including existing pricing, proposal and document
 checks. No product code changed in either test-readiness correction.
+
+
+Full remote browser verification also found the global `button` font rule
+(`!important`) overriding the custom recovery font. The shared retry style now
+uses the same explicit font precedence as other Costerly actions. The held
+bridge placeholder control waits for the actual Object root, which is the
+existing CSS scope, before retaining its zero-height/hidden assertions. No
+watchdog or action timeout was increased and no assertion was removed.

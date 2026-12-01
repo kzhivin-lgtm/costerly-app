@@ -167,7 +167,7 @@
       })();
     </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="labor-v5.4-b20261201221312-saved-result-approval" />
+    <meta name="costerly-wrapper-version" content="labor-v5.4-b20261201224251-saved-result-approval" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -210,6 +210,7 @@
     background: #FFFFFF;
     color: #3B2E48;
     font: 400 16px/1.2 var(--font-mono);
+    font-family: var(--font-mono) !important;
     cursor: pointer;
 }
 .costerly-workflow-retry:hover { border-color: #8C52CA; background: #F2ECF8; }
@@ -342,7 +343,7 @@
         initialStatus.className = 'costerly-workflow-status';
         initialStatus.textContent = 'Loading…';
         initialMask.replaceChildren(initialStatus);
-        const BUILD_VERSION = "labor-v5.4-b20261201221312-saved-result-approval";
+        const BUILD_VERSION = "labor-v5.4-b20261201224251-saved-result-approval";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
