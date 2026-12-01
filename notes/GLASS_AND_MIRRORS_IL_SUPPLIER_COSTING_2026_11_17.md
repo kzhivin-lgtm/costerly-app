@@ -2,6 +2,8 @@
 
 Research and offline replay, 2026-11-17. No production calculation changed. The Agan Barzel tempered-glass tariff is rejected for reference costing because of its per-piece billing floor; it is retained below only as an audited comparison.
 
+Current owner clarification1December2026 is recorded in the final section below. Earlier numeric allowances remain historical/current-code evidence, not approval to keep A for glass/mirrors after the requested pricing correction.
+
 ## Public references
 
 [Agan Barzel tempered cut-to-size glass](https://aganbarzel.com/products/%D7%96%D7%9B%D7%95%D7%9B%D7%99%D7%AA-%D7%9E%D7%97%D7%95%D7%A1%D7%9E%D7%AA) sells finished rectangular pieces with polished edges and tempering. The public calculator configuration and rendered prices agree: glass rates by thickness, extra-clear surcharge, and a 0.65 m² billing floor per piece. Geometry is checked separately: one side 300–2000 mm and the other 50–1100 mm (rotate if orientation is immaterial). The regular product has no special holes, cutouts or corners. Shipping is separate.
@@ -158,3 +160,23 @@ thickness unresolved. The standard display-glass recipe uses 4 mm,
 and another glass thickness in Parts Check currently requires a quote.
 The [production checkpoint and replay](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md#labor-v1221-production-checkpoint)
 retain these boundaries.
+
+## Owner contract update,1December2026
+
+The owner explicitly keeps Assumption throughout the product, while requiring catalog pricing instead of A for glass/mirror purchases. They chose one complete price per finished part/finished m² with supplier fabrication/ordinary processing included in the estimate. This is an estimating coverage decision, not a claim that the original material_only source proves its full fabrication scope. Keep original source metadata and the owner-selected coverage distinguishable; do not relabel an arbitrary hardcoded allowance as a supplier quote. Existing coating and other A calculations remain unchanged.
+
+LED uses the EXISTING grouping and60min per group. The owner selected5 LED hours in ADA, rejecting11 hours per independently lit shelf. One glass box remains60min including preparation, cleaning, layout, bonding and cleanup. Current mirror/other part labor remains. No separate electrics workstream, hour row or new cable/connector costing expansion is approved; wiring/fastening labor belongs to the LED hour. Existing strip/profile/power-supply purchases stay intact.
+
+### Verified ADA control
+
+Read-only saved Parts Check for company610, run_90f81b08fbdb410d96ffefad53df8709, estimate ending20261201091053, file Adda.pdf, uploaded1December2026. Current pure calculator and saved object_costs totals agree: Dresser console2h, Corner display cabinet14h, total16h Additional Assembly. Breakdown:5 LED groups5h,8 glass boxes8h,3 mirrors3h. There are no saved labor overrides in this control.
+
+LED groups are one2900mm mirror-upright run; mirror perimeters2620 and4680mm; and two groups of four shelves,4×544=2176mm and4×865=3460mm. Each group is one led_strip_run quantity1, with material length summing the physical segments. Source refs bind the groups; this is not inferred electrical wiring topology. The source compiler and current labor preserve the chosen count. There is no reason to multiply material length again to describe installation units.
+
+### Actual catalog and pending price implementation
+
+Live Israel Reference read:108 glass and24 mirror positions.4mm clear float180ILS/m²;4mm tempered317.33;4mm silver mirror300;5mm silver mirror330. These are catalog modeled prices with price_scope material_only. Company catalog contains4mm clear195,6mm tempered365,4mm mirror250ILS/m², similarly material_only. A specific completed-supplier mirror offer exists for5mm at max385grossILS/m²×area,220grossILS/piece, VAT included; it does not match4mm. Use compatible catalog candidates and preserve provenance/VAT/species/type/thickness rules. Current four-millimetre formulas200×area+12×perimeter+8per glass pane and325×area per mirror are legacy allowances, not the catalog.
+
+The approved next pricing outcome is catalog-backed finished-part purchasing, retaining the owner's existing assembly hours and excluding A for these two purchases only. A missing compatible price must not silently become zero/A; resolve it as requiring a price. Preserve exact geometry, once-only ownership/quantity, manual edits, historic issued snapshots and relevant regression/UI gates. No runtime, catalog, estimate or issued-document write was performed during this clarification. Release number/deployment was not assigned here.
+
+Receipts: /Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-glass-led-review/ contains live-glass-mirror-catalog.json, company-glass-mirror-catalog.json, fabricated-offers.json, ada-parts-check.json, ada-led-review.json and ada-saved-labor.json. Catalog/live reads and saved replay are separate from fresh user/model acceptance.
