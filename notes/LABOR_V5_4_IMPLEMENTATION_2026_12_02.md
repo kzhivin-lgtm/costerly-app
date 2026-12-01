@@ -111,3 +111,11 @@ passive fixture-only receipt in the existing catalog marker, the completed
 Streamlit render, DOM value and persisted value, before starting its next
 independent edit. No product metadata pipeline, timeout, polling or observer was
 added. The separate rapid-reentry edge is recorded in the authoritative backlog.
+
+
+The approved early Review behavior also changed the readiness boundary in the
+Objects UI control. The Dashboard zero-read/write/rerun assertion is retained;
+the test first opens cold Review under the cover and returns from the fully
+ready Object before measuring that independent click. The complete Objects
+suite passed this control, including existing pricing, proposal and document
+checks. No product code changed in either test-readiness correction.

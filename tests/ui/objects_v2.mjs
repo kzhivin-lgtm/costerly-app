@@ -76,7 +76,18 @@ try{
  assert.ok(notes.length);assert.ok(notes.every(n=>n==='italic'),JSON.stringify(notes));
  assert.equal(await core.getByRole('link',{name:/^(Done|Review)$/i}).count(),1,'Completed calculation stays Review while its read-only view prepares');
  assert.equal(await core.getByText('Estimating',{exact:true}).count(),0,'View preparation must not pretend to be estimation');
+ // V5.4 exposes the completed calculation before its view cache is warm.
+ // Exercise that cold Review behind the existing cover, then use the real
+ // ready Object/Back boundary before measuring the independent Dashboard click.
+ await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
+ await core.locator('#costerly-workflow-transition').waitFor({state:'visible'});
  rmSync(statePath('hold-object-preparation'));
+ await core.locator('.object-detail-shell').waitFor();
+ await core.locator('[data-overhead-ready="true"]').waitFor();
+ await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
+ await core.getByRole('link',{name:'Back to Project',exact:true}).click();
+ await core.locator('.objects-pricing-table').waitFor();
+ await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  await core.getByRole('link',{name:/^(Done|Review)$/i}).waitFor();
  report.completedReviewIndependentOfViewPreparation=true;
  const metricDefaultJournal=readFileSync(statePath('browser-journal'),'utf8');
