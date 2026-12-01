@@ -5,15 +5,22 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
-## Кандидат Labor V4.11,1декабря2026
+## CheckpointV4.11,1декабря2026
+
+Владелец принял текущий этап после Lev1, логотипов, заглушек и Review/Back,
+запросил полный checkpoint и подробный handoff. Runtimed1c82ec0 не изменяется,
+новый деплой не требуется. [Checkpoint](LABOR_V4_11_PRODUCTION_CHECKPOINT_2026_12_01.md),
+[handoff](LABOR_V4_11_FULL_CHAT_HANDOFF_2026_12_01.md). Approving Title Case только
+для следующего разрешённого деплоя, не часть текущего runtime.
+
+## Labor V4.11, опубликовано1декабря2026
 
 По прямому решению владельца вернуть полный составV4.9, нормализовать входной
 isometric_3d в основной isometric_technical до Membership и выровнять видимый
 левый край mark в Processing/File Review/Profile/Object без изменения gap.
-Локальные unit1525 и frozen pipeline3/3 прошли. Полный local1525/11 gate passed564.148s. Remote gate и публикация
-ещё не объявлены завершёнными. [Протокол](LABOR_V4_11_RESTORE_AND_TERMINOLOGY_2026_12_01.md).
+Локальные unit1525 и frozen pipeline3/3 прошли. Полный local1525/11 gate passed564.148s. Runtime `d1c82ec09e40f4967d2e72c4d573e110c23d1ed0`, build `labor-v4.11-b20261201092737-pdf-tabs-isometric-alignment`. Local1525/11 passed564.148s; final unit1525 passed. Clean exact-SHA remote1525/11 passed256.269s execution, workflow46618604124, gate142544847305, artifact15472570171. CRC/digest/four clean shards independently checked. Protected publisher and actual public Core/meta/executed wrapper/version parity checked2026-12-01T09:46:35.189Z; blocked tab no Core, working reload and close handoff passed. [Протокол](LABOR_V4_11_RESTORE_AND_TERMINOLOGY_2026_12_01.md).
 
-## Текущее состояние на1декабря2026
+## Предыдущее состояние: откатV4.10,1декабря2026
 
 [verified] Production: **Labor V4.10, откат кV4.8**, commit `65d9ea4b98a0aadcb1502bca6a91509b23e9f896`,
 build `labor-v4.10-b20261201084647-rollback-v4.8-detection-v8.4.29`. По прямому решению владельца восстановлен
@@ -37,6 +44,8 @@ Normal protected publisher; actual public Core/meta/executed wrapper/version09:0
 runtime. Documentation-only обновление журналов не повышает версию приложения.
 
 ## Labor V4
+
+- **V4.11,01.12.2026**, весьV4.9 + канонизация изометрии + четыре выровненных заголовка. Local/clean remote1525/11 и actual delivery passed, Fresh Lev_1.pdf passed per owner; logos checked. Remaining V4.9/PDF acceptance pending.
 
 - **V4.10,01.12.2026: откат кV4.8**, runtime `65d9ea4b`. Exact product parity
   с5808ae1a кроме новых меток. Full clean remote1506/11 и actual delivery passed.

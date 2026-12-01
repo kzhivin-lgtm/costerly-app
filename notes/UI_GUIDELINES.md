@@ -10,6 +10,9 @@ reproduced the same Detection error. Restore V4.9 PDF/copy/public links/tab guar
 At Discovery ingress normalize the exact provider alias isometric_3d to the
 established isometric_technical. Keep original spelling/IDs/pages in diagnostic
 audit, canonical attachment-only/proof/target policy, models, prompts and call count.
+Technical V4.11 delivery passed local/clean remote1525/11 and actual public
+Core/wrapper/reload/handoff checks. Fresh owner acceptance remains separate.
+
 Processing, File Review, Company profile and Object: visible mark starts at the
 main content axis. Translate the complete mark/title group by the original SVG's
 horizontal whitespace. Retain size, typography, mark/text gap and event paths.

@@ -13,6 +13,26 @@
 
 ## Принято владельцем
 
+### Labor V4.11: принят текущий этап, запрошен полный checkpoint
+
+**completed: owner acceptance текущей версии,1декабря2026.** Свежий Lev1 и
+логотипы подтверждены ранее. Теперь владелец проверил заглушки и Review -> Back
+to Project, «по этим я всё проверил», «глобально всё хорошо», запросил полный
+checkpoint и подробный конспект. Это не снимает явно deferred security/filename
+проверки и не выдумывает подробный ручной PDF/unsupported-browser receipt.
+Комментарий Approving Title Case сохранён вTODO только для следующего деплоя.
+[Checkpoint](LABOR_V4_11_PRODUCTION_CHECKPOINT_2026_12_01.md),
+[handoff](LABOR_V4_11_FULL_CHAT_HANDOFF_2026_12_01.md).
+
+
+### Labor V4.11: свежий Lev_1.pdf и проверка логотипов
+
+**completed: reported fresh-file acceptance,1декабря2026.** Владелец: «Лев один
+прошел», также сообщил, что проверил логотипы. Исходный Detection отказ на этом
+свежем прогоне не повторился. Полный checkpoint, PDF, все navigation/auth/tab
+сценарии этим сообщением не приняты, оставшиеся пункты сохранены вTODO.
+
+
 ### Восстановление после offline: текущий визуальный переход
 
 **completed: приёмка владельцем текущего вида восстановления,30ноября2026.**
@@ -121,7 +141,7 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
-### Labor V4.11: подтверждена совместимость сохранённых Detection ответов
+### Labor V4.11: опубликована реализация и проверена совместимость Detection
 
 **completed: offline repair verification,1декабря2026; production acceptance pending.**
 Полный run_detection_agent с сетью, запрещённой на socket boundary, обработал
@@ -129,16 +149,51 @@ V3.12 не объявляется полностью принятым checkpoint
 одинаковые6 unique View IDs и0 unassigned, по3 provider stubs без новых запросов.
 Нормализация exact isometric_3d -> isometric_technical на Discovery ingress,
 исходные spelling/IDs/pages в audit; ограничения attachment/proof не ослаблены.
-1525 Python checks прошли, браузерная/remote проверка и fresh RFQ отдельные.
+Runtime `d1c82ec09e40f4967d2e72c4d573e110c23d1ed0`, build `labor-v4.11-b20261201092737-pdf-tabs-isometric-alignment`. Local1525/11 passed564.148s; final unit1525 passed. Clean exact-SHA remote1525/11 passed256.269s execution, workflow46618604124, gate142544847305, artifact15472570171. CRC/digest/four clean shards independently checked. Protected publisher and actual public Core/meta/executed wrapper/version parity checked2026-12-01T09:46:35.189Z; blocked tab no Core, working reload and close handoff passed. Fresh Lev_1.pdf passed per owner report1December2026; company PDF and remaining V4.9 owner scenarios remain open.
 [Протокол](LABOR_V4_11_RESTORE_AND_TERMINOLOGY_2026_12_01.md).
+
+#### История закрытого Detection инцидента
+
+Ошибка presentation render decision,1декабря09:25
+
+**completed: свежий Lev_1.pdf успешно прошёл по сообщению владельца1декабря2026.**
+Исходная ошибка не повторилась в этом прогоне. Диагностика и история: Владелец явно разрешил
+read-only диагностику через существующий Supabase config. Найдены два сбоя
+Lev_1.pdf09:24/09:26 и последний успешный от30ноября20:23. [verified] В новых
+ответах два вида имеют isometric_3d, в прежнем isometric_technical; IDs/привязки
+те же. Обе literal версии validator+policy4.8/4.9 принимают старые и отвергают
+новые данные без браузера. Причина отказа подтверждена, причина изменения ответа
+модели unknown. В4.9 agents/prompts/OCR/dependency lock не менялись. Параметры
+Discovery, модели, prompt/context lengths, input tokens, PNG byte counts,
+OCR-кандидаты и crop/coordinate audits совпадают. Новые provider request IDs
+различаются, Discovery завершился end_turn. Полный OCR failed payload в usage
+ledger не найден; сравнивались сохранённые кандидатные/координатные данные.
+Связь с вкладками в проверенных параметрах не найдена, полностью исключённой
+не объявлена. Official Anthropic/Mistral status1December: systems operational,
+не доказательство неизменности model outputs.
+
+Исторический draft добавлял alias в attachment-only set и был снят перед
+откатом4.10, его52/1530 checks не являются проверкой нового кандидата.
+В4.11 основной термин остаётся isometric_technical, isometric_3d является только
+точным входным alias. Нормализация выполняется один раз на Discovery ingress,
+до классификации/Membership и остальных потребителей, исходный spelling/ID/page
+сохраняется в audit. Не меняются промпты/модели/OCR, membership/proof/target/ID
+ограничения и запрет склеивания предметов через изометрию, нет дополнительных
+provider calls. [verified] Полный offline pipeline старого и двух failed ответов
+возвращает по одному предмету с прежними Discovery/Membership/Same-sheet вызовами,
+сеть запрещена. OCR для replay взят из успешного сохранённого прогона, полный
+failed OCR ledger отсутствует; свежий production RFQ не подменяется replay.
+Номер отдельной работы Detection не назначен. Причина изменения spelling моделью
+остаётся unknown. Исторические источники: detection-render-decision-2026-12-01/.
+
 
 ### Labor V4.10: откат кV4.8
 
 **completed: technical rollback delivery,1December2026.** Runtime65d9ea4b,
 product/test/tool tree5808ae1a кроме трёх синхронных меток. Local1506 и clean
 remote1506/11, artifact/shards, normal publisher и actual Core/wrapper parity
-проверены. История4.9 сохранена, alias-правка не включена. Fresh owner RFQ
-acceptance pending. [Протокол](LABOR_V4_10_ROLLBACK_2026_12_01.md).
+проверены. История4.9 сохранена, alias-правка не включена. Владелец повторил RFQ и сообщил тот же Detection отказ; успешный технический
+откат не исправил этот инцидент. ВозвратV4.9 и канонизация разрешены вV4.11. [Протокол](LABOR_V4_10_ROLLBACK_2026_12_01.md).
 
 
 ### Labor V4.9: техническая реализация и доставка

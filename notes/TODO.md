@@ -14,23 +14,21 @@
 
 ## Ближайший план
 
-[verified] Опубликована **V4.10: откат кV4.8**, runtime65d9ea4b98a0aadcb1502bca6a91509b23e9f896.
-Весь runtime/test/tool tree byte-identical5808ae1a, кроме трёх новых build меток.
-Local1506 Python passed, clean exact-SHA1506/11 gate221.763s execution/262s workflow,
-artifact/CRC/shards, normal publisher и actual Core/executed wrapper parity прошли.
+[verified] Production **Labor V4.11**, runtimed1c82ec0, принят владельцем как
+текущая точка этапа: Lev1 прошёл, логотипы проверены, заглушки/Review/Back проверены,
+«глобально всё хорошо». По прямому запросу создаётся полный checkpoint со всеми
+записями. Подробный отдельный PDF/unsupported-browser ручной результат не заявлен,
+старые явно deferred проверки сохраняются. [Checkpoint](LABOR_V4_11_PRODUCTION_CHECKPOINT_2026_12_01.md),
+[подробный конспект для нового чата](LABOR_V4_11_FULL_CHAT_HANDOFF_2026_12_01.md).
 
-**active, P1: Labor V4.11, возобновление полного составаV4.9 по прямому решению
-владельца1декабря2026.** В4.10 тот же Detection отказ повторился. В4.11 вернуть
-PDF/copy/public routes/single-tab guardV4.9; нормализовать входной isometric_3d
-в основной isometric_technical до Membership; выровнять видимый левый край mark
-в Processing, File Review, Company profile и Object по основному блоку, сохранив
-размер и mark/text gap. Работы3.17.4.6 и3.17.4.7 сохраняются, нового блока нет.
-Проверки: полный Python/UI contract, frozen replay старого и двух ошибочных
-ответов, clean exact-SHA remote gate, protected publisher, actual build parity.
-Свежая пользовательская приёмка RFQ и нового PDF остаётся отдельной.
-[Протокол](LABOR_V4_11_RESTORE_AND_TERMINOLOGY_2026_12_01.md).
-Полностью принятый checkpointV3.11 и partialV3.12/V4.3 сохранены.
-Не начинать другие deferred backlog работы.
+### Следующий разрешённый деплой: Title Case названия в Approving
+
+**pending, P2.** Прямой комментарий владельца1декабря2026, работа3.17.4.6.
+Каждое слово имени с заглавной: `Approving: Booth Seat`, вместо `Approving: Booth seat`.
+Только display transition label, persisted object name/approval/prices не менять.
+Не реализовано вcheckpoint, не запускать отдельный новый деплой ради сохранения.
+Следующий номер релиза этим запросом не назначен. Остальные pending/deferred задачи
+не запускаются автоматически.
 
 ## Приёмка MVP безопасности
 
@@ -102,54 +100,21 @@ Core/wrapper parity прошли. На новой загрузке провер�
 Приёмка исправленного Adda остаётся открытой.
 
 
-### Проверка навигации delivery-record коммита4.9
+### Исторический Profile-ready timeout9b275069
 
-**pending, P2: определить причину timeout и повторно проверить.** Docs-only
-9b275069 корректно запустил полный gate: Navigation9500ms timeout при Open Profile
-before restart в restored scenario, run46600054197. Прочитаны direct job logs и
-artifact15463127963: Account marker есть, fresh app-ready не дождались. Причина
-unknown; runtime идентичен ранее прошедшему fab9fc1a, deadline не менялся.
-Перезапуск failed jobs получил403 от integration и CLI identity. Main остаётся
-fab9fc1a, docs-only не promoted. Этот результат не объявлен пройденным.
-
-## Detection: свежий production-инцидент
-
-### Ошибка presentation render decision,1декабря09:25
-
-**active, P1: включить канонизацию вV4.11, явно разрешено владельцем.** Владелец явно разрешил
-read-only диагностику через существующий Supabase config. Найдены два сбоя
-Lev_1.pdf09:24/09:26 и последний успешный от30ноября20:23. [verified] В новых
-ответах два вида имеют isometric_3d, в прежнем isometric_technical; IDs/привязки
-те же. Обе literal версии validator+policy4.8/4.9 принимают старые и отвергают
-новые данные без браузера. Причина отказа подтверждена, причина изменения ответа
-модели unknown. В4.9 agents/prompts/OCR/dependency lock не менялись. Параметры
-Discovery, модели, prompt/context lengths, input tokens, PNG byte counts,
-OCR-кандидаты и crop/coordinate audits совпадают. Новые provider request IDs
-различаются, Discovery завершился end_turn. Полный OCR failed payload в usage
-ledger не найден; сравнивались сохранённые кандидатные/координатные данные.
-Связь с вкладками в проверенных параметрах не найдена, полностью исключённой
-не объявлена. Official Anthropic/Mistral status1December: systems operational,
-не доказательство неизменности model outputs.
-
-Исторический draft добавлял alias в attachment-only set и был снят перед
-откатом4.10, его52/1530 checks не являются проверкой нового кандидата.
-В4.11 основной термин остаётся isometric_technical, isometric_3d является только
-точным входным alias. Нормализация выполняется один раз на Discovery ingress,
-до классификации/Membership и остальных потребителей, исходный spelling/ID/page
-сохраняется в audit. Не меняются промпты/модели/OCR, membership/proof/target/ID
-ограничения и запрет склеивания предметов через изометрию, нет дополнительных
-provider calls. [verified] Полный offline pipeline старого и двух failed ответов
-возвращает по одному предмету с прежними Discovery/Membership/Same-sheet вызовами,
-сеть запрещена. OCR для replay взят из успешного сохранённого прогона, полный
-failed OCR ledger отсутствует; свежий production RFQ не подменяется replay.
-Номер отдельной работы Detection не назначен. Причина изменения spelling моделью
-остаётся unknown. Исторические источники: detection-render-decision-2026-12-01/.
+**deferred, P2: вернуться при новом воспроизведении.** Причина старого9500ms
+Navigation timeout unknown, logs/artifact15463127963 сохранены. Последующие
+V4.10/V4.11 прошли тот же обязательный scenario без изменения deadline.
+Это не текущий blocker и не утверждение, что причина исправлена; текущее main
+ужеd1c82ec0. [История](LABOR_V4_11_FULL_CHAT_HANDOFF_2026_12_01.md).
 
 ## Проекты и коммерческие документы
 
 ### Labor V4.9: компактный PDF коммерческого предложения
 
-**active, P1: восстановить PDF4.9 вV4.11, явно разрешено владельцем.** Источник: владелец,30ноября2026,
+**pending, P2: отдельная подробная ручная PDF-проверка не описана.** Текущий
+V4.11 принят владельцем для полного checkpoint. Генератор и58 checks прошли,
+отсутствие подробного отдельного receipt не является новым подтверждённым багом. Источник: владелец,30ноября2026,
 продолжение работы3.17.4.6. Финальный sketch-v4 принят для интеграции.
 Обычные2-3 предмета, итоги и полный EN/HE блок должны помещаться на одном A4;
 при необходимом продолжении итоги/условия не разрывать. Сохранить реальные цены,
@@ -455,6 +420,14 @@ Admin имеет наименьший приоритет. Повторную о�
 обязательный release gate действует уже сейчас и не ослабляется.
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+**deferred, P2.** Причина unknown, отдельная интеграция вне утверждённого scope.
+V4.11: latest check142548329875 completed/failure (build133793b9-e2d0-4671-9460-a3a6e3b1bf64).
+Pages142545913918 и обязательный UI gate142544847305 success. Production09:46:35UTC:
+Core/meta/executed wrapper/versionV4.11, блокировка/reload/handoff проверены отдельно.
+Ошибка не объявлена исправленной и не подменяет успешную фактическую доставку.
+Чтение финального статуса один раз прервалось сетевым timeout, короткий повтор
+подтвердил terminal failure. Инфраструктура не менялась, новый деплой не запускался.
 
 V4.9:142471893321 completed/failure; Pages142470174595/UI gate success, actual
 Core/executed wrapper confirmed. Это прежняя deferred интеграция, не новый scope.

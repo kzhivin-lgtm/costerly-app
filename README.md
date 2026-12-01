@@ -1,23 +1,19 @@
 # Costerly
 
-Текущий production: **Labor V4.10, откат кV4.8**,1декабря2026, runtime `65d9ea4b98a0aadcb1502bca6a91509b23e9f896`.
-Код/тесты/tools совпадают с провереннойV4.8 (5808ae1a), кроме трёх build-меток.
-Local1506 Python passed; clean exact-SHA1506/11 gate passed221.763s execution,
-262s весь workflow. Normal publisher и actual Core/meta/executed wrapper/version
-`labor-v4.10-b20261201084647-rollback-v4.8-detection-v8.4.29` подтверждены.
-V4.9 tab/PDF/copy changes withdrawn, история сохранена для отдельного решения.
-
-В работе по прямому решению владельца: **Labor V4.11**, возврат всегоV4.9,
-канонизация изометрии и выравнивание Processing/File Review/Profile/Object.
+Текущий production: **Labor V4.11**,1декабря2026, runtime `d1c82ec09e40f4967d2e72c4d573e110c23d1ed0`.
+Возвращён весь составV4.9 (PDF, вкладки, публичные ссылки и тексты), исправлена
+терминология изометрии, выровнены Processing/File Review/Profile/Object.
+Local и clean exact-SHA remote1525 Python/11 browser suites прошли.
+Normal protected publisher и actual Core/meta/executed wrapper/version
+`labor-v4.11-b20261201092737-pdf-tabs-isometric-alignment` подтверждены. Frozen Detection3/3 passed;
+свежий Lev_1.pdf прошёл по сообщению владельца, логотипы проверены.
+Приёмка нового company PDF и остальных сценариевV4.9 остаётся открытой.
 [Состав и доказательства](notes/LABOR_V4_11_RESTORE_AND_TERMINOLOGY_2026_12_01.md).
-Свежий RFQ-прогон владельца после отката ещё не подтверждён.
-[Протокол](notes/LABOR_V4_10_ROLLBACK_2026_12_01.md).
-Последний принятый полный checkpoint: **Labor V3.11**,
-[точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
-Сохранён [полный checkpoint V4.3 с частичной приёмкой](notes/LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),
-включая все доступные записи и оба предыдущихV3.11/V3.12 checkpoints.
-Preservation и пользовательская приёмка учитываются отдельно: Materials,
-filename/logout остаются с исходными границами в TODO.
+Владелец принял текущий этапV4.11 и запросил полный checkpoint1декабря2026.
+[Полный checkpoint V4.11](notes/LABOR_V4_11_PRODUCTION_CHECKPOINT_2026_12_01.md),
+[подробный handoff для нового чата](notes/LABOR_V4_11_FULL_CHAT_HANDOFF_2026_12_01.md).
+ПредыдущийV4.3 сохранён внутри пакета целиком, включаяV3.11/V3.12. Старые явно
+отложенные проверки не закрываются автоматически при сохранении.
 
 ## Журналы работы
 
