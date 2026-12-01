@@ -199,8 +199,12 @@ def fixture_project_metadata():
  path=STATE/'project-metadata.json'
  return json.loads(path.read_text()) if scenario().get('project_name_edit') and path.exists() else {'project_name':scenario().get('project_name','unknown')}
 def save_project_metadata(**kwargs):
+ if scenario().get('metadata_trace'):
+  record('metadata-save-start '+json.dumps(kwargs['values']))
+  sleep(scenario().get('metadata_delay',0))
  values={**fixture_project_metadata(),**kwargs['values']}
  (STATE/'project-metadata.json').write_text(json.dumps(values))
+ if scenario().get('metadata_trace'):record('metadata-save-ack '+json.dumps(values))
  return values
 file_review.save_file_review_run_metadata=save_project_metadata
 def review_objects():
@@ -757,6 +761,16 @@ if scenario().get('last_estimate_latency'):
  file_review.load_file_review_document_identity_publication=delayed_read(file_review.load_file_review_document_identity_publication,2,'identity')
  for name in ['fetch_rfq_object_estimates','fetch_rfq_estimate_pricing_overrides','fetch_rfq_estimate_material_plan']:
   setattr(estimation,name,delayed_read(getattr(estimation,name),3,name))
+# Observe the real server-side metadata callback result through the existing
+# catalog marker. This passive test receipt adds no DOM node, timer or request.
+if not hasattr(file_review, '_fixture_suggestions_catalog'):
+ file_review._fixture_suggestions_catalog=file_review._suggestions_catalog
+file_review._suggestions_catalog=file_review._fixture_suggestions_catalog
+if scenario().get('file_review_layout'):
+ def observed_suggestions_catalog(scope_run_id):
+  return {**file_review._fixture_suggestions_catalog(scope_run_id),
+          '_fixture_metadata_ack':dict(st.session_state.get('file_review_run_metadata') or {})}
+ file_review._suggestions_catalog=observed_suggestions_catalog
 if scenario().get('public_entry') and st.context.is_embedded is False:
  record('public-entry-source '+json.dumps({'url':st.context.url,'query':st.query_params.to_dict(),
   'entry_names':list(app.redirect_core_entry.__code__.co_names)}))

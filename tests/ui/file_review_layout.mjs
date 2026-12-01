@@ -105,27 +105,28 @@ export async function checkFileReviewLayout(core, frame, width) {
   }
   await project.fill('TVDX');assert.equal(await core.locator('#costerly-file-review-options').count(),0);
   await project.press('Escape');assert.equal(await project.inputValue(),'Unknown');
+  async function acknowledgedProjectName(value) {
+    // A native metadata commit has no navigation cover. Observe its actual
+    // server receipt, completed Streamlit render, visible value and persistence.
+    await frame.waitForFunction(value=>{
+      const marker=[...document.querySelectorAll('[data-file-review-suggestions]')].reverse()
+        .find(n=>!n.closest('[data-stale="true"]'));
+      const ack=JSON.parse(marker?.dataset.fileReviewSuggestions||'{}')._fixture_metadata_ack;
+      const input=document.querySelector('input[aria-label="Project name"]');
+      return ack?.project_name===value && input?.value===value &&
+        document.querySelector('.stApp')?.getAttribute('data-test-script-state')==='notRunning' &&
+        !document.querySelector('[data-stale="true"]');
+    },value);
+    assert.equal(await project.inputValue(),value);
+    assert.equal(JSON.parse(readFileSync(metadataPath,'utf8')).project_name,value,'Metadata is durably committed');
+  }
   await project.focus();await project.fill('T');
   await core.locator('#costerly-file-review-options').getByRole('option',{name:'Tverskaya',exact:true}).click();
-  await project.waitFor();
-  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
+  await acknowledgedProjectName('Tverskaya');
   assert.equal(await project.inputValue(),'Tverskaya','Explicit option commits the canonical name');
   await project.focus();assert.equal(await project.inputValue(),'','A real prior name also clears on focus');
   await project.press('Escape');assert.equal(await project.inputValue(),'Tverskaya','Escape restores a real name');
   await project.focus();await project.fill('Unknown');await project.press('Enter');
-  // Metadata commits rerender their own fragment, without a navigation cover.
-  // A hidden cover is not a Save acknowledgement. Retain the existing timeout
-  // and assert the final server-reconciled value, rather than an intermediate ACK.
-  const acknowledgementDeadline=Date.now()+9000; // Within this suite's existing 9.5s action timeout.
-  while(Date.now()<acknowledgementDeadline && (!existsSync(metadataPath) ||
-      JSON.parse(readFileSync(metadataPath,'utf8')).project_name!=='Unknown')) {
-    await new Promise(resolve=>setTimeout(resolve,20));
-  }
-  assert.equal(JSON.parse(readFileSync(metadataPath,'utf8')).project_name,'Unknown','Metadata is durably committed');
-  await frame.waitForFunction(()=>{
-    const input=document.querySelector('input[aria-label="Project name"]');
-    return input?.value==='Unknown'&&!input.closest('[data-stale="true"]');
-  },null,{timeout:Math.max(1,acknowledgementDeadline-Date.now())});
-  assert.equal(await project.inputValue(),'Unknown');
+  await acknowledgedProjectName('Unknown');
   return geometry;
 }

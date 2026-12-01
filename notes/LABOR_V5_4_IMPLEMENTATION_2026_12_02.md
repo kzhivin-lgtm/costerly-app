@@ -101,8 +101,13 @@ or checkpoint is authorized by this technical delivery.
 Candidate build: `labor-v5.4-b20261201221312-saved-result-approval`.
 
 
-Preflight finding: the navigation test once asserted `Unknown` immediately after
-Enter while a prior `Tverskaya` fragment ACK was still visible. The durable
-fixture record was already `Unknown`; Escape assertions had passed. The test
-now awaits the reconciled value with its existing timeout and also checks the
-persisted record. No production metadata behavior or deadline was changed.
+Preflight metadata diagnosis: native React acknowledgements can briefly restore
+the previous name before the new value's own render arrives. Setter/event traces
+identified React, not the autocomplete script, as the old-value writer. The
+same rapid consecutive-edit failure was reproduced with the unchanged V5.3
+metadata files, including a 150ms save delay. This is not a V5.4 regression.
+The layout contract now observes the real server callback result through a
+passive fixture-only receipt in the existing catalog marker, the completed
+Streamlit render, DOM value and persisted value, before starting its next
+independent edit. No product metadata pipeline, timeout, polling or observer was
+added. The separate rapid-reentry edge is recorded in the authoritative backlog.
