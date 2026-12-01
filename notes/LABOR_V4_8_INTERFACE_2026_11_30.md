@@ -1,6 +1,6 @@
 # Labor V4.8: интерфейс
 
-Статус: published, technical verification passed, owner production acceptance pending. Работа3.17.4.6, public LaborV4.8.
+Статус: published, technical verification passed, partial owner acceptance; отдельные сценарии pending. Работа3.17.4.6, public LaborV4.8.
 
 Владелец30ноября подтвердил Cmd+новую Core-вкладку как триггер cold black loading
 и разрешил повторить весь UI V4.6 поверхV4.7. Это не acceptance всех сценариев.
@@ -84,3 +84,18 @@ Evidence: local-full/gate-report.json, candidate-source-hashes.json,
 local-final-verification.json, official-gate-verification.json,
 public-delivery.json, remote-enforcement.json, candidate-backup-verification.json
 в labor-v4.8-verification каталоге текущего desktop task.
+
+
+## Уточнение порядка согласования и частичная приёмка владельца
+
+После публикации владелец уточнил, что сначала требовалось согласовать решение
+нескольких вкладок и UI, затем коммитить/публиковать общий результат. Агент неверно
+разделил UI и обсуждение вкладок и признал нарушение порядка. Предыдущая запись о
+прямом разрешении runtime publish не отражает эту последующую явную коррекцию.
+ДляV4.9 сначала явно согласовать полный scope/поведение/UI и порядок выпуска,
+затем реализация, проверка, commit и публикация в согласованных границах.
+КодV4.9 пока не менялся.
+В свежем прогоне владелец сказал: Processing в целом неплох, измененияV4.6 на
+месте, пункт с серыми плашками прошёл, Projects пока принимается. Это частичная
+приёмка, остальные неупомянутые сценарии pending. Следующие тексты Processing
+и Approving:<name> записаны в TODO дляV4.9. ОткатV4.8 не запрошен.

@@ -121,6 +121,18 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V4.9: local implementation verified, delivery pending
+
+Works3.17.4.6 (texts/PDF),3.17.4.7 (tabs). Approved implementation meets the
+local gate:1522 Python checks/11 browser suites,757.951s. Automatic mode preserves
+working reload and passes control in opening order; no-signal mode leaves other
+tabs static until manual refresh. Public routes, read-only modified Approve,
+Processing/Approve/Signing out copy and native company-profile PDF are covered.
+Runtime commit, clean remote gate, publication and owner production acceptance
+are still pending; this entry does not establish a production checkpoint.
+[Protocol](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
+
+
 ### Labor V4.8: восстановленный UI и точечные исправления
 
 **completed: техническая реализация и доставка,30ноября2026, работа3.17.4.6.**

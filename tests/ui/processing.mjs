@@ -56,10 +56,10 @@ try {
         unrelated: getComputedStyle(document.querySelector('#unrelated')).backgroundColor,
         right: caption.getBoundingClientRect().right, width: innerWidth };
     });
-    assert.equal(layout.title, 'Reading your file');
+    assert.equal(layout.title, 'Reading your file...');
     assert.equal(layout.marks, 1);
     assert.deepEqual(layout.heading, layout.reference);
-    assert.match(layout.text, /Identifying objects for your estimate/);
+    assert.match(layout.text, /Detecting objects for the estimate/);
     assert(!/RFQ|Elapsed|\(F /.test(layout.text), JSON.stringify(layout));
     assert.deepEqual(layout.caption, layout.timer);
     assert.equal(layout.caption.size, '18px');

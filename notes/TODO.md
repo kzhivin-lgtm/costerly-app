@@ -18,26 +18,54 @@
 remote1506/11, artifact/enforcement и actual same-build delivery подтверждены.
 [Протокол](LABOR_V4_8_INTERFACE_2026_11_30.md).
 
-**active, P1: свежий production-прогон владельца наV4.8.**
-Проверить Lev1 Upload -> Processing -> File Review -> Project -> Review/Back,
-вложенные детали/Overhead, закрытый Dashboard/italic captions, отсутствие серых
-плашек Object, отдельные Partner/Unknown группы, светлый Password eye.
-Проверить auth/public app адрес, суммы/редактирование/Save/Approve/PDF.
-Автоматический gate не закрывает приёмку свежего model output/production latency.
-Глазик оставлен по уточнению владельца. Данные/history/PDF не перепривязаны.
+**active, P1: завершить production-приёмкуV4.8.**
+30ноября, свежий отчёт владельца: Processing в целом достаточно неплох, изменения
+V4.6 появились; пункт с серыми плашками прошёл; Partners/Projects пока принимается.
+Это частичная приёмка описанных пунктов, не всех auth/финансовых/model-output сценариев.
+Password light/dark eye и прочие неупомянутые проверки не закрывать за владельца.
+Глазик сохранён; данные/history/PDF не перепривязаны.
 
-**active, P1: спроектировать поведение новых вкладок, только обсуждение.**
-Источник: владелец. MVP-вариант одной рабочей вкладки с понятной заглушкой во
-второй/третьей рассматривается как предложение, реализация не разрешена.
-Сначала выбрать решение и его границы. Публичные app-ссылки, Cmd/Ctrl/средняя
-кнопка/контекстное меню/copy/reload/Back/Forward, company/auth и защита записи
-остаются требованиями. Не ограничивать браузерную функцию открытия вкладок.
-Номер отдельной работы сверить перед реализацией. Владелец подтвердил Cmd как
-триггер своего эпизода, но это не доказывает общий источник всех UI симптомов.
-Локальный production-auth probe: raw Core новая вкладка с cookie открывает
-холодный Object, без cookie/storage показывает Login; исходная wrapper остаётся.
-Трёхступенчатое восстановление не реализовано. ВV4.8 не добавлять tab-lock,
-новый router/reconnect или синхронизацию записей без отдельного решения.
+**active, P1: выпустить согласованную LaborV4.9.**
+Владелец после финального PDF-эскиза прямо запросил «делаем четыре девять».
+Scope: тексты/перестройка PDF работы3.17.4.6; одна рабочая вкладка3.17.4.7,
+без нового блока/major и без4.10. Тексты: Reading your file... / Detecting objects
+for the estimate; Approving: <актуальное название>; Signing out...
+
+Последнее однозначное уточнение владельца отменяет противоречивый ответ старой
+формы: ограничение одной рабочей вкладки действует во всех современных браузерах.
+Сигнал reload поддерживается: автоматическая передача следующей по порядку
+открытия после закрытия рабочей. Нет сигнала: первая работает, остальные остаются
+статичными заглушками, после close пользователь обновляет одну вручную. Без кнопок.
+Тексты заглушки: costerly.ai is already open in another tab / Please continue
+working in original tab :) одинаковым шрифтом/размером. Reload рабочей сохраняет
+её; reload ожидающей не отбирает право и сохраняет место в очереди.
+
+[verified] Локальная реализация использует ранний inline gate до зависимостей и
+инертный iframe template. Один real native working lock, короткая регистрация
+порядка и native presence/уведомления освобождения, без TTL/heartbeat/polling,
+нового worker или server/schema. beforeunload очищает право, pageswap резервирует
+только реальный переход, pagehide отменяет очередь/освобождает native locks.
+Самые ранние прототипы/manual fallback были неполными, receipts не считаются
+приёмкой текущего решения. История/границы в протоколе.
+
+Review/Back/Approve подготовлены через public wrapper; обычные bridges сохранены.
+Cmd/Ctrl/middle Approve read-only, legacy Core возвращается до auth. Blocked tab
+не запускает Core/auth. История/BFCache не возобновляет старый iframe до gate.
+Targeted реального Streamlit/Chrome прошёл: automatic+static78.200s, затем FIFO
+после owner reload102.155s, с legacy routes, offline/auth, modified links и Back.
+Дополнительный сетевой probe подтвердил: failed outer reload не оставляет orphan.
+
+[verified] Финальный PDF перенесён в renderer,58 профильных checks passed.
+Полный local gate full-final-1 passed:1522 Python/11 browser suites,757.951s.
+Build labor-v4.9-b20261130214824-pdf-tabs-detection-v8.4.29. До успешного полного
+local/clean exact-SHA remote gate и штатного publisher не публиковать.
+Владелец1декабря явно разрешил разовый архивный предел5.1MiB для4.9 после
+превышения5MiB на20095bytes. Используем тот же состав/CRC/побайтовые проверки;
+общий guard других релизов не меняется. Коммита/push пока нет, кандидат готов
+к архивированию и exact-SHA remote проверке.
+Production остаётсяV4.8. Существующие checkpoints, auth/драфты/цены/расчёты,
+история/PDF защищены. Трёхступенчатый reconnect не входит в4.9.
+[Текущий протокол и evidence](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
 
 Последний полностью принятый checkpointV3.11; partialV3.12/V4.3 сохранены.
 [Протокол](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#owner-authorized-return-to-v4530november2026).
@@ -115,6 +143,31 @@ Core/wrapper parity прошли. На новой загрузке провер�
 
 
 ## Проекты и коммерческие документы
+
+### Labor V4.9: компактный PDF коммерческого предложения
+
+**active, P1: публикация и production-приёмка.** Источник: владелец,30ноября2026,
+продолжение работы3.17.4.6. Финальный sketch-v4 принят для интеграции.
+Обычные2-3 предмета, итоги и полный EN/HE блок должны помещаться на одном A4;
+при необходимом продолжении итоги/условия не разрывать. Сохранить реальные цены,
+НДС, сроки/аванс, прежние шрифты/цифры,18pt terms pitch, previews и immutable PDFs.
+Один opaque #FFFFFF full-page rectangle первым. Основной текст чёрный, Project
+и итог bold Plex Mono600/#7E47C4, тонкие нейтрально-серые разделители, без верхней
+линии после шапки. Нет DESCRIPTION и Prices in ILS, excluding VAT. Компактные
+шапка/строки, Commercial Proposal: <project> одной строкой при наличии места,
+версия/дата ниже. Длинные названия переносятся, не обрезаются. Цветной intact
+Costerly footer, денежные U+202F/0.3em соответствуют Project/Object.
+Logo автоматически из каталога компании/Profile logo_url, нормализованный и
+frozen при выдаче, слева с сохранением aspect в высоте фактических контактов.
+Пустая рамка принадлежит только эскизу, не runtime. Старые выданные PDF не менять.
+
+[verified] Renderer интегрирован,58 PDF checks и полный local1522/11 gate прошли.
+Runtime-candidate Adda2/3 controls дают1 A4, MuPDF/Poppler inspected. Remote gate
+и actual public generation ещё не проверены. По решению «Ладно, оставляй» не
+продолжаем эксперименты с воспринимаемой beige подложкой; её причина unknown.
+Native fill/pixels white подтверждены, это не диагноз поведения просмотрщика.
+История эскизов/исследования: [протокол](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
+Контрольные файлы: output/pdf/adda-v49-format-review/. Без публикации до gate.
 
 ### Подсказывать существующие Partner и Project при вводе
 

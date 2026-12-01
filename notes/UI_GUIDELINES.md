@@ -3,6 +3,54 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V4.9, approved scope, local verification passed
+
+Approved copy: Reading your file... / Detecting objects for the estimate,
+Approving: <current object name>, Signing out... . The blocked-tab heading is
+costerly.ai is already open in another tab, followed by Please continue working
+in original tab :) in the same type and size. No button or takeover control.
+
+One native working tab is permitted. With pageswap activation support, successful
+reload retains the original tab and closing it automatically activates the next
+live tab in opening order. Reloading a waiting tab preserves its place and cannot
+take over. Without that signal, the first tab works and subsequent tabs remain
+static placeholders; there is no automatic handoff. Manual browser reload/new
+entry can claim a released right. This latest explicit owner instruction
+supersedes the contradictory older form answer and unrestricted fallback.
+
+The gate runs inline before dependencies; Core stays in an inert template until
+grant. Native presence/release events preserve FIFO without heartbeat, polling,
+TTL, worker or server/schema changes. Public Review/Back/Approve links remain in
+the wrapper, ordinary bridges retain existing behavior, modified Approve is
+read-only. Nonembedded legacy Core returns to the wrapper before authentication.
+Activation loads the destination's current saved state, not another tab's unsaved
+draft. Existing auth, drafts, calculations, immutable issued history and accepted
+V4.8 UI remain protected. Three-stage reconnect is outside this release.
+
+Approved PDF: one opaque #FFFFFF A4 rectangle first, native text/vector contents
+above. Compact header/rows fit ordinary two/three-object quotes with complete
+EN/HE terms. Totals and all terms stay together when another sheet is necessary.
+Remove DESCRIPTION and the standalone Prices in ILS, excluding VAT note. Keep
+real financial values, existing numeral faces, text sizes and 18pt terms pitch.
+Commercial Proposal: <project> shares a line when it fits; long names wrap without
+clipping. Version/date remain below. Project name and total share bold Plex Mono600
+and #7E47C4, main text is black, thin rules neutral grey, no top header rule.
+Retain the original intact colored Costerly footer SVG and native U+202F narrow
+money spaces at the measured 0.3em gap.
+
+Company logo comes automatically from company catalog/Profile logo_url through
+the existing normalization and issuance snapshot. Preserve aspect and all artwork,
+left-align within its area and match the first-to-last contact line bounds.
+The empty logo rectangle belongs only to the sketch. No hardcoded substitute.
+Previously issued files remain immutable. The owner accepted the current v4 sketch
+for integration after reporting beige paper; the perceived cause remains unknown.
+Do not reopen background experiments without a request.
+
+Runtime integration is complete locally. Full local gate passed: 1522 Python
+checks (including 58 PDF checks), all 11 browser suites, 757.951s. Clean exact-SHA
+remote gate and public delivery remain unverified. V4.9 is not published.
+[Scope and evidence](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
+
 ## Labor V4.8, owner approved30November2026
 
 Reapply the approvedV4.6 presentation afterV4.7 restoredV4.5. Processing uses

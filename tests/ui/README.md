@@ -8,6 +8,23 @@ Each shard and the final consolidated artifact preserve failure evidence.
 Local default runner still runs the full original sequence. No suite, assertion,
 deadline, remote rule, dependency lock or docs-only boundary is weakened.
 
+Labor V4.9 extends Screen recovery without adding/removing suites. The early
+inline gate owns a real Web Lock before Core/auth. pageswap+activation browsers
+reserve a successful reload and automatically activate the next live tab in
+opening order on close. Native per-document presence and release notifications
+retain order without polling, TTL or a worker; a short native mutex assigns order.
+No-signal browsers keep their first tab working and the rest statically blocked,
+with no button or automatic takeover; a manual reload/new tab can claim a released
+right. This is the owner's latest explicit MVP policy, not unrestricted multi-tab.
+The suite checks reload, waiting reload, delayed main bootstrap, close during
+bootstrap, skipped closed waiters, failed outer reload, offline, modified links,
+legacy Core before auth, read-only Approve, auth/recovery and Back/BFCache. The
+iframe is inert template content until grant, because parser-created iframes can
+be restored by history before wrapper script. Every original assertion remains.
+PDF checks cover the approved black/neutral/lilac layout, automatic Profile logo
+left-fit/contact bounds, compact A4, native U+202F currency and immutable history.
+Processing/current-name Approve/Signing out copy checks remain in existing suites.
+
 Labor V4.8 reapplies all V4.6 contracts after the owner-approved V4.7 return.
 Processing compares its mark/ink heading against the real shared Project header
 at1280/390/320 and retains every timer/progress case. Calculation holds the real

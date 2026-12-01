@@ -388,6 +388,9 @@ from use_cases.platform_admin import PlatformAccess
 config_path=(STATE / 'scenario.json')
 def scenario():
  return json.loads(config_path.read_text()) if config_path.exists() else {}
+from ui import workflow_links, public_entry
+workflow_links._public_base_url=lambda:'http://127.0.0.1:8796/'
+public_entry._is_core_host=lambda:bool(scenario().get('public_entry'))
 object_detail.get_supabase_client=Client
 object_detail.fetch_rfq_object_detail_draft=lambda *a,**kw:[]
 def approve_saved_object(**kwargs):
@@ -707,6 +710,9 @@ if scenario().get('last_estimate_latency'):
  file_review.load_file_review_document_identity_publication=delayed_read(file_review.load_file_review_document_identity_publication,2,'identity')
  for name in ['fetch_rfq_object_estimates','fetch_rfq_estimate_pricing_overrides','fetch_rfq_estimate_material_plan']:
   setattr(estimation,name,delayed_read(getattr(estimation,name),3,name))
+if scenario().get('public_entry') and st.context.is_embedded is False:
+ record('public-entry-source '+json.dumps({'url':st.context.url,'query':st.query_params.to_dict(),
+  'entry_names':list(app.redirect_core_entry.__code__.co_names)}))
 app.main()
 if scenario().get('late_review_ack'):
  from streamlit.runtime.scriptrunner import get_script_run_ctx

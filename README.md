@@ -9,6 +9,10 @@ Core/wrapper build `labor-v4.8-b20261130175102-interface-detection-v8.4.29` по
 Свежий прогон владельца pending. Несколько вкладок: только обсуждение,
 реализация lock/router/reconnect не входит вV4.8.
 [Протокол](notes/LABOR_V4_8_INTERFACE_2026_11_30.md).
+КандидатV4.9: согласованные тексты, защита вкладок/FIFO и PDF из Profile.
+Полный local1522/11 passed, clean remote gate и доставка ещё ожидаются.
+[Текущая работа](notes/LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
+
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
 Сохранён [полный checkpoint V4.3 с частичной приёмкой](notes/LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),

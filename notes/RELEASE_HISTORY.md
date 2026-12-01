@@ -35,6 +35,12 @@ runtime. Documentation-only обновление журналов не повы�
 
 ## Labor V4
 
+- **V4.9, candidate, not published**: approved texts, one working tab with
+  automatic FIFO/reload preservation or static/manual-refresh fallback,
+  public navigation and final company-profile PDF layout. Full local1522/11
+  passed757.951s; remote gate/public delivery pending. Works3.17.4.6/3.17.4.7.
+  [Protocol](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
+
 - **V4.8,30.11.2026: восстановленный UI V4.6 и дополнительные правки**, runtime
   `5808ae1a`: Processing mark/ink/objects, Object placeholders, Unknown Partner
   grouping и светлый native Password eye. Полные local/cleanremote1506/11,
