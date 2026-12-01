@@ -91,6 +91,7 @@ def _net_unit(value: Any) -> str | None:
     normalized = " ".join(str(value or "").casefold().split())
     return {
         "m2": "m²", "m²": "m²", "sqm": "m²", "square metre": "m²", "square meter": "m²",
+        "m3": "m³", "m³": "m³", "cubic metre": "m³", "cubic meter": "m³",
         "m": "m", "metre": "m", "meter": "m", "lm": "m",
         "mm": "mm", "kg": "kg", "l": "l", "piece": "piece", "sheet": "sheet",
     }.get(normalized)

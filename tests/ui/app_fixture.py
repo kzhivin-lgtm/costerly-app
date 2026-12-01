@@ -101,6 +101,12 @@ def read_plans(_client, estimate_id):
  if scenario().get('labor_ready'):
   source={key:sample['parts'].get(key) for key in ('run_id','estimate_id','input_ids','source_audit_sha256','overlay_revision')}
   rows=[{**row,'plan_payload':{**row['plan_payload'],'parts_check_source':source}} for row in rows]
+ if scenario().get('solid_wood'):
+  from tests.test_solid_wood import wood_plan
+  timber=wood_plan()
+  rows=[{**row,'plan_payload':{**row['plan_payload'],
+    'parts_check':{**row['plan_payload'].get('parts_check',{}), 'object-001':timber['parts_check']['o']},
+    'object_quantities':{**row['plan_payload'].get('object_quantities',{}),'object-001':1}}} for row in rows]
  if scenario().get('front_panels'):
   choice=(STATE/'front-choice').read_text() if (STATE/'front-choice').exists() else 'ldsp'
   rows=[{**row,'plan_payload':front_plan(row['plan_payload'],choice)} for row in rows]

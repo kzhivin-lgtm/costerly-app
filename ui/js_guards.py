@@ -2731,6 +2731,7 @@ def install_object_detail_input_guard(
                     for (const cell of row.querySelectorAll(':scope > .object-detail-cost-summary .object-detail-cost-value')) cell.textContent = '—';
                 };
                 const valueFor = row => {
+                    if (row.dataset.costBand === 'solid-wood' && row.hidden) return null;
                     let value;
                     if (row.dataset.laborAggregate === 'true') {
                         const known = children(row).map(valueFor).filter(Boolean);
@@ -2769,6 +2770,14 @@ def install_object_detail_input_guard(
                                 const residual = Math.max(0, area - full * batch.batch_m2);
                                 return sum + full * batch.batch_m2 * perM2 + (residual > 1e-10
                                     ? batch.setup_hours + residual * (perM2 - batch.setup_hours / batch.batch_m2) : 0);
+                            }, 0);
+                        }
+                        if (row.dataset.costBand === 'solid-wood' && !pending && !explicit.has('solid-wood') && row.dataset.solidBatches) {
+                            const ratio = nextCount / count;
+                            hours = JSON.parse(row.dataset.solidBatches).reduce((sum, batch) => {
+                                const own = Number(batch.own_count) * ratio, other = Number(batch.other_count);
+                                return sum + (Number(batch.variable_minutes) * ratio
+                                    + Number(batch.setup_minutes) * own / (own + other)) / 60;
                             }, 0);
                         }
                         if (!Number.isFinite(hours)) return null;
@@ -3030,10 +3039,16 @@ def install_object_detail_input_guard(
                     coatingRow.dataset.coatingBatches = JSON.stringify(result.part_coating.batches || []);
                     coatingRow.dataset.costUnknown = String(result.part_coating.hours == null && result.labor_hours_overrides?.['part-coating'] == null);
                 }
+                const solidRow = parentDoc.querySelector('[data-cost-band="solid-wood"]');
+                if (solidRow) {
+                    solidRow.hidden = !(result.solid_wood?.operations?.length || result.solid_wood?.partial
+                        || result.labor_hours_overrides?.['solid-wood'] != null);
+                    solidRow.dataset.solidBatches = JSON.stringify(result.solid_wood?.quantity_batches || []);
+                }
                 for (const input of parentDoc.querySelectorAll('[data-field="labor_hours"]')) {
                     const perItem = result.labor_hours_overrides?.[input.dataset.lineId];
                     const computed = result.labor_block_hours?.[input.dataset.lineId];
-                    if (input.dataset.lineId === 'part-coating' && result.part_coating && computed == null && perItem == null) {
+                    if (((input.dataset.lineId === 'part-coating' && result.part_coating) || input.dataset.lineId === 'solid-wood') && computed == null && perItem == null) {
                         delete input.dataset.originalValue;
                         setEditableValue(input, '—');
                         continue;

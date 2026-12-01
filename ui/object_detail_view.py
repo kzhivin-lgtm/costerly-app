@@ -504,11 +504,29 @@ def work_details_html(rows, *, key=None) -> str:
     return f'<ul class="object-detail-reference-list"{attr}>' + work_detail_rows_html(rows) + '</ul>'
 
 
+def solid_wood_detail_rows(audit):
+    if not audit or not audit.get('parts'):
+        return []
+    rows = [{'row_key': f"solid:{i}", 'text': f"{row['label']} · {float(row['planned_minutes']):.1f} min"}
+            for i, row in enumerate(audit.get('operations', ()))]
+    if rows:
+        rows.append({'row_key': 'solid:allowance', 'text': 'Planning allowance ×1.25 included; coating preparation counted separately'})
+    labels = {'solid_wood_geometry_unresolved': 'Review solid wood geometry',
+              'solid_wood_special_geometry': 'Special contours or cutouts require review',
+              'solid_wood_external_route': 'External solid wood machining requires a quote'}
+    return rows + [{'row_key': f'solid:issue:{i}', 'text': labels[row['issue']]}
+                   for i, row in enumerate(audit.get('issues', ()))]
+
+
 def coating_detail_rows(audit):
-    return [{"row_key": row['row_key'], "text":
+    rows = [{"row_key": row['row_key'], "text":
              f'{row["finish"]} · {row["area"]} · {row["norm"]} · {row["rate"]}'
              + (' · Batch preparation included' if batch.get('batch_m2') else '')}
             for row, batch in zip(coating_table_section(audit)['rows'], (audit or {}).get('batches', []))]
+    rows += [{'row_key': f"solid-finish:{op['operation']}",
+              'text': f"{op['label']} · Included in finish recipe"}
+             for op in (audit or {}).get('preparation_operations', ())]
+    return rows
 
 
 def coating_details_html(audit) -> str:

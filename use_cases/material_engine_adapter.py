@@ -995,6 +995,8 @@ def _offer_kind(offer: Mapping[str, Any]) -> str:
     has_length = _positive(dimensions.get("length_mm")) is not None
     has_width = _positive(dimensions.get("width_mm")) is not None
     unit = _canonical_unit(offer.get("normalized_unit"))
+    if unit == 'm3' and _canonical_unit(offer.get('purchase_unit') or offer.get('source_unit') or unit) == 'm3':
+        return 'volume_direct'
     if has_length and has_width:
         return "sheet"
     if has_length and unit in _LINEAR_UNITS:
@@ -1038,7 +1040,7 @@ def _purchase_price_and_quantity(
     if normalized_price is None:
         return None
 
-    if kind == "area_direct":
+    if kind in {"area_direct", "volume_direct"}:
         return _ex_vat(normalized_price, offer, vat_percent), Decimal("1")
 
     if kind == "sheet":
@@ -1153,7 +1155,7 @@ def company_supply_candidates(
                 item, pricing_policies=policies,
                 purchasable_dimensions=status_dimensions,
             )
-            package_is_complete = kind in {"piece", "area_direct", "linear_cut"} and status.missing == ("purchase format",)
+            package_is_complete = kind in {"piece", "area_direct", "linear_cut", "volume_direct"} and status.missing == ("purchase format",)
             if status.tone not in {"blue", "green"} and not package_is_complete:
                 continue
             offer_id = str(offer.get("offer_id") or "").strip()
@@ -1581,6 +1583,8 @@ def build_material_plan(
             if hint_tokens:
                 positions = tuple(row for row in positions if hint_tokens <=
                                   set(normalize_material_phrase(row.get("canonical_name")).split()))
+            from use_cases.solid_wood import reference_stock_context
+            _, positions, _ = reference_stock_context(material, specs, positions)
             specs, default_trace = _active_default_specifications(
                 material_family=str(material.get("family") or ""),
                 specifications=specs,
@@ -1630,13 +1634,18 @@ def build_material_plan(
                 ),
             )
             if selection_key is None:
+                if any(p.get('solid_wood_recipe') for p in parts):
+                    unresolved.append(f"{object_id}:{requirement_id}")
+                    reasons.add('solid_wood_m3_quote_required')
+                    continue
                 add_assumption_fallback(reason_code="material_pricing_key_incomplete")
                 reasons.add("assumption_fallback")
                 continue
+            reference_specs, reference_positions, solid_trace = reference_stock_context(material, specs, positions)
             _reference_key, reference_candidates = israel_reference_supply_candidates(
                 material_family=cache_key[1],
-                specifications=specs,
-                reference_positions=positions,
+                specifications=reference_specs,
+                reference_positions=reference_positions,
                 material_pricing_policies=catalogs.get("material_pricing_policies") or (),
                 material_families=catalogs.get("material_families") or (),
                 price_scope=price_scope,
@@ -1716,9 +1725,37 @@ def build_material_plan(
                             })
                     for candidate in compatible
                 )
+            solid_boards = (material.get('family') == 'timber_solid_wood_panel' and
+                            any((p.get('solid_wood_recipe') or {}).get('stock_form') == 'boards' for p in parts))
+            solid_recipes = [p['solid_wood_recipe'] for p in parts if p.get('solid_wood_recipe')]
+            if solid_recipes:
+                expected_thickness = _positive(specs.get('thickness_mm'))
+                compatible = tuple(c for c in compatible if c.authority != 'company' or
+                    _positive((c.label_specifications or {}).get('thickness_mm',
+                         (c.label_specifications or {}).get('thickness'))) in (None, expected_thickness))
+                if solid_recipes[0]['stock_form'] == 'finished_component':
+                    compatible = tuple(c for c in compatible if c.authority == 'company' and
+                        re.search(r'prefinished|finished component|finished tabletop|готов.*столешниц', c.display_name, re.I))
+            if solid_boards:
+                raw_thickness = _positive(specs.get('thickness_mm'))
+                compatible = tuple(c for c in compatible if c.purchase_kind == 'volume_direct'
+                                   and (c.authority != 'company' or
+                                        (_positive((c.label_specifications or {}).get('thickness_mm',
+                                             (c.label_specifications or {}).get('thickness'))) in (None, raw_thickness)))
+                                   and not re.search(r'edge.?glued|glued panel|butcher.?block|לאמי', c.display_name, re.I))
+                grade = next(p['solid_wood_recipe']['grade'] for p in parts if p.get('solid_wood_recipe'))
+                selection_key = f"{selection_key}|dry-boards={raw_thickness}|grade={grade}"
+                compatible = tuple(replace(c, selection_key=selection_key) for c in compatible)
+                if solid_trace and any(c.authority == 'israel_reference' for c in compatible):
+                    applied_defaults.append({'object_id': str(object_id), 'material_requirement_id': requirement_id,
+                                             **solid_trace})
             for candidate in compatible:
                 candidates[candidate.candidate_id] = candidate
             candidate_ids = tuple(candidate.candidate_id for candidate in compatible)
+            if not candidate_ids and solid_recipes:
+                unresolved.append(f"{object_id}:{requirement_id}")
+                reasons.add('solid_wood_m3_quote_required')
+                continue
             if not candidate_ids:
                 add_assumption_fallback(
                     reason_code="no_company_or_israel_candidate", selection_key=selection_key,
@@ -1786,7 +1823,9 @@ def build_material_plan(
                         material_requirement_id=requirement_id,
                         length_mm=part.get("length_mm"),
                         width_mm=part.get("width_mm"),
-                        volume_mm3=(part_quantity * part_length * part_width * thickness
+                        volume_mm3=(part_quantity * Decimal(part['solid_wood_recipe']['volume_per_part_mm3'])
+                                    if part.get('solid_wood_recipe') and part_quantity is not None else
+                                    part_quantity * part_length * part_width * thickness
                                     if thickness is not None and part_quantity is not None
                                     and part_length is not None and part_width is not None else None),
                         rotation_allowed=bool(part.get("rotation_allowed")),

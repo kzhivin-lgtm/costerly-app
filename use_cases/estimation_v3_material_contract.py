@@ -36,7 +36,7 @@ _FORBIDDEN_TERMS = frozenset({
     "price", "cost", "rate", "hour", "labor", "operation", "machine",
     "overhead", "vat", "markup", "sale", "route",
 })
-_VALID_UNITS = frozenset({"m²", "m", "mm", "kg", "l", "sheet", "piece"})
+_VALID_UNITS = frozenset({"m²", "m³", "m", "mm", "kg", "l", "sheet", "piece"})
 
 
 def _number(value: Any, *, positive: bool = False) -> float | None:

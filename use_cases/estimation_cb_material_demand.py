@@ -549,6 +549,18 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 variant = "white"
             finish_group = visual_stock.get("finish_group") if visible_veneer else None
             demand_role = "visible_sheet" if visible_veneer else role
+            solid_recipe = None
+            if family == 'timber_solid_wood_panel' and not unit:
+                from use_cases.solid_wood import stock_recipe
+                solid_recipe = stock_recipe({**part_source, 'measurements': measurements},
+                                            {'source_name': name, 'specification': spec})
+                if solid_recipe:
+                    spec['thickness_mm'] = float(solid_recipe['rough_thickness_mm'])
+                    if solid_recipe['species']:
+                        spec['species'] = solid_recipe['species']
+                    if solid_recipe['stock_form'] == 'boards':
+                        name = f"{solid_recipe['species'] or 'Solid wood'} dry boards {spec['thickness_mm']:g} mm"
+                        identity_hint = None
             key = (demand_role, family, name, basis, unit, tuple(sorted(spec.items())), fallback_reason,
                    variant, finish_group)
             if role == "mirror":
@@ -590,7 +602,8 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             ]))
             material["part_sources"].append({**part_source, "quantity": cut_quantity, "unit": unit,
                                              "source_quantity": row["quantity"], "source_unit": row.get("unit"),
-                                             "measurements": measurements})
+                                             "measurements": measurements,
+                                             **({'solid_wood_recipe': solid_recipe} if solid_recipe else {})})
             if unit:
                 material["quantity"] += quantity * measurements["length"]["mm"] / 1000 if unit == "m" else quantity
             elif has_sheet_geometry:
@@ -608,6 +621,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                     ),
                     "basis": "construction_assumption", "evidence_refs": refs,
                     "assumption_reason": "Cut geometry comes from the preliminary Parts estimate.",
+                    **({'solid_wood_recipe': solid_recipe} if solid_recipe else {}),
                 })
                 if EDGE_FAMILY in allowed_material_families and not fallback_reason:
                     edge = sheet_edge_run(
@@ -812,7 +826,9 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
                              {**{key: material.get(key) for key in ("requirement_id", "source_name", "unit", "quantity",
                                                                   "material_role")},
                               **({key: material[key] for key in ("family", "specification")}
-                                 if material.get("geometry_pending") else {})}
+                                 if material.get("geometry_pending") else {}),
+                              **({key: material[key] for key in ('family', 'specification', 'part_sources')}
+                                 if material.get('family') == 'timber_solid_wood_panel' else {})}
                              for material in item["materials"]
                          ],
                          "blocks": [{key: block[key] for key in ("id", "name", "basis") if key in block}

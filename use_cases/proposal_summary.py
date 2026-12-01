@@ -9,7 +9,7 @@ from io import BytesIO
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-SUMMARY_TEMPLATE = "labor-v5.1-summary"
+SUMMARY_TEMPLATE = "labor-v5.2-summary"
 SUMMARY_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 TEMPLATE_PATH = Path(__file__).parents[1] / "assets/templates/summary_v5_1.xlsx"
 MONEY_FORMAT = '#,##0" ₪"'
@@ -17,7 +17,7 @@ QUANTITY_FORMAT = '#,##0.00'
 HEIGHTS = {key: value * 72 / 2.54 for key, value in
            {"logo": 1.20, "separator": .50, "heading": .80, "position": .65}.items()}
 WORK_STAGES = (
-    ("sheet-processing", "sheet_processing", "Part Production"),
+    ("part-production", "sheet_processing", "Part Production"),
     ("part-coating", "part_coating", "Part Coating"),
     ("assembly-stage", "assembly", "Assembly"),
     ("preparation-packing", "preparation_packing", "Preparation and Packing"),
@@ -144,7 +144,9 @@ def summary_rows(snapshot):
         work = saved.get("labor_work") or {}
         blocks = saved.get("labor_blocks") or {}
         for key, legacy_key, label in WORK_STAGES:
-            metric = work.get(key) if key in work else blocks.get(legacy_key)
+            metric = work.get(key) if key in work else (
+                work.get('sheet-processing') if key == 'part-production' and 'sheet-processing' in work
+                else blocks.get(legacy_key))
             if metric is None:
                 continue
             group = work_rows.setdefault(key, {"name": label, "hours": [], "taxes": [], "total": []})
@@ -193,7 +195,7 @@ def _text(cell, value, *, center=False):
     cell.value = str(value or "")
     cell.data_type = "s"
     cell.alignment = Alignment(horizontal="center" if center else "left",
-                               vertical="center", shrinkToFit=True)
+                               vertical="center", shrinkToFit=False)
 
 
 def build_summary_xlsx(*, snapshot):
@@ -203,6 +205,9 @@ def build_summary_xlsx(*, snapshot):
     materials, labor = summary_rows(snapshot)
     workbook = load_workbook(TEMPLATE_PATH)
     sheet = workbook.active
+    # User-approved widths in cm; OOXML widths are character units at 96 dpi.
+    for column, cm in {'B': 9, 'C': 5, 'D': 2.3, 'E': 2.3, 'F': 2.3, 'G': 2.3}.items():
+        sheet.column_dimensions[column].width = (cm * 96 / 2.54 - 5) / 7
     styles = {key: [copy(sheet.cell(row, col)._style) for col in range(2, 10)] for key, row in
               {"heading": 4, "position": 5, "total": 12, "labor_heading": 14, "grand": 21}.items()}
     for merged in list(sheet.merged_cells.ranges):
@@ -229,6 +234,10 @@ def build_summary_xlsx(*, snapshot):
         sheet.row_dimensions[row].height = HEIGHTS["heading" if "heading" in kind else "position"]
         for col, style in enumerate(styles[kind], 2):
             sheet.cell(row, col)._style = copy(style)
+            if kind == 'position':
+                font = copy(sheet.cell(row, col).font)
+                font.name, font.sz = 'Arial', 10
+                sheet.cell(row, col).font = font
 
     def aggregate(cell, column, first, last):
         target = sheet[cell]

@@ -573,7 +573,11 @@ def labor_work_metrics(state, *, quantity=1, overrides=None):
         Decimal(str(additional['hours'])) * count, partial=additional['partial']))
     checking, packing, _ = preparation_pay_metrics(state, quantity=quantity, overrides=overrides)
     work['trial-fit'], work['packing'] = checking, packing
-    work['part-production'] = sheet
+    solid = state.get('solid_wood')
+    solid_metric = labor_pay_metrics(solid['hours'], partial=solid['partial']) if solid else None
+    work['solid-wood'] = manual('solid-wood', solid_metric)
+    production = _sum_labor_metrics([sheet, work['solid-wood']]) if work['solid-wood'] is not None else sheet
+    work['part-production'] = production
     assembly_rows = [work['assembly'], work['additional-assembly']]
     if work['assembly'] is None and 'hardware-fitting' in overrides:
         assembly_rows.append(work['hardware-fitting'])
@@ -581,8 +585,8 @@ def labor_work_metrics(state, *, quantity=1, overrides=None):
                               if work['assembly'] is not None or any(key in overrides for key in
                                   ('additional-assembly', 'hardware-fitting')) else None)
     work['preparation-packing'] = _sum_labor_metrics([checking, packing])
-    work['labor'] = (_sum_labor_metrics([sheet, work['part-coating'], work['assembly-stage'], work['preparation-packing']])
-                     if any(work[key] is not None for key in ('sheet-processing', 'assembly-stage', 'preparation-packing'))
+    work['labor'] = (_sum_labor_metrics([production, work['part-coating'], work['assembly-stage'], work['preparation-packing']])
+                     if any(work[key] is not None for key in ('part-production', 'assembly-stage', 'preparation-packing'))
                      or 'part-coating' in overrides or (state.get('coating') or {}).get('batches') else None)
     return work
 
@@ -601,8 +605,8 @@ def with_coating_work(work, audit, *, quantity=1, overrides=None):
     work = {key: ({**value, **{field: Decimal(str(value[field])) for field in ('hours', 'pay', 'taxes', 'total')}}
                   if value is not None else None) for key, value in work.items()}
     work['part-coating'] = coating_pay_metrics(audit, quantity=quantity, overrides=overrides)
-    work['labor'] = _sum_labor_metrics([work[key] for key in (
-        'sheet-processing', 'part-coating', 'assembly-stage', 'preparation-packing')])
+    work['labor'] = _sum_labor_metrics([work.get('part-production', work.get('sheet-processing')),
+        work['part-coating'], work['assembly-stage'], work['preparation-packing']])
     return work
 
 
@@ -719,5 +723,8 @@ def _load_object_sheet(client, report, *, company_id, estimate_id, object_id, pl
     )
     result["issues"] = describe_layout_issues(result["issues"], layout, report)
     from use_cases.part_coating import calculate_part_coating
+    from use_cases.solid_wood import calculate_solid_wood
+    solid = calculate_solid_wood(plan, object_id=object_id, machinery=machinery)
     return {"status": "ready", "result": result,
+            **({'solid_wood': solid} if solid['parts'] else {}),
             "coating": calculate_part_coating(plan, object_id=object_id, report=report, machinery=machinery)}

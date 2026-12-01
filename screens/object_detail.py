@@ -362,8 +362,11 @@ def _material_editor(context: ObjectDetailContext) -> None:
             labor_hours_overrides=data.get("labor_hours_overrides", {}),
             labor_block_hours=data.get("labor_block_hours", {}),
             part_coating=data.get('part_coating'),
+            solid_wood=data.get('solid_wood'),
             reference_lists=[{"key": "coating", "rows_html": object_detail_view.work_detail_rows_html(
-                object_detail_view.coating_detail_rows(data.get('part_coating')))}],
+                object_detail_view.coating_detail_rows(data.get('part_coating')))},
+                {'key': 'solid-wood', 'rows_html': object_detail_view.work_detail_rows_html(
+                    object_detail_view.solid_wood_detail_rows(data.get('solid_wood')))}],
             labor=data.get("labor"),
             cost_policy=data.get("cost_policy"),
         )

@@ -1,0 +1,118 @@
+from copy import deepcopy
+from decimal import Decimal
+from io import BytesIO
+
+import pytest
+from openpyxl import load_workbook
+from tests.test_estimation_cb_material_demand import _part, _input
+from tests.test_proposal_summary import saved_snapshot
+from tests.test_solid_wood import wood_plan
+from use_cases.estimation_cb_material_demand import calculate_cb_materials
+from use_cases.material_engine_adapter import replan_material_norm_snapshot
+from use_cases.estimation_labor_v1 import labor_work_metrics
+from use_cases.solid_wood import calculate_solid_wood
+from use_cases.proposal_summary import build_summary_xlsx, summary_rows, HEIGHTS
+
+
+def solid_catalog():
+    family='timber_solid_wood_panel'
+    return {'company_id':'company-1','families':[family],'catalogs':{
+        'material_families':[{'family_id':'wood','family_code':family,'active':True}],
+        'material_pricing_policies':[{'family_id':'wood','pricing_key_attribute_codes':['species','thickness'],
+                                      'purchase_format_policy':'source_defined','active':True}],
+        'items':[{'company_material_id':'oak50','canonical_name':'Oak dry boards 50 mm','status':'private',
+                  'specifications':{'material_family':family,'species':'oak','thickness_mm':50}}],
+        'offers':[{'offer_id':'oak-m3','company_material_id':'oak50','status':'active','currency':'ILS',
+                   'price_scope':'material_only','normalized_price':10000,'source_price':10000,
+                   'normalized_unit':'m3','source_unit':'m3','purchase_unit':'m3','conversion_factor':1,
+                   'vat_included':False,'purchasable_dimensions':{}}]}}
+
+
+def solid_parts():
+    p=_part('tabletop',quantity=1,material_note={'source_text':['Solid oak wood'],
+             'refs':['view-1:N01'],'basis':'ocr_material_note'},dimensions={
+             a:{'mm':v,'refs':['view-1:D01']} for a,v in [('length',2000),('width',1000),('thickness',40)]})
+    return {'stage':'Parts Check','run_id':'run-1','objects':{'object-1':{'parts':[p]}}}
+
+
+def test_parts_to_cubic_purchase_to_manufacturing_and_quantity_replan():
+    result=calculate_cb_materials(parts_report=solid_parts(),input_rows=[_input()],catalog_context=solid_catalog())
+    plan=result['material_plan'];line,=plan['lines']
+    assert line['purchase_kind']=='volume_direct'
+    assert line['purchase_quantity']==pytest.approx(.1331)
+    assert line['price_per_purchase_unit']==10000
+    assert line['total_cost']==pytest.approx(1331)
+    audit=calculate_solid_wood(plan,object_id='object-1')
+    assert Decimal(audit['planned_minutes'])==Decimal('260.74375')
+    second,_=replan_material_norm_snapshot(plan,{}, {'object-1':2},{},
+        changed_keys={line['selection_key']},quantity_ratios={'object-1':Decimal(2)})
+    second['object_quantities']={'object-1':2}  # Runtime publishes the priced configuration with the replan.
+    assert second['lines'][0]['purchase_quantity']==pytest.approx(.2662)
+    assert Decimal(calculate_solid_wood(second,object_id='object-1')['planned_minutes'])==Decimal('481.4875')
+
+
+def test_manufacturing_is_in_part_production_total_once_and_manual_override_survives():
+    from tests.test_labor_work_editing import labor_state
+    state=labor_state();state['solid_wood']=calculate_solid_wood(wood_plan(2),object_id='o')
+    before=labor_work_metrics(labor_state(),quantity=2)
+    work=labor_work_metrics(state,quantity=2)
+    extra=Decimal('481.4875')/60
+    assert work['part-production']['hours']==before['part-production']['hours']+extra
+    assert work['labor']['hours']==before['labor']['hours']+extra
+    edited=labor_work_metrics(state,quantity=2,overrides={'solid-wood':'5'})
+    assert edited['solid-wood']['hours']==10
+    assert edited['part-coating']==work['part-coating']
+
+
+def test_summary_exports_combined_production_and_exact_saved_costs_with_new_layout():
+    source=saved_snapshot()
+    for line in source['calculation']['lines']:
+        raw=line['raw_agent_json'];m=deepcopy(raw['labor'])
+        m.update(hours=2,pay=100,taxes=25,total=125)
+        raw['labor_work']['part-production']=m;raw['labor']=m
+    materials,labor=summary_rows(source)
+    assert labor[0]['hours']==4 and labor[0]['total']==250
+    sheet=load_workbook(BytesIO(build_summary_xlsx(snapshot=source))).active
+    for col,cm in {'B':9,'C':5,'D':2.3,'E':2.3,'F':2.3,'G':2.3}.items():
+        assert (sheet.column_dimensions[col].width*7+5)*2.54/96==pytest.approx(cm)
+    for row in sheet.iter_rows(min_row=5,max_row=5,min_col=2,max_col=9):
+        for cell in row:
+            assert cell.font.name=='Arial' and cell.font.sz==10
+            assert not cell.alignment.shrinkToFit
+    assert sheet.row_dimensions[5].height==pytest.approx(HEIGHTS['position'])
+
+
+def test_reference_oak_stock_is_rough_select_cubic_and_never_a_cheaper_glued_panel():
+    ctx=solid_catalog();ctx['catalogs']['items']=[];ctx['catalogs']['offers']=[]
+    ctx['catalogs']['material_pricing_policies'][0]['pricing_key_attribute_codes']=['species']
+    def position(name,species,price,unit):
+        return {'reference_position_id':name,'family_code':'timber_solid_wood_panel',
+                'canonical_name':name,'specifications':{'species':species},'supply_formats':[],
+                'prices':[{'model_price_id':name,'price_typical':price,'unit':unit,'currency':'ILS',
+                           'status':'active','price_scope':'material_only'}]}
+    ctx['catalogs']['reference_positions']=[
+        position('Oak edge glued panel','oak',1,'m2'),
+        position('European Oak rough sawn lumber utility grade','european oak',100,'m3'),
+        position('European Oak planed lumber select grade','european oak',200,'m3'),
+        position('European Oak rough sawn lumber select grade','european oak',6000,'m3')]
+    result=calculate_cb_materials(parts_report=solid_parts(),input_rows=[_input()],catalog_context=ctx)
+    line,=result['material_plan']['lines']
+    assert line['purchase_kind']=='volume_direct' and line['total_cost']==pytest.approx(.1331*6000)
+    assert 'rough sawn lumber select grade' in line['display_name']
+    assert any(x.get('reference_species')=='european oak' for x in result['material_plan']['applied_material_defaults'])
+
+
+def test_normalized_cubic_price_does_not_make_a_whole_board_fractional_purchase():
+    from use_cases.material_engine_adapter import _offer_kind
+    assert _offer_kind({'normalized_unit':'m3','source_unit':'piece','purchase_unit':'piece',
+                        'purchasable_dimensions':{'length_mm':2000,'width_mm':100}})!='volume_direct'
+
+
+def test_purchased_panel_requires_its_finished_thickness_and_finished_component_needs_quote():
+    from use_cases.solid_wood import reference_stock_context
+    material={'part_sources':[{'solid_wood_recipe':{'stock_form':'ready_panel'}}]}
+    positions=[{'specifications':{'species':'oak','thickness':t},'prices':[{'unit':'m2'}]} for t in [20,40]]
+    _,rows,_=reference_stock_context(material,{'species':'oak','thickness_mm':40},positions)
+    assert rows==[positions[1]]
+    material['part_sources'][0]['solid_wood_recipe']['stock_form']='finished_component'
+    assert not reference_stock_context(material,{'species':'oak','thickness_mm':40},positions)[1]

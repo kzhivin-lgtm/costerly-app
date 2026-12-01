@@ -111,6 +111,8 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
                             (saved.get('part_coating') or {}).get('booth_availability')}}
     coating = calculate_part_coating(plan, object_id=str(obj['object_id']),
                                     source_lines=lines.to_dict('records'), machinery=coating_machinery)
+    from use_cases.solid_wood import calculate_solid_wood
+    solid_basis = calculate_solid_wood(plan, object_id=str(obj['object_id']), machinery=context.get('machinery'))
     if context.get("preserve_labor"):
         if not isinstance(saved, dict) or not saved.get("labor_blocks"):
             raise ValueError("The saved labor totals are not available yet.")
@@ -121,6 +123,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
             "object_id": obj["object_id"], "estimate_id": estimate_id, "company_id": obj["company_id"],
             "quantity": quantity, "overrides": overrides, "machinery": context["machinery"],
             "source": plan.get("parts_check_source"),
+            **({'solid_wood_basis': solid_basis['basis_sha256']} if solid_basis['parts'] else {}),
             "sheets": (plan["front_material_source_sheet_basis"] if "front_material_source_sheet_basis" in plan else sheet_layout_basis(plan)), "parts": context["parts"],
         }, sort_keys=True, default=str).encode()).hexdigest()
     basis = hashlib.sha256(json.dumps({"cost_basis": "priced_configuration_v1", "labor_basis": labor_basis,
@@ -136,6 +139,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
         preparation_labor = saved["labor_blocks"].get("preparation_packing")
         preparation_audit = saved.get("preparation_packing")
         additional_audit = saved.get('additional_assembly')
+        solid_audit = saved.get('solid_wood')
         hardware_audit = saved.get('hardware_fitting')
         labor_work = saved.get("labor_work")
         if labor_work is not None:
@@ -153,6 +157,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
         preparation_labor = labor_work['preparation-packing']
         preparation_audit = state.get("preparation")
         additional_audit = state.get('additional_assembly')
+        solid_audit = state.get('solid_wood')
         from use_cases.block_assembly import partition_block_assembly
         hardware_audit = partition_block_assembly(state['assembly'])[1] if state.get('assembly') else None
     overhead = estimate_object_overhead(
@@ -173,10 +178,13 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
                "partial": bool(partial), "self_cost_ex_vat": net, "vat_amount": vat,
                "self_cost_total": round(net + vat, 2),
                "labor_blocks": {"sheet_processing": sheet_labor, "assembly": assembly_labor,
+                                **({'part_production': labor_work['part-production'], 'solid_wood': labor_work['solid-wood']}
+                                   if solid_audit and labor_work else {}),
                                 **({"preparation_packing": preparation_labor} if preparation_audit is not None or preparation_labor is not None else {}),
                                 **({"part_coating": labor_work['part-coating']} if labor_work and (
                                     'part-coating' in overrides or coating['batches'] or coating['issues']) else {})},
                "part_coating": coating,
+               **({'solid_wood': solid_audit} if solid_audit else {}),
                "preparation_packing": preparation_audit,
                "additional_assembly": additional_audit,
                "hardware_fitting": hardware_audit,
@@ -940,6 +948,7 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
         "cost_quantity": _number((plan.get("object_quantities") or {}).get(object_id), _number(obj.get("quantity"), 1)),
         "labor": cost_snapshot.get("labor"), "overhead": cost_snapshot.get("overhead"),
         "part_coating": cost_snapshot.get('part_coating'),
+        'solid_wood': cost_snapshot.get('solid_wood'),
         "labor_hours_overrides": overrides_from_lines(lines),
         "labor_block_hours": {**{key: value["hours"] for key, value in cost_snapshot.get("labor_blocks", {}).items() if value},
                               **{key: value["hours"] for key, value in cost_snapshot.get("labor_work", {}).items() if value}},
@@ -1918,6 +1927,7 @@ def front_material_preview_receipt(*, estimate_id, object_id, plan):
                       "total": summary["self_cost_total"], "partial": summary["partial"]},
         "labor": summary.get("labor"), "overhead": summary.get("overhead"),
         "part_coating": summary.get('part_coating'),
+        'solid_wood': summary.get('solid_wood'),
         "labor_hours_overrides": overrides_from_lines(lines),
         "labor_block_hours": {**{key: value["hours"] for key, value in summary["labor_blocks"].items() if value},
                               **{key: value["hours"] for key, value in summary.get("labor_work", {}).items() if value}},
@@ -2059,6 +2069,11 @@ def apply_material_plan_allocations(
     target_objects = affected_object_ids | (changed_quantity_objects or set())
     if changed_requirements is None:
         target_objects.update(checked_objects)
+    elif changed_quantity_objects:
+        # Compatible timber batches share setups. A changed member updates all
+        # solid owners through this existing allocation path, with no polling.
+        from use_cases.solid_wood import collect_parts
+        target_objects.update(p['object_id'] for p in collect_parts(plan_snapshot))
     full_context = None
     for object_id in target_objects:
         checked = checked_objects.get(object_id) or {}

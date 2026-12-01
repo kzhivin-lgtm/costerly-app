@@ -586,7 +586,47 @@ async function specialAssemblyChecks(){
  }
  report.specialAssembly={viewports:[1280,390],automaticHours:14,hardwareSeparate:true,savedReopen:true};
 }
+async function solidWoodChecks(){
+ for(const width of [1280,390]){
+  for(const name of ['full-cost-totals.json','full-cost-lines.json','labor-hours.json','object-approvals.json','object-quantities.json'])rmSync(statePath(name),{force:true});
+  const {page,core,frame}=await boot({labor_ready:true,coating:true,solid_wood:true},width);
+  await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
+  await core.getByRole('button',{name:/^continue to project$/i}).click();
+  await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
+  await expandMaterials(core);
+  await core.locator('[data-cost-band="labor"] > summary').click();
+  await core.locator('[data-cost-band="part-production"] > summary .object-detail-cost-title').click();
+  const solid=core.locator('[data-cost-band="solid-wood"]');
+  const hours=core.getByRole('textbox',{name:'Solid Wood hours',exact:true});
+  assert.equal(await hours.innerText(),'4.3');
+  await solid.locator(':scope > summary .object-detail-cost-title').click();
+  await checkReferenceRows(solid);
+  const quantity=core.locator('[data-object-quantity-input]');
+  await quantity.fill('2');await quantity.press('Tab');
+  assert.equal(await hours.innerText(),'8.0','Quantity preview keeps batch setups once');
+  await quantity.fill('1');await quantity.press('Tab');
+  assert.equal(await hours.innerText(),'4.3');
+  await hours.fill('5.0');await hours.press('Tab');
+  assert.equal(await solid.locator(':scope > summary [data-labor-column="total"]').innerText(),'₪313');
+  await core.getByRole('button',{name:'Save Changes',exact:true}).click();
+  await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
+  const saved=JSON.parse(readFileSync(statePath('full-cost-lines.json'),'utf8')).find(row=>row.source==='object_costs_v3_1').raw_agent_json;
+  assert.equal(Number(saved.labor_work['solid-wood'].hours),5);
+  assert.equal(Number(saved.labor_blocks.part_production.hours),Number(saved.labor_work['part-production'].hours));
+  assert.equal(saved.solid_wood.parts.length,1);
+  await core.getByRole('link',{name:'Back to Project',exact:true}).click();
+  await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
+  await expandMaterials(core);await core.locator('[data-cost-band="labor"] > summary').click();
+  await core.locator('[data-cost-band="part-production"] > summary .object-detail-cost-title').click();
+  assert.equal(await hours.innerText(),'5.0','Acknowledged manual value survives reopen');
+  assert.equal(await core.locator('[data-testid="stException"]').count(),0);
+  await page.screenshot({path:reportPath('solid-wood-'+width+'.png'),fullPage:true});
+  await page.close();
+ }
+ report.solidWood={viewports:[1280,390],batchPreview:true,manualSaveReopen:true};
+}
 try{
+await solidWoodChecks();
 await specialAssemblyChecks();
 await detailSaveChecks();
 await frontPanelChecks();

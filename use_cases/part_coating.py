@@ -137,6 +137,52 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
                          'material_multiplier': str(multiplier) if multiplier is not None else None, 'material_effects': effects,
                          'evidence_refs': list(dict.fromkeys([*(source.get('evidence_refs') or source.get('refs') or []),
                               *((source.get('material_note') or {}).get('refs') or [])]))})
+    # Solid wood uses the same complete wood-finish recipe. Ordinary filling
+    # and sanding are constituent preparation, never a second full-cycle fee.
+    from use_cases.solid_wood import collect_parts, source_text
+    solid_rows = collect_parts(plan, object_id=object_id, source_lines=source_lines)
+    preparation_operations = []
+    for part in solid_rows:
+        part_id, recipe, count = part['part_id'], part['recipe'], part['quantity']
+        if part_id in seen:
+            continue
+        seen.add(part_id)
+        if recipe is None or count is None:
+            issues.append({'part_id': part_id, 'issue': 'coating_geometry_unresolved'})
+            continue
+        finish = recipe['finish']
+        if finish is None:
+            continue
+        length, width, thickness = (Decimal(recipe[k]) / 1000 for k in
+                                    ('length_mm', 'width_mm', 'finished_thickness_mm'))
+        area = count * (2 * length * width + 2 * thickness * (length + width))
+        areas[finish] += area
+        multiplier, effects = _material_effects(part['source'], finish)
+        if multiplier is None:
+            material_issues.append({'part_id': part_id, 'issue': 'combined_finish_effects_unapproved'})
+        else:
+            material_totals[finish] += area * RECIPES[finish]['material_rate'] * multiplier
+        text = source_text(part['source'], part['material'])
+        if re.search(r'heavy filling|large cracks|epoxy fill|extensive repair|глубок\w* трещ|эпоксид', text, re.I):
+            issues.append({'part_id': part_id, 'issue': 'solid_wood_repair_quote_required'})
+        rows.append({'part_id': part_id, 'substrate': 'solid_wood', 'finish': finish,
+                     'quantity': float(count), 'area_m2': float(area), 'material_multiplier': str(multiplier) if multiplier is not None else None,
+                     'material_effects': effects, 'finish_basis': recipe['finish_basis'],
+                     'evidence_refs': part['source'].get('evidence_refs') or []})
+    if any(row.get('substrate') == 'solid_wood' for row in rows):
+        preparation_operations = [
+            {'operation': 'filling', 'label': 'Solid wood surface filling, where required', 'included': True},
+            {'operation': 'preparation', 'label': 'Preparatory sanding and dust removal', 'included': True},
+        ]
+        if any(row.get('substrate') == 'solid_wood' and row['finish'] == 'lacquer' for row in rows):
+            preparation_operations += [
+                {'operation': 'primer', 'label': 'Lacquer primer and intermediate sanding', 'included': True},
+                {'operation': 'lacquer', 'label': 'Clear lacquer application and cleanup', 'included': True},
+            ]
+        if any(row.get('substrate') == 'solid_wood' and row['finish'] == 'oil' for row in rows):
+            preparation_operations += [
+                {'operation': 'oil', 'label': 'Oil application, excess removal and cleanup', 'included': True},
+            ]
     availability = (machinery or {}).get('availability', {}).get('finish_wet_spray_booth')
     batches = []
     for finish, area in areas.items():
@@ -152,6 +198,9 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
     audit = {'version': VERSION, 'parts': rows, 'batches': batches, 'issues': issues, 'material_issues': material_issues,
              'area_m2': float(sum(areas.values())), 'hourly_rate': str(HOURLY_RATE),
              'consumables_rate': str(CONSUMABLES_RATE), 'booth_availability': availability}
+    if preparation_operations:
+        audit['preparation_operations'] = preparation_operations
+        audit['solid_wood_version'] = 'solid_wood_finish_v1'
     audit['partial'] = bool(issues or any(b['hours'] is None for b in batches))
     audit['hours'] = (str(sum((Decimal(b['hours']) for b in batches if b['hours'] is not None), Decimal(0)))
                       if not audit['partial'] else None)
