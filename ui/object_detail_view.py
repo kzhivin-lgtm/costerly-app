@@ -44,6 +44,8 @@ _DISCRETE_MATERIAL_UNITS = {
 
 
 def _material_quantity_decimals(unit: str, *, purchase_kind: str = "") -> int:
+    if purchase_kind == 'volume_direct' or str(unit or '').strip().lower() in {'m3', 'm³'}:
+        return 4
     if purchase_kind:
         return 0 if purchase_kind in {"sheet", "linear_stock", "piece"} else 1
     normalized = str(unit or "").lower().strip()

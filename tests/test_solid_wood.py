@@ -11,7 +11,8 @@ def wood_plan(quantity=1, text='Solid oak wood'):
             'material_note':{'source_text':[text],'refs':['drawing:1']},
             'measurements':{a:{'mm':v} for a,v in [('length',2000),('width',1000),('thickness',40)]}}
     return {'object_quantities':{'o':quantity}, 'parts_check':{'o':{'materials':[
-        {'family':'timber_solid_wood_panel','source_name':text,'specification':{},'part_sources':[source]}]}},
+        {'requirement_id':'solid-top','family':'timber_solid_wood_panel','source_name':text,
+         'material_role':'visible_sheet','unit':None,'quantity':None,'specification':{},'part_sources':[source]}]}},
         'front_panel_groups':{},'front_panel_choices':{}}
 
 
