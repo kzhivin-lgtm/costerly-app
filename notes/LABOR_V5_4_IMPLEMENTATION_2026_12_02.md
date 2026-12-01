@@ -98,7 +98,7 @@ suppression and authenticated production speed require the owner's run.
 Owner acceptance remains pending until this live check. No new feature block
 or checkpoint is authorized by this technical delivery.
 
-Candidate build: `labor-v5.4-b20261201224251-saved-result-approval`.
+Candidate build: `labor-v5.4-b20261201224946-saved-result-approval`.
 
 
 Preflight metadata diagnosis: native React acknowledgements can briefly restore
@@ -127,3 +127,16 @@ uses the same explicit font precedence as other Costerly actions. The held
 bridge placeholder control waits for the actual Object root, which is the
 existing CSS scope, before retaining its zero-height/hidden assertions. No
 watchdog or action timeout was increased and no assertion was removed.
+
+
+Legacy compatibility control: changing only the global saved order could make an
+untouched old draft stock project as two sheets instead of one, even with the
+same line and object costs. This candidate defect was caught before publication.
+Settled purchases now have a receipt on each affected stock line. Untouched
+legacy drafts keep their previous project projection; already completed legacy
+manual purchases retain their quantities/costs. Front edits use the same policy
+helper. Three controls cover repeated unrelated Save, completed old manual
+purchases and an initial shared sheet fully allocated before any approval.
+77 focused calculation/export controls passed. No production estimate was
+migrated or rewritten. The complete recovery suite also passed the font/spacing
+and original 15-second watchdog controls.

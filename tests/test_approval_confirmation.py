@@ -224,3 +224,47 @@ def test_post_save_projection_failure_keeps_project_reconcilable_and_unconfirmed
     assert st.session_state.objects_estimation_data_cache['e']['rows'] == [
         {'object_key': 'A', 'reviewed': False}, {'object_key': 'B', 'reviewed': True}]
     assert st.session_state.object_detail_data_cache[('e', 'B')] is neighbour
+
+
+def _legacy_shared_sheet():
+    return {'status': 'planned', 'reason_codes': [], 'object_material_costs': [], 'lines': [{
+        'selection_key': 'sheet', 'candidate_id': 'offer', 'display_name': 'Shared sheet', 'purchase_kind': 'sheet',
+        'purchasable_dimensions': {'length_mm': 2400, 'width_mm': 1220}, 'package_quantity': 1,
+        'price_per_purchase_unit': 100, 'purchase_quantity': 1, 'total_cost': 100,
+        'currency': 'ILS', 'authority': 'company', 'allocations': [
+            {'object_id': oid, 'material_requirement_id': 'sheet', 'demand_id': oid, 'area_mm2': 300000}
+            for oid in ('A', 'B')]}]}
+
+
+def test_unrelated_save_does_not_reinterpret_legacy_draft_purchases():
+    from use_cases.material_engine_adapter import material_review_purchases, settle_material_purchases
+    old = material_review_purchases(_legacy_shared_sheet())
+    before = estimation._project_material_purchase_rows(old, include_metadata=True)
+    assert before[0]['total_cost'] == 100
+    saved = settle_material_purchases(old, changed_keys=set())
+    assert saved['lines'] == old['lines'] and saved['object_material_costs'] == old['object_material_costs']
+    assert estimation._project_material_purchase_rows(saved, include_metadata=True) == before
+    # A later unrelated Save must not promote old drafts merely because the
+    # top-level stable order now includes every object.
+    again = settle_material_purchases(saved, changed_keys=set())
+    assert estimation._project_material_purchase_rows(again, include_metadata=True) == before
+
+
+def test_unrelated_save_preserves_completed_legacy_manual_purchases():
+    from use_cases.material_engine_adapter import material_review_purchases, settle_material_purchases, object_purchase_key
+    old = material_review_purchases(_legacy_shared_sheet(), review_order=('A', 'B'),
+        overrides={object_purchase_key('B', 'sheet'): {'purchase_quantity': 2}})
+    before = estimation._project_material_purchase_rows(old, include_metadata=True)
+    assert before[0]['total_cost'] == 300 and before[0]['purchase_quantity_value'] == 3
+    saved = settle_material_purchases(old, changed_keys=set())
+    assert saved['object_material_costs'] == old['object_material_costs']
+    assert estimation._project_material_purchase_rows(saved, include_metadata=True) == before
+
+
+def test_initial_saved_stock_is_fully_allocated_before_any_approval():
+    from use_cases.material_engine_adapter import settle_material_purchases
+    saved = settle_material_purchases(_legacy_shared_sheet())
+    rows = estimation._project_material_purchase_rows(saved, include_metadata=True)
+    assert rows[0]['purchase_quantity_value'] == 1 and rows[0]['total_cost'] == 100
+    assert sum(row['cost_ex_vat'] for row in saved['object_material_costs']) == 100
+    assert saved['lines'][0]['object_purchases']['B']['quantity'] == 0

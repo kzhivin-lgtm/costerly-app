@@ -1641,6 +1641,7 @@ def _purchase_unit_label(purchase_kind: object) -> str:
 
 def _project_material_purchase_rows(plan_snapshot: dict[str, Any], *, include_metadata: bool = False) -> list[dict[str, Any]]:
     """Return actual estimate-wide purchases, never per-object consumption norms."""
+    from use_cases.material_engine_adapter import SAVED_PURCHASE_ALLOCATION_POLICY
     result = []
     for line in plan_snapshot.get("lines") or []:
         if not isinstance(line, dict):
@@ -1648,7 +1649,10 @@ def _project_material_purchase_rows(plan_snapshot: dict[str, Any], *, include_me
         quantity = _number(line.get("purchase_quantity"), 0)
         cost = _number(line.get("total_cost"), 0)
         purchases = line.get("object_purchases") or {}
-        if purchases and purchases.keys() <= set(plan_snapshot.get("material_review_order", ())):
+        settled = line.get('purchase_allocation_policy') == SAVED_PURCHASE_ALLOCATION_POLICY
+        legacy_complete = not plan_snapshot.get('purchase_allocation_policy') and purchases.keys() <= set(
+            plan_snapshot.get('material_review_order') or ())
+        if purchases and (settled or legacy_complete):
             quantity = sum(row["quantity"] for row in purchases.values())
             cost = sum(row["total"] for row in purchases.values())
         if quantity <= 0:

@@ -178,6 +178,7 @@ try{
   gap:n.getBoundingClientRect().top-n.previousElementSibling.getBoundingClientRect().bottom,height:n.getBoundingClientRect().height}));
  assert.equal(recoveryStyle.class,'costerly-workflow-retry');assert.ok(recoveryStyle.font.includes('IBM Plex Mono'));
  assert.ok(recoveryStyle.gap>=24 && recoveryStyle.height>=42,JSON.stringify(recoveryStyle));
+ await ctx.page.screenshot({path:reportPath('workflow-retry-style.png')});
  assert.equal(await ctx.page.evaluate(()=>navMessages.filter(x=>x.covered).length),1);
  assert.equal(await ctx.page.evaluate(()=>navMessages.filter(x=>x.type==='costerly:transition-failed').length),1);
  assert.ok(await ctx.frame.evaluate(()=>{

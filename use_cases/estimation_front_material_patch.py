@@ -220,9 +220,7 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
     snapshot.update(lines=lines, input_fingerprint=None,
                     object_material_costs=[{'object_id': oid, 'material_requirement_id': req, 'cost_ex_vat': float(value)}
                                            for (oid, req), value in sorted(costs.items()) if (oid, req) in live_owners])
-    snapshot['material_review_order'] = list(dict.fromkeys([*(snapshot.get('material_review_order') or ()),
-        *sorted({a['object_id'] for line in lines for a in line['allocations']})]))
-    snapshot['purchase_allocation_policy'] = 'saved_object_order_v1'
+    snapshot = settle_material_purchases(snapshot, changed_keys=set())
     snapshot.setdefault('front_panel_groups', {})[object_id] = stored_groups
     snapshot.setdefault('front_panel_choices', {}).setdefault(object_id, {}).update(choices)
     checked = snapshot.get('parts_check', {}).get(object_id)

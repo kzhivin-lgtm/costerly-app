@@ -299,17 +299,29 @@ def material_review_purchases(snapshot, *, review_order=(), overrides=None, chan
 
 
 
-def settle_material_purchases(snapshot, *, object_order=(), overrides=None, changed_keys=None):
-    """Finish common-stock purchasing before confirmation, in stable source order.
+SAVED_PURCHASE_ALLOCATION_POLICY = 'saved_object_order_v1'
 
-    Retain the historic JSON field for compatibility. It is an allocation order,
-    not a list of approved objects; confirmation never changes this order.
+
+def settle_material_purchases(snapshot, *, object_order=(), overrides=None, changed_keys=None):
+    """Finish purchasing for changed stock, without reinterpreting legacy drafts.
+
+    The historic review-order field now holds stable allocation order. A line
+    receipt distinguishes settled purchases from untouched old draft purchases.
     """
     owners = {str(a['object_id']) for line in snapshot.get('lines', ()) for a in line.get('allocations', ())}
+    prior_order = set(snapshot.get('material_review_order') or ())
+    settled = {line['selection_key'] for line in snapshot.get('lines', ()) if
+        line.get('purchase_allocation_policy') == SAVED_PURCHASE_ALLOCATION_POLICY or
+        (not snapshot.get('purchase_allocation_policy') and line.get('object_purchases') and
+         line['object_purchases'].keys() <= prior_order)}
     order = list(dict.fromkeys([*(object_order or ()), *(snapshot.get('material_review_order') or ()), *sorted(owners)]))
     result = material_review_purchases(snapshot, review_order=order, overrides=overrides, changed_keys=changed_keys)
-    result['purchase_allocation_policy'] = 'saved_object_order_v1'
-    return result
+    settled.update(line['selection_key'] for line in result['lines']
+                   if changed_keys is None or line['selection_key'] in changed_keys)
+    return {**result, 'purchase_allocation_policy': SAVED_PURCHASE_ALLOCATION_POLICY, 'lines': [
+        {**line, 'purchase_allocation_policy': SAVED_PURCHASE_ALLOCATION_POLICY}
+        if line['selection_key'] in settled else line for line in result['lines']]}
+
 
 def _material_quantity_sources(facts):
     """Recover exact counts where a quantity edit crosses part rounding."""
