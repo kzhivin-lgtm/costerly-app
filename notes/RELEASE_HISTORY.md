@@ -5,6 +5,32 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.1, опубликовано1декабря2026
+
+Утверждённый Summary XLSX выдаётся вместе с PDF одной frozen версии; новые имена
+`ADA_V3.pdf` / `ADA_V3_Summary.xlsx`, прежние issued PDFs сохранены. Компактный
+макет принятой редакции5, реальные закупки/материалы и сохранённые часы/taxes/total,
+без повторного начисления25% и без смешения с Overhead. Явные Partner/Project
+подсказки с первой буквы, транслитерацией/раскладкой/одной ошибкой; focus-clear и
+безопасная отмена. Сохранённый Approving Title Case включён в первый разрешённый
+релиз, persisted имена/расчётные значения не меняются.
+Runtime `cfb76cd2de99e1dea1c32db40691b5d94abb829e`, build `labor-v5.1-b20261201121941-summary-project-suggestions`. Local full gate11 suites
+passed752.290s, final Python1548 passed32.71s; final compact history6 checks passed.
+Clean exact-SHA remote1548/11 passed231.342s execution, workflow46646421278,
+gate142641488036, official artifact15487843935. Digest/CRC/four clean shards
+independently recomputed. Remote main rule27499066 active, strict/trusted app15368,
+no bypass. Normal protected publisher; actual Core/meta/executed wrapper/version
+parity and blocked-no-Core/reload/handoff passed `2026-12-01T12:36:10.590Z`.
+Real read-only issued control exported15 material rows and4 Labor stages,
+totals5874.14/2499.25 ₪. Real private XLSX upload/download/duplicate retention and
+cleanup passed, no project version created. MIME addition preserved private bucket
+and10 MiB limit. Catalog warm read351ms on actual shared HTTP/1.1 client; this is
+a read diagnostic, not end-to-end owner latency acceptance.
+
+Fresh owner acceptance pending. Произвольная семантическая translation не объявлена
+готовой; второй производственный блок и Add Details/Search Again не входят.
+[Протокол](LABOR_V5_1_IMPLEMENTATION_2026_12_01.md).
+
 ## CheckpointV4.11,1декабря2026
 
 Владелец принял текущий этап после Lev1, логотипов, заглушек и Review/Back,

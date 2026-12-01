@@ -1,6 +1,6 @@
 # Labor V5.1, frozen Summary and metadata suggestions
 
-Status: active implementation, not an accepted production checkpoint. Authorized
+Status: technical delivery completed, owner acceptance pending. Not a new accepted checkpoint. Authorized
 by the owner on 1 December 2026, “Хорошо, делаем 5-1”. Baseline: accepted V4.11
 runtime `d1c82ec0`, records checkpoint `1f5e3704`. Existing work references:
 Summary 3.16.5, Approving display 3.17.4.6, autocomplete 3.17.4.8. The latter is
@@ -97,3 +97,40 @@ of the separate Booth Seat saved control preserved the approved compact layout.
 Both documents use first-write retention, including retry after reference failure.
 The storage MIME receipt is retained with the release evidence. Deployment and
 owner acceptance are still pending; this is not a new accepted checkpoint.
+
+
+## Published verification
+
+Runtime `cfb76cd2de99e1dea1c32db40691b5d94abb829e`, build `labor-v5.1-b20261201121941-summary-project-suggestions`. Local full gate11 suites
+passed752.290s, final Python1548 passed32.71s; final compact history6 checks passed.
+Clean exact-SHA remote1548/11 passed231.342s execution, workflow46646421278,
+gate142641488036, official artifact15487843935. Digest/CRC/four clean shards
+independently recomputed. Remote main rule27499066 active, strict/trusted app15368,
+no bypass. Normal protected publisher; actual Core/meta/executed wrapper/version
+parity and blocked-no-Core/reload/handoff passed `2026-12-01T12:36:10.590Z`.
+Real read-only issued control exported15 material rows and4 Labor stages,
+totals5874.14/2499.25 ₪. Real private XLSX upload/download/duplicate retention and
+cleanup passed, no project version created. MIME addition preserved private bucket
+and10 MiB limit. Catalog warm read351ms on actual shared HTTP/1.1 client; this is
+a read diagnostic, not end-to-end owner latency acceptance.
+
+Public hosting initially still served V4.11, then the same normal rollout
+converged. A bare urllib public request was rejected403 by the public edge;
+the real Chrome probe returned200 and passed all four build identities and
+tab scenarios. No second deployment or relaxation was used. The superseded
+f94b2ff4 gate was cancelled when the compact-label candidate replaced it.
+
+The separate Workers Builds check142642957198 was still in_progress after
+actual Pages/Core delivery; no success/failure is inferred for it. Required
+UI gate, Railway status and Cloudflare Pages passed. Its pending state does
+not establish a failure of the verified public runtime.
+
+Evidence root:
+`/Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.1/`.
+Official artifact digest:
+`75673db79a08c12be2af5cd07319d2090c6e74bc66be919722fd2373716d8b35`.
+
+Owner fresh end-to-end acceptance and arbitrary semantic translation remain
+open in TODO.md. No new backup/checkpoint, production estimate or proposal
+version was created for verification. Record changes preserve the independently
+added strategy backlog and pre-existing LEGACY journal changes outside this commit.

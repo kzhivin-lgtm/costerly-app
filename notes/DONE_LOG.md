@@ -155,6 +155,34 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V5.1: Summary XLSX, Partner/Project и Approving
+
+**completed: technical delivery,1December2026.** Summary3.16.5, autocomplete3.17.4.8,
+display Approving3.17.4.6. Один frozen version/calculation для PDF и XLSX, имена
+`<Name>_V<n>.pdf` / `<Name>_V<n>_Summary.xlsx`, утверждённый компактный макет и
+четыре фиксированных высоты строк. Повтор удерживает первые байты обоих файлов,
+изменения отзывают обе ссылки. Подсказки с первой буквы, транслитерация/раскладка,
+одна ошибка с3 символов, явный scoped existing ID. Focus очищает любое прежнее
+имя Project/Partner/Client, пустой blur/Escape восстанавливает его без пустой записи.
+`Approving: Booth Seat` меняет только display, persisted имя/цены не изменены.
+Runtime `cfb76cd2de99e1dea1c32db40691b5d94abb829e`, build `labor-v5.1-b20261201121941-summary-project-suggestions`. Local full gate11 suites
+passed752.290s, final Python1548 passed32.71s; final compact history6 checks passed.
+Clean exact-SHA remote1548/11 passed231.342s execution, workflow46646421278,
+gate142641488036, official artifact15487843935. Digest/CRC/four clean shards
+independently recomputed. Remote main rule27499066 active, strict/trusted app15368,
+no bypass. Normal protected publisher; actual Core/meta/executed wrapper/version
+parity and blocked-no-Core/reload/handoff passed `2026-12-01T12:36:10.590Z`.
+Real read-only issued control exported15 material rows and4 Labor stages,
+totals5874.14/2499.25 ₪. Real private XLSX upload/download/duplicate retention and
+cleanup passed, no project version created. MIME addition preserved private bucket
+and10 MiB limit. Catalog warm read351ms on actual shared HTTP/1.1 client; this is
+a read diagnostic, not end-to-end owner latency acceptance.
+
+**Граница:** owner-приёмка нового рабочего проекта ещё pending, произвольный
+смысловой перевод названий остаётся в TODO. Новый accepted checkpoint не объявлен;
+последний принятый checkpoint V4.11 сохранён. Второй производственный блок не начат.
+[Протокол](LABOR_V5_1_IMPLEMENTATION_2026_12_01.md).
+
 ### Labor V4.11: опубликована реализация и проверена совместимость Detection
 
 **completed: offline repair verification,1декабря2026; production acceptance pending.**
