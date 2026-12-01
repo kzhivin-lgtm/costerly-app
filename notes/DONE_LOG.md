@@ -121,17 +121,20 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
-### Labor V4.9: local implementation verified, delivery pending
+### Labor V4.9: техническая реализация и доставка
 
-Works3.17.4.6 (texts/PDF),3.17.4.7 (tabs). Approved implementation meets the
-local gate:1522 Python checks/11 browser suites,757.951s. Automatic mode preserves
-working reload and passes control in opening order; no-signal mode leaves other
-tabs static until manual refresh. Public routes, read-only modified Approve,
-Processing/Approve/Signing out copy and native company-profile PDF are covered.
-Runtime commit, clean remote gate, publication and owner production acceptance
-are still pending; this entry does not establish a production checkpoint.
+**completed: technical delivery,1December2026, works3.17.4.6/3.17.4.7.** Runtime
+fab9fc1a. Approved texts, native single-tab FIFO/reload or static/manual-refresh
+policy, public routes/read-only modified Approve and compact native company PDF.
+Local1522/11 passed757.951s, clean exact-SHA remote1522/11 passed233.838s execution.
+Official artifact/CRC/shards/source parity, strict gate, normal publisher and
+actual Core/meta/executed wrapper/version parity verified. Anonymous public
+blocked-no-Core/reload/handoff passed. Owner approved5.1MiB archive for4.9;
+926files/5263663bytes, CRC/every byte verified. User journal preserved unstaged.
+Owner production cycle remains open: screenshot09:25 reports Detection render
+validation failure, not diagnosed or repaired by this delivery record. Detection
+code was unchanged. This is not a new accepted checkpoint.
 [Protocol](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
-
 
 ### Labor V4.8: восстановленный UI и точечные исправления
 

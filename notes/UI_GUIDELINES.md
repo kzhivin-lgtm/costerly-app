@@ -3,7 +3,7 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
-## Labor V4.9, approved scope, local verification passed
+## Labor V4.9, approved scope, technical delivery verified
 
 Approved copy: Reading your file... / Detecting objects for the estimate,
 Approving: <current object name>, Signing out... . The blocked-tab heading is
@@ -48,7 +48,9 @@ Do not reopen background experiments without a request.
 
 Runtime integration is complete locally. Full local gate passed: 1522 Python
 checks (including 58 PDF checks), all 11 browser suites, 757.951s. Clean exact-SHA
-remote gate and public delivery remain unverified. V4.9 is not published.
+remote1522/11 and actual public Core/wrapper delivery passed. Public reload and
+handoff verified. Owner acceptance remains separate; a fresh Detection validation
+failure was reported on1December and has not been diagnosed.
 [Scope and evidence](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
 
 ## Labor V4.8, owner approved30November2026

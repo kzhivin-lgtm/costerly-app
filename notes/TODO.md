@@ -1,6 +1,6 @@
 # ToDo: незавершённые задачи
 
-Единственный актуальный бэклог. Обновлён30ноября2026.
+Единственный актуальный бэклог. Обновлён1декабря2026.
 Выполненные результаты находятся в [Done Log](DONE_LOG.md), состав публикаций
 в [журнале версий](RELEASE_HISTORY.md). Исходные записи сохранены в
 [историческом журнале](LEGACY_WORK_JOURNAL_2026_11_29.md#source-todo).
@@ -14,58 +14,22 @@
 
 ## Ближайший план
 
-[verified] LaborV4.8 опубликован:5808ae1a, работа3.17.4.6. Local/cleanexactSHA
-remote1506/11, artifact/enforcement и actual same-build delivery подтверждены.
-[Протокол](LABOR_V4_8_INTERFACE_2026_11_30.md).
+[verified] LaborV4.9 опубликован:fab9fc1a, работы3.17.4.6/3.17.4.7. Полный local
+1522/11 и clean exact-SHA remote1522/11, artifact/CRC/shards, strict/no-bypass gate,
+штатный publisher и actual same-build Core/executed wrapper delivery подтверждены.
+Anonymous public blocked-no-Core, working reload и close/handoff прошли.
+[Протокол](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
 
-**active, P1: завершить production-приёмкуV4.8.**
-30ноября, свежий отчёт владельца: Processing в целом достаточно неплох, изменения
-V4.6 появились; пункт с серыми плашками прошёл; Partners/Projects пока принимается.
-Это частичная приёмка описанных пунктов, не всех auth/финансовых/model-output сценариев.
-Password light/dark eye и прочие неупомянутые проверки не закрывать за владельца.
-Глазик сохранён; данные/history/PDF не перепривязаны.
-
-**active, P1: выпустить согласованную LaborV4.9.**
-Владелец после финального PDF-эскиза прямо запросил «делаем четыре девять».
-Scope: тексты/перестройка PDF работы3.17.4.6; одна рабочая вкладка3.17.4.7,
-без нового блока/major и без4.10. Тексты: Reading your file... / Detecting objects
-for the estimate; Approving: <актуальное название>; Signing out...
-
-Последнее однозначное уточнение владельца отменяет противоречивый ответ старой
-формы: ограничение одной рабочей вкладки действует во всех современных браузерах.
-Сигнал reload поддерживается: автоматическая передача следующей по порядку
-открытия после закрытия рабочей. Нет сигнала: первая работает, остальные остаются
-статичными заглушками, после close пользователь обновляет одну вручную. Без кнопок.
-Тексты заглушки: costerly.ai is already open in another tab / Please continue
-working in original tab :) одинаковым шрифтом/размером. Reload рабочей сохраняет
-её; reload ожидающей не отбирает право и сохраняет место в очереди.
-
-[verified] Локальная реализация использует ранний inline gate до зависимостей и
-инертный iframe template. Один real native working lock, короткая регистрация
-порядка и native presence/уведомления освобождения, без TTL/heartbeat/polling,
-нового worker или server/schema. beforeunload очищает право, pageswap резервирует
-только реальный переход, pagehide отменяет очередь/освобождает native locks.
-Самые ранние прототипы/manual fallback были неполными, receipts не считаются
-приёмкой текущего решения. История/границы в протоколе.
-
-Review/Back/Approve подготовлены через public wrapper; обычные bridges сохранены.
-Cmd/Ctrl/middle Approve read-only, legacy Core возвращается до auth. Blocked tab
-не запускает Core/auth. История/BFCache не возобновляет старый iframe до gate.
-Targeted реального Streamlit/Chrome прошёл: automatic+static78.200s, затем FIFO
-после owner reload102.155s, с legacy routes, offline/auth, modified links и Back.
-Дополнительный сетевой probe подтвердил: failed outer reload не оставляет orphan.
-
-[verified] Финальный PDF перенесён в renderer,58 профильных checks passed.
-Полный local gate full-final-1 passed:1522 Python/11 browser suites,757.951s.
-Build labor-v4.9-b20261130214824-pdf-tabs-detection-v8.4.29. До успешного полного
-local/clean exact-SHA remote gate и штатного publisher не публиковать.
-Владелец1декабря явно разрешил разовый архивный предел5.1MiB для4.9 после
-превышения5MiB на20095bytes. Используем тот же состав/CRC/побайтовые проверки;
-общий guard других релизов не меняется. Коммита/push пока нет, кандидат готов
-к архивированию и exact-SHA remote проверке.
-Production остаётсяV4.8. Существующие checkpoints, auth/драфты/цены/расчёты,
-история/PDF защищены. Трёхступенчатый reconnect не входит в4.9.
-[Текущий протокол и evidence](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
+**active, P1: production-приёмкаV4.9.** Вкладки: автоматическая передача следующей
+по порядку после close, сохранение working reload; без signal первая работает,
+остальные статичны до manual refresh. Без кнопок. PDF и тексты опубликованы.
+V4.8 частично принят владельцем: Processing, возврат V4.6 details, исчезновение
+серых плашек и Partners/Projects. Неупомянутые auth/light-dark eye/финансовые/
+model-output сценарии не закрывать за владельца. Трёхступенчатый reconnect вне4.9.
+Владелец1декабря09:25 показал ошибку Detection на File Review, диагностируется ниже.
+Следующий полный cycle и fresh generated PDF остаются открытыми. Checkpoints и
+история сохранены, цены/расчёты не менялись. Разовый архивный предел5.1MiB для4.9
+явно разрешён; backup5263663bytes/926files CRC/every-byte verified.
 
 Последний полностью принятый checkpointV3.11; partialV3.12/V4.3 сохранены.
 [Протокол](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md#owner-authorized-return-to-v4530november2026).
@@ -142,11 +106,28 @@ Core/wrapper parity прошли. На новой загрузке провер�
 Приёмка исправленного Adda остаётся открытой.
 
 
+## Detection: свежий production-инцидент
+
+### Ошибка presentation render decision,1декабря09:25
+
+**active, P1: диагностика.** Источник: скриншот владельца на File Review.
+[verified] RFQ processing failed: Detection visual-registry response failed
+validation: V7.11 presentation render decision is invalid. Local validator имеет
+несколько отдельных условий с этим текстом, по скриншоту точная ветка unknown.
+Код Detection междуV4.8/V4.9 не менялся; это не доказывает причину сбоя и не
+закрывает пользовательский cycle. Проверить сохранённый ответ конкретного прогона,
+сопоставить IDs/типы/повторы со схемой и воспроизвести offline до исправления.
+Read-only production query автоматически отклонён: требуется явное разрешение
+использовать существующий Supabase config основного checkout и raw diagnostics,
+которые могут содержать текст чертежа. Вопрос отправлен, до ответа внешнее чтение
+не повторять/не обходить. Нет model retry, DB write, weakening validator или
+нового Detection deploy. Номер отдельной работы ещё не назначен.
+
 ## Проекты и коммерческие документы
 
 ### Labor V4.9: компактный PDF коммерческого предложения
 
-**active, P1: публикация и production-приёмка.** Источник: владелец,30ноября2026,
+**active, P1: production-приёмка опубликованного PDF.** Источник: владелец,30ноября2026,
 продолжение работы3.17.4.6. Финальный sketch-v4 принят для интеграции.
 Обычные2-3 предмета, итоги и полный EN/HE блок должны помещаться на одном A4;
 при необходимом продолжении итоги/условия не разрывать. Сохранить реальные цены,
@@ -162,12 +143,12 @@ frozen при выдаче, слева с сохранением aspect в вы�
 Пустая рамка принадлежит только эскизу, не runtime. Старые выданные PDF не менять.
 
 [verified] Renderer интегрирован,58 PDF checks и полный local1522/11 gate прошли.
-Runtime-candidate Adda2/3 controls дают1 A4, MuPDF/Poppler inspected. Remote gate
-и actual public generation ещё не проверены. По решению «Ладно, оставляй» не
+Runtime-candidate Adda2/3 controls дают1 A4, MuPDF/Poppler inspected. Remote1522/11 gate и actual runtime delivery прошли; fresh company proposal
+generation владельцем ещё не принята. По решению «Ладно, оставляй» не
 продолжаем эксперименты с воспринимаемой beige подложкой; её причина unknown.
 Native fill/pixels white подтверждены, это не диагноз поведения просмотрщика.
 История эскизов/исследования: [протокол](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
-Контрольные файлы: output/pdf/adda-v49-format-review/. Без публикации до gate.
+Контрольные файлы: output/pdf/adda-v49-format-review/. Старые issued PDFs сохранены.
 
 ### Подсказывать существующие Partner и Project при вводе
 
@@ -452,6 +433,9 @@ Admin имеет наименьший приоритет. Повторную о�
 обязательный release gate действует уже сейчас и не ослабляется.
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+V4.9:142471893321 completed/failure; Pages142470174595/UI gate success, actual
+Core/executed wrapper confirmed. Это прежняя deferred интеграция, не новый scope.
 
 V4.7: check142030277262 completed/failure; V4.8:142069818264 failure. Pages и UI gate success, actual
 Core/wrapper V4.7 подтверждены отдельно. Причина legacy Workers unknown,

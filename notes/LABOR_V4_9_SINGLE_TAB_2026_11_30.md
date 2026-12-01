@@ -378,3 +378,31 @@ exclusions, CRC and byte checks. The release wrapper supplies this one-off value
 tools/create_backup.py retains its ordinary5MiB default for other work. This also
 covers the4.9 delivery-record commit. No product/runtime change is involved.
 Resume validated backup, commit, exact-SHA gate and normal promotion.
+
+
+## Published exact-SHA release,1December2026
+
+Runtimefab9fc1a9db87a1a13eaacd09181acd2285b94d1, build
+labor-v4.9-b20261130214824-pdf-tabs-detection-v8.4.29. Archive5263663bytes,926files,
+CRC/all bytes/unchanged exclusions verified under explicit release-specific5.1MiB
+approval. All30 staged files match commit; unrelated legacy journal remains unstaged.
+Full local1522/11:757.951s. Clean exact-SHA remote1522/11, four shards strictly
+recomputed,233.838s execution/268s workflow46596549826, gate142468922667.
+Artifact15461587906 SHA256df7371a7aa06c58b8af2ef021442a635870341b099762a4962b792da3b551883.
+Normal publisher verified trustedApp15368/active strict no-bypass27499066 and
+promoted exactSHA. Post-promotion main/enforcement reconfirmed. Public actual
+Chrome anonymous07:22UTC: Core/meta/executed wrapper/version.json one matching
+build, frame ready, second tab no Core requests, working reload preserved, close
+starts next tab. No authentication/model call/business write in this public probe.
+Pages142470174595 success; legacy Workers142471893321 failure remains deferred.
+Receipts: remote-candidate/official-gate-verification.json, public/public-delivery.json,
+remote-enforcement.json, candidate-backup-verification.json and source hashes.
+
+Owner fresh screenshot09:25 shows RFQ Detection visual-registry validation failure.
+Delivery is technically verified, owner cycle acceptance is not. Detection source
+was not changed by4.9. Error has multiple validator branches; cause unknown until
+its actual payload is inspected. Auto-review rejected reading existing main-checkout
+Supabase credentials/raw production diagnostics without explicit consent. User
+question sent, no bypass or repeated read pending that consent. New incident is
+recorded in authoritative TODO, no Detection repair/deploy or accepted checkpoint
+claimed by these release records.

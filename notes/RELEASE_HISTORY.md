@@ -5,22 +5,24 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
-## Текущее состояние на30ноября2026
+## Текущее состояние на1декабря2026
 
-[verified] Production: **Labor V4.8**, commit `5808ae1a69fb79fa438955388eb70d074234189d`,
-build `labor-v4.8-b20261130175102-interface-detection-v8.4.29`. Возвращён UI V4.6 по явному решению
-владельца после подтверждения Cmd/Core триггера. Processing: shared mark/ink,
-objects; Object native lazy placeholders скрыты; Unknown partner display group;
-Password eye/контейнер светлые при обеих системных темах, функция сохранена.
-Local1506/11:703.973s, все24 candidate source files идентичны опубликованным.
-Clean exact-SHA remote1506/11:234.584s execution interval,271s весь workflow.
-Artifact15405304345 SHA256 `92d20602173859f9f0028605fdecca5b0aac68205a01903304ff9ed7208ccb36`,
-CRC/shards/receipts, active strict/no-bypass и actual same-build Core/wrapper
-проверены. Public version/health200; fresh authenticated owner acceptance pending.
-Legacy Workers142069818264 failure остаётся отдельным открытым интеграционным
-результатом; Pages142066493312 success. Это не failure обязательного UI gate.
-Multi-tab lock/router/reconnect не реализован, согласование отдельно.
-[Протокол](LABOR_V4_8_INTERFACE_2026_11_30.md).
+[verified] Production: **Labor V4.9**, commit `fab9fc1a9db87a1a13eaacd09181acd2285b94d1`,
+build `labor-v4.9-b20261130214824-pdf-tabs-detection-v8.4.29`. Работы3.17.4.6/3.17.4.7.
+Тексты Processing/current-name Approve/Signing out, одна рабочая вкладка,
+FIFO/сохранение reload при наличии сигналов либо static/manual refresh,
+public routes/read-only modified Approve и согласованный native company PDF.
+Local1522/11:757.951s; clean exact-SHA remote1522/11:233.838s execution,
+268s весь workflow46596549826. Official artifact/CRC/shards/source parity прошли.
+Normal publisher и active strict/no-bypass ruleset27499066/trustedApp15368.
+Actual public browser07:22UTC: Core/meta/executed wrapper/version.json имеют один
+build, iframe ready; no Core в blocked tab, рабочий reload и close/handoff прошли.
+Pages142470174595 success. Legacy Workers142471893321 failure остаётся отдельной
+deferred интеграцией, не failure обязательного UI gate. Архив5263663bytes/926files
+валидирован с явно разрешённым для4.9 лимитом5.1MiB; обычный guard не изменён.
+Свежий owner cycle не принят: скриншот09:25 показывает Detection visual-registry
+validation failure, причина не установлена. Detection runtime не менялся в4.9.
+[Протокол](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
 
 Последний сохранённый checkpoint: **Labor V4.3, partial owner acceptance**,
 [полный пакет и восстановление](LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),915 runtime файлов,
@@ -35,10 +37,10 @@ runtime. Documentation-only обновление журналов не повы�
 
 ## Labor V4
 
-- **V4.9, candidate, not published**: approved texts, one working tab with
-  automatic FIFO/reload preservation or static/manual-refresh fallback,
-  public navigation and final company-profile PDF layout. Full local1522/11
-  passed757.951s; remote gate/public delivery pending. Works3.17.4.6/3.17.4.7.
+- **V4.9,01.12.2026: вкладки, тексты и PDF**, runtime `fab9fc1a`.
+  Local/clean remote1522/11, artifact/enforcement/actual same-build delivery и
+  anonymous public reload/handoff подтверждены. Fresh owner acceptance interrupted
+  by a reported Detection validation failure; cause unknown, separate diagnosis.
   [Protocol](LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
 
 - **V4.8,30.11.2026: восстановленный UI V4.6 и дополнительные правки**, runtime

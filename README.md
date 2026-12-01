@@ -1,18 +1,16 @@
 # Costerly
 
-Текущий production: **Labor V4.8**,30ноября2026, runtime `5808ae1a69fb79fa438955388eb70d074234189d`.
-Возвращён approved UI V4.6, добавлены общий Processing heading/objects,
-скрытие Object lazy placeholders, отдельная Unknown группа в Partners и
-светлый native Password toggle. Local1506 Python/11 browser suites passed;
-clean exact-SHA remote1506/11, artifact, active strict/no-bypass и фактические
-Core/wrapper build `labor-v4.8-b20261130175102-interface-detection-v8.4.29` подтверждены.
-Свежий прогон владельца pending. Несколько вкладок: только обсуждение,
-реализация lock/router/reconnect не входит вV4.8.
-[Протокол](notes/LABOR_V4_8_INTERFACE_2026_11_30.md).
-КандидатV4.9: согласованные тексты, защита вкладок/FIFO и PDF из Profile.
-Полный local1522/11 passed, clean remote gate и доставка ещё ожидаются.
-[Текущая работа](notes/LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
-
+Текущий production: **Labor V4.9**,1декабря2026, runtime `fab9fc1a9db87a1a13eaacd09181acd2285b94d1`.
+Согласованные тексты Processing/Approve/Signing out, одна рабочая вкладка с
+автоматической передачей по очереди либо статичной заглушкой/manual refresh,
+public workflow links и компактный белый PDF с логотипом компании из Profile.
+Local1522 Python/11 browser suites и clean exact-SHA remote1522/11 прошли;
+обязательный active strict/no-bypass gate и фактическая Core/wrapper версия
+`labor-v4.9-b20261130214824-pdf-tabs-detection-v8.4.29` подтверждены. Public reload/handoff
+проверены в отдельном анонимном browser context без бизнес-записей.
+Свежая приёмка владельца не завершена:1декабря показан сбой Detection validation
+на File Review, причина пока unknown. Код Detection в4.9 не менялся.
+[Протокол](notes/LABOR_V4_9_SINGLE_TAB_2026_11_30.md).
 Последний принятый полный checkpoint: **Labor V3.11**,
 [точный архив и восстановление](notes/LABOR_V3_11_PRODUCTION_CHECKPOINT_2026_11_28.md).
 Сохранён [полный checkpoint V4.3 с частичной приёмкой](notes/LABOR_V4_3_PRODUCTION_CHECKPOINT_2026_11_29.md),
