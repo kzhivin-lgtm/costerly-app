@@ -58,3 +58,17 @@ Add forms. Earlier punctuation/capitalization requests remain pending in TODO.
 After technical publication, the owner should verify type/thickness then Save,
 front/body independence, cross/restore including saved re-entry, quantity edits
 without Labor change and the accepted fast Approve/Back behavior.
+
+Saved manual scope purchase quantities also follow their parts across type/stock
+replacement. The verified case splits a shared LDSP stock with front quantity2
+from body automatic1 into separate stocks, preserves1+2 and matching displayed/
+planned costs, and removes the obsolete combined-stock override. Targeted
+sheet/front/runtime61 tests and final Python1719 passed on runtime content
+`ab30cf42aca59d81d5b17f817eb3e584ad7d99fc`.
+
+The first exact-SHA CI attempt46858944789 passed Python/navigation/profile and
+all Calculation functional assertions, then Chromium Page.captureScreenshot
+failed on its final recovered-Project screenshot. This is a failed gate, not a
+successful release. GitHub connector and credential-based API both rejected
+rerun-failed-jobs with403. A records-only commit triggers a fresh full gate over
+identical runtime/test content; no assertions, timeout or screenshot removed.
