@@ -5,6 +5,32 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.6, опубликовано2декабря2026
+
+Работы3.17.4.11(Add Material),3.17.4.12(Add Work), причинная починка
+Done/Approve/dashboard продолжает3.17.4.10. Done сохраняет устойчивую привязку
+к деталям после замены материала и больше не приводит к ложному красному Retry Save.
+Add Material открывает согласованную компактную форму каталога с юнитом в количестве,
+добавляет закупку без выдумывания деталей/работ. Add Work добавляет отдельные
+оплачиваемые часы. Полная смета, Overhead/VAT и frozen Summary учитывают дополнения.
+Три пути Approve V5.4 защищены, dirty-путь идёт под единой заглушкой с именем предмета.
+Dashboard с Total растёт влево одной строкой, остальная структура интерфейса сохранена.
+
+Runtime `3a5f233419ad3fe9e3dc2f194da78f16e3693586`, build
+`labor-v5.6-b20261202172633-add-material-work`. Local1734 Python/11 browser
+suites passed748.644s; final clean exact-SHA GitHub1734/11,4 shards,255.243s.
+[UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46933725769/job/143650804033).
+Official artifact15635016787, SHA256
+`596a130990253e13a74ae7065c88ade07e8cea840447497bc1ced31cf27e7b9f`, CRC,
+shard hashes/reaggregation verified. Protected publisher advanced main with active
+strict trusted gate and no bypass. Согласованное расширение каталога применено,
+доступ anon/authenticated закрыт, реальный RPC и37 доступных семей проверены.
+Actual Core/meta/executed wrapper/version.json matched2026-12-02T17:45:55.880Z,
+reload/secondary-tab/handoff passed. Отдельный legacy Workers Builds failed,
+причина unknown; Pages и обязательный gate passed, публичная доставка подтверждена.
+Owner-приёмкаV5.6 pending, последним полным принятым checkpoint остаётсяV5.4.
+[Причина Done, проверки и границы](LABOR_V5_6_IMPLEMENTATION_2026_12_02.md#verified-publication-2-december-2026).
+
 ## Labor V5.5, уточнение дизайна опубликовано2декабря2026
 
 Работа3.17.4.10 продолжается под последним утверждённым номером V5.5.
