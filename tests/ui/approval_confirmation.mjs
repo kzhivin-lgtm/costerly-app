@@ -101,7 +101,13 @@ export async function checkApprovalScenarios({boot,settings,journal,openFrontEdi
  const retry=ctx.core.getByRole('button',{name:'Reload page',exact:true});
  await retry.waitFor({timeout:21000});
  assert.equal(JSON.parse(readFileSync(statePath('object-approvals.json')))['object-001'],true);
- await retry.click();
+ // Project already exists behind the swallowed ready receipt. Await the
+ // actual outer reload before observing its replacement document.
+ await Promise.all([
+  ctx.page.waitForEvent('framenavigated',{predicate:frame=>frame===ctx.page.mainFrame()}),
+  retry.click(),
+ ]);
+ await ctx.page.waitForLoadState('domcontentloaded');
  await ctx.core.getByRole('link',{name:'Done',exact:true}).waitFor();
  await ctx.page.locator('iframe.is-ready').waitFor();
  assert.equal(await ctx.core.locator('.object-detail-shell').count(),0,'Recovery opens Project instead of Approved Object');

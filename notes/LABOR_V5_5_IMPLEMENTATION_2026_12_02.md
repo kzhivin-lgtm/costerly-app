@@ -82,3 +82,14 @@ unchanged complete Approval scenarios before the other Calculation scenarios
 and logs the recovered viewport/DOM surface before the same mandatory screenshot.
 Every assertion, screenshot and timeout remains. Success isolates suite-history
 dependence; another failure yields viewport evidence for a different repair.
+
+
+Diagnostic run46862006018 rejected suite-history accumulation: the isolated
+recovery still failed, now with `Execution context was destroyed ... navigation`
+at the surface read. Confirmed test race: Project/Done/is-ready can describe the
+pre-reload document, already rendered behind the intentionally swallowed ready
+receipt. The Retry click starts an asynchronous outer navigation. Capture was
+racing that navigation. The fix awaits the actual main-frame navigation and its
+DOMContentLoaded before existing Project/readiness/one-write assertions and the
+same screenshot. Original Calculation test order restored; production code and
+all existing time limits/assertions remain unchanged.
