@@ -5,6 +5,31 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.7, опубликовано3декабря2026
+
+Продолжение3.17.4.11/12. Add Material:9 утверждённых групп, затем только
+семейства своей группы и необходимые параметры. Однозначные варианты
+пропускаются, селекторы сохраняют собственную компактную ширину. Все37 доступных
+семейств распределены без пропусков/дубликатов. Формы используют существующий
+числовой редактор Material/Labor с теми же шрифтом, высотой, рамкой, фокусом и
+юнитом. Add Work: часы под Hours и сразу Cancel/Done одной строкой, без видимой
+подписи Additional Work в форме. Оси/48px строки, цены, расчёты, Save/Approve,
+PDF/Summary и прочие экраны сохранены. Миграция БД не требовалась.
+
+Runtime `4e6c28cfc43f9efe441dccd926e545005da34017`, build `labor-v5.7-b20261202222513-grouped-addition-forms`.
+Local exact-SHA1734 Python/11 browser suites passed776.534s;
+clean GitHub1734/11,4 shards,293.573s.
+[UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46986349957/job/143844154155).
+Official artifact15662452169, SHA256
+`5fa5dabe0905f77769fd8e1d82e98eca27180b9ab14c9e8aeac9be8833de408f`, CRC/shard hashes/reaggregation verified.
+Protected publisher проверил действующее строгое правило main без bypass,
+Railway success. Core/meta/executed wrapper/version.json совпали
+2026-12-02T22:50:09.976Z, reload/secondary-tab/handoff passed. Отдельный legacy
+Workers Builds failed с unknown причиной; Pages/обязательный UI gate прошли,
+фактическая публичная доставка проверена. Owner-приёмкаV5.7 pending,
+полный принятый checkpoint остаётсяV5.4.
+[Состав и проверка](LABOR_V5_7_IMPLEMENTATION_2026_12_03.md#verified-publication-3-december-2026).
+
 ## Labor V5.6, опубликовано2декабря2026
 
 Работы3.17.4.11(Add Material),3.17.4.12(Add Work), причинная починка
