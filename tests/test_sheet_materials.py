@@ -289,3 +289,25 @@ def test_both_scope_purchase_edits_accumulate_once_on_shared_stock(monkeypatch):
     queued=next(call for call in calls if isinstance(call,dict))
     assert list(queued['purchase_edits'].values()) == [4]
     assert len(queued['sheet_edits']) == 2
+
+
+def test_scope_manual_quantity_follows_type_change_without_stale_shared_override():
+    from use_cases.estimation_sheet_materials import rebase_sheet_purchase_preferences
+    from use_cases.material_engine_adapter import object_purchase_key
+    plan, source, context = _patch_witness()
+    groups=sheet_panel_controls(plan,source,'one');front=next(g for g in groups if g['front'])
+    plan['sheet_panel_groups']={'one':groups}
+    plan['sheet_purchase_quantities']={'one':{front['id']:2}}
+    key=plan['lines'][0]['selection_key']
+    plan=settle_material_purchases(plan,overrides={object_purchase_key('one',key):{'purchase_quantity':3}})
+    changed,_,_=patch_front_material_plan(plan,object_id='one',source_lines=source,
+        choices={front['id']:'veneered_mdf@18'},contexts={'mdf_hdf':context},sheet_groups=groups)
+    for group in changed['sheet_panel_groups']['one']:
+        ids={'one:'+part for part in group['part_ids']}
+        group['selection_key']=next(line['selection_key'] for line in changed['lines']
+            if any(a['demand_id'] in ids for a in line['allocations']))
+    result=rebase_sheet_purchase_preferences(changed,object_ids={'one'},
+        changed_keys={line['selection_key'] for line in changed['lines']},source_lines={'one':source})
+    rows=sheet_rows(result,_material_rows_from_plan(result,object_id='one'),source,'one')
+    assert {r['sheet_scope']['front']:r['purchase_quantity_value'] for r in rows} == {False:1,True:2}
+    assert abs(sum(r['total'] for r in rows)-sum(r['cost_ex_vat'] for r in result['object_material_costs'])) < .01

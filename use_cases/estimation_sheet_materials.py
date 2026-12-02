@@ -197,6 +197,33 @@ def validate_choice(group, value, contexts):
     return str(value)
 
 
+def rebase_sheet_purchase_preferences(snapshot, *, object_ids, changed_keys, source_lines):
+    """Move saved scope quantities with their parts when stock identity changes."""
+    from use_cases.material_engine_adapter import object_purchase_key, settle_material_purchases
+    from use_cases.estimation import _material_rows_from_plan
+    preferences = snapshot.get('sheet_purchase_quantities') or {}
+    if not any(preferences.get(oid) for oid in object_ids):
+        return snapshot
+    automatic = deepcopy(snapshot)
+    automatic.pop('sheet_purchase_quantities', None)
+    overrides = dict(automatic.get('review_purchase_overrides') or {})
+    for oid in object_ids:
+        for stock in changed_keys:
+            overrides.pop(object_purchase_key(oid, stock), None)
+    automatic = settle_material_purchases(automatic, changed_keys=changed_keys, overrides=overrides)
+    deltas = {}
+    for oid in object_ids:
+        for row in sheet_rows(automatic, _material_rows_from_plan(automatic, object_id=oid), source_lines.get(oid, []), oid):
+            group = row.get('sheet_scope')
+            if not group or row.get('purchase_excluded') or row['sheet_stock_key'] not in changed_keys:
+                continue
+            if group['id'] in preferences.get(oid, {}):
+                key = object_purchase_key(oid, row['sheet_stock_key'])
+                deltas[key] = deltas.get(key, 0) + preferences[oid][group['id']] - row['sheet_scope_quantity']
+                overrides[key] = {'purchase_quantity': max(0, row['sheet_parent_quantity'] + deltas[key])}
+    return settle_material_purchases(snapshot, changed_keys=changed_keys, overrides=overrides)
+
+
 def purchase_exclusion_projection(snapshot):
     """Change financial purchasing only, keeping every manufacturing allocation.
 

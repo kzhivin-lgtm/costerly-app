@@ -599,6 +599,15 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
             snapshot, changed = reprice_material_purchase_snapshot(
                 snapshot, {key: {"purchase_quantity": value} for key, value in purchase_edits.items()})
         affected.update(changed)
+    if sheet_edits and technology_changed:
+        from use_cases.estimation_sheet_materials import rebase_sheet_purchase_preferences
+        snapshot = rebase_sheet_purchase_preferences(snapshot, object_ids=edited_objects,
+            changed_keys=sheet_stock, source_lines={oid: fetch_rfq_estimate_lines_for_object(
+                client, estimate_id=estimate_id, object_id=oid).to_dict('records') for oid in edited_objects})
+        for line in snapshot['lines']:
+            if line['selection_key'] in sheet_stock and line.get('object_purchases'):
+                line['purchase_quantity'] = sum(p['quantity'] for p in line['object_purchases'].values())
+                line['total_cost'] = sum(p['total'] for p in line['object_purchases'].values())
     if snapshot is not previous:
         snapshot["object_quantities"] = {oid: float(value) for oid, value in quantities.items()}
     if preview:
