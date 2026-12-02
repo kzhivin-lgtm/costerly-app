@@ -80,7 +80,7 @@ def test_assembly_remains_available_when_materials_are_pending_and_quantity_is_a
 
 def test_labor_has_four_stages_and_retains_existing_work_rows():
     html = _labor_html({'status': 'waiting_for_materials'})
-    assert html.count('object-detail-work-row') == 10
+    assert html.count('object-detail-work-row') == 11
     assert html.count('object-detail-cost-band') == 1
     assert '>Labor<br>Pay<' in html
     assert '₪50/h' not in html and 'In-house labor</p>' not in html
@@ -189,6 +189,7 @@ def test_four_stage_parents_do_not_create_additional_manual_hour_writers():
             if tag in {'details', 'div'}: self.stack.pop()
     html = _labor_html({'status': 'waiting_for_materials'})
     parsed = Bands(); parsed.feed(html)
-    assert parsed.children == ['part-production', 'part-coating', 'assembly-stage', 'preparation-packing']
+    assert parsed.children == ['part-production', 'part-coating', 'assembly-stage', 'preparation-packing', 'additional-work']
     assert 'Block Assembly' in html and 'Additional Assembly' in html
+    assert 'data-cost-band="additional-work" hidden' in html and '>Additional Work<' in html
     assert 'Part Production' in html and 'Part Coating' in html and 'Preparation and Packing' in html
