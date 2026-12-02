@@ -675,6 +675,7 @@ async function solidWoodChecks(){
  report.solidWood={viewports:[1280,390],batchPreview:true,manualSaveReopen:true};
 }
 try{
+ report.approvalV54=await checkApprovalScenarios({boot,settings,journal,openFrontEditor});
 await solidWoodChecks();
 await specialAssemblyChecks();
 await detailSaveChecks();
@@ -1053,7 +1054,6 @@ await materialRowGeometry();
  report.tallObject=tallObject;
  await unknown.page.close();
  console.log(JSON.stringify({freshFrames:report.fresh.length,...report[1280],mobile:report[390]}));
- report.approvalV54=await checkApprovalScenarios({boot,settings,journal,openFrontEditor});
  writeFileSync(reportPath('calculation.json'),JSON.stringify(report,null,2));
 }catch(error){
  let index=0;

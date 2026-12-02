@@ -107,6 +107,10 @@ export async function checkApprovalScenarios({boot,settings,journal,openFrontEdi
  assert.equal(await ctx.core.locator('.object-detail-shell').count(),0,'Recovery opens Project instead of Approved Object');
  assert.equal(count(log().slice(before.length),/approve object/g),1,'Recovery must not repeat the accepted write');
  reports.push({scenario:'lost ready receipt',watchdogMs:15000,recoveredProject:true,oneConfirmation:true});
+ console.log('Recovered Project capture state',JSON.stringify({viewport:ctx.page.viewportSize(),
+  surface:await ctx.page.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,
+   visibility:document.visibilityState,scrollWidth:document.documentElement.scrollWidth,
+   scrollHeight:document.documentElement.scrollHeight,iframes:document.querySelectorAll('iframe').length}))}));
  await ctx.page.screenshot({path:reportPath('approval-v54-recovered-project.png')});await ctx.page.close();
  clean();return reports;
 }

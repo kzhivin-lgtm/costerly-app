@@ -72,3 +72,13 @@ failed on its final recovered-Project screenshot. This is a failed gate, not a
 successful release. GitHub connector and credential-based API both rejected
 rerun-failed-jobs with403. A records-only commit triggers a fresh full gate over
 identical runtime/test content; no assertions, timeout or screenshot removed.
+
+
+Second CI attempt46860381818 reproduced the same Chromium screenshot protocol
+failure after functional approval recovery assertions. Blind reruns stopped.
+Diagnostic question: does the failure require accumulated Calculation suite
+history, or does isolated Approval recovery fail too? The next run moves the
+unchanged complete Approval scenarios before the other Calculation scenarios
+and logs the recovered viewport/DOM surface before the same mandatory screenshot.
+Every assertion, screenshot and timeout remains. Success isolates suite-history
+dependence; another failure yields viewport evidence for a different repair.
