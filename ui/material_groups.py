@@ -11,8 +11,8 @@ import re
 from use_cases.price_source_taxonomy import catalog_taxonomy_for_family
 
 MATERIAL_GROUPS = (
-    ("panels", "Panels & timber"),
     ("fronts", "Front panels"),
+    ("panels", "Panels & timber"),
     ("metal", "Metal"),
     ("glass", "Glass & mirrors"),
     ("hardware", "Hardware & electrical"),

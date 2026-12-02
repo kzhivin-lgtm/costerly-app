@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync, existsSync } from 'node:fs';
 import { statePath, reportPath, expandMaterials } from './support.mjs';
 
-export async function checkApprovalScenarios({boot,settings,journal,openFrontEditor}) {
+export async function checkApprovalScenarios({boot,settings,journal,openFrontEditor,chooseFront}) {
  const reports=[];
  const clean=()=>{for(const name of ['front-choice','full-cost-totals.json','full-cost-lines.json','labor-hours.json','object-approvals.json','object-quantities.json','objects-prices.json'])rmSync(statePath(name),{force:true});};
  const log=()=>existsSync(journal)?readFileSync(journal,'utf8'):'';
@@ -19,9 +19,13 @@ export async function checkApprovalScenarios({boot,settings,journal,openFrontEdi
   await ctx.core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
   await ctx.core.locator('[data-overhead-ready="true"]').waitFor();
  }
- async function confirm(ctx){
+ async function confirm(ctx,expectSaveCover=false){
   const started=Date.now();
-  await ctx.core.getByRole('link',{name:'APPROVE',exact:true}).click();
+  const approve=ctx.core.getByRole('link',{name:'APPROVE',exact:true});
+  if(expectSaveCover){
+   const state=await approve.evaluate(n=>{n.click();const cover=document.querySelector('.object-detail-material-changing');return {text:cover?.textContent,count:document.querySelectorAll('.object-detail-material-changing').length};});
+   assert.equal(state.text,'Approving');assert.equal(state.count,1);
+  }else await approve.click();
   await ctx.core.locator('.objects-pricing-table').waitFor();
   await ctx.core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
   return Date.now()-started;
@@ -59,12 +63,12 @@ export async function checkApprovalScenarios({boot,settings,journal,openFrontEdi
  }
  for(const direct of [false,true]){
   clean();const ctx=await boot({front_panels:true,labor_ready:true});await project(ctx);await open(ctx);
-  await expandMaterials(ctx.core);await (await openFrontEditor(ctx.core)).selectOption('mdf');
+  await expandMaterials(ctx.core);await chooseFront(ctx.core,'mdf');
   const save=ctx.core.locator('.object-detail-material-save');
   await ctx.frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   const before=log();
   if(!direct){await save.click();await ctx.core.getByRole('button',{name:'Saved',exact:true}).waitFor();}
-  const approvedMs=await confirm(ctx);
+  const approvedMs=await confirm(ctx,direct);
   const after=log().slice(before.length);
   assert.equal(count(after,/front save/g),1,'Changed configuration is saved exactly once');
   assert.equal(count(after,/approve object/g),1,'Saved configuration is confirmed exactly once');
@@ -78,10 +82,10 @@ export async function checkApprovalScenarios({boot,settings,journal,openFrontEdi
  clean();{
   const ctx=await boot({front_panels:true,labor_ready:true,front_save_failure:true});await project(ctx);await open(ctx);
   await expandMaterials(ctx.core);const picker=await openFrontEditor(ctx.core);
-  await picker.selectOption('mdf');await ctx.frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
+  await picker.selectOption('mdf');await ctx.core.locator('[data-sheet-editor-action="done"]').click();await ctx.frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   const before=log();await ctx.core.getByRole('link',{name:'APPROVE',exact:true}).click();
   await ctx.core.getByRole('button',{name:'Retry save',exact:true}).waitFor();
-  assert.equal(await picker.inputValue(),'mdf');assert.equal(count(log().slice(before.length),/approve object/g),0);
+  assert.equal(await (await openFrontEditor(ctx.core)).inputValue(),'mdf');assert.equal(count(log().slice(before.length),/approve object/g),0);
   assert.equal(await ctx.core.locator('.object-detail-material-save').getAttribute('data-saving'),null);
   assert.equal(existsSync(statePath('front-choice')),false,'A failed dirty Save must not claim persistence or approval');
   settings({front_panels:true,labor_ready:true});await confirm(ctx);

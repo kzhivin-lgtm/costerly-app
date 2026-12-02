@@ -154,11 +154,16 @@ def group_material(group, choice, *, object_quantity):
     return material, parts
 
 
-def available_choices(group, contexts):
+def available_choices(group, contexts, *, rules=None):
     """Only existing compatible priced sheet formats, no guessed thickness price."""
     from use_cases.material_engine_adapter import company_supply_candidates, israel_reference_supply_candidates
     values = []
     keys = ('mdf', 'plywood') if all('back' in str(s.get('role', '')) for s in group['part_sources']) else tuple(FRONT_MATERIALS)
+    matching = None
+    if rules is not None:
+        purpose = 'back' if all('back' in str(s.get('role','')) for s in group['part_sources']) else 'sheet'
+        matching = [r for r in rules if r['source_family_code'] == group['family'] and r['purpose'] == purpose]
+        keys = tuple(r['target_choice'] for r in matching)
     for key in dict.fromkeys([group.get('source_choice') or 'source', *keys]):
         from use_cases.estimation_front_panels import front_material_base
         family = group['family'] if key == 'source' or front_material_base(key) == front_material_base(group.get('source_choice')) else FRONT_MATERIALS[key][1]
@@ -173,7 +178,8 @@ def available_choices(group, contexts):
         for thickness in sorted(candidates):
             if not 0 < thickness <= 100:
                 continue
-            if float(group.get('thickness_mm') or 0) >= 12 and thickness < 12:
+            rule = next((r for r in matching or () if r['target_choice'] == key), {})
+            if float(group.get('thickness_mm') or 0) >= float(rule.get('structural_threshold_mm',12)) and thickness < float(rule.get('structural_minimum_mm',12)):
                 continue
             material, _ = group_material(group, f'{key}@{thickness:g}', object_quantity=1)
             args = dict(material_family=family, specifications=material['specification'],
@@ -189,9 +195,9 @@ def available_choices(group, contexts):
     return values
 
 
-def validate_choice(group, value, contexts):
+def validate_choice(group, value, contexts, *, rules=None):
     base, thickness = choice_parts(value)
-    options = available_choices(group, contexts)
+    options = available_choices(group, contexts, rules=rules)
     if not any(option['value'] == base and thickness in option['thicknesses'] for option in options):
         raise ValueError('No compatible catalog price is available for this material and thickness')
     return str(value)
@@ -375,3 +381,45 @@ def sheet_rows(plan, rows, lines, object_id):
                 'material_usage': group_usage(group, (plan.get('object_quantities') or {}).get(object_id, 1)),
                 'sheet_parent_quantity': total_purchase, 'sheet_scope_quantity': purchase, 'sheet_stock_key': key})
     return result
+
+
+def purchase_row_scopes(plan, rows, object_id):
+    """Add reversible purchasing controls to all material rows, including recipes.
+
+    Stock scopes reuse the existing active-demand purchase projection. Derived
+    material/policy rows retain their manufacturing recipe and only suppress cost.
+    """
+    stock = {line['selection_key']: line for line in plan.get('lines', ())}
+    for row in rows:
+        if row.get('sheet_scope'):
+            continue
+        key = str(row.get('purchase_quantity_line_id') or '').removeprefix('__material_purchase__:')
+        line = stock.get(key)
+        identity = key if line else json.dumps([row.get('line_id'), row.get('item'),
+            row.get('coating_recipe'), row.get('policy_basis')], sort_keys=True)
+        token = 'purchase-' + sha256(identity.encode()).hexdigest()[:20]
+        group = {'id': token, 'purchase_only': True, 'row_only': line is None,
+            'selection_key': key if line else None, 'part_ids': [],
+            'requirement_ids': sorted({a['material_requirement_id'] for a in (line or {}).get('allocations', ())
+                                      if a['object_id'] == object_id})}
+        settings = ((plan.get('material_row_exclusions') if group['row_only'] else
+                     plan.get('sheet_purchase_exclusions')) or {}).get(object_id, {})
+        excluded = settings.get(token)
+        row['purchase_scope'] = group
+        row['purchase_excluded'] = bool(excluded)
+        if excluded:
+            row['excluded_display_total'] = excluded.get('display_total')
+            row['total'] = 0
+            if 'display_purchase_quantity' in excluded:
+                row['purchase_quantity_value'] = excluded['display_purchase_quantity']
+        elif row.get('total') is None and 'cost' in row:
+            row['total'] = row['cost']
+    return rows
+
+
+def material_purchase_controls(plan, lines, object_id):
+    import pandas as pd
+    from use_cases.estimation import _object_detail_material_rows
+    rows = _object_detail_material_rows(plan, pd.DataFrame(lines), object_id)
+    return [row.get('sheet_scope') or row['purchase_scope'] for row in rows
+            if row.get('sheet_scope') or row.get('purchase_scope')]

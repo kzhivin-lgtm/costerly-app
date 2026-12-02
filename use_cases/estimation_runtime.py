@@ -452,6 +452,7 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
     affected = {tuple(owner) for owner in snapshot.pop('_front_preview_owners', [])} if reusable else set()
     edited_objects = {oid for oid, _ in choices} | {oid for oid, _ in (sheet_edits or {})}
     technology_changed = False
+    editor_catalog = None
     for oid in edited_objects:
         lines = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=oid).to_dict("records")
         from use_cases.estimation_sheet_materials import sheet_panel_controls, group_material, choice_parts, validate_choice
@@ -486,10 +487,16 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
             if sheet_edits:
                 family = material["family"]
             defaults_only = "thickness_mm" not in material["specification"] and "thickness" not in material["specification"]
+            if sheet_edits:
+                from use_cases.sheet_editor_catalog import load_sheet_editor_catalog, family_context
+                if editor_catalog is None:
+                    editor_catalog = load_sheet_editor_catalog(client, company_id, fresh=not reusable)
+                if editor_catalog:
+                    contexts[family] = family_context(editor_catalog, family)
             if family not in contexts or (contexts[family].get("front_defaults_only") and not defaults_only):
                 contexts[family] = build_front_material_context(client, company_id, family, defaults_only=defaults_only)
             if sheet_edits:
-                validate_choice(group, choice, contexts)
+                validate_choice(group, choice, contexts, rules=editor_catalog["rules"] if editor_catalog else None)
         snapshot, changed_materials, owners = patch_front_material_plan(
             snapshot, object_id=oid, source_lines=lines, choices=selected, contexts=contexts,
             **({"sheet_groups": groups} if sheet_edits else {}),
@@ -511,23 +518,22 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                 "raw_agent_json": {**old.get("raw_agent_json", {}), "facts": material},
             })
     if sheet_edits:
-        from use_cases.estimation_sheet_materials import sheet_panel_controls
+        from use_cases.estimation_sheet_materials import material_purchase_controls
         for oid in edited_objects:
             local_lines = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=oid).to_dict('records')
-            groups = sheet_panel_controls(snapshot, local_lines, oid)
+            groups = material_purchase_controls(snapshot, local_lines, oid)
             by_id = {group['id']: group for group in groups}
             for (owner, group_id), edit in sheet_edits.items():
                 if owner != oid:
                     continue
                 group = by_id[group_id]
                 if 'excluded' in edit:
-                    settings = snapshot.setdefault('sheet_purchase_exclusions', {}).setdefault(oid, {})
+                    settings = snapshot.setdefault('material_row_exclusions' if group.get('row_only') else 'sheet_purchase_exclusions', {}).setdefault(oid, {})
                     if edit['excluded'] and group_id not in settings:
-                        from use_cases.estimation import _material_rows_from_plan
-                        from use_cases.estimation_sheet_materials import sheet_rows
-                        displayed = next((row for row in sheet_rows(snapshot,
-                            _material_rows_from_plan(snapshot, object_id=oid), local_lines, oid)
-                            if (row.get('sheet_scope') or {}).get('id') == group_id), {})
+                        import pandas as pd
+                        from use_cases.estimation import _object_detail_material_rows
+                        displayed = next((row for row in _object_detail_material_rows(snapshot,pd.DataFrame(local_lines),oid)
+                            if (row.get('sheet_scope') or row.get('purchase_scope') or {}).get('id') == group_id), {})
                         settings[group_id] = {'part_ids': group['part_ids'],
                             'requirement_ids': group['requirement_ids'],
                             'display_purchase_quantity': displayed.get('purchase_quantity_value', 0),
@@ -536,17 +542,19 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                         settings.pop(group_id, None)
                 if 'purchase_quantity' in edit:
                     snapshot.setdefault('sheet_purchase_quantities', {}).setdefault(oid, {})[group_id] = edit['purchase_quantity']
-                for requirement in group['requirement_ids']:
+                for requirement in group['requirement_ids'] or ['__purchase_row__:'+group_id]:
                     affected.add((oid, requirement))
             # Keep scope identity while its selected catalog basket changes.
             for group in groups:
+                if group.get('row_only'):
+                    continue
                 ids = {oid + ':' + part for part in group['part_ids']}
                 stock = next((line for line in snapshot['lines'] if any(
                     a['object_id'] == oid and (a.get('demand_id') in ids or
                     a['material_requirement_id'] in group['requirement_ids']) for a in line['allocations'])), None)
                 if stock:
                     group['selection_key'] = stock['selection_key']
-            snapshot.setdefault('sheet_panel_groups', {})[oid] = groups
+            snapshot.setdefault('sheet_panel_groups', {})[oid] = [g for g in groups if not g.get('purchase_only')]
         sheet_stock = {line['selection_key'] for line in snapshot['lines'] if any(
             (a['object_id'], a['material_requirement_id']) in affected for a in line['allocations'])}
         snapshot = settle_material_purchases(snapshot, changed_keys=sheet_stock)
@@ -644,9 +652,12 @@ def preview_sheet_options(client, company_id, group):
     def read():
         from use_cases.estimation_sheet_materials import available_choices, FRONT_MATERIALS
         from use_cases.estimation_material_context import build_front_material_context
+        from use_cases.sheet_editor_catalog import load_sheet_editor_catalog, family_context
+        catalog = load_sheet_editor_catalog(client, company_id)
         families = {group['family'], *(row[1] for row in FRONT_MATERIALS.values())}
-        contexts = {family: build_front_material_context(client, company_id, family) for family in families}
-        return {'_sheet_editor_options': {'id': group['id'], 'choices': available_choices(group, contexts),
+        contexts = {family: family_context(catalog, family) if catalog else
+                    build_front_material_context(client, company_id, family) for family in families}
+        return {'_sheet_editor_options': {'id': group['id'], 'choices': available_choices(group, contexts, rules=catalog['rules'] if catalog else None),
             'choice': group.get('choice') or group.get('source_choice'), 'thickness_mm': group.get('thickness_mm')}}
     return _MATERIAL_PLAN_EXECUTOR.submit(read)
 

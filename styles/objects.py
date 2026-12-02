@@ -593,7 +593,9 @@ def apply_objects_css() -> None:
             margin: 0;
             min-width: 0;
             max-width: calc(100% - 22px);
-            overflow-x: auto;
+            flex-wrap: wrap;
+            white-space: normal;
+            overflow-x: visible;
             scrollbar-width: thin;
         }
         .st-key-objects_header_metrics .objects-cycle-metrics > span { flex: 0 0 auto; }
@@ -824,7 +826,7 @@ def apply_objects_css() -> None:
         }
         @media (max-width: 760px) {
             .st-key-objects_header_toolbar { flex-wrap: wrap !important; }
-            .st-key-objects_header_metrics .objects-cycle-metrics { flex-wrap: nowrap; }
+            .st-key-objects_header_metrics .objects-cycle-metrics { flex-wrap: wrap; }
             .objects-workflow-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
             .objects-stage-group { min-width: 0; }
             .objects-workflow-stages strong { font-size: 12px; }

@@ -311,3 +311,68 @@ def test_scope_manual_quantity_follows_type_change_without_stale_shared_override
     rows=sheet_rows(result,_material_rows_from_plan(result,object_id='one'),source,'one')
     assert {r['sheet_scope']['front']:r['purchase_quantity_value'] for r in rows} == {False:1,True:2}
     assert abs(sum(r['total'] for r in rows)-sum(r['cost_ex_vat'] for r in result['object_material_costs'])) < .01
+
+
+def test_non_sheet_purchase_is_reversible_without_removing_manufacturing_demands():
+    from use_cases.estimation import _object_detail_material_rows
+    import pandas as pd
+    plan,source,_=_patch_witness()
+    hardware=deepcopy(plan['lines'][0]);hardware.update(selection_key='hardware_hinge|model=test',
+        display_name='Hinge',purchase_kind='piece',package_quantity=1,price_per_purchase_unit=35,
+        purchase_quantity=4,total_cost=140,label_specifications={})
+    hardware.pop('object_purchases',None)
+    hardware['allocations']=[{**hardware['allocations'][0],'material_requirement_id':'hinges','demand_id':'one:hinges','quantity':4}]
+    plan['lines'].append(hardware);plan['object_material_costs'].append({'object_id':'one','material_requirement_id':'hinges','cost_ex_vat':140})
+    rows=_object_detail_material_rows(plan,pd.DataFrame(source),'one');row=next(r for r in rows if r.get('material_family')=='hardware_hinge')
+    group=row['purchase_scope'];before=deepcopy(plan)
+    plan['sheet_purchase_exclusions']={'one':{group['id']:{'part_ids':[], 'requirement_ids':group['requirement_ids'],
+        'display_purchase_quantity':4,'display_total':140}}}
+    excluded=settle_material_purchases(plan,changed_keys={hardware['selection_key']})
+    shown=next(r for r in _object_detail_material_rows(excluded,pd.DataFrame(source),'one') if r.get('material_family')=='hardware_hinge')
+    assert shown['purchase_excluded'] and shown['total']==0 and shown['purchase_quantity_value']==4
+    assert [l['allocations'] for l in excluded['lines']]==[l['allocations'] for l in before['lines']]
+    excluded['sheet_purchase_exclusions']={};restored=settle_material_purchases(excluded,changed_keys={hardware['selection_key']})
+    assert next(r for r in restored['object_material_costs'] if r['material_requirement_id']=='hinges')['cost_ex_vat']>0
+
+
+def test_derived_coating_purchase_retains_recipe_and_restores_displayed_amount():
+    from use_cases.estimation_sheet_materials import purchase_row_scopes
+    plan={'lines':[]};recipe={'item':'Oak oil coating','coating_recipe':True,'is_coating':True,
+        'required_material_value':2,'purchase_quantity_value':2,'total':120}
+    row=purchase_row_scopes(plan,[deepcopy(recipe)],'one')[0];scope=row['purchase_scope'];assert scope['row_only']
+    plan['material_row_exclusions']={'one':{scope['id']:{'display_total':120,'display_purchase_quantity':2}}}
+    excluded=purchase_row_scopes(plan,[deepcopy(recipe)],'one')[0]
+    assert excluded['total']==0 and excluded['coating_recipe'] and excluded['required_material_value']==2
+    assert excluded['excluded_display_total']==120
+    plan['material_row_exclusions']={}
+    assert purchase_row_scopes(plan,[deepcopy(recipe)],'one')[0]['total']==120
+
+
+def test_database_compatibility_rules_filter_candidates_before_price_matching():
+    plan,source,context=_patch_witness();group=next(g for g in sheet_panel_controls(plan,source,'one') if not g['front'])
+    rules=[{'source_family_code':group['family'],'purpose':'sheet','target_choice':'veneered_mdf',
+            'structural_threshold_mm':12,'structural_minimum_mm':18}]
+    choices=available_choices(group,{family:context for family in context['families']},rules=rules)
+    assert {c['value'] for c in choices}<={'ldsp','veneered_mdf'}
+    assert next(c for c in choices if c['value']=='veneered_mdf')['thicknesses']==[18]
+
+
+def test_derived_purchase_save_reprices_the_object_even_without_stock_allocations(monkeypatch):
+    import pandas as pd
+    from use_cases import estimation as e
+    plan={'status':'planned','lines':[],'parts_check_source':{'version':'saved'},
+          'material_row_exclusions':{'one':{'oil':{'display_total':120}}}}
+    calls=[]
+    monkeypatch.setattr(e,'fetch_rfq_estimate_lines',lambda *a:pd.DataFrame([]))
+    monkeypatch.setattr(e,'fetch_rfq_estimate_lines_for_object',lambda *a,**k:pd.DataFrame([]))
+    monkeypatch.setattr(e,'fetch_company_overhead_settings',lambda *a:pd.DataFrame([{'vat_percent':18}]))
+    monkeypatch.setattr(e,'_material_policy_lines',lambda **k:[])
+    monkeypatch.setattr(e,'_full_cost_context',lambda *a,**k:{'preserve_labor':k.get('preserve_labor')})
+    monkeypatch.setattr(e,'_recalculate_object_estimate_totals',lambda *a,**k:calls.append(k))
+    monkeypatch.setattr(e,'update_rfq_object_estimate_progress',lambda *a,**k:None)
+    e.apply_material_plan_allocations(object(),estimate_id='estimate',plan_snapshot=plan,
+        changed_requirements={('one','__purchase_row__:oil')},preserve_labor=True,
+        object_contexts={'one':{'object_id':'one','company_id':'company'}})
+    assert len(calls)==1 and calls[0]['object_id']=='one'
+    assert calls[0]['cost_context']['preserve_labor'] is True
+    assert calls[0]['plan_snapshot']==plan

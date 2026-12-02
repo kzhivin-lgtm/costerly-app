@@ -155,20 +155,22 @@ def _source_marker(value: object) -> str:
 
 def _material_name_html(row, title=""):
     name = f'<span class="object-detail-material-name"{title}>{_escape(row.get("item"))}</span>'
-    group = row.get('sheet_scope')
+    group = row.get('sheet_scope') or row.get('purchase_scope')
     if not group:
         return _source_marker(row.get('price_source')) + name
-    key = '__sheet_scope__:' + group['id']
+    key = ('__sheet_scope__:' if row.get('sheet_scope') else '__purchase_scope__:') + group['id']
     excluded = bool(row.get('purchase_excluded'))
-    actions = (f'<span class="object-detail-sheet-actions">'
-        f'<button type="button" class="object-detail-sheet-action" data-sheet-edit="{_escape(key)}" '
-        f'aria-label="Edit {_escape(row.get("item"))}"'+ (' disabled' if excluded else '') + '>✎</button>'
-        f'<button type="button" class="object-detail-sheet-action" data-sheet-exclude="{_escape(key)}" '
+    icon = ('<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        + ('<path d="M3 3v4h4M3.4 6.5A5 5 0 1 1 3.5 11"/>' if excluded else '<path d="m4 4 8 8M12 4l-8 8"/>') + '</svg>')
+    pencil = (f'<button type="button" class="object-detail-sheet-action" data-sheet-edit="{_escape(key)}" '
+        f'aria-label="Edit {_escape(row.get("item"))}"' + (' disabled' if excluded else '') + '>✎</button>') if row.get('sheet_scope') else ''
+    actions = ('<span class="object-detail-sheet-actions">' + pencil
+        + f'<button type="button" class="object-detail-sheet-action" data-sheet-exclude="{_escape(key)}" '
         f'aria-label="{"Restore" if excluded else "Exclude"} purchase {_escape(row.get("item"))}" '
-        f'aria-pressed="{str(excluded).lower()}">×</button></span>')
-    return (_source_marker(row.get('price_source')) + '<span class="object-detail-sheet-label-wrap">' + actions
+        f'aria-pressed="{str(excluded).lower()}">{icon}</button></span>')
+    return ((_source_marker(row.get('price_source')) or '<span aria-hidden="true"></span>') + '<span class="object-detail-sheet-label-wrap">' + actions
         + '<span class="object-detail-material-label">' + name
-        + f'<span class="object-detail-material-usage">{_escape(row.get("material_usage"))}</span></span></span>')
+        + (f'<span class="object-detail-material-usage">{_escape(row.get("material_usage"))}</span>' if row.get("material_usage") else "") + '</span></span>')
 
 
 def _row_values(section: dict[str, object], row: dict[str, object]) -> list[str]:
@@ -181,7 +183,7 @@ def _row_values(section: dict[str, object], row: dict[str, object]) -> list[str]
             percent = _number_text(row.get("policy_percent"))
             basis = "coating materials" if row.get("policy_basis") == "coatings" else "primary materials"
             return [
-                f'<span class="object-detail-material-name">{_escape(row.get("item"))}</span>',
+                _material_name_html(row),
                 _escape(row.get('policy_description') or (f"{percent}% of {basis}" if percent else "Formula")),
                 _escape("Formula"),
                 _escape("—"),
@@ -315,13 +317,15 @@ def _material_preview(row: dict[str, object]) -> dict[str, object]:
         "purchase_is_manual", "prior_required", "prior_purchase_quantity", "purchase_unit_cost", "stock_coverage",
         "stock_cuts", "stock_kerf_mm",
         "unit_price_display", "pieces_per_set",
-        "sheet_scope", "sheet_stock_key", "sheet_parent_quantity", "sheet_scope_quantity",
+        "sheet_scope", "purchase_scope", "sheet_stock_key", "sheet_parent_quantity", "sheet_scope_quantity",
         "purchase_excluded", "excluded_display_total", "material_usage", "material_class",
         "is_coating", "locked", "policy_percent", "policy_basis", "policy_description", "coating_recipe", "policy_rate", "item",
     ) if key in row}
     if result.get('sheet_scope'):
         result['sheet_scope'] = {key: result['sheet_scope'].get(key) for key in
-                                 ('id', 'choice', 'source_choice', 'thickness_mm', 'front')}
+                                 ('id', 'choice', 'source_choice', 'thickness_mm', 'front', 'options')}
+    if result.get('purchase_scope'):
+        result['purchase_scope'] = {'id': result['purchase_scope']['id']}
     return result
 
 

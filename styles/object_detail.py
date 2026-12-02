@@ -1378,21 +1378,22 @@ def apply_object_detail_css() -> None:
             color: rgba(42,31,44,.62); font: 400 14px/1 var(--font-mono); cursor: pointer; }
         .object-detail-sheet-action:disabled { opacity: .35; cursor: default; }
         .object-detail-sheet-action:hover:not(:disabled) { color: var(--color-accent); }
-        .object-detail-table-row[data-purchase-excluded="true"] .object-detail-table-cell { color: rgba(42,31,44,.42); }
+        .object-detail-table-row[data-purchase-excluded="true"] .object-detail-table-cell *, .object-detail-table-row[data-purchase-excluded="true"] .object-detail-table-cell, .object-detail-table-row[data-purchase-excluded="true"] .object-detail-cell-input, .object-detail-table-row[data-purchase-excluded="true"] .object-detail-cell-input * { color: rgba(42,31,44,.42) !important; -webkit-text-fill-color: currentColor; }
         .object-detail-table-row[data-purchase-excluded="true"]::after { content: ''; position: absolute;
-            top: 50%; left: 0; right: 0; height: 1px; background: rgba(42,31,44,.35); pointer-events: none; }
-        .object-detail-sheet-editor { padding: 12px; display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) auto;
-            gap: 12px; align-items: end; background: rgba(128,73,198,.045); border-bottom: 1px solid rgba(42,31,44,.12); }
-        .object-detail-sheet-editor label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-        .object-detail-sheet-editor select { color: inherit; background: white; border: 1px solid rgba(42,31,44,.18);
-            border-radius: 6px; padding: 7px 10px; min-height: 34px; font: inherit; }
-        .object-detail-sheet-editor button { font: 400 13px/1.24 var(--font-mono); min-height: 34px; padding: 6px 12px;
-            color: inherit; background: white; border: 1px solid rgba(42,31,44,.18); border-radius: 6px; }
+            top: calc(50% - .5px); left: 0; right: 0; height: 1px; background: rgba(42,31,44,.35); pointer-events: none; }
+        .object-detail-sheet-action svg { display:block; width:14px; height:14px; }
+        .object-detail-sheet-action[data-options-pending] { color:transparent !important; position:relative; }
+        .object-detail-sheet-action[data-options-pending]::after { content:'';position:absolute;width:14px;height:14px;border:2px solid #C9E1F1;border-top-color:#6CB8E3;border-radius:50%;animation:object-detail-options-spin .8s linear infinite; }
+        @keyframes object-detail-options-spin { to { transform:rotate(360deg); } }
+        .object-detail-sheet-editor { padding:12px; display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:rgba(128,73,198,.045);border-bottom:1px solid rgba(42,31,44,.12); }
+        .object-detail-sheet-select { display:inline-grid;position:relative;max-width:100%;min-width:0; }
+        .object-detail-sheet-select-size { grid-area:1/1;visibility:hidden;white-space:nowrap;font:400 13px/1.24 var(--font-sans);padding:7px 40px 7px 12px; }
+        .object-detail-sheet-editor select { grid-area:1/1;appearance:none;min-width:0;width:100%;color:inherit;background:white;border:1px solid rgba(42,31,44,.18);border-radius:6px;padding:7px 38px 7px 12px;min-height:34px;font:400 13px/1.24 var(--font-sans); }
+        .object-detail-sheet-select::after { content:'';position:absolute;right:14px;top:calc(50% - 5px);width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);pointer-events:none; }
+        .object-detail-sheet-editor-actions { display:flex;align-items:center;gap:12px; }
+        .object-detail-sheet-editor button { font:400 13px/1.24 var(--font-mono);min-height:34px;padding:6px 12px;color:inherit;background:white;border:1px solid rgba(42,31,44,.18);border-radius:6px; }
         .object-detail-extra-placeholder { display: block; margin: 10px 12px; padding: 7px 12px; border: 1px solid rgba(42,31,44,.14);
             border-radius: 6px; background: white; color: rgba(42,31,44,.42); font: 400 13px/1.24 var(--font-mono); cursor: not-allowed; }
-        @media (max-width: 760px) {
-            .object-detail-sheet-editor { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-        }
         </style>
         """,
         unsafe_allow_html=True,

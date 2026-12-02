@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import html
 import math
 import hashlib
+import re
 
 from ui.workflow_links import public_workflow_url
 
@@ -13,6 +14,11 @@ def _escape(value: object) -> str:
     if value is None or value == "":
         return "—"
     return html.escape(str(value))
+
+
+def _object_display_name(value):
+    # Presentation only; retain stored names, IDs and uppercase acronyms.
+    return re.sub(r"[^\W\d_][^\s-]*", lambda m: m[0] if m[0].isupper() else m[0][:1].upper()+m[0][1:], str(value or ''))
 
 
 def _attribute(value: object) -> str:
@@ -141,7 +147,7 @@ def _row_html(
         f'data-object-route-token="{_attribute(row.get("route_token"))}" '
         f'data-navigation-key="{_attribute(object_detail_navigation_key(row.get("object_key")))}">'
         '<div>'
-        f'<div class="objects-pricing-name">{_escape(row.get("name"))}</div>'
+        f'<div class="objects-pricing-name">{_escape(_object_display_name(row.get("name")))}</div>'
         f'{_row_materials_html(row.get("materials"))}'
         '</div>'
         '<div class="objects-pricing-number objects-pricing-quantity-input" '
@@ -177,7 +183,7 @@ def _project_cost_row_html(
         f'data-estimate-id="{estimate_key}" '
         f'data-run-id="{run_key}">'
         '<div>'
-        f'<div class="objects-pricing-name">{_escape(row.get("name"))}</div>'
+        f'<div class="objects-pricing-name">{_escape(_object_display_name(row.get("name")))}</div>'
         f'{_row_materials_html(row.get("materials"))}'
         '</div>'
         '<div class="objects-pricing-project-cost-cell">'

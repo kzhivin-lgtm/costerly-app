@@ -1374,3 +1374,19 @@ preserve Labor. A type/thickness change updates only its known material route.
 Add material and Add work are disabled placeholders in their respective sections.
 No composition editor, new solid-wood conversion or functional add forms belong
 to this release. Owner production acceptance is separate from automated checks.
+
+
+## Owner-approved V5.5 refinement,2December2026
+
+Latest version instruction is V5.5. The approved compact editor supersedes only
+instant-preview selector changes: choose locally, Done previews, Cancel/Escape
+discard editor-local choices. Native intrinsic-width type/thickness fields have
+no visible headings,14px arrow inset,12px action gap. Front panels first.
+Cross/restore applies to all material purchases locally without a page cover;
+all excluded text/inputs are gray, and restore uses an SVG circular arrow.
+Dirty Approve keeps the accepted Approving cover throughout acknowledged Save;
+unchanged/Saved confirmation remains fast, explicit Save navigation lock stays.
+Prepared company catalog choices open without per-pencil reads, cold fallback
+shows only its pencil spinner. Existing48px cells/source axes/grid stay.
+Project object names use Title Case in display only; technical R metrics wrap.
+[Approved impact and verification](LABOR_V5_5_DESIGN_REFINEMENT_2026_12_02.md).

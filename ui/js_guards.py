@@ -2439,7 +2439,7 @@ def install_object_detail_input_guard(
             const updateSaveControls = message => {
                 lockSaveNavigation(Boolean(activeSave && !activeSave.preview));
                 let changing = parentDoc.querySelector(".object-detail-material-changing");
-                if (activeSave?.preview || activeSave?.frontMaterialPending) {
+                if (activeSave?.approveAfterSave || activeSave?.preview || activeSave?.frontMaterialPending) {
                     if (!changing) {
                         changing = parentDoc.createElement("div");
                         changing.className = "object-detail-material-changing";
@@ -2451,6 +2451,7 @@ def install_object_detail_input_guard(
                         changing.appendChild(label);
                         parentDoc.body.appendChild(changing);
                     }
+                    changing.querySelector('.costerly-workflow-status').textContent = activeSave?.approveAfterSave ? 'Approving' : 'Changing material…';
                 } else changing?.remove();
                 const approved = updateApprovalControl();
                 const button = saveButton();
@@ -2593,21 +2594,26 @@ def install_object_detail_input_guard(
                     if (base.is_coating) coatingDelta += cost - base.total;
                 }
                 let formulaDelta = 0;
-                for (const {row, base} of projected) {
-                    if (!base.locked) continue;
-                    const delta = base.policy_basis === 'coating_area'
-                        ? Number(base.total || 0) * (quantityEdit ? nextCount / count - 1 : 0)
-                        : (base.policy_basis === "coatings" ? coatingDelta : materialDelta) * Number(base.policy_percent || 0) / 100;
-                    setRowCost(row, Number(base.total || 0) + delta);
-                    formulaDelta += delta;
+                const activePrimary=projected.filter(p=>!p.base.locked).reduce((sum,p)=>sum+p.cost,0);
+                const activeCoatings=projected.filter(p=>!p.base.locked&&p.base.is_coating&&!p.base.coating_recipe).reduce((sum,p)=>sum+p.cost,0);
+                for (const item of projected) {
+                    const {row,base}=item;if(!base.locked)continue;
+                    const excluded=row.dataset.purchaseExcluded==='true';
+                    const changed=materialDelta!==0||coatingDelta!==0||quantityEdit||excluded!==!!base.purchase_excluded;
+                    let next=Number(base.total||0);
+                    if(excluded)next=0;
+                    else if(changed){
+                        next=base.policy_basis==='coating_area'
+                            ? Number(base.required_material_value||0)*(quantityEdit?nextCount/count:1)*Number(base.policy_rate||0)
+                            : (base.policy_basis==='coatings'?activeCoatings:activePrimary)*Number(base.policy_percent||0)/100;
+                    }
+                    item.cost=next;
+                    if(!excluded)setRowCost(row,next);
+                    formulaDelta+=next-Number(base.total||0);
                 }
                 const materialHeader = parentDoc.querySelector("[data-material-section-total]");
                 if (materialHeader) {
-                    const costs = projected.map(({row, base, cost}) => ({row, cost: base.total == null ? null : (base.locked
-                        ? Number(base.total) + (base.policy_basis === 'coating_area'
-                            ? Number(base.total || 0) * (quantityEdit ? nextCount / count - 1 : 0)
-                            : (base.policy_basis === "coatings" ? coatingDelta : materialDelta) * Number(base.policy_percent || 0) / 100)
-                        : cost)}));
+                    const costs=projected.map(({row,base,cost})=>({row,cost:base.total==null&&row.dataset.purchaseExcluded!=='true'?null:cost}));
                     const known = costs.filter(item => item.cost != null);
                     const sum = known.reduce((total, item) => total + item.cost, 0);
                     for (const group of parentDoc.querySelectorAll('.object-detail-material-group')) {
@@ -3612,7 +3618,7 @@ def install_object_detail_input_guard(
                     event.preventDefault();
                     event.stopImmediatePropagation();
                     if (invalidMaterial()) updateSaveControls("Correct the highlighted quantity before approving.");
-                    else if (activeSave?.preview) activeSave.approveAfterSave = true;
+                    else if (activeSave?.preview) {activeSave.approveAfterSave = true;updateSaveControls();}
                     else submitDraft(true);
                     return;
                 }

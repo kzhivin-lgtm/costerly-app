@@ -696,3 +696,13 @@ independent front/body choices, unchanged L/W/count, catalog-backed compatible
 thicknesses, effective coating ownership, unchanged Labor for quantity/exclusion,
 manual shared quantities, restoration and owned-scope validation. Synthetic
 browser fixtures and frozen ADA replay are not fresh production acceptance.
+
+
+The owner-approved V5.5 refinement changes only the selector apply trigger to
+Done and Project display casing. Calculation retains all prior pricing/races/
+Save/Approve/recovery coverage and adds local Cancel/no preview until Done,
+synchronous prepared opening without option requests, intrinsic dimensions and
+spaced actions, cold pencil-only spinner/close/reopen, inline cross and gray
+input text. Dirty Approve asserts one Approving cover across its Save. Objects
+expects Renamed Reception in Project while its stored/issued names stay exact.
+All suites, old deadlines and the exact-SHA remote gate remain mandatory.

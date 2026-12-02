@@ -376,7 +376,7 @@ def _material_editor(context: ObjectDetailContext) -> None:
                 **data["overhead"], "run_id": context.run_id, "estimate_id": context.estimate_id,
                 "object_id": context.object_id,
             })
-        if any(edit.get("field") in {"front_material", "sheet_material", "material_excluded"} or str(edit.get("lineId", "")).startswith("__sheet_scope__:") for edit in edits):
+        if any(edit.get("field") in {"front_material", "sheet_material", "material_excluded"} or str(edit.get("lineId", "")).startswith(("__sheet_scope__:", "__purchase_scope__:")) for edit in edits):
             section = data["sections"][0]
             result["material_rows_html"] = object_detail_view.material_rows_html(section["rows"])
             result["front_panels"] = section.get("front_panels", [])

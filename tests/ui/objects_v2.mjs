@@ -680,7 +680,7 @@ try{
  assert.equal(JSON.parse(readFileSync(statePath('object-names.json')))['object-001'],'Renamed reception');
  await core.getByRole('button',{name:/continue to project/i}).click();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
- assert.equal(await core.locator('.objects-pricing-name').first().innerText(),'Renamed reception');
+ assert.equal(await core.locator('.objects-pricing-name').first().innerText(),'Renamed Reception');
  assert(await generate().isDisabled(),'A name change also requires Set Prices');
  await set().click();
  await frame.waitForFunction(()=>document.querySelector('.objects-workflow-stages [data-stage="3"]')?.dataset.state==='current');

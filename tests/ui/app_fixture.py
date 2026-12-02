@@ -163,6 +163,9 @@ def front_plan(plan, choice, excluded=False):
     requirement_ids=sorted({a['material_requirement_id'] for a in line['allocations'] if a['object_id']=='object-001'}),
     part_sources=group.get('part_sources') or [{'part_id':'B01:door_front:001','role':'door_front','quantity':1,
       'measurements':{axis:{'mm':value} for axis,value in [('length',1000),('width',500),('thickness',thickness)]}}])
+   from use_cases.estimation_front_panels import FRONT_LABELS
+   if not scenario().get('sheet_options_cold'):
+    group['options']=[{'value':key,'label':label,'thicknesses':[17,18,21,30]} for key,label in FRONT_LABELS.items()]
    plan['sheet_panel_groups']={'object-001':[group]}
    if excluded:
     from use_cases.material_engine_adapter import settle_material_purchases
@@ -371,6 +374,8 @@ estimation._full_cost_context=full_cost_context
 def save_materials(**kwargs):
  assert kwargs['estimate_id']==estimate_id and kwargs['object_id']=='object-001'
  if len(kwargs['edits'])==1 and kwargs['edits'][0]['field']=='sheet_options':
+  record('sheet options request')
+  sleep(float(scenario().get('sheet_options_delay',0)))
   from use_cases.estimation_front_panels import FRONT_LABELS
   receipt=Future();receipt.set_result({'_sheet_editor_options':{'id':'fixture-front',
    'choices':[{'value':key,'label':label,'thicknesses':[17,18,21,30]} for key,label in FRONT_LABELS.items()]}})

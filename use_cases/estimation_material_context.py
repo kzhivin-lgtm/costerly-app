@@ -40,6 +40,8 @@ def build_estimation_material_context(
     client: Any, company_id: str, *, parts_report: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Load only catalog data needed for deterministic material purchasing."""
+    from use_cases.sheet_editor_catalog import warm_sheet_editor_catalog
+    warm_sheet_editor_catalog(client, company_id)
     families = fetch_estimation_resolver_material_families(client)
     family_rows = _rows(client, "reference_material_families", filters={"active": True})
     family_alias_context = build_estimation_alias_context(

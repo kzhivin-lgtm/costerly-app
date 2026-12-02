@@ -99,7 +99,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     planned = bool(_material_rows_from_plan(plan, object_id=str(obj["object_id"]))
                    or (plan.get("parts_check") or {}).get(str(obj["object_id"])))
     amounts = [row.get("total", row.get("cost")) for row in projected]
-    if planned:
+    if planned or (plan.get("material_row_exclusions") or {}).get(str(obj["object_id"])):
         material_batch = sum(_number(value, 0) for value in amounts)
     material_partial = any(value is None or (isinstance(value, float) and not isfinite(value)) for value in amounts)
     checked = (plan.get("parts_check") or {}).get(str(obj["object_id"])) or {}
@@ -769,6 +769,9 @@ def load_object_detail_data(
             fetch_rfq_estimate_material_plan, client, estimate_id,
         )
         objects_df = objects_future.result()
+        from use_cases.sheet_editor_catalog import warm_sheet_editor_catalog
+        owners = objects_df[objects_df['object_id'] == object_id]
+        catalog_future = warm_sheet_editor_catalog(client, str(owners.iloc[0]['company_id'])) if not owners.empty else None
         lines_df = lines_future.result()
         try:
             material_plan_df = material_plan_future.result()
@@ -861,6 +864,8 @@ def load_object_detail_data(
             )
 
     material_rows = _object_detail_material_rows(_with_saved_led_catalog_specs(client, material_plan), lines_df, object_id)
+    from use_cases.sheet_editor_catalog import attach_sheet_options
+    material_rows = attach_sheet_options(material_rows, catalog_future.result() if catalog_future and catalog_future.done() and not catalog_future.exception() else None)
 
     element_source = _with_saved_element_ownership(
         client, checked, overlay_source, object_row, estimate_id=estimate_id, object_id=object_id,
@@ -948,8 +953,12 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
     object_id = str(obj["object_id"])
     cost_snapshot = cost_snapshot or next((row.get("raw_agent_json") or {} for row in lines.to_dict("records")
                           if row.get("source") == _FULL_COST_SOURCE), {})
+    from use_cases.sheet_editor_catalog import attach_sheet_options, warm_sheet_editor_catalog
+    catalog_future=warm_sheet_editor_catalog(get_supabase_client(), str(obj["company_id"]))
+    rows = attach_sheet_options(_object_detail_material_rows(plan, lines, object_id),
+        catalog_future.result() if catalog_future and catalog_future.done() and not catalog_future.exception() else None)
     return {
-        "sections": [{"key": "material", "rows": _object_detail_material_rows(plan, lines, object_id),
+        "sections": [{"key": "material", "rows": rows,
                       "front_panels": front_panel_controls(plan, lines.to_dict("records"), object_id)}],
         "quantity": _number(obj.get("quantity"), 1),
         "approved": bool(obj.get("approved")),
@@ -1022,6 +1031,8 @@ def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: st
         # Existing percent policies still cover existing materials. Coating's
         # flat abrasives allowance is separate from its LKM material charge.
         rows.extend(recipe_rows)
+        from use_cases.estimation_sheet_materials import purchase_row_scopes
+        rows = purchase_row_scopes(plan, rows, object_id)
         primary = sum(_number(row.get('total'), 0) for row in rows if not row.get('locked'))
         legacy_coatings = sum(_number(row.get('total'), 0) for row in rows
                               if row.get('is_coating') and not row.get('coating_recipe'))
@@ -1031,7 +1042,8 @@ def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: st
             if row.get('locked') and row.get('policy_basis') in {'materials', 'coatings'}:
                 base = legacy_coatings if row['policy_basis'] == 'coatings' else primary
                 row['total'] = round(base * _number(row.get('policy_percent'), 0) / 100, 2)
-    return sorted(rows, key=_material_display_order)
+    from use_cases.estimation_sheet_materials import purchase_row_scopes
+    return sorted(purchase_row_scopes(plan, rows, object_id), key=_material_display_order)
 
 
 def _runner_set_size(line: dict[str, Any]) -> int:
@@ -1127,11 +1139,13 @@ def _material_rows_from_plan(plan_snapshot: dict[str, Any], *, object_id: str) -
             purchase = (line.get("object_purchases") or {}).get(object_id) or line
             package = ((checked.get("finished_mirror_sets") or {}).get(MIRROR_SET_REQUIREMENT)
                        if family == "mirror" else checked.get("finished_glass_set"))
-            rows.append(_finished_part_purchase_row(
+            finished_row = _finished_part_purchase_row(
                 package=package or {}, family=family,
                 pieces_per_set=pieces, sets=purchase.get("quantity", line["purchase_quantity"]),
                 set_price=line["price_per_purchase_unit"], total=purchase.get("total", line["total_cost"]),
-            ))
+            )
+            finished_row["purchase_quantity_line_id"] = "__material_purchase__:" + line["selection_key"]
+            rows.append(finished_row)
             continue
         purchase_kind = str(line.get("purchase_kind") or "")
         required_value, required_unit = _required_material_volume(allocations, purchase_kind=purchase_kind)
@@ -1771,17 +1785,17 @@ def save_object_detail_material_edits(
         front_preview = None
     company_id = str(obj["company_id"])
     sheet_fields = {'sheet_material', 'material_excluded', 'sheet_options'}
-    has_sheets = any(edit.get('field') in sheet_fields or str(edit.get('lineId', '')).startswith('__sheet_scope__:')
+    has_sheets = any(edit.get('field') in sheet_fields or str(edit.get('lineId', '')).startswith(('__sheet_scope__:', '__purchase_scope__:'))
                      for edit in edits if isinstance(edit, dict))
     sheet_choices = {}
     sheet_groups = {}
     if has_sheets:
-        from use_cases.estimation_sheet_materials import sheet_panel_controls
+        from use_cases.estimation_sheet_materials import material_purchase_controls
         source_lines = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=object_id).to_dict('records')
-        sheet_groups = {group['id']: group for group in sheet_panel_controls(plan, source_lines, object_id)}
+        sheet_groups = {group['id']: group for group in material_purchase_controls(plan, source_lines, object_id)}
     if len(edits) == 1 and edits[0].get('field') == 'sheet_options' and preview:
         group_id = str(edits[0].get('lineId', '')).removeprefix('__sheet_scope__:')
-        if group_id not in sheet_groups:
+        if group_id not in sheet_groups or sheet_groups[group_id].get('purchase_only'):
             raise ValueError('This sheet material is no longer available')
         from use_cases.estimation_runtime import preview_sheet_options
         return preview_sheet_options(client, company_id, sheet_groups[group_id])
@@ -1826,11 +1840,13 @@ def save_object_detail_material_edits(
             validate_front_choices(groups, {group_id: choice})
             front_choices[(object_id, group_id)] = choice
             continue
-        if line_id.startswith('__sheet_scope__:'):
-            group_id = line_id.removeprefix('__sheet_scope__:')
+        if line_id.startswith(('__sheet_scope__:', '__purchase_scope__:')):
+            group_id = line_id.split(':', 1)[1]
             group = sheet_groups.get(group_id)
             if group is None:
                 raise ValueError('This sheet material is no longer available')
+            if group.get('purchase_only') and field != 'material_excluded':
+                raise ValueError('This purchase can only be excluded or restored')
             if field == 'sheet_material':
                 sheet_choices.setdefault((object_id, group_id), {})['choice'] = str(edit.get('value') or '')
                 continue
@@ -2060,7 +2076,8 @@ def apply_material_plan_allocations(
         if isinstance(row, dict)
     }
     checked_objects = plan_snapshot.get("parts_check") or {}
-    if not allocation_costs and not assumption_fallbacks and not checked_objects and not changed_quantity_objects:
+    changed_purchase_objects = {oid for oid, req in changed_requirements or () if req.startswith("__purchase_row__:")}
+    if not changed_purchase_objects and not allocation_costs and not assumption_fallbacks and not checked_objects and not changed_quantity_objects:
         return {}
     lines_df = fetch_rfq_estimate_lines(client, estimate_id)
     affected_object_ids: set[str] = set()
@@ -2131,7 +2148,7 @@ def apply_material_plan_allocations(
             },
         )
         affected_object_ids.add(object_id)
-    target_objects = affected_object_ids | (changed_quantity_objects or set())
+    target_objects = affected_object_ids | (changed_quantity_objects or set()) | changed_purchase_objects
     if changed_requirements is None:
         target_objects.update(checked_objects)
     elif changed_quantity_objects:
