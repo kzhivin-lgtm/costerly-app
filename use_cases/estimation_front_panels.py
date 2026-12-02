@@ -20,10 +20,12 @@ FRONT_LABELS = {
 
 def front_material_base(choice):
     """Finish selection shares the same existing board identity and geometry."""
+    choice = str(choice or "").split("@", 1)[0]
     return {"veneered_mdf_oil": "veneered_mdf", "plywood_oil": "plywood"}.get(choice, choice)
 
 
 def front_material_finish(choice):
+    choice = str(choice or "").split("@", 1)[0]
     if choice in {"veneered_mdf_oil", "plywood_oil"}:
         return "oil"
     return {"mdf": "enamel", "veneered_mdf": "lacquer", "plywood": "lacquer", "ldsp": None}.get(choice)

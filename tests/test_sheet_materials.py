@@ -1,0 +1,291 @@
+from copy import deepcopy
+
+from tests.test_estimation_front_panels import _patch_witness
+from use_cases.estimation import _material_rows_from_plan
+from use_cases.estimation_front_material_patch import patch_front_material_plan
+from use_cases.estimation_labor_v1 import sheet_layout_basis
+from use_cases.estimation_sheet_materials import sheet_panel_controls, sheet_rows, available_choices
+from use_cases.material_engine_adapter import settle_material_purchases
+
+
+def test_front_and_body_have_independent_scopes_and_share_one_rounded_purchase():
+    plan, lines, _ = _patch_witness()
+    original = deepcopy(plan)
+    groups = sheet_panel_controls(plan, lines, 'one')
+    assert len(groups) == 2
+    assert {g['front']: len(g['part_ids']) for g in groups} == {True: 3, False: 2}
+    rows = sheet_rows(plan, _material_rows_from_plan(plan, object_id='one'), lines, 'one')
+    assert {r['material_usage'] for r in rows} == {'carcass · 2 pc', 'front panels · 3 pc'}
+    assert sum(r['purchase_quantity_value'] for r in rows) == 1
+    assert sum(r['total'] for r in rows) == sum(r['total_cost'] for r in plan['lines'])
+    assert plan == original
+
+
+def test_scope_replacement_keeps_all_part_geometry_and_other_scope_stock():
+    plan, lines, context = _patch_witness()
+    groups = sheet_panel_controls(plan, lines, 'one')
+    front = next(g for g in groups if g['front'])
+    changed, facts, _ = patch_front_material_plan(plan, object_id='one', source_lines=lines,
+        choices={front['id']: 'veneered_mdf@18'}, contexts={'mdf_hdf': context}, sheet_groups=groups)
+    before = sorted((a['demand_id'], a['length_mm'], a['width_mm'], a['quantity'])
+                    for l in plan['lines'] for a in l['allocations'])
+    after = sorted((a['demand_id'], a['length_mm'], a['width_mm'], a['quantity'])
+                   for l in changed['lines'] for a in l['allocations'])
+    assert before == after
+    assert {l['selection_key'].split('|')[0] for l in changed['lines']} == {'melamine_faced_particleboard', 'mdf_hdf'}
+    assert facts[front['id']]['specification']['thickness_mm'] == 18
+    assert next(g for g in changed['sheet_panel_groups']['one'] if not g['front']) == next(g for g in groups if not g['front'])
+
+
+def test_exclusion_retains_manufacturing_allocations_and_restores_saved_price():
+    plan, lines, context = _patch_witness()
+    groups = sheet_panel_controls(plan, lines, 'one')
+    front = next(g for g in groups if g['front'])
+    plan, _, _ = patch_front_material_plan(plan, object_id='one', source_lines=lines,
+        choices={front['id']: 'veneered_mdf@18'}, contexts={'mdf_hdf': context}, sheet_groups=groups)
+    before = deepcopy(plan)
+    front = next(g for g in plan['sheet_panel_groups']['one'] if g['front'])
+    plan['sheet_purchase_exclusions'] = {'one': {front['id']: {
+        'part_ids': front['part_ids'], 'requirement_ids': front['requirement_ids']}}}
+    excluded = settle_material_purchases(plan)
+    assert sheet_layout_basis(excluded) == sheet_layout_basis(before)
+    assert [l['allocations'] for l in excluded['lines']] == [l['allocations'] for l in before['lines']]
+    cost = lambda p: sum(r['cost_ex_vat'] for r in p['object_material_costs'])
+    assert cost(excluded) < cost(before)
+    assert next(l for l in excluded['lines'] if l['selection_key'].startswith('mdf_hdf'))['object_purchases']['one']['total'] == 0
+    restored = deepcopy(excluded)
+    restored['sheet_purchase_exclusions'] = {}
+    restored = settle_material_purchases(restored)
+    assert cost(restored) == cost(before)
+    assert all(l['price_per_purchase_unit'] == old['price_per_purchase_unit']
+               for l, old in zip(restored['lines'], before['lines'], strict=True))
+
+
+def test_options_are_catalog_backed_and_do_not_offer_arbitrary_thin_sheets():
+    plan, lines, context = _patch_witness()
+    group = next(g for g in sheet_panel_controls(plan, lines, 'one') if not g['front'])
+    choices = available_choices(group, {family: context for family in context['families']})
+    assert next(c for c in choices if c['value'] == 'ldsp')['thicknesses'] == [17]
+    assert next(c for c in choices if c['value'] == 'veneered_mdf')['thicknesses'] == [18]
+    assert all(t >= 12 for c in choices for t in c['thicknesses'])
+
+
+def test_body_material_replacement_and_restore_update_coating_ownership_once():
+    from use_cases.part_coating import calculate_part_coating
+    plan, lines, context = _patch_witness()
+    groups = sheet_panel_controls(plan, lines, 'one')
+    body = next(g for g in groups if not g['front'])
+    plywood, changed, _ = patch_front_material_plan(plan, object_id='one', source_lines=lines,
+        choices={body['id']: 'plywood@17'}, contexts={'plywood': context}, sheet_groups=groups)
+    def published(source, updates):
+        facts = {row['raw_agent_json']['facts']['requirement_id']: row['raw_agent_json']['facts'] for row in source}
+        facts.update(updates)
+        return [{'section': 'material', 'raw_agent_json': {'facts': fact}} for fact in facts.values()]
+    first_lines = published(lines, changed)
+    coated = calculate_part_coating(plywood, object_id='one', source_lines=first_lines, machinery={'availability': {'finish_wet_spray_booth': 'in_house'}})
+    assert float(coated['hours']) > 0
+    restored, changed_back, _ = patch_front_material_plan(plywood, object_id='one', source_lines=first_lines,
+        choices={body['id']: 'ldsp@17'}, contexts={'melamine_faced_particleboard': context},
+        sheet_groups=plywood['sheet_panel_groups']['one'])
+    coating = calculate_part_coating(restored, object_id='one', source_lines=published(first_lines, changed_back), machinery={'availability': {'finish_wet_spray_booth': 'in_house'}})
+    assert float(coating['hours']) == 0
+    assert all(line['selection_key'].startswith('melamine_faced_particleboard') for line in restored['lines'])
+
+
+def test_body_oil_uses_the_existing_oil_recipe_for_its_known_parts():
+    from use_cases.part_coating import calculate_part_coating
+    plan, lines, context = _patch_witness()
+    groups = sheet_panel_controls(plan, lines, 'one')
+    body = next(g for g in groups if not g['front'])
+    changed, materials, _ = patch_front_material_plan(plan, object_id='one', source_lines=lines,
+        choices={body['id']: 'plywood_oil@17'}, contexts={'plywood': context}, sheet_groups=groups)
+    facts = {row['raw_agent_json']['facts']['requirement_id']: row['raw_agent_json']['facts'] for row in lines}
+    facts.update(materials)
+    coated = calculate_part_coating(changed, object_id='one', source_lines=[
+        {'section': 'material', 'raw_agent_json': {'facts': fact}} for fact in facts.values()],
+        machinery={'availability': {'finish_wet_spray_booth': 'in_house'}})
+    assert coated['parts']
+    assert {part['finish'] for part in coated['parts']} == {'oil'}
+    assert {part['part_id'] for part in coated['parts']} == set(body['part_ids'])
+
+
+def test_display_keeps_legacy_allocated_cost_instead_of_repricing_the_stock():
+    plan, lines, _ = _patch_witness()
+    plan = deepcopy(plan)
+    for line in plan['lines']:
+        line.pop('object_purchases', None)
+    for row in plan['object_material_costs']:
+        row['cost_ex_vat'] /= 2
+    source_rows = _material_rows_from_plan(plan, object_id='one')
+    rendered = sheet_rows(plan, source_rows, lines, 'one')
+    assert sum(row['total'] for row in rendered) == sum(row['total'] for row in source_rows)
+
+
+def test_exclusion_does_not_settle_an_unrelated_legacy_stock():
+    plan, lines, context = _patch_witness()
+    groups = sheet_panel_controls(plan, lines, 'one')
+    front = next(g for g in groups if g['front'])
+    plan, _, _ = patch_front_material_plan(plan, object_id='one', source_lines=lines,
+        choices={front['id']: 'veneered_mdf@18'}, contexts={'mdf_hdf': context}, sheet_groups=groups)
+    unrelated = deepcopy(plan['lines'][0])
+    unrelated.update(selection_key='plywood|unrelated=legacy', candidate_id='legacy-manual-stock',
+                     purchase_quantity=7, total_cost=1041.88)
+    unrelated.pop('object_purchases', None)
+    unrelated.pop('purchase_allocation_policy', None)
+    for allocation in unrelated['allocations']:
+        allocation.update(material_requirement_id='unrelated', demand_id='one:unrelated')
+    plan['lines'].append(unrelated)
+    plan['object_material_costs'].append({'object_id': 'one', 'material_requirement_id': 'unrelated', 'cost_ex_vat': 1041.88})
+    front = next(g for g in plan['sheet_panel_groups']['one'] if g['front'])
+    plan['sheet_purchase_exclusions'] = {'one': {front['id']: {
+        'part_ids': front['part_ids'], 'requirement_ids': front['requirement_ids']}}}
+    result = settle_material_purchases(plan, changed_keys={line['selection_key'] for line in plan['lines']
+                                                         if line['selection_key'].startswith('mdf_hdf')})
+    assert next(line for line in result['lines'] if line['selection_key'] == unrelated['selection_key']) == unrelated
+    assert next(row for row in result['object_material_costs'] if row['material_requirement_id'] == 'unrelated')['cost_ex_vat'] == 1041.88
+
+
+def _stub_edit_endpoint(monkeypatch):
+    import pandas as pd
+    from concurrent.futures import Future
+    from use_cases import estimation, estimation_runtime
+    plan, source, _ = _patch_witness()
+    calls, writes = [], []
+    monkeypatch.setattr(estimation, 'get_supabase_client', lambda: object())
+    monkeypatch.setattr(estimation, '_assert_screen_estimate_access', lambda *a: calls.append('owned'))
+    monkeypatch.setattr(estimation, '_object_material_context', lambda *a, **k: {
+        'object_id': 'one', 'company_id': 'company', 'run_id': 'run', 'quantity': 1})
+    monkeypatch.setattr(estimation, 'fetch_rfq_estimate_material_plan', lambda *a: pd.DataFrame([{'plan_payload': plan}]))
+    monkeypatch.setattr(estimation, 'fetch_rfq_estimate_lines_for_object', lambda *a, **k: pd.DataFrame(source))
+    monkeypatch.setattr(estimation, 'upsert_rfq_estimate_lines', lambda *a, **k: writes.extend(k['lines']))
+    monkeypatch.setattr(estimation, 'company_auth_enabled', lambda: False)
+    def receipt(**kwargs):
+        calls.append(kwargs)
+        future = Future();future.set_result(plan);return future
+    monkeypatch.setattr(estimation_runtime, 'queue_material_plan_recalculation', receipt)
+    monkeypatch.setattr(estimation_runtime, 'preview_front_panel_materials', receipt)
+    return plan, source, calls, writes
+
+
+def test_sheet_preview_is_owned_read_only_and_retains_the_existing_queue(monkeypatch):
+    from use_cases.estimation import save_object_detail_material_edits
+    plan, source, calls, writes = _stub_edit_endpoint(monkeypatch)
+    group = next(g for g in sheet_panel_controls(plan, source, 'one') if g['front'])
+    save_object_detail_material_edits(estimate_id='estimate', object_id='one', preview=True,
+        edits=[{'field':'sheet_material','lineId':'__sheet_scope__:'+group['id'],'value':'mdf@17'}]).result()
+    assert calls[0] == 'owned'
+    assert calls[-1]['sheet_edits'] == {('one', group['id']): {'choice': 'mdf@17'}}
+    assert writes == []
+
+
+def test_exclusion_saves_only_its_scope_and_purchase_quantity_is_a_stock_delta(monkeypatch):
+    from use_cases.estimation import save_object_detail_material_edits
+    plan, source, calls, writes = _stub_edit_endpoint(monkeypatch)
+    group = next(g for g in sheet_panel_controls(plan, source, 'one') if g['front'])
+    key = '__sheet_scope__:'+group['id']
+    save_object_detail_material_edits(estimate_id='estimate', object_id='one',
+        edits=[{'field':'material_excluded','lineId':key,'value':True}]).result()
+    assert calls[-1]['sheet_edits'] == {('one', group['id']): {'excluded': True}}
+    assert not calls[-1]['quantity_edits'] and not calls[-1]['front_choice_edits']
+    save_object_detail_material_edits(estimate_id='estimate', object_id='one',
+        edits=[{'field':'purchase_quantity','lineId':key,'value':2}]).result()
+    assert list(calls[-1]['purchase_edits'].values()) == [3]
+    assert calls[-1]['sheet_edits'] == {('one', group['id']): {'purchase_quantity': 2}}
+    assert writes == []
+
+
+def test_required_area_changes_only_its_known_requirements(monkeypatch):
+    from use_cases.estimation import save_object_detail_material_edits
+    plan, source, calls, writes = _stub_edit_endpoint(monkeypatch)
+    group = next(g for g in sheet_panel_controls(plan, source, 'one') if not g['front'])
+    save_object_detail_material_edits(estimate_id='estimate', object_id='one',
+        edits=[{'field':'required_material','lineId':'__sheet_scope__:'+group['id'],'value':2}]).result()
+    rows = calls[-1]['norm_edits']
+    assert {key[1] for key in rows} == set(group['requirement_ids'])
+    assert sum(row['quantity_per_item'] for row in rows.values()) == 2
+    assert not calls[-1]['sheet_edits'] and not calls[-1]['quantity_edits']
+    assert writes == []
+
+
+def test_foreign_sheet_scope_and_nonboolean_exclusion_cannot_write(monkeypatch):
+    import pytest
+    from use_cases.estimation import save_object_detail_material_edits
+    plan, source, calls, writes = _stub_edit_endpoint(monkeypatch)
+    group = sheet_panel_controls(plan, source, 'one')[0]
+    for key, value in [('foreign', True), (group['id'], 'true')]:
+        with pytest.raises(ValueError):
+            save_object_detail_material_edits(estimate_id='estimate', object_id='one',
+                edits=[{'field':'material_excluded','lineId':'__sheet_scope__:'+key,'value':value}])
+    assert not any(isinstance(call, dict) for call in calls)
+    assert writes == []
+
+
+def test_shared_exclusion_preserves_active_manual_quantity_and_restores_both():
+    from use_cases.material_engine_adapter import object_purchase_key
+    plan, source, _ = _patch_witness()
+    groups = sheet_panel_controls(plan, source, 'one')
+    body = next(g for g in groups if not g['front'])
+    front = next(g for g in groups if g['front'])
+    plan['sheet_panel_groups'] = {'one': groups}
+    plan['sheet_purchase_quantities'] = {'one': {front['id']: 2}}
+    stock = plan['lines'][0]['selection_key']
+    plan = settle_material_purchases(plan, overrides={object_purchase_key('one', stock): {'purchase_quantity': 3}})
+    before = deepcopy(plan)
+    for selected, expected_quantity in [(front, 1), (body, 2)]:
+        excluded = deepcopy(before)
+        excluded['sheet_purchase_exclusions'] = {'one': {selected['id']: {
+            'part_ids': selected['part_ids'], 'requirement_ids': selected['requirement_ids']}}}
+        excluded = settle_material_purchases(excluded, changed_keys={stock})
+        assert excluded['lines'][0]['object_purchases']['one']['quantity'] == expected_quantity
+        excluded['sheet_purchase_exclusions'] = {}
+        restored = settle_material_purchases(excluded, changed_keys={stock})
+        assert restored['lines'][0]['object_purchases']['one']['quantity'] == 3
+        assert restored['review_purchase_overrides'] == before['review_purchase_overrides']
+
+
+def test_sheet_runtime_persists_scope_quantity_and_exclusion_without_recomputing_labor(monkeypatch):
+    import pandas as pd
+    from use_cases import estimation, estimation_runtime as runtime
+    from db import repositories
+    from use_cases.material_engine_adapter import object_purchase_key
+    plan, lines, _ = _patch_witness()
+    group = next(g for g in sheet_panel_controls(plan, lines, 'one') if g['front'])
+    saved, applications = [], []
+    monkeypatch.setattr(runtime, 'fetch_rfq_estimate_material_plan', lambda *a: pd.DataFrame([{'plan_payload': plan}]))
+    monkeypatch.setattr(runtime, 'fetch_rfq_object_estimates', lambda *a: pd.DataFrame([{'object_id': 'one', 'quantity': 1}]))
+    monkeypatch.setattr(repositories, 'fetch_rfq_estimate_lines_for_object', lambda *a, **k: pd.DataFrame(lines))
+    monkeypatch.setattr(runtime, 'upsert_rfq_estimate_material_purchase_overrides', lambda *a, **k: saved.append(k))
+    monkeypatch.setattr(runtime, 'upsert_rfq_estimate_material_plan', lambda *a, **k: saved.append(k))
+    monkeypatch.setattr(estimation, 'apply_material_plan_allocations', lambda *a, **k: applications.append(k) or {})
+    stock = plan['lines'][0]['selection_key']
+    kwargs = dict(client=object(), estimate_id='estimate', company_id='company', run_id='run',
+        choices={}, quantity_edits={}, norm_edits={}, purchase_edits={stock: 3},
+        sheet_edits={('one', group['id']): {'purchase_quantity': 2}})
+    result = runtime._recalculate_front_panel_materials(**kwargs)
+    assert result['review_purchase_overrides'][object_purchase_key('one', stock)]['purchase_quantity'] == 3
+    assert result['lines'][0]['object_purchases']['one']['quantity'] == 3
+    assert applications[-1]['preserve_labor'] is True
+    plan.clear();plan.update(result)
+    kwargs.update(purchase_edits={}, sheet_edits={('one', group['id']): {'excluded': True}})
+    result = runtime._recalculate_front_panel_materials(**kwargs)
+    assert result['lines'][0]['object_purchases']['one']['quantity'] == 1
+    assert applications[-1]['preserve_labor'] is True
+    tombstone=result['sheet_purchase_exclusions']['one'][group['id']]
+    assert tombstone['display_purchase_quantity'] == 2
+    plan.clear();plan.update(result)
+    kwargs['sheet_edits']={('one',group['id']): {'excluded': False, 'choice': 'ldsp@17'}}
+    restored=runtime._recalculate_front_panel_materials(**kwargs)
+    assert restored['lines'][0]['object_purchases']['one']['quantity'] == 3
+    assert applications[-1]['preserve_labor'] is True
+
+
+def test_both_scope_purchase_edits_accumulate_once_on_shared_stock(monkeypatch):
+    from use_cases.estimation import save_object_detail_material_edits
+    plan, source, calls, _ = _stub_edit_endpoint(monkeypatch)
+    groups = sheet_panel_controls(plan, source, 'one')
+    save_object_detail_material_edits(estimate_id='estimate', object_id='one', edits=[
+        {'field':'purchase_quantity','lineId':'__sheet_scope__:'+g['id'],'value':2}
+        for g in groups]).result()
+    queued=next(call for call in calls if isinstance(call,dict))
+    assert list(queued['purchase_edits'].values()) == [4]
+    assert len(queued['sheet_edits']) == 2

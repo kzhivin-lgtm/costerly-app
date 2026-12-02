@@ -153,6 +153,24 @@ def _source_marker(value: object) -> str:
     )
 
 
+def _material_name_html(row, title=""):
+    name = f'<span class="object-detail-material-name"{title}>{_escape(row.get("item"))}</span>'
+    group = row.get('sheet_scope')
+    if not group:
+        return _source_marker(row.get('price_source')) + name
+    key = '__sheet_scope__:' + group['id']
+    excluded = bool(row.get('purchase_excluded'))
+    actions = (f'<span class="object-detail-sheet-actions">'
+        f'<button type="button" class="object-detail-sheet-action" data-sheet-edit="{_escape(key)}" '
+        f'aria-label="Edit {_escape(row.get("item"))}"'+ (' disabled' if excluded else '') + '>✎</button>'
+        f'<button type="button" class="object-detail-sheet-action" data-sheet-exclude="{_escape(key)}" '
+        f'aria-label="{"Restore" if excluded else "Exclude"} purchase {_escape(row.get("item"))}" '
+        f'aria-pressed="{str(excluded).lower()}">×</button></span>')
+    return (_source_marker(row.get('price_source')) + '<span class="object-detail-sheet-label-wrap">' + actions
+        + '<span class="object-detail-material-label">' + name
+        + f'<span class="object-detail-material-usage">{_escape(row.get("material_usage"))}</span></span></span>')
+
+
 def _row_values(section: dict[str, object], row: dict[str, object]) -> list[str]:
     """Map normalized estimate rows to visible table cells."""
     columns = section["columns"]
@@ -191,8 +209,7 @@ def _row_values(section: dict[str, object], row: dict[str, object]) -> list[str]
                 f'<span class="object-detail-row-cost">{_money(row.get("total"))}</span>',
             ]
         return [
-            _source_marker(row.get("price_source"))
-            + f'<span class="object-detail-material-name"{title}>{_escape(name)}</span>',
+            _material_name_html(row, title),
             _material_input_html(value=required_value, field="required_material", line_id=str(row.get("required_material_line_id") or ""), unit=display_unit,
                                  decimals=_material_quantity_decimals(required_unit)),
             _purchase_unit_html(row.get("purchase_unit")),
@@ -201,7 +218,7 @@ def _row_values(section: dict[str, object], row: dict[str, object]) -> list[str]
                                  line_id=str(row.get("purchase_quantity_line_id") or ""), unit="",
                                  decimals=_material_quantity_decimals(row.get("purchase_quantity_unit") or purchase_unit,
                                                                       purchase_kind=row.get("purchase_kind") or "")),
-            f'<span class="object-detail-row-cost">{_money(row.get("total"))}</span>',
+            f'<span class="object-detail-row-cost">{_money(row.get("excluded_display_total") if row.get("purchase_excluded") else row.get("total"))}</span>',
         ]
     if columns[0] == "Work":
         return [
@@ -292,14 +309,20 @@ def _group_summary_value(column: str, group_rows: list[dict[str, object]]) -> st
 
 
 def _material_preview(row: dict[str, object]) -> dict[str, object]:
-    return {key: row[key] for key in (
+    result = {key: row[key] for key in (
         "total", "required_material_value", "required_material_unit", "required_material_line_id",
         "purchase_quantity_value", "purchase_quantity_line_id", "purchase_kind",
         "purchase_is_manual", "prior_required", "prior_purchase_quantity", "purchase_unit_cost", "stock_coverage",
         "stock_cuts", "stock_kerf_mm",
         "unit_price_display", "pieces_per_set",
+        "sheet_scope", "sheet_stock_key", "sheet_parent_quantity", "sheet_scope_quantity",
+        "purchase_excluded", "excluded_display_total", "material_usage", "material_class",
         "is_coating", "locked", "policy_percent", "policy_basis", "policy_description", "coating_recipe", "policy_rate", "item",
     ) if key in row}
+    if result.get('sheet_scope'):
+        result['sheet_scope'] = {key: result['sheet_scope'].get(key) for key in
+                                 ('id', 'choice', 'source_choice', 'thickness_mm', 'front')}
+    return result
 
 
 def material_preview_rows(data: dict[str, object]) -> list[dict[str, object]]:
@@ -347,11 +370,11 @@ def table_rows_html(section) -> str:
     material = tuple(section["columns"]) == MATERIAL_PURCHASE_COLUMNS
     def attributes(row):
         if material:
-            return 'data-section="materials" ' + f'data-material-group="{material_group_key(row)}" ' + f'data-material-preview="{_escape(json.dumps(_material_preview(row)))}"'
+            return 'data-section="materials" ' + f'data-material-group="{material_group_key(row)}" ' + f'data-purchase-excluded="{str(bool(row.get("purchase_excluded"))).lower()}" ' + f'data-material-preview="{_escape(json.dumps(_material_preview(row)))}"'
         return f'data-section="{_escape(section["key"])}" data-row-key="{_escape(row["row_key"])}"'
     return ''.join(
         f'<div class="object-detail-table-row" {attributes(row)}>'
-        + ''.join(f'<div class="object-detail-table-cell">{value}</div>' for value in _row_values(section, row))
+        + ''.join(f'<div class="object-detail-table-cell">{value.replace('contenteditable="true"', 'contenteditable="false" aria-disabled="true"') if material and row.get('purchase_excluded') else value}</div>' for value in _row_values(section, row))
         + '</div>' for row in section["rows"]
     )
 
@@ -362,7 +385,9 @@ def _material_groups_html(section, header):
     result = []
     for key, title in MATERIAL_GROUPS:
         rows = grouped[key]
-        controls = front_panels_html(section.get("front_panels")) if key == "panels" else ""
+        if key == "fronts" and not rows:
+            continue
+        controls = ""
         hidden = " hidden" if not rows and not controls else ""
         total = material_group_total(rows)
         result.append(
@@ -376,7 +401,7 @@ def _material_groups_html(section, header):
             f'{controls}<div class="object-detail-table-head-row object-detail-material-column-headings">{header}</div>'
             f'{table_rows_html({**section, "rows": rows})}</div></details>'
         )
-    return "".join(result)
+    return "".join(result) + '<button type="button" class="object-detail-extra-placeholder" disabled>Add material</button>'
 
 
 def _table_html(section: dict[str, object], *, collapse_title: str | None = None) -> str:

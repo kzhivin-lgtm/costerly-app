@@ -1364,6 +1364,35 @@ def apply_object_detail_css() -> None:
                 overflow-wrap: anywhere;
             }
         }
+
+        /* V5.5: preserve all column and disclosure axes. Only material row
+           height and the requested controls/second line are added. */
+        .object-detail-materials-band .object-detail-table-row { position: relative; }
+        .object-detail-materials-band .object-detail-table-row > .object-detail-table-cell { min-height: 48px; padding-block: 6.5px; }
+        .object-detail-sheet-label-wrap { display: flex; align-items: center; min-width: 0; }
+        .object-detail-material-label { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+        .object-detail-material-usage { font-size: 12px; line-height: 1.24; font-style: italic; color: rgba(42,31,44,.62); }
+        .object-detail-sheet-actions { display: inline-flex; gap: 2px; margin-right: 6px; flex: 0 0 auto; }
+        .object-detail-sheet-action { display: inline-flex; align-items: center; justify-content: center;
+            padding: 0; width: 17px; height: 17px; border: 0; background: transparent;
+            color: rgba(42,31,44,.62); font: 400 14px/1 var(--font-mono); cursor: pointer; }
+        .object-detail-sheet-action:disabled { opacity: .35; cursor: default; }
+        .object-detail-sheet-action:hover:not(:disabled) { color: var(--color-accent); }
+        .object-detail-table-row[data-purchase-excluded="true"] .object-detail-table-cell { color: rgba(42,31,44,.42); }
+        .object-detail-table-row[data-purchase-excluded="true"]::after { content: ''; position: absolute;
+            top: 50%; left: 0; right: 0; height: 1px; background: rgba(42,31,44,.35); pointer-events: none; }
+        .object-detail-sheet-editor { padding: 12px; display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) auto;
+            gap: 12px; align-items: end; background: rgba(128,73,198,.045); border-bottom: 1px solid rgba(42,31,44,.12); }
+        .object-detail-sheet-editor label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+        .object-detail-sheet-editor select { color: inherit; background: white; border: 1px solid rgba(42,31,44,.18);
+            border-radius: 6px; padding: 7px 10px; min-height: 34px; font: inherit; }
+        .object-detail-sheet-editor button { font: 400 13px/1.24 var(--font-mono); min-height: 34px; padding: 6px 12px;
+            color: inherit; background: white; border: 1px solid rgba(42,31,44,.18); border-radius: 6px; }
+        .object-detail-extra-placeholder { display: block; margin: 10px 12px; padding: 7px 12px; border: 1px solid rgba(42,31,44,.14);
+            border-radius: 6px; background: white; color: rgba(42,31,44,.42); font: 400 13px/1.24 var(--font-mono); cursor: not-allowed; }
+        @media (max-width: 760px) {
+            .object-detail-sheet-editor { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+        }
         </style>
         """,
         unsafe_allow_html=True,

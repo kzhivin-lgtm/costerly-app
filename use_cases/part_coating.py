@@ -68,6 +68,7 @@ def _material_effects(source, finish):
 def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, machinery=None):
     """Return a reproducible recipe audit, with unknown geometry kept unknown."""
     groups = front_panel_controls(plan, source_lines, object_id)
+    groups += [group for group in (plan.get('sheet_panel_groups') or {}).get(object_id, ()) if not group.get('front')]
     # Front selections override their original stock. Other unfinished wood
     # parts retain their saved substrate, including decorative Ada panels.
     front_ids = {part for group in groups for part in group['part_ids']}

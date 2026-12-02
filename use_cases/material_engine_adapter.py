@@ -318,9 +318,13 @@ def settle_material_purchases(snapshot, *, object_order=(), overrides=None, chan
     result = material_review_purchases(snapshot, review_order=order, overrides=overrides, changed_keys=changed_keys)
     settled.update(line['selection_key'] for line in result['lines']
                    if changed_keys is None or line['selection_key'] in changed_keys)
-    return {**result, 'purchase_allocation_policy': SAVED_PURCHASE_ALLOCATION_POLICY, 'lines': [
+    result = {**result, 'purchase_allocation_policy': SAVED_PURCHASE_ALLOCATION_POLICY, 'lines': [
         {**line, 'purchase_allocation_policy': SAVED_PURCHASE_ALLOCATION_POLICY}
         if line['selection_key'] in settled else line for line in result['lines']]}
+    if any((result.get('sheet_purchase_exclusions') or {}).values()):
+        from use_cases.estimation_sheet_materials import purchase_exclusion_projection
+        result = purchase_exclusion_projection(result)
+    return result
 
 
 def _material_quantity_sources(facts):

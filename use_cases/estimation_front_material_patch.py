@@ -81,11 +81,12 @@ def front_group_material(group, choice, *, object_quantity):
     return material, parts
 
 
-def patch_front_material_plan(previous, *, object_id, source_lines, choices, contexts):
+def patch_front_material_plan(previous, *, object_id, source_lines, choices, contexts, sheet_groups=None):
     """Reprice selected fronts plus only the stock baskets they leave or join."""
     snapshot = deepcopy(previous)
-    groups = front_panel_controls(previous, source_lines, object_id)
-    validate_front_choices(groups, choices)
+    groups = sheet_groups if sheet_groups is not None else front_panel_controls(previous, source_lines, object_id)
+    if sheet_groups is None:
+        validate_front_choices(groups, choices)
     source_facts = [row.get('raw_agent_json', {}).get('facts', {}) for row in source_lines
                     if isinstance(row.get('raw_agent_json'), dict)]
     facts_by_id = {row.get('requirement_id'): row for row in source_facts if row.get('requirement_id')}
@@ -109,7 +110,7 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
             continue
         current = group.get('choice') or group.get('source_choice')
         effective = group.get('source_choice') if choice == 'source' else choice
-        if front_material_base(effective) == front_material_base(current):
+        if sheet_groups is None and front_material_base(effective) == front_material_base(current):
             # A finish is not a new board offer. Preserve the exact saved basket.
             group['choice'] = effective
             stored_groups.append(group)
@@ -117,7 +118,11 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
             changed_owners.update((object_id, requirement) for requirement in
                                  (group.get('requirement_ids') or [group.get('front_requirement_id') or group['id']]))
             continue
-        material, parts = front_group_material(group, choice, object_quantity=quantity)
+        if sheet_groups is not None:
+            from use_cases.estimation_sheet_materials import group_material
+            material, parts = group_material(group, choice, object_quantity=quantity)
+        else:
+            material, parts = front_group_material(group, choice, object_quantity=quantity)
         for part in parts:
             counts = [a.get('quantity') for line in previous['lines'] for a in line['allocations']
                       if a['object_id'] == object_id and a['demand_id'] == object_id + ':' + part['part_id']]
@@ -139,7 +144,7 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
         def area(sources):
             return sum(Decimal(str(s['quantity'])) * Decimal(str(s['measurements']['length']['mm']))
                        * Decimal(str(s['measurements']['width']['mm'])) for s in sources)
-        original_sources = facts_by_id.get(group['id'], {}).get('part_sources', ())
+        original_sources = group.get('original_part_sources') or facts_by_id.get(group['id'], {}).get('part_sources', ())
         ratio = area(group['part_sources']) / area(original_sources) if original_sources else Decimal(1)
         for line in snapshot['lines']:
             remaining = []
@@ -179,6 +184,14 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
             body = [source for source in original.get('part_sources', ()) if source['part_id'] not in part_ids]
             if body:
                 updated_materials[group['id']] = {**original, 'part_sources': body}
+        if sheet_groups is not None:
+            # Effective source facts must follow the same part ownership as the
+            # purchase patch. Old plywood facts must not keep coating an LDSP part.
+            for requirement, original in facts_by_id.items():
+                original_parts = original.get('part_sources', ())
+                if any(source['part_id'] in part_ids for source in original_parts):
+                    updated_materials[requirement] = {**original, 'part_sources': [
+                        source for source in original_parts if source['part_id'] not in part_ids]}
         group.update(choice=choice, front_requirement_id=material['requirement_id'],
                      requirement_ids=[material['requirement_id']])
         updated_materials[material['requirement_id']] = material
@@ -187,6 +200,10 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
             row for row in snapshot.get('applied_material_defaults', ())
             if not (row['object_id'] == object_id and row['material_requirement_id'] in exclusive)
         ] + patch['applied_material_defaults']
+        if sheet_groups is not None:
+            group.update(source_choice=front_material_base(choice), family=material['family'], specification=material['specification'],
+                         part_sources=material['part_sources'], source_name=material['source_name'],
+                         thickness_mm=material['specification'].get('thickness_mm'))
         stored_groups.append(group)
     if not updated_materials and not finish_changed:
         return previous, {}, set()
@@ -221,8 +238,15 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
                     object_material_costs=[{'object_id': oid, 'material_requirement_id': req, 'cost_ex_vat': float(value)}
                                            for (oid, req), value in sorted(costs.items()) if (oid, req) in live_owners])
     snapshot = settle_material_purchases(snapshot, changed_keys=set())
-    snapshot.setdefault('front_panel_groups', {})[object_id] = stored_groups
-    snapshot.setdefault('front_panel_choices', {}).setdefault(object_id, {}).update(choices)
+    if sheet_groups is None:
+        snapshot.setdefault('front_panel_groups', {})[object_id] = stored_groups
+        snapshot.setdefault('front_panel_choices', {}).setdefault(object_id, {}).update(choices)
+    else:
+        snapshot.setdefault('sheet_panel_groups', {})[object_id] = stored_groups
+        fronts = [group for group in stored_groups if group['front']]
+        snapshot.setdefault('front_panel_groups', {})[object_id] = fronts
+        snapshot.setdefault('front_panel_choices', {})[object_id] = {group['id']: str(group['choice']).split('@', 1)[0] for group in fronts}
+        snapshot.pop('front_material_source_sheet_basis', None)
     checked = snapshot.get('parts_check', {}).get(object_id)
     if checked is not None:
         current = {row['requirement_id']: row for row in checked.get('materials', ())}
@@ -234,6 +258,6 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
     snapshot['front_material_patch'] = {'object_id': object_id, 'group_ids': list(choices),
                                       'affected_stock_keys': sorted(changed_keys)}
     from use_cases.estimation_labor_v1 import sheet_layout_basis
-    if 'front_material_source_sheet_basis' not in snapshot:
+    if sheet_groups is None and 'front_material_source_sheet_basis' not in snapshot:
         snapshot['front_material_source_sheet_basis'] = sheet_layout_basis(previous)
     return snapshot, updated_materials, changed_owners

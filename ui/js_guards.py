@@ -2521,7 +2521,9 @@ def install_object_detail_input_guard(
                 const count = Number(quantityInput?.dataset.originalValue) || 1;
                 const quantityEdit = quantityInput && draft.get(editKey(objectQuantityContext(quantityInput)));
                 const nextCount = quantityEdit ? Number(quantityEdit.value) : count;
+                const sheetRows = sheetEditor.previewRows(nextCount, count, quantityEdit);
                 const projected = materialRows().map(row => {
+                    if (sheetRows.has(row)) return sheetRows.get(row);
                     const base = rowPreview(row);
                     if (base.coating_recipe) {
                         return {row, base, cost: Number(base.total || 0) * (quantityEdit ? nextCount / count : 1)};
@@ -2586,7 +2588,7 @@ def install_object_detail_input_guard(
                 let coatingDelta = 0;
                 for (const {row, base, cost} of projected) {
                     if (base.locked || base.total == null) continue;
-                    setRowCost(row, cost);
+                    if (row.dataset.purchaseExcluded !== "true") setRowCost(row, cost);
                     materialDelta += cost - base.total;
                     if (base.is_coating) coatingDelta += cost - base.total;
                 }
@@ -2875,9 +2877,9 @@ def install_object_detail_input_guard(
                     updateSaveControls("The material editor is connecting. Try again.");
                     return;
                 }
-                const edits = preview ? [...parentDoc.querySelectorAll('[data-front-panels]')].map(input => ({
+                const edits = preview ? [...[...parentDoc.querySelectorAll('[data-front-panels]')].map(input => ({
                     field: "front_material", lineId: input.dataset.lineId, value: input.value,
-                })) : [...draft.values()];
+                })), ...sheetEditor.pending()] : [...draft.values()];
                 const request = {id: crypto.randomUUID(), scope, edits, approveAfterSave, preview};
                 request.started = parentWindow.performance.now();
                 activeSave = request;
@@ -2932,7 +2934,12 @@ def install_object_detail_input_guard(
                     const data = rowPreview(row);
                     return data.purchase_quantity_line_id || data.item;
                 };
-                reconcileTableRows(body, materialRows(), result.material_rows_html, key, undefined, (fresh, node) => {
+                reconcileTableRows(body, materialRows(), result.material_rows_html, key, (node, fresh) => {
+                    node.dataset.materialPreview = fresh.dataset.materialPreview;
+                    node.dataset.purchaseExcluded = fresh.dataset.purchaseExcluded;
+                    if (fresh.children[0]) node.children[0].innerHTML = fresh.children[0].innerHTML;
+                    if (fresh.children[2]) node.children[2].innerHTML = fresh.children[2].innerHTML;
+                }, (fresh, node) => {
                     const group = fresh.dataset.materialGroup || 'other';
                     node.dataset.materialGroup = group;
                     return body.querySelector(`[data-material-group-body="${CSS.escape(group)}"]`) || body;
@@ -2980,6 +2987,7 @@ def install_object_detail_input_guard(
             }
 
             function receiveMaterialSave(result) {
+                if (JSON.stringify(result.scope) === JSON.stringify(scope) && sheetEditor.receive(result)) return;
                 if (JSON.stringify(result.scope) !== JSON.stringify(scope) || result.id !== activeSave?.id) return;
                 const submitted = activeSave.edits;
                 const started = activeSave.started;
@@ -2987,6 +2995,7 @@ def install_object_detail_input_guard(
                 parentWindow.clearTimeout(activeSave.timeout);
                 activeSave = null;
                 if (result.preview && submitted.some(edit => {
+                    if (sheetEditor.stale(edit)) return true;
                     const input = parentDoc.querySelector(`[data-front-panels][data-line-id="${CSS.escape(edit.lineId)}"]`);
                     return input && input.value !== edit.value;
                 })) {
@@ -3121,6 +3130,7 @@ def install_object_detail_input_guard(
                     const approve = parentDoc.querySelector('[data-object-detail-approve]');
                     if (approve && result.approved === false) approve.dataset.approved = 'false';
                 }
+                sheetEditor.afterReceipt(result);
                 previewMaterials();
                 previewLabor();
                 updateSaveControls();
@@ -3132,7 +3142,7 @@ def install_object_detail_input_guard(
                 else if (approveAfterSave && !draft.size && !invalidMaterial()) {
                     parentDoc.querySelector("[data-object-detail-approve]")?.click();
                 }
-                else if (!result.preview && [...draft.values()].some(edit => edit.field === "front_material")) {
+                else if (!result.preview && [...draft.values()].some(edit => ["front_material", "sheet_material", "material_excluded"].includes(edit.field))) {
                     submitDraft(approveAfterSave, true);
                 }
             }
@@ -3658,6 +3668,8 @@ def install_object_detail_input_guard(
                 }
             }
 
+            __SHEET_EDITOR__
+
             parentDoc.addEventListener("focusin", handleFocus, true);
             parentDoc.addEventListener("pointerdown", handleNumericPointerDown, true);
             parentDoc.addEventListener("keydown", handleKeydown, true);
@@ -3687,6 +3699,7 @@ def install_object_detail_input_guard(
             });
 
             parentWindow[HANDLER_KEY] = () => {
+                sheetEditor.cleanup();
                 overheadReady.disconnect();
                 parentDoc.removeEventListener("focusin", handleFocus, true);
                 parentDoc.removeEventListener("pointerdown", handleNumericPointerDown, true);
@@ -3725,6 +3738,7 @@ def install_object_detail_input_guard(
         .replace("__SUPABASE_URL__", supabase_url_json)
         .replace("__SUPABASE_ANON_KEY__", supabase_anon_key_json)
         .replace("__SUPABASE_ACCESS_TOKEN__", supabase_access_token_json)
+        .replace("__SHEET_EDITOR__", Path(__file__).with_name("object_detail_sheet_editor.js").read_text())
         .replace("__MOVE_CARET_TO_END__", _MOVE_CARET_TO_END),
         height=0,
     )

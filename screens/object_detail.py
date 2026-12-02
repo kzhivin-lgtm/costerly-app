@@ -331,12 +331,17 @@ def _material_editor(context: ObjectDetailContext) -> None:
             estimate_id=context.estimate_id, object_id=context.object_id,
             edits=edits, **({"preview": True} if preview else {}),
             **({'front_preview': front_preview} if front_preview is not None
-               and any(edit.get('field') == 'front_material' for edit in edits) else {}),
+               and any(edit.get('field') in {'front_material', 'sheet_material', 'material_excluded'} for edit in edits) else {}),
         )
         submitted = perf_counter()
         phase = "pricing"
         plan = future.result()
         published = perf_counter()
+        if isinstance(plan, dict) and plan.get('_sheet_editor_options'):
+            result['sheet_options'] = plan['_sheet_editor_options']
+            results[key] = result
+            st.rerun(scope='fragment')
+            return
         if preview:
             st.session_state.object_detail_front_preview = {'scope': key, 'plan': plan}
             data = front_material_preview_receipt(estimate_id=context.estimate_id, object_id=context.object_id, plan=plan)
@@ -348,7 +353,7 @@ def _material_editor(context: ObjectDetailContext) -> None:
             st.session_state.pop('object_detail_front_preview', None)
             st.session_state.setdefault("approved_object_keys", set()).discard(context.object_id)
             _reconcile_saved_details(context.estimate_id, context.object_id, plan if isinstance(plan, dict) else {}, data,
-                refresh_labor=any(edit.get("field") in {"object_quantity", "front_material"} for edit in edits))
+                refresh_labor=any(edit.get("field") in {"object_quantity", "front_material", "sheet_material"} for edit in edits))
         result.update(
             **({"approved": False} if not preview else {}),
             rows=object_detail_view.material_preview_rows(data),
@@ -371,7 +376,7 @@ def _material_editor(context: ObjectDetailContext) -> None:
                 **data["overhead"], "run_id": context.run_id, "estimate_id": context.estimate_id,
                 "object_id": context.object_id,
             })
-        if any(edit.get("field") == "front_material" for edit in edits):
+        if any(edit.get("field") in {"front_material", "sheet_material", "material_excluded"} or str(edit.get("lineId", "")).startswith("__sheet_scope__:") for edit in edits):
             section = data["sections"][0]
             result["material_rows_html"] = object_detail_view.material_rows_html(section["rows"])
             result["front_panels"] = section.get("front_panels", [])

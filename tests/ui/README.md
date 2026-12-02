@@ -683,3 +683,16 @@ financial/auth/navigation scenarios. The V4.6-only detail/default/italic changes
 are deferred until the owner's V4.5 run and an explicit return decision. This
 does not weaken the required full selection or CI integrity. See
 notes/LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md, Owner-authorized return to V4.5.
+
+
+Labor V5.5 (work3.17.4.10) replaces the superseded standalone Front selector
+assertions with the approved inline pencil editor in the separate Front panels
+category. Existing numeric/Save/Approve/cancel/retry/rapid-choice checks remain.
+At1280/390, Calculation checks the unchanged source-circle axis (including the
+existing14px mobile inset),17px actions,48px minimum and vertical centering. It
+also checks disabled Add placeholders, persisted purchase exclusion/restore and
+thickness on reopen. Sheet domain/runtime tests cover common stock rounded once,
+independent front/body choices, unchanged L/W/count, catalog-backed compatible
+thicknesses, effective coating ownership, unchanged Labor for quantity/exclusion,
+manual shared quantities, restoration and owned-scope validation. Synthetic
+browser fixtures and frozen ADA replay are not fresh production acceptance.

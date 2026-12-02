@@ -12,6 +12,7 @@ from use_cases.price_source_taxonomy import catalog_taxonomy_for_family
 
 MATERIAL_GROUPS = (
     ("panels", "Panels & timber"),
+    ("fronts", "Front panels"),
     ("metal", "Metal"),
     ("glass", "Glass & mirrors"),
     ("hardware", "Hardware & electrical"),
@@ -101,6 +102,8 @@ def material_group_key(row: dict) -> str:
     # Price authority C/I/A is deliberately irrelevant to physical categorization.
     if row.get("locked") or row.get("is_coating") or row.get("coating_recipe"):
         return "finishes"
+    if row.get("material_class") == "front_panels":
+        return "fronts"
     family = str(row.get("material_family") or "").strip().casefold()
     canonical = catalog_taxonomy_for_family(family) or catalog_taxonomy_for_family(family.replace("_", " ")) or {}
     group = _FAMILY_GROUP.get(family) or _FAMILY_GROUP.get(canonical.get("family_code", ""))

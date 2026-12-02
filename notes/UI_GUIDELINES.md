@@ -147,7 +147,7 @@ inside one nested disclosure level: Panels & timber, optional structural Metal,
 Glass & mirrors, Hardware & electrical, Finishes & consumables. Only present
 categories appear. Start groups closed, allow several open, preserve disclosure
 and focused input nodes through draft previews, Front panels and save receipts.
-Front panels belongs inside Panels & timber. Functional LED/hardware overrides
+V5.5 supersedes the original Front panels placement: actual front parts use their own material category, with independent demand/editing and one shared stock purchase. Functional LED/hardware overrides
 metal-name grouping. Owner correction29November supersedes the old untyped
 flat tail: all rows, including C/I/A assumptions, belong to a disclosure category.
 Use known Global catalog families/categories before legacy display wording; keep
@@ -1356,3 +1356,21 @@ financial/auth/navigation scenarios. The V4.6-only detail/default/italic changes
 are deferred until the owner's V4.5 run and an explicit return decision. This
 does not weaken the required full selection or CI integrity. See
 notes/LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md, Owner-authorized return to V4.5.
+
+
+## Labor V5.5 approved editor scope, 2 December 2026
+
+Work3.17.4.10 extends the existing material rows. Preserve grid columns, nesting,
+C/I/A horizontal axes and the accepted V5.4 Save/Approve/navigation paths.
+Material rows have a48px minimum height with centered contents; only the new
+lowercase italic usage subline is added. A17px pencil and purchase-exclusion
+button follow the existing source circle. The pencil opens catalog-backed type
+and thickness selectors under that row. Closest available thickness is retained
+when changing type. Front panels are separate even when they share stock with
+carcass/shelves, and stock is rounded once. The standalone Front picker is removed.
+Excluding purchase preserves all manufacturing allocations and Labor, retains a
+gray struck row and supports restore. Numeric material demand/purchase edits
+preserve Labor. A type/thickness change updates only its known material route.
+Add material and Add work are disabled placeholders in their respective sections.
+No composition editor, new solid-wood conversion or functional add forms belong
+to this release. Owner production acceptance is separate from automated checks.

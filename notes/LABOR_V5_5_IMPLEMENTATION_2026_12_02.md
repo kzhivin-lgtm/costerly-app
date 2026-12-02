@@ -1,0 +1,60 @@
+# Labor V5.5, work3.17.4.10
+
+Candidate build `labor-v5.5-b20261202095622-sheet-material-editor`.
+Protected accepted runtime/checkpoint: Labor V5.4 `789a54db2d095c3800e3bf8f46285738c3afa3eb`.
+V5.5 remains unaccepted until the owner verifies a fresh production run.
+
+## Approved behavior
+
+Existing material rows receive small17px pencil/cross actions after the C/I/A
+circle, a lowercase italic purpose/total-parts subline, and48px minimum height.
+All existing horizontal source axes, nesting, grid columns and vertical centering
+are preserved, including the existing14px compact-mobile inset. Material names
+and headings retain accepted formatting. Front panels are a separate category
+only for actual front parts, even if their stock equals carcass stock. Shared
+stock is rounded once. Add material and Add work are disabled UI placeholders.
+
+The inline editor reads compatible priced company/reference catalog variants
+only on pencil click, using the existing bounded material executor. It reuses
+existing six sheet material/finish recipes and selects the nearest available
+thickness when type changes. Known part L/W/count and stable part ownership
+remain unchanged. Effective material/coating source facts change together, so
+replaced plywood does not continue coating the same parts under LDSP.
+
+Scope quantities and purchase exclusion are estimate-local saved-plan settings.
+Manual required/purchase quantity edits preserve Labor; package quantities stay
+whole. Both body/front purchase edits accumulate on common stock. Cross excludes
+purchasing, retains a gray struck row and its displayed amount, all physical
+allocations/Labor and manual quantities, and restores them reversibly. Stock
+planning is projected over active demands while original manufacturing demands
+remain canonical. Purchase settings survive restore; unrelated stock prices are
+not normalized merely by opening/rendering the card.
+
+Existing ownership checks, preview/save receipt ordering, stale-choice rejection,
+V5.4 Save/Approve/cache/navigation and frozen issued proposal outputs remain
+protected. No new polling, timer, observer, LLM call, Parts detection/rebuild or
+background queue was introduced. Catalog options are cached for the current view.
+The obsolete standalone Front picker is no longer rendered. Existing front patch
+API remains for compatibility; the new scopes extend that implementation.
+
+## Verification and boundaries
+
+New sheet domain/runtime tests verify independent ownership/geometry, shared
+rounding, compatible catalog variants, effective coating routes, exclusion and
+restoration, manual quantities, simultaneous shared-stock edits and foreign-scope
+rejection. Calculation browser checks cover1280/390 axes/centering/icon size,
+preview/cancel/rapid changes/save failure/retry/re-entry, disabled Add placeholders,
+exclusion/restore and saved thickness on re-entry. Existing release gates stay
+required; superseded standalone-picker geometry assertions were replaced only
+where the owner explicitly changed that UI.
+
+Frozen actual ADA replay changes10 known body parts plywood16 to MDF18, retains
+all L/W/count and front choices, excludes/restores purchasing without losing
+manufacturing geometry and restores cost. This is offline evidence using saved
+actual ADA/catalog data, not fresh model recognition or owner acceptance.
+
+Out of scope: composition/CAD editing, new solid-wood conversion, functional
+Add forms. Earlier punctuation/capitalization requests remain pending in TODO.
+After technical publication, the owner should verify type/thickness then Save,
+front/body independence, cross/restore including saved re-entry, quantity edits
+without Labor change and the accepted fast Approve/Back behavior.

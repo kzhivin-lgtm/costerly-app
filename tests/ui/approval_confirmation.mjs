@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync, existsSync } from 'node:fs';
 import { statePath, reportPath, expandMaterials } from './support.mjs';
 
-export async function checkApprovalScenarios({boot,settings,journal}) {
+export async function checkApprovalScenarios({boot,settings,journal,openFrontEditor}) {
  const reports=[];
  const clean=()=>{for(const name of ['front-choice','full-cost-totals.json','full-cost-lines.json','labor-hours.json','object-approvals.json','object-quantities.json','objects-prices.json'])rmSync(statePath(name),{force:true});};
  const log=()=>existsSync(journal)?readFileSync(journal,'utf8'):'';
@@ -59,7 +59,7 @@ export async function checkApprovalScenarios({boot,settings,journal}) {
  }
  for(const direct of [false,true]){
   clean();const ctx=await boot({front_panels:true,labor_ready:true});await project(ctx);await open(ctx);
-  await expandMaterials(ctx.core);await ctx.core.getByRole('combobox',{name:'Front panels',exact:true}).selectOption('mdf');
+  await expandMaterials(ctx.core);await (await openFrontEditor(ctx.core)).selectOption('mdf');
   const save=ctx.core.locator('.object-detail-material-save');
   await ctx.frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   const before=log();
@@ -77,7 +77,7 @@ export async function checkApprovalScenarios({boot,settings,journal}) {
  }
  clean();{
   const ctx=await boot({front_panels:true,labor_ready:true,front_save_failure:true});await project(ctx);await open(ctx);
-  await expandMaterials(ctx.core);const picker=ctx.core.getByRole('combobox',{name:'Front panels',exact:true});
+  await expandMaterials(ctx.core);const picker=await openFrontEditor(ctx.core);
   await picker.selectOption('mdf');await ctx.frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   const before=log();await ctx.core.getByRole('link',{name:'APPROVE',exact:true}).click();
   await ctx.core.getByRole('button',{name:'Retry save',exact:true}).waitFor();

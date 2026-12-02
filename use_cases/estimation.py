@@ -972,6 +972,8 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
 
 def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: str) -> list[dict[str, Any]]:
     rows = _material_rows_from_plan(plan, object_id=object_id)
+    from use_cases.estimation_sheet_materials import sheet_rows
+    rows = sheet_rows(plan, rows, lines.to_dict('records'), object_id)
     checked = (plan.get("parts_check") or {}).get(object_id) or {}
     if rows or checked:
         missing = set(checked.get("unpriced_requirements") or ())
@@ -1754,14 +1756,35 @@ def save_object_detail_material_edits(
     from use_cases.estimation_front_panels import front_plan_revision
     requested_fronts = {edit.get('lineId', '').removeprefix('__front_panels__:'): edit.get('value')
                         for edit in edits if edit.get('field') == 'front_material'}
+    requested_sheets = any(edit.get('field') in {'sheet_material', 'material_excluded'}
+                           for edit in edits if isinstance(edit, dict))
+    if (requested_sheets and isinstance(front_preview, dict)
+            and front_preview.get('_front_preview_base') == front_plan_revision(plan)):
+        plan = front_preview
+
     if (requested_fronts and isinstance(front_preview, dict) and front_preview.get('_front_preview_base') == front_plan_revision(plan)
             and (front_preview.get('front_material_patch') or {}).get('object_id') == object_id
             and (preview or all((front_preview.get('front_panel_choices') or {}).get(object_id, {}).get(group) == choice
                     for group, choice in requested_fronts.items()))):
         plan = front_preview
-    else:
+    elif not requested_sheets:
         front_preview = None
     company_id = str(obj["company_id"])
+    sheet_fields = {'sheet_material', 'material_excluded', 'sheet_options'}
+    has_sheets = any(edit.get('field') in sheet_fields or str(edit.get('lineId', '')).startswith('__sheet_scope__:')
+                     for edit in edits if isinstance(edit, dict))
+    sheet_choices = {}
+    sheet_groups = {}
+    if has_sheets:
+        from use_cases.estimation_sheet_materials import sheet_panel_controls
+        source_lines = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=object_id).to_dict('records')
+        sheet_groups = {group['id']: group for group in sheet_panel_controls(plan, source_lines, object_id)}
+    if len(edits) == 1 and edits[0].get('field') == 'sheet_options' and preview:
+        group_id = str(edits[0].get('lineId', '')).removeprefix('__sheet_scope__:')
+        if group_id not in sheet_groups:
+            raise ValueError('This sheet material is no longer available')
+        from use_cases.estimation_runtime import preview_sheet_options
+        return preview_sheet_options(client, company_id, sheet_groups[group_id])
     owned = {
         line["selection_key"]: line for line in plan.get("lines", ())
         if line.get("selection_key") and any(a.get("object_id") == object_id for a in line.get("allocations", ()))
@@ -1803,6 +1826,31 @@ def save_object_detail_material_edits(
             validate_front_choices(groups, {group_id: choice})
             front_choices[(object_id, group_id)] = choice
             continue
+        if line_id.startswith('__sheet_scope__:'):
+            group_id = line_id.removeprefix('__sheet_scope__:')
+            group = sheet_groups.get(group_id)
+            if group is None:
+                raise ValueError('This sheet material is no longer available')
+            if field == 'sheet_material':
+                sheet_choices.setdefault((object_id, group_id), {})['choice'] = str(edit.get('value') or '')
+                continue
+            if field == 'material_excluded':
+                if not isinstance(edit.get('value'), bool):
+                    raise ValueError('Select whether this purchase is included')
+                sheet_choices.setdefault((object_id, group_id), {})['excluded'] = edit['value']
+                continue
+            if field == 'purchase_quantity':
+                amount = _number(edit.get('value'), -1)
+                if not isfinite(amount) or not 0 <= amount <= 1_000_000 or amount != int(amount):
+                    raise ValueError('Enter a whole number of purchase units')
+                from use_cases.estimation_sheet_materials import sheet_rows
+                from use_cases.material_engine_adapter import object_purchase_key
+                projected = sheet_rows(plan, _material_rows_from_plan(plan, object_id=object_id), source_lines, object_id)
+                current = next(row for row in projected if (row.get('sheet_scope') or {}).get('id') == group_id)
+                key = object_purchase_key(object_id, group['selection_key']) if plan.get('material_review_order') is not None else group['selection_key']
+                purchases[key] = purchases.get(key, current['sheet_parent_quantity']) + amount - current['sheet_scope_quantity']
+                sheet_choices.setdefault((object_id, group_id), {})['purchase_quantity'] = amount
+                continue
         if not plan.get("parts_check_source"):
             raise ValueError("A saved material plan is required to edit materials.")
         amount = _number(edit.get("value"), -1)
@@ -1822,7 +1870,13 @@ def save_object_detail_material_edits(
             continue
         if field != "required_material":
             raise ValueError("This field cannot be recalculated.")
-        if line_id.startswith("__material_selection__:"):
+        if line_id.startswith('__sheet_scope__:'):
+            group = sheet_groups[line_id.removeprefix('__sheet_scope__:')]
+            wanted = set(group['requirement_ids'])
+            norms = {key: val for key, val in _material_norms_from_plan(plan).items()
+                     if key[0] == object_id and key[1] in wanted}
+            affected_keys = {group['selection_key']}
+        elif line_id.startswith("__material_selection__:"):
             key = line_id.removeprefix("__material_selection__:")
             norms = _material_norms_from_plan(plan, selection_key=key) if key in owned else {}
             affected_keys = {key} if key in owned else set()
@@ -1865,15 +1919,16 @@ def save_object_detail_material_edits(
     labor_quantity = object_quantity if object_quantity is not None else _number(
         (plan.get("object_quantities") or {}).get(object_id), current_quantity)
     if preview:
-        if not front_choices or norm_rows or purchases or object_quantity is not None or labor_hours:
+        if (not front_choices and not sheet_choices) or norm_rows or purchases or object_quantity is not None or labor_hours:
             raise ValueError("Only front panel material choices can be previewed.")
         from use_cases.estimation_runtime import preview_front_panel_materials
 
         return preview_front_panel_materials(
             estimate_id=estimate_id, run_id=str(obj["run_id"]), company_id=company_id, choices=front_choices,
             **({'front_preview': front_preview} if front_preview is not None else {}),
+            **({'sheet_edits': sheet_choices} if sheet_choices else {}),
         )
-    if not norm_rows and not purchases and object_quantity is None and not front_choices:
+    if not norm_rows and not purchases and object_quantity is None and not front_choices and not sheet_choices:
         upsert_rfq_estimate_lines(client, lines=override_lines(
             labor_hours, estimate_id=estimate_id, object_id=object_id,
             company_id=company_id, quantity=labor_quantity,
@@ -1902,6 +1957,7 @@ def save_object_detail_material_edits(
         norm_edits={(object_id, key): row for key, row in norm_rows.items()},
         purchase_edits=purchases,
         front_choice_edits=front_choices,
+        sheet_edits=sheet_choices,
         **({'front_preview': front_preview} if front_preview is not None else {}),
     )
 
@@ -1911,6 +1967,10 @@ def front_material_preview_receipt(*, estimate_id, object_id, plan):
     client = get_supabase_client()
     obj = {**_object_material_context(client, estimate_id=estimate_id, object_id=object_id), "estimate_id": estimate_id}
     lines = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=object_id).copy()
+    if plan.get('_front_preview_publications'):
+        import pandas as pd
+        updates = {row['line_id']: row for row in plan['_front_preview_publications'] if row['object_id'] == object_id}
+        lines = pd.DataFrame([row for row in lines.to_dict('records') if row.get('line_id') not in updates] + list(updates.values()))
     rows = _object_detail_material_rows(plan, lines, object_id)
     primary = sum(_number(row.get("total"), 0) for row in rows if not row.get("locked"))
     coatings = sum(_number(row.get("total"), 0) for row in rows if row.get("is_coating") and not row.get('coating_recipe'))
@@ -1919,7 +1979,7 @@ def front_material_preview_receipt(*, estimate_id, object_id, plan):
             row["total"] = round((coatings if row.get("policy_basis") == "coatings" else primary)
                                  * _number(row.get("policy_percent"), 0) / 100, 2)
             lines.loc[(lines["source"] == "pricing_policy") & (lines["item_name"] == row["item"]), "cost"] = row["total"]
-    context = _full_cost_context(client, obj, plan, preserve_labor=True)
+    context = _full_cost_context(client, obj, plan, preserve_labor=not bool(plan.get('_sheet_technology_changed')))
     summary, _ = _full_cost_summary(client, estimate_id=estimate_id, obj=obj, lines=lines,
                                    material_batch=primary, context=context, persist=False)
     return {

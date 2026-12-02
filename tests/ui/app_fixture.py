@@ -124,11 +124,14 @@ def read_plans(_client, estimate_id):
     'object_quantities':{**row['plan_payload'].get('object_quantities',{}),'object-001':1}}} for row in rows]
  if scenario().get('front_panels'):
   choice=(STATE/'front-choice').read_text() if (STATE/'front-choice').exists() else 'ldsp'
-  rows=[{**row,'plan_payload':front_plan(row['plan_payload'],choice)} for row in rows]
+  rows=[{**row,'plan_payload':front_plan(row['plan_payload'],choice, excluded=(STATE/'sheet-excluded').exists())} for row in rows]
  return pd.DataFrame(rows)
 
-def front_plan(plan, choice):
+def front_plan(plan, choice, excluded=False):
  plan=deepcopy(plan)
+ base, _, selected_thickness = str(choice).partition('@')
+ choice=base
+ thickness=float(selected_thickness) if selected_thickness else 17
  if scenario().get('labor_ready'):
   plan['parts_check_source']={key:sample['parts'].get(key) for key in ('run_id','estimate_id','input_ids','source_audit_sha256','overlay_revision')}
  plan['front_panel_groups']={'object-001':[{'id':'fixture-front','source_name':'LDSP 17 mm',
@@ -142,7 +145,7 @@ def front_plan(plan, choice):
  labels={'ldsp':'LDSP','mdf':'MDF','veneered_mdf':'Veneered MDF','plywood':'Plywood'}
  for line in plan['lines']:
   if line.get('purchase_kind')=='sheet':
-   line['display_name']=labels[base_choice]+' 17 mm'
+   line['display_name']=labels[base_choice]+f' {thickness:g} mm'
    line['selection_key']='front-fixture-'+base_choice
    if choice!='ldsp':
     line['price_per_purchase_unit']+=100
@@ -153,6 +156,20 @@ def front_plan(plan, choice):
     prior=sum(row['cost_ex_vat'] for row in allocated)
     for row in allocated:row['cost_ex_vat']+=delta*row['cost_ex_vat']/prior
     for value in (line.get('object_purchases') or {}).values():value['total']+=100*value['quantity']
+   group=deepcopy(plan['front_panel_groups']['object-001'][0])
+   group.update(family='melamine_faced_particleboard',specification={'thickness_mm':thickness},
+    source_choice='ldsp',choice=choice,thickness_mm=thickness,front=True,
+    material_class='front_panels',material_role='visible_sheet',selection_key=line['selection_key'],
+    requirement_ids=sorted({a['material_requirement_id'] for a in line['allocations'] if a['object_id']=='object-001'}),
+    part_sources=group.get('part_sources') or [{'part_id':'B01:door_front:001','role':'door_front','quantity':1,
+      'measurements':{axis:{'mm':value} for axis,value in [('length',1000),('width',500),('thickness',thickness)]}}])
+   plan['sheet_panel_groups']={'object-001':[group]}
+   if excluded:
+    from use_cases.material_engine_adapter import settle_material_purchases
+    plan['sheet_purchase_exclusions']={'object-001':{'fixture-front':{
+      'part_ids':group['part_ids'],'requirement_ids':group['requirement_ids'],
+      'display_purchase_quantity':line['purchase_quantity'],'display_total':line['total_cost']}}}
+    plan=settle_material_purchases(plan)
    break
  return plan
 def company_access(**kwargs):
@@ -353,13 +370,36 @@ estimation._full_cost_context=full_cost_context
 
 def save_materials(**kwargs):
  assert kwargs['estimate_id']==estimate_id and kwargs['object_id']=='object-001'
+ if len(kwargs['edits'])==1 and kwargs['edits'][0]['field']=='sheet_options':
+  from use_cases.estimation_front_panels import FRONT_LABELS
+  receipt=Future();receipt.set_result({'_sheet_editor_options':{'id':'fixture-front',
+   'choices':[{'value':key,'label':label,'thicknesses':[17,18,21,30]} for key,label in FRONT_LABELS.items()]}})
+  return receipt
+ if any(edit['field']=='material_excluded' for edit in kwargs['edits']):
+  assert all(edit['field'] in {'sheet_material','material_excluded'} for edit in kwargs['edits'])
+  excluded=next(edit['value'] for edit in kwargs['edits'] if edit['field']=='material_excluded')
+  choice=next((edit['value'] for edit in kwargs['edits'] if edit['field']=='sheet_material'),
+    (STATE/'front-choice').read_text() if (STATE/'front-choice').exists() else 'ldsp')
+  result=Future();plan=front_plan(sample['plans'][0]['plan_payload'],choice,excluded=excluded)
+  if not kwargs.get('preview',False):
+   if excluded:(STATE/'sheet-excluded').write_text('true')
+   else:(STATE/'sheet-excluded').unlink(missing_ok=True)
+   (STATE/'front-choice').write_text(choice)
+  result.set_result(plan);return result
+ translated=[]
+ for edit in kwargs['edits']:
+  if edit['field']=='sheet_material':
+   edit={**edit,'field':'front_material','lineId':'__front_panels__:fixture-front'}
+  translated.append(edit)
+ kwargs={**kwargs,'edits':translated}
  if kwargs['edits'] and all(edit['field']=='labor_hours' for edit in kwargs['edits']):
   return estimation.save_object_detail_material_edits(**kwargs)
  front_edits=[edit for edit in kwargs['edits'] if edit['field']=='front_material']
  assert len(kwargs['edits'])==1 or (scenario().get('coating') and len(front_edits)==1
   and all(edit['field'] in {'front_material','labor_hours'} for edit in kwargs['edits']))
  if front_edits:
-  choice=front_edits[0]['value']
+  selected_choice=front_edits[0]['value']
+  choice=str(selected_choice).split('@')[0]
   preview=kwargs.get('preview',False)
   record('front preview' if preview else 'front save')
   sleep(float(scenario().get('front_delay',0.15)))
@@ -370,11 +410,11 @@ def save_materials(**kwargs):
   if scenario().get('front_failure'):
    result.set_exception(ValueError('Controlled front material failure.'))
    return result
-  plan=front_plan(sample['plans'][0]['plan_payload'],choice)
+  plan=front_plan(sample['plans'][0]['plan_payload'],selected_choice)
   if not preview:
    if (STATE / 'object-approvals.json').exists():
     (STATE / 'object-approvals.json').write_text(json.dumps({'object-001':False}))
-   (STATE/'front-choice').write_text(choice)
+   (STATE/'front-choice').write_text(str(selected_choice) if '@' in str(selected_choice) and not str(selected_choice).endswith('@17') else choice)
    if scenario().get('coating'):
     hours={edit['lineId']:estimation.validate_hours(edit['value']) for edit in kwargs['edits'] if edit['field']=='labor_hours'}
     if hours:save_hours(Client(),lines=estimation.override_lines(hours,estimate_id=estimate_id,

@@ -140,6 +140,17 @@ async function assertApprovedObjectHeader(core,width){
  await header.evaluate((node,original)=>{node.querySelector('.object-detail-object-name').textContent=original.name;[...node.querySelectorAll('[data-final]')].forEach((n,i)=>n.textContent=original.values[i]);},original);
 }
 
+async function openFrontEditor(core){
+ const group=core.locator('[data-material-group-key="fronts"]');
+ await group.waitFor({state:'attached'});
+ if(!await group.evaluate(n=>n.open))await group.locator(':scope > summary').click();
+ const picker=core.getByRole('combobox',{name:'Material',exact:true});
+ if(!await picker.count())await group.locator('[data-sheet-edit]').first().click();
+ await picker.waitFor();
+ await picker.locator('option').first().waitFor({state:'attached'});
+ return picker;
+}
+
 async function frontPanelChecks(){
  for(const width of [1280,390]){
   for(const name of ['front-choice','full-cost-totals.json','full-cost-lines.json'])rmSync(statePath(name),{force:true});
@@ -160,37 +171,32 @@ async function frontPanelChecks(){
   }
   await assertApprovedObjectHeader(core,width);
   await expandMaterials(core);
-  const picker=core.getByRole('combobox',{name:'Front panels',exact:true});
+  const picker=await openFrontEditor(core);
   await picker.waitFor();
-  const placement=await picker.evaluate(input=>{
-   const label=input.closest('label'), text=label.querySelector('span');
-   const selectRect=input.getBoundingClientRect(),labelRect=text.getBoundingClientRect();
-   return {gap:selectRect.left-labelRect.right,wrapped:selectRect.top>=labelRect.bottom,left:selectRect.left-labelRect.left,
-    arrow:getComputedStyle(input).backgroundPosition,appearance:getComputedStyle(input).appearance};
+  const origins=await core.locator('[data-material-group-key="fronts"]').evaluate(group=>{
+   const title=group.querySelector(':scope > summary .object-detail-cost-title');
+   const ts=getComputedStyle(title),arrow=getComputedStyle(title,'::before');
+   const axis=title.getBoundingClientRect().left+parseFloat(ts.paddingLeft)+parseFloat(arrow.width)/2;
+   return [...group.querySelectorAll('.object-detail-material-source')].map(badge=>{
+    const cell=badge.parentElement,buttons=[...cell.querySelectorAll('.object-detail-sheet-action')];
+    const rect=badge.getBoundingClientRect(),b=buttons.map(n=>n.getBoundingClientRect());
+    return {offset:rect.left-axis,buttons:b.map(r=>({left:r.left-rect.right,width:r.width,height:r.height})),
+      height:cell.getBoundingClientRect().height,center:Math.abs((rect.top+rect.bottom)/2-(cell.getBoundingClientRect().top+cell.getBoundingClientRect().bottom)/2)};
+   });
   });
-  assert.ok(placement.wrapped?width<1000&&Math.abs(placement.left)<1:Math.abs(placement.gap-16)<1,JSON.stringify(placement));
-  assert.equal(placement.appearance,'none');
-  assert.ok(placement.arrow.includes('12px'),JSON.stringify(placement));
-  const origins=await picker.evaluate(input=>{
-   const group=input.closest('.object-detail-material-group'),title=group.querySelector(':scope > summary .object-detail-cost-title');
-   const ts=getComputedStyle(title),arrow=getComputedStyle(title,'::before'),axis=title.getBoundingClientRect().left+parseFloat(ts.paddingLeft)+parseFloat(arrow.width)/2;
-   const label=input.closest('label').firstElementChild,rect=input.getBoundingClientRect();
-   const ghost=[...input.parentElement.querySelectorAll('.object-detail-front-panels-size')];
-   return {front:label.getBoundingClientRect().left-axis,badges:[...group.querySelectorAll('.object-detail-material-source')].map(n=>n.getBoundingClientRect().left-axis),names:[...group.querySelectorAll('.object-detail-material-name')].map(n=>n.getBoundingClientRect().left-axis),
-    visible:rect.right<=group.getBoundingClientRect().right,optionCount:input.options.length,ghostCount:ghost.length,
-    widest:Math.max(...ghost.map(n=>n.scrollWidth)),width:rect.width};
-  });
-  // The owner targets desktop. Narrow views retain the accepted compact summary
-  // indents while keeping the wider selector and material labels on one origin.
-  if(width>=1000){assert.ok(Math.abs(origins.front)<1,JSON.stringify({width,origins}));assert.ok(origins.badges.length&&origins.badges.every(n=>Math.abs(n)<1),JSON.stringify({width,origins}));}
-  else assert.ok(origins.badges.every(n=>Math.abs(n-origins.front)<1),JSON.stringify({width,origins}));
-  assert.ok(origins.names.every(n=>Math.abs(n-origins.front-23)<1),JSON.stringify({width,origins}));
-  assert.equal(origins.visible,true,JSON.stringify(origins));assert.equal(origins.ghostCount,origins.optionCount);
-  if(width>=1000)assert.ok(origins.width+2>=origins.widest,JSON.stringify(origins));
-  assert.equal(await picker.inputValue(),'ldsp');
+  assert.ok(origins.length);
+  for(const row of origins){
+   // Retain the existing compact-mobile 14px inset; desktop starts on the arrow axis.
+   assert.ok(Math.abs(row.offset-(width>=1000?0:14))<1,JSON.stringify({width,row}));
+   assert.ok(row.height>=48,JSON.stringify(row));assert.ok(row.center<1,JSON.stringify(row));
+   assert.equal(row.buttons.length,2);assert.ok(row.buttons[0].left>=0);assert.ok(row.buttons.every(b=>b.width<=17&&b.height<=17));
+  }
+  assert.equal(await core.locator('[data-front-panels]').count(),0,'Standalone front picker is replaced by the scoped row editor');
+  assert.equal(await core.locator('.object-detail-material-usage').first().evaluate(n=>getComputedStyle(n).fontStyle),'italic');
+  assert.equal(await (await openFrontEditor(core)).inputValue(),'ldsp');
   assert.equal(await picker.locator('option').count(),6);
   assert.deepEqual(await picker.locator('option').allTextContents(),['LDSP','MDF Veneered · Lacquer','MDF Veneered · Oil','MDF Raw · Enamel/Lacquer','Plywood · Lacquer','Plywood · Oil']);
-  const initialPrice=await core.locator('.object-detail-unit-price').first().innerText();
+  const initialPrice=await core.locator('[data-material-group-key="fronts"] .object-detail-unit-price').first().innerText();
   const initialCost=await core.locator('.object-detail-final [data-final="excl_vat"]').innerText();
   assert.equal(initialCost,'₪1\u202f000','Each replacement scenario starts from its saved LDSP source');
   const originalDocument=await frame.evaluate(()=>{
@@ -220,22 +226,22 @@ async function frontPanelChecks(){
   await page.screenshot({path:reportPath('front-material-changing-'+width+'.png')});
   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
   assert.equal(await core.locator('.object-detail-material-changing').count(),0);
-  assert.equal(await picker.inputValue(),'mdf');
-  assert.equal(await core.locator('.object-detail-material-name').first().innerText(),'MDF 17 mm');
-  assert.notEqual(await core.locator('.object-detail-unit-price').first().innerText(),initialPrice);
+  assert.equal(await (await openFrontEditor(core)).inputValue(),'mdf');
+  assert.equal(await core.locator('[data-material-group-key="fronts"] .object-detail-material-name').first().innerText(),'MDF 17 mm');
+  assert.notEqual(await core.locator('[data-material-group-key="fronts"] .object-detail-unit-price').first().innerText(),initialPrice);
   assert.notEqual(await core.locator('.object-detail-final [data-final="excl_vat"]').innerText(),initialCost);
   assert.equal(await frame.evaluate(()=>window.frontPanelDocumentWitness),originalDocument);
   assert.ok(!existsSync(statePath('front-choice')));
   assert.equal(await save.isEnabled(),true);
   if(width===1280){
    settings({front_panels:true,front_failure:true});
-   await picker.selectOption('veneered_mdf');
+   await (await openFrontEditor(core)).selectOption('veneered_mdf');
    await core.getByText('Controlled front material failure.',{exact:true}).waitFor();
    assert.equal(await core.locator('.object-detail-material-changing').count(),0);
-   assert.equal(await picker.inputValue(),'veneered_mdf');
+   assert.equal(await (await openFrontEditor(core)).inputValue(),'veneered_mdf');
    settings({front_panels:true,front_delay:0.3});
-   await picker.selectOption('ldsp');
-   await picker.selectOption('mdf');
+   await (await openFrontEditor(core)).selectOption('ldsp');
+   await (await openFrontEditor(core)).selectOption('mdf');
    assert.equal(await core.locator('.object-detail-material-changing').count(),1);
    await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
    await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
@@ -243,23 +249,59 @@ async function frontPanelChecks(){
   await save.click();
   if(width===1280){
    await core.getByRole('button',{name:'Saving…',exact:true}).waitFor();
-   await picker.selectOption('plywood');
+   await (await openFrontEditor(core)).selectOption('plywood');
    assert.equal(await core.locator('.object-detail-material-changing').count(),1);
    await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
    await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
    assert.equal(readFileSync(statePath('front-choice'),'utf8'),'mdf');
    await checkMaterialGroupTotals(frame);
-   assert.equal(await picker.inputValue(),'plywood');
-   await picker.selectOption('mdf');
+   assert.equal(await (await openFrontEditor(core)).inputValue(),'plywood');
+   await (await openFrontEditor(core)).selectOption('mdf');
   }
   await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
   assert.equal(readFileSync(statePath('front-choice'),'utf8'),'mdf');
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
   await expandMaterials(core);
-  assert.equal(await core.getByRole('combobox',{name:'Front panels',exact:true}).inputValue(),'mdf');
+  assert.equal(await (await openFrontEditor(core)).inputValue(),'mdf');
+  if(width===1280){
+   const row=core.locator('[data-material-group-key="fronts"] [data-material-preview]').first();
+   const before=await row.locator('.object-detail-unit-price').innerText();
+   const totalBefore=await core.locator('.object-detail-final [data-final="excl_vat"]').innerText();
+   assert.equal(await core.locator('.object-detail-extra-placeholder').filter({hasText:'Add material'}).isDisabled(),true);
+   assert.equal(await core.locator('.object-detail-extra-placeholder').filter({hasText:'Add work'}).isDisabled(),true);
+   await row.locator('[data-sheet-exclude]').click();
+   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
+   await row.locator('[data-sheet-exclude][aria-pressed="true"]').waitFor();
+   assert.equal(await row.locator('[data-sheet-edit]').isDisabled(),true);
+   assert.notEqual(await core.locator('.object-detail-final [data-final="excl_vat"]').innerText(),totalBefore);
+   await core.getByRole('button',{name:'Save Changes',exact:true}).click();
+   await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
+   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
+   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
+   await expandMaterials(core);
+   await row.locator('[data-sheet-exclude][aria-pressed="true"]').waitFor();
+   await row.locator('[data-sheet-exclude]').click();
+   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
+   await row.locator('[data-sheet-exclude][aria-pressed="false"]').waitFor();
+   assert.equal(await row.locator('.object-detail-unit-price').innerText(),before);
+   await (await openFrontEditor(core)).inputValue();
+   await core.getByRole('combobox',{name:'Thickness',exact:true}).selectOption('21');
+   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
+   await core.getByRole('button',{name:'Save Changes',exact:true}).click();
+   await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
+   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
+   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
+   await expandMaterials(core);await openFrontEditor(core);
+   assert.equal(await core.getByRole('combobox',{name:'Thickness',exact:true}).inputValue(),'21');
+   await core.getByRole('combobox',{name:'Thickness',exact:true}).selectOption('17');
+   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
+   await core.getByRole('button',{name:'Save Changes',exact:true}).click();
+   await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
+   await page.screenshot({path:reportPath('sheet-editor-stable-desktop.png')});
+  }
   if(width===390){
-   await core.getByRole('combobox',{name:'Front panels',exact:true}).selectOption('plywood');
+   await (await openFrontEditor(core)).selectOption('plywood');
    await core.getByRole('button',{name:'Calculating…',exact:true}).waitFor();
    await core.getByRole('link',{name:'APPROVE',exact:true}).click();
    await core.locator('.objects-pricing-table').waitFor();
@@ -280,18 +322,18 @@ async function frontPanelChecks(){
   window.frontMaterialOriginalTimeout=original;
   window.setTimeout=function(fn,ms,...args){return original.call(this,fn,ms===90000?200:ms,...args);};
  });
- const picker=core.getByRole('combobox',{name:'Front panels',exact:true});
- await picker.selectOption('mdf');
+ const picker=await openFrontEditor(core);
+ await (await openFrontEditor(core)).selectOption('mdf');
  await core.getByRole('button',{name:'Retry save',exact:true}).waitFor();
  assert.equal(await core.locator('.object-detail-material-changing').count(),0);
- assert.equal(await picker.inputValue(),'mdf');
+ assert.equal(await (await openFrontEditor(core)).inputValue(),'mdf');
  assert.equal(await core.getByRole('button',{name:'Retry save',exact:true}).isEnabled(),true);
  await frame.evaluate(()=>{window.setTimeout=window.frontMaterialOriginalTimeout;});
  settings({front_panels:true,front_delay:0.05});
- await picker.selectOption('plywood');
+ await (await openFrontEditor(core)).selectOption('plywood');
  await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
  assert.equal(await core.locator('.object-detail-material-changing').count(),0);
- assert.equal(await core.locator('.object-detail-material-name').first().innerText(),'Plywood 17 mm');
+ assert.equal(await core.locator('[data-material-group-key="fronts"] .object-detail-material-name').first().innerText(),'Plywood 17 mm');
  await page.close();
  report.frontPanels={viewports:[1280,390],automaticPreview:true,explicitSave:true,
   immediateChangingCover:true,timeoutRetainsDraft:true};
@@ -309,12 +351,12 @@ async function coatingChecks(){
   assert.equal(await core.locator('[data-cost-band="part-coating"]').evaluate(n=>n.tagName),'DIV');
   assert.equal(await core.locator('[data-cost-band="part-coating"]').isVisible(),false,'LDSP has no Part Coating stage');
   assert.equal(await core.locator('[data-cost-band="edge-banding"]').count(),0,'No edge operation means no Edge Banding row');
-  const picker=core.getByRole('combobox',{name:'Front panels',exact:true});
+  const picker=await openFrontEditor(core);
   const hours=core.getByRole('textbox',{name:'Part Coating hours',exact:true});
   const save=core.locator('.object-detail-material-save');
   const root=core.locator('[data-cost-band="labor"]');
   const other=await core.locator('[data-field="labor_hours"]:not([data-line-id="part-coating"])').evaluateAll(nodes=>nodes.map(n=>[n.dataset.lineId,n.dataset.originalValue]));
-  await picker.selectOption('veneered_mdf');
+  await (await openFrontEditor(core)).selectOption('veneered_mdf');
   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
   await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   assert.equal(await core.locator('[data-cost-band="part-coating"]').isVisible(),true,'Finishing becomes visible after the existing material preview receipt');
@@ -329,12 +371,12 @@ async function coatingChecks(){
   assert.equal(await coatingTable.locator('[data-row-key="lacquer"]').innerText(),'Wood lacquer · 2.12 m² · 40 min/m² · ₪100/h · Batch preparation included');
   await checkReferenceRows(core.locator('[data-cost-band="part-coating"]'));
   await coatingTable.evaluate(n=>n.coatingTableWitness='retained');
-  const boardPrice=await core.locator('.object-detail-unit-price').first().innerText();
-  await picker.selectOption('veneered_mdf_oil');
+  const boardPrice=await core.locator('[data-material-group-key="fronts"] .object-detail-unit-price').first().innerText();
+  await (await openFrontEditor(core)).selectOption('veneered_mdf_oil');
   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
   await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   assert.equal(await hours.innerText(),'1.2');
-  assert.equal(await core.locator('.object-detail-unit-price').first().innerText(),boardPrice);
+  assert.equal(await core.locator('[data-material-group-key="fronts"] .object-detail-unit-price').first().innerText(),boardPrice);
   await expandMaterials(core,['finishes']);
   await core.locator('.object-detail-materials-band').getByText('Wood oil',{exact:true}).waitFor();
   assert.equal(await coatingTable.locator('[data-row-key="oil"]').innerText(),'Wood oil · 2.12 m² · 35 min/m² · ₪100/h');
@@ -357,14 +399,14 @@ async function coatingChecks(){
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
   await expandMaterials(core);
   await core.locator('[data-cost-band="labor"] > summary').click();
-  assert.equal(await picker.inputValue(),'veneered_mdf_oil');
+  assert.equal(await (await openFrontEditor(core)).inputValue(),'veneered_mdf_oil');
   assert.equal(await hours.innerText(),'2.0');
   assert.equal(Number(await root.getAttribute('data-labor-total-hours')),exactHours);
   assert.equal(await core.locator('[data-testid="stException"]').count(),0);
   await page.screenshot({path:reportPath('coating-'+width+'.png'),fullPage:true});
   await core.locator('[data-cost-band="part-coating"] > .object-detail-cost-summary .object-detail-cost-title').click();
   assert.equal(await core.locator('[data-cost-band="part-coating"]').evaluate(n=>n.open),true);
-  await picker.selectOption('mdf');
+  await (await openFrontEditor(core)).selectOption('mdf');
   await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   assert.equal(await coatingTable.locator('[data-row-key="enamel"]').count(),1);
   assert.equal(await coatingTable.locator('[data-row-key="oil"]').count(),0);
@@ -450,8 +492,8 @@ async function detailSaveChecks(){
   }
   report['collapseStates'+width]=collapseCases;
   await expandMaterials(core);
-  const picker=core.getByRole('combobox',{name:'Front panels',exact:true});
-  await picker.selectOption('mdf');
+  const picker=await openFrontEditor(core);
+  await (await openFrontEditor(core)).selectOption('mdf');
   const save=core.locator('.object-detail-material-save');
   await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   const preview=await net.innerText();
@@ -482,7 +524,7 @@ async function detailSaveChecks(){
   await startSaveAndCheckLock();await core.getByRole('button',{name:'Retry save',exact:true}).waitFor();
   assert.equal(await core.locator('[data-object-detail-approve]').getAttribute('aria-disabled'),null);
   assert.equal(await core.locator('[data-streamlit-bridge-key="object_detail_back_bridge"]').getAttribute('aria-disabled'),null);
-  assert.equal(page.url(),originalUrl);assert.equal(await picker.inputValue(),'mdf');
+  assert.equal(page.url(),originalUrl);assert.equal(await (await openFrontEditor(core)).inputValue(),'mdf');
   assert.equal(await net.innerText(),preview);
   assert.equal(await save.getAttribute('data-save-error'),'');
   assert.equal(await save.getAttribute('data-saving'),null,'Failure stops the in-button spinner');
@@ -519,17 +561,17 @@ async function detailSaveChecks(){
   // at the actual page bottom, using the shared existing geometry probe.
   const expandedFooter=await checkClosingGap(frame,'.object-detail-page-end');
   assert.ok(expandedFooter.scrollable?Math.abs(expandedFooter.gap-26)<2:expandedFooter.gap>=24,JSON.stringify({width,...expandedFooter}));
-  await picker.selectOption('plywood');
+  await (await openFrontEditor(core)).selectOption('plywood');
   await frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   assert.equal(await save.evaluate(n=>n.classList.contains('object-detail-material-save--saved')),false);
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByRole('button',{name:'Stay',exact:true}).click();
-  assert.equal(await picker.inputValue(),'plywood');
+  assert.equal(await (await openFrontEditor(core)).inputValue(),'plywood');
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByRole('button',{name:'Leave without saving',exact:true}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
   await expandMaterials(core);
-  assert.equal(await picker.inputValue(),'mdf');
+  assert.equal(await (await openFrontEditor(core)).inputValue(),'mdf');
   settings({front_panels:true,front_delay:0.15,approval_delay:0.6});
   const approvedObjectName=(await core.locator('.object-detail-object-name').textContent()).trim();
   const pending=await core.getByRole('link',{name:'APPROVE',exact:true}).evaluate(n=>{
@@ -551,7 +593,7 @@ async function detailSaveChecks(){
   assert.equal(await core.locator('.object-detail-title--name').count(),1);
   assert.equal((readFileSync(journal,'utf8').match(/approve object/g)||[]).length,approvalCount,'Unchanged APPROVED does not submit another write');
   await expandMaterials(core);
-  await picker.selectOption('plywood');
+  await (await openFrontEditor(core)).selectOption('plywood');
   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
   await core.getByRole('link',{name:'APPROVE',exact:true}).waitFor();
   await save.click();await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
@@ -1011,7 +1053,7 @@ await materialRowGeometry();
  report.tallObject=tallObject;
  await unknown.page.close();
  console.log(JSON.stringify({freshFrames:report.fresh.length,...report[1280],mobile:report[390]}));
- report.approvalV54=await checkApprovalScenarios({boot,settings,journal});
+ report.approvalV54=await checkApprovalScenarios({boot,settings,journal,openFrontEditor});
  writeFileSync(reportPath('calculation.json'),JSON.stringify(report,null,2));
 }catch(error){
  let index=0;

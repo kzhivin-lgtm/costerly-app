@@ -474,6 +474,7 @@ def _labor_html(state, *, elements=None, overlay_revision=None, object_id=None, 
         + _cost_band('Assembly', block_assembly + hardware_html + additional, work['assembly-stage'],
                      key='assembly-stage', editable=False, aggregate=True)
         + _preparation_html(state, quantity=quantity, overrides=overrides)
+        + '<button type="button" class="object-detail-extra-placeholder" disabled>Add work</button>'
     )
     return '<div class="object-detail-labor-band">' + _cost_band('Labor', body, total, key='labor', cost_quantity=quantity, explicit_keys=(overrides or {}).keys()) + '</div>'
 
