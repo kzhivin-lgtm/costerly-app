@@ -50,6 +50,16 @@ def test_extra_material_uses_catalog_shared_rounding_and_no_new_parts():
 def test_additional_catalog_has_only_existing_choices_and_never_exposes_a_price():
     _,_,catalog,_=witness();data=additional_catalog(catalog)
     assert data['families'] and data['choices']
+    from use_cases.estimation_additions import ADDITION_GROUPS, ADDITION_FAMILY_GROUP
+    import json
+    from pathlib import Path
+    known=json.loads((Path(__file__).parent/'ui/fixtures/material_group_catalog_families.json').read_text())
+    assert {r['family'] for r in known} <= ADDITION_FAMILY_GROUP.keys()
+    all_families=[f for _,_,families in ADDITION_GROUPS for f in families]
+    assert len(all_families)==len(set(all_families)) and len(ADDITION_GROUPS)==9
+    assert {g['code'] for g in data['groups']}=={f['group'] for f in data['families']}
+    assert all(f['group']==ADDITION_FAMILY_GROUP[f['code']] for f in data['families'])
+    assert {r['id'] for r in data['choices']}==set(choices(catalog))
     assert all('price' not in str(row) for row in data['choices'])
     assert all(row['unit']=='m²' for row in data['choices'])
     with pytest.raises(ValueError):validate_addition(catalog,{'choice_id':'from-another-catalog','quantity':1})

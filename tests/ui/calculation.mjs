@@ -377,6 +377,24 @@ async function frontPanelChecks(){
   immediateChangingCover:true,timeoutRetainsDraft:true};
 }
 
+async function checkAdditionInput(core,form){
+ const ref=core.locator('.object-detail-material-group-body .object-detail-material-input--required').first();
+ const refInput=ref.locator('.object-detail-cell-input');
+ const appearance=n=>{const s=getComputedStyle(n),q=getComputedStyle(n.parentElement),r=n.parentElement.getBoundingClientRect();
+  return {font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,outline:s.outlineStyle,ring:q.boxShadow,
+   border:q.borderColor,radius:q.borderRadius,height:r.height,width:r.width};};
+ await refInput.focus();const expected=await refInput.evaluate(appearance);
+ const input=form.locator('[data-addition-quantity]');await input.focus();const actual=await input.evaluate(appearance);
+ // A narrow table cell can clamp its field below the shared94px default; the free composer has that full width.
+ const {width:referenceWidth,...expectedStyle}=expected,{width:actualWidth,...actualStyle}=actual;
+ assert.deepEqual(actualStyle,expectedStyle,'Composer input uses the actual existing material input appearance, including focused ring');
+ assert.equal(actualWidth,94,'Composer retains the shared numerical field default width');
+ if(referenceWidth===94)assert.equal(actualWidth,referenceWidth);
+ await input.blur();assert.equal(await form.locator('.object-detail-material-input-unit').isVisible(),true);
+ await input.focus();assert.equal(await form.locator('.object-detail-material-input-unit').isVisible(),false);
+ assert.equal(await input.evaluate(n=>{const s=getSelection(),r=document.createRange();r.selectNodeContents(n);r.setEnd(s.focusNode,s.focusOffset);return r.toString().length;}),await input.evaluate(n=>n.textContent.length),'Shared numeric focus puts the caret at the end');
+}
+
 async function additionsChecks(){
  for(const name of ['labor-hours.json','full-cost-totals.json','full-cost-lines.json','object-approvals.json','front-choice','additions-plan.json'])rmSync(statePath(name),{force:true});
  const {page,core,frame}=await boot({additions:true,labor_ready:true});
@@ -386,7 +404,20 @@ async function additionsChecks(){
  await core.locator('[data-cost-band="labor"] > summary').click();
  const baseHours=await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText();
  await core.getByRole('button',{name:'Add Work',exact:true}).click();
- const work=core.locator('[data-addition-editor="work"]');await work.locator('input').fill('2.5');
+ const work=core.locator('[data-addition-editor="work"]');await work.locator('[data-addition-quantity]').fill('2.5');
+ for(const width of [1280,960,390]){
+  await page.setViewportSize({width,height:1000});
+  await work.getByRole('button',{name:'Cancel',exact:true}).click();await core.getByRole('button',{name:'Add Work',exact:true}).click();
+  await work.locator('[data-addition-quantity]').fill('2.5');await checkAdditionInput(core,work);
+  assert.equal((await work.innerText()).includes('Additional Work'),false);
+  const geometry=await work.evaluate(n=>{const q=n.querySelector('.object-detail-composer-quantity').getBoundingClientRect(),buttons=[...n.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+   const h=document.querySelector('[data-cost-band="labor"] > .object-detail-labor-body > .object-detail-cost-column-headings [data-labor-column="hours"]').getBoundingClientRect();
+   return {center:q.x+q.width/2,expected:h.x+h.width/2,aligned:buttons.every(b=>Math.abs(b.y+b.height/2-q.y-q.height/2)<1),gap:buttons[0].x-q.right,buttonsGap:buttons[1].x-buttons[0].right};});
+  assert.ok(geometry.aligned,JSON.stringify({width,...geometry}));assert.ok(Math.abs(geometry.gap-12)<1);assert.ok(Math.abs(geometry.buttonsGap-12)<1);
+  if(width>760)assert.ok(Math.abs(geometry.center-geometry.expected)<1,JSON.stringify({width,...geometry}));
+  await work.screenshot({path:reportPath('add-work-editor-'+width+'.png')});
+ }
+ await page.setViewportSize({width:1280,height:1000});
  assert.equal(await work.locator('.object-detail-composer-quantity span').isVisible(),false);
  await work.getByRole('button',{name:'Done',exact:true}).click();
  assert.equal(await core.locator('[data-cost-band="additional-work"]').isVisible(),true);
@@ -395,10 +426,11 @@ async function additionsChecks(){
  await core.getByRole('button',{name:'Add Material',exact:true}).click();
  const form=core.locator('[data-addition-editor="material"]');
  await form.getByRole('combobox',{name:'Material family',exact:true}).selectOption('mdf_hdf');
- await form.locator('input').fill('2.5');assert.equal((await form.innerText()).includes('₪'),false);
+ await form.locator('[data-addition-quantity]').fill('2.5');await checkAdditionInput(core,form);assert.equal((await form.innerText()).includes('₪'),false);
+ await form.screenshot({path:reportPath('add-material-editor-1280.png')});
  const geometry=await form.evaluate(n=>{const q=n.querySelector('.object-detail-composer-quantity').getBoundingClientRect(),a=n.querySelector('.object-detail-sheet-editor-actions').getBoundingClientRect();return a.left-q.right;});assert.ok(Math.abs(geometry-12)<1);
  await form.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await core.locator('[data-addition-editor="material"]').count(),0);
- await core.getByRole('button',{name:'Add Material',exact:true}).click();await form.getByRole('combobox',{name:'Material family',exact:true}).selectOption('mdf_hdf');await form.locator('input').fill('2.5');
+ await core.getByRole('button',{name:'Add Material',exact:true}).click();await form.getByRole('combobox',{name:'Material family',exact:true}).selectOption('mdf_hdf');await form.locator('[data-addition-quantity]').fill('2.5');
  await form.getByRole('button',{name:'Done',exact:true}).click();
  await core.locator('[data-material-preview*="additional-material-"]').first().waitFor();
  assert.equal(await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText(),workedHours);

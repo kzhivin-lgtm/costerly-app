@@ -16,6 +16,27 @@ UNIT = {'sheet':'m2','area_direct':'m2','volume_direct':'m3','linear_stock':'m',
 DISPLAY_UNIT = {'m2':'m²','m3':'m³','ea':'pc','m':'m'}
 
 
+# Navigation groups only. Resolver identities, purchasing and row categories stay intact.
+ADDITION_GROUPS = (
+    ('sheets','Sheet Materials',('mdf_hdf','melamine_faced_particleboard','particleboard','plywood','plywood_special',
+        'fibreboard_hardboard','osb','lightweight_sandwich_panel','composite_sandwich_panel','gypsum_board')),
+    ('surfaces','Veneer & Laminates',('wood_veneer','hpl_cpl','compact_laminate','edge_banding','decorative_film_foil','vinyl_film')),
+    ('wood','Solid Wood',('timber_solid_wood_panel',)),
+    ('glass','Glass & Mirrors',('glass','mirror')),
+    ('metal','Metal',('sheet_metal','metal_tube','metal_flat_bar','aluminium_composite_panel','angle','flat_bar',
+        'metal_profile_angle_channel','metal_round_bar_rod_wire','rectangular_tube','round_tube','square_tube')),
+    ('plastics','Plastics',('acrylic_pmma','polycarbonate_petg_pvc_abs','sheet_plastic')),
+    ('stone','Stone & Solid Surface',('natural_stone_slab','engineered_quartz_mineral_hybrid','porcelain_ceramic_slab',
+        'sintered_ultra_compact_surface','solid_surface','terrazzo_engineered_agglomerate')),
+    ('finishes','Finishes & Consumables',('paint_lacquer_stain','primer','powder_coating','packaging_material','filler_hardener_thinner')),
+    ('hardware','Hardware & Components',('hardware_connector','hardware_door_system','hardware_drawer_slide',
+        'hardware_drawer_system','hardware_electrical_component','hardware_fastener','hardware_furniture_system',
+        'hardware_handle','hardware_hinge','hardware_leg_caster','hardware_lift_system','hardware_lock_latch',
+        'hardware_mounting_part','hardware_storage_system','purchased_fabricated_component')),
+)
+ADDITION_FAMILY_GROUP = {family:code for code,_,families in ADDITION_GROUPS for family in families}
+
+
 def addition_id(value):
     value=str(value).removeprefix(PREFIX)
     try: return PREFIX+str(UUID(value))
@@ -73,8 +94,10 @@ def additional_catalog(catalog):
         # A constant fact is already determined by the family, not another click.
         codes=[k for k in codes if len({r['values'].get(k) for r in rows})>1]
         codes=[k for k in codes if k not in {'thickness','thickness_mm'}]+[k for k in codes if k in {'thickness','thickness_mm'}]
-        families.append({'code':family['family_code'],'label':family.get('family_name') or family['family_code'],'attributes':codes})
-    return {'families':families,'choices':[{'id':r['id'],'family':r['family'],'values':r['values'],
+        families.append({'code':family['family_code'],'label':family.get('family_name') or family['family_code'],
+                         'group':ADDITION_FAMILY_GROUP[family['family_code']],'attributes':codes})
+    return {'groups':[{'code':code,'label':label} for code,label,_ in ADDITION_GROUPS
+                      if any(f['group']==code for f in families)],'families':families,'choices':[{'id':r['id'],'family':r['family'],'values':r['values'],
         'unit':r['display_unit']} for r in records.values()]}
 
 

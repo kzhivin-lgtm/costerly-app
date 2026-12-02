@@ -1378,7 +1378,7 @@ to this release. Owner production acceptance is separate from automated checks.
 
 ## Owner-approved V5.5 refinement,2December2026
 
-Latest version instruction is V5.5. The approved compact editor supersedes only
+This paragraph records the V5.5 instruction, later extended by V5.6/V5.7. The approved compact editor supersedes only
 instant-preview selector changes: choose locally, Done previews, Cancel/Escape
 discard editor-local choices. Native intrinsic-width type/thickness fields have
 no visible headings,14px arrow inset,12px action gap. Front panels first.
@@ -1390,3 +1390,27 @@ Prepared company catalog choices open without per-pencil reads, cold fallback
 shows only its pencil spinner. Existing48px cells/source axes/grid stay.
 Project object names use Title Case in display only; technical R metrics wrap.
 [Approved impact and verification](LABOR_V5_5_DESIGN_REFINEMENT_2026_12_02.md).
+
+
+## Owner-approved Labor V5.7 addition forms, 3 December 2026
+
+V5.7 refines3.17.4.11/12. Add Material first offers the nine approved navigation
+groups: Sheet Materials, Veneer & Laminates, Solid Wood, Glass & Mirrors, Metal,
+Plastics, Stone & Solid Surface, Finishes & Consumables, Hardware & Components.
+Next show only that group's available families and their necessary dependent
+attributes, then quantity/unit and sequential Cancel/Done with12px gaps. Skip
+single determined group/family/attribute choices. Each select fits the longest
+option of its own level. Existing catalog IDs, price authority, purchase rules,
+row categories and immutable documents stay unchanged. This is navigation only.
+
+Both composers reuse the actual Material/Labor numerical editor classes,
+13px Mono font,34px field height,94px width,8px corner radius, neutral border and
+quiet purple focus. Units sit inside and disappear during focus. Shared pointer/
+keyboard end-caret behavior remains. Do not reintroduce a second native input
+inside a frame or a separate numerical style. Existing axes/48px rows stay.
+After Add Work, show only hours followed immediately by Cancel/Done in one row,
+12px gaps. At desktop hours align with the actual HOURS column heading, not the
+summary total. No visible Additional Work label in this composer; the created
+Labor row keeps its name. On compact screens controls remain adjacent and fit.
+V5.6's one-line left-growing dashboard with Total and V5.4's three Approve paths
+remain protected. No new observer, timer, read/write or calculation trigger.

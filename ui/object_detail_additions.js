@@ -16,9 +16,9 @@ const additions = (() => {
     function close(kind){forms[kind]?.node.remove();forms[kind]=null;const button=trigger(kind);if(button)button.hidden=false;}
     function button(text,action,kind){const n=parentDoc.createElement('button');n.type='button';n.textContent=text;n.dataset.additionAction=action;n.dataset.additionKind=kind;return n;}
     function quantity(unit,kind){
-        const wrap=parentDoc.createElement('label');wrap.className='object-detail-composer-quantity';
-        const input=parentDoc.createElement('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.setAttribute('aria-label',kind==='work'?'Additional Work hours':'Required material');
-        input.dataset.additionQuantity=kind;const suffix=parentDoc.createElement('span');suffix.textContent=unit;suffix.setAttribute('aria-hidden','true');wrap.append(input,suffix);return wrap;
+        const wrap=parentDoc.createElement('span');wrap.className='object-detail-material-input object-detail-material-input--required object-detail-composer-quantity';
+        const input=parentDoc.createElement('div');input.className='object-detail-cell-input object-detail-cell-input--number';input.contentEditable='true';input.tabIndex=0;input.inputMode='decimal';input.setAttribute('role','textbox');input.setAttribute('aria-label',kind==='work'?'Additional Work hours':'Required material');
+        input.dataset.additionQuantity=kind;const suffix=parentDoc.createElement('span');suffix.className='object-detail-material-input-unit';suffix.textContent=unit;suffix.setAttribute('aria-hidden','true');wrap.append(input,suffix);return wrap;
     }
     function select(kind,code,title,items,value){
         const wrap=parentDoc.createElement('span');wrap.className='object-detail-sheet-select';
@@ -29,13 +29,15 @@ const additions = (() => {
     function shell(kind){
         const node=parentDoc.createElement('div');node.className='object-detail-sheet-editor object-detail-addition-editor';node.dataset.additionEditor=kind;
         const actions=parentDoc.createElement('span');actions.className='object-detail-sheet-editor-actions';actions.append(button('Cancel','cancel',kind),button('Done','done',kind));
-        const q=quantity(kind==='work'?'h':'',kind);node.append(q,actions);return {node,q,input:q.querySelector('input'),actions};
+        const q=quantity(kind==='work'?'h':'',kind);node.append(q,actions);return {node,q,input:q.querySelector('[data-addition-quantity]'),actions};
     }
     function materialFields(){
         const form=forms.material;if(!form||!readCatalog())return;
         form.node.querySelectorAll('.object-detail-sheet-select').forEach(n=>n.remove());
         const family=catalog.families.find(f=>f.code===form.family);
-        const fields=[select('material','family','Material family',[['','Family'],...catalog.families.map(f=>[f.code,f.label])],form.family||'')];
+        const fields=catalog.groups.length>1?[select('material','group','Material group',[['','Group'],...catalog.groups.map(g=>[g.code,g.label])],form.group||'')]:[];
+        const families=catalog.families.filter(f=>f.group===form.group);
+        if(families.length>1)fields.push(select('material','family','Material family',[['','Family'],...families.map(f=>[f.code,f.label])],form.family||''));
         let rows=catalog.choices.filter(c=>c.family===form.family);
         for(const code of family?.attributes||[]){
             const values=[...new Set(rows.map(r=>r.values[code]))].filter(v=>v!=null).sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));
@@ -44,7 +46,7 @@ const additions = (() => {
             rows=rows.filter(r=>r.values[code]===form.values[code]);
         }
         form.choice=rows[0];form.q.querySelector('span').textContent=form.choice?.unit||'';
-        form.input.disabled=!form.choice;form.actions.querySelector('[data-addition-action="done"]').disabled=!form.choice;
+        form.input.contentEditable=String(Boolean(form.choice));form.input.tabIndex=form.choice?0:-1;form.input.setAttribute('aria-disabled',String(!form.choice));form.actions.querySelector('[data-addition-action="done"]').disabled=!form.choice;
         for(const field of fields)form.node.insertBefore(field,form.q);
     }
     function openMaterial(){
@@ -55,21 +57,24 @@ const additions = (() => {
             request={id:crypto.randomUUID(),scope,preview:true,edits:[{field:'additional_options',lineId:'__additional_options__'}]};
             trigger('material')?.setAttribute('data-options-pending','');submit(request);return;
         }
-        const form=forms.material={...shell('material'),family:'',values:{}};
+        const group=catalog.groups.length===1?catalog.groups[0].code:'';
+        const families=catalog.families.filter(f=>f.group===group);
+        const form=forms.material={...shell('material'),group,family:families.length===1?families[0].code:'',values:{}};
         trigger('material').after(form.node);trigger('material').hidden=true;materialFields();form.node.querySelector('select')?.focus();
     }
     function openWork(){
         if(forms.work)return;
         const form=forms.work=shell('work');
-        const title=parentDoc.createElement('span');title.className='object-detail-addition-work-title';title.textContent='Additional Work';form.node.prepend(title);
         trigger('work').before(form.node);trigger('work').hidden=true;
-        const target=parentDoc.querySelector('[data-cost-band="labor"] > summary [data-labor-column="hours"]');
-        if(target&&parentWindow.innerWidth>760){const h=target.getBoundingClientRect(),r=form.node.getBoundingClientRect();title.style.flexBasis=Math.max(0,h.left+h.width/2-r.left-12-48-12)+'px';}
+        const target=parentDoc.querySelector('[data-cost-band="labor"] > .object-detail-labor-body > .object-detail-cost-column-headings [data-labor-column="hours"]');
+        if(target){const h=target.getBoundingClientRect(),r=form.node.getBoundingClientRect(),q=form.q.getBoundingClientRect();
+            const padding=parseFloat(parentWindow.getComputedStyle(form.node).paddingLeft)||0;
+            form.node.style.setProperty('--addition-work-offset',Math.max(0,h.left+h.width/2-r.left-padding-q.width/2)+'px');}
         form.input.focus();
     }
     function done(kind){
         const form=forms[kind];if(!form)return;
-        const raw=form.input.value.trim().replace(',','.');const value=Number(raw);
+        const raw=form.input.textContent.trim().replace(',','.');const value=Number(raw);
         const valid=/^(?:\d+(?:\.\d{0,4})?|\.\d{1,4})$/.test(raw)&&value>0&&value<=1000000
             &&(kind!=='work'||Math.abs(value*10-Math.round(value*10))<1e-8);
         form.input.setAttribute('aria-invalid',String(!valid));if(!valid){form.input.focus();return;}
@@ -98,7 +103,8 @@ const additions = (() => {
         const input=event.target.closest('[data-addition-select]');if(!input)return false;
         event.stopImmediatePropagation();const form=forms.material;if(!form)return true;
         const code=input.dataset.additionSelect;
-        if(code==='family'){form.family=input.value;form.values={};form.input.value='';}
+        if(code==='group'){form.group=input.value;const families=catalog.families.filter(f=>f.group===form.group);form.family=families.length===1?families[0].code:'';form.values={};form.input.textContent='';}
+        else if(code==='family'){form.family=input.value;form.values={};form.input.textContent='';}
         else{form.values[code]=input.value;const family=catalog.families.find(f=>f.code===form.family);for(const next of family.attributes.slice(family.attributes.indexOf(code)+1))delete form.values[next];}
         materialFields();form.node.querySelector(`[data-addition-select="${code}"]`)?.focus();return true;
     }

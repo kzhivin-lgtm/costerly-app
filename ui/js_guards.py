@@ -3377,6 +3377,8 @@ def install_object_detail_input_guard(
             }
 
             function handleFocus(event) {
+                const addition = event.target.closest?.('[data-addition-quantity]');
+                if (addition) { moveCaretToEnd(addition); return; }
                 const quantity = objectQuantityInput(event.target);
                 if (quantity) {
                     quantity.dataset.editStartValue = cleanNumber(quantity.textContent) || quantity.dataset.originalValue || "1";
