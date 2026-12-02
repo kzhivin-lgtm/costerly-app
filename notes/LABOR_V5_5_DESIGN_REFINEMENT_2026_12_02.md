@@ -4,7 +4,8 @@ Owner approved the compact inline sketch and deployment. Latest explicit version
 is Labor V5.5, superseding the earlier proposed5.6. Candidate build
 `labor-v5.5-b20261202145240-compact-material-editor`. The externally visible commit/
 deployment title starts Labor V5.5; internal work numbering is unchanged.
-Current published initial V5.5 is a2ad7b0a; accepted full checkpoint remains V5.4.
+Published refinement is e026bc42, replacing initial V5.5 a2ad7b0a.
+Accepted full checkpoint remains V5.4 pending fresh owner acceptance.
 
 ## Approved before/after and protected behavior
 
@@ -67,7 +68,7 @@ click latencies. No paid model calls. Private operator receipts and controls are
 in Documents `.artifact-work/labor-v5.5-refinement/`.
 
 Full local and clean exact-SHA GitHub gate, official artifact and actual public
-Core/wrapper parity remain mandatory before publication. Current owner acceptance
+Core/wrapper parity passed, with receipts below. Current owner acceptance
 is pending. Browser scenarios cover local select/Cancel/no writes before Done,
 synchronous prepared open, cold spinner/close/reopen, whole-stock rounding,
 inline cross/gray fields/restore/Save/re-entry, three Approve states plus failures
@@ -75,3 +76,30 @@ and timeout recovery. Python covers all-material stock/derived exclusions, full
 cost refresh, company cache isolation, bounded nonblocking preparation and DB
 rules. Only explicitly superseded selector-trigger/name-display expectations
 are changed; no suite/assertion/deadline/ruleset is weakened.
+
+## Published result
+
+Runtime `e026bc42617c79bc8473ba505fddd1496770313e`, build `labor-v5.5-b20261202145240-compact-material-editor`. Полный локальный gate:
+1725 Python/11 browser suites, 755.458s. Чистый exact-SHA
+[GitHub UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46917882718/job/143597683576):1725/11,
+4 shards, 525.352s. Официальный artifact15626003647:
+SHA256 `45cce657f802a407e3274b8fc335f1ab42b53e69d7798e6a6ae6b84eea1b177f`, CRC, hashes4 shards и повторная агрегация
+проверены. Защищённый publisher проверил действующее строгое правило main без
+bypass. Фактические Core/meta/executed wrapper/version.json совпали
+2026-12-02T15:57:23.838Z; reload, secondary-tab без Core до передачи и handoff passed.
+Это техническая публикация, свежая owner-приёмка остаётся pending; принятым
+checkpoint остаётся V5.4. Промышленные click latency/model recognition не
+выдаются за результат fixture/browser/server-измерений.
+
+The first refinement candidate da952012 failed only the new cold-pencil spinner
+assertion. Direct DOM observation confirmed the pending request did not set its
+CSS state attribute. The final candidate fixes that causal state update and
+verifies synchronous feedback, including closing/reopening during the request.
+The approved Title Case display expectation was updated; stored-name assertions
+remain unchanged. No check, suite, deadline or remote enforcement was weakened.
+
+Owner checks: Front first; compact pencil editor, local changes until Done and
+Cancel/Escape; cross on sheet and other materials without a cover, gray numbers
+and circular restore, Save/re-entry; fast unchanged/Saved Approve and dirty
+Approve with one Approving cover; Title Case Project names and visible R1/R2.
+Add forms and earlier general punctuation/name-save capitalization remain deferred.

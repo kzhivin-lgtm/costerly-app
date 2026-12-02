@@ -1,5 +1,8 @@
 # Labor V5.5, work3.17.4.10
 
+This record describes the initial V5.5 publication. Current published design
+refinement and evidence: [refinement](LABOR_V5_5_DESIGN_REFINEMENT_2026_12_02.md).
+
 Candidate build `labor-v5.5-b20261202095622-sheet-material-editor`.
 Protected accepted runtime/checkpoint: Labor V5.4 `789a54db2d095c3800e3bf8f46285738c3afa3eb`.
 V5.5 remains unaccepted until the owner verifies a fresh production run.
