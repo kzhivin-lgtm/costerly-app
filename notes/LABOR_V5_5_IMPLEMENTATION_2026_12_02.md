@@ -93,3 +93,31 @@ racing that navigation. The fix awaits the actual main-frame navigation and its
 DOMContentLoaded before existing Project/readiness/one-write assertions and the
 same screenshot. Original Calculation test order restored; production code and
 all existing time limits/assertions remain unchanged.
+
+
+## Published technical result, owner acceptance pending
+
+Release `a2ad7b0a21d665f5c13696eb28114fab1d2023de`, runtime content unchanged since
+ab30cf42, build `labor-v5.5-b20261202095622-sheet-material-editor`.
+Clean exact-SHA [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46862777618/job/143399285291)
+passed:1719 Python/11 browser suites,4 clean shards,274.689s. Official artifact
+15593848138 SHA256 `301939e4f4758912c54450e2f18833a4c6051c774b2810997d301ba197d88d7c`,
+CRC, shard hashes and recomputed aggregate passed. Local full11 browser suites/
+750.067s passed; final backend1719 Python and corrected Approve/recovery passed
+separately. Local full run started at55bae938, final backend patch was separately
+revalidated; corrected test synchronization and the whole matrix ran on clean
+exact-SHA CI. Distinct receipts are retained, not relabelled as one SHA.
+
+Protected main updated through `tools/promote_ui_release.py --publish`. First
+public probe overlapped deploy and timed out; after Core health200 the next full
+public probe passed at2026-12-02T10:47:50.783Z: Core/meta/executed wrapper/version.json
+match; reload preserves ownership, second tab makes0 Core requests before grant,
+close/handoff succeeds. Documents `.artifact-work/labor-v5.5/` retains official
+artifact, local verification, publication receipt and public/public-delivery.json.
+
+This is verified technical publication, not fresh authenticated feature/model
+acceptance. Owner checks: type/thickness→Save→reopen, independent front/body with
+one shared purchase, cross→Save→reopen→restore, quantity without Labor change,
+fast saved Approve/Back. Add forms, composition/CAD, new solid-wood conversion
+and pending punctuation/capitalization were not added. Retain accepted V5.4
+checkpoint until owner acceptance.

@@ -5,6 +5,25 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.5, опубликовано2декабря2026
+
+Работа3.17.4.10. Маленький карандаш после C/I/A открывает каталожный тип и толщину
+листового материала, при смене типа выбирается ближайшая толщина. Front panels
+отдельны, общий stock округляется один раз. Новая usage-подстрока lowercase/italic,
+материальные строки min48px, оси/вложенность/колонки/центрирование сохранены.
+Крестик обратимо исключает только закупку, сохраняет строку и Labor. Ручные
+количества сохраняются при восстановлении/замене. Add material/Work только
+неактивные UI-кнопки, самостоятельный старый Front picker убран.
+
+Release `a2ad7b0a21d665f5c13696eb28114fab1d2023de`, build
+`labor-v5.5-b20261202095622-sheet-material-editor`. GitHub clean exact-SHA1719
+Python/11 browser suites, официальный artifact/4 shard receipts проверены.
+Core/meta/executed wrapper/version.json, reload и передача вкладки совпали
+2декабря10:47:50UTC. Публикация через защищённый promote workflow.
+Owner-приёмка **pending**, принятый checkpoint V5.4 сохранён. В recovery-тесте
+исправлено ожидание фактического Reload, production timeout/Approve не менялись.
+[Состав и проверка](LABOR_V5_5_IMPLEMENTATION_2026_12_02.md).
+
 ## Labor V5.4, опубликовано2декабря2026
 
 Approve подтверждает сохранённый результат без нового costing и перераспределения закупок. Initial/Save завершают общую закупку в стабильном порядке; реальные edits обновляют только зависимости, без сброса approval по хвосту очереди. Три пути Approve, A→B/B→A и20 no-edit Back проверены. Готовые соседи сохраняют кеш/Done; read-only background preparation больше не пишет цены, ложный Estimating и presentation-only Project poll убраны. Добавлены синий spinner внутри Save, общая стилизация recovery и read-only возврат в Project после потерянного ready; native autocomplete подавлен, scoped app suggestions сохранены.
