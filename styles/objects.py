@@ -565,7 +565,7 @@ def apply_objects_css() -> None:
         .st-key-objects_header_metrics {
             flex: 0 0 auto !important;
         }
-        .st-key-objects_header_metrics { min-width: 0; max-width: 100%; }
+        .st-key-objects_header_metrics { min-width:0;max-width:var(--objects-metrics-max-width,calc(100vw - 32px));align-self:flex-end;width:max-content; }
         .st-key-objects_header_toolbar {
             position: absolute !important;
             top: 11px;
@@ -593,9 +593,9 @@ def apply_objects_css() -> None:
             margin: 0;
             min-width: 0;
             max-width: calc(100% - 22px);
-            flex-wrap: wrap;
-            white-space: normal;
-            overflow-x: visible;
+            flex-wrap: nowrap;
+            white-space: nowrap;
+            overflow-x: auto;
             scrollbar-width: thin;
         }
         .st-key-objects_header_metrics .objects-cycle-metrics > span { flex: 0 0 auto; }
@@ -695,8 +695,8 @@ def apply_objects_css() -> None:
             display: flex;
             align-items: center;
             width: max-content;
-            max-width: 100%;
-            padding-right: 22px;
+            max-width:var(--objects-metrics-max-width,calc(100vw - 32px));
+            padding-right:22px;
         }
         .stApp .objects-metrics-toggle {
             position: absolute;
@@ -826,7 +826,7 @@ def apply_objects_css() -> None:
         }
         @media (max-width: 760px) {
             .st-key-objects_header_toolbar { flex-wrap: wrap !important; }
-            .st-key-objects_header_metrics .objects-cycle-metrics { flex-wrap: wrap; }
+            .st-key-objects_header_metrics .objects-cycle-metrics { flex-wrap: nowrap; }
             .objects-workflow-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
             .objects-stage-group { min-width: 0; }
             .objects-workflow-stages strong { font-size: 12px; }

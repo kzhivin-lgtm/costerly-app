@@ -517,6 +517,22 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                 "needs_price": False, "needs_review": False, "quantity_basis": "per_finished_item",
                 "raw_agent_json": {**old.get("raw_agent_json", {}), "facts": material},
             })
+    extra_edits = {(owner, req): edit['additional_material'] for (owner, req), edit in (sheet_edits or {}).items()
+                   if 'additional_material' in edit}
+    if extra_edits:
+        from use_cases.estimation_additions import patch_additions
+        from use_cases.sheet_editor_catalog import load_sheet_editor_catalog
+        if editor_catalog is None: editor_catalog = load_sheet_editor_catalog(client, company_id, fresh=not reusable)
+        for oid in {owner for owner, req in extra_edits}:
+            snapshot, owners = patch_additions(snapshot, {req: value for (owner, req), value in extra_edits.items() if owner == oid},
+                object_id=oid, object_quantity=quantities[oid], catalog=editor_catalog)
+            affected.update(owners)
+            for req in (req for owner, req in extra_edits if owner == oid):
+                material = snapshot['additional_materials'][oid][req]['material']
+                publications.append({'estimate_id':estimate_id,'object_id':oid,'company_id':company_id,
+                    'line_id':oid+'__'+req,'section':'material','group_name':'Materials','item_name':material['source_name'],
+                    'source':'additional_material','cost':0,'sort_order':80000,'needs_price':False,'needs_review':False,
+                    'raw_agent_json':{'facts':material}})
     if sheet_edits:
         from use_cases.estimation_sheet_materials import material_purchase_controls
         for oid in edited_objects:
@@ -646,6 +662,14 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                                          plan_payload=snapshot, plan_status=snapshot["status"])
     # Receipts are returned only after the plan write; they are not persisted in the plan.
     return {**snapshot, "_object_detail_receipts": receipts} if receipts else snapshot
+
+
+def preview_additional_options(client, company_id):
+    def prepare():
+        from use_cases.sheet_editor_catalog import load_sheet_editor_catalog
+        from use_cases.estimation_additions import additional_catalog
+        return {'_additional_editor_options': additional_catalog(load_sheet_editor_catalog(client, company_id))}
+    return _MATERIAL_PLAN_EXECUTOR.submit(prepare)
 
 
 def preview_sheet_options(client, company_id, group):

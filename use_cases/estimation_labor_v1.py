@@ -65,7 +65,11 @@ def _family(line):
 
 
 def _sheet_lines(plan):
-    return [line for line in plan["lines"] if line["purchase_kind"] == "sheet" and _family(line) in SHEET_FAMILIES]
+    # Standalone purchases supply cost, never new manufacturing blanks.
+    return [{**line, 'allocations':[a for a in line['allocations']
+            if not str(a.get('material_requirement_id','')).startswith('additional-material-')]}
+            for line in plan.get('lines', ()) if line.get('purchase_kind') == 'sheet' and _family(line) in SHEET_FAMILIES
+            and any(not str(a.get('material_requirement_id','')).startswith('additional-material-') for a in line['allocations'])]
 
 
 def sheet_layout_basis(plan):
@@ -585,9 +589,10 @@ def labor_work_metrics(state, *, quantity=1, overrides=None):
                               if work['assembly'] is not None or any(key in overrides for key in
                                   ('additional-assembly', 'hardware-fitting')) else None)
     work['preparation-packing'] = _sum_labor_metrics([checking, packing])
-    work['labor'] = (_sum_labor_metrics([production, work['part-coating'], work['assembly-stage'], work['preparation-packing']])
+    work['additional-work'] = manual('additional-work', None)
+    work['labor'] = (_sum_labor_metrics([production, work['part-coating'], work['assembly-stage'], work['preparation-packing'], work['additional-work']])
                      if any(work[key] is not None for key in ('part-production', 'assembly-stage', 'preparation-packing'))
-                     or 'part-coating' in overrides or (state.get('coating') or {}).get('batches') else None)
+                     or 'additional-work' in overrides or 'part-coating' in overrides or (state.get('coating') or {}).get('batches') else None)
     return work
 
 
@@ -605,8 +610,10 @@ def with_coating_work(work, audit, *, quantity=1, overrides=None):
     work = {key: ({**value, **{field: Decimal(str(value[field])) for field in ('hours', 'pay', 'taxes', 'total')}}
                   if value is not None else None) for key, value in work.items()}
     work['part-coating'] = coating_pay_metrics(audit, quantity=quantity, overrides=overrides)
+    if 'additional-work' in (overrides or {}):
+        work['additional-work'] = labor_pay_metrics(Decimal(str(overrides['additional-work'])) * Decimal(str(quantity)))
     work['labor'] = _sum_labor_metrics([work.get('part-production', work.get('sheet-processing')),
-        work['part-coating'], work['assembly-stage'], work['preparation-packing']])
+        work['part-coating'], work['assembly-stage'], work['preparation-packing'], work.get('additional-work')])
     return work
 
 

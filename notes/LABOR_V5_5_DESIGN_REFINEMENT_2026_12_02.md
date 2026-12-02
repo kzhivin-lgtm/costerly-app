@@ -103,3 +103,55 @@ Cancel/Escape; cross on sheet and other materials without a cover, gray numbers
 and circular restore, Save/re-entry; fast unchanged/Saved Approve and dirty
 Approve with one Approving cover; Title Case Project names and visible R1/R2.
 Add forms and earlier general punctuation/name-save capitalization remain deferred.
+
+## Owner review and confirmed Done defect, 2 December 18:00
+
+Owner reports the editor/Done/Cancel and inline cross/gray input behavior working;
+Approve and Project have not yet been manually checked. Owner did not press Save:
+Done showed Changing material and updated visible price/thickness, followed by
+red Retry save. This is partial acceptance, not a completed checkpoint.
+
+Production telemetry at2026-12-02T16:00:07.821499Z records KeyError in
+object_detail.save.pricing for object-001 of the ADA run ending96d85492. A read-only
+replay of this actual saved plan reproduces it in8 first/repeated choices at
+estimation_runtime.py by_id[group_id]. After patch_front_material_plan, the new
+stock basket exists, while stored sheet scopes still carry their old selection
+keys. material_purchase_controls reconstructs controls through display rows before
+those keys are rebound, so the selected sheet scope disappears. A diagnostic-only
+variant retaining canonical sheet_panel_controls passes the same8 cases. This is
+causal isolation, not a validated production fix. No project writes/model calls or
+runtime changes were made during diagnosis.
+
+The shared UI error handler labels preview/Done errors Retry save and colors the
+Save button red. This does not prove the user invoked Save. The exact sequence of
+visible price updates is owner evidence, not reconstructed request-by-request.
+Next repair: retain canonical sheet identities through repricing, keep universal
+purchase exclusion controls, add the actual ADA regression, and prevent a Done
+error being mislabelled as an attempted Save. Preserve agreed Save/Approve behavior;
+do not silently change when drafts are persisted. Fix/publication still pending.
+Private diagnostic input/results are in Documents .artifact-work/labor-v5.5-refinement/.
+
+## Next package, design approval pending
+
+Owner then confirmed Approve cannot finish from the failed Done draft: Approving
+returns to Object, Retry save remains red; Back to Project with Leave Without
+Saving succeeds. The Approving surface also omits the object name expected from
+the accepted transition. Repair these paths in the next agreed package, preserving
+fast unchanged/Saved confirmation. Dashboard must remain one line, anchored at the
+right and growing left; rename Total lap to Total. This explicitly supersedes the
+wrap choice of this refinement.
+
+Owner requested a sketch first, then approval, then one deployment with Done repair
+and functional Add Material/Add Work. Material: family, necessary dependent catalog
+attributes, required quantity with inline unit, Cancel/Done. No price or purchase
+fields while composing; after Done the row shows the existing price/purchase/total
+columns in its normal material category. No parts or Labor generated. Work: fixed
+Additional Work, hours with inline h, Cancel/Done, then a Labor row at current company
+rates/payroll. No optional work-name field. Existing source axes/grid/48px rows stay
+protected. General punctuation and unrelated name-save capitalization remain pending.
+
+Interactive sketch source (not runtime): thread visualizations
+add-material-work-flow.html. All displayed prices/rates are illustrative sketch data,
+not new catalog/pricing rules. Existing catalog compatibility/pricing, stable scope
+identity and common-stock rounding must be preserved during implementation. New
+functional task numbers must be checked against authoritative records before assignment.

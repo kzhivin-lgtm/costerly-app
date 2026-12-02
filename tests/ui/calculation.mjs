@@ -287,8 +287,8 @@ async function frontPanelChecks(){
    const row=core.locator('[data-material-group-key="fronts"] [data-material-preview]').first();
    const before=await row.locator('.object-detail-unit-price').innerText();
    const totalBefore=await core.locator('.object-detail-final [data-final="excl_vat"]').innerText();
-   assert.equal(await core.locator('.object-detail-extra-placeholder').filter({hasText:'Add material'}).isDisabled(),true);
-   assert.equal(await core.locator('.object-detail-extra-placeholder').filter({hasText:'Add work'}).isDisabled(),true);
+   assert.equal(await core.locator('.object-detail-extra-placeholder').filter({hasText:'Add Material'}).isEnabled(),true);
+   assert.equal(await core.locator('.object-detail-extra-placeholder').filter({hasText:'Add Work'}).isEnabled(),true);
    await row.locator('[data-sheet-exclude]').click();
    assert.equal(await core.locator('.object-detail-material-changing').count(),0,'Cross is an inline draft, without page cover');
    const grey=await row.evaluate(n=>({label:getComputedStyle(n.querySelector('.object-detail-material-name')).color,input:getComputedStyle(n.querySelector('.object-detail-cell-input')).color,icon:n.querySelector('[data-sheet-exclude]').innerHTML}));
@@ -348,10 +348,10 @@ async function frontPanelChecks(){
  });
  const picker=await openFrontEditor(core);
  await chooseFront(core,'mdf');
- await core.getByRole('button',{name:'Retry save',exact:true}).waitFor();
+ await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
  assert.equal(await core.locator('.object-detail-material-changing').count(),0);
  assert.equal(await (await openFrontEditor(core)).inputValue(),'mdf');
- assert.equal(await core.getByRole('button',{name:'Retry save',exact:true}).isEnabled(),true);
+ assert.equal(await core.getByRole('button',{name:'Save Changes',exact:true}).isEnabled(),true);
  await frame.evaluate(()=>{window.setTimeout=window.frontMaterialOriginalTimeout;});
  settings({front_panels:true,front_delay:0.05});
  await chooseFront(core,'plywood');
@@ -375,6 +375,49 @@ async function frontPanelChecks(){
  await cold.page.close();
  report.frontPanels={viewports:[1280,390],previewOnDone:true,explicitSave:true,
   immediateChangingCover:true,timeoutRetainsDraft:true};
+}
+
+async function additionsChecks(){
+ for(const name of ['labor-hours.json','full-cost-totals.json','full-cost-lines.json','object-approvals.json','front-choice','additions-plan.json'])rmSync(statePath(name),{force:true});
+ const {page,core,frame}=await boot({additions:true,labor_ready:true});
+ await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
+ await core.getByRole('button',{name:/^continue to project$/i}).click();
+ await core.getByRole('link',{name:/^(Done|Review)$/i}).click();await expandMaterials(core);
+ await core.locator('[data-cost-band="labor"] > summary').click();
+ const baseHours=await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText();
+ await core.getByRole('button',{name:'Add Work',exact:true}).click();
+ const work=core.locator('[data-addition-editor="work"]');await work.locator('input').fill('2.5');
+ assert.equal(await work.locator('.object-detail-composer-quantity span').isVisible(),false);
+ await work.getByRole('button',{name:'Done',exact:true}).click();
+ assert.equal(await core.locator('[data-cost-band="additional-work"]').isVisible(),true);
+ assert.notEqual(await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText(),baseHours);
+ const workedHours=await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText();
+ await core.getByRole('button',{name:'Add Material',exact:true}).click();
+ const form=core.locator('[data-addition-editor="material"]');
+ await form.getByRole('combobox',{name:'Material family',exact:true}).selectOption('mdf_hdf');
+ await form.locator('input').fill('2.5');assert.equal((await form.innerText()).includes('₪'),false);
+ const geometry=await form.evaluate(n=>{const q=n.querySelector('.object-detail-composer-quantity').getBoundingClientRect(),a=n.querySelector('.object-detail-sheet-editor-actions').getBoundingClientRect();return a.left-q.right;});assert.ok(Math.abs(geometry-12)<1);
+ await form.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await core.locator('[data-addition-editor="material"]').count(),0);
+ await core.getByRole('button',{name:'Add Material',exact:true}).click();await form.getByRole('combobox',{name:'Material family',exact:true}).selectOption('mdf_hdf');await form.locator('input').fill('2.5');
+ await form.getByRole('button',{name:'Done',exact:true}).click();
+ await core.locator('[data-material-preview*="additional-material-"]').first().waitFor();
+ assert.equal(await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText(),workedHours);
+ assert.equal(await core.locator('[data-save-error]').count(),0);
+ await core.getByRole('button',{name:'Save Changes',exact:true}).click();await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
+ assert.ok(existsSync(statePath('additions-plan.json')));
+ const saved=JSON.parse(readFileSync(statePath('full-cost-lines.json'),'utf8')).find(r=>r.raw_agent_json?.labor_work?.['additional-work']);
+ assert.equal(Number(saved.raw_agent_json.labor_work['additional-work'].hours),2.5);
+ assert.equal(Number(saved.raw_agent_json.labor_work['additional-work'].total),156.25);
+ assert.ok(saved.raw_agent_json.summary_materials.some(r=>(r.purchase_scope?.id||'').startsWith('additional-material-')));
+ await core.getByRole('link',{name:'Back to Project',exact:true}).click();await core.getByRole('link',{name:/^(Done|Review)$/i}).click();await expandMaterials(core);
+ await core.locator('[data-material-preview*="additional-material-"]').first().waitFor();
+ await core.locator('[data-cost-band="labor"] > summary').click();
+ assert.equal(await core.getByRole('textbox',{name:'Additional Work hours',exact:true}).innerText(),'2.5');
+ await page.screenshot({path:reportPath('additional-material-work-saved.png')});
+ await core.getByRole('link',{name:'APPROVE',exact:true}).click();await core.locator('.objects-pricing-table').waitFor();
+ assert.equal((readFileSync(journal,'utf8').match(/addition save/g)||[]).length,1);
+ report.additions={catalogOnly:true,sequentialButtons:true,inlineUnits:true,cancel:true,noAutomaticLabor:true,additionalHours:2.5,saveReopen:true,fastSavedApprove:true};
+ await page.close();
 }
 
 async function coatingChecks(){
@@ -559,7 +602,7 @@ async function detailSaveChecks(){
    assert.equal(page.url(),originalUrl);
   }
   settings({front_panels:true,labor_ready:true,front_delay:0.7,front_save_failure:true});
-  await startSaveAndCheckLock();await core.getByRole('button',{name:'Retry save',exact:true}).waitFor();
+  await startSaveAndCheckLock();await core.getByRole('button',{name:'Retry Save',exact:true}).waitFor();
   assert.equal(await core.locator('[data-object-detail-approve]').getAttribute('aria-disabled'),null);
   assert.equal(await core.locator('[data-streamlit-bridge-key="object_detail_back_bridge"]').getAttribute('aria-disabled'),null);
   assert.equal(page.url(),originalUrl);assert.equal(await (await openFrontEditor(core)).inputValue(),'mdf');
@@ -713,6 +756,7 @@ async function solidWoodChecks(){
  report.solidWood={viewports:[1280,390],batchPreview:true,manualSaveReopen:true};
 }
 try{
+await additionsChecks();
 await solidWoodChecks();
 await specialAssemblyChecks();
 await detailSaveChecks();
@@ -938,7 +982,7 @@ await materialRowGeometry();
   if(width===1280){
    settings({labor_ready:true,hours_write_failure:true,edge_applicable:true});
    await save.click();
-   await core.getByRole('button',{name:'Retry save',exact:true}).waitFor();
+   await core.getByRole('button',{name:'Retry Save',exact:true}).waitFor();
    assert.equal(await save.getAttribute('data-save-error'),'');
    assert.equal(await hours.innerText(),'40.5');
    settings({labor_ready:true,edge_applicable:true});

@@ -317,7 +317,7 @@ def _material_preview(row: dict[str, object]) -> dict[str, object]:
         "purchase_is_manual", "prior_required", "prior_purchase_quantity", "purchase_unit_cost", "stock_coverage",
         "stock_cuts", "stock_kerf_mm",
         "unit_price_display", "pieces_per_set",
-        "sheet_scope", "purchase_scope", "sheet_stock_key", "sheet_parent_quantity", "sheet_scope_quantity",
+        "sheet_scope", "purchase_scope", "scoped_purchase", "sheet_stock_key", "sheet_parent_quantity", "sheet_scope_quantity",
         "purchase_excluded", "excluded_display_total", "material_usage", "material_class",
         "is_coating", "locked", "policy_percent", "policy_basis", "policy_description", "coating_recipe", "policy_rate", "item",
     ) if key in row}
@@ -405,7 +405,9 @@ def _material_groups_html(section, header):
             f'{controls}<div class="object-detail-table-head-row object-detail-material-column-headings">{header}</div>'
             f'{table_rows_html({**section, "rows": rows})}</div></details>'
         )
-    return "".join(result) + '<button type="button" class="object-detail-extra-placeholder" disabled>Add material</button>'
+    catalog = section.get('additional_catalog')
+    attrs = f' data-additional-catalog="{_escape(json.dumps(catalog))}"' if catalog else ''
+    return ''.join(result) + f'<button type="button" class="object-detail-extra-placeholder" data-add-material{attrs}>Add Material</button>'
 
 
 def _table_html(section: dict[str, object], *, collapse_title: str | None = None) -> str:

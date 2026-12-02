@@ -1392,8 +1392,17 @@ def apply_object_detail_css() -> None:
         .object-detail-sheet-select::after { content:'';position:absolute;right:14px;top:calc(50% - 5px);width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);pointer-events:none; }
         .object-detail-sheet-editor-actions { display:flex;align-items:center;gap:12px; }
         .object-detail-sheet-editor button { font:400 13px/1.24 var(--font-mono);min-height:34px;padding:6px 12px;color:inherit;background:white;border:1px solid rgba(42,31,44,.18);border-radius:6px; }
-        .object-detail-extra-placeholder { display: block; margin: 10px 12px; padding: 7px 12px; border: 1px solid rgba(42,31,44,.14);
-            border-radius: 6px; background: white; color: rgba(42,31,44,.42); font: 400 13px/1.24 var(--font-mono); cursor: not-allowed; }
+        .object-detail-extra-placeholder { display:block;margin:10px 12px;padding:7px 12px;border:1px solid rgba(42,31,44,.18);
+            border-radius:6px;background:white;color:inherit;font:400 13px/1.24 var(--font-mono);cursor:pointer; }
+        .object-detail-extra-placeholder[data-options-pending]::before { content:'';display:inline-block;vertical-align:middle;margin-right:8px;width:14px;height:14px;border:2px solid #C9E1F1;border-top-color:#6CB8E3;border-radius:50%;animation:object-detail-options-spin .8s linear infinite; }
+        .object-detail-addition-editor { min-height:64px; }
+        .object-detail-composer-quantity { display:flex;align-items:center;gap:4px;flex:0 0 96px;width:96px;min-width:0;min-height:34px;padding:6px 10px;border:1px solid rgba(42,31,44,.18);border-radius:6px;background:white; }
+        .object-detail-composer-quantity input { border:0;min-width:0;width:100%;padding:0;background:transparent;color:inherit;text-align:center;font:700 16px/1.24 var(--font-mono); }
+        .object-detail-composer-quantity input[aria-invalid="true"] { outline:1px solid #cc3333; }
+        .object-detail-composer-quantity span { font:400 11px/1.24 var(--font-mono);white-space:nowrap; }
+        .object-detail-composer-quantity:focus-within span { display:none; }
+        .object-detail-addition-work-title { min-width:0; }
+        @media(max-width:760px) { .object-detail-addition-work-title { flex-basis:100%; } }
         </style>
         """,
         unsafe_allow_html=True,

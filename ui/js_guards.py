@@ -105,6 +105,9 @@ def install_workflow_header_alignment_guard(
                 const header = title.closest('.st-key-costerly_screen_header');
                 const toolbar = header?.querySelector('.st-key-objects_header_toolbar');
                 if (toolbar) {
+                    const limit = Math.max(160, Math.floor(toolbar.getBoundingClientRect().right - 16)) + 'px';
+                    if(header.style.getPropertyValue('--objects-metrics-max-width') !== limit)
+                        header.style.setProperty('--objects-metrics-max-width', limit);
                     // Reuse the existing render/resize callback. The absolute
                     // Objects toolbar must reserve space in the title's flow.
                     if (parentWindow.getComputedStyle(toolbar).position === 'absolute') {
@@ -2436,7 +2439,7 @@ def install_object_detail_input_guard(
                 button.textContent = approved ? 'APPROVED' : 'APPROVE';
                 return approved;
             };
-            const updateSaveControls = message => {
+            const updateSaveControls = (message, failedPreview=false) => {
                 lockSaveNavigation(Boolean(activeSave && !activeSave.preview));
                 let changing = parentDoc.querySelector(".object-detail-material-changing");
                 if (activeSave?.approveAfterSave || activeSave?.preview || activeSave?.frontMaterialPending) {
@@ -2451,7 +2454,9 @@ def install_object_detail_input_guard(
                         changing.appendChild(label);
                         parentDoc.body.appendChild(changing);
                     }
-                    changing.querySelector('.costerly-workflow-status').textContent = activeSave?.approveAfterSave ? 'Approving' : 'Changing material…';
+                    const objectName=parentDoc.querySelector('.object-detail-title .object-detail-object-name')?.textContent?.trim()||'';
+                    const displayName=objectName.replace(/\b[a-z]/g,c=>c.toUpperCase());
+                    changing.querySelector('.costerly-workflow-status').textContent = activeSave?.approveAfterSave ? `Approving: ${displayName}` : 'Changing material…';
                 } else changing?.remove();
                 const approved = updateApprovalControl();
                 const button = saveButton();
@@ -2463,9 +2468,9 @@ def install_object_detail_input_guard(
                 button.classList.toggle("object-detail-material-save--saved", saved);
                 button.toggleAttribute("data-saving", Boolean(activeSave && !activeSave.preview));
                 button.setAttribute("aria-busy", String(Boolean(activeSave && !activeSave.preview)));
-                button.toggleAttribute("data-save-error", Boolean(message));
+                button.toggleAttribute("data-save-error", Boolean(message && !failedPreview));
                 button.title = message || "";
-                button.textContent = activeSave ? (activeSave.preview ? "Calculating…" : "Saving…") : message ? "Retry save" : saved ? "Saved" : "Save Changes";
+                button.textContent = activeSave ? (activeSave.preview ? "Calculating…" : "Saving…") : message && !failedPreview ? "Retry Save" : saved ? "Saved" : "Save Changes";
                 setStatus(message || (saved ? "Changes saved" : ""), saved && !message);
             };
             __MOVE_CARET_TO_END__
@@ -2885,14 +2890,14 @@ def install_object_detail_input_guard(
                 }
                 const edits = preview ? [...[...parentDoc.querySelectorAll('[data-front-panels]')].map(input => ({
                     field: "front_material", lineId: input.dataset.lineId, value: input.value,
-                })), ...sheetEditor.pending()] : [...draft.values()];
+                })), ...sheetEditor.pending(), ...additions.pending()] : [...draft.values()];
                 const request = {id: crypto.randomUUID(), scope, edits, approveAfterSave, preview};
                 request.started = parentWindow.performance.now();
                 activeSave = request;
                 request.timeout = parentWindow.setTimeout(() => {
                     if (activeSave !== request) return;
                     activeSave = null;
-                    updateSaveControls("No response yet. Your changes are still here.");
+                    updateSaveControls("No response yet. Your changes are still here.", request.preview);
                 }, 90000);
                 updateSaveControls();
                 submit({id: request.id, scope, edits: request.edits, preview});
@@ -2993,7 +2998,7 @@ def install_object_detail_input_guard(
             }
 
             function receiveMaterialSave(result) {
-                if (JSON.stringify(result.scope) === JSON.stringify(scope) && sheetEditor.receive(result)) return;
+                if (JSON.stringify(result.scope) === JSON.stringify(scope) && (sheetEditor.receive(result)||additions.receive(result))) return;
                 if (JSON.stringify(result.scope) !== JSON.stringify(scope) || result.id !== activeSave?.id) return;
                 const submitted = activeSave.edits;
                 const started = activeSave.started;
@@ -3015,7 +3020,7 @@ def install_object_detail_input_guard(
                             if (Number(draft.get(key)?.value) === Number(input.dataset.originalValue)) draft.delete(key);
                         }
                     }
-                    updateSaveControls(result.error);
+                    updateSaveControls(result.error, result.preview);
                     return;
                 }
                 const focused = parentDoc.activeElement;
@@ -3137,6 +3142,7 @@ def install_object_detail_input_guard(
                     if (approve && result.approved === false) approve.dataset.approved = 'false';
                 }
                 sheetEditor.afterReceipt(result);
+                additions.afterReceipt(result);
                 previewMaterials();
                 previewLabor();
                 updateSaveControls();
@@ -3674,6 +3680,7 @@ def install_object_detail_input_guard(
                 }
             }
 
+            __ADDITIONS_EDITOR__
             __SHEET_EDITOR__
 
             parentDoc.addEventListener("focusin", handleFocus, true);
@@ -3705,7 +3712,7 @@ def install_object_detail_input_guard(
             });
 
             parentWindow[HANDLER_KEY] = () => {
-                sheetEditor.cleanup();
+                sheetEditor.cleanup();additions.cleanup();
                 overheadReady.disconnect();
                 parentDoc.removeEventListener("focusin", handleFocus, true);
                 parentDoc.removeEventListener("pointerdown", handleNumericPointerDown, true);
@@ -3745,6 +3752,7 @@ def install_object_detail_input_guard(
         .replace("__SUPABASE_ANON_KEY__", supabase_anon_key_json)
         .replace("__SUPABASE_ACCESS_TOKEN__", supabase_access_token_json)
         .replace("__SHEET_EDITOR__", Path(__file__).with_name("object_detail_sheet_editor.js").read_text())
+        .replace("__ADDITIONS_EDITOR__", Path(__file__).with_name("object_detail_additions.js").read_text())
         .replace("__MOVE_CARET_TO_END__", _MOVE_CARET_TO_END),
         height=0,
     )

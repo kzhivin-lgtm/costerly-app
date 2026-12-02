@@ -3,7 +3,7 @@ from decimal import Decimal, InvalidOperation
 
 BLOCKS = frozenset({'sheet-processing', 'assembly', 'part-coating', 'additional-assembly',
                     'trial-fit', 'packing', 'cnc-operator', 'file-preparation', 'edge-banding',
-                    'block-assembly', 'hardware-fitting', 'solid-wood'})
+                    'block-assembly', 'hardware-fitting', 'solid-wood', 'additional-work'})
 SOURCE = 'labor_hours_override'
 
 

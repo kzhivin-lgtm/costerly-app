@@ -129,7 +129,8 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
         }, sort_keys=True, default=str).encode()).hexdigest()
     basis = hashlib.sha256(json.dumps({"cost_basis": "priced_configuration_v1", "labor_basis": labor_basis,
         "coating_basis": coating['basis_sha256'], "materials": material_batch,
-        "materials_partial": material_partial, "settings": context["settings"], "monthly": context["monthly"]
+        "materials_partial": material_partial, "settings": context["settings"], "monthly": context["monthly"],
+        **({"additional_work_hours_per_item": overrides["additional-work"]} if "additional-work" in overrides else {})
     }, sort_keys=True, default=str).encode()).hexdigest()
     if isinstance(saved, dict) and saved.get("basis_sha256") == basis:
         return saved, False
@@ -916,6 +917,7 @@ def load_object_detail_data(
                 "columns": ["Material", "Required material", "Purchase unit", "Unit price", "Purchase quantity", "Total"],
                 "rows": material_rows,
                 "front_panels": front_panel_controls(material_plan, lines_df.to_dict("records"), object_id),
+                "additional_catalog": (catalog_future.result().get("_additional_options") if catalog_future and catalog_future.done() and not catalog_future.exception() else None),
             },
         ],
         "labor_hours_overrides": overrides_from_lines(lines_df),
@@ -959,7 +961,8 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
         catalog_future.result() if catalog_future and catalog_future.done() and not catalog_future.exception() else None)
     return {
         "sections": [{"key": "material", "rows": rows,
-                      "front_panels": front_panel_controls(plan, lines.to_dict("records"), object_id)}],
+                      "front_panels": front_panel_controls(plan, lines.to_dict("records"), object_id),
+                      "additional_catalog": (catalog_future.result().get("_additional_options") if catalog_future and catalog_future.done() and not catalog_future.exception() else None)}],
         "quantity": _number(obj.get("quantity"), 1),
         "approved": bool(obj.get("approved")),
         "updated_at": obj.get("updated_at"),
@@ -1770,7 +1773,8 @@ def save_object_detail_material_edits(
     from use_cases.estimation_front_panels import front_plan_revision
     requested_fronts = {edit.get('lineId', '').removeprefix('__front_panels__:'): edit.get('value')
                         for edit in edits if edit.get('field') == 'front_material'}
-    requested_sheets = any(edit.get('field') in {'sheet_material', 'material_excluded'}
+    requested_sheets = any(edit.get('field') in {'sheet_material', 'material_excluded', 'additional_material'}
+                           or str(edit.get('lineId', '')).startswith('__additional_material__:')
                            for edit in edits if isinstance(edit, dict))
     if (requested_sheets and isinstance(front_preview, dict)
             and front_preview.get('_front_preview_base') == front_plan_revision(plan)):
@@ -1784,7 +1788,7 @@ def save_object_detail_material_edits(
     elif not requested_sheets:
         front_preview = None
     company_id = str(obj["company_id"])
-    sheet_fields = {'sheet_material', 'material_excluded', 'sheet_options'}
+    sheet_fields = {'sheet_material', 'material_excluded', 'sheet_options', 'additional_material', 'additional_options'}
     has_sheets = any(edit.get('field') in sheet_fields or str(edit.get('lineId', '')).startswith(('__sheet_scope__:', '__purchase_scope__:'))
                      for edit in edits if isinstance(edit, dict))
     sheet_choices = {}
@@ -1793,6 +1797,9 @@ def save_object_detail_material_edits(
         from use_cases.estimation_sheet_materials import material_purchase_controls
         source_lines = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=object_id).to_dict('records')
         sheet_groups = {group['id']: group for group in material_purchase_controls(plan, source_lines, object_id)}
+    if len(edits) == 1 and edits[0].get('field') == 'additional_options' and preview:
+        from use_cases.estimation_runtime import preview_additional_options
+        return preview_additional_options(client, company_id)
     if len(edits) == 1 and edits[0].get('field') == 'sheet_options' and preview:
         group_id = str(edits[0].get('lineId', '')).removeprefix('__sheet_scope__:')
         if group_id not in sheet_groups or sheet_groups[group_id].get('purchase_only'):
@@ -1840,13 +1847,42 @@ def save_object_detail_material_edits(
             validate_front_choices(groups, {group_id: choice})
             front_choices[(object_id, group_id)] = choice
             continue
+        if field in {'additional_material', 'required_material'} and line_id.startswith('__additional_material__:'):
+            from use_cases.estimation_additions import addition_id
+            req = addition_id(line_id.split(':', 1)[1])
+            if field == 'additional_material':
+                payload = edit.get('value')
+                if not isinstance(payload, dict): raise ValueError('Select a material and quantity')
+            else:
+                existing = (sheet_choices.get((object_id, req)) or {}).get('additional_material') or (
+                    (plan.get('additional_materials') or {}).get(object_id, {}).get(req))
+                if not existing: raise ValueError('This additional material is no longer available')
+                payload = {'choice_id': existing['choice_id'], 'quantity': edit.get('value')}
+            sheet_choices.setdefault((object_id, req), {})['additional_material'] = payload
+            continue
         if line_id.startswith(('__sheet_scope__:', '__purchase_scope__:')):
             group_id = line_id.split(':', 1)[1]
             group = sheet_groups.get(group_id)
             if group is None:
                 raise ValueError('This sheet material is no longer available')
-            if group.get('purchase_only') and field != 'material_excluded':
+            if group.get('row_only') and field != 'material_excluded':
                 raise ValueError('This purchase can only be excluded or restored')
+            if field == 'required_material' and group.get('purchase_only'):
+                quantity = _number(edit.get('value'), -1)
+                if not isfinite(quantity) or not 0 < quantity <= 1000000:
+                    raise ValueError('Enter a positive material quantity')
+                stock = owned.get(group['selection_key'])
+                if not stock: raise ValueError('This material is no longer available')
+                shares = [(req, *_required_material_volume([a for a in stock['allocations']
+                    if a['object_id'] == object_id and a['material_requirement_id'] == req], purchase_kind=stock['purchase_kind']))
+                    for req in group['requirement_ids']]
+                total = sum(amount for req,amount,unit in shares)
+                if not total: raise ValueError('This material cannot be recalculated')
+                for req,amount,unit in shares:
+                    norm_rows[req]={'estimate_id':estimate_id,'object_id':object_id,'company_id':company_id,
+                        'material_requirement_id':req,'quantity_per_item':quantity*amount/total/current_quantity,
+                        'unit':{'m²':'m2','m³':'m3','piece':'ea'}.get(unit,unit),'source_line_id':None}
+                continue
             if field == 'sheet_material':
                 sheet_choices.setdefault((object_id, group_id), {})['choice'] = str(edit.get('value') or '')
                 continue
@@ -1857,12 +1893,12 @@ def save_object_detail_material_edits(
                 continue
             if field == 'purchase_quantity':
                 amount = _number(edit.get('value'), -1)
-                if not isfinite(amount) or not 0 <= amount <= 1_000_000 or amount != int(amount):
+                if not isfinite(amount) or not 0 <= amount <= 1_000_000 or (owned.get(group['selection_key'], {}).get('purchase_kind') in {'sheet','piece','linear_stock'} and amount != int(amount)):
                     raise ValueError('Enter a whole number of purchase units')
                 from use_cases.estimation_sheet_materials import sheet_rows
                 from use_cases.material_engine_adapter import object_purchase_key
                 projected = sheet_rows(plan, _material_rows_from_plan(plan, object_id=object_id), source_lines, object_id)
-                current = next(row for row in projected if (row.get('sheet_scope') or {}).get('id') == group_id)
+                current = next(row for row in projected if (row.get('sheet_scope') or row.get('purchase_scope') or {}).get('id') == group_id)
                 key = object_purchase_key(object_id, group['selection_key']) if plan.get('material_review_order') is not None else group['selection_key']
                 purchases[key] = purchases.get(key, current['sheet_parent_quantity']) + amount - current['sheet_scope_quantity']
                 sheet_choices.setdefault((object_id, group_id), {})['purchase_quantity'] = amount
@@ -2076,7 +2112,7 @@ def apply_material_plan_allocations(
         if isinstance(row, dict)
     }
     checked_objects = plan_snapshot.get("parts_check") or {}
-    changed_purchase_objects = {oid for oid, req in changed_requirements or () if req.startswith("__purchase_row__:")}
+    changed_purchase_objects = {oid for oid, req in changed_requirements or () if req.startswith(('__purchase_row__:', 'additional-material-'))}
     if not changed_purchase_objects and not allocation_costs and not assumption_fallbacks and not checked_objects and not changed_quantity_objects:
         return {}
     lines_df = fetch_rfq_estimate_lines(client, estimate_id)

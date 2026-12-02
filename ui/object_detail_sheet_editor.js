@@ -95,6 +95,7 @@ const sheetEditor = (() => {
         optionRequest={id:request.id,group:id};render();submit(request);
     }
     function click(event) {
+        if(additions.click(event))return;
         const edit=event.target.closest('[data-sheet-edit]');
         const exclude=event.target.closest('[data-sheet-exclude]');
         const action=event.target.closest('[data-sheet-editor-action]');
@@ -121,6 +122,7 @@ const sheetEditor = (() => {
         }
     }
     function change(event) {
+        if(additions.change(event))return;
         const input=event.target.closest('[data-sheet-select]');if (!input||!open) return;
         event.stopImmediatePropagation();let [base,thickness]=open.choice.split('@');
         if (input.dataset.sheetSelect==='family') {
@@ -159,7 +161,7 @@ const sheetEditor = (() => {
         const groups=new Map(), result=new Map();
         for (const row of materialRows()) {
             const base=rowPreview(row);
-            if(!base.sheet_scope){
+            if(!base.sheet_scope&&!base.scoped_purchase){
                 const state=stateFor(row);
                 if(state&&(state.excluded||state.excluded!==!!base.purchase_excluded))result.set(row,{row,base,cost:state.excluded?0:Number(base.excluded_display_total??base.total??0)});
                 continue;
@@ -174,8 +176,9 @@ const sheetEditor = (() => {
         for (const members of groups.values()) {
             const active=members.filter(m=>!m.state.excluded), base=members[0].base;
             const changed=members.some(m=>m.req||m.state.excluded!==!!m.base.purchase_excluded)||quantityEdit;
+            const rounded=n=>['sheet','piece','linear_stock'].includes(base.purchase_kind)?Math.ceil(n-1e-10):n;
             let total=Number(base.sheet_parent_quantity||0);
-            if (changed&&base.stock_coverage>0) total=Math.max(0,Math.ceil(((base.prior_required||0)+active.reduce((n,m)=>n+m.requiredValue,0))/base.stock_coverage-1e-10)-(base.prior_purchase_quantity||0));
+            if (changed&&base.stock_coverage>0) total=Math.max(0,rounded(((base.prior_required||0)+active.reduce((n,m)=>n+m.requiredValue,0))/base.stock_coverage)-(base.prior_purchase_quantity||0));
             const manual=active.filter(m=>m.buy);
             if (manual.length) total+=manual.reduce((n,m)=>n+Number(m.buy.value)-Number(m.base.sheet_scope_quantity),0);
             let remaining=Math.max(0,total-manual.reduce((n,m)=>n+Number(m.buy.value),0)), prior=0;
@@ -185,7 +188,7 @@ const sheetEditor = (() => {
                 if (m.state.excluded) {result.set(m.row,{row:m.row,base:m.base,cost:0});continue;}
                 if (m.buy) bought=Number(m.buy.value);
                 else if (changed||manual.length) {
-                    bought=m===automatic.at(-1)?remaining:Math.min(remaining,Math.max(0,Math.ceil((prior+m.requiredValue)/m.base.stock_coverage)-Math.ceil(prior/m.base.stock_coverage)));
+                    bought=m===automatic.at(-1)?remaining:Math.min(remaining,Math.max(0,rounded((prior+m.requiredValue)/m.base.stock_coverage)-rounded(prior/m.base.stock_coverage)));
                     remaining-=bought;prior+=m.requiredValue;
                 }
                 if (m.required&&parentDoc.activeElement!==m.required&&!m.req) setEditableValue(m.required,quantityText(m.requiredValue,m.required));
@@ -195,7 +198,7 @@ const sheetEditor = (() => {
         }
         return result;
     }
-    function keydown(event){if(event.key==='Escape'&&open){event.preventDefault();event.stopImmediatePropagation();open=null;render();}}
+    function keydown(event){if(additions.keydown(event))return;if(event.key==='Escape'&&open){event.preventDefault();event.stopImmediatePropagation();open=null;render();}}
     materialRows().forEach(stateFor);
     parentDoc.addEventListener('keydown',keydown,true);
     parentDoc.addEventListener('click',click,true);parentDoc.addEventListener('change',change,true);

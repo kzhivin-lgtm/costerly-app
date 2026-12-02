@@ -233,7 +233,7 @@ def cycle_metrics_html(rows, *, elapsed, ready_seconds, cost_usd, running):
         return "&lt;0.01" if 0 < value < 0.005 else f"{value:.2f}"
 
     parts = [
-        f'<span>Total lap <strong>{seconds(elapsed)}</strong></span>',
+        f'<span>Total <strong>{seconds(elapsed)}</strong></span>',
         f'<span title="Model cost for the whole Estimation cycle in US dollars">'
         f'TC <strong>{dollars(cost_usd)}</strong></span>',
     ]

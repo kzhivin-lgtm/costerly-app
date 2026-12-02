@@ -86,7 +86,18 @@ def sheet_panel_controls(plan, lines, object_id):
     sources, facts = _sources(plan, lines, object_id)
     saved = (plan.get('sheet_panel_groups') or {}).get(object_id)
     if saved is not None:
-        return deepcopy(saved)
+        groups = deepcopy(saved)
+        # Repricing may replace the basket before presentation is rebuilt.
+        # A scope belongs to its known parts/requirements, never an old offer key.
+        for group in groups:
+            ids = {object_id + ':' + pid for pid in group['part_ids']}
+            stock = next((line for line in plan.get('lines', ()) if any(
+                a['object_id'] == object_id and (a.get('demand_id') in ids or
+                a['material_requirement_id'] in group['requirement_ids'])
+                for a in line['allocations'])), None)
+            if stock:
+                group['selection_key'] = stock['selection_key']
+        return groups
     groups = []
     for line in plan.get('lines', ()):
         from use_cases.estimation_labor_v1 import _family
@@ -331,22 +342,33 @@ def sheet_rows(plan, rows, lines, object_id):
     """Render independently editable scopes without buying the stock twice."""
     from use_cases.estimation import _required_material_volume
     groups = sheet_panel_controls(plan, lines, object_id)
+    from use_cases.estimation_additions import additional_groups
+    groups += additional_groups(plan, object_id)
     plans = {line['selection_key']: line for line in plan.get('lines', ())}
     result = []
     for row in rows:
         key = str(row.get('purchase_quantity_line_id') or '').removeprefix('__material_purchase__:')
         stock = plans.get(key)
         selected = [g for g in groups if g['selection_key'] == key]
-        if not stock or not selected or row.get('purchase_kind') != 'sheet':
+        if stock and any(g.get('additional') for g in selected):
+            covered = {req for g in selected for req in g['requirement_ids']}
+            rest = sorted({a['material_requirement_id'] for a in stock['allocations']
+                           if a['object_id'] == object_id and a['material_requirement_id'] not in covered})
+            if rest and not any(not g.get('additional') for g in selected):
+                selected.insert(0, {'id':'purchase-'+sha256(key.encode()).hexdigest()[:20],
+                    'selection_key':key,'part_ids':[],'part_sources':[],'requirement_ids':rest,
+                    'purchase_only':True,'front':False})
+        if not stock or not selected or (row.get('purchase_kind') != 'sheet' and not any(g.get('additional') for g in selected)):
             result.append(row)
             continue
-        selected.sort(key=lambda g: (g['front'], g['id']))
+        selected.sort(key=lambda g: (bool(g.get('additional')), g['front'], g.get('order',g['id'])))
         exclusions = (plan.get('sheet_purchase_exclusions') or {}).get(object_id, {})
         prior = 0.0
         assigned = 0
         preferences = (plan.get('sheet_purchase_quantities') or {}).get(object_id, {})
         total_purchase = float(row['purchase_quantity_value'])
         coverage = float(row.get('stock_coverage') or 1)
+        rounded = ceil if stock['purchase_kind'] in {'sheet','piece','linear_stock'} else lambda n:n
         active_groups = [g for g in selected if g['id'] not in exclusions]
         manual_total = sum(preferences[g['id']] for g in active_groups if g['id'] in preferences)
         automatic = [g for g in active_groups if g['id'] not in preferences]
@@ -354,12 +376,13 @@ def sheet_rows(plan, rows, lines, object_id):
             ids = {object_id + ':' + pid for pid in group['part_ids']}
             allocations = [a for a in stock['allocations'] if a['object_id'] == object_id and
                            (a.get('demand_id') in ids or a['material_requirement_id'] in group['requirement_ids'])]
-            required, unit = _required_material_volume(allocations, purchase_kind='sheet')
+            required, unit = _required_material_volume(allocations, purchase_kind=stock['purchase_kind'])
+            if group.get('additional') and group.get('required_unit'):unit=group['required_unit']
             excluded = group['id'] in exclusions
             if excluded:
                 old = stock.get('_sheet_excluded_display') or {}
                 old_purchase = (old.get('object_purchases') or {}).get(object_id) or {}
-                purchase = exclusions[group['id']].get('display_purchase_quantity', preferences.get(group['id'], max(0, ceil(required / coverage))))
+                purchase = exclusions[group['id']].get('display_purchase_quantity', preferences.get(group['id'], max(0, rounded(required / coverage))))
             elif group['id'] in preferences:
                 purchase = preferences[group['id']]
             else:
@@ -367,18 +390,22 @@ def sheet_rows(plan, rows, lines, object_id):
                     purchase = max(0, total_purchase - manual_total - assigned)
                 else:
                     purchase = min(max(0, total_purchase - manual_total - assigned),
-                                   max(0, ceil((prior + required) / coverage) - assigned))
+                                   max(0, rounded((prior + required) / coverage) - assigned))
                 prior += required
                 assigned += purchase
             allocated_unit = float(row.get('total') or 0) / total_purchase if total_purchase else float(row['purchase_unit_cost'])
             value = exclusions[group['id']].get('display_total', purchase * float(row['purchase_unit_cost'])) if excluded else purchase * allocated_unit
             result.append({**row, 'required_material_value': required,
-                'required_material_unit': unit, 'required_material_line_id': '__sheet_scope__:' + group['id'],
-                'purchase_quantity_line_id': '__sheet_scope__:' + group['id'],
+                **({'purchase_unit':unit,'purchase_quantity_unit':unit,'stock_coverage':float(stock.get('package_quantity') or 1)}
+                   if group.get('additional') and stock['purchase_kind']=='piece' and unit!='pc' else {}),
+                'required_material_unit': unit, 'required_material_line_id':
+                    ('__additional_material__:' if group.get('additional') else '__purchase_scope__:' if group.get('purchase_only') else '__sheet_scope__:') + group['id'],
+                'purchase_quantity_line_id': ('__purchase_scope__:' if group.get('purchase_only') else '__sheet_scope__:') + group['id'],
                 'purchase_quantity_value': purchase, 'total': 0 if excluded else round(value, 2),
                 'excluded_display_total': round(value, 2), 'purchase_excluded': excluded,
-                'sheet_scope': group, 'material_class': group['material_class'],
-                'material_usage': group_usage(group, (plan.get('object_quantities') or {}).get(object_id, 1)),
+                ('purchase_scope' if group.get('purchase_only') else 'sheet_scope'): group,
+                'scoped_purchase': True, 'material_class': group.get('material_class', row.get('material_class')),
+                'material_usage': '' if group.get('purchase_only') else group_usage(group, (plan.get('object_quantities') or {}).get(object_id, 1)),
                 'sheet_parent_quantity': total_purchase, 'sheet_scope_quantity': purchase, 'sheet_stock_key': key})
     return result
 
@@ -391,7 +418,7 @@ def purchase_row_scopes(plan, rows, object_id):
     """
     stock = {line['selection_key']: line for line in plan.get('lines', ())}
     for row in rows:
-        if row.get('sheet_scope'):
+        if row.get('sheet_scope') or row.get('purchase_scope'):
             continue
         key = str(row.get('purchase_quantity_line_id') or '').removeprefix('__material_purchase__:')
         line = stock.get(key)

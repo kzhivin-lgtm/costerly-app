@@ -100,7 +100,7 @@ def test_cycle_reports_first_active_review_per_object_and_total_cost(monkeypatch
         return next(item.value for item in app.markdown if 'aria-label="Estimation cycle"' in item.value)
 
     html = render()
-    assert "Total lap <strong>1.0s" in html and "TC <strong>Pending" in html
+    assert "Total <strong>1.0s" in html and "TC <strong>Pending" in html
     assert "R1 <strong>—" in html
     assert "R2 <strong>—" in html
     assert not active_reviews(html)
@@ -125,7 +125,7 @@ def test_cycle_reports_first_active_review_per_object_and_total_cost(monkeypatch
     app.session_state["test_rows"] = [a, b]
     future.set_result({"estimate_id": "estimate", "estimation": {"status": "completed"}, "cost_usd": 0.2119})
     html = render()
-    assert "Total lap <strong>15.5s" in html and "TC <strong>0.21</strong>" in html
+    assert "Total <strong>15.5s" in html and "TC <strong>0.21</strong>" in html
     assert "R1 <strong>7.2s" in html
     assert "R2 <strong>15.5s" in html
     assert len(active_reviews(html)) == 2
@@ -138,13 +138,13 @@ def test_cycle_reports_first_active_review_per_object_and_total_cost(monkeypatch
     a['status'] = 'running'
     app.session_state['test_rows'] = [a, b]
     html = render()
-    assert 'Total lap <strong>105.0s' in html
+    assert 'Total <strong>105.0s' in html
     assert 'R1 <strong>—' in html and 'R2 <strong>15.5s' in html
     tick[0] = 210.0
     a['status'] = 'completed'
     app.session_state['test_rows'] = [a, b]
     html = render()
-    assert 'Total lap <strong>110.0s' in html and 'R1 <strong>110.0s' in html
+    assert 'Total <strong>110.0s' in html and 'R1 <strong>110.0s' in html
 
 
 def test_missing_usage_and_failed_object_are_not_reported_as_zero_or_ready():

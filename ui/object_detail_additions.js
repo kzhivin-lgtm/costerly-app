@@ -1,0 +1,113 @@
+// The existing Object guard delegates only explicit Add/Cancel/Done events here.
+// Forms stay local; material Done uses the existing preview request/receipt,
+// work Done uses the existing hour draft. Cleanup removes only these forms.
+const additions = (() => {
+    let catalog = null, request = null;
+    const forms = {material:null,work:null};
+    const trigger = kind => parentDoc.querySelector(`[data-add-${kind}]`);
+    const readCatalog = () => {
+        const raw=trigger('material')?.dataset.additionalCatalog;
+        if(raw&&!catalog){try{catalog=JSON.parse(raw);}catch{}}
+        return catalog;
+    };
+    const label = value => String(value).replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+    const display = (code,value) => ['thickness','thickness_mm','length_mm','height_mm','diameter_mm'].includes(code)
+        ? `${value} mm` : ['mdf','hdf','hpl','led','pvc','abs'].includes(value)?value.toUpperCase():label(value);
+    function close(kind){forms[kind]?.node.remove();forms[kind]=null;const button=trigger(kind);if(button)button.hidden=false;}
+    function button(text,action,kind){const n=parentDoc.createElement('button');n.type='button';n.textContent=text;n.dataset.additionAction=action;n.dataset.additionKind=kind;return n;}
+    function quantity(unit,kind){
+        const wrap=parentDoc.createElement('label');wrap.className='object-detail-composer-quantity';
+        const input=parentDoc.createElement('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.setAttribute('aria-label',kind==='work'?'Additional Work hours':'Required material');
+        input.dataset.additionQuantity=kind;const suffix=parentDoc.createElement('span');suffix.textContent=unit;suffix.setAttribute('aria-hidden','true');wrap.append(input,suffix);return wrap;
+    }
+    function select(kind,code,title,items,value){
+        const wrap=parentDoc.createElement('span');wrap.className='object-detail-sheet-select';
+        const input=parentDoc.createElement('select');input.dataset.additionSelect=code;input.dataset.additionKind=kind;input.setAttribute('aria-label',title);
+        for(const [key,text] of items){const option=parentDoc.createElement('option');option.value=key;option.textContent=text;input.append(option);const size=parentDoc.createElement('span');size.className='object-detail-sheet-select-size';size.textContent=text;size.setAttribute('aria-hidden','true');wrap.append(size);}
+        input.value=String(value);wrap.append(input);return wrap;
+    }
+    function shell(kind){
+        const node=parentDoc.createElement('div');node.className='object-detail-sheet-editor object-detail-addition-editor';node.dataset.additionEditor=kind;
+        const actions=parentDoc.createElement('span');actions.className='object-detail-sheet-editor-actions';actions.append(button('Cancel','cancel',kind),button('Done','done',kind));
+        const q=quantity(kind==='work'?'h':'',kind);node.append(q,actions);return {node,q,input:q.querySelector('input'),actions};
+    }
+    function materialFields(){
+        const form=forms.material;if(!form||!readCatalog())return;
+        form.node.querySelectorAll('.object-detail-sheet-select').forEach(n=>n.remove());
+        const family=catalog.families.find(f=>f.code===form.family);
+        const fields=[select('material','family','Material family',[['','Family'],...catalog.families.map(f=>[f.code,f.label])],form.family||'')];
+        let rows=catalog.choices.filter(c=>c.family===form.family);
+        for(const code of family?.attributes||[]){
+            const values=[...new Set(rows.map(r=>r.values[code]))].filter(v=>v!=null).sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));
+            if(!values.includes(form.values[code]))form.values[code]=values[0];
+            if(values.length>1)fields.push(select('material',code,label(code),values.map(v=>[v,display(code,v)]),form.values[code]));
+            rows=rows.filter(r=>r.values[code]===form.values[code]);
+        }
+        form.choice=rows[0];form.q.querySelector('span').textContent=form.choice?.unit||'';
+        form.input.disabled=!form.choice;form.actions.querySelector('[data-addition-action="done"]').disabled=!form.choice;
+        for(const field of fields)form.node.insertBefore(field,form.q);
+    }
+    function openMaterial(){
+        if(forms.material)return;
+        if(!readCatalog()){
+            if(request)return;
+            const submit=parentWindow.__costerlySubmitMaterialEdit;if(typeof submit!=='function')return;
+            request={id:crypto.randomUUID(),scope,preview:true,edits:[{field:'additional_options',lineId:'__additional_options__'}]};
+            trigger('material')?.setAttribute('data-options-pending','');submit(request);return;
+        }
+        const form=forms.material={...shell('material'),family:'',values:{}};
+        trigger('material').after(form.node);trigger('material').hidden=true;materialFields();form.node.querySelector('select')?.focus();
+    }
+    function openWork(){
+        if(forms.work)return;
+        const form=forms.work=shell('work');
+        const title=parentDoc.createElement('span');title.className='object-detail-addition-work-title';title.textContent='Additional Work';form.node.prepend(title);
+        trigger('work').before(form.node);trigger('work').hidden=true;
+        const target=parentDoc.querySelector('[data-cost-band="labor"] > summary [data-labor-column="hours"]');
+        if(target&&parentWindow.innerWidth>760){const h=target.getBoundingClientRect(),r=form.node.getBoundingClientRect();title.style.flexBasis=Math.max(0,h.left+h.width/2-r.left-12-48-12)+'px';}
+        form.input.focus();
+    }
+    function done(kind){
+        const form=forms[kind];if(!form)return;
+        const raw=form.input.value.trim().replace(',','.');const value=Number(raw);
+        const valid=/^(?:\d+(?:\.\d{0,4})?|\.\d{1,4})$/.test(raw)&&value>0&&value<=1000000
+            &&(kind!=='work'||Math.abs(value*10-Math.round(value*10))<1e-8);
+        form.input.setAttribute('aria-invalid',String(!valid));if(!valid){form.input.focus();return;}
+        if(kind==='work'){
+            const row=parentDoc.querySelector('[data-cost-band="additional-work"]');
+            const input=row?.querySelector('[data-field="labor_hours"]');if(!input)return;
+            const edit={field:'labor_hours',lineId:'additional-work'};
+            const before=Number(draft.get(editKey(edit))?.value??input.dataset.originalValue??0);
+            edit.value=Math.round((before+value)*10)/10;
+            draft.set(editKey(edit),edit);row.hidden=false;row.dataset.costUnknown='false';setEditableValue(input,String(edit.value));
+            close(kind);previewLabor();updateSaveControls();return;
+        }
+        if(!form.choice)return;
+        const edit={field:'additional_material',lineId:'__additional_material__:additional-material-'+crypto.randomUUID(),value:{choice_id:form.choice.id,quantity:value}};
+        draft.set(editKey(edit),edit);close(kind);updateSaveControls();submitDraft(false,true);
+    }
+    function click(event){
+        const addMaterial=event.target.closest('[data-add-material]'),addWork=event.target.closest('[data-add-work]'),action=event.target.closest('[data-addition-action]');
+        if(!addMaterial&&!addWork&&!action)return false;
+        event.preventDefault();event.stopImmediatePropagation();
+        if(action){const kind=action.dataset.additionKind;if(action.dataset.additionAction==='cancel')close(kind);else done(kind);}
+        else if(addMaterial)openMaterial();else openWork();
+        return true;
+    }
+    function change(event){
+        const input=event.target.closest('[data-addition-select]');if(!input)return false;
+        event.stopImmediatePropagation();const form=forms.material;if(!form)return true;
+        const code=input.dataset.additionSelect;
+        if(code==='family'){form.family=input.value;form.values={};form.input.value='';}
+        else{form.values[code]=input.value;const family=catalog.families.find(f=>f.code===form.family);for(const next of family.attributes.slice(family.attributes.indexOf(code)+1))delete form.values[next];}
+        materialFields();form.node.querySelector(`[data-addition-select="${code}"]`)?.focus();return true;
+    }
+    function keydown(event){const form=event.target.closest('[data-addition-editor]');if(!form)return false;
+        if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close(form.dataset.additionEditor);return true;}
+        if(event.key==='Enter'){event.preventDefault();event.stopImmediatePropagation();done(form.dataset.additionEditor);return true;}return false;}
+    function receive(result){if(!request||result.id!==request.id)return false;request=null;const button=trigger('material');button?.removeAttribute('data-options-pending');
+        if(result.error){if(button)button.title=result.error;return true;}catalog=result.additional_catalog;openMaterial();return true;}
+    return {click,change,keydown,receive,pending:()=>[...draft.values()].filter(e=>e.field==='additional_material'),
+        afterReceipt:result=>{if(result.additional_catalog)catalog=result.additional_catalog;},
+        cleanup(){for(const kind of ['material','work'])close(kind);request=null;}};
+})();

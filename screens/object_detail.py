@@ -331,12 +331,17 @@ def _material_editor(context: ObjectDetailContext) -> None:
             estimate_id=context.estimate_id, object_id=context.object_id,
             edits=edits, **({"preview": True} if preview else {}),
             **({'front_preview': front_preview} if front_preview is not None
-               and any(edit.get('field') in {'front_material', 'sheet_material', 'material_excluded'} for edit in edits) else {}),
+               and any(edit.get('field') in {'front_material', 'sheet_material', 'material_excluded', 'additional_material'} for edit in edits) else {}),
         )
         submitted = perf_counter()
         phase = "pricing"
         plan = future.result()
         published = perf_counter()
+        if isinstance(plan, dict) and plan.get('_additional_editor_options'):
+            result['additional_catalog'] = plan['_additional_editor_options']
+            results[key] = result
+            st.rerun(scope='fragment')
+            return
         if isinstance(plan, dict) and plan.get('_sheet_editor_options'):
             result['sheet_options'] = plan['_sheet_editor_options']
             results[key] = result
@@ -369,6 +374,7 @@ def _material_editor(context: ObjectDetailContext) -> None:
                 {'key': 'solid-wood', 'rows_html': object_detail_view.work_detail_rows_html(
                     object_detail_view.solid_wood_detail_rows(data.get('solid_wood')))}],
             labor=data.get("labor"),
+            additional_catalog=next((s.get("additional_catalog") for s in data.get("sections", ()) if s.get("key")=="material"),None),
             cost_policy=data.get("cost_policy"),
         )
         if (data.get("overhead") or {}).get("status") == "ready":
@@ -376,7 +382,7 @@ def _material_editor(context: ObjectDetailContext) -> None:
                 **data["overhead"], "run_id": context.run_id, "estimate_id": context.estimate_id,
                 "object_id": context.object_id,
             })
-        if any(edit.get("field") in {"front_material", "sheet_material", "material_excluded"} or str(edit.get("lineId", "")).startswith(("__sheet_scope__:", "__purchase_scope__:")) for edit in edits):
+        if any(edit.get("field") in {"front_material", "sheet_material", "material_excluded", "additional_material"} or str(edit.get("lineId", "")).startswith(("__sheet_scope__:", "__purchase_scope__:")) for edit in edits):
             section = data["sections"][0]
             result["material_rows_html"] = object_detail_view.material_rows_html(section["rows"])
             result["front_panels"] = section.get("front_panels", [])

@@ -24,6 +24,9 @@ def load_sheet_editor_catalog(client, company_id, *, fresh=False):
     if fresh:
         _read.clear(client, company_id)
     result = _read(client, company_id)
+    if fresh and result.get('catalogs'):
+        from use_cases.estimation_additions import additional_catalog
+        result = {**result, '_additional_options':additional_catalog(result)}
     if fresh:
         lock,jobs = _warm_jobs()
         with lock:
@@ -55,10 +58,17 @@ def warm_sheet_editor_catalog(client, company_id):
                 return future
         if sum(not item[1].done() for item in jobs.values())>=2:
             return None
-        future=_MATERIAL_PLAN_EXECUTOR.submit(load_sheet_editor_catalog,client,company_id)
+        future=_MATERIAL_PLAN_EXECUTOR.submit(_prepare_catalog,client,company_id)
         jobs[company_id]=(monotonic(),future);jobs.move_to_end(company_id)
         while len(jobs)>8:jobs.popitem(last=False)
         return future
+
+
+def _prepare_catalog(client, company_id):
+    catalog=load_sheet_editor_catalog(client,company_id)
+    if not catalog.get('catalogs'):return catalog
+    from use_cases.estimation_additions import additional_catalog
+    return {**catalog,'_additional_options':additional_catalog(catalog)}
 
 
 def family_context(catalog, family):
@@ -77,7 +87,8 @@ def family_context(catalog, family):
 @st.cache_data(ttl=60, max_entries=256, show_spinner=False)
 def _options(company_id, revision, group, _catalog):
     from use_cases.estimation_sheet_materials import available_choices
-    families = {r['family_code'] for r in _catalog['catalogs']['material_families']}
+    from use_cases.estimation_front_panels import FRONT_MATERIALS
+    families = {group['family'], *(value[1] for value in FRONT_MATERIALS.values())}
     return available_choices(group, {family: family_context(_catalog, family) for family in families},
                              rules=_catalog['rules'])
 

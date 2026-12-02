@@ -24,7 +24,7 @@ export async function checkApprovalScenarios({boot,settings,journal,openFrontEdi
   const approve=ctx.core.getByRole('link',{name:'APPROVE',exact:true});
   if(expectSaveCover){
    const state=await approve.evaluate(n=>{n.click();const cover=document.querySelector('.object-detail-material-changing');return {text:cover?.textContent,count:document.querySelectorAll('.object-detail-material-changing').length};});
-   assert.equal(state.text,'Approving');assert.equal(state.count,1);
+   assert.ok(state.text.startsWith('Approving: '));assert.equal(state.count,1);
   }else await approve.click();
   await ctx.core.locator('.objects-pricing-table').waitFor();
   await ctx.core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
@@ -84,7 +84,7 @@ export async function checkApprovalScenarios({boot,settings,journal,openFrontEdi
   await expandMaterials(ctx.core);const picker=await openFrontEditor(ctx.core);
   await picker.selectOption('mdf');await ctx.core.locator('[data-sheet-editor-action="done"]').click();await ctx.frame.waitForFunction(()=>!document.querySelector('.object-detail-material-save')?.disabled);
   const before=log();await ctx.core.getByRole('link',{name:'APPROVE',exact:true}).click();
-  await ctx.core.getByRole('button',{name:'Retry save',exact:true}).waitFor();
+  await ctx.core.getByRole('button',{name:'Retry Save',exact:true}).waitFor();
   assert.equal(await (await openFrontEditor(ctx.core)).inputValue(),'mdf');assert.equal(count(log().slice(before.length),/approve object/g),0);
   assert.equal(await ctx.core.locator('.object-detail-material-save').getAttribute('data-saving'),null);
   assert.equal(existsSync(statePath('front-choice')),false,'A failed dirty Save must not claim persistence or approval');

@@ -21,6 +21,7 @@ WORK_STAGES = (
     ("part-coating", "part_coating", "Part Coating"),
     ("assembly-stage", "assembly", "Assembly"),
     ("preparation-packing", "preparation_packing", "Preparation and Packing"),
+    ("additional-work", "additional_work", "Additional Work"),
 )
 
 

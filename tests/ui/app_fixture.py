@@ -112,6 +112,8 @@ def read_objects(_client, estimate_id):
  names=json.loads(names_path.read_text()) if names_path.exists() else {}
  return pd.DataFrame([{**row,**({'object_name':names[row['object_id']]} if row['object_id'] in names else {}),**totals.get(row['object_id'],{}),**({'quantity':quantities[estimate_id+':'+row['object_id']]} if estimate_id+':'+row['object_id'] in quantities else {}),**({'approved':approvals[row['object_id']]} if row['object_id'] in approvals else {})} for row in sample['objects'] if row['estimate_id']==estimate_id])
 def read_plans(_client, estimate_id):
+ if scenario().get('additions') and (STATE/'additions-plan.json').exists():
+  return pd.DataFrame([{**sample['plans'][0],'plan_payload':json.loads((STATE/'additions-plan.json').read_text())}])
  rows=[row for row in sample['plans'] if row['estimate_id']==estimate_id]
  if scenario().get('labor_ready'):
   source={key:sample['parts'].get(key) for key in ('run_id','estimate_id','input_ids','source_audit_sha256','overlay_revision')}
@@ -371,8 +373,38 @@ def full_cost_context(client,obj,plan,settings=None,**kwargs):
   'machinery':{'availability':{'finish_wet_spray_booth':'in_house'}} if scenario().get('coating') else {},**kwargs}
 estimation._full_cost_context=full_cost_context
 
+def fixture_addition_catalog():
+ from tests.test_estimation_front_panels import _patch_witness
+ _,_,context=_patch_witness()
+ return {'company_id':company_id,'revision':'fixture-additions','catalogs':context['catalogs']}
+
+from use_cases import sheet_editor_catalog as fixture_catalog_module
+_original_warm_catalog=fixture_catalog_module.warm_sheet_editor_catalog
+def fixture_warm_catalog(client,company):
+ if not scenario().get('additions'):return _original_warm_catalog(client,company)
+ assert company==company_id
+ from use_cases.estimation_additions import additional_catalog
+ data=fixture_addition_catalog();future=Future();future.set_result({**data,'_additional_options':additional_catalog(data)})
+ return future
+fixture_catalog_module.warm_sheet_editor_catalog=fixture_warm_catalog
+
 def save_materials(**kwargs):
  assert kwargs['estimate_id']==estimate_id and kwargs['object_id']=='object-001'
+ if scenario().get('additions') and any(edit['field']=='additional_material' or str(edit.get('lineId','')).startswith('__additional_material__:') for edit in kwargs['edits']):
+  from use_cases.estimation_additions import patch_additions
+  preview=kwargs.get('preview',False);record('addition preview' if preview else 'addition save')
+  plan=deepcopy(kwargs.get('front_preview') or read_plans(Client(),estimate_id).iloc[0]['plan_payload'])
+  edits={edit['lineId'].split(':',1)[1]:edit['value'] for edit in kwargs['edits'] if edit['field']=='additional_material'}
+  plan,_=patch_additions(plan,edits,object_id='object-001',object_quantity=1,catalog=fixture_addition_catalog())
+  if not preview:
+   (STATE/'additions-plan.json').write_text(json.dumps(plan))
+   hours={edit['lineId']:estimation.validate_hours(edit['value']) for edit in kwargs['edits'] if edit['field']=='labor_hours'}
+   if hours:save_hours(Client(),lines=estimation.override_lines(hours,estimate_id=estimate_id,object_id='object-001',company_id=company_id,quantity=1))
+   estimation._recalculate_object_estimate_totals(Client(),estimate_id=estimate_id,object_id='object-001',
+    object_row={**sample['objects'][0],'estimate_id':estimate_id},settings=read_overhead(Client(),company_id,delay=False)['settings'],
+    lines_df=read_lines(Client(),estimate_id=estimate_id,object_id='object-001'),plan_snapshot=plan,
+    cost_context=full_cost_context(Client(),{'company_id':company_id},plan,preserve_labor=False))
+  receipt=Future();receipt.set_result(plan);return receipt
  if len(kwargs['edits'])==1 and kwargs['edits'][0]['field']=='sheet_options':
   record('sheet options request')
   sleep(float(scenario().get('sheet_options_delay',0)))

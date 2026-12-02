@@ -227,13 +227,13 @@ try{
  const metricsMarkup=await core.locator('.objects-cycle-metrics').innerHTML();
  report.metricsCounts=[];
  for(const count of [10,40]){
-  await core.locator('.objects-cycle-metrics').evaluate((n,count)=>{n.innerHTML='<span>Total lap <strong>123.4s</strong></span><span>TC <strong>1.23</strong></span>'+Array.from({length:count},(_,i)=>'<span>R'+(i+1)+' <strong>123.4s</strong></span>').join('');},count);
+  await core.locator('.objects-cycle-metrics').evaluate((n,count)=>{n.innerHTML='<span>Total <strong>123.4s</strong></span><span>TC <strong>1.23</strong></span>'+Array.from({length:count},(_,i)=>'<span>R'+(i+1)+' <strong>123.4s</strong></span>').join('');},count);
   const sizing=await frame.evaluate(()=>{
    const m=document.querySelector('.objects-cycle-metrics'),b=document.querySelector('.objects-metrics-toggle').getBoundingClientRect(),d=document.querySelector('.objects-technical-metrics').getBoundingClientRect();
-   return{viewport:innerWidth,x:d.x,right:d.right,width:d.width,arrowRight:b.right,client:m.clientWidth,scroll:m.scrollWidth};
+   return{viewport:innerWidth,x:d.x,right:d.right,width:d.width,arrowRight:b.right,client:m.clientWidth,scroll:m.scrollWidth,wrap:getComputedStyle(m).flexWrap,tops:[...m.children].map(n=>n.getBoundingClientRect().top)};
   });
   assert(sizing.x>=0&&sizing.right<=sizing.viewport,'Many metrics stay inside the viewport');
-  assert(Math.abs(sizing.arrowRight-sizing.right)<1);
+  assert(Math.abs(sizing.arrowRight-sizing.right)<1);assert.equal(sizing.wrap,'nowrap');assert.ok(sizing.tops.every(y=>Math.abs(y-sizing.tops[0])<1));
   report.metricsCounts.push({count,...sizing});
  }
  await core.locator('.objects-cycle-metrics').evaluate((n,markup)=>n.innerHTML=markup,metricsMarkup);
