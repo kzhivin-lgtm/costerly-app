@@ -42,7 +42,13 @@ const sheetEditor = (() => {
             toggle.innerHTML = purchaseIcon(state.excluded);
             toggle.setAttribute('aria-label', `${state.excluded ? 'Restore' : 'Exclude'} purchase ${rowPreview(row).item}`);
         }
-        const pencil = row.querySelector('[data-sheet-edit]'); if (pencil) pencil.disabled=state.excluded;
+        const pencil = row.querySelector('[data-sheet-edit]');
+        if (pencil) {
+            pencil.disabled=state.excluded;
+            const loading=optionRequest?.group===state.id;
+            pencil.toggleAttribute('data-options-pending',loading);
+            if(loading)pencil.setAttribute('aria-busy','true');else pencil.removeAttribute('aria-busy');
+        }
         for (const input of row.querySelectorAll('[contenteditable]')) {
             input.contentEditable=String(!state.excluded);
             if (state.excluded) input.setAttribute('aria-disabled','true'); else input.removeAttribute('aria-disabled');

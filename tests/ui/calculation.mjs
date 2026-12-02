@@ -364,10 +364,11 @@ async function frontPanelChecks(){
  await cold.core.getByRole('button',{name:/^continue to project$/i}).click();
  await cold.core.getByRole('link',{name:/^(Done|Review)$/i}).click();await expandMaterials(cold.core);
  const coldPencil=cold.core.locator('[data-material-group-key="fronts"] [data-sheet-edit]').first();
- await coldPencil.click();await cold.core.locator('[data-options-pending]').waitFor();
- assert.equal(await cold.core.locator('.object-detail-sheet-editor').count(),0,'Cold options show only the pencil spinner');
- assert.equal(await cold.core.locator('.object-detail-material-changing').count(),0);
- await coldPencil.click();await cold.core.locator('[data-options-pending]').waitFor({state:'detached'});
+ // Verify synchronous feedback within the click event, including a request
+ // that finishes after the editor has been closed.
+ const pending=await coldPencil.evaluate(n=>{n.click();const spinner=document.querySelector('[data-options-pending]');return {spinner:!!spinner,visible:!!spinner&&spinner.getBoundingClientRect().width>0,editors:document.querySelectorAll('.object-detail-sheet-editor').length,covers:document.querySelectorAll('.object-detail-material-changing').length};});
+ assert.deepEqual(pending,{spinner:true,visible:true,editors:0,covers:0});
+ await coldPencil.dispatchEvent('click');await cold.core.locator('[data-options-pending]').waitFor({state:'detached'});
  const afterCold=(readFileSync(journal,'utf8').match(/sheet options request/g)||[]).length;
  assert.equal(await coldPencil.evaluate(n=>{n.click();return !!document.querySelector('[data-sheet-select="family"]');}),true);
  assert.equal((readFileSync(journal,'utf8').match(/sheet options request/g)||[]).length,afterCold);
