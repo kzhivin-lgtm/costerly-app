@@ -1,10 +1,9 @@
 # Labor V5.4: confirmation of saved results
 
-Status: technical implementation, full verification and public delivery complete; owner acceptance pending.
+Status: technical delivery verified; owner accepted the current V5.4 working cycle and requested a full checkpoint on2December2026.
 Authorized by the owner on 1 December 2026: implement V5.4, check all three
 Approve paths and unchanged Back, then deploy. Continuation of 3.17.4.6 and
-3.17.4.8, no new product block. V5.3 is the delivery baseline; V4.11 remains the
-last fully accepted checkpoint. This document does not establish a checkpoint.
+3.17.4.8, no new product block. V5.3 was the delivery baseline. The separately verified V5.4 checkpoint now records owner acceptance of this stage; legacy deferred scopes remain deferred.
 
 ## Confirmed cause and scope
 
@@ -95,8 +94,7 @@ suppression and authenticated production speed require the owner's run.
 7. If the rare transition timeout occurs, use Reload page. Accepted confirmation
    must remain saved and recovery should open Project. No need to force it.
 
-Owner acceptance remains pending until this live check. No new feature block
-or checkpoint is authorized by this technical delivery.
+The checklist was the release handoff. On2December the owner accepted the normal working cycle and explicitly requested a full checkpoint. Individual manual receipts for every checklist item are not inferred. Future UI punctuation and name capitalization are next-deploy only.
 
 Candidate build: `labor-v5.4-b20261201225647-saved-result-approval`.
 
@@ -154,7 +152,7 @@ assertion.
 
 ## Published result
 
-Runtime `789a54db2d095c3800e3bf8f46285738c3afa3eb`, build `labor-v5.4-b20261201225647-saved-result-approval`. Полный local gate:1703 Python/11 browser suites, 781.2s; clean exact-SHA GitHub1703/11, [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46764966841/job/143067982106), run46764966841. Официальный artifact перепроверен по SHA256/CRC и четырём shard receipts. Публикация через tools/promote_ui_release.py, protected main обновлён без обхода. Фактические Core, wrapper meta, executed wrapper и version.json совпадают; reload, вторая вкладка без Core и handoff прошли 2026-12-01T23:21:14.932Z. Owner-приёмка трёх Approve/Back, живой скорости и native popup в его Chrome остаётся pending. Новый accepted checkpoint не объявлен.
+Runtime `789a54db2d095c3800e3bf8f46285738c3afa3eb`, build `labor-v5.4-b20261201225647-saved-result-approval`. Полный local gate:1703 Python/11 browser suites, 781.2s; clean exact-SHA GitHub1703/11, [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46764966841/job/143067982106), run46764966841. Официальный artifact перепроверен по SHA256/CRC и четырём shard receipts. Публикация через tools/promote_ui_release.py, protected main обновлён без обхода. Фактические Core, wrapper meta, executed wrapper и version.json совпадают; reload, вторая вкладка без Core и handoff прошли 2026-12-01T23:21:14.932Z. 2 декабря владелец принял текущий этап V5.4 и запросил полный checkpoint: быстрый Approve, нормальные переходы, работающий Saving spinner, отсутствие лишних/повторяющихся подсказок в Project/Partner/Client. Это owner-приёмка его обычного рабочего прогона, а не отдельная ручная квитанция на каждый автоматизированный сценарий. [Checkpoint V5.4](LABOR_V5_4_PRODUCTION_CHECKPOINT_2026_12_02.md).
 
 Exact-candidate browser receipts:
 
@@ -240,3 +238,16 @@ Exact-candidate browser receipts:
 An earlier identical local run completed the functional assertions but timed out taking the final diagnostic screenshot. The unchanged candidate passed the full rerun; no tests or timeouts were relaxed. Screenshot infrastructure root cause is unknown.
 
 Local runtime/test sources match the candidate. Existing unrelated notes remain uncommitted; the official GitHub checkout is clean. The V5.3 metadata rapid-reentry edge remains a separate pending backlog item, not a claimed fix.
+
+## Owner acceptance and preservation,2December2026
+
+### Labor V5.4: принят рабочий цикл и запрошен полный checkpoint
+
+**completed: owner acceptance текущего этапа2декабря2026, продолжение3.17.4.6 и3.17.4.8.** Владелец подтвердил быстрый Approve, нормальные переходы без прежнего ложного Estimating в его прогоне, Saving со спиннером и отсутствие лишних/повторяющихся значений в Project/Partner/Client. «Всё достаточно хорошо работает», «делаем полный checkpoint». Это закрывает текущую live-приёмку обычного цикла. Не приписываем владельцу отдельные три Approve, оба порядка, десять Back, forced timeout или все языковые примеры, они покрыты техническими тестами либо остаются unknown как owner-проверка.
+
+[verified] Runtime `789a54db2d095c3800e3bf8f46285738c3afa3eb`, build `labor-v5.4-b20261201225647-saved-result-approval`; local и clean exact-SHA1703/11 passed, фактическая Core/wrapper parity и handoff подтверждены. Полный checkpoint сохраняет точные Git/ZIP исходники, evidence, контрольные входы, прежний V5.1 с V4.11, отдельные чужие notes-правки. Независимо восстановленный runtime прошёл1703 Python checks и network-blocked Materials4/Detection3 replays. [Checkpoint V5.4](LABOR_V5_4_PRODUCTION_CHECKPOINT_2026_12_02.md).
+
+Пунктуация UI и заглавная первая буква названий записаны только на следующий деплой в TODO; функциональный код и production сейчас не менялись. Отдельная ранее существовавшая metadata ACK race не закрыта. Исходная редкая потеря ready не объявлена диагностированной.
+
+
+The universal timeout page and its button remain present. The owner's latest clarification concerns punctuation, not deletion or resizing. Earlier exact action-token parity wording was inaccurate: recovery currently uses42px/6px while generic action tokens use56px/10px. No new geometry, typography or runtime change is included in this checkpoint.

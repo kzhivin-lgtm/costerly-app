@@ -13,6 +13,14 @@
 
 ## Принято владельцем
 
+### Labor V5.4: принят рабочий цикл и запрошен полный checkpoint
+
+**completed: owner acceptance текущего этапа2декабря2026, продолжение3.17.4.6 и3.17.4.8.** Владелец подтвердил быстрый Approve, нормальные переходы без прежнего ложного Estimating в его прогоне, Saving со спиннером и отсутствие лишних/повторяющихся значений в Project/Partner/Client. «Всё достаточно хорошо работает», «делаем полный checkpoint». Это закрывает текущую live-приёмку обычного цикла. Не приписываем владельцу отдельные три Approve, оба порядка, десять Back, forced timeout или все языковые примеры, они покрыты техническими тестами либо остаются unknown как owner-проверка.
+
+[verified] Runtime `789a54db2d095c3800e3bf8f46285738c3afa3eb`, build `labor-v5.4-b20261201225647-saved-result-approval`; local и clean exact-SHA1703/11 passed, фактическая Core/wrapper parity и handoff подтверждены. Полный checkpoint сохраняет точные Git/ZIP исходники, evidence, контрольные входы, прежний V5.1 с V4.11, отдельные чужие notes-правки. Независимо восстановленный runtime прошёл1703 Python checks и network-blocked Materials4/Detection3 replays. [Checkpoint V5.4](LABOR_V5_4_PRODUCTION_CHECKPOINT_2026_12_02.md).
+
+Пунктуация UI и заглавная первая буква названий записаны только на следующий деплой в TODO; функциональный код и production сейчас не менялись. Отдельная ранее существовавшая metadata ACK race не закрыта. Исходная редкая потеря ready не объявлена диагностированной.
+
 ### Summary V5.1 принят, правка ширины и шрифта только на следующий деплой
 
 **completed: owner acceptance Summary,1декабря2026, работа3.16.5.** Владелец:
