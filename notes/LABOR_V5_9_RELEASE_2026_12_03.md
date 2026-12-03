@@ -18,6 +18,6 @@ Clean candidate4b5ba7c navigation job144193039377 hit the unchanged9500ms acknow
 
 Display migration applied to public.reference_material_families:1row, Melamine-faced particleboard→MFC / LDSP. Family identity/other fields unchanged, no trigger, no item/offer/price update. Separate legacy Workers Builds: completed/failure, root cause unknown. Cloudflare Pages and actual production delivery passed. Fresh owner acceptance pending.
 
-Owner accepted the current technical Railway title after noticing it, and requested correct version-first naming from the next release. The current deployment is not redeployed for its title. Future final promoted commits must start Labor V<version>, checked after all fix/documentation follow-ups. This rule is recorded in UI_GUIDELINES.md.
+Owner accepted the current technical Railway title after noticing it, and requested correct version-first naming from the next release. The current deployment is not redeployed for its title. Future final promoted commits must start Labor V<version>, checked after all fix/documentation follow-ups. This release procedure is recorded in this protocol, the authoritative TODO and the owner-requested memory note. It does not modify the protected UI behavior contract.
 
 Evidence: `/Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.9/`. Original intermittent acknowledgement mismatch remains recorded, not claimed fixed; clean repeat passed without navigation/test/deadline changes.
