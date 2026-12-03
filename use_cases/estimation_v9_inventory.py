@@ -432,6 +432,9 @@ def check_parts(analyze, inventory_with_parts, parts):
     report["unassigned_source_findings"] = inventory_with_parts["unassigned_source_findings"]
     for oid, obj in inventory_with_parts["objects"].items():
         result = report["objects"][oid]
+        for key in ("source_requirements", "requirement_audit", "requirement_dispositions", "source_component_audit"):
+            if key in parts["objects"][oid]:
+                result[key] = deepcopy(parts["objects"][oid][key])
         result["direct_label_reviews"] = deepcopy(analyze["objects"][oid]["front"].get("direct_label_reviews", {}))
         result["locator_source_proposal"] = deepcopy(analyze["objects"][oid]["planner"].get("locator_source_proposal", {}))
         result["locator_grounding"] = deepcopy(analyze["objects"][oid]["planner"].get("locator_grounding", []))

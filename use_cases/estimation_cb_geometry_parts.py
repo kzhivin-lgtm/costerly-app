@@ -24,12 +24,12 @@ _SOLID_WOOD_NOTE = re.compile(
     r"\b(?:oak|ash|beech|maple|walnut|pine|birch)(?:[ -]+(?:wood|timber))?[ -]+(?:boards?|planks?|lumber)\b|"
     r"\b(?:дубов|ясенев|буков|кленов|орехов|соснов|березов|берёзов)\w*\s+доск\w*\b|"
     r"\bдоск\w*\s+(?:из\s+)?(?:дуба|ясеня|бука|кл[её]на|ореха|сосны|бер[её]зы)\b|"
-    r"עץ מלא|עץ גושני", re.IGNORECASE,
+    r"עץ מלא|עץ גושני|בוצ[׳']?ר|בוצר|\bbutcher[ -]+block\b", re.IGNORECASE,
 )
 _NON_SOLID_QUALIFIER = re.compile(
     r"\b(?:not|imitation|effect|look|style|optional|veneer\w*|mdf|hpl|plywood|"
     r"or|either|имитац\w*|не|или|шпон\w*|мдф|фанер\w*)\b|"
-    r"\bпод\s+(?:массив|дуб|ясень|бук|орех|сосн|дерев)\w*|פורניר", re.IGNORECASE,
+    r"\bпод\s+(?:массив|дуб|ясень|бук|орех|сосн|дерев)\w*|פורניר|דמוי", re.IGNORECASE,
 )
 _FRAME_SURFACES = {"frame_cap", "frame_side", "vertical_rib"}
 _NEARBY_THICKNESS_MM = 4
@@ -404,6 +404,11 @@ def projected(view, printed, axis, bounds, ids):
     anchors = [row for row in printed.get(view["view_id"], []) if row["axis"] == axis
                and row["bounds"][0] - 3 <= low < high <= row["bounds"][1] + 3]
     if not anchors:
+        from use_cases.estimation_geometry_scale import corroborated_scale
+        calibration = corroborated_scale(view, printed)
+        if calibration:
+            scale, source = calibration
+            return dimension((bounds[1]-bounds[0])*scale, "scaled_projection", [*refs, source["source_id"]])
         return dimension(None, "unresolved", refs)
     anchor = min(anchors, key=lambda row: row["bounds"][1] - row["bounds"][0])
     first, last = anchor["bounds"]

@@ -1,0 +1,5685 @@
+{
+  "version": "manufacturing_he_v1",
+  "language": "he",
+  "purpose": "Manufacturing reference, not a closed vocabulary or price catalog",
+  "policy": {
+    "unknown": "retain source evidence; request semantic interpretation without discarding text",
+    "ambiguous": "keep competing concepts until role/context disambiguates them",
+    "brands": "brand mentions never imply an exact product, material substrate or approved equivalence",
+    "colors": "color and wood species appearance do not establish substrate",
+    "updates": "versioned reviewed changes; model suggestions are not automatically promoted"
+  },
+  "sources": [
+    {
+      "id": "lavi",
+      "url": "https://www.lvl.co.il/",
+      "scope": "Israeli panels and veneer terminology"
+    },
+    {
+      "id": "bluran",
+      "url": "https://www.bluran.co.il/mirus/cached_content/nav.html",
+      "scope": "Israeli hardware terminology"
+    },
+    {
+      "id": "tambour",
+      "url": "https://tambour.co.il/מסמכים-טכניים/",
+      "scope": "Coating terminology"
+    },
+    {
+      "id": "project",
+      "scope": "Existing shared Costerly taxonomy and curated multilingual manufacturing seed; not independently field validated"
+    }
+  ],
+  "terms": [
+    {
+      "id": "material.plywood",
+      "category": "material",
+      "hebrew": [
+        "לביד",
+        "לבידים",
+        "דיקט",
+        "סנדוויץ'",
+        "סנדויץ'",
+        "לוח לבוד"
+      ],
+      "english": "plywood",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.marine_plywood",
+      "category": "material",
+      "hebrew": [
+        "לביד ימי",
+        "דיקט ימי",
+        "סנדוויץ' ימי"
+      ],
+      "english": "marine plywood",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.birch_plywood",
+      "category": "material",
+      "hebrew": [
+        "לביד ליבנה",
+        "סנדוויץ' ליבנה",
+        "בירץ'"
+      ],
+      "english": "birch plywood",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.poplar_plywood",
+      "category": "material",
+      "hebrew": [
+        "לביד צפצפה",
+        "סנדוויץ' צפצפה"
+      ],
+      "english": "poplar plywood",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.okoume_plywood",
+      "category": "material",
+      "hebrew": [
+        "לביד אוקומה",
+        "סנדוויץ' אוקומה"
+      ],
+      "english": "okoume plywood",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.flexible_plywood",
+      "category": "material",
+      "hebrew": [
+        "לביד גמיש",
+        "דיקט גמיש"
+      ],
+      "english": "flexible plywood",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.film_faced_plywood",
+      "category": "material",
+      "hebrew": [
+        "לביד מצופה פילם",
+        "דיקט טגו",
+        "טגו"
+      ],
+      "english": "film faced plywood",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.particleboard",
+      "category": "material",
+      "hebrew": [
+        "סיבית",
+        "שבבית",
+        "לוח סיבית",
+        "לוחות סיבית"
+      ],
+      "english": "particleboard",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.mfc",
+      "category": "material",
+      "hebrew": [
+        "סיבית מצופה מלמין",
+        "סיבית מלמין",
+        "MFC",
+        "LDSP",
+        "ЛДСП"
+      ],
+      "english": "melamine faced particleboard",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.mdf",
+      "category": "material",
+      "hebrew": [
+        "MDF",
+        "מ.ד.פ",
+        "אמ די אף",
+        "מדיום"
+      ],
+      "english": "medium density fibreboard",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.hdf",
+      "category": "material",
+      "hebrew": [
+        "HDF",
+        "היי דנסיטי"
+      ],
+      "english": "high density fibreboard",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.moisture_resistant_mdf",
+      "category": "material",
+      "hebrew": [
+        "MDF ירוק",
+        "מדיום ירוק",
+        "MDF עמיד לחות"
+      ],
+      "english": "moisture resistant MDF",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.fire_retardant_mdf",
+      "category": "material",
+      "hebrew": [
+        "MDF אדום",
+        "מדיום מעכב בעירה"
+      ],
+      "english": "fire retardant MDF",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.osb",
+      "category": "material",
+      "hebrew": [
+        "OSB",
+        "או אס בי"
+      ],
+      "english": "oriented strand board",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.hardboard",
+      "category": "material",
+      "hebrew": [
+        "מזונית",
+        "לוח מזונית"
+      ],
+      "english": "hardboard",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.blockboard",
+      "category": "material",
+      "hebrew": [
+        "לוח נגרים",
+        "בלוקבורד"
+      ],
+      "english": "blockboard",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.solid_wood",
+      "category": "material",
+      "hebrew": [
+        "עץ מלא",
+        "עץ גושני"
+      ],
+      "english": "solid wood",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.butcher_block",
+      "category": "material",
+      "hebrew": [
+        "בוצ'ר",
+        "בוצ׳ר",
+        "בוצר",
+        "בוצ'ר בלוק",
+        "butcher block"
+      ],
+      "english": "edge glued timber panel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.glulam",
+      "category": "material",
+      "hebrew": [
+        "עץ רב שכבתי",
+        "קורות מודבקות",
+        "עץ מודבק"
+      ],
+      "english": "glued laminated timber",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.clt",
+      "category": "material",
+      "hebrew": [
+        "CLT",
+        "עץ מוצלב"
+      ],
+      "english": "cross laminated timber",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.bamboo",
+      "category": "material",
+      "hebrew": [
+        "במבוק",
+        "לוח במבוק"
+      ],
+      "english": "bamboo",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.cork",
+      "category": "material",
+      "hebrew": [
+        "שעם",
+        "לוח שעם"
+      ],
+      "english": "cork",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.veneer",
+      "category": "material",
+      "hebrew": [
+        "פורניר",
+        "פורניר טבעי",
+        "שכבת פורניר"
+      ],
+      "english": "wood veneer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.reconstituted_veneer",
+      "category": "material",
+      "hebrew": [
+        "פורניר משוחזר",
+        "פורניר הנדסי"
+      ],
+      "english": "reconstituted veneer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.hpl",
+      "category": "material",
+      "hebrew": [
+        "פורמייקה",
+        "HPL",
+        "פורמיקה"
+      ],
+      "english": "high pressure laminate",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.compact_hpl",
+      "category": "material",
+      "hebrew": [
+        "קומפקט",
+        "טרספה",
+        "קומפקט למינציה"
+      ],
+      "english": "compact laminate",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.melamine",
+      "category": "material",
+      "hebrew": [
+        "מלמין",
+        "ציפוי מלמין"
+      ],
+      "english": "melamine facing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.pvc_sheet",
+      "category": "material",
+      "hebrew": [
+        "PVC",
+        "פי וי סי",
+        "לוח פי וי סי"
+      ],
+      "english": "PVC sheet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.pet_facing",
+      "category": "material",
+      "hebrew": [
+        "PET",
+        "ציפוי פט"
+      ],
+      "english": "PET facing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.acrylic_facing",
+      "category": "material",
+      "hebrew": [
+        "ציפוי אקרילי",
+        "חזית אקרילית",
+        "אקרילי לחזיתות"
+      ],
+      "english": "acrylic furniture facing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.acrylic_sheet",
+      "category": "material",
+      "hebrew": [
+        "פרספקס",
+        "אקריליק",
+        "פלקסיגלס",
+        "PMMA"
+      ],
+      "english": "acrylic sheet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.polycarbonate",
+      "category": "material",
+      "hebrew": [
+        "פוליקרבונט",
+        "לקסן"
+      ],
+      "english": "polycarbonate",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.polyethylene",
+      "category": "material",
+      "hebrew": [
+        "פוליאתילן",
+        "PE",
+        "HDPE"
+      ],
+      "english": "polyethylene",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.polypropylene",
+      "category": "material",
+      "hebrew": [
+        "פוליפרופילן",
+        "PP"
+      ],
+      "english": "polypropylene",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.abs",
+      "category": "material",
+      "hebrew": [
+        "ABS",
+        "איי בי אס"
+      ],
+      "english": "ABS plastic",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.polystyrene",
+      "category": "material",
+      "hebrew": [
+        "פוליסטירן",
+        "PS"
+      ],
+      "english": "polystyrene",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.foam_pvc",
+      "category": "material",
+      "hebrew": [
+        "פי וי סי מוקצף",
+        "פורקס"
+      ],
+      "english": "foamed PVC",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.foam_board",
+      "category": "material",
+      "hebrew": [
+        "קאפה",
+        "לוח קאפה"
+      ],
+      "english": "foam board",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.gypsum_board",
+      "category": "material",
+      "hebrew": [
+        "גבס",
+        "לוח גבס",
+        "לוחות גבס"
+      ],
+      "english": "gypsum board",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.cement_board",
+      "category": "material",
+      "hebrew": [
+        "לוח צמנט",
+        "צמנטבורד",
+        "אקווה פאנל"
+      ],
+      "english": "cement board",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.calcium_silicate",
+      "category": "material",
+      "hebrew": [
+        "סידן סיליקט",
+        "לוח סיליקט"
+      ],
+      "english": "calcium silicate board",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.mineral_wool",
+      "category": "material",
+      "hebrew": [
+        "צמר סלעים",
+        "צמר מינרלי"
+      ],
+      "english": "mineral wool",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.glass_wool",
+      "category": "material",
+      "hebrew": [
+        "צמר זכוכית"
+      ],
+      "english": "glass wool",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.xps",
+      "category": "material",
+      "hebrew": [
+        "XPS",
+        "פוליסטירן מוקצף משוחל"
+      ],
+      "english": "extruded polystyrene insulation",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.steel",
+      "category": "material",
+      "hebrew": [
+        "פלדה",
+        "פלדת פחמן"
+      ],
+      "english": "carbon steel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.mild_steel",
+      "category": "material",
+      "hebrew": [
+        "ברזל",
+        "פלדה רכה"
+      ],
+      "english": "mild steel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.galvanized_steel",
+      "category": "material",
+      "hebrew": [
+        "פלדה מגולוונת",
+        "פח מגולוון",
+        "ברזל מגולוון"
+      ],
+      "english": "galvanized steel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.stainless_steel",
+      "category": "material",
+      "hebrew": [
+        "נירוסטה",
+        "פלבם",
+        "פלב״ם",
+        "פלבמ"
+      ],
+      "english": "stainless steel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.aluminium",
+      "category": "material",
+      "hebrew": [
+        "אלומיניום",
+        "אלומיניום טבעי"
+      ],
+      "english": "aluminium",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.brass",
+      "category": "material",
+      "hebrew": [
+        "פליז"
+      ],
+      "english": "brass",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.copper",
+      "category": "material",
+      "hebrew": [
+        "נחושת"
+      ],
+      "english": "copper",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.bronze",
+      "category": "material",
+      "hebrew": [
+        "ברונזה",
+        "ארד"
+      ],
+      "english": "bronze",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.cast_iron",
+      "category": "material",
+      "hebrew": [
+        "ברזל יצוק"
+      ],
+      "english": "cast iron",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.expanded_metal",
+      "category": "material",
+      "hebrew": [
+        "רשת אקספנדד",
+        "פח מרוג",
+        "אקספנדד"
+      ],
+      "english": "expanded metal",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.perforated_sheet",
+      "category": "material",
+      "hebrew": [
+        "פח מחורר",
+        "לוח מחורר"
+      ],
+      "english": "perforated sheet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.glass",
+      "category": "material",
+      "hebrew": [
+        "זכוכית",
+        "זכוכיות"
+      ],
+      "english": "glass",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.tempered_glass",
+      "category": "material",
+      "hebrew": [
+        "זכוכית מחוסמת",
+        "חיסום זכוכית"
+      ],
+      "english": "tempered glass",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.laminated_glass",
+      "category": "material",
+      "hebrew": [
+        "זכוכית רבודה",
+        "טריפלקס"
+      ],
+      "english": "laminated glass",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.low_iron_glass",
+      "category": "material",
+      "hebrew": [
+        "זכוכית אקסטרה קליר",
+        "זכוכית דלת ברזל",
+        "אקסטרה קליר"
+      ],
+      "english": "low iron glass",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.frosted_glass",
+      "category": "material",
+      "hebrew": [
+        "זכוכית חלבית",
+        "זכוכית מותזת חול"
+      ],
+      "english": "frosted glass",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.reeded_glass",
+      "category": "material",
+      "hebrew": [
+        "זכוכית פסים",
+        "זכוכית סבתא",
+        "זכוכית מחורצת"
+      ],
+      "english": "textured glass",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.mirror",
+      "category": "material",
+      "hebrew": [
+        "מראה",
+        "מראות",
+        "זכוכית מראה"
+      ],
+      "english": "mirror",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.bronze_mirror",
+      "category": "material",
+      "hebrew": [
+        "מראה ברונזה"
+      ],
+      "english": "bronze mirror",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.grey_mirror",
+      "category": "material",
+      "hebrew": [
+        "מראה אפורה",
+        "מראה מעושנת"
+      ],
+      "english": "grey mirror",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.insulated_glass",
+      "category": "material",
+      "hebrew": [
+        "זכוכית בידודית"
+      ],
+      "english": "insulated glazing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.natural_stone",
+      "category": "material",
+      "hebrew": [
+        "אבן טבעית",
+        "לוח אבן"
+      ],
+      "english": "natural stone",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.marble",
+      "category": "material",
+      "hebrew": [
+        "שיש",
+        "מרמר"
+      ],
+      "english": "marble or generic worktop term",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.granite",
+      "category": "material",
+      "hebrew": [
+        "גרניט"
+      ],
+      "english": "granite",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.limestone",
+      "category": "material",
+      "hebrew": [
+        "אבן גיר"
+      ],
+      "english": "limestone",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.travertine",
+      "category": "material",
+      "hebrew": [
+        "טרוורטין",
+        "טרברטין"
+      ],
+      "english": "travertine",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.basalt",
+      "category": "material",
+      "hebrew": [
+        "בזלת"
+      ],
+      "english": "basalt",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.quartz_surface",
+      "category": "material",
+      "hebrew": [
+        "קוורץ",
+        "משטח קוורץ",
+        "אבן קיסר"
+      ],
+      "english": "engineered quartz surface",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.porcelain_slab",
+      "category": "material",
+      "hebrew": [
+        "גרניט פורצלן",
+        "לוח פורצלן",
+        "פורצלן"
+      ],
+      "english": "porcelain slab",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.sintered_stone",
+      "category": "material",
+      "hebrew": [
+        "אבן סינטטית",
+        "אבן מסונטרת",
+        "דקטון"
+      ],
+      "english": "sintered surface",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.solid_surface",
+      "category": "material",
+      "hebrew": [
+        "קוריאן",
+        "משטח אקרילי",
+        "סוליד סרפס"
+      ],
+      "english": "solid surface",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.terrazzo",
+      "category": "material",
+      "hebrew": [
+        "טרצו",
+        "טראצו"
+      ],
+      "english": "terrazzo",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.concrete",
+      "category": "material",
+      "hebrew": [
+        "בטון",
+        "בטון אדריכלי"
+      ],
+      "english": "concrete",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.microcement",
+      "category": "material",
+      "hebrew": [
+        "מיקרוצמנט",
+        "מיקרוטופינג"
+      ],
+      "english": "microcement",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.ceramic_tile",
+      "category": "material",
+      "hebrew": [
+        "קרמיקה",
+        "אריח קרמיקה"
+      ],
+      "english": "ceramic tile",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.fabric",
+      "category": "material",
+      "hebrew": [
+        "בד",
+        "בדים",
+        "בד ריפוד"
+      ],
+      "english": "upholstery fabric",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.leather",
+      "category": "material",
+      "hebrew": [
+        "עור",
+        "עור טבעי"
+      ],
+      "english": "leather",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.faux_leather",
+      "category": "material",
+      "hebrew": [
+        "דמוי עור",
+        "סקאי"
+      ],
+      "english": "faux leather",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.felt",
+      "category": "material",
+      "hebrew": [
+        "לבד",
+        "בד לבד"
+      ],
+      "english": "felt",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.velvet",
+      "category": "material",
+      "hebrew": [
+        "קטיפה"
+      ],
+      "english": "velvet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.linen_fabric",
+      "category": "material",
+      "hebrew": [
+        "בד פשתן",
+        "ריפוד פשתן"
+      ],
+      "english": "linen fabric",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.foam",
+      "category": "material",
+      "hebrew": [
+        "ספוג",
+        "ספוג ריפוד",
+        "פוליאוריתן מוקצף"
+      ],
+      "english": "upholstery foam",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.batting",
+      "category": "material",
+      "hebrew": [
+        "אקרילן",
+        "מילוי אקרילן"
+      ],
+      "english": "polyester batting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.rubber",
+      "category": "material",
+      "hebrew": [
+        "גומי",
+        "יריעת גומי"
+      ],
+      "english": "rubber",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.silicone",
+      "category": "material",
+      "hebrew": [
+        "סיליקון",
+        "סיליקון ניטרלי"
+      ],
+      "english": "silicone",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.epoxy",
+      "category": "material",
+      "hebrew": [
+        "אפוקסי",
+        "שרף אפוקסי"
+      ],
+      "english": "epoxy resin",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.polyester_resin",
+      "category": "material",
+      "hebrew": [
+        "שרף פוליאסטר",
+        "פוליאסטר"
+      ],
+      "english": "polyester resin",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.pva_glue",
+      "category": "material",
+      "hebrew": [
+        "דבק נגרים",
+        "דבק לבן",
+        "PVA"
+      ],
+      "english": "PVA wood adhesive",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.pu_glue",
+      "category": "material",
+      "hebrew": [
+        "דבק פוליאוריתן",
+        "דבק PU"
+      ],
+      "english": "polyurethane adhesive",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.contact_glue",
+      "category": "material",
+      "hebrew": [
+        "דבק מגע"
+      ],
+      "english": "contact adhesive",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.hot_melt",
+      "category": "material",
+      "hebrew": [
+        "דבק חם",
+        "EVA"
+      ],
+      "english": "hot melt adhesive",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.pur_edge_glue",
+      "category": "material",
+      "hebrew": [
+        "דבק PUR",
+        "פיור"
+      ],
+      "english": "reactive hot melt adhesive",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.construction_adhesive",
+      "category": "material",
+      "hebrew": [
+        "דבק הרכבה",
+        "סופר שבע",
+        "MS פולימר"
+      ],
+      "english": "construction adhesive",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.oak",
+      "category": "species",
+      "hebrew": [
+        "אלון",
+        "אלון אירופאי",
+        "אלון אמריקאי"
+      ],
+      "english": "oak",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.ash",
+      "category": "species",
+      "hebrew": [
+        "מילה",
+        "עץ מילה"
+      ],
+      "english": "ash",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.beech",
+      "category": "species",
+      "hebrew": [
+        "בוק",
+        "אשור"
+      ],
+      "english": "beech",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.birch",
+      "category": "species",
+      "hebrew": [
+        "ליבנה",
+        "בירץ'"
+      ],
+      "english": "birch",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.walnut",
+      "category": "species",
+      "hebrew": [
+        "אגוז",
+        "אגוז אמריקאי"
+      ],
+      "english": "walnut",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.pine",
+      "category": "species",
+      "hebrew": [
+        "אורן",
+        "אורן פיני"
+      ],
+      "english": "pine",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.spruce",
+      "category": "species",
+      "hebrew": [
+        "אשוח"
+      ],
+      "english": "spruce",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.maple",
+      "category": "species",
+      "hebrew": [
+        "מייפל",
+        "אדר"
+      ],
+      "english": "maple",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.cherry",
+      "category": "species",
+      "hebrew": [
+        "דובדבן",
+        "עץ דובדבן"
+      ],
+      "english": "cherry",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.poplar",
+      "category": "species",
+      "hebrew": [
+        "צפצפה"
+      ],
+      "english": "poplar",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.teak",
+      "category": "species",
+      "hebrew": [
+        "טיק",
+        "עץ טיק"
+      ],
+      "english": "teak",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.iroko",
+      "category": "species",
+      "hebrew": [
+        "אירוקו"
+      ],
+      "english": "iroko",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.sapele",
+      "category": "species",
+      "hebrew": [
+        "ספלי",
+        "סאפלי"
+      ],
+      "english": "sapele",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.mahogany",
+      "category": "species",
+      "hebrew": [
+        "מהגוני"
+      ],
+      "english": "mahogany",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.cedar",
+      "category": "species",
+      "hebrew": [
+        "ארז",
+        "עץ ארז"
+      ],
+      "english": "cedar",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.eucalyptus",
+      "category": "species",
+      "hebrew": [
+        "אקליפטוס"
+      ],
+      "english": "eucalyptus",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "species.larch",
+      "category": "species",
+      "hebrew": [
+        "לארץ'",
+        "לגש"
+      ],
+      "english": "larch",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.paint",
+      "category": "finish",
+      "hebrew": [
+        "צבע",
+        "צביעה"
+      ],
+      "english": "paint",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.primer",
+      "category": "finish",
+      "hebrew": [
+        "יסוד",
+        "צבע יסוד",
+        "פריימר"
+      ],
+      "english": "primer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.sealer",
+      "category": "finish",
+      "hebrew": [
+        "סילר",
+        "סנדינג סילר"
+      ],
+      "english": "sealer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.lacquer",
+      "category": "finish",
+      "hebrew": [
+        "לכה",
+        "לקה"
+      ],
+      "english": "clear lacquer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.pu_lacquer",
+      "category": "finish",
+      "hebrew": [
+        "לכה פוליאוריתנית",
+        "לכה פוליאוריתן"
+      ],
+      "english": "polyurethane lacquer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.waterborne",
+      "category": "finish",
+      "hebrew": [
+        "על בסיס מים",
+        "בסיס מים",
+        "ע״ב מים",
+        "עב מים"
+      ],
+      "english": "waterborne coating",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.solventborne",
+      "category": "finish",
+      "hebrew": [
+        "על בסיס ממס",
+        "בסיס ממס"
+      ],
+      "english": "solventborne coating",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.wood_stain",
+      "category": "finish",
+      "hebrew": [
+        "בייץ",
+        "ביץ",
+        "גיוון עץ"
+      ],
+      "english": "wood stain",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.wood_oil",
+      "category": "finish",
+      "hebrew": [
+        "שמן לעץ",
+        "שמן דק",
+        "שימון"
+      ],
+      "english": "wood oil",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.wax",
+      "category": "finish",
+      "hebrew": [
+        "שעווה",
+        "ווקס"
+      ],
+      "english": "wax finish",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.opaque_paint",
+      "category": "finish",
+      "hebrew": [
+        "צבע אטום",
+        "צביעה אטומה"
+      ],
+      "english": "opaque paint",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.oven_paint",
+      "category": "finish",
+      "hebrew": [
+        "צבע בתנור",
+        "צביעה בתנור"
+      ],
+      "english": "oven cured finish, process to verify",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.powder_coat",
+      "category": "finish",
+      "hebrew": [
+        "צביעה באבקה",
+        "צבע אבקתי"
+      ],
+      "english": "powder coating",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.anodize",
+      "category": "finish",
+      "hebrew": [
+        "אילגון",
+        "אנודייז",
+        "אנודיזציה"
+      ],
+      "english": "anodizing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.galvanize",
+      "category": "finish",
+      "hebrew": [
+        "גלוון",
+        "גלוון חם"
+      ],
+      "english": "galvanizing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.chrome_plate",
+      "category": "finish",
+      "hebrew": [
+        "ציפוי כרום",
+        "כרום"
+      ],
+      "english": "chrome plating",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.nickel_plate",
+      "category": "finish",
+      "hebrew": [
+        "ציפוי ניקל",
+        "ניקל"
+      ],
+      "english": "nickel plating",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.sandblast",
+      "category": "finish",
+      "hebrew": [
+        "התזת חול",
+        "ניקוי חול"
+      ],
+      "english": "sandblasting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.brushed",
+      "category": "finish",
+      "hebrew": [
+        "מוברש",
+        "גמר מוברש"
+      ],
+      "english": "brushed finish",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.polished",
+      "category": "finish",
+      "hebrew": [
+        "מלוטש",
+        "פוליש"
+      ],
+      "english": "polished finish",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.matte",
+      "category": "finish",
+      "hebrew": [
+        "מט",
+        "מאט",
+        "גמר מט"
+      ],
+      "english": "matte",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.super_matte",
+      "category": "finish",
+      "hebrew": [
+        "סופר מט",
+        "אולטרה מט"
+      ],
+      "english": "super matte",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.satin",
+      "category": "finish",
+      "hebrew": [
+        "משי",
+        "סאטן",
+        "חצי מט"
+      ],
+      "english": "satin",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.semi_gloss",
+      "category": "finish",
+      "hebrew": [
+        "חצי מבריק"
+      ],
+      "english": "semi gloss",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.high_gloss",
+      "category": "finish",
+      "hebrew": [
+        "מבריק",
+        "מבריק גבוה",
+        "היי גלוס"
+      ],
+      "english": "high gloss",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.textured",
+      "category": "finish",
+      "hebrew": [
+        "מחוספס",
+        "טקסטורה",
+        "מרקם"
+      ],
+      "english": "textured",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.smooth",
+      "category": "finish",
+      "hebrew": [
+        "חלק",
+        "משטח חלק"
+      ],
+      "english": "smooth",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.woodgrain",
+      "category": "finish",
+      "hebrew": [
+        "דמוי עץ",
+        "טקסטורת עץ",
+        "מראה עץ"
+      ],
+      "english": "woodgrain decor",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.linen_decor",
+      "category": "finish",
+      "hebrew": [
+        "פשתן",
+        "דמוי פשתן",
+        "טקסטורת פשתן"
+      ],
+      "english": "linen decor in cabinet interior",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.anti_fingerprint",
+      "category": "finish",
+      "hebrew": [
+        "נגד טביעות אצבע",
+        "אנטי פינגרפרינט"
+      ],
+      "english": "anti fingerprint",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.fire_retardant",
+      "category": "finish",
+      "hebrew": [
+        "מעכב בעירה",
+        "עמיד אש"
+      ],
+      "english": "fire performance requires declared grade",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.water_resistant",
+      "category": "finish",
+      "hebrew": [
+        "עמיד למים",
+        "עמיד לחות"
+      ],
+      "english": "water or moisture resistance, not equivalent grades",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.edge_band",
+      "category": "finish",
+      "hebrew": [
+        "קנט",
+        "קנטים",
+        "פס קנט",
+        "פסי קנטים"
+      ],
+      "english": "edge band",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.pvc_edge",
+      "category": "finish",
+      "hebrew": [
+        "קנט PVC",
+        "קנט פי וי סי"
+      ],
+      "english": "PVC edge band",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.abs_edge",
+      "category": "finish",
+      "hebrew": [
+        "קנט ABS"
+      ],
+      "english": "ABS edge band",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.wood_edge",
+      "category": "finish",
+      "hebrew": [
+        "קנט עץ",
+        "קנט עץ מלא"
+      ],
+      "english": "solid timber edge",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.veneer_edge",
+      "category": "finish",
+      "hebrew": [
+        "קנט פורניר"
+      ],
+      "english": "veneer edge",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.postforming",
+      "category": "finish",
+      "hebrew": [
+        "פוסטפורמינג"
+      ],
+      "english": "postforming",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.one_sided",
+      "category": "finish",
+      "hebrew": [
+        "חד צדדי",
+        "צד אחד"
+      ],
+      "english": "one sided",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "finish.two_sided",
+      "category": "finish",
+      "hebrew": [
+        "דו צדדי",
+        "שני צדדים"
+      ],
+      "english": "two sided",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.carcass",
+      "category": "part",
+      "hebrew": [
+        "גוף הארון",
+        "גופי הארונות",
+        "גוף",
+        "קרקס"
+      ],
+      "english": "cabinet carcass",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.carcass_side",
+      "category": "part",
+      "hebrew": [
+        "דופן",
+        "דפנות",
+        "דופן ארון"
+      ],
+      "english": "cabinet side",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.backing",
+      "category": "part",
+      "hebrew": [
+        "גב הארון",
+        "גב ארון",
+        "גב",
+        "גבים"
+      ],
+      "english": "cabinet back",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.carcass_top",
+      "category": "part",
+      "hebrew": [
+        "תקרת הארון",
+        "גג הארון"
+      ],
+      "english": "cabinet top",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.carcass_bottom",
+      "category": "part",
+      "hebrew": [
+        "תחתית הארון",
+        "רצפת הארון"
+      ],
+      "english": "cabinet bottom",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.divider",
+      "category": "part",
+      "hebrew": [
+        "מחיצה",
+        "מחיצות",
+        "חלוקה אנכית"
+      ],
+      "english": "vertical divider",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.shelf",
+      "category": "part",
+      "hebrew": [
+        "מדף",
+        "מדפים",
+        "מדפים פנימיים"
+      ],
+      "english": "shelf",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.fixed_shelf",
+      "category": "part",
+      "hebrew": [
+        "מדף קבוע",
+        "מדפים קבועים"
+      ],
+      "english": "fixed shelf",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.adjustable_shelf",
+      "category": "part",
+      "hebrew": [
+        "מדף מתכוונן",
+        "מדפים מתכווננים"
+      ],
+      "english": "adjustable shelf",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.pullout_shelf",
+      "category": "part",
+      "hebrew": [
+        "מדף נשלף",
+        "מדפים נשלפים"
+      ],
+      "english": "pull out shelf",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.front",
+      "category": "part",
+      "hebrew": [
+        "חזית",
+        "חזיתות",
+        "פרונט",
+        "פרונטים"
+      ],
+      "english": "front panel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.door",
+      "category": "part",
+      "hebrew": [
+        "דלת",
+        "דלתות",
+        "כנף",
+        "כנפיים"
+      ],
+      "english": "door leaf",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.drawer",
+      "category": "part",
+      "hebrew": [
+        "מגירה",
+        "מגירות",
+        "מגרה",
+        "מגרות"
+      ],
+      "english": "drawer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.drawer_front",
+      "category": "part",
+      "hebrew": [
+        "חזית מגירה",
+        "חזיתות מגירות"
+      ],
+      "english": "drawer front",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.drawer_bottom",
+      "category": "part",
+      "hebrew": [
+        "תחתית מגירה",
+        "תחתיות מגירות"
+      ],
+      "english": "drawer bottom",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.lift_front",
+      "category": "part",
+      "hebrew": [
+        "קלפה",
+        "קלפות"
+      ],
+      "english": "lift up front",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.worktop",
+      "category": "part",
+      "hebrew": [
+        "משטח עבודה",
+        "פלטה עליונה",
+        "הפלטה העליונה",
+        "שיש עליון"
+      ],
+      "english": "worktop",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.tabletop",
+      "category": "part",
+      "hebrew": [
+        "פלטת שולחן",
+        "משטח שולחן"
+      ],
+      "english": "tabletop",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.plinth",
+      "category": "part",
+      "hebrew": [
+        "סוקל",
+        "צוקל",
+        "מסד",
+        "פנל תחתון"
+      ],
+      "english": "plinth",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.filler",
+      "category": "part",
+      "hebrew": [
+        "פס מילוי",
+        "פילר",
+        "סרגל השלמה",
+        "מילואה"
+      ],
+      "english": "filler panel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.closure",
+      "category": "part",
+      "hebrew": [
+        "סגירה",
+        "סגירות",
+        "חיפוי צד"
+      ],
+      "english": "closure panel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.cladding",
+      "category": "part",
+      "hebrew": [
+        "חיפוי",
+        "חיפויים",
+        "חיפוי קיר"
+      ],
+      "english": "cladding",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.frame",
+      "category": "part",
+      "hebrew": [
+        "מסגרת",
+        "מסגרות"
+      ],
+      "english": "frame",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.rail",
+      "category": "part",
+      "hebrew": [
+        "קושרת",
+        "קושרות",
+        "קורת חיבור"
+      ],
+      "english": "rail or stretcher",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.slat",
+      "category": "part",
+      "hebrew": [
+        "סרגל",
+        "סרגלים",
+        "רפפה",
+        "רפפות"
+      ],
+      "english": "slat",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.leg",
+      "category": "part",
+      "hebrew": [
+        "רגל",
+        "רגליים",
+        "רגליות"
+      ],
+      "english": "leg",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.base",
+      "category": "part",
+      "hebrew": [
+        "בסיס",
+        "בסיסים"
+      ],
+      "english": "base",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.seat",
+      "category": "part",
+      "hebrew": [
+        "מושב",
+        "מושבים"
+      ],
+      "english": "seat",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.armrest",
+      "category": "part",
+      "hebrew": [
+        "משענת יד",
+        "ידית כיסא"
+      ],
+      "english": "armrest",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.backrest",
+      "category": "part",
+      "hebrew": [
+        "משענת גב"
+      ],
+      "english": "backrest",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "part.cushion",
+      "category": "part",
+      "hebrew": [
+        "כרית",
+        "כריות"
+      ],
+      "english": "cushion",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.cabinet",
+      "category": "assembly",
+      "hebrew": [
+        "ארון",
+        "ארונות"
+      ],
+      "english": "cabinet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.base_cabinet",
+      "category": "assembly",
+      "hebrew": [
+        "ארון תחתון",
+        "ארונות תחתונים"
+      ],
+      "english": "base cabinet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.wall_cabinet",
+      "category": "assembly",
+      "hebrew": [
+        "ארון עליון",
+        "ארונות עליונים"
+      ],
+      "english": "wall cabinet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.tall_cabinet",
+      "category": "assembly",
+      "hebrew": [
+        "ארון גבוה",
+        "ארונות גבוהים"
+      ],
+      "english": "tall cabinet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.wardrobe",
+      "category": "assembly",
+      "hebrew": [
+        "ארון בגדים"
+      ],
+      "english": "wardrobe",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.vanity",
+      "category": "assembly",
+      "hebrew": [
+        "ארון אמבטיה",
+        "ארון כיור"
+      ],
+      "english": "vanity",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.kitchen",
+      "category": "assembly",
+      "hebrew": [
+        "מטבח",
+        "מטבחים"
+      ],
+      "english": "kitchen",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.island",
+      "category": "assembly",
+      "hebrew": [
+        "אי",
+        "אי מטבח"
+      ],
+      "english": "kitchen island",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.counter",
+      "category": "assembly",
+      "hebrew": [
+        "דלפק",
+        "דלפקים"
+      ],
+      "english": "counter",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.reception",
+      "category": "assembly",
+      "hebrew": [
+        "דלפק קבלה",
+        "עמדת קבלה"
+      ],
+      "english": "reception desk",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.display_cabinet",
+      "category": "assembly",
+      "hebrew": [
+        "ויטרינה",
+        "ארון תצוגה"
+      ],
+      "english": "display cabinet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.bookcase",
+      "category": "assembly",
+      "hebrew": [
+        "ספריה",
+        "ספרייה",
+        "כוורת"
+      ],
+      "english": "bookcase",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.table",
+      "category": "assembly",
+      "hebrew": [
+        "שולחן",
+        "שולחנות"
+      ],
+      "english": "table",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.desk",
+      "category": "assembly",
+      "hebrew": [
+        "שולחן עבודה",
+        "מכתבה"
+      ],
+      "english": "desk",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.bench",
+      "category": "assembly",
+      "hebrew": [
+        "ספסל",
+        "ספסלים"
+      ],
+      "english": "bench",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.sofa",
+      "category": "assembly",
+      "hebrew": [
+        "ספה",
+        "ספות"
+      ],
+      "english": "sofa",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.chair",
+      "category": "assembly",
+      "hebrew": [
+        "כיסא",
+        "כסא",
+        "כיסאות",
+        "כסאות"
+      ],
+      "english": "chair",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.partition",
+      "category": "assembly",
+      "hebrew": [
+        "מחיצת חלל",
+        "מחיצה דקורטיבית"
+      ],
+      "english": "room partition",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "assembly.door_set",
+      "category": "assembly",
+      "hebrew": [
+        "מכלול דלת",
+        "משקוף ודלת"
+      ],
+      "english": "door set",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.hinge",
+      "category": "hardware",
+      "hebrew": [
+        "ציר",
+        "צירים"
+      ],
+      "english": "hinge",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.concealed_hinge",
+      "category": "hardware",
+      "hebrew": [
+        "ציר סמוי",
+        "צירים סמויים"
+      ],
+      "english": "concealed hinge",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.piano_hinge",
+      "category": "hardware",
+      "hebrew": [
+        "ציר פסנתר"
+      ],
+      "english": "piano hinge",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.soft_close",
+      "category": "hardware",
+      "hebrew": [
+        "טריקה שקטה",
+        "סגירה שקטה",
+        "בולם"
+      ],
+      "english": "soft close",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.push_open",
+      "category": "hardware",
+      "hebrew": [
+        "פתיחה בלחיצה",
+        "טיפ און",
+        "טיפ-און",
+        "TIP ON"
+      ],
+      "english": "push to open",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.slide",
+      "category": "hardware",
+      "hebrew": [
+        "מסילה",
+        "מסילות",
+        "מסילת מגירה"
+      ],
+      "english": "drawer slide",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.full_extension",
+      "category": "hardware",
+      "hebrew": [
+        "שליפה מלאה",
+        "שליפה כפולה"
+      ],
+      "english": "full extension slide",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.partial_extension",
+      "category": "hardware",
+      "hebrew": [
+        "שליפה חלקית",
+        "שליפה אחת"
+      ],
+      "english": "partial extension slide",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.undermount_slide",
+      "category": "hardware",
+      "hebrew": [
+        "מסילה נסתרת",
+        "מסילות נסתרות"
+      ],
+      "english": "undermount drawer slide",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.telescopic_slide",
+      "category": "hardware",
+      "hebrew": [
+        "מסילה טלסקופית",
+        "מסילות כדוריות"
+      ],
+      "english": "telescopic slide",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.drawer_system",
+      "category": "hardware",
+      "hebrew": [
+        "מערכת מגירות",
+        "דופן מגירה מתכת"
+      ],
+      "english": "drawer system",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.lift_mechanism",
+      "category": "hardware",
+      "hebrew": [
+        "מנגנון קלפה",
+        "מנגנון הרמה"
+      ],
+      "english": "lift mechanism",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.gas_strut",
+      "category": "hardware",
+      "hebrew": [
+        "בוכנת גז",
+        "בוכנה",
+        "בוכנות"
+      ],
+      "english": "gas strut",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.handle",
+      "category": "hardware",
+      "hebrew": [
+        "ידית",
+        "ידיות"
+      ],
+      "english": "handle",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.edge_handle",
+      "category": "hardware",
+      "hebrew": [
+        "ידית רוכבת",
+        "ידית קנט"
+      ],
+      "english": "edge mounted handle",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.recessed_handle",
+      "category": "hardware",
+      "hebrew": [
+        "ידית שקועה",
+        "ידית חרוטה"
+      ],
+      "english": "recessed handle",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.profile_handle",
+      "category": "hardware",
+      "hebrew": [
+        "ידית פרופיל",
+        "פרופיל גולה",
+        "גולה"
+      ],
+      "english": "handle profile",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.knob",
+      "category": "hardware",
+      "hebrew": [
+        "כפתור",
+        "ידית כפתור"
+      ],
+      "english": "knob",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.shelf_support",
+      "category": "hardware",
+      "hebrew": [
+        "תומך מדף",
+        "תומכי מדף",
+        "פין מדף"
+      ],
+      "english": "shelf support",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.adjustable_foot",
+      "category": "hardware",
+      "hebrew": [
+        "רגלית מתכווננת",
+        "רגל מתכווננת"
+      ],
+      "english": "adjustable foot",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.cabinet_hanger",
+      "category": "hardware",
+      "hebrew": [
+        "תליה לארון",
+        "מתלה ארון"
+      ],
+      "english": "cabinet hanger",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.wall_bracket",
+      "category": "hardware",
+      "hebrew": [
+        "זווית תליה",
+        "קונזולה",
+        "זוויתן"
+      ],
+      "english": "wall bracket",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.connector",
+      "category": "hardware",
+      "hebrew": [
+        "מחבר",
+        "מחברים",
+        "פרזול חיבור"
+      ],
+      "english": "connector",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.cam_connector",
+      "category": "hardware",
+      "hebrew": [
+        "מחבר אקסצנטרי",
+        "מיניפיקס"
+      ],
+      "english": "cam connector",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.dowel",
+      "category": "hardware",
+      "hebrew": [
+        "דיבל עץ",
+        "דיבלים",
+        "דיבל"
+      ],
+      "english": "dowel or wall plug, context required",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.biscuit",
+      "category": "hardware",
+      "hebrew": [
+        "למלו",
+        "ביסקוויט"
+      ],
+      "english": "biscuit joint insert",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.screw",
+      "category": "hardware",
+      "hebrew": [
+        "בורג",
+        "ברגים"
+      ],
+      "english": "screw",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.wood_screw",
+      "category": "hardware",
+      "hebrew": [
+        "בורג עץ",
+        "ברגי עץ"
+      ],
+      "english": "wood screw",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.self_tapping_screw",
+      "category": "hardware",
+      "hebrew": [
+        "בורג קודח",
+        "ברגי פח"
+      ],
+      "english": "self tapping screw",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.bolt",
+      "category": "hardware",
+      "hebrew": [
+        "בורג מכונה",
+        "בורג מטרי"
+      ],
+      "english": "bolt",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.nut",
+      "category": "hardware",
+      "hebrew": [
+        "אום",
+        "אומים"
+      ],
+      "english": "nut",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.washer",
+      "category": "hardware",
+      "hebrew": [
+        "שייבה",
+        "דיסקית",
+        "דסקית"
+      ],
+      "english": "washer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.nail",
+      "category": "hardware",
+      "hebrew": [
+        "מסמר",
+        "מסמרים"
+      ],
+      "english": "nail",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.staple",
+      "category": "hardware",
+      "hebrew": [
+        "סיכה",
+        "סיכות",
+        "סיכות ריפוד"
+      ],
+      "english": "staple",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.anchor",
+      "category": "hardware",
+      "hebrew": [
+        "עוגן",
+        "עוגנים",
+        "ג'מבו"
+      ],
+      "english": "anchor",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.lock",
+      "category": "hardware",
+      "hebrew": [
+        "מנעול",
+        "מנעולים"
+      ],
+      "english": "lock",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.latch",
+      "category": "hardware",
+      "hebrew": [
+        "תפס",
+        "לשונית",
+        "סגר"
+      ],
+      "english": "latch",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.magnetic_catch",
+      "category": "hardware",
+      "hebrew": [
+        "מגנט לדלת",
+        "סגר מגנטי"
+      ],
+      "english": "magnetic catch",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.caster",
+      "category": "hardware",
+      "hebrew": [
+        "גלגל",
+        "גלגלים",
+        "גלגלי ריהוט"
+      ],
+      "english": "caster",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.gasket",
+      "category": "hardware",
+      "hebrew": [
+        "אטם",
+        "אטמים",
+        "פס אטימה"
+      ],
+      "english": "gasket",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.seal_brush",
+      "category": "hardware",
+      "hebrew": [
+        "מברשת אטימה",
+        "פס מברשת"
+      ],
+      "english": "brush seal",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.cable_grommet",
+      "category": "hardware",
+      "hebrew": [
+        "מעבר כבלים",
+        "רוזטה לכבלים"
+      ],
+      "english": "cable grommet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.vent_grille",
+      "category": "hardware",
+      "hebrew": [
+        "גריל אוורור",
+        "רשת אוורור"
+      ],
+      "english": "ventilation grille",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.led_strip",
+      "category": "hardware",
+      "hebrew": [
+        "פס לד",
+        "סרט לד",
+        "LED",
+        "תאורה מובנית"
+      ],
+      "english": "LED strip",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.led_profile",
+      "category": "hardware",
+      "hebrew": [
+        "פרופיל תאורה",
+        "פרופיל לד"
+      ],
+      "english": "LED profile",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.diffuser",
+      "category": "hardware",
+      "hebrew": [
+        "דיפיוזר",
+        "כיסוי חלבי לפרופיל"
+      ],
+      "english": "diffuser",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.led_driver",
+      "category": "hardware",
+      "hebrew": [
+        "דרייבר",
+        "ספק כוח",
+        "שנאי לד"
+      ],
+      "english": "LED driver",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.switch",
+      "category": "hardware",
+      "hebrew": [
+        "מפסק",
+        "מתג"
+      ],
+      "english": "switch",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.sensor",
+      "category": "hardware",
+      "hebrew": [
+        "חיישן",
+        "סנסור"
+      ],
+      "english": "sensor",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "hardware.socket",
+      "category": "hardware",
+      "hebrew": [
+        "שקע",
+        "שקעים"
+      ],
+      "english": "socket",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.cut",
+      "category": "operation",
+      "hebrew": [
+        "חיתוך",
+        "ניסור",
+        "חתוך"
+      ],
+      "english": "cutting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.rip_cut",
+      "category": "operation",
+      "hebrew": [
+        "ניסור לאורך",
+        "חיתוך לאורך"
+      ],
+      "english": "rip cutting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.cross_cut",
+      "category": "operation",
+      "hebrew": [
+        "ניסור לרוחב",
+        "חיתוך לרוחב"
+      ],
+      "english": "cross cutting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.mitre",
+      "category": "operation",
+      "hebrew": [
+        "גרונג",
+        "חיתוך בזווית",
+        "גירונג"
+      ],
+      "english": "mitre cutting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.bevel",
+      "category": "operation",
+      "hebrew": [
+        "פאזה",
+        "שיפוע",
+        "קטימת פינה"
+      ],
+      "english": "bevel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.cnc",
+      "category": "operation",
+      "hebrew": [
+        "CNC",
+        "סי אן סי",
+        "עיבוד ממוחשב"
+      ],
+      "english": "CNC machining",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.routing",
+      "category": "operation",
+      "hebrew": [
+        "כרסום",
+        "כרסום צורני"
+      ],
+      "english": "routing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.groove",
+      "category": "operation",
+      "hebrew": [
+        "חריץ",
+        "חריצים",
+        "חריצה",
+        "מגרעת לתאורה"
+      ],
+      "english": "groove",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.rebate",
+      "category": "operation",
+      "hebrew": [
+        "מגרעת",
+        "מדרגה",
+        "רבט"
+      ],
+      "english": "rebate",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.drill",
+      "category": "operation",
+      "hebrew": [
+        "קידוח",
+        "קדח",
+        "קדחים",
+        "קידוחים"
+      ],
+      "english": "drilling",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.boring",
+      "category": "operation",
+      "hebrew": [
+        "קידוח כוס",
+        "קדח כוס",
+        "קידוח לציר"
+      ],
+      "english": "hinge cup boring",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.countersink",
+      "category": "operation",
+      "hebrew": [
+        "שיקוע",
+        "שקע לבורג"
+      ],
+      "english": "countersinking",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.thread",
+      "category": "operation",
+      "hebrew": [
+        "הברזה",
+        "תבריג"
+      ],
+      "english": "threading",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.edge_banding",
+      "category": "operation",
+      "hebrew": [
+        "הדבקת קנטים",
+        "קנטינג"
+      ],
+      "english": "edge banding",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.laminate",
+      "category": "operation",
+      "hebrew": [
+        "הדבקת פורמייקה",
+        "הדבקת ציפוי"
+      ],
+      "english": "laminating",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.veneer_press",
+      "category": "operation",
+      "hebrew": [
+        "הדבקת פורניר",
+        "כבישת פורניר"
+      ],
+      "english": "veneer pressing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.glue_up",
+      "category": "operation",
+      "hebrew": [
+        "הדבקה",
+        "הדבקות"
+      ],
+      "english": "gluing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.planing",
+      "category": "operation",
+      "hebrew": [
+        "הקצעה",
+        "הקצעת עץ"
+      ],
+      "english": "planing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.thicknessing",
+      "category": "operation",
+      "hebrew": [
+        "הקצעת עובי",
+        "כיול עובי"
+      ],
+      "english": "thicknessing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.sanding",
+      "category": "operation",
+      "hebrew": [
+        "שיוף",
+        "ליטוש",
+        "נייר לטש"
+      ],
+      "english": "sanding",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.polishing",
+      "category": "operation",
+      "hebrew": [
+        "הברקה",
+        "מירוק"
+      ],
+      "english": "polishing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.spraying",
+      "category": "operation",
+      "hebrew": [
+        "התזה",
+        "צביעה בהתזה"
+      ],
+      "english": "spraying",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.brushing",
+      "category": "operation",
+      "hebrew": [
+        "צביעה במברשת"
+      ],
+      "english": "brush coating",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.rolling",
+      "category": "operation",
+      "hebrew": [
+        "צביעה ברולר"
+      ],
+      "english": "roller coating",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.drying",
+      "category": "operation",
+      "hebrew": [
+        "ייבוש",
+        "זמן ייבוש"
+      ],
+      "english": "drying",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.curing",
+      "category": "operation",
+      "hebrew": [
+        "הקשיה",
+        "אשפרה"
+      ],
+      "english": "curing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.bending",
+      "category": "operation",
+      "hebrew": [
+        "כיפוף",
+        "כיפוף פח"
+      ],
+      "english": "bending",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.rolling_metal",
+      "category": "operation",
+      "hebrew": [
+        "ערגול"
+      ],
+      "english": "rolling metal",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.welding",
+      "category": "operation",
+      "hebrew": [
+        "ריתוך",
+        "ריתוכים"
+      ],
+      "english": "welding",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.tig",
+      "category": "operation",
+      "hebrew": [
+        "ריתוך ארגון",
+        "TIG"
+      ],
+      "english": "TIG welding",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.mig",
+      "category": "operation",
+      "hebrew": [
+        "ריתוך מיג",
+        "MIG",
+        "MAG"
+      ],
+      "english": "MIG MAG welding",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.brazing",
+      "category": "operation",
+      "hebrew": [
+        "הלחמה קשה"
+      ],
+      "english": "brazing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.soldering",
+      "category": "operation",
+      "hebrew": [
+        "הלחמה"
+      ],
+      "english": "soldering",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.laser_cut",
+      "category": "operation",
+      "hebrew": [
+        "חיתוך לייזר",
+        "לייזר"
+      ],
+      "english": "laser cutting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.waterjet",
+      "category": "operation",
+      "hebrew": [
+        "חיתוך מים",
+        "ווטר ג'ט"
+      ],
+      "english": "waterjet cutting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.plasma",
+      "category": "operation",
+      "hebrew": [
+        "חיתוך פלזמה"
+      ],
+      "english": "plasma cutting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.punch",
+      "category": "operation",
+      "hebrew": [
+        "ניקוב",
+        "ניקובים"
+      ],
+      "english": "punching",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.grinding",
+      "category": "operation",
+      "hebrew": [
+        "השחזה",
+        "השחזת ריתוכים"
+      ],
+      "english": "grinding",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.assembly",
+      "category": "operation",
+      "hebrew": [
+        "הרכבה",
+        "הרכבות"
+      ],
+      "english": "assembly",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.installation",
+      "category": "operation",
+      "hebrew": [
+        "התקנה",
+        "התקנות",
+        "הרכבה באתר"
+      ],
+      "english": "installation",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.disassembly",
+      "category": "operation",
+      "hebrew": [
+        "פירוק",
+        "פירוקים"
+      ],
+      "english": "disassembly",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.transport",
+      "category": "operation",
+      "hebrew": [
+        "הובלה",
+        "משלוח",
+        "שינוע"
+      ],
+      "english": "transport",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.packing",
+      "category": "operation",
+      "hebrew": [
+        "אריזה",
+        "אריזות"
+      ],
+      "english": "packing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.templating",
+      "category": "operation",
+      "hebrew": [
+        "לקיחת שבלונה",
+        "תבנית",
+        "שבלונה"
+      ],
+      "english": "templating",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.measurement",
+      "category": "operation",
+      "hebrew": [
+        "מדידה",
+        "מדידות",
+        "מדידת שטח"
+      ],
+      "english": "site measurement",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.upholstery",
+      "category": "operation",
+      "hebrew": [
+        "ריפוד",
+        "עבודת רפד"
+      ],
+      "english": "upholstery",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.sewing",
+      "category": "operation",
+      "hebrew": [
+        "תפירה",
+        "תפירות"
+      ],
+      "english": "sewing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.tufting",
+      "category": "operation",
+      "hebrew": [
+        "קפיטונאז'",
+        "כפתור ריפוד"
+      ],
+      "english": "tufting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.bookmatch",
+      "category": "operation",
+      "hebrew": [
+        "בוקמאץ'",
+        "התאמת פורניר",
+        "התאמת סיבים"
+      ],
+      "english": "veneer matching",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.grain_direction",
+      "category": "operation",
+      "hebrew": [
+        "כיוון סיבים",
+        "כיוון הפורניר"
+      ],
+      "english": "grain direction",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.round_corner",
+      "category": "operation",
+      "hebrew": [
+        "פינה מעוגלת",
+        "עיגול פינות",
+        "רדיוס פינה"
+      ],
+      "english": "rounded corner",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.cutout",
+      "category": "operation",
+      "hebrew": [
+        "פתח",
+        "פתחים",
+        "חיתוך לכיור",
+        "חור לכיור"
+      ],
+      "english": "cutout",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.joint",
+      "category": "operation",
+      "hebrew": [
+        "חיבור",
+        "חיבורים"
+      ],
+      "english": "joint",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.mortise_tenon",
+      "category": "operation",
+      "hebrew": [
+        "סין וגרז",
+        "סין וגרזים"
+      ],
+      "english": "mortise and tenon",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.dovetail",
+      "category": "operation",
+      "hebrew": [
+        "זנב סנונית"
+      ],
+      "english": "dovetail joint",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.finger_joint",
+      "category": "operation",
+      "hebrew": [
+        "חיבור אצבעות",
+        "פינגר ג'וינט"
+      ],
+      "english": "finger joint",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "operation.weld_seam",
+      "category": "operation",
+      "hebrew": [
+        "תפר ריתוך",
+        "ריתוך רציף"
+      ],
+      "english": "weld seam",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.width",
+      "category": "dimension",
+      "hebrew": [
+        "רוחב",
+        "רחב"
+      ],
+      "english": "width",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.height",
+      "category": "dimension",
+      "hebrew": [
+        "גובה",
+        "גבהים"
+      ],
+      "english": "height",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.depth",
+      "category": "dimension",
+      "hebrew": [
+        "עומק"
+      ],
+      "english": "depth",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.length",
+      "category": "dimension",
+      "hebrew": [
+        "אורך",
+        "אורכים"
+      ],
+      "english": "length",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.thickness",
+      "category": "dimension",
+      "hebrew": [
+        "עובי",
+        "עוביים"
+      ],
+      "english": "thickness",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.diameter",
+      "category": "dimension",
+      "hebrew": [
+        "קוטר",
+        "קטרים",
+        "Ø",
+        "⌀"
+      ],
+      "english": "diameter",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.radius",
+      "category": "dimension",
+      "hebrew": [
+        "רדיוס",
+        "R"
+      ],
+      "english": "radius",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.spacing",
+      "category": "dimension",
+      "hebrew": [
+        "מרווח",
+        "מרווחים",
+        "מרחק"
+      ],
+      "english": "spacing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.clearance",
+      "category": "dimension",
+      "hebrew": [
+        "מידת פנים",
+        "מידה פנימית",
+        "נטו"
+      ],
+      "english": "clear internal dimension",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.overall",
+      "category": "dimension",
+      "hebrew": [
+        "מידה כללית",
+        "מידות חוץ",
+        "ברוטו"
+      ],
+      "english": "overall dimension",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.level",
+      "category": "dimension",
+      "hebrew": [
+        "מפלס",
+        "גובה מפני ריצוף",
+        "אפס אפס"
+      ],
+      "english": "level",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.scale",
+      "category": "dimension",
+      "hebrew": [
+        "קנה מידה",
+        "קנ״מ",
+        "קנמ"
+      ],
+      "english": "drawing scale",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.millimetre",
+      "category": "dimension",
+      "hebrew": [
+        "מ״מ",
+        "מ\"מ",
+        "ממ",
+        "mm"
+      ],
+      "english": "millimetre",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.centimetre",
+      "category": "dimension",
+      "hebrew": [
+        "ס״מ",
+        "ס\"מ",
+        "סמ",
+        "cm"
+      ],
+      "english": "centimetre",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.metre",
+      "category": "dimension",
+      "hebrew": [
+        "מטר",
+        "מטרים",
+        "מ'",
+        "m"
+      ],
+      "english": "metre",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.square_metre",
+      "category": "dimension",
+      "hebrew": [
+        "מ״ר",
+        "מ\"ר",
+        "מטר רבוע",
+        "m2",
+        "m²"
+      ],
+      "english": "square metre",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.cubic_metre",
+      "category": "dimension",
+      "hebrew": [
+        "מ״ק",
+        "מ\"ק",
+        "מטר מעוקב",
+        "m3",
+        "m³"
+      ],
+      "english": "cubic metre",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.linear_metre",
+      "category": "dimension",
+      "hebrew": [
+        "מטר רץ",
+        "מ\"א",
+        "מ״א",
+        "מטר אורך"
+      ],
+      "english": "linear metre",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.piece",
+      "category": "dimension",
+      "hebrew": [
+        "יחידה",
+        "יחידות",
+        "יח'",
+        "יח׳",
+        "יח"
+      ],
+      "english": "piece",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.pair",
+      "category": "dimension",
+      "hebrew": [
+        "זוג",
+        "זוגות"
+      ],
+      "english": "pair",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.set",
+      "category": "dimension",
+      "hebrew": [
+        "סט",
+        "סטים",
+        "מערכת"
+      ],
+      "english": "set",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.sheet",
+      "category": "dimension",
+      "hebrew": [
+        "לוח",
+        "לוחות",
+        "פלטה",
+        "פלטות"
+      ],
+      "english": "sheet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.kilogram",
+      "category": "dimension",
+      "hebrew": [
+        "ק״ג",
+        "ק\"ג",
+        "קג",
+        "kg"
+      ],
+      "english": "kilogram",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.litre",
+      "category": "dimension",
+      "hebrew": [
+        "ליטר",
+        "ל'",
+        "L"
+      ],
+      "english": "litre",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.percent",
+      "category": "dimension",
+      "hebrew": [
+        "אחוז",
+        "אחוזים",
+        "%"
+      ],
+      "english": "percent",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "dimension.degree",
+      "category": "dimension",
+      "hebrew": [
+        "מעלה",
+        "מעלות",
+        "°"
+      ],
+      "english": "degree",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.all",
+      "category": "qualifier",
+      "hebrew": [
+        "כל",
+        "בכל",
+        "בכל אחד",
+        "לכל",
+        "כולם"
+      ],
+      "english": "all or each, preserve scope",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.per_cabinet",
+      "category": "qualifier",
+      "hebrew": [
+        "בכל ארון",
+        "בתוך כל הארונות",
+        "לכל ארון"
+      ],
+      "english": "per cabinet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.equal",
+      "category": "qualifier",
+      "hebrew": [
+        "זהה",
+        "זהים",
+        "שווה",
+        "שווים",
+        "בגבהים זהים"
+      ],
+      "english": "equal",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.except",
+      "category": "qualifier",
+      "hebrew": [
+        "למעט",
+        "מלבד",
+        "פרט ל",
+        "חוץ מ"
+      ],
+      "english": "except",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.without",
+      "category": "qualifier",
+      "hebrew": [
+        "ללא",
+        "בלי",
+        "לא כולל"
+      ],
+      "english": "without",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.including",
+      "category": "qualifier",
+      "hebrew": [
+        "כולל",
+        "כלול",
+        "לרבות"
+      ],
+      "english": "including",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.equivalent",
+      "category": "qualifier",
+      "hebrew": [
+        "שווה ערך",
+        "ש״ע",
+        "ש\"ע",
+        "שו״ע",
+        "או שווה ערך"
+      ],
+      "english": "or equivalent, not exact brand",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.approved",
+      "category": "qualifier",
+      "hebrew": [
+        "מאושר",
+        "באישור",
+        "לאישור"
+      ],
+      "english": "approval qualifier",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.by_others",
+      "category": "qualifier",
+      "hebrew": [
+        "על ידי אחרים",
+        "ע״י אחרים",
+        "באחריות המזמין",
+        "לא לביצוע"
+      ],
+      "english": "by others",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.existing",
+      "category": "qualifier",
+      "hebrew": [
+        "קיים",
+        "קיימת",
+        "קיימים"
+      ],
+      "english": "existing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.new",
+      "category": "qualifier",
+      "hebrew": [
+        "חדש",
+        "חדשה",
+        "חדשים"
+      ],
+      "english": "new",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.optional",
+      "category": "qualifier",
+      "hebrew": [
+        "אופציונלי",
+        "אופציה",
+        "חלופה"
+      ],
+      "english": "optional or alternative",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.approximately",
+      "category": "qualifier",
+      "hebrew": [
+        "בקירוב",
+        "בערך",
+        "כ",
+        "כ-"
+      ],
+      "english": "approximate",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.minimum",
+      "category": "qualifier",
+      "hebrew": [
+        "מינימום",
+        "לפחות",
+        "מזערי"
+      ],
+      "english": "minimum",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.maximum",
+      "category": "qualifier",
+      "hebrew": [
+        "מקסימום",
+        "לכל היותר",
+        "מירבי"
+      ],
+      "english": "maximum",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.inside",
+      "category": "qualifier",
+      "hebrew": [
+        "פנים",
+        "פנימי",
+        "פנימית",
+        "בתוך"
+      ],
+      "english": "interior",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.outside",
+      "category": "qualifier",
+      "hebrew": [
+        "חוץ",
+        "חיצוני",
+        "חיצונית"
+      ],
+      "english": "exterior",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.visible",
+      "category": "qualifier",
+      "hebrew": [
+        "גלוי",
+        "חשוף",
+        "נראה"
+      ],
+      "english": "visible",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.concealed",
+      "category": "qualifier",
+      "hebrew": [
+        "סמוי",
+        "נסתר",
+        "נסתרת"
+      ],
+      "english": "concealed",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.fixed",
+      "category": "qualifier",
+      "hebrew": [
+        "קבוע",
+        "קבועה"
+      ],
+      "english": "fixed",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.adjustable",
+      "category": "qualifier",
+      "hebrew": [
+        "מתכוונן",
+        "מתכווננת"
+      ],
+      "english": "adjustable",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.removable",
+      "category": "qualifier",
+      "hebrew": [
+        "נשלף",
+        "נשלפת",
+        "ניתן לפירוק"
+      ],
+      "english": "removable",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.right",
+      "category": "qualifier",
+      "hebrew": [
+        "ימין",
+        "ימני",
+        "ימנית"
+      ],
+      "english": "right",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.left",
+      "category": "qualifier",
+      "hebrew": [
+        "שמאל",
+        "שמאלי",
+        "שמאלית"
+      ],
+      "english": "left",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.top",
+      "category": "qualifier",
+      "hebrew": [
+        "עליון",
+        "עליונה",
+        "למעלה"
+      ],
+      "english": "upper",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.bottom",
+      "category": "qualifier",
+      "hebrew": [
+        "תחתון",
+        "תחתונה",
+        "למטה"
+      ],
+      "english": "lower",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.front",
+      "category": "qualifier",
+      "hebrew": [
+        "קדמי",
+        "קדמית"
+      ],
+      "english": "front",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.rear",
+      "category": "qualifier",
+      "hebrew": [
+        "אחורי",
+        "אחורית"
+      ],
+      "english": "rear",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.not_shown",
+      "category": "qualifier",
+      "hebrew": [
+        "לא מוצג",
+        "לא משורטט",
+        "לא מסומן"
+      ],
+      "english": "not shown",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.verify_site",
+      "category": "qualifier",
+      "hebrew": [
+        "למדוד באתר",
+        "לפי מדידה",
+        "לוודא בשטח"
+      ],
+      "english": "verify on site",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.according_detail",
+      "category": "qualifier",
+      "hebrew": [
+        "לפי פרט",
+        "ראה פרט",
+        "ע״פ פרט"
+      ],
+      "english": "according to detail",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.according_plan",
+      "category": "qualifier",
+      "hebrew": [
+        "לפי תכנית",
+        "לפי תוכנית",
+        "עפ״י תכנית"
+      ],
+      "english": "according to plan",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.typical",
+      "category": "qualifier",
+      "hebrew": [
+        "טיפוסי",
+        "חוזר",
+        "פרט טיפוסי"
+      ],
+      "english": "typical repeated detail",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "qualifier.unit_unknown",
+      "category": "qualifier",
+      "hebrew": [
+        "מידות לא מצוינות",
+        "יחידות לא מצוינות"
+      ],
+      "english": "units unspecified",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.plan",
+      "category": "document",
+      "hebrew": [
+        "תכנית",
+        "תוכנית",
+        "מבט על"
+      ],
+      "english": "plan view",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.elevation",
+      "category": "document",
+      "hebrew": [
+        "חזית",
+        "מבט חזית"
+      ],
+      "english": "elevation view",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.section",
+      "category": "document",
+      "hebrew": [
+        "חתך",
+        "חתכים"
+      ],
+      "english": "section",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.detail",
+      "category": "document",
+      "hebrew": [
+        "פרט",
+        "פרטים"
+      ],
+      "english": "detail",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.isometric",
+      "category": "document",
+      "hebrew": [
+        "איזומטריה",
+        "מבט איזומטרי",
+        "אקסונומטריה"
+      ],
+      "english": "isometric view",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.render",
+      "category": "document",
+      "hebrew": [
+        "הדמיה",
+        "הדמיות"
+      ],
+      "english": "render",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.specification",
+      "category": "document",
+      "hebrew": [
+        "מפרט",
+        "מפרט טכני",
+        "הערות נגרות"
+      ],
+      "english": "specification",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.schedule",
+      "category": "document",
+      "hebrew": [
+        "רשימה",
+        "טבלה",
+        "רשימת נגרות"
+      ],
+      "english": "schedule",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.revision",
+      "category": "document",
+      "hebrew": [
+        "מהדורה",
+        "עדכון",
+        "רביזיה"
+      ],
+      "english": "revision",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.approved_execution",
+      "category": "document",
+      "hebrew": [
+        "לביצוע",
+        "תכנית לביצוע"
+      ],
+      "english": "for execution",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "document.drawing_only",
+      "category": "document",
+      "hebrew": [
+        "לעיון",
+        "למכרז",
+        "לא לביצוע"
+      ],
+      "english": "drawing issue status",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.blum",
+      "category": "brand",
+      "hebrew": [
+        "בלום",
+        "BLUM"
+      ],
+      "english": "Blum, not a hardware specification",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.hettich",
+      "category": "brand",
+      "hebrew": [
+        "הטיש",
+        "Hettich"
+      ],
+      "english": "Hettich",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.grass",
+      "category": "brand",
+      "hebrew": [
+        "גראס",
+        "Grass"
+      ],
+      "english": "Grass",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.bluran",
+      "category": "brand",
+      "hebrew": [
+        "בלורן",
+        "בלוראן",
+        "Bluran"
+      ],
+      "english": "Bluran",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.averbuch",
+      "category": "brand",
+      "hebrew": [
+        "אברבוך",
+        "Averbuch"
+      ],
+      "english": "Averbuch",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.egger",
+      "category": "brand",
+      "hebrew": [
+        "אגר",
+        "Egger"
+      ],
+      "english": "Egger",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.kronospan",
+      "category": "brand",
+      "hebrew": [
+        "קרונוספאן",
+        "קרונוספן",
+        "Kronospan"
+      ],
+      "english": "Kronospan",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.finsa",
+      "category": "brand",
+      "hebrew": [
+        "פינסה",
+        "Finsa"
+      ],
+      "english": "Finsa",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.formica",
+      "category": "brand",
+      "hebrew": [
+        "פורמייקה",
+        "Formica"
+      ],
+      "english": "Formica, also generic HPL usage",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.fundermax",
+      "category": "brand",
+      "hebrew": [
+        "פונדרמקס",
+        "Fundermax"
+      ],
+      "english": "Fundermax",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.caesarstone",
+      "category": "brand",
+      "hebrew": [
+        "אבן קיסר",
+        "Caesarstone"
+      ],
+      "english": "Caesarstone",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.corian",
+      "category": "brand",
+      "hebrew": [
+        "קוריאן",
+        "Corian"
+      ],
+      "english": "Corian",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.dekton",
+      "category": "brand",
+      "hebrew": [
+        "דקטון",
+        "Dekton"
+      ],
+      "english": "Dekton",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.fenix",
+      "category": "brand",
+      "hebrew": [
+        "פניקס",
+        "FENIX"
+      ],
+      "english": "FENIX",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.tambour",
+      "category": "brand",
+      "hebrew": [
+        "טמבור",
+        "Tambour"
+      ],
+      "english": "Tambour",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.nirlat",
+      "category": "brand",
+      "hebrew": [
+        "נירלט",
+        "Nirlat"
+      ],
+      "english": "Nirlat",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.tandem",
+      "category": "brand",
+      "hebrew": [
+        "טנדם",
+        "TANDEM"
+      ],
+      "english": "Blum TANDEM product range",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.movento",
+      "category": "brand",
+      "hebrew": [
+        "מובנטו",
+        "MOVENTO"
+      ],
+      "english": "Blum MOVENTO product range",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.legrabox",
+      "category": "brand",
+      "hebrew": [
+        "לגראבוקס",
+        "LEGRABOX"
+      ],
+      "english": "Blum LEGRABOX product range",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "brand.aventos",
+      "category": "brand",
+      "hebrew": [
+        "אוונטוס",
+        "AVENTOS"
+      ],
+      "english": "Blum AVENTOS product range",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.white",
+      "category": "color",
+      "hebrew": [
+        "לבן",
+        "לבנה"
+      ],
+      "english": "white",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.off_white",
+      "category": "color",
+      "hebrew": [
+        "לבן שבור",
+        "אוף וייט"
+      ],
+      "english": "off white",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.cream",
+      "category": "color",
+      "hebrew": [
+        "שמנת",
+        "קרם"
+      ],
+      "english": "cream",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.ivory",
+      "category": "color",
+      "hebrew": [
+        "שנהב"
+      ],
+      "english": "ivory",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.black",
+      "category": "color",
+      "hebrew": [
+        "שחור",
+        "שחורה"
+      ],
+      "english": "black",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.grey",
+      "category": "color",
+      "hebrew": [
+        "אפור",
+        "אפורה"
+      ],
+      "english": "grey",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.light_grey",
+      "category": "color",
+      "hebrew": [
+        "אפור בהיר"
+      ],
+      "english": "light grey",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.dark_grey",
+      "category": "color",
+      "hebrew": [
+        "אפור כהה"
+      ],
+      "english": "dark grey",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.anthracite",
+      "category": "color",
+      "hebrew": [
+        "אנתרציט"
+      ],
+      "english": "anthracite",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.graphite",
+      "category": "color",
+      "hebrew": [
+        "גרפיט"
+      ],
+      "english": "graphite",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.silver",
+      "category": "color",
+      "hebrew": [
+        "כסף",
+        "כסוף"
+      ],
+      "english": "silver",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.gold",
+      "category": "color",
+      "hebrew": [
+        "זהב",
+        "זהוב"
+      ],
+      "english": "gold",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.bronze",
+      "category": "color",
+      "hebrew": [
+        "ברונזה"
+      ],
+      "english": "bronze colour",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.copper",
+      "category": "color",
+      "hebrew": [
+        "נחושת"
+      ],
+      "english": "copper colour",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.beige",
+      "category": "color",
+      "hebrew": [
+        "בז'",
+        "בז׳",
+        "בז"
+      ],
+      "english": "beige",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.sand",
+      "category": "color",
+      "hebrew": [
+        "חול",
+        "גוון חול"
+      ],
+      "english": "sand",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.taupe",
+      "category": "color",
+      "hebrew": [
+        "טאופ",
+        "טופ"
+      ],
+      "english": "taupe",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.greige",
+      "category": "color",
+      "hebrew": [
+        "גרייז'",
+        "גרייג'"
+      ],
+      "english": "greige",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.brown",
+      "category": "color",
+      "hebrew": [
+        "חום",
+        "חומה"
+      ],
+      "english": "brown",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.light_brown",
+      "category": "color",
+      "hebrew": [
+        "חום בהיר"
+      ],
+      "english": "light brown",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.dark_brown",
+      "category": "color",
+      "hebrew": [
+        "חום כהה"
+      ],
+      "english": "dark brown",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.chocolate",
+      "category": "color",
+      "hebrew": [
+        "שוקולד"
+      ],
+      "english": "chocolate",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.coffee",
+      "category": "color",
+      "hebrew": [
+        "קפה"
+      ],
+      "english": "coffee",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.caramel",
+      "category": "color",
+      "hebrew": [
+        "קרמל"
+      ],
+      "english": "caramel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.hazelnut",
+      "category": "color",
+      "hebrew": [
+        "לוז"
+      ],
+      "english": "hazelnut",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.red",
+      "category": "color",
+      "hebrew": [
+        "אדום",
+        "אדומה"
+      ],
+      "english": "red",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.burgundy",
+      "category": "color",
+      "hebrew": [
+        "בורדו"
+      ],
+      "english": "burgundy",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.terracotta",
+      "category": "color",
+      "hebrew": [
+        "טרקוטה"
+      ],
+      "english": "terracotta",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.orange",
+      "category": "color",
+      "hebrew": [
+        "כתום",
+        "כתומה"
+      ],
+      "english": "orange",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.yellow",
+      "category": "color",
+      "hebrew": [
+        "צהוב",
+        "צהובה"
+      ],
+      "english": "yellow",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.mustard",
+      "category": "color",
+      "hebrew": [
+        "חרדל"
+      ],
+      "english": "mustard",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.green",
+      "category": "color",
+      "hebrew": [
+        "ירוק",
+        "ירוקה"
+      ],
+      "english": "green",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.olive",
+      "category": "color",
+      "hebrew": [
+        "זית",
+        "ירוק זית"
+      ],
+      "english": "olive",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.sage",
+      "category": "color",
+      "hebrew": [
+        "מרווה",
+        "ירוק מרווה"
+      ],
+      "english": "sage",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.mint",
+      "category": "color",
+      "hebrew": [
+        "מנטה",
+        "ירוק מנטה"
+      ],
+      "english": "mint",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.forest_green",
+      "category": "color",
+      "hebrew": [
+        "ירוק יער"
+      ],
+      "english": "forest green",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.blue",
+      "category": "color",
+      "hebrew": [
+        "כחול",
+        "כחולה"
+      ],
+      "english": "blue",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.light_blue",
+      "category": "color",
+      "hebrew": [
+        "תכלת",
+        "כחול בהיר"
+      ],
+      "english": "light blue",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.navy",
+      "category": "color",
+      "hebrew": [
+        "כחול נייבי",
+        "כחול כהה"
+      ],
+      "english": "navy",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.turquoise",
+      "category": "color",
+      "hebrew": [
+        "טורקיז"
+      ],
+      "english": "turquoise",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.petrol",
+      "category": "color",
+      "hebrew": [
+        "פטרול"
+      ],
+      "english": "petrol",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.purple",
+      "category": "color",
+      "hebrew": [
+        "סגול",
+        "סגולה"
+      ],
+      "english": "purple",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.lilac",
+      "category": "color",
+      "hebrew": [
+        "לילך"
+      ],
+      "english": "lilac",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.pink",
+      "category": "color",
+      "hebrew": [
+        "ורוד",
+        "ורודה"
+      ],
+      "english": "pink",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.blush",
+      "category": "color",
+      "hebrew": [
+        "ורוד עתיק"
+      ],
+      "english": "blush",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.transparent",
+      "category": "color",
+      "hebrew": [
+        "שקוף",
+        "שקופה"
+      ],
+      "english": "transparent",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.translucent",
+      "category": "color",
+      "hebrew": [
+        "שקוף למחצה"
+      ],
+      "english": "translucent",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.natural",
+      "category": "color",
+      "hebrew": [
+        "טבעי",
+        "טבעית"
+      ],
+      "english": "natural",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.bleached",
+      "category": "color",
+      "hebrew": [
+        "מולבן",
+        "מולבנת"
+      ],
+      "english": "bleached",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.smoked",
+      "category": "color",
+      "hebrew": [
+        "מעושן",
+        "מעושנת"
+      ],
+      "english": "smoked",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.rust",
+      "category": "color",
+      "hebrew": [
+        "חלודה",
+        "חלוד"
+      ],
+      "english": "rust colour",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.pearl",
+      "category": "color",
+      "hebrew": [
+        "פנינה",
+        "פנינתי"
+      ],
+      "english": "pearl",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.metallic",
+      "category": "color",
+      "hebrew": [
+        "מטאלי",
+        "מטלית"
+      ],
+      "english": "metallic",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.ral",
+      "category": "color",
+      "hebrew": [
+        "RAL",
+        "ראל"
+      ],
+      "english": "RAL code, preserve full digits",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "color.ncs",
+      "category": "color",
+      "hebrew": [
+        "NCS",
+        "אן סי אס"
+      ],
+      "english": "NCS code, preserve full identifier",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+    },
+    {
+      "id": "material.eps",
+      "category": "material",
+      "hebrew": [
+        "EPS",
+        "קלקר",
+        "פוליסטירן מוקצף"
+      ],
+      "english": "expanded polystyrene insulation",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only; preserve exact declared grade."
+    }
+  ]
+}

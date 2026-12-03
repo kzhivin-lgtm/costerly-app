@@ -61,7 +61,7 @@ def add_push_latches(parts, analyze, views, input_rows):
         door_counts = Counter(row.get("instance_ref") for scope in scopes for row in scope["parts"]
                               if row["role"] == "door_front")
         installed = {row.get("instance_ref") for scope in scopes for row in scope["parts"]
-                     if row["role"] == "push_latch"}
+                     if row["role"] in {"push_latch", "handle"}}
         for scope in scopes:
             for door in tuple(scope["parts"]):
                 ref = door.get("instance_ref")

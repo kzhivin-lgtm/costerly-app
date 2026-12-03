@@ -10,13 +10,15 @@ def pixel_scale(view, axis, printed):
     anchors = [row for row in printed[view["view_id"]] if row["axis"] == axis]
     scales = [row["value_mm"] * 1000 / (size * (row["bounds"][1] - row["bounds"][0])) for row in anchors]
     if not scales:
-        return None
+        from use_cases.estimation_geometry_scale import corroborated_scale
+        return corroborated_scale(view, printed)
     scale = median(scales)
     # Prefer the longest dimension when the other dimensions agree with it.
     # Very short dimensions can be distorted by trim and arrow placement.
     source = max(anchors, key=lambda row: row["value_mm"])
     if not all(abs(value / scale - 1) < .045 for value in scales):
-        return None
+        from use_cases.estimation_geometry_scale import corroborated_scale
+        return corroborated_scale(view, printed)
     return source["value_mm"] * 1000 / (size * (source["bounds"][1] - source["bounds"][0])), source
 
 
@@ -99,6 +101,59 @@ def front_envelopes(plan, views):
     return records
 
 
+def calibrated_owned_routes(views, plan, records, printed, direct_links):
+    """Register linked views through one uniquely matching owned cabinet span.
+
+    A plan footprint may include an appliance opening absent from the cabinet
+    front BOM. Therefore the entire drawing frame need not match each block.
+    Validate each possible axis/direction against all owned spans, not page axes.
+    """
+    front_ids = {r["view"] for r in records.values()}
+    if len(front_ids) != 1 or not front_ids <= direct_links:
+        return {}
+    vid, = front_ids
+    scale = pixel_scale(views[vid], "x", printed)
+    if not scale:
+        return {}
+    candidates = [c for c in plan["candidates"] if rectangular(c)]
+    if not candidates:
+        return {}
+    frame = envelope(c["bbox"] for c in candidates)
+    options = []
+    for axis in (0, 1):
+        plan_scale = pixel_scale(plan, "xy"[axis], printed)
+        if not plan_scale:
+            continue
+        ratio = scale[0]/plan_scale[0]
+        for record in records.values():
+            left, right = record["box"][::2]
+            for c in candidates:
+                lo, hi = c["bbox"][axis::2]
+                if abs((right-left)*ratio/(hi-lo)-1) > .035:
+                    continue
+                for sign in (-1, 1):
+                    start = lo if sign == 1 else hi
+                    projected = [sorted(start+sign*ratio*(x-left) for x in r["box"][::2])
+                                 for r in records.values()]
+                    if any(a < frame[axis]-3 or b > frame[axis+2]+3 for a,b in projected):
+                        continue
+                    # A route must keep every cabinet span inside some physical
+                    # footprint; nearby graphics and page edges cannot anchor it.
+                    if not all(any(ca[axis]-3 <= a and b <= ca[axis+2]+3
+                                   for ca in (c["bbox"] for c in candidates)) for a,b in projected):
+                        continue
+                    route = (axis, start, sign*ratio, left, [c["id"]])
+                    if not any(axis == old[0] and all(abs((start+sign*ratio*(x-left))-
+                            (old[1]+old[2]*(x-old[3]))) <= 3
+                            for r in records.values() for x in r["box"][::2]) for old in options):
+                        options.append(route)
+    if len(options) == 1:
+        for record in records.values():
+            record["registered_owned_span"] = True
+        return {vid: options[0]}
+    return {}
+
+
 def orient_elevations(views, plan, records, printed, linked, span, bind_dimension, *, direct_links):
     """Find the two transforms using a marked plan span and a detached shell."""
     scales = [pixel_scale(plan, axis, printed) for axis in "xy"]
@@ -132,7 +187,7 @@ def orient_elevations(views, plan, records, printed, linked, span, bind_dimensio
                        for a, b in zip(projected, target[axis::2])):
                     primary.append((vid, axis, start, sign * ratio, edge[0], record["plan_refs"]))
     if len(primary) != 1:
-        return routes
+        return calibrated_owned_routes(views, plan, records, printed, direct_links)
     vid, axis, start, ratio, origin, refs = primary[0]
     routes[vid] = (axis, start, ratio, origin, refs)
     axis = 1 - axis
@@ -228,7 +283,8 @@ def depth_geometry(view, record, route, worktop):
                 hints = [r for r in contours if r["id"] in record["plan_refs"]]
                 if not any(abs(r["bbox"][across] - extent[1]) <= 3 for r in hints):
                     continue
-            if fit <= .14 * width or record["plan_refs"] or (record["extensions"] and fit <= .6 * width):
+            if (fit <= .14 * width or record["plan_refs"] or (record["extensions"] and fit <= .6 * width)
+                    or (record.get("registered_owned_span") and rectangular(face))):
                 body_options.append((fit, face["id"], extent))
     if not body_options:
         return None

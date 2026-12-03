@@ -169,41 +169,28 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
         by_object.setdefault(view["object_id"], []).append(vid)
     context = {"objects": by_object, "projections": sorted(PROJECTIONS),
                "detection": detection}
-    notes = {}
+    from use_cases.estimation_requirements import source_ledger, context_for_sources, bind_understanding, requirement_prompt
+    ledger = source_ledger(inputs, by_object)
+    context["manufacturing_sources"] = context_for_sources(ledger)
+    notes = {oid: {ref: text.splitlines() for ref, text in blocks.items()} for oid, blocks in ledger.items()}
     if include_worktop_cutouts:
         from use_cases.estimation_cb_geometry_parts import (
             SOLID_WOOD, VENEERED_MDF, VISIBLE_GRAIN_ROLES, is_explicit_solid_wood_note,
         )
-        from use_cases.price_source_taxonomy import material_rule_for_text
-
-        for row in inputs:
-            data = row["input_payload"]
-            oid = data["object"]["object_id"]
-            if oid not in by_object:
-                continue
-            evidence = data["evidence"]
-            for block in (*evidence.get("ocr_blocks", ()), *evidence.get("ocr_literal_items", ())):
-                if not block.get("block_ref"):
-                    continue
-                lines = []
-                for line in block["text"].splitlines():
-                    if is_explicit_solid_wood_note(line) or (
-                            (rule := material_rule_for_text(line)) and rule.family in {
-                                "mdf", "hdf", "plywood", "particleboard", "laminated panel", "veneer",
-                            }):
-                        lines.append(line.strip())
-                if lines:
-                    notes.setdefault(oid, {})[block["block_ref"]] = lines
         context["material_notes"] = notes
     content = [payload(context)]
     for vid in images:
         content.extend(images[vid][:2])
 
     def bind(raw):
+        from tools.estimation_understanding_contract import canonical_projection
+        raw["islands"] = {vid: canonical_projection(projection, PROJECTIONS)
+                          for vid, projection in raw["islands"].items()}
         if (raw["islands"].keys() != views.keys() or
                 not set(raw["islands"].values()) <= PROJECTIONS or
                 raw["understanding"].keys() != by_object.keys()):
             raise ValueError("Island Map must classify each input Island and object")
+        bind_understanding(raw["understanding"], ledger)
         if include_worktop_cutouts:
             for oid, understanding in raw["understanding"].items():
                 if "finish_surfaces" in understanding:
@@ -239,8 +226,16 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
         return raw
 
     system = ISLAND_MAP + WORKTOP_CUTOUTS + VISIBLE_FINISH if include_worktop_cutouts else ISLAND_MAP
-    max_tokens = min(3000 + 2000 * len(by_object), 12000) if include_worktop_cutouts else 3000
-    return invoke("island-map", provider_request(system, content, max_tokens=max_tokens), bind)
+    system += requirement_prompt()
+    max_tokens = min(5000 + 3000 * len(by_object), 24000) if include_worktop_cutouts else 5000
+    from agents.anthropic_adapter import strip_schema_for_claude
+    from tools.estimation_understanding_contract import response_schema
+    from use_cases.estimation_cb_geometry_parts import VISIBLE_GRAIN_ROLES
+    request = provider_request(system, content, max_tokens=max_tokens)
+    request["output_config"]["format"] = {"type":"json_schema", "schema":strip_schema_for_claude(
+        response_schema(views, by_object, PROJECTIONS, VISIBLE_GRAIN_ROLES, MAX_FINISH_SURFACES,
+                        finishes=include_worktop_cutouts))}
+    return invoke("island-map", request, bind)
 
 
 def bind_finish_surfaces(rows, views, roles, notes, solid_wood_note):
@@ -1001,6 +996,13 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                                for oid, notes in stock_notes.items()}
             parts = run_geometry_parts(geometry / AUDIT_FILE, result, measurements, args.key, stock_notes=stock_notes)
             if v9:
+                if not args.parts_profile:
+                    from tools.estimation_document_components import resolve, compile_components
+                    component_binding = resolve(invoke, source.get("inputs", ()), result, inventory,
+                                                views, images, measurements, provider_request, payload)
+                    compile_components(parts, inventory, result, views, measurements, component_binding)
+                    (args.output / "manufacturing-source-components-bound.json").write_text(
+                        json.dumps(component_binding, ensure_ascii=False, indent=2) + "\n")
                 include_standalone_parts_scopes(parts, inventory)
                 if args.parts_profile:
                     from use_cases.estimation_display_parts import apply_reviewed_display_parts
@@ -1015,6 +1017,8 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                                                   input_rows=source.get("inputs", ()), detection=detection,
                                                   views=views, pdf=pdf)
                     add_source_display_glass_parts(parts, inventory, result)
+                    from use_cases.estimation_requirements import apply_source_requirements
+                    apply_source_requirements(parts, result)
                     add_push_latches(parts, result, views, source.get("inputs", ()))
                     apply_sheet_layups(parts)
             parts_filename = "parts.json" if v9 else "cb-parts.json"

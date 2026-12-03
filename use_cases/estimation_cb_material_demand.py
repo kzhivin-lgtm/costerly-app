@@ -27,17 +27,17 @@ from use_cases.price_source_taxonomy import catalog_taxonomy_for_family, materia
 _ROLES = {
     **dict.fromkeys(("carcass_side", "carcass_top", "carcass_bottom", "drawer_bay_divider"), "carcass_sheet"),
     **dict.fromkeys(("carcass_back", "drawer_box_bottom"), "backing_sheet"),
-    **dict.fromkeys(("drawer_box_side", "drawer_box_end", "fixed_open_shelf", "pull_out_shelf",
+    **dict.fromkeys(("drawer_box_side", "drawer_box_end", "cabinet_shelf", "fixed_open_shelf", "pull_out_shelf",
                     "mirror_mounting_panel"), "internal_sheet"),
     **dict.fromkeys(("drawer_front", "door_front", "lift_up_front", "fixed_panel", "seat_cover", "frame_backing",
                     "frame_cap", "frame_side", "vertical_rib", "plinth_front", "plinth_return",
                     "plinth_visible_run", "closure_exterior_skin"), "visible_sheet"),
     **dict.fromkeys(("tabletop", "shared_worktop"), "worktop_sheet"),
     "tabletop_underlayer": "worktop_substrate",
-    "support_leg": "leg", "drawer_slide": "drawer_slide", "hinge": "hinge", "gas_lift": "gas_lift",
+    "support_leg": "leg", "light_fixture":"light_fixture", "drawer_slide": "drawer_slide", "hinge": "hinge", "gas_lift": "gas_lift",
     "mirror_glass": "mirror", "pull_out_shelf_slide": "pull_out_shelf_slide",
 }
-_COUNT_ROLES = {"leg", "drawer_slide", "pull_out_shelf_slide", "hinge", "gas_lift"}
+_COUNT_ROLES = {"leg", "drawer_slide", "pull_out_shelf_slide", "hinge", "gas_lift", "light_fixture"}
 _LDSP_FAMILY = "melamine_faced_particleboard"
 _LDSP_DEFAULT_THICKNESS_MM = 17
 _BACKING_FAMILY = "plywood_special"
@@ -49,6 +49,7 @@ _LED_FAMILY = "hardware_electrical_component"
 _LED_PROFILE_STOCK_MM = 2000
 _LED_ESTIMATE_WATTS_PER_M = 6
 _ROLE_FAMILY_PREFERENCE = {
+    "light_fixture": ("hardware_electrical_component",),
     **_FAMILY_PREFERENCE,
     "carcass_sheet": _FAMILY_PREFERENCE["internal_sheet"],
     "backing_sheet": ("mdf_hdf",),
@@ -450,6 +451,10 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             identity_hint = None
             if row["role"] == "led_strip_run" and _LED_FAMILY in allowed_material_families:
                 family, identity_hint = _LED_FAMILY, _STANDARD_LED_STRIP
+            elif row["role"] == "light_fixture" and _LED_FAMILY in allowed_material_families:
+                family, identity_hint = _LED_FAMILY, "Integrated light fixture"
+            elif not role and source_family and (row.get("material_note") or {}).get("canonical_name_hint"):
+                identity_hint = row["material_note"]["canonical_name_hint"]
             elif not role and not source_family:
                 family, identity_hint = _part_material_identity(row.get("material_hint") or row["role"],
                                                                family, catalog_names)
@@ -495,6 +500,8 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 spec["thickness_mm"] = thickness_mm
             basis = "source_evidence" if material_refs else "construction_assumption"
             name = notes[0] if notes else identity_hint or _MATERIAL_NAMES.get(family, row.get("material_hint") or row["role"])
+            if (row.get("material_note") or {}).get("canonical_name_hint"):
+                name = row["material_note"]["canonical_name_hint"]
             plain_worktop = (row["role"] == "tabletop" and not notes and has_sheet_geometry
                              and any(cue["finish"] == "plain" for cue in row.get("finish_surfaces", ())))
             if family == "mdf_hdf" and not material_refs and (
@@ -702,6 +709,8 @@ def build_cb_material_facts(*, parts_report, input_rows, catalog_context, object
     """Bind the checked document to the same immutable inputs and catalog tenant."""
     facts = {}
     run_ids = set()
+    if isinstance(catalog_context["families"], (str, bytes)):
+        raise ValueError("Material family codes require a collection, not a serialized string")
     allowed = set(catalog_context["families"])
     catalog_names = [(position.get("family_code"), set(normalize_material_phrase(position.get("canonical_name")).split()))
                      for position in catalog_context["catalogs"].get("reference_positions", ())
@@ -830,7 +839,7 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
                          "has_unresolved_demands": any(value.startswith(f"{oid}:") for value in unresolved),
                          "materials": [
                              {**{key: material.get(key) for key in ("requirement_id", "source_name", "unit", "quantity",
-                                                                  "material_role")},
+                                                                  "material_role", "family", "specification", "part_sources")},
                               **({key: material[key] for key in ("family", "specification")}
                                  if material.get("geometry_pending") else {}),
                               **({key: material[key] for key in ('family', 'specification', 'part_sources')}

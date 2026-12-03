@@ -121,3 +121,34 @@ def test_purchased_panel_requires_its_finished_thickness_and_finished_component_
     assert rows==[positions[1]]
     material['part_sources'][0]['solid_wood_recipe']['stock_form']='finished_component'
     assert not reference_stock_context(material,{'species':'oak','thickness_mm':40},positions)[1]
+
+
+
+def test_ready_butcher_panel_without_species_retains_priced_assumption_instead_of_raw_board_quote_gate():
+    report=solid_parts()
+    p=report['objects']['object-1']['parts'][0]
+    p['role']='fixed_open_shelf'
+    p['material_note']['source_text']=["Butcher block panel"]
+    p['dimensions']['thickness']['mm']=30
+    result=calculate_cb_materials(parts_report=report,input_rows=[_input()],catalog_context=solid_catalog())
+    plan=result['material_plan']
+    assert not plan['unresolved_requirement_ids']
+    assert plan['assumption_fallbacks']
+    assert sum(float(line['total_cost']) for line in plan['lines'])>0
+    assert all(line.get('authority')!='company' for line in plan['lines'])
+    assert result['facts_by_object']['object-1']['materials'][0]['specification']['thickness_mm']==30
+
+
+@pytest.mark.parametrize('text',["Solid wood", "Finished tabletop, solid wood"])
+def test_raw_boards_and_finished_component_quote_protection_is_preserved(text):
+    report=solid_parts();report['objects']['object-1']['parts'][0]['material_note']['source_text']=[text]
+    plan=calculate_cb_materials(parts_report=report,input_rows=[_input()],catalog_context=solid_catalog())['material_plan']
+    assert plan['unresolved_requirement_ids']
+    assert 'solid_wood_m3_quote_required' in plan['reason_codes']
+    assert not plan['assumption_fallbacks']
+
+
+def test_invalid_serialized_catalog_families_cannot_silently_trigger_fallback_prices():
+    context=solid_catalog();context['families']=str(set(context['families']))
+    with pytest.raises(ValueError,match='collection'):
+        calculate_cb_materials(parts_report=solid_parts(),input_rows=[_input()],catalog_context=context)

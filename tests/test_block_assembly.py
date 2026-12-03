@@ -67,3 +67,18 @@ def test_object_detail_calculates_assembly_from_one_parts_read_when_materials_ar
     assert len(reads) == 1
     assert result["status"] == "waiting_for_materials"
     assert result["assembly"]["active_minutes"] == 12
+
+
+def test_source_cabinet_shelves_use_existing_shelf_assembly_norm():
+    def cost(role):
+        report = {"objects": {"one": {"blocks": [{"id": "B01"}], "parts": [
+            {"block_id": "B01", "role": role, "quantity": 2},
+        ]}}}
+        return calculate_block_assembly(report, object_id="one")
+
+    interior, exterior = cost("cabinet_shelf"), cost("fixed_open_shelf")
+    assert interior == exterior
+    shelf, = [op for op in interior["blocks"][0]["operations"]
+              if op["operation"] == "fixed_panel_or_shelf"]
+    assert shelf["quantity"] == 2
+    assert shelf["active_minutes"] == 8

@@ -81,6 +81,15 @@ def _allocation_ids(allocation, object_id, sources, facts):
     return {source['part_id'] for source in fact.get('part_sources', ())}
 
 
+def _scope_allocation(allocation, group, object_id):
+    if allocation.get('object_id') != object_id:
+        return False
+    ids = {object_id + ':' + pid for pid in group.get('part_ids', ())}
+    if ids:
+        return allocation.get('demand_id') in ids
+    return allocation.get('material_requirement_id') in group.get('requirement_ids', ())
+
+
 def sheet_panel_controls(plan, lines, object_id):
     """One material/purpose scope, always partitioning actual fronts."""
     sources, facts = _sources(plan, lines, object_id)
@@ -91,10 +100,11 @@ def sheet_panel_controls(plan, lines, object_id):
         # A scope belongs to its known parts/requirements, never an old offer key.
         for group in groups:
             ids = {object_id + ':' + pid for pid in group['part_ids']}
-            stock = next((line for line in plan.get('lines', ()) if any(
-                a['object_id'] == object_id and (a.get('demand_id') in ids or
-                a['material_requirement_id'] in group['requirement_ids'])
-                for a in line['allocations'])), None)
+            matches = [line for line in plan.get('lines', ()) if any(
+                _scope_allocation(a, group, object_id) for a in line['allocations'])]
+            stock = next((line for line in matches if line['selection_key'] == group['selection_key']), None)
+            if stock is None and len(matches) == 1:
+                stock = matches[0]
             if stock:
                 group['selection_key'] = stock['selection_key']
         return groups
@@ -403,8 +413,7 @@ def sheet_rows(plan, rows, lines, object_id):
         if area_costed:
             for group in active_groups:
                 ids = {object_id + ':' + pid for pid in group['part_ids']}
-                matching = [a for a in stock['allocations'] if a['object_id'] == object_id and
-                            (a.get('demand_id') in ids or a['material_requirement_id'] in group['requirement_ids'])]
+                matching = [a for a in stock['allocations'] if _scope_allocation(a, group, object_id)]
                 volume, _ = _required_material_volume(matching, purchase_kind='sheet')
                 weights[(object_id, group['id'])] = Decimal(str(volume))
         shares = _split_purchase_cost(Decimal(str(row.get('total') or 0)), weights) if area_costed else {}
@@ -412,8 +421,7 @@ def sheet_rows(plan, rows, lines, object_id):
             {gid: value for (oid, gid), value in weights.items()}) if area_costed else None
         for group in selected:
             ids = {object_id + ':' + pid for pid in group['part_ids']}
-            allocations = [a for a in stock['allocations'] if a['object_id'] == object_id and
-                           (a.get('demand_id') in ids or a['material_requirement_id'] in group['requirement_ids'])]
+            allocations = [a for a in stock['allocations'] if _scope_allocation(a, group, object_id)]
             required, unit = _required_material_volume(allocations, purchase_kind=stock['purchase_kind'])
             if group.get('additional') and group.get('required_unit'):unit=group['required_unit']
             excluded = group['id'] in exclusions
@@ -466,6 +474,8 @@ def purchase_row_scopes(plan, rows, object_id):
         line = stock.get(key)
         identity = key if line else json.dumps([row.get('line_id'), row.get('item'),
             row.get('coating_recipe'), row.get('policy_basis')], sort_keys=True)
+        if row.get('material_scope_id'):
+            identity += ':' + row['material_scope_id']
         token = 'purchase-' + sha256(identity.encode()).hexdigest()[:20]
         group = {'id': token, 'purchase_only': True, 'row_only': line is None,
             'selection_key': key if line else None, 'part_ids': [],

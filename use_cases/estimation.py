@@ -1044,7 +1044,7 @@ def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: st
                     set_price=None, total=None,
                 ))
                 missing.remove(requirement)
-        rows.extend({
+        unresolved_rows = [{
             "item": material_catalog_display_label(
                 material["source_name"], family=material.get("family") or "",
                 specifications=material.get("specification"),
@@ -1052,7 +1052,13 @@ def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: st
             "material_family": material.get("family") or "",
             "required_material_value": material["quantity"],
             "required_material_unit": {"m2": "m²"}.get(material["unit"], material["unit"]), "total": None,
-        } for material in checked.get("materials", ()) if material["requirement_id"] in missing)
+            "requirement_ids": [material["requirement_id"]],
+            "material_specification": material.get("specification") or {},
+            "material_role": material.get("material_role") or "",
+            "part_sources": material.get("part_sources") or [],
+        } for material in checked.get("materials", ()) if material["requirement_id"] in missing]
+        from use_cases.estimation_requirements import aggregate_unpriced_rows
+        rows.extend(aggregate_unpriced_rows(unresolved_rows))
         rows.extend(_material_policy_rows_from_lines(lines))
     else:
         for item in lines.to_dict("records"):

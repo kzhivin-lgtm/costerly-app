@@ -446,3 +446,27 @@ def test_v512_shared_is_only_the_display_of_an_automatic_sheet_zero():
     assert '>shared</div>' not in _row_values(section,{**body,'purchase_is_manual':True})[4]
     assert '>shared</div>' not in _row_values(section,{**body,'purchase_quantity_value':2})[4]
     assert '>shared</div>' not in _row_values(section,{**body,'purchase_kind':'piece'})[4]
+
+
+
+def test_exact_part_binding_beats_a_requirement_shared_by_normal_and_cnc_stock():
+    from use_cases.estimation_sheet_materials import _scope_allocation
+    plan,lines,_=_patch_witness()
+    groups=sheet_panel_controls(plan,lines,'one')
+    body=next(g for g in groups if not g['front'])
+    normal=plan['lines'][0]
+    moved=deepcopy(next(a for a in normal['allocations'] if a['demand_id'].endswith(body['part_ids'][0])))
+    remaining=next(a for a in normal['allocations'] if a['demand_id'].endswith(body['part_ids'][1]))
+    moved['material_requirement_id']=remaining['material_requirement_id']
+    normal['allocations']=[a for a in normal['allocations'] if a['demand_id']!=moved['demand_id']]
+    cnc={**deepcopy(normal),'selection_key':normal['selection_key']+'|cnc_stock=large-format','allocations':[moved]}
+    plan['lines'].append(cnc)
+    first={**deepcopy(body),'part_ids':[body['part_ids'][0]],'requirement_ids':[moved['material_requirement_id']]}
+    second={**deepcopy(body),'id':'other-body','part_ids':[body['part_ids'][1]],'requirement_ids':[moved['material_requirement_id']]}
+    plan['sheet_panel_groups']={'one':[first,second,next(g for g in groups if g['front'])]}
+    corrected=sheet_panel_controls(plan,lines,'one')
+    assert corrected[0]['selection_key']==cnc['selection_key']
+    assert corrected[1]['selection_key']==normal['selection_key']
+    owned=[{a['demand_id'] for line in plan['lines'] for a in line['allocations'] if _scope_allocation(a,g,'one')} for g in corrected]
+    assert all(not a&b for i,a in enumerate(owned) for b in owned[i+1:])
+    assert set.union(*owned)=={a['demand_id'] for line in plan['lines'] for a in line['allocations']}

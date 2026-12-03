@@ -71,6 +71,55 @@ def path_spans(segments, tips):
             yield span
 
 
+def tick_spans(segments, frame_size):
+    """Architectural diagonal ticks intersect a dimension baseline at its ends.
+
+    Work in the crop's physical aspect, independently of PDF pen weight. A tick
+    pair alone is insufficient: it must share a continuous axial baseline, then
+    printed_spans still requires a nearby source-bound numeric label.
+    """
+    diagonals = []
+    for a, b in segments:
+        dx, dy = (b[i] - a[i] for i in (0, 1))
+        px, py = abs(dx)*frame_size[0]/1000, abs(dy)*frame_size[1]/1000
+        if px >= 1 and py >= 1 and .25 <= px/py <= 4 and max(abs(dx), abs(dy)) <= 45:
+            diagonals.append((a, b))
+    incident = defaultdict(list)
+    for a, b in diagonals:
+        incident[a].append((b[0]-a[0], b[1]-a[1]))
+        incident[b].append((a[0]-b[0], a[1]-b[1]))
+    # CAD exporters may split the slash at the baseline intersection.
+    centres = [point for point, vectors in incident.items() if any(
+        a[0]*b[0] < 0 and a[1]*b[1] < 0 and
+        abs(a[0]*b[1]-a[1]*b[0]) <= .15 * ((a[0]**2+a[1]**2)*(b[0]**2+b[1]**2))**.5
+        for a, b in combinations(vectors, 2))]
+    found = set()
+    for axis in (0, 1):
+        other = 1-axis
+        baselines = [(a, b) for a, b in segments if abs(a[other]-b[other]) <= .3 and abs(a[axis]-b[axis]) >= 4]
+        for a, b in baselines:
+            across = (a[other]+b[other])/2
+            low, high = sorted((a[axis], b[axis]))
+            positions = [round(p[axis], 2) for p in centres
+                         if abs(p[other]-across) <= EDGE_TOLERANCE and low-EDGE_TOLERANCE <= p[axis] <= high+EDGE_TOLERANCE]
+            for c, d in diagonals:
+                # Require a real crossing, not an unrelated line near an end.
+                t = (across-c[other])/(d[other]-c[other])
+                if not .08 <= t <= .92:
+                    continue
+                x = c[axis]+t*(d[axis]-c[axis])
+                if low-EDGE_TOLERANCE <= x <= high+EDGE_TOLERANCE:
+                    positions.append(round(x, 2))
+            positions = sorted(set(positions))
+            for start, end in zip(positions, positions[1:]):
+                if end-start >= 4:
+                    key = (axis, start, end, round(across, 2))
+                    if key not in found:
+                        found.add(key)
+                        yield {"axis": "xy"[axis], "bounds": [start,end], "across": across,
+                               "notation": "architectural_ticks"}
+
+
 def printed_spans(page, view, inventory, *, fragmented=False):
     """Bind OCR labels to dimension paths, including separated same-style strokes."""
     left, top, right, bottom = view["bbox_normalized"]
@@ -101,13 +150,14 @@ def printed_spans(page, view, inventory, *, fragmented=False):
                              for coordinate in (*a, *b)))
         if fragmented:
             width_pt = path["width"] or 0
-            if path["color"] and max(path["color"]) - min(path["color"]) < .02 and 0 < width_pt < .5:
+            if path["color"] and max(path["color"]) - min(path["color"]) < .02 and width_pt >= 0:
                 styled[(path["color"], round(width_pt, 2))].extend((line, path["seqno"]) for line in local)
         else:
             spans.extend({**span, "native_path_id": path["seqno"]} for span in path_spans(local, arrow_tips(local)))
     for paths in styled.values():
         lines = [line for line, _ in paths]
-        for dimension in path_spans(lines, arrow_tips(lines, (width, height))):
+        for dimension in [*path_spans(lines, arrow_tips(lines, (width, height))),
+                          *tick_spans(lines, (width, height))]:
             axis = "xy".index(dimension["axis"])
             across = dimension["across"]
             low, high = dimension["bounds"]
@@ -506,8 +556,10 @@ def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_
                 page = pdf[view["page"] - 1]
                 spans = printed_spans(page, view, inventory.get(vid, []),
                                       fragmented=bool(local_inventory.get(vid)))
-                if not spans and supplemental:
-                    spans = printed_spans(page, view, supplemental, fragmented=True)
+                if supplemental:
+                    occupied = {row["source_id"] for row in spans}
+                    spans.extend(row for row in printed_spans(page, view, supplemental, fragmented=True)
+                                 if row["source_id"] not in occupied)
                 printed[vid] = spans
             readings = resolve_supported_group(obj["planner"], views, analyze["islands"], printed)
             if not readings:

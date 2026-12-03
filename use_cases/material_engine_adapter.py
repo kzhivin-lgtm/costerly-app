@@ -1741,7 +1741,7 @@ def build_material_plan(
                 ),
             )
             if selection_key is None:
-                if any(p.get('solid_wood_recipe') for p in parts):
+                if any(p.get('solid_wood_recipe') and p['solid_wood_recipe'].get('stock_form') != 'ready_panel' for p in parts):
                     unresolved.append(f"{object_id}:{requirement_id}")
                     reasons.add('solid_wood_m3_quote_required')
                     continue
@@ -1859,7 +1859,7 @@ def build_material_plan(
             for candidate in compatible:
                 candidates[candidate.candidate_id] = candidate
             candidate_ids = tuple(candidate.candidate_id for candidate in compatible)
-            if not candidate_ids and solid_recipes:
+            if not candidate_ids and solid_recipes and any(r.get('stock_form') != 'ready_panel' for r in solid_recipes):
                 unresolved.append(f"{object_id}:{requirement_id}")
                 reasons.add('solid_wood_m3_quote_required')
                 continue
