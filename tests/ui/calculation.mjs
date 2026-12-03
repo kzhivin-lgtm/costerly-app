@@ -241,7 +241,7 @@ async function frontPanelChecks(){
   assert.equal(immediate.color,'rgb(241, 239, 239)','Opaque shared loading background prevents underlying table text from showing through');
   assert.equal(immediate.typography,true);assert.equal(immediate.background,'rgba(0, 0, 0, 0)');
   assert.equal(immediate.shadow,'none');assert.equal(immediate.padding,'0px');assert.equal(immediate.border,'0px');
-  await core.getByRole('button',{name:'Calculating…',exact:true}).waitFor();
+  await core.getByRole('button',{name:'Saving…',exact:true}).waitFor();
   await page.screenshot({path:reportPath('front-material-changing-'+width+'.png')});
   await core.getByRole('button',{name:'Save Changes',exact:true}).waitFor();
   assert.equal(await core.locator('.object-detail-material-changing').count(),0);
@@ -326,7 +326,7 @@ async function frontPanelChecks(){
   }
   if(width===390){
    await chooseFront(core,'plywood');
-   await core.getByRole('button',{name:'Calculating…',exact:true}).waitFor();
+   await core.getByRole('button',{name:'Saving…',exact:true}).waitFor();
    await core.getByRole('link',{name:'APPROVE',exact:true}).click();
    await core.locator('.objects-pricing-table').waitFor();
    assert.equal(await core.locator('.object-detail-material-changing').count(),0);

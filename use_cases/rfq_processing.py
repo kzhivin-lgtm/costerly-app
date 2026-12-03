@@ -1048,10 +1048,15 @@ def load_file_review_data(run_id: str) -> dict[str, Any]:
 
     run = run_df.iloc[0].to_dict()
     objects = [row.to_dict() for _, row in objects_df.iterrows()]
+    restored = not usage_df.empty and "operation" in usage_df and bool((usage_df["operation"]=="project_version_restore").any())
+    timings = _latest_runtime_timings(usage_df)
+    if restored:
+        timings = {**timings, "naming_seconds":0, "preview_seconds":0}
+
     return {
         "run": _normalize_run(run),
         "objects": [_normalize_object(item) for item in objects],
-        "timings": _latest_runtime_timings(usage_df),
+        "timings": timings,
         "source": _persisted_estimation_original(usage_df),
     }
 

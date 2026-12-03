@@ -24,11 +24,11 @@ def sample():
     }
 
 
-def test_history_keeps_source_and_estimate_ids_distinct_even_with_identical_names():
+def test_history_keeps_distinct_source_files_without_an_extra_calculation_level():
     data=sample();html=_projects_table(data)
     assert html.count('class="projects-file"')==2
-    assert html.count('class="projects-calculation"')==2
-    assert html.count('class="projects-version"')==3
+    assert 'class="projects-calculation"' not in html
+    assert html.count('class="projects-version projects-version-leaf"')==3
     assert html.count('class="projects-objects"')==3
     assert 'data-source-file-id="file-a"' in html and 'data-source-file-id="file-b"' in html
     assert 'V1' in html and 'V2' in html and 'V3' in html
@@ -128,3 +128,126 @@ def test_partner_groups_isolate_owned_null_and_orphan_projects_without_mutating_
     parser=Groups();parser.feed(_projects_table(data))
     assert parser.groups=={'partner':['p'],'other':['q'],'unknown':['null','orphan']}
     assert data==before
+
+
+def test_revisions_nest_under_their_base_and_leaf_versions_have_no_disclosure():
+    data=sample()
+    data['versions'][1].update(base_version_id='v1',revision_number=1,version_display_number='1.1')
+    before=deepcopy(data)
+    html=_projects_table(data)
+    assert '<details class="projects-version" data-version-number="1" data-version-id="v1">' in html
+    assert '<div class="projects-subversions">' in html
+    assert '<div class="projects-version projects-version-leaf" data-version-number="1.1" data-version-id="v2">' in html
+    assert '<div class="projects-version projects-version-leaf" data-version-number="3" data-version-id="v3">' in html
+    assert html.count('Open File Review')==3
+    assert html.count('class="projects-file"')==2
+    assert data==before
+
+
+def test_a_single_source_file_still_retains_the_file_level():
+    data=sample();data['files']=data['files'][:1]
+    data['versions']=data['versions'][:2]
+    html=_projects_table(data)
+    assert html.count('class="projects-file"')==1
+    assert 'data-source-file-id="file-a"' in html and 'Drawing.pdf' in html
+    assert 'projects-calculation' not in html
+
+
+def test_restore_uses_selected_frozen_preview_and_copies_only_after_ownership(monkeypatch):
+    from types import SimpleNamespace
+    from use_cases import project_version_restore as restore
+    version_id='11111111-1111-4111-8111-111111111111';request='a'*32
+    old='storage://rfq-estimation-evidence/c/run-old/object-1/issued.webp'
+    snapshot={'calculation':{'estimate':{'company_id':'c'},'objects':[{'object_id':'object-1'}],'lines':[]},
+              'file_review':{'objects':[{'object_id':'object-1','evidence_page_refs':[{'preview_ref':old.replace('issued','later')}]}]},
+              'document':{'previews':{'object-1':old}}}
+    copies=[];rpc=[];owner={'allowed':True}
+    class Client:
+        def table(self,name):assert name=='project_versions';self.filters={};return self
+        def select(self,_):return self
+        def eq(self,k,v):self.filters[k]=v;return self
+        def limit(self,_):return self
+        def execute(self):
+            assert self.filters=={'company_id':'c','version_id':version_id}
+            return SimpleNamespace(data=[{'run_id':'run-old','snapshot':snapshot}] if owner['allowed'] else [])
+        def rpc(self,name,payload):
+            assert name=='restore_project_version';rpc.append(payload)
+            return SimpleNamespace(execute=lambda:SimpleNamespace(data={'run_id':'run_revision_'+request,'estimate_id':'draft'}))
+    monkeypatch.setattr(restore,'get_supabase_client',Client)
+    monkeypatch.setattr(restore,'_copy_preview',lambda client,source,target:copies.append((source,target)))
+    result=restore.restore_project_version(company_id='c',version_id=version_id,request_id=request)
+    assert result['estimate_id']=='draft'
+    assert copies==[('c/run-old/object-1/issued.webp','c/run_revision_'+request+'/object-1/issued.webp')]
+    assert rpc[0]['p_previews']=={'object-1':'storage://rfq-estimation-evidence/c/run_revision_'+request+'/object-1/issued.webp'}
+    owner['allowed']=False;copies.clear();rpc.clear()
+    with pytest.raises(PermissionError):restore.restore_project_version(company_id='c',version_id=version_id,request_id=request)
+    assert not copies and not rpc
+
+
+def test_failed_preview_copy_never_creates_a_working_estimate(monkeypatch):
+    from use_cases.project_version_restore import _copy_preview
+    class BrokenStorage:
+        def from_(self,_):return self
+        def copy(self,*_):raise RuntimeError('Storage unavailable')
+        def download(self,path):return path.encode()
+    class Client:storage=BrokenStorage()
+    with pytest.raises(RuntimeError,match='does not match'):_copy_preview(Client(),'source','different')
+
+
+def test_restored_basis_preserves_costs_for_name_changes_but_not_cost_or_scope_changes():
+    from use_cases.project_version_restore import restored_calculation_unchanged
+    row={'object_id':'one','object_name':'Saved','quantity':1,'self_cost_ex_vat':100,'vat_amount':18,'self_cost_total':118,'approved':True,'status':'completed'}
+    context={'estimate_id':'draft','object_basis':[row.copy()],'material_plan_updated_at':'2026-12-03T10:00:00Z'}
+    def unchanged(rows,plan='2026-12-03T10:00:00+00:00',estimate='draft'):
+        return restored_calculation_unchanged(context,estimate_id=estimate,objects=rows,plan_row={'updated_at':plan})
+    assert unchanged([{**row,'object_name':'Renamed','updated_at':'2026-12-04T00:00:00Z'}])
+    assert not unchanged([{**row,'self_cost_ex_vat':101}])
+    assert not unchanged([row],plan='2026-12-03T10:00:01Z')
+    assert not unchanged([row],estimate='new-full-estimate')
+    assert not unchanged([])
+
+
+def test_open_version_callback_prepares_saved_ignored_selection_and_clears_stale_widgets(monkeypatch):
+    import streamlit as st
+    from screens import projects,file_review
+    from use_cases import project_version_restore
+    st.session_state.clear();st.session_state.current_run_id='old'
+    st.session_state['file_review_object_edits.one.name']='Stale browser text'
+    monkeypatch.setattr(project_version_restore,'restore_project_version',lambda **_: {'run_id':'run_revision_test','estimate_id':'draft','ignored_object_ids':['two']})
+    monkeypatch.setattr(file_review,'load_file_review_data',lambda _: {'run':{'file_name':'Drawing.pdf'},'objects':[{'object_id':'one','name':'Issued Name','quantity':3},{'object_id':'two','name':'Ignored','quantity':1}],'timings':{},'source':None})
+    projects._open_project_version(company_id='c',version_id='v',request_id='a'*32)
+    assert st.session_state.screen=='file_review' and st.session_state.current_estimate_id=='draft'
+    assert st.session_state.file_review_object_edits['one']['name']=='Issued Name'
+    assert st.session_state.file_review_object_edits['one']['quantity']==3
+    assert st.session_state.file_review_object_edits['two']['ignored']
+    assert st.session_state.file_review_saved_ignored_object_ids=={'two'}
+    assert 'file_review_object_edits.one.name' not in st.session_state
+    assert st.session_state.file_review_navigation_ready['data']['objects'][0]['name']=='Issued Name'
+
+
+def test_saved_parts_report_is_hash_checked_then_bound_to_the_new_draft(monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from use_cases import project_version_restore as restore
+    from use_cases import estimation_parts_check_runtime as parts
+    context={'version_id':'issued','estimate_id':'draft','input_id_map':{'old-input':'new-input'},
+             'parts_reference':{'run_id':'source-run','estimate_id':'source-estimate',
+                                'details':{'report_sha256':'a'*64,'part_rows':2,'input_ids':['old-input']}}}
+    report={'run_id':'source-run','estimate_id':'source-estimate','input_ids':['old-input'],'objects':{'one':{'parts':[]}}}
+    reads=[];filters={}
+    class Client:
+        def table(self,name):assert name=='rfq_estimates';return self
+        def select(self,_):return self
+        def eq(self,k,v):filters[k]=v;return self
+        def limit(self,_):return self
+        def execute(self):return SimpleNamespace(data=[{'estimate_id':'source-estimate'}])
+    monkeypatch.setattr(restore,'restored_calculation_context',lambda *a,**k:context)
+    monkeypatch.setattr(parts,'_read_report_payload',lambda client,**k:reads.append(k) or json.dumps(report).encode())
+    result=restore.restored_parts_check(client=Client(),company_id='c',run_id='run_revision_new',estimate_id='draft')
+    payload=json.loads(result['payload'])
+    assert filters=={'company_id':'c','run_id':'source-run','estimate_id':'source-estimate'}
+    assert reads==[{'company_id':'c','run_id':'source-run','estimate_id':'source-estimate','digest':'a'*64}]
+    assert payload['run_id']=='run_revision_new' and payload['estimate_id']=='draft'
+    assert payload['input_ids']==['new-input'] and payload['objects']==report['objects']
+    assert report['run_id']=='source-run'
+    assert restore.restored_parts_check(client=Client(),company_id='c',run_id='run_revision_new',estimate_id='another-estimate') is None

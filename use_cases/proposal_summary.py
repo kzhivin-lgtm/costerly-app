@@ -1,6 +1,8 @@
 """Version-bound Summary export from the issued calculation, without live pricing."""
 from __future__ import annotations
 
+from use_cases.proposal_versions import version_number_text
+
 from collections import OrderedDict
 from copy import copy
 from datetime import datetime
@@ -227,7 +229,7 @@ def build_summary_xlsx(*, snapshot):
     document = snapshot.get("document") or {}
     project = document.get("project") or {}
     _text(sheet["C2"], project.get("project_name"))
-    _text(sheet["D2"], f"V{int(snapshot['version_number'])}")
+    _text(sheet["D2"], f"V{version_number_text(snapshot['version_number'])}")
     issued = datetime.fromisoformat(document["issued_at"].replace("Z", "+00:00"))
     if issued.tzinfo:
         issued = issued.astimezone(ZoneInfo(document.get("timezone") or "Asia/Jerusalem"))

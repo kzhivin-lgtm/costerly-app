@@ -136,7 +136,7 @@ try{
   const signOutStatus=await ctx.core.locator('.st-key-company_sign_out button').evaluate(button=>{
    button.click();return document.querySelector('#costerly-workflow-transition [role="status"]')?.textContent;
   });
-  assert.equal(signOutStatus,'Signing out...');
+  assert.equal(signOutStatus,'Signing out…');
   await ctx.page.waitForFunction(offset=>navMessages.slice(offset).some(
    event=>event.type==='costerly:app-ready'&&event.id&&event.screen==='login'),offset);
   await ctx.core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});

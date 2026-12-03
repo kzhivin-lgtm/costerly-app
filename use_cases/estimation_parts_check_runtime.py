@@ -40,15 +40,23 @@ def _reports(client, company_id, run_id, estimate_id):
             .eq("raw_usage->>estimate_id", estimate_id).order("created_at", desc=True).limit(1).execute().data or [])
 
 
-def _source_event(client, company_id, run_id):
-    rows = (client.table("agent_usage_events").select("id,company_id,run_id,raw_usage")
+def _source_event(client, company_id, run_id, *, before=None):
+    query = (client.table("agent_usage_events").select("id,company_id,run_id,raw_usage")
             .eq("company_id", company_id).eq("run_id", run_id).eq("status", "succeeded")
-            .eq("operation", "rfq_detection_visual_registry")
-            .order("created_at", desc=True).limit(12).execute().data or [])
+            .eq("operation", "rfq_detection_visual_registry"))
+    if before:
+        query=query.lte('created_at',before)
+    rows=query.order("created_at", desc=True).limit(12).execute().data or []
     for row in rows:
         audit = row.get("raw_usage") or {}
         if isinstance(audit, dict) and audit.get("view_evidence_packages"):
             return row
+    if before is None:
+        from use_cases.project_version_restore import restored_calculation_context
+        context=restored_calculation_context(client,company_id=company_id,run_id=run_id)
+        if context and context.get('source_evidence_run_id')!=run_id:
+            source=_source_event(client,company_id,context['source_evidence_run_id'],before=context['source_evidence_approved_at'])
+            return {**source,'run_id':run_id,'restored_evidence_run_id':context['source_evidence_run_id']}
     raise ValueError("Published Detection evidence is unavailable")
 
 
@@ -327,7 +335,10 @@ def load_parts_check(*, client, company_id, run_id, estimate_id, include_payload
             return {"status": "running"}
     rows = _reports(client, company_id, run_id, estimate_id)
     if not rows:
-        return {"status": "unavailable"}
+        from use_cases.project_version_restore import restored_parts_check
+        restored=restored_parts_check(client=client,company_id=company_id,run_id=run_id,
+                                      estimate_id=estimate_id,include_payload=include_payload)
+        return restored or {"status": "unavailable"}
     event = rows[0]
     if event["status"] != "succeeded":
         return {"status": "failed", "stage": event["raw_usage"].get("failure_stage")}

@@ -138,6 +138,15 @@ def apply_projects_css() -> None:
         .projects-objects th:first-child,.projects-objects td:first-child { text-align:left; }
         .projects-objects th { color:rgba(42,31,44,.52); font-weight:600; }
         .projects-objects small { display:block; color:rgba(42,31,44,.52); margin-top:3px; }
+        .st-key-projects_open_review_bridges { display:none; }
+        .projects-grouping-label { margin:0 0 12px; color:rgba(42,31,44,.52); font-size:13px; }
+        .projects-subversions { margin-left:22px; }
+        .projects-version-row { min-height:48px; display:flex; align-items:center; gap:16px; overflow-wrap:anywhere; font-size:14px; color:var(--color-text-strong); }
+        .projects-version-row > .projects-total { margin-left:auto; }
+        .projects-version-row > .projects-pdf-link,.projects-version-row > .projects-pdf-empty { width:40px; text-align:right; }
+        .projects-version-leaf .projects-version-row { padding-left:0; }
+        .projects-open-review { display:inline-flex; align-items:center; justify-content:center; min-height:34px; padding:5px 10px; border:1px solid rgba(42,31,44,.16); border-radius:6px; color:var(--color-text-strong); background:var(--color-surface); font-size:13px; text-decoration:none; white-space:nowrap; }
+        .projects-open-review:hover { border-color:var(--color-primary); }
         @media (max-width: 820px) {
             .projects-projects-body { overflow-x: auto; }
             .projects-project-head,

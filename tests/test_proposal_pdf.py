@@ -688,3 +688,12 @@ def test_partial_pair_retry_keeps_both_first_uploaded_files(monkeypatch):
     first=dict(client.files);client.accept_reference=True
     assert publish_proposal_pdf(**kwargs)=='c/p/v.pdf'
     assert render_number[0]==2 and client.files==first
+
+
+def test_subversion_survives_pdf_heading_and_download_name():
+    snapshot=_snapshot();snapshot['version_number']='4.2'
+    payload=build_proposal_pdf(profile={'company_name':'Workshop'},project_name='Adda',partner_name='',client_name='',snapshot=snapshot)
+    with pymupdf.open(stream=payload,filetype='pdf') as document:
+        text='\n'.join(page.get_text() for page in document)
+    assert 'V4.2' in text
+    assert 'V4.2' in proposal_download_name(project_name='Adda',partner_name='',version_number='4.2')

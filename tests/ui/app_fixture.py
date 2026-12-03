@@ -587,6 +587,9 @@ def history_workspace():
    'version_number':n,'approved_at':'2026-11-27T10:00:00Z','summary':{'total':n*100},
    'project_metadata':{'project_name':'Furniture'},'objects':[{'name':'Chair','quantity':n,'sale_price_unit':100,'sale_price_total':n*100}],
    'proposal_pdf_url':'http://127.0.0.1:8798/'+('generated-proposal.pdf' if n==1 else f'generated-proposal-v{n}.pdf')})
+ if scenario().get('history_restore'):
+  versions.append({**deepcopy(versions[0]),'version_id':'history-revision','base_version_id':'history-1',
+                   'version_number':99,'version_display_number':'1.1','revision_number':1})
  history_path=STATE/'generated-proposal-history.json'
  for saved in json.loads(history_path.read_text()) if history_path.exists() else []:
   n=saved['version_number']
@@ -866,3 +869,21 @@ if scenario().get('late_review_ack'):
   if widget_id.endswith(('-file_review_run_metadata.project_name', '-file_review_object_edits.object-001.name')):
    record('review-field-widget-id '+widget_id)
 
+
+# The native bridge/ready path uses production UI; persistence is verified by
+# the transaction-local SQL replay, not by this local synthetic provider.
+from use_cases import project_version_restore as history_restore
+
+def _restore_history_version(*,company_id,version_id,request_id):
+ if not scenario().get('history_restore'):raise AssertionError('Unexpected history restore')
+ marker=STATE/'history-restore-attempt.json'
+ if not marker.exists():
+  marker.write_text(json.dumps({'version_id':version_id,'request_id':request_id}))
+  sleep(.8)
+  raise RuntimeError('Controlled restore failure')
+ selected=json.loads(marker.read_text());assert selected['version_id']==version_id and selected['request_id']==request_id
+ (STATE/'history-restore-selected.json').write_text(json.dumps(selected))
+ sleep(.8)
+ return {'run_id':run_id,'estimate_id':estimate_id,'ignored_object_ids':[]}
+
+history_restore.restore_project_version=_restore_history_version

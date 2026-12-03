@@ -1027,6 +1027,12 @@ def _run_estimation_job(
         object_rows = fetch_rfq_detected_objects(client, run_id)
         object_rows_data = [row.to_dict() for _, row in object_rows.iterrows()]
         ocr = fetch_latest_ocr_result(client, run_id)
+        if not ocr:
+            from use_cases.project_version_restore import restored_calculation_context
+            context=restored_calculation_context(client,company_id=company_id,run_id=run_id)
+            if context:
+                ocr=fetch_latest_ocr_result(client,context['source_evidence_run_id'],company_id=company_id,
+                                            before=context['source_evidence_approved_at'])
         if not run_rows.empty and ocr and ocr.get("ocr_event_id"):
             handoff = persist_estimation_inputs(
                 client=client,

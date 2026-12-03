@@ -6,7 +6,7 @@ import json
 from ui.layout import _workflow_title_html
 
 
-PROCESSING_TITLE = "Reading your file..."
+PROCESSING_TITLE = "Reading your file…"
 PROCESSING_SUBTITLE = "Detecting objects for the estimate"
 PROCESSING_MARKER_ID = "costerly-processing-screen-active"
 
@@ -121,7 +121,7 @@ def post_upload_stage_html(
         '<div class="post-upload-stage__inner">'
         '<div class="post-upload-shell">'
         f'{marker_html}'
-        f'<h1 class="post-upload-title workflow-title">{_workflow_title_html(title)}</h1>'
+        f'<h1 class="post-upload-title workflow-title">{_workflow_title_html(title, waiting=stage_class == "processing-stage")}</h1>'
         f'{subtitle_html}'
         '</div>'
         f'{progress_html}'

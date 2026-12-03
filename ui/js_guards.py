@@ -921,6 +921,7 @@ def signal_app_ready_to_embed(
                     control.closest(`.st-key-${key}`) ||
                     control.closest(`[class*="st-key-${key}_recovery"]`)
                 );
+                if (control.closest(".projects-open-review")) return "projects_to_file_review";
                 if (control.closest(".objects-pricing-review-button")) {
                     return "objects_to_object_detail";
                 }
@@ -1016,6 +1017,7 @@ def signal_app_ready_to_embed(
                 return {
                     new_estimate: "upload",
                     last_estimate: "file_review",
+                    projects_to_file_review: "file_review",
                     open_profile: "account",
                     open_admin: "admin",
                     sign_out: "login",
@@ -2457,6 +2459,12 @@ def install_object_detail_input_guard(
                     const objectName=parentDoc.querySelector('.object-detail-title .object-detail-object-name')?.textContent?.trim()||'';
                     const displayName=objectName.replace(/\b[a-z]/g,c=>c.toUpperCase());
                     changing.querySelector('.costerly-workflow-status').textContent = activeSave?.approveAfterSave ? `Approving: ${displayName}` : activeSave?.operation === 'adding_material' ? 'Adding Material…' : activeSave?.operation === 'adding_work' ? 'Adding Work…' : 'Changing material…';
+                    const waitingLabel = changing.querySelector('.costerly-workflow-status');
+                    if (!activeSave?.approveAfterSave && waitingLabel.textContent.endsWith('…')) {
+                        waitingLabel.textContent = waitingLabel.textContent.slice(0, -1);
+                        const dots = parentDoc.createElement('span'); dots.className = 'costerly-waiting-dots';
+                        dots.textContent = '…'; waitingLabel.append(dots);
+                    }
                 } else changing?.remove();
                 const approved = updateApprovalControl();
                 const button = saveButton();
@@ -2466,11 +2474,11 @@ def install_object_detail_input_guard(
                 const saved = button.hasAttribute("data-saved") && !draft.size && !activeSave && !invalid;
                 button.disabled = !draft.size || !!activeSave || invalid;
                 button.classList.toggle("object-detail-material-save--saved", saved);
-                button.toggleAttribute("data-saving", Boolean(activeSave && !activeSave.preview));
-                button.setAttribute("aria-busy", String(Boolean(activeSave && !activeSave.preview)));
+                button.toggleAttribute("data-saving", Boolean(activeSave));
+                button.setAttribute("aria-busy", String(Boolean(activeSave)));
                 button.toggleAttribute("data-save-error", Boolean(message && !failedPreview));
                 button.title = message || "";
-                button.textContent = activeSave ? (activeSave.preview ? "Calculating…" : "Saving…") : message && !failedPreview ? "Retry Save" : saved ? "Saved" : "Save Changes";
+                button.textContent = activeSave ? "Saving…" : message && !failedPreview ? "Retry Save" : saved ? "Saved" : "Save Changes";
                 setStatus(message || (saved ? "Changes saved" : ""), saved && !message);
             };
             __MOVE_CARET_TO_END__

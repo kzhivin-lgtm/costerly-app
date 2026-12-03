@@ -23,14 +23,18 @@ def _workflow_mark_src(*, align_left: bool = False) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(mark).decode("ascii")
 
 
-def _workflow_title_html(title: str, *, align_mark_left: bool = False) -> str:
+def _workflow_title_html(title: str, *, align_mark_left: bool = False, waiting: bool = False) -> str:
     """Place the workflow mark before the full, established title text."""
+    title_html=html.escape(title)
+    if waiting and title.endswith(('…','...')):
+        prefix=title[:-1] if title.endswith('…') else title[:-3]
+        title_html=html.escape(prefix)+'<span class="costerly-waiting-dots">…</span>'
     return (
         '<span class="workflow-title-primary">'
         '<span class="workflow-title-mark" aria-hidden="true">'
         f'<img src="{_workflow_mark_src(align_left=align_mark_left)}" alt="">'
         '</span>'
-        f'<span class="workflow-title-text">{html.escape(title)}</span>'
+        f'<span class="workflow-title-text">{title_html}</span>'
         '</span>'
     )
 

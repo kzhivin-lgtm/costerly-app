@@ -1,0 +1,37 @@
+# Labor V5.10, historical File Review and waiting states
+
+Status: implementation and verification in progress, not published. Owner explicitly approved the three-part package and final file-level structure. Work3.17.4.13 continues the existing3.17.4 block; waiting copy continues3.17.4.6. Protected accepted checkpoint remainsV5.4, current productionV5.9 runtimeecd2e770f148496ef9f47f4f06efc835b15bb5dd.
+
+## Approved result
+
+Keep the current All Projects presentation and its existing columns. All Projects / Grouped by Partner, then Partner→Project→File→Versions→Subversions. The File level remains even for one PDF. No Calculation group. Open File Review at each saved version. Only versions with subversions get an arrow,22px child indent. Saved per-version objects/quantities, amount/date/PDF/XLS stay attached to that snapshot.
+
+Only All Projects Open File Review establishes a revision lineage. Opening V4 or V4.1 creates an independent working RFQ/estimate and the next issued result is V4.n. No deeper decimal tree. A freshly uploaded full calculation creates the next major version of the source file. Save Changes saves the working draft, Generate Proposal creates an immutable issued revision. Ordinary paths never manufacture restore provenance. Existing issued records/documents and source run are never updated by opening.
+
+## Implementation and evidence
+
+Lineage lives in the existing immutable project_versions.snapshot. Internal unique integer version_number is preserved. Display numbering is separate and shared by history, PDF and XLS. An idempotent restore RPC clones the frozen estimate/objects/lines/material plan and manual overrides in one transaction. Exact included names/quantities come from the frozen calculation. New snapshots freeze complete File Review too; old snapshots recover ignored membership from the saved scope, while historical ignored names/secondary Detection metadata were not separately frozen and use the persisted source.
+
+Presentation crops are server-copied to the new run before the database transaction, with bounded4way joining, no timer or background job. Retry accepts an existing copy only after byte equality. Parts Check is read by its saved source hash and rebound to new draft/input IDs. Immutable input/result provenance remains explicit, with source Detection/OCR constrained to company and issuance cutoff. No model call occurs merely on opening. Actual material/object-scope edits retain the existing recalculation pipeline.
+
+A pristine restored calculation skips automatic current-norm refresh. Its commercial policy is frozen from the issued source; an actual cost/plan change rejoins the existing cost path. Ordinary RFQs retain their original path and incur no extra restore query.
+
+Waiting uses shared CSS-only suffix clipping, fixed geometry and reduced-motion support. Approving unchanged, Saving spinner retained and Calculating removed. Last Estimate has action-specific Opening Last Estimate. Local catalog/price updates and retained Loading Object Detail follow the dots rule. No punctuation timer/observer/network loop.
+
+Read-only preflight verified the live finalization function body against the prior tracked migration. Hashce6ac551dc91b9f9f19dd92b62ae12b29df52e12edbf0f216ae53cb732fdcfef. Only custom trigger on cloned tables is project_canonical_object_name, which reads the cloned detected objects. New SQL is prepared, not applied. Migration preserves the old runtime's integer display contract during rolling deployment.
+
+Transaction-local real AddaV4 replay passed:2objects/35lines, costs/overrides, frozen names/QTY, ignored selection, V4.1→V4.2→V4.3, fresh uploadV5, retry and cross-company rejection. Original issued snapshot unchanged, production writes0. Actual Project loader under deliberately different current policy preserves frozen prices and total. Receipt: /Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.10/sql-restore-replay.json.
+
+## Intermediate failures and verification status
+
+Initial targeted run169passed,2assertions encoded superseded Calculation/no-button requirements. Updated only those explicit owner supersessions and retained history/download/security checks. Further targeted run179passed.
+
+Temporary SQL fixture required excluding generated columns and scoping pricing_overrides through owning estimates, because that existing table has no company_id. Those were fixture setup errors, not production data writes. A test then exposed stale File Review widgets across restoration; the callback now clears those object-specific browser values before applying saved edits.
+
+Initial full unit1757passed/1failed: an inserted synthetic scenario matched the wrong history_path occurrence and broke fixture indentation. Corrected the placement, then a full unit passed. Initial browser startup lacked an installed Playwright headless shell; use the existing COSTERLY_CHROME setting, no dependency change. Navigation and Calculation passed. The new Objects restore/failure/retry path completed, but its final assertion incorrectly waited for an intentionally hidden marker to become visible. Changed it to attached plus a separate visible detected-title assertion; the deadline was not extended.
+
+Final exact source unit/full browser/clean GitHub artifact/public Core-wrapper delivery remain pending. No test suite, original assertion outside approved UI supersessions, timeout, gate or remote rule is weakened. Fresh owner acceptance remains separate.
+
+## Publication and rollback
+
+Final promoted Git subject starts Labor V5.10. Apply only the exact checked migration, verify grants and unchanged old issued snapshots, then use the protected publisher after exact-SHA GitHub gate and local complete coverage. Check actual Core/meta/executed wrapper/version.json, reload and handoff. No direct unchecked main push. Rollback restores the previous runtime through the same gate; keep issued snapshots/documents and new working drafts, no destructive reverse migration. The old runtime cannot render new decimal history labels, so rollback is an operational fallback, not acceptance of its display of new revisions.

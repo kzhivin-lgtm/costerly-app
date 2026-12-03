@@ -59,7 +59,7 @@ try {
         unrelated: getComputedStyle(document.querySelector('#unrelated')).backgroundColor,
         right: caption.getBoundingClientRect().right, width: innerWidth };
     });
-    assert.equal(layout.title, 'Reading your file...');
+    assert.equal(layout.title, 'Reading your file…');
     assert.equal(layout.marks, 1);
     assert(Math.abs(layout.alignment.mark.left-layout.alignment.axis)<1,JSON.stringify(layout.alignment));
     assert(Math.abs(layout.alignment.mark.left-layout.alignment.progress)<1,JSON.stringify(layout.alignment));

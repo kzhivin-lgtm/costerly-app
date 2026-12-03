@@ -2138,11 +2138,11 @@ def test_price_lists_renders_upload_before_background_projections(monkeypatch):
     assert not app.exception
     assert "Add price source" in markup
     assert any(button.label == "Extract prices" for button in app.button)
-    assert "Loading catalog…" not in markup
+    assert 'Loading catalog<span class="costerly-waiting-dots">…</span>' not in markup
     assert "Wood" in [item.proto.label for item in app.expander]
     app = _open_price_test_group(app, "Wood")
     markup = "\n".join(item.value for item in app.markdown)
-    assert "Loading catalog…" in markup
+    assert 'Loading catalog<span class="costerly-waiting-dots">…</span>' in markup
     assert "Loading Material Jobs…" not in markup
     assert "Loading Review…" not in markup
     assert "Loading Source Library…" not in markup

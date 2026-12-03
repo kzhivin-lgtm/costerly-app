@@ -2630,7 +2630,7 @@ def _render_price_lists_loading() -> None:
     st.markdown(
         '<div class="price-catalog-empty-row price-lists-projection-loading" '
         'role="status"><span class="price-lists-projection-spinner" '
-        'aria-hidden="true"></span>Loading catalog…</div>',
+        'aria-hidden="true"></span>Loading catalog<span class="costerly-waiting-dots">…</span></div>',
         unsafe_allow_html=True,
     )
 
@@ -2859,7 +2859,7 @@ def _render_price_source_save_progress() -> None:
         '<div class="price-lists-projection-loading price-source-save-progress" '
         'role="status"><span class="price-lists-projection-spinner" '
         'aria-hidden="true"></span>'
-        f'<span>Updating {count} {label}</span></div>',
+        f'<span>Updating {count} {label}<span class="costerly-waiting-dots">…</span></span></div>',
         unsafe_allow_html=True,
     )
 

@@ -115,3 +115,9 @@ def test_saved_coating_area_allowance_retains_its_unit_and_rate():
                            'policy_rate':10,'total':20}])
     row=next(row for row in summary_rows(source)[0] if row['name']=='Coating consumables')
     assert row['quantity']==2 and row['unit']=='m²' and row['unit_cost']==10
+
+
+def test_subversion_is_printed_in_the_exported_workbook():
+    source=saved_snapshot();source['version_number']='4.2'
+    workbook=load_workbook(BytesIO(build_summary_xlsx(snapshot=source)))
+    assert workbook.active['D2'].value=='V4.2'

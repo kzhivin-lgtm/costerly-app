@@ -454,11 +454,20 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
         company_id = str(objects_df.iloc[0].get("company_id") or "")
         if company_id:
             settings = _first_row(fetch_company_overhead_settings(client, company_id))
+    from use_cases.project_version_restore import restored_calculation_context, restored_calculation_unchanged
+    restored = restored_calculation_context(client, company_id=company_id,
+        run_id=str(objects_df.iloc[0].get('run_id') or '') if not objects_df.empty else '')
+    if restored:
+        settings={**settings, **(restored.get('pricing_settings') or {}),
+                  'advance_payment_percent':restored.get('advance_payment_percent')}
+    pristine = restored_calculation_unchanged(restored, estimate_id=estimate_id,
+        objects=objects_df.to_dict('records'), plan_row=material_plan_row)
     vat_percent = _number(settings.get("vat_percent"), 18)
     markup_percent = _number(settings.get("sale_price_markup_percent"), 30)
-    _ensure_full_object_costs(client, estimate_id=estimate_id, objects=objects_df,
-                             plan=material_plan, settings=settings,
-                             **({"parallel_reads": True} if parallel_reads else {}))
+    if not pristine:
+        _ensure_full_object_costs(client, estimate_id=estimate_id, objects=objects_df,
+                                 plan=material_plan, settings=settings,
+                                 **({"parallel_reads": True} if parallel_reads else {}))
     delivery_percent = _number(settings.get("delivery_percent"), 3)
     installation_percent = _number(settings.get("installation_percent"), 10)
     checked_objects = material_plan.get("parts_check") or {}
@@ -517,6 +526,7 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
             logging.getLogger(__name__).warning('Project name read failed', exc_info=True)
     return {
         "rows": rows,
+        "restored_from_version_id": (restored or {}).get('version_id'),
         "project_name": project_name,
         "run_id": str(objects_df.iloc[0].get('run_id') or '') if not objects_df.empty else '',
         "design_partner": run.get('design_partner'),
@@ -574,6 +584,8 @@ def refresh_objects_estimation_prices(estimate_id: str, cached: dict[str, Any], 
         for line in (cost_lines if parallel_reads else fetch_rfq_estimate_lines(client, estimate_id)).to_dict("records"):
             if line.get("source") == _FULL_COST_SOURCE:
                 summaries[str(line["object_id"])] = line.get("raw_agent_json") or {}
+    if cached.get('restored_from_version_id'):
+        settings={**settings,**((cached.get('proposal_source') or {}).get('settings') or {})}
     rows = []
     for original in cached.get("rows", ()):
         oid = str(original.get("object_key") or "")
@@ -811,6 +823,12 @@ def load_object_detail_data(
         )
         settings = _first_row(settings_future.result())
         preview_url = preview_future.result()
+    from use_cases.project_version_restore import restored_calculation_context, restored_calculation_unchanged
+    restored=restored_calculation_context(client,company_id=str(object_row.get('company_id') or ''),run_id=str(object_row.get('run_id') or ''))
+    if restored:
+        settings={**settings,**(restored.get('pricing_settings') or {})}
+        if restored_calculation_unchanged(restored,estimate_id=estimate_id,objects=objects_df.to_dict('records'),plan_row=material_plan_row):
+            refresh_costs=False
     vat_percent = _number(settings.get("vat_percent"), 18)
     employer_load_percent = _number(settings.get("employer_load_percent"), 25)
     if not refresh_costs:

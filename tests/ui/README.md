@@ -1,3 +1,13 @@
+Labor V5.10 extends the existing suites: file-level history without Calculation,
+leaf arrows only for subversions,22px indentation, native Open File Review,
+actionable failure and retry with the same request, frozen-version PDF/XLS labels,
+and unified waiting punctuation. Existing suite count/deadlines remain unchanged.
+Python covers tenant isolation, frozen preview selection, draft state/ignored,
+pristine-cost preservation and Parts Check rebinding. The operator-only tool
+`tools/verify_project_version_restore_sql.py` uses temporary tables and rollback
+to replay actual issued data, including V4.n/fresh-upload numbering and the
+actual Project loader under deliberately different current company rates.
+
 Owner review3December adds isolated Done persistence checks to the same Calculation suite: Material/Work Done write only the addition, preserve another dirty hour field and a dirty Additional Work override, then ordinary Save/reopen/Approve remain valid. The shared material-normalization tests are now part of the full Python selection because the approved MFC / LDSP name affects both catalogs. No existing assertion, suite or deadline is removed.
 
 # Persistent UI release contract

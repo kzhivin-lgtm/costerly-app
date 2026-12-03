@@ -552,9 +552,9 @@ def fetch_deferred_preview_status(client: Client, run_id: str) -> dict | None:
     return dict(rows[0]) if rows else None
 
 
-def fetch_latest_ocr_result(client: Client, run_id: str) -> dict | None:
+def fetch_latest_ocr_result(client: Client, run_id: str, *, company_id: str | None = None, before: str | None = None) -> dict | None:
     """Load the latest complete OCR result and Detection handoff for a run."""
-    response = (
+    query = (
         client.table("agent_usage_events")
         .select("id,raw_usage")
         .eq("run_id", run_id)
@@ -562,8 +562,12 @@ def fetch_latest_ocr_result(client: Client, run_id: str) -> dict | None:
         .eq("operation", "document_ocr")
         .order("created_at", desc=True)
         .limit(1)
-        .execute()
     )
+    if company_id:
+        query=query.eq("company_id",company_id)
+    if before:
+        query=query.lte("created_at",before)
+    response=query.execute()
     if not response.data:
         return None
 

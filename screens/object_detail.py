@@ -172,7 +172,7 @@ def _load_object_detail_or_render_error(context: ObjectDetailContext) -> dict[st
                 dirty_estimates.discard(context.estimate_id)
                 return data
     try:
-        with st.spinner("Loading Object Detail"):
+        with st.container(key="object_detail_loading"), st.spinner("Loading Object Detail…"):
             data = load_object_detail_data(
                 estimate_id=context.estimate_id,
                 object_id=context.object_id,

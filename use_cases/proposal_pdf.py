@@ -11,6 +11,7 @@ from use_cases.detection_previews import saved_presentation_preview_ref
 from use_cases.estimation_artifacts import download_evidence_artifact
 from use_cases.proposal_document import render_proposal, optional_metadata
 from use_cases.proposal_basis import pricing_signature
+from use_cases.proposal_versions import version_number_text, version_display_number
 from use_cases.proposal_summary import SUMMARY_TEMPLATE, SUMMARY_MIME
 from use_cases.estimation_originals import stored_original_from_metadata, stored_original_metadata
 
@@ -148,7 +149,7 @@ def proposal_download_name(
     *, project_name: object, partner_name: object, version_number: object, approved_at: object = None, include_partner: bool = True
 ) -> str:
     parts = [_filename_part(optional_metadata(value), '') for value in (project_name, partner_name if include_partner else None)]
-    parts.append(f'V{int(version_number)}')
+    parts.append(f'V{version_number_text(version_number)}')
     return '_'.join(part for part in parts if part) + '.pdf'
 
 
@@ -174,7 +175,7 @@ def load_estimate_proposal_urls(*, client, company_id: str, estimate_id: str,
                                current_data: dict | None = None, version_id: str | None = None) -> dict:
     query = (
         client.table("project_versions")
-        .select("proposal_pdf_path,project_id,run_id,version_id,version_number,approved_at,"
+        .select("proposal_pdf_path,project_id,run_id,version_id,version_number,version_display_number:snapshot->>version_display_number,approved_at,"
                 "proposal_basis_sha256:snapshot->>proposal_basis_sha256,"
                 "profile:snapshot->document->profile,project:snapshot->document->project,summary_template:snapshot->document->>summary_template")
         .eq("company_id", company_id)
@@ -230,7 +231,7 @@ def load_estimate_proposal_urls(*, client, company_id: str, estimate_id: str,
     download_name = proposal_download_name(
         project_name=run.get("project_name"),
         partner_name=run.get("design_partner"),
-        version_number=version['version_number'],
+        version_number=version_display_number(version),
         approved_at=version.get('approved_at'),
         include_partner=document.get('summary_template') != SUMMARY_TEMPLATE,
     )
@@ -244,7 +245,7 @@ def load_estimate_proposal_urls(*, client, company_id: str, estimate_id: str,
     if pdf_url and document.get('summary_template') == SUMMARY_TEMPLATE:
         result['proposal_summary_url'] = summary_signed_url(client=client,
             object_path=_clean(version.get('proposal_pdf_path'))[:-4] + '.xlsx',
-            project_name=run.get('project_name'), version_number=version['version_number'])
+            project_name=run.get('project_name'), version_number=version_display_number(version))
         if not result['proposal_summary_url']:
             raise RuntimeError('The Summary download is unavailable. Try again')
     return result

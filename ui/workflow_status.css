@@ -36,3 +36,25 @@
 }
 .costerly-workflow-retry:hover { border-color: #8C52CA; background: #F2ECF8; }
 .costerly-workflow-retry:focus-visible { outline: 2px solid #8C52CA; outline-offset: 3px; }
+
+/* One fixed-width suffix, no timer, rerun, request or layout movement. */
+.costerly-waiting-dots { display:inline-block; animation:costerly-waiting-dots 1.2s step-end infinite; }
+@keyframes costerly-waiting-dots {
+    0% { clip-path:inset(0 66.666% 0 0); }
+    33.333% { clip-path:inset(0 33.333% 0 0); }
+    66.666%,100% { clip-path:inset(0); }
+}
+@media (prefers-reduced-motion:reduce) { .costerly-waiting-dots { animation:none; } }
+
+.st-key-object_detail_loading [data-testid="stSpinner"] p {
+    width:fit-content; animation:costerly-object-loading-dots 1.2s step-end infinite;
+}
+@keyframes costerly-object-loading-dots {
+    0% { clip-path:inset(0 .666em 0 0); }
+    33.333% { clip-path:inset(0 .333em 0 0); }
+    66.666%,100% { clip-path:inset(0); }
+}
+@media (prefers-reduced-motion:reduce) { .st-key-object_detail_loading [data-testid="stSpinner"] p { animation:none; } }
+
+.post-upload-stage[data-processing-failed="true"] .costerly-waiting-dots,
+.post-upload-stage[data-processing-complete="true"] .costerly-waiting-dots { animation:none; }

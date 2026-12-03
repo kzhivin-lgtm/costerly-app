@@ -1,6 +1,8 @@
 """Native A4 commercial-proposal rendering, using only frozen document data."""
 from __future__ import annotations
 
+from use_cases.proposal_versions import version_number_text
+
 from io import BytesIO
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -287,7 +289,7 @@ class ProposalDocument:
         stamp = datetime.fromisoformat(clean(issued_at).replace('Z','+00:00')) if clean(issued_at) else None
         if stamp is not None and stamp.tzinfo is not None:
             stamp = stamp.astimezone(ZoneInfo(timezone))
-        label = f'V{int(version_number)}' + (' · ' + stamp.strftime('%d %B %Y').lstrip('0') if stamp else '')
+        label = f'V{version_number_text(version_number)}' + (' · ' + stamp.strftime('%d %B %Y').lstrip('0') if stamp else '')
         self.y += self.text(label,LEFT,self.y,RIGHT-LEFT,8.5,color=MUTED,align='right')
         self.y += 11
         self.table_header()

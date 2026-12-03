@@ -11,7 +11,8 @@ import streamlit as st
 from styles.projects import apply_projects_css
 from ui.layout import render_screen_header
 from use_cases.projects import load_projects_workspace
-from use_cases.proposal_document import optional_metadata
+from use_cases.proposal_versions import version_display_number, version_sort_key
+from uuid import uuid4
 
 
 def _money(value: object) -> str:
@@ -49,9 +50,7 @@ def _latest_versions(versions: list[dict[str, Any]]) -> dict[str, dict[str, Any]
     for version in versions:
         project_id = str(version.get("project_id") or "")
         current = latest.get(project_id)
-        if current is None or int(version.get("version_number") or 0) > int(
-            current.get("version_number") or 0
-        ):
+        if current is None or int(version.get("version_number") or 0) > int(current.get("version_number") or 0):
             latest[project_id] = version
     return latest
 
@@ -90,26 +89,42 @@ def _objects_table(version):
             +'<tbody>'+''.join(rows)+'</tbody></table>')
 
 
-def _calculation_groups(versions):
-    groups={}
+def _open_review_link(version):
+    version_id = str(version.get('version_id') or '')
+    if not version_id:
+        return ''
+    key='project_version_'+version_id
+    return ('<button type="button" class="projects-open-review" data-streamlit-bridge-key="'
+            +escape(key,quote=True)+'">Open File Review</button>')
+
+
+def _version_rows(versions):
+    by_id = {str(v.get('version_id')):v for v in versions}
+    children = {}
+    roots = []
     for version in versions:
-        groups.setdefault(str(version.get('estimate_id') or version.get('version_id')),[]).append(version)
-    result=[]
-    for estimate_id,items in groups.items():
-        items=sorted(items,key=lambda v:int(v.get('version_number') or 0),reverse=True)
-        name=optional_metadata((items[0].get('project_metadata') or {}).get('project_name'))
-        label='Calculation'+(' · '+str(name) if name else '')
-        history=[]
-        for version in items:
-            summary=version.get('summary') or {}
-            history.append('<details class="projects-version" data-version-number="'+str(int(version.get('version_number') or 0))+'">'
-                +'<summary><strong>V'+str(int(version.get('version_number') or 0))+'</strong>'
-                +'<span>'+_calculation_time(version.get('approved_at'),version.get('timezone'))+'</span>'
-                +'<span class="projects-total">'+_money(summary.get('total'))+'</span>'
-                +_pdf_link(version.get('proposal_pdf_url'))+_summary_link(version.get('proposal_summary_url'))+'</summary>'+_objects_table(version)+'</details>')
-        result.append('<details class="projects-calculation" data-estimate-id="'+escape(estimate_id,quote=True)+'">'
-                      +'<summary>'+escape(label)+'</summary><div class="projects-version-list">'+''.join(history)+'</div></details>')
-    return ''.join(result)
+        base = str(version.get('base_version_id') or '')
+        if base and base in by_id and base != str(version.get('version_id')):
+            children.setdefault(base,[]).append(version)
+        else:
+            roots.append(version)
+    def render(version, nested=False):
+        descendants=sorted(children.get(str(version.get('version_id')),[]),key=version_sort_key,reverse=True)
+        summary=version.get('summary') or {}
+        row=('<strong>V'+escape(version_display_number(version))+'</strong>'
+             +'<span>'+_calculation_time(version.get('approved_at'),version.get('timezone'))+'</span>'
+             +'<span class="projects-total">'+_money(summary.get('total'))+'</span>'
+             +_pdf_link(version.get('proposal_pdf_url'))+_summary_link(version.get('proposal_summary_url'))
+             +_open_review_link(version))
+        attrs=(' data-version-number="'+escape(version_display_number(version),quote=True)+'"'
+               +' data-version-id="'+escape(str(version.get('version_id') or ''),quote=True)+'"')
+        if descendants:
+            return ('<details class="projects-version"'+attrs+'><summary>'+row+'</summary>'
+                    +_objects_table(version)+'<div class="projects-subversions">'
+                    +''.join(render(v,True) for v in descendants)+'</div></details>')
+        return ('<div class="projects-version projects-version-leaf"'+attrs+'><div class="projects-version-row">'
+                +row+'</div>'+_objects_table(version)+'</div>')
+    return ''.join(render(v) for v in sorted(roots,key=version_sort_key,reverse=True))
 
 
 def _project_history(project,versions,files):
@@ -123,11 +138,11 @@ def _project_history(project,versions,files):
         if not items:continue
         sections.append('<details class="projects-file" data-source-file-id="'+escape(file_id,quote=True)+'">'
             +'<summary>'+escape(str(source.get('file_name') or 'File'))+'</summary>'
-            +'<div class="projects-calculations">'+_calculation_groups(items)+'</div></details>')
+            +'<div class="projects-version-list">'+_version_rows(items)+'</div></details>')
     legacy=[v for v in versions if str(v.get('source_file_id') or '') not in file_ids]
     # Historical records without a known original remain visible directly;
     # no source-file group is invented for these legacy versions.
-    sections.append(_calculation_groups(legacy))
+    sections.append(_version_rows(legacy))
     return '<div class="projects-history">'+''.join(sections)+'</div>'
 
 
@@ -167,7 +182,7 @@ def render_projects_screen(
     apply_projects_css()
     st.markdown('<div class="projects-screen-active"></div>', unsafe_allow_html=True)
     render_screen_header(
-        lambda: st.markdown('<h1 class="projects-title">Partners</h1>', unsafe_allow_html=True),
+        lambda: st.markdown('<h1 class="projects-title">All Projects</h1>', unsafe_allow_html=True),
         render_header_controls,
     )
     try:
@@ -175,7 +190,23 @@ def render_projects_screen(
     except Exception:
         st.error("Projects are temporarily unavailable")
         return
+    st.markdown('<div class="projects-grouping-label">Grouped by Partner</div>', unsafe_allow_html=True)
     st.markdown(_projects_table(data), unsafe_allow_html=True)
+    error=st.session_state.get('project_version_restore_error')
+    if error:
+        st.markdown('<span data-project-version-restore-failed hidden></span>',unsafe_allow_html=True)
+        st.error(error)
+    requests=st.session_state.setdefault('project_version_restore_requests',{})
+    with st.container(key='projects_open_review_bridges'):
+        for version in data['versions']:
+            version_id=str(version.get('version_id') or '')
+            if not version_id:
+                continue
+            request=requests.setdefault(version_id,uuid4().hex)
+            st.button('Open File Review '+version_id,key='project_version_'+version_id,
+                      on_click=_open_project_version,
+                      kwargs={'company_id':company_id,'version_id':version_id,'request_id':request})
+
 
 
 def _summary_link(url):
@@ -183,3 +214,34 @@ def _summary_link(url):
     if parsed.scheme not in {'http', 'https'} or not parsed.netloc:
         return ''
     return '<a class="projects-pdf-link" href="'+escape(str(url),quote=True)+'" target="_blank" rel="noopener noreferrer" aria-label="Summary XLS" download>XLS</a>'
+
+
+def _open_project_version(*, company_id, version_id, request_id):
+    from use_cases.project_version_restore import restore_project_version
+    from screens.file_review import _default_object_edit, load_file_review_data
+    from state.session import reset_new_estimate_session
+    try:
+        result=restore_project_version(company_id=company_id,version_id=version_id,request_id=request_id)
+        run_id=result['run_id'];estimate_id=result['estimate_id']
+        data=load_file_review_data(run_id)
+        reset_new_estimate_session(clear_upload_widget=False)
+        for key in list(st.session_state):
+            if str(key).startswith('file_review_object_edits.'):
+                st.session_state.pop(key,None)
+        st.session_state.current_run_id=run_id
+        st.session_state.current_estimate_id=estimate_id
+        st.session_state.current_estimate_run_id=run_id
+        ignored=set(result.get('ignored_object_ids') or [])
+        st.session_state.file_review_object_edits_run_id=run_id
+        st.session_state.file_review_saved_ignored_object_ids=ignored
+        st.session_state.file_review_object_edits={str(o['object_id']):{**_default_object_edit(o),'ignored':str(o['object_id']) in ignored} for o in data['objects']}
+        st.session_state.file_review_initial_object_names={str(o['object_id']):str(o.get('name') or '') for o in data['objects']}
+        st.session_state.setdefault('file_review_data_cache',{})[run_id]=data
+        st.session_state.file_review_navigation_ready={'company_id':company_id,'run_id':run_id,'data':data}
+        st.session_state.setdefault('project_version_restore_requests',{}).pop(version_id,None)
+        st.session_state.pop('project_version_restore_error',None)
+        st.session_state.screen='file_review'
+    except Exception as exc:
+        from observability.runtime import report_runtime_failure
+        report_runtime_failure('projects.restore_project_version',exc)
+        st.session_state.project_version_restore_error='This saved File Review could not be opened. Please try again.'

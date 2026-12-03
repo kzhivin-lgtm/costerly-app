@@ -3,6 +3,31 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V5.10, owner approved3December2026, implementation under verification
+
+All Projects retains its existing styling, columns and saved-object tables.
+Heading All Projects, subtitle Grouped by Partner. Partner→Project→File→Versions,
+including the file level for a single source. Remove Calculation only. Add Open
+File Review through the existing native bridge. A version has a disclosure arrow
+only when it owns subversions, indented22px. Show frozen objects/quantities for
+leaf versions directly, no misleading disclosure for a leaf.
+
+Only opening an issued version/subversion from All Projects starts a revision
+lineage. Reopening V4 or V4.1 issues the next V4.n; a newly uploaded full calculation
+creates the next main version. Save Changes remains a working-draft save, Generate
+Proposal issues immutable history. Opening restores into separate RFQ/estimate
+rows and reuses the selected hash-verified immutable Parts Check/evidence, with
+explicit draft identity bindings. Never mutate the issued snapshot or source.
+Never reprice a pristine restored calculation with today's company norms merely
+because it is opened. Existing ordinary Save/Approve paths remain protected.
+
+Waiting suffixes animate1→2→3dots at one shared CSS cadence, with stable width
+and reduced-motion support. Keep Approving: Object Name without dots. Retain
+Loading Object Detail, use Opening Object and action-specific Opening Last
+Estimate. Local Loading catalog/Updating N prices use the same suffix. Existing
+Saving spinner remains, Calculating is removed. No timer, poll, network loop or
+observer is added for punctuation. Existing errors and other product UI stay.
+
 ## Labor V4.11, approved restoration and alignment,1December2026
 
 The owner explicitly resumes the entire V4.9 scope below after the V4.10 rollback

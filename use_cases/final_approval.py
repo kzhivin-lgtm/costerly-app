@@ -50,6 +50,7 @@ def final_approval(
         return {**existing, 'created':False, **load_estimate_proposal_urls(
             client=client,company_id=company_id,estimate_id=estimate_id,version_id=existing['version_id'])}
     snapshot = _json_safe({
+        "versioning_contract": "labor-v5.10",
         "production_time_working_days": data.get('production_time_working_days'),
         "advance_payment_percent": data.get('advance_payment_percent'),
         "rows": rows,
@@ -94,7 +95,7 @@ def final_approval(
         project_id=str(result["project_id"]),
         version_id=str(result["version_id"]),
         run_id=run_id,
-        snapshot={**snapshot, 'version_number': result['version_number'],
+        snapshot={**snapshot, 'version_number': result.get('version_display_number') or result['version_number'],
                   'document':{**snapshot.get('document',{}),
                               'issued_at':stored_rows[0].get('approved_at') or snapshot.get('document',{}).get('issued_at')}},
         trace=trace,

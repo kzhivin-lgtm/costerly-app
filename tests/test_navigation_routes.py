@@ -1289,9 +1289,11 @@ def test_projects_is_one_page_with_native_partner_disclosure_rows():
 
     assert '<details class="projects-partner" data-partner-id="' in source
     assert "<div>Project</div><div>Client</div><div>Calculation</div><div>Total</div><div>PDF</div>" in source
-    assert "st.button(" not in source
+    assert "projects_open_review_bridges" in source
+    assert "on_click=_open_project_version" in source
     assert "set_screen(" not in source
-    assert '>Partners</h1>' in source
+    assert '>All Projects</h1>' in source
+    assert 'Grouped by Partner' in source
     assert 'version.get("proposal_pdf_url")' in source
 
 

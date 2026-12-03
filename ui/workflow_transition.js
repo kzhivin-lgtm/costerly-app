@@ -61,6 +61,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         version_refresh: "upload",
         new_estimate: "upload",
         last_estimate: "file_review",
+        projects_to_file_review: "file_review",
         file_review_to_objects: "objects",
         objects_to_object_detail: "object_detail",
         object_detail_to_objects: "objects",
@@ -92,7 +93,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         upload: "New Estimate",
         file_review: "File Review",
         objects: "Project",
-        object_detail: "Object Detail",
+        object_detail: "Object",
         projects: "All Projects",
         account: "Profile",
         admin: "Admin",
@@ -132,7 +133,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
             Array.from(doc.querySelectorAll('input[type="file"]')).some(input => input.files?.length)) return;
         const id = coreWindow.crypto.randomUUID();
         if (!begin("version_refresh", id)) return;
-        pending.status.textContent = "Updating app…";
+        pending.status.innerHTML = 'Updating app<span class="costerly-waiting-dots">…</span>';
         post({type: "costerly:transition-click", transition: "version_refresh", transitionId: id,
               sourceScreen: displayed.screen, targetScreen: displayed.screen, workflowNavigation: true});
         try {
@@ -379,8 +380,15 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         status.textContent = name === "object_detail_approve_to_objects"
             ? "Approving: " + (objectName || "Object").replace(/(^|[\s-])([\p{L}])/gu, (match, prefix, letter) => prefix + letter.toLocaleUpperCase())
             : ["sign_out", "profile_to_sign_out", "upload_to_sign_out", "projects_to_sign_out"].includes(name)
-                ? "Signing out..."
-                : local ? "Loading…" : "Opening " + names[target] + "…";
+                ? "Signing out…"
+                : name === "last_estimate" ? "Opening Last Estimate…"
+                    : local ? "Loading…" : "Opening " + names[target] + "…";
+        const waitingText = status.textContent;
+        if (name !== "object_detail_approve_to_objects" && /(?:…|\.\.\.)$/.test(waitingText)) {
+            status.textContent = waitingText.replace(/(?:…|\.\.\.)$/, "");
+            const dots = doc.createElement("span"); dots.className = "costerly-waiting-dots";
+            dots.textContent = "…"; status.append(dots);
+        }
         status.style.maxWidth = "calc(100vw - 48px)";
         status.style.overflowWrap = "anywhere";
         cover.append(status);
@@ -456,6 +464,14 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
             }
             checkVersion();
             return false;
+        }
+        if (transition.name === "projects_to_file_review" && message.screen === "projects" &&
+            find('[data-project-version-restore-failed]') && readyTarget(message)) {
+            displayed = message;
+            post({type:"costerly:transition-failed",transitionId:transition.id,
+                  transition:transition.name,reason:"version_restore_failed"});
+            close(transition,"version_restore_failed");
+            return true;
         }
         if (transition.failed || message.runId === transition.from.runId) return true;
         if (message.screen !== transition.target && message.screen !== "login" &&
