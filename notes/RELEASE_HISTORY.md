@@ -5,6 +5,13 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.8, опубликовано3декабря2026
+
+Продолжение3.17.4.11/12. Устранено удаление Add Material composer при Save соседним replacement editor. Возвращена Additional Work в каждую форму добавления. Контекстные Adding Material…/Adding Work…, скрытые placeholders, тихий purple focus, короткие/приоритетные семейства и MFC / LDSP. Generic Oak/Pine/Teak, отдельный Extra-clear glass, реальные hardware SKU и финальный C совместимого Company Catalog. Точные аппаратные варианты сохраняют свою модель/цену/номинальную длину, старые draft IDs/обычный geometry routing сохранены. Approve speed владелец снял после повторной проверки; backend Approve не менялся. Остальные расчёты/оси/48px/PDF/Summary защищены.
+
+Runtime `6e96c21caec63ddfb70f8939276fa293d9ef103a`, build `labor-v5.8-b20261203093104-catalog-choices-save-forms`. Local1737 Python/11browser suites passed636.79s; clean exact-SHA GitHub1737/11,4shards,277.821s. [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47077497962/job/144155353979). Official artifact15705191121, SHA256 `c1880e538d41be64f814774f04e16649e507272968d4d0d54410e5b2b55960dc`, CRC/shard hashes/reaggregation verified. Protected publisher checked strict active main rule without bypass. Railway success. Actual Core/meta/executed wrapper/version.json matched2026-12-03T09:47:54.126Z; reload/blocked secondary tab with zero Core requests/handoff passed. Separate legacy Workers Builds still pending at record time; Cloudflare Pages and required UI gate passed. Fresh owner acceptance pending, full accepted checkpoint remainsV5.4.
+[Состав и проверка](LABOR_V5_8_IMPLEMENTATION_2026_12_03.md).
+
 ## Labor V5.7, опубликовано3декабря2026
 
 Продолжение3.17.4.11/12. Add Material:9 утверждённых групп, затем только
