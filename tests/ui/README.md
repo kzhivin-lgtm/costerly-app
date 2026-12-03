@@ -1,3 +1,11 @@
+Owner-requested rollback3December2026 restores V5.11 product/tests/tools
+5fec2628 exactly, except synchronized version markers. V5.12–V5.14 additions
+below are historical and withdrawn from runtime. Existing mandatory remote
+workflow and clean exact-SHA4shard aggregation remain unchanged. Reuse verified
+V5.11 unchanged-source baseline, fresh local unit/navigation-version group and
+fresh full remote1765Python/11browser before publication, then actual public
+build/reload/handoff checks. No gate/assertion/deadline weakening.
+
 Labor V5.14 retains every existing browser suite/assertion/deadline. The Python
 price-source selection adds mixed-source real-agent normalization/strict
 validation with a mocked external response, preserving good rows and one model

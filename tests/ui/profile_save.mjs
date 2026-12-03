@@ -117,21 +117,11 @@ try{
  await checkSaveCard(ctx.core.getByRole('button',{name:'Save Contacts',exact:true}));
  const email=ctx.core.getByRole('textbox',{name:'Official email',exact:true});
  await email.fill('saved@fixture.invalid');
- const google=ctx.core.getByRole('textbox',{name:'Google Maps',exact:true});
- const waze=ctx.core.getByRole('textbox',{name:'Waze',exact:true});
- await google.fill('https://evil.invalid/place');await google.press('Tab');
- assert.equal(await google.getAttribute('aria-invalid'),'true');
- await google.fill('https://maps.app.goo.gl/CompanyPlace');await google.press('Tab');
- await waze.fill('https://waze.com/ul?ll=32.08,34.78&navigate=yes');await waze.press('Tab');
- assert.equal(await google.getAttribute('aria-invalid'),'false');
- assert.equal(await waze.getAttribute('aria-invalid'),'false');
  assert.deepEqual(await buttonStyle(ctx.core.getByRole('button',{name:'Save Contacts',exact:true})),pricingButtonStyle,'Pricing uses Contacts button geometry and typography');
  await ctx.core.getByRole('button',{name:'Save Contacts',exact:true}).click();
  
  await ctx.core.getByRole('button',{name:'Saved',exact:true}).waitFor();
  await waitDb(data=>data.companies[0].public_email==='saved@fixture.invalid');
- assert.equal(database().companies[0].google_maps_url,'maps.app.goo.gl/CompanyPlace');
- assert.equal(database().companies[0].waze_url,'waze.com/ul?ll=32.08,34.78&navigate=yes');
  await tab(ctx,'Bank Details');
  await checkSaveCard(ctx.core.getByRole('button',{name:'Save Bank Details',exact:true}));
  await ctx.core.getByRole('textbox',{name:/^Company registration number/}).fill('123456789');
@@ -141,8 +131,6 @@ try{
  await waitDb(data=>data.companies[0].account_number==='003123');
  await tab(ctx,'Contacts');
  assert.equal(await email.inputValue(),'saved@fixture.invalid');
- assert.equal(await google.inputValue(),'maps.app.goo.gl/CompanyPlace');
- assert.equal(await waze.inputValue(),'waze.com/ul?ll=32.08,34.78&navigate=yes');
  await tab(ctx,'Bank Details');
  assert.equal(await ctx.core.getByRole('textbox',{name:/^Account number$/i}).inputValue(),'003123');
  await tab(ctx,'Machinery');

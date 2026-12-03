@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import html
 import math
 import hashlib
-from use_cases.object_names import object_display_name as _object_display_name
+import re
 
 from ui.workflow_links import public_workflow_url
 
@@ -14,6 +14,11 @@ def _escape(value: object) -> str:
     if value is None or value == "":
         return "—"
     return html.escape(str(value))
+
+
+def _object_display_name(value):
+    # Presentation only; retain stored names, IDs and uppercase acronyms.
+    return re.sub(r"[^\W\d_][^\s-]*", lambda m: m[0] if m[0].isupper() else m[0][:1].upper()+m[0][1:], str(value or ''))
 
 
 def _attribute(value: object) -> str:
@@ -63,10 +68,9 @@ def _sale_input_html(value: object, *, overridden: bool = False, currency: bool 
     disabled_attr = ' aria-disabled="true"' if input_value == "—" else ' aria-disabled="false"'
     overridden_attr = ' data-pricing-overridden="true"' if overridden else ''
     label_attr = f' aria-label="{_attribute(label)}"' if label else ''
-    raw_attr = f' data-price-value="{_attribute(value)}"' if value is not None and input_value != '—' else ''
     return (
         '<div class="objects-pricing-price-input" role="textbox" inputmode="numeric" '
-        f'{editable_attr}{disabled_attr}{overridden_attr}{label_attr}{raw_attr}>{input_value}</div>'
+        f'{editable_attr}{disabled_attr}{overridden_attr}{label_attr}>{input_value}</div>'
     )
 
 

@@ -1,9 +1,6 @@
 """Native A4 commercial-proposal rendering, using only frozen document data."""
 from __future__ import annotations
 
-from use_cases.object_names import object_display_name
-from use_cases.company_contact_links import contact_link, public_profile_links, format_contact_phone
-
 from use_cases.proposal_versions import version_number_text
 
 from io import BytesIO
@@ -15,7 +12,7 @@ import re
 from pathlib import Path
 
 import pymupdf
-from PIL import Image, ImageOps
+from PIL import Image
 from use_cases.company_logo import _content_bbox, CARD_BORDER_COLOR, OUTPUT_SIZE, CONTENT_SIZE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,22 +66,6 @@ def logo_image(payload):
         image=image.crop(_content_bbox(image))
         output=BytesIO();image.save(output,format='PNG')
         return output.getvalue(), image.size
-
-
-@lru_cache(maxsize=5)
-def contact_icon(filename):
-    """Uniform visible bounds and grayscale, only for bundled contact marks."""
-    with Image.open(ROOT/'assets/proposal'/filename) as source:
-        image=source.convert('RGBA')
-        image=image.crop(_content_bbox(image))
-        alpha=image.getchannel('A')
-        image=ImageOps.grayscale(image).convert('RGBA');image.putalpha(alpha)
-        scale=120/max(image.size)
-        image=image.resize((max(1,round(image.width*scale)),max(1,round(image.height*scale))),Image.Resampling.LANCZOS)
-        canvas=Image.new('RGBA',(128,128),(255,255,255,0))
-        canvas.alpha_composite(image,((128-image.width)//2,(128-image.height)//2))
-        output=BytesIO();canvas.save(output,format='PNG')
-        return output.getvalue()
 
 
 def preview_image(payload):
@@ -231,33 +212,15 @@ class ProposalDocument:
         p = self.profile
         street = ' '.join(clean(p.get(k)) for k in ['address_street','address_house_number'] if clean(p.get(k)))
         city = ', '.join(clean(p.get(k)) for k in ['address_city','address_postal_code'] if clean(p.get(k)))
-        contacts = [street,city,clean(p.get('address_country')),format_contact_phone(p.get('public_phone')),
+        contacts = [street,city,clean(p.get('address_country')),clean(p.get('public_phone')),
                     clean(p.get('public_email')),clean(p.get('website_url'))]
         y = 39.
         for line in filter(None,contacts):
-            line_top=y
             y += self.text(line,310,y,RIGHT-310,8.5,color=MUTED,align='right')
-            if line==clean(p.get('website_url')):
-                try: url=contact_link('website_url',line)
-                except ValueError: url=''
-                if url:self.page.insert_link({'kind':pymupdf.LINK_URI,'from':pymupdf.Rect(310,line_top,RIGHT,y),'uri':url})
-        links=dict(public_profile_links(p))
-        ordered=[(label,links[label]) for label in ['Instagram','Facebook','LinkedIn','Waze','Google Maps'] if label in links]
-        size,gap=12,8
-        if ordered:y+=8
-        x=RIGHT-len(ordered)*size-gap*max(0,len(ordered)-1)
-        icon_bottom=0
-        filenames={'Instagram':'instagram.png','Facebook':'facebook.png','LinkedIn':'linkedin.png','Waze':'waze.png','Google Maps':'google-maps.png'}
-        for label,url in ordered:
-            rect=pymupdf.Rect(x,y,x+size,y+size)
-            self.page.insert_image(rect,stream=contact_icon(filenames[label]),keep_proportion=True)
-            self.page.insert_link({'kind':pymupdf.LINK_URI,'from':rect,'uri':url})
-            icon_bottom=y+size
-            x+=size+gap
         spans = [span for block in self.page.get_text('dict')['blocks']
                  for line in block.get('lines',[]) for span in line['spans']]
         top = min((span['bbox'][1] for span in spans),default=39.)
-        bottom = max(icon_bottom, max((span['bbox'][3] for span in spans),default=98.))
+        bottom = max((span['bbox'][3] for span in spans),default=98.)
         logo_box = pymupdf.Rect(LEFT,top,286,bottom)
         if self.logo:
             payload,(width,height) = logo_image(self.logo)
@@ -339,7 +302,7 @@ class ProposalDocument:
         self.rule(self.y)
 
     def object_row(self, row, image):
-        name_lines=self.wrap(object_display_name(clean(row.get('name')) or 'Untitled object'),150,12.3,'medium')
+        name_lines=self.wrap(clean(row.get('name')) or 'Untitled object',150,12.3,'medium')
         detail_lines=self.wrap(clean(row.get('materials')),150,8.4)
         text_lines=[(v,12.3,'medium',INK) for v in name_lines]+[(v,8.4,'body',MUTED) for v in detail_lines if v]
         first=True
@@ -370,7 +333,7 @@ class ProposalDocument:
 
     def service(self, row):
         self.ensure(30, table_header=False)
-        self.text(object_display_name(clean(row.get('name')) or clean(row.get('object_key'))),LEFT,self.y+9,350,11)
+        self.text(clean(row.get('name')) or clean(row.get('object_key')).title(),LEFT,self.y+9,350,11)
         self.text(money(row.get('sale_price_unit')),420,self.y+9,124,12,'mono',align='right')
         self.y+=30;self.rule(self.y)
 

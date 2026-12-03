@@ -539,7 +539,6 @@ def apply_base_css() -> None:
 
         /* Move the complete title, preserving its mark/text gap. Visible SVG
            artwork starts at x=19.4823 in a 120px artboard, scaled to 1.12em. */
-        .projects-title .workflow-title-primary,
         .processing-stage .workflow-title-primary,
         .post-upload-shell:has(> #costerly-file-review-screen-active) .workflow-title-primary,
         .object-detail-shell .workflow-title-primary {

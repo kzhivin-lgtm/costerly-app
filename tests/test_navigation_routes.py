@@ -887,7 +887,7 @@ def test_file_review_ignores_an_empty_transient_name_commit(monkeypatch):
     file_review._commit_object_name("run-1", "object-1", widget_key)
 
     assert saved == []
-    assert st.session_state[widget_key] == "Curtain Track System"
+    assert st.session_state[widget_key] == "Curtain track system"
     assert st.session_state.file_review_object_edits["object-1"]["name"] == "Curtain track system"
 
 
@@ -1034,7 +1034,7 @@ def test_file_review_publishes_persisted_naming_once_without_reloading_review():
     ) is True
     assert objects[0]["name"] == "Shelving unit"
     assert st.session_state.file_review_object_edits[object_id]["name"] == "Shelving unit"
-    assert st.session_state[widget_key] == "Shelving Unit"
+    assert st.session_state[widget_key] == "Shelving unit"
     assert st.session_state[f"file_review_deferred_name_echoes.{run_id}"] == {
         object_id: {"stale_name": "Object 1", "published_name": "Shelving unit"},
     }
@@ -1085,7 +1085,7 @@ def test_file_review_ignores_one_stale_browser_name_echo_after_deferred_naming(m
     file_review._commit_object_name(run_id, object_id, widget_key)
 
     assert saved == []
-    assert st.session_state[widget_key] == "TV Console"
+    assert st.session_state[widget_key] == "TV console"
     assert st.session_state.file_review_object_edits[object_id] == {
         "name": "TV console",
         "expected_name": "TV console",
@@ -1141,7 +1141,7 @@ def test_file_review_syncs_durable_name_once_into_a_stale_session_cache(monkeypa
     assert calls == [run_id]
     assert objects[0]["name"] == "TV console"
     assert st.session_state.file_review_object_edits[object_id]["name"] == "TV console"
-    assert st.session_state[widget_key] == "TV Console"
+    assert st.session_state[widget_key] == "TV console"
 
 
 def test_deferred_naming_publication_reads_only_the_terminal_name_snapshot(monkeypatch):
@@ -1292,8 +1292,7 @@ def test_projects_is_one_page_with_native_partner_disclosure_rows():
     assert "projects_open_review_bridges" in source
     assert "on_click=_open_project_version" in source
     assert "set_screen(" not in source
-    assert "_workflow_title_html('All Projects')" in source
-    assert 'projects-title workflow-title' in source
+    assert '>All Projects</h1>' in source
     assert 'Grouped by Partner' in source
     assert 'version.get("proposal_pdf_url")' in source
 

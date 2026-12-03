@@ -138,19 +138,3 @@ def test_sale_price_loader_keeps_zero_and_valid_prices(value):
     from use_cases.estimation import _pricing_overrides_by_object
     rows=pd.DataFrame([{'field':'sale_price_unit','object_key':'object','value':value}])
     assert _pricing_overrides_by_object(rows)=={'object':value}
-
-
-def test_v512_exact_monetary_basis_is_retained_next_to_formatted_text():
-    from ui.objects_pricing import _sale_input_html
-    assert 'data-price-value="9503.47"' in _sale_input_html(9503.47)
-    assert '₪9\u202f503</div>' in _sale_input_html(9503.47)
-    assert 'data-price-value="32097.71"' in _sale_input_html(32097.71)
-    assert '₪32\u202f098</div>' in _sale_input_html(32097.71)
-
-
-def test_v512_one_object_name_rule_keeps_canonical_spelling_and_acronyms():
-    from use_cases.object_names import object_display_name
-    assert object_display_name('vanity unit LED') == 'Vanity Unit LED'
-    assert object_display_name('corner display cabinet') == 'Corner Display Cabinet'
-    assert object_display_name('тумба с LED') == 'Тумба С LED'
-    assert object_display_name('') == ''

@@ -3,6 +3,14 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Owner-requested rollback to Labor V5.11,3December2026
+
+The owner withdraws V5.12–V5.14 runtime behavior and requests exact V5.11
+source5fec2628, with only new synchronized build timestamps for update detection.
+Preserve their commits/history and company/issued data, do not silently reapply
+withdrawn features. V5.11 product/test/tool behavior is authoritative for this
+rollback. Existing GitHub gate/workflow/publisher/rules remain unchanged.
+
 ## Labor V5.14, approved3December2026
 
 Price Sources uses the existing Needs Review route when a ready candidate lacks

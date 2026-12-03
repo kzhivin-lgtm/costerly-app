@@ -95,19 +95,3 @@ def test_sign_out_cancels_queued_reads():
 
     assert pending.cancelled()
     assert st.session_state.get("company_profile_preload") is None
-
-
-@pytest.mark.parametrize('field,url', [
-    ('google_maps_url','https://maps.app.goo.gl/CompanyPlace'),
-    ('google_maps_url','https://www.google.com/maps/search/?api=1&query=Tel+Aviv'),
-    ('google_maps_url','https://maps.google.com/?q=32.08,34.78'),
-    ('waze_url','https://waze.com/ul?ll=32.08,34.78&navigate=yes'),
-])
-def test_v512_map_contacts_preserve_location_and_validate_both_services(field,url):
-    from use_cases.company_contact_links import contact_link
-    normalized=company_profile.normalize_company_contact_values({field:url})[field]
-    assert contact_link(field,normalized)==contact_link(field,url)
-    assert not company_profile.company_contact_validation_errors({field:url})
-    for invalid in ['https://evil.invalid/ul','javascript:alert(1)','https://waze.com.evil.invalid/ul',
-                    'https://user@waze.com/ul','https://www.google.com/search?q=test']:
-        assert field in company_profile.company_contact_validation_errors({field:invalid})

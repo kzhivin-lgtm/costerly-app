@@ -544,9 +544,7 @@ def install_company_metrics_input_guard() -> None:
 
 def install_company_contacts_input_guard(initial_invalid_fields: set[str] | None = None) -> None:
     """Validate and normalize Contacts locally without a Streamlit rerun per edit."""
-    from use_cases.company_contact_links import MAP_HOSTS
     initial_invalid_fields_json = json.dumps(sorted(initial_invalid_fields or set()))
-    map_hosts_json = json.dumps(MAP_HOSTS)
     script = """
         <script>
         (() => {
@@ -554,7 +552,6 @@ def install_company_contacts_input_guard(initial_invalid_fields: set[str] | None
             const parentDoc = parentWindow.document;
             const CLEANUP_KEY = "__costerlyCompanyContactsInputGuardCleanup";
             const initialInvalidFields = new Set(__INITIAL_INVALID_FIELDS__);
-            const mapHosts = __MAP_HOSTS__;
             const fields = {
                 public_email: { selector: ".st-key-profile_public_email input", type: "email" },
                 public_phone: { selector: ".st-key-profile_public_phone input", type: "phone" },
@@ -563,8 +560,6 @@ def install_company_contacts_input_guard(initial_invalid_fields: set[str] | None
                 facebook_url: { selector: ".st-key-profile_facebook_url input", type: "facebook" },
                 linkedin_url: { selector: ".st-key-profile_linkedin_url input", type: "linkedin" },
                 instagram_url: { selector: ".st-key-profile_instagram_url input", type: "instagram" },
-                google_maps_url: {selector:".st-key-profile_google_maps_url input",type:"google_maps_url"},
-                waze_url: {selector:".st-key-profile_waze_url input",type:"waze_url"},
             };
 
             if (parentWindow[CLEANUP_KEY]) parentWindow[CLEANUP_KEY]();
@@ -630,16 +625,6 @@ def install_company_contacts_input_guard(initial_invalid_fields: set[str] | None
                 }
                 if (type === "postal") return /^\\d{7}$/.test(value);
                 if (type === "website") return validHost(value);
-                if (mapHosts[type]) {
-                    if(value.length>2048 || !validHost(value,new Set(mapHosts[type])))return false;
-                    let parsed;try{parsed=new URL(`https://${withoutProtocol(value)}`);}catch(_){return false;}
-                    if(parsed.username||parsed.password||parsed.port)return false;
-                    const host=parsed.hostname, path=parsed.pathname.replace(/\/+$/,"");
-                    if(type==='waze_url')return path==='/ul'||path.startsWith('/ul/')||path.startsWith('/live-map/');
-                    return (['google.com','google.co.il'].includes(host)&&(path==='/maps'||path.startsWith('/maps/')))
-                        ||(host==='maps.google.com'&&!!(path||parsed.search))||(host==='maps.app.goo.gl'&&!!path)
-                        ||(host==='goo.gl'&&path.startsWith('/maps/'));
-                }
                 const hosts = {
                     facebook: new Set(["facebook.com", "www.facebook.com"]),
                     linkedin: new Set(["linkedin.com", "www.linkedin.com"]),
@@ -652,7 +637,7 @@ def install_company_contacts_input_guard(initial_invalid_fields: set[str] | None
                 if (type === "phone") {
                     const formatted = formatPhone(input.value);
                     setValue(input, formatted);
-                } else if (["website", "facebook", "linkedin", "instagram", "google_maps_url", "waze_url"].includes(type)) {
+                } else if (["website", "facebook", "linkedin", "instagram"].includes(type)) {
                     const normalized = withoutProtocol(input.value);
                     setValue(input, normalized);
                 }
@@ -697,7 +682,7 @@ def install_company_contacts_input_guard(initial_invalid_fields: set[str] | None
                 const found = fieldFor(event.target);
                 if (!found) return;
                 const [, field] = found;
-                if (!["website", "facebook", "linkedin", "instagram", "google_maps_url", "waze_url"].includes(field.type)) return;
+                if (!["website", "facebook", "linkedin", "instagram"].includes(field.type)) return;
                 parentWindow.setTimeout(() => {
                     sanitize(event.target, field.type);
                     normalize(event.target, field.type);
@@ -720,7 +705,7 @@ def install_company_contacts_input_guard(initial_invalid_fields: set[str] | None
             };
         })();
         </script>
-        """.replace("__INITIAL_INVALID_FIELDS__", initial_invalid_fields_json).replace("__MAP_HOSTS__", map_hosts_json)
+        """.replace("__INITIAL_INVALID_FIELDS__", initial_invalid_fields_json)
     components.html(
         script,
         height=0,
@@ -1790,8 +1775,7 @@ def install_objects_price_input_guard(
             }
 
             function formatMoney(value) {
-                const exact = readNumber(value, 0), floor = Math.floor(exact);
-                const rounded = exact - floor === .5 ? floor + (floor % 2 === 0 ? 0 : 1) : Math.round(exact);
+                const rounded = Math.round(readNumber(value, 0));
                 return `₪${rounded.toLocaleString("en-US").replace(/,/g, "\u202f")}`;
             }
 
@@ -1929,21 +1913,8 @@ def install_objects_price_input_guard(
                 return readNumber(node ? node.textContent : "", 1);
             }
 
-            function roundPriceCents(value) {
-                const scaled = value * 100, floor = Math.floor(scaled);
-                // Exact binary half-cent ties use Python's even rule; toFixed
-                // handles the other binary values without pre-rounding x100.
-                if (Number.isInteger(value * 8) && scaled - floor === .5) {
-                    return (floor + (floor % 2 === 0 ? 0 : 1)) / 100;
-                }
-                return Number(value.toFixed(2));
-            }
-
             function rowSaleUnit(row) {
-                const input = row.querySelector(".objects-pricing-price-input");
-                const manual = manualPrices()[row.dataset.objectKey];
-                return Number.isFinite(manual) ? manual : readNumber(input?.dataset.priceValue,
-                    readMoneyNumber(saleInputValue(input)));
+                return readMoneyNumber(saleInputValue(row.querySelector(".objects-pricing-price-input")));
             }
 
             function isProjectCostRow(row) {
@@ -1993,7 +1964,7 @@ def install_objects_price_input_guard(
                         continue;
                     }
                     if (!input || !objectKey || row.dataset.commercialTerm) continue;
-                    prices[objectKey] = Math.max(0, readNumber(input.dataset.priceValue, readMoneyNumber(saleInputValue(input))));
+                    prices[objectKey] = Math.max(0, Math.round(readMoneyNumber(saleInputValue(input))));
                     input.dataset.userEdited = "true";
                     hideProjectCostSuggestion(row);
                 }
@@ -2120,14 +2091,14 @@ def install_objects_price_input_guard(
                 if (isProjectCostRow(row)) return;
                 const totalCell = row.querySelector(".objects-pricing-sale-total-cell");
                 if (!totalCell) return;
-                totalCell.textContent = formatMoney(roundPriceCents(rowSaleUnit(row) * rowQuantity(row)));
+                totalCell.textContent = formatMoney(rowSaleUnit(row) * rowQuantity(row));
             }
 
             function updateProjectPricing() {
                 let subtotal = 0;
                 for (const row of objectRows()) {
                     const totalCell = row.querySelector(".objects-pricing-sale-total-cell");
-                    subtotal += roundPriceCents(rowSaleUnit(row) * rowQuantity(row));
+                    subtotal += readMoneyNumber(totalCell ? totalCell.textContent : "");
                 }
 
                 const deliveryRow = rowForObject("delivery");
@@ -2135,8 +2106,8 @@ def install_objects_price_input_guard(
                 const prices = manualPrices();
                 const deliveryPercent = readMoneyNumber(deliveryRow ? deliveryRow.dataset.percent : "3");
                 const installationPercent = readMoneyNumber(installationRow ? installationRow.dataset.percent : "10");
-                const deliveryDefault = roundPriceCents(subtotal * deliveryPercent / 100);
-                const installationDefault = roundPriceCents(subtotal * installationPercent / 100);
+                const deliveryDefault = Math.round(subtotal * deliveryPercent) / 100;
+                const installationDefault = Math.round(subtotal * installationPercent) / 100;
                 const delivery = Number.isFinite(prices.delivery) ? prices.delivery : deliveryDefault;
                 const installation = Number.isFinite(prices.installation) ? prices.installation : installationDefault;
                 if (deliveryRow && Number.isFinite(prices.delivery)) hideProjectCostSuggestion(deliveryRow);
@@ -2145,25 +2116,23 @@ def install_objects_price_input_guard(
                 if (deliveryRow && !Number.isFinite(prices.delivery)) {
                     const input = deliveryRow.querySelector(".objects-pricing-price-input");
                     if (input && parentDoc.activeElement !== input && input.getAttribute("aria-disabled") !== "true") {
-                        input.dataset.priceValue = String(deliveryDefault);
                         setSaleInputValue(input, formatMoney(deliveryDefault));
                     }
                 }
                 if (installationRow && !Number.isFinite(prices.installation)) {
                     const input = installationRow.querySelector(".objects-pricing-price-input");
                     if (input && parentDoc.activeElement !== input && input.getAttribute("aria-disabled") !== "true") {
-                        input.dataset.priceValue = String(installationDefault);
                         setSaleInputValue(input, formatMoney(installationDefault));
                     }
                 }
 
-                const projectPrice = roundPriceCents(subtotal + delivery + installation);
+                const projectPrice = Math.round((subtotal + delivery + installation) * 100) / 100;
                 const card = parentDoc.querySelector(".objects-pricing-card");
                 const vatPercent = readMoneyNumber(card ? card.dataset.vatPercent : "18");
-                const vat = roundPriceCents(projectPrice * vatPercent / 100);
+                const vat = Math.round(projectPrice * vatPercent) / 100;
                 setSummaryValue("project_price", projectPrice);
                 setSummaryValue("vat", vat);
-                setSummaryValue("total", roundPriceCents(projectPrice + vat));
+                setSummaryValue("total", Math.round((projectPrice + vat) * 100) / 100);
             }
 
             function sanitizeActive(input) {
@@ -2318,8 +2287,7 @@ def install_objects_price_input_guard(
                     setManualSaleUnit(ctx.row, value);
                     persistManualSaleUnit(ctx.row, value);
                 }
-                setSaleInputValue(ctx.input, formatCommercialInput(ctx.row, changed ? (digits ? Number(digits) : 0)
-                    : ctx.row.dataset.commercialTerm ? readMoneyNumber(saleInputValue(ctx.input)) : rowSaleUnit(ctx.row)));
+                setSaleInputValue(ctx.input, formatCommercialInput(ctx.row, digits ? Number(digits) : 0));
                 updateLineTotal(ctx.row);
                 updateProjectPricing();
                 if (!pointerStartedInPriceInput) {
@@ -2430,7 +2398,6 @@ def install_object_detail_input_guard(
                 && Number(raw) > 0 && Number(raw) < 1e10;
             const rowPreview = row => JSON.parse(row.dataset.materialPreview);
             const quantityText = (value, input) => {
-                if (Number(value) === 0 && input?.dataset.sharedZero === "true" && parentDoc.activeElement !== input) return "shared";
                 const decimals = Number(input?.parentElement?.dataset.quantityDecimals || 0);
                 const scale = 10 ** decimals;
                 return (Math.round(Number(value) * scale) / scale).toFixed(decimals);
@@ -3160,8 +3127,6 @@ def install_object_detail_input_guard(
                         if (!input || base[field + "_value"] == null) continue;
                         delete input.dataset.materialPreviewValue;
                         input.dataset.originalValue = String(base[field + "_value"]);
-                        if (field === "purchase_quantity") input.dataset.sharedZero = String(base.purchase_kind === "sheet" &&
-                            !base.purchase_is_manual && !base.purchase_excluded && base.required_material_value > 0);
                         if (input === current?.input) continue;
                         const pending = draft.get(editKey(contextFor(input)));
                         setEditableValue(input, quantityText(pending?.value ?? input.dataset.originalValue, input));

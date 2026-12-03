@@ -997,7 +997,7 @@ def prepare_price_source_operation_rows(
                 row["status"] = "ready"
                 row["reason_codes"] = sorted(
                     set(row.get("reason_codes") or [])
-                    - {"missing_unit", "operation_service_unit_unclear", "package_conversion_unresolved", "normalized_price_unresolved"}
+                    - {"missing_unit", "operation_service_unit_unclear", "package_conversion_unresolved"}
                 )
                 mapped[int(row["source_row_number"])] = code
             continue
@@ -4298,7 +4298,6 @@ def save_price_source_row(access, source_id: str, row_id: str, values: dict) -> 
     evidence["item_kind"] = "material"
     evidence["comparison_status"] = result_status
     resolved_codes = {
-        "normalized_price_unresolved",
         "below_auto_activation_threshold",
         "material_type_unresolved",
         "internal_price_lane_pending",

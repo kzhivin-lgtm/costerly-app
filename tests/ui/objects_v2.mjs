@@ -1,4 +1,3 @@
-import {checkLateProjectNaming} from './late_project_naming.mjs';
 import { statePath, reportPath, fixturePath, chromeOptions, checkClosingGap } from './support.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs';
@@ -233,7 +232,7 @@ try{
    const m=document.querySelector('.objects-cycle-metrics'),b=document.querySelector('.objects-metrics-toggle').getBoundingClientRect(),d=document.querySelector('.objects-technical-metrics').getBoundingClientRect();
    return{viewport:innerWidth,x:d.x,right:d.right,width:d.width,arrowRight:b.right,client:m.clientWidth,scroll:m.scrollWidth,wrap:getComputedStyle(m).flexWrap,tops:[...m.children].map(n=>n.getBoundingClientRect().top)};
   });
-  assert(sizing.x>=0&&sizing.right<=sizing.viewport,'Many metrics stay inside the viewport: '+JSON.stringify(sizing));
+  assert(sizing.x>=0&&sizing.right<=sizing.viewport,'Many metrics stay inside the viewport');
   assert(Math.abs(sizing.arrowRight-sizing.right)<1);assert.equal(sizing.wrap,'nowrap');assert.ok(sizing.tops.every(y=>Math.abs(y-sizing.tops[0])<1));
   report.metricsCounts.push({count,...sizing});
  }
@@ -720,28 +719,6 @@ try{
  assert.equal(JSON.parse(readFileSync(statePath('history-restore-selected.json'))).version_id,'history-revision');
  assert.ok(readFileSync(statePath('browser-journal'),'utf8').includes('history-real-file-review-loader'));
  report.historyRestore={selectedRevision:true,leafHasNoArrow:true,indent:22,nativeBridge:true,oneCover:true,failureActionable:true,retrySameRequest:true,realFileReviewLoader:true};
- writeFileSync(config,JSON.stringify({objects_v2:true,approval_pair:true}));
- writeFileSync(prices,JSON.stringify([['object-001',9503.47],['object-002',32097.71],['delivery',4160.12],['installation',6240.18]].map(([object_key,value])=>({estimate_id:'estimate-ui-saved',object_key,field:'sale_price_unit',value}))));
- writeFileSync(statePath('object-quantities.json'),JSON.stringify({'estimate-ui-saved:object-001':1,'estimate-ui-saved:object-002':1}));
- const exactPage=await browser.newPage({viewport:{width:1440,height:1000}});
- await exactPage.goto('http://127.0.0.1:8798/');await exactPage.locator('iframe.is-ready').waitFor();
- const exactCore=exactPage.frameLocator('#costerly-app-frame');
- await exactCore.getByRole('button',{name:'Last Estimate',exact:true}).click();
- await exactCore.getByRole('button',{name:/^continue to project$/i}).click();
- await exactCore.locator('.objects-pricing-table').waitFor();
- const exactTotal=exactCore.locator('[data-summary-field="total"]');
- const exactPrice=exactCore.locator('[data-object-key="object-001"] .objects-pricing-price-input');
- assert.equal(await exactTotal.innerText(),'₪61\u202f362');
- const exactSaved=readFileSync(prices,'utf8');
- await exactPrice.click();await exactPrice.press('Tab');
- assert.equal(await exactTotal.innerText(),'₪61\u202f362');
- await exactPrice.fill('123');await exactPrice.press('Escape');
- assert.equal(await exactTotal.innerText(),'₪61\u202f362');
- assert.equal(readFileSync(prices,'utf8'),exactSaved,'Untouched focus/blur and Escape preserve exact cents without writes');
- report.exactPrices={total:61361.75,display:'61362',focusBlur:true,escape:true};
- await exactPage.close();
- await page.close();
- report.lateProjectNaming=await checkLateProjectNaming(browser);
  writeFileSync(reportPath('objects-v2.json'),JSON.stringify(report,null,2));
  console.log('Objects V2.4 passed: approved26px body lift, original geometry/field boundaries, top-right menu+metrics with4px offset, stacked half-width documents, local metrics toggle and original pricing/approval/proposal flow.');
 }catch(error){

@@ -338,30 +338,6 @@ def purchase_exclusion_projection(snapshot):
     return original
 
 
-def distribute_sheet_units(total, groups, weights):
-    """Assign whole units without duplicating buying; fronts win scarce units."""
-    ordered = sorted(groups, key=lambda g: (not g.get('front'), -float(weights.get(g['id'], 0)), g['id']))
-    result = {g['id']: 0 for g in groups}
-    remaining = max(0, int(total))
-    for group in ordered:
-        if remaining == 0:
-            break
-        result[group['id']] = 1
-        remaining -= 1
-    area = sum(float(weights.get(g['id'], 0)) for g in groups)
-    if remaining and area > 0:
-        shares = {g['id']: remaining * float(weights.get(g['id'], 0)) / area for g in groups}
-        for key, value in shares.items():
-            result[key] += int(value)
-        residue = remaining - sum(int(value) for value in shares.values())
-        order = sorted(ordered, key=lambda g: (-(shares[g['id']] % 1), not g.get('front'), g['id']))
-        for group in order[:residue]:
-            result[group['id']] += 1
-    elif remaining and ordered:
-        result[ordered[0]['id']] += remaining
-    return result
-
-
 def sheet_rows(plan, rows, lines, object_id):
     """Render independently editable scopes without buying the stock twice."""
     from use_cases.estimation import _required_material_volume
@@ -408,8 +384,6 @@ def sheet_rows(plan, rows, lines, object_id):
                 volume, _ = _required_material_volume(matching, purchase_kind='sheet')
                 weights[(object_id, group['id'])] = Decimal(str(volume))
         shares = _split_purchase_cost(Decimal(str(row.get('total') or 0)), weights) if area_costed else {}
-        units = distribute_sheet_units(max(0, total_purchase - manual_total), automatic,
-            {gid: value for (oid, gid), value in weights.items()}) if area_costed else None
         for group in selected:
             ids = {object_id + ':' + pid for pid in group['part_ids']}
             allocations = [a for a in stock['allocations'] if a['object_id'] == object_id and
@@ -423,8 +397,6 @@ def sheet_rows(plan, rows, lines, object_id):
                 purchase = exclusions[group['id']].get('display_purchase_quantity', preferences.get(group['id'], max(0, rounded(required / coverage))))
             elif group['id'] in preferences:
                 purchase = preferences[group['id']]
-            elif units is not None:
-                purchase = units[group['id']]
             else:
                 if group == automatic[-1]:
                     purchase = max(0, total_purchase - manual_total - assigned)
@@ -443,7 +415,6 @@ def sheet_rows(plan, rows, lines, object_id):
                     ('__additional_material__:' if group.get('additional') else '__purchase_scope__:' if group.get('purchase_only') else '__sheet_scope__:') + group['id'],
                 'purchase_quantity_line_id': ('__purchase_scope__:' if group.get('purchase_only') else '__sheet_scope__:') + group['id'],
                 'purchase_quantity_value': purchase, 'total': 0 if excluded else round(value, 2),
-                'purchase_is_manual': group['id'] in preferences or (not preferences and bool(row.get('purchase_is_manual'))),
                 'excluded_display_total': round(value, 2), 'purchase_excluded': excluded,
                 ('purchase_scope' if group.get('purchase_only') else 'sheet_scope'): group,
                 'scoped_purchase': True, 'material_class': group.get('material_class', row.get('material_class')),

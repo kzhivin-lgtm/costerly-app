@@ -3390,7 +3390,7 @@ def test_deferred_naming_updates_locked_names_and_returns_without_detection_chan
         },
     )
     monkeypatch.setattr(
-        "use_cases.rfq_processing.rename_file_review_object_if_unchanged",
+        "use_cases.rfq_processing.update_rfq_detected_object_name_if_unchanged",
         lambda _client, **kwargs: updates.append(kwargs) or True,
     )
     monkeypatch.setattr(
@@ -3421,7 +3421,6 @@ def test_deferred_naming_updates_locked_names_and_returns_without_detection_chan
         "token_cost": 0.000045,
     }
     assert updates[0]["expected_name"] == "Object 1"
-    assert updates[0]["company_id"] == "001"
     assert updates[0]["object_name"] == "Display cabinet"
     assert events[0]["raw_usage"]["persistence_audit"]["project_name_fallback"] == {
         "accepted": False,
@@ -3448,7 +3447,7 @@ def test_deferred_naming_never_writes_project_identity(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "use_cases.rfq_processing.rename_file_review_object_if_unchanged",
+        "use_cases.rfq_processing.update_rfq_detected_object_name_if_unchanged",
         lambda _client, **_kwargs: True,
     )
     monkeypatch.setattr(
@@ -3497,7 +3496,7 @@ def test_deferred_naming_uses_prebuilt_annotated_source_pages(monkeypatch):
 
     monkeypatch.setattr("use_cases.rfq_processing.run_naming_lab_call", naming_call)
     monkeypatch.setattr(
-        "use_cases.rfq_processing.rename_file_review_object_if_unchanged",
+        "use_cases.rfq_processing.update_rfq_detected_object_name_if_unchanged",
         lambda _client, **_kwargs: True,
     )
     monkeypatch.setattr(
@@ -3548,7 +3547,7 @@ def test_deferred_naming_passes_bounded_object_source_crops(monkeypatch):
 
     monkeypatch.setattr("use_cases.rfq_processing.run_naming_lab_call", naming_call)
     monkeypatch.setattr(
-        "use_cases.rfq_processing.rename_file_review_object_if_unchanged",
+        "use_cases.rfq_processing.update_rfq_detected_object_name_if_unchanged",
         lambda _client, **_kwargs: True,
     )
     monkeypatch.setattr(
@@ -3593,7 +3592,7 @@ def test_deferred_naming_records_readback_mismatch_as_failure(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "use_cases.rfq_processing.rename_file_review_object_if_unchanged",
+        "use_cases.rfq_processing.update_rfq_detected_object_name_if_unchanged",
         lambda _client, **_kwargs: True,
     )
     monkeypatch.setattr(

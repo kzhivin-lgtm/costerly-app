@@ -110,8 +110,6 @@ def apply_upload_css() -> None:
         }
 
         div[data-testid="stFileUploader"] {
-            padding-bottom: 64px !important;
-            box-sizing: content-box !important;
             width: var(--upload-width) !important;
             max-width: var(--upload-width) !important;
             margin-left: auto !important;

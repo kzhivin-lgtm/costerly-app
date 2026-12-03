@@ -357,9 +357,8 @@ def _run_deferred_naming(
                 provisional.get("persisted_name") or provisional.get("current_name") or ""
             )
             new_name = str(named.get("object_name") or old_name)
-            persisted = rename_file_review_object_if_unchanged(
+            persisted = update_rfq_detected_object_name_if_unchanged(
                 client,
-                company_id=company_id,
                 run_id=run_id,
                 object_id=object_id,
                 expected_name=old_name,

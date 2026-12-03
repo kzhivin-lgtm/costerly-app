@@ -157,23 +157,6 @@ const sheetEditor = (() => {
         }
         render();
     }
-    function sheetUnits(total, members) {
-        const key=m=>String(m.base.sheet_scope?.id||m.base.purchase_quantity_line_id);
-        const priority=(a,b)=>Number(!a.base.sheet_scope?.front)-Number(!b.base.sheet_scope?.front)
-            ||b.requiredValue-a.requiredValue||key(a).localeCompare(key(b));
-        const ordered=[...members].sort(priority), units=new Map(members.map(m=>[m,0]));
-        let remaining=Math.max(0,Math.trunc(total));
-        for(const m of ordered){if(!remaining)break;units.set(m,1);remaining--;}
-        const area=members.reduce((n,m)=>n+m.requiredValue,0);
-        if(remaining&&area>0){
-            const shares=new Map(members.map(m=>[m,remaining*m.requiredValue/area]));
-            for(const m of members)units.set(m,units.get(m)+Math.floor(shares.get(m)));
-            const residue=remaining-[...shares.values()].reduce((n,v)=>n+Math.floor(v),0);
-            ordered.sort((a,b)=>(shares.get(b)%1)-(shares.get(a)%1)||Number(!a.base.sheet_scope?.front)-Number(!b.base.sheet_scope?.front)||key(a).localeCompare(key(b)));
-            for(const m of ordered.slice(0,residue))units.set(m,units.get(m)+1);
-        }else if(remaining&&ordered.length)units.set(ordered[0],units.get(ordered[0])+remaining);
-        return units;
-    }
     function previewRows(nextCount,count,quantityEdit) {
         const groups=new Map(), result=new Map();
         for (const row of materialRows()) {
@@ -196,11 +179,10 @@ const sheetEditor = (() => {
             const rounded=n=>['sheet','piece','linear_stock'].includes(base.purchase_kind)?Math.ceil(n-1e-10):n;
             let total=Number(base.sheet_parent_quantity||0);
             if (changed&&base.stock_coverage>0) total=Math.max(0,rounded(((base.prior_required||0)+active.reduce((n,m)=>n+m.requiredValue,0))/base.stock_coverage)-(base.prior_purchase_quantity||0));
-            const manual=active.filter(m=>m.buy||m.base.purchase_is_manual);
-            if (manual.length) total+=manual.reduce((n,m)=>n+Number(m.buy?.value??m.base.purchase_quantity_value)-Number(m.base.sheet_scope_quantity),0);
-            let remaining=Math.max(0,total-manual.reduce((n,m)=>n+Number(m.buy?.value??m.base.purchase_quantity_value),0)), prior=0;
-            const automatic=active.filter(m=>!manual.includes(m));
-            const units=base.purchase_kind==='sheet'&&base.sheet_cost_pool?sheetUnits(remaining,automatic):null;
+            const manual=active.filter(m=>m.buy);
+            if (manual.length) total+=manual.reduce((n,m)=>n+Number(m.buy.value)-Number(m.base.sheet_scope_quantity),0);
+            let remaining=Math.max(0,total-manual.reduce((n,m)=>n+Number(m.buy.value),0)), prior=0;
+            const automatic=active.filter(m=>!m.buy);
             const area=active.reduce((n,m)=>n+m.requiredValue,0), pool=base.sheet_cost_pool;
             const projectArea=area+Number(pool?.other_required||0);
             const allocated=pool&&projectArea>0
@@ -210,13 +192,12 @@ const sheetEditor = (() => {
             for (const m of members) {
                 let bought=Number(m.base.purchase_quantity_value||0);
                 if (m.state.excluded) {result.set(m.row,{row:m.row,base:m.base,cost:0});continue;}
-                if (manual.includes(m)) bought=Number(m.buy?.value??m.base.purchase_quantity_value);
+                if (m.buy) bought=Number(m.buy.value);
                 else if (changed||manual.length) {
-                    bought=units?units.get(m):m===automatic.at(-1)?remaining:Math.min(remaining,Math.max(0,rounded((prior+m.requiredValue)/m.base.stock_coverage)-rounded(prior/m.base.stock_coverage)));
+                    bought=m===automatic.at(-1)?remaining:Math.min(remaining,Math.max(0,rounded((prior+m.requiredValue)/m.base.stock_coverage)-rounded(prior/m.base.stock_coverage)));
                     remaining-=bought;prior+=m.requiredValue;
                 }
                 if (m.required&&parentDoc.activeElement!==m.required&&!m.req) setEditableValue(m.required,quantityText(m.requiredValue,m.required));
-                if(m.purchase)m.purchase.dataset.sharedZero=String(m.base.purchase_kind==='sheet'&&!manual.includes(m)&&m.requiredValue>0);
                 if (m.purchase&&parentDoc.activeElement!==m.purchase&&!m.buy) setEditableValue(m.purchase,quantityText(bought,m.purchase));
                 let cost=Number(m.base.total||0);
                 if (changed||manual.length) {
