@@ -5,6 +5,12 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Откат к Labor V5.11, опубликовано3декабря2026
+
+3.17.4.19, прямой запрос владельца. Новый forward runtime `d7feb209afdd10b7c6fbb403ab2d21a36c80d3ce` восстанавливает исходныйV5.11 `5fec2628beb70379077d0810d5b407143b762eee`: весь product/test/tool tree, исключение только3синхронные build метки `labor-v5.11-b20261203164806-rollback-from-v5.14`. V5.12–V5.14 отключены без удаления их commit/истории/данных компаний и issued snapshot/PDF/XLS. SQL/data rollback0, force push0.
+
+[verified] Local1765Python/3navigation-version suites passed, verified original V5.11 baseline1765/11 reused. Fresh clean exact-SHA1765Python/11browser/4shards passed363.282s, [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47155069084/job/144431416343). Official artifact15750713026, hashes/CRC/reaggregation, protected main publisher и Railway passed. Actual Core/wrapper/version.json/reload/secondary-tab/handoff verified2026-12-03T16:58:48.992Z. Fresh owner acceptance pending; full accepted checkpointV5.4 unchanged. [Протокол](LABOR_V5_11_ROLLBACK_2026_12_03.md).
+
 ## Labor V5.14, опубликовано3декабря2026
 
 3.17.4.18. Готовая строка без положительной нормализованной цены или доказанного пересчёта уходит в существующий Needs Review, остальные корректные строки файла продолжают импорт. Детерминированный пересчёт восстанавливает ноль только по положительной исходной цене и доказанному коэффициенту. Строгий валидатор, прежние non-candidate exclusions/counts, услуги и ручное исправление сохранены. Дополнительных вызовов модели, SQL и массового изменения каталога нет.
