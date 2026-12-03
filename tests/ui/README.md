@@ -1,3 +1,10 @@
+Labor V5.14 retains every existing browser suite/assertion/deadline. The Python
+price-source selection adds mixed-source real-agent normalization/strict
+validation with a mocked external response, preserving good rows and one model
+call. Review routing, proven zero repair (including below one cent), unchanged
+non-candidate exclusion and manual correction are covered. Catalog/Review native
+UI and lazy projections use their existing paths, with no new interaction state.
+
 Labor V5.13 preserves all11suites and extends Objects V2 with a controlled late
 Naming receipt after fast Continue, while the native price input is focused.
 The value/focus and subsequent204save must survive, and publication reads once.

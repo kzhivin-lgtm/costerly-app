@@ -3,6 +3,17 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V5.14, approved3December2026
+
+Price Sources uses the existing Needs Review route when a ready candidate lacks
+positive normalized price or a usable conversion. Keep the final strict
+validator. Proven positive printed unit price/conversion may deterministically
+repair a zero output even inside ordinary cent tolerance. Never derive a price
+from line total or invent missing units. Existing non-candidate filtering and
+counts remain, known service billing retains its existing resolution, and a
+valid manual Review save clears the transient blocker. No additional model call,
+retry, UI notice, polling, migration or historical/catalog rewrite is added.
+
 ## Labor V5.13, owner review3December2026
 
 Late Naming uses the same company-scoped compare-and-set RPC as manual File
