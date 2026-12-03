@@ -1,6 +1,6 @@
 # Labor V5.13, late Naming and consistent presentation
 
-Status: active implementation/verification, owner requested Naming repair and PDF presentation changes, then added All Projects brand mark to the same package. Existing accepted full checkpointV5.4 and publishedV5.12 runtime29e42e39/recordsd5a42aed preserved. New task3.17.4.17 after verified .16, same block; PDF/Contacts continues .16 and branding continues .6. Protected foreign DONE41lines, LEGACY71lines, TODO strategy52lines, untrackednode_modules/outputs untouched.
+Status: technical publication verified, fresh owner acceptance pending, owner requested Naming repair and PDF presentation changes, then added All Projects brand mark to the same package. Existing accepted full checkpointV5.4 and publishedV5.12 runtime29e42e39/recordsd5a42aed preserved. New task3.17.4.17 after verified .16, same block; PDF/Contacts continues .16 and branding continues .6. Protected foreign DONE41lines, LEGACY71lines, TODO strategy52lines, untrackednode_modules/outputs untouched.
 
 ## Cause and implementation boundary
 
@@ -23,3 +23,35 @@ PDF rendered through both PyMuPDF and Poppler, visually inspected full page and
 contact crop: monochrome/equal12pt icons and8pt spacing, formatted phone, six
 URI annotations including website. Full local browser and exact-SHA remote gate
 are required before publishing. Fresh owner acceptance remains pending.
+
+## Published technical release
+
+Runtime/main `f1eb6d4a1b431c1722e4fc2f6e83b9e7c222fa52`, build `labor-v5.13-b20261203154829-naming-project-brand-contacts`. Final promoted subject
+`Labor V5.13: sync late object names, project branding and PDF contacts`.
+Work3.17.4.17, continuing3.17.4.16/.6. Full accepted checkpointV5.4 remains.
+
+Local final unit1784passed,18.884s; full local11browser suites563.786s passed.
+The browser run started before commit with the same final runtime/test/build
+source and protected foreign notes; the unit receipt is exact-SHA. Clean remote
+exact-SHA1784Python/11browser/4shards passed313.352s.
+[Required UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47143200672/job/144388100416). Official artifact15745368829,
+SHA256 `34ee4af825e53fd97caae4b792e453a1faeafdf3e817f762f5ef199427c53d3c`, CRC, report hashes and independent
+reaggregation passed. No required job failed and no assertion/deadline was relaxed.
+
+Protected publisher verified strict main rule/no bypass, main exactly runtime.
+Railway deployment68e22585-6e11-4597-b38a-01672c8940a4 success. Actual public
+Core/meta/executed wrapper/version.json matched2026-12-03T16:00:02.324Z; reload,
+blocked secondary tab with zero Core-before-grant requests, then handoff passed.
+Fresh authenticated owner acceptance remains pending. No schema/data/price
+migration, production writes0; existing name RPC and seed trigger verified.
+
+Administrative publication preflight first rejected its own report assertion
+because cleanup stages have no exit_code. Corrected it to require all11named
+suites exactly once with exit0 and allow only named cleanup records without
+exit_code. This was before any main write, with no product/test/gate changes.
+The subsequent protected publication succeeded.
+
+Partial owner acceptance ofV5.12 preserved: contact links, Company Profile and
+File Review capitalization, shared/whole-sheet display. Calculation quality
+explicitly deferred; no geometry/norms/labor/employee-cost change. Foreign
+DONE/LEGACY/TODO strategy and node_modules/outputs remain excluded.

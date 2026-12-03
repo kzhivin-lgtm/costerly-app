@@ -5,6 +5,12 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.13, опубликовано3декабря2026
+
+3.17.4.17, продолжение3.17.4.16/.6. Поздний Naming после быстрого Continue синхронизирует каноническое имя с рабочими расчётами и открытым Project. Проверено сохранение активного ввода цены и фокуса. All Projects использует общий логотип и ось workflow header. В КП пять контактных значков монохромные, с одинаковыми видимыми габаритами,12pt и увеличенным отступом8pt; телефон форматируется как Contacts. Ссылки и неизменность issued history сохранены.
+
+[verified] Runtime `f1eb6d4a1b431c1722e4fc2f6e83b9e7c222fa52`, build `labor-v5.13-b20261203154829-naming-project-brand-contacts`. Local1784Python/11browser passed, clean exact-SHA GitHub1784/11/4shards passed313.352s. [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47143200672/job/144388100416). Official artifact15745368829, hashes/CRC/reaggregation, protected publisher и Railway passed. Actual Core/meta/executed wrapper/version.json/reload/blocked-tab/handoff verified2026-12-03T16:00:02.324Z. SQL/data migrations0. Fresh authenticated owner acceptance pending; accepted full checkpointV5.4 unchanged. Качество расчёта Adda отложено владельцем. [Протокол](LABOR_V5_13_IMPLEMENTATION_2026_12_03.md).
+
 ## Labor V5.9, опубликовано3декабря2026
 
 Продолжение3.17.4.11/12. Done Add Material/Add Work теперь сохраняет только добавление с правильной заглушкой. Остальные несохранённые поля остаются для Save Changes, включая отдельную ручную правку Additional Work. MFC / LDSP используется общим форматтером и именем семейства в базе. Добавленные материалы остаются без карандаша. Принятые Save/Approve/расчёты/округление/старые issued PDF/XLS сохранены. Локальный checkpoint сохранён отдельно.
