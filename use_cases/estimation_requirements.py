@@ -176,14 +176,20 @@ def apply_source_requirements(parts, analyze):
             target_roles = set(req["roles"])
             if "tabletop" in target_roles:
                 target_roles.add("shared_worktop")
+            if req["kind"]=="hardware" and "handle" in target_roles and "hardware.handle" in req.get("concepts", ()):
+                target_roles.update({"door_front","drawer_front","lift_up_front"})
             matching = [(scope, p) for scope in scopes for p in scope["parts"] if p["role"] in target_roles
                         and (not req.get("scope_ids") or (scope.get("block_id") or scope.get("id")) in req["scope_ids"])]
+            role_groups={frozenset({"tabletop","shared_worktop"}) if r in {"tabletop","shared_worktop"}
+                         else frozenset({r}) for r in req["roles"]}
+            unique_targets=bool(role_groups) and all(
+                sum(p["role"] in group for _,p in matching)==1 for group in role_groups)
             if (req["scope"] == "unresolved" or req["polarity"] in {"alternative", "uncertain"}
-                    or (req["scope"] == "located_feature" and len(matching)!=1)):
+                    or (req["scope"] == "located_feature" and not unique_targets)):
                 state["reason"] = "scope_or_alternative_requires_adjudication"
                 dispositions.append(state);continue
             if req["scope"] == "located_feature":
-                state["scope_basis"]="unique_matching_physical_part"
+                state["scope_basis"]="unique_matching_physical_part_per_explicit_role"
             # Explicit per-cabinet shelf count targets construction blocks, never
             # each door leaf. Existing visual shelves in that block count once.
             if (req["kind"] == "quantity" and req["scope"] == "all_cabinets" and

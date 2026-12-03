@@ -99,13 +99,20 @@ compatible quotes. Catalog selection remains deterministic.
   depths450/350mm, no unresolved material requirements. Final full local cost
   also completes; assembly/source inventory still partial. A bare image number
   without an explicit unit was rejected and calibrated geometry retained.
-- Final local Python gate1882passed,34warnings,6subtests,30.45s. Full local
+- Final local Python gate1884passed,34warnings,6subtests,31.43s. Full local
   browser11suites passed727.296s before build stamps changed. No existing suite,
-  assertion or deadline was removed. The final exclusion-boundary change preserves all6 fresh provider requests and
-  the complete Parts/material result exactly in a network-blocked raw-response
-  replay. An initial replay of already-normalized model_readings dropped the
-  recorded rejection audit; raw_response_text is the correct immutable response
-  evidence. This operator replay issue did not alter production.
+  assertion or deadline was removed. Final source-role binding replay preserves all6 fresh provider requests and
+  exact geometry. It adds8 explicit edge-handle allowances to the8 grounded
+  moving fronts and binds one material clause to the individually unique
+  worktop and shelf. Final52 part rows,8 material lines, no unresolved material
+  demands, raw material cost4720.15168ILS. Source butcher stock is now applied
+  rather than leaving the source clause unresolved. A named handle role targets
+  its grounded front; a located clause can name multiple distinct roles only
+  when each has exactly one physical match. Ambiguous repetitions remain unknown.
+  Integrated lighting remains unresolved in this fresh source interpretation;
+  retained finish/groove clauses are not a fully costed operation recipe.
+  An initial replay of normalized model_readings lost rejection audit; replaying
+  immutable raw_response_text preserved it. Production was not touched.
   Exact-SHA clean remote gate and actual
   public delivery remain mandatory and pending, with receipts appended below.
 

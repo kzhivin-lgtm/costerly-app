@@ -140,3 +140,33 @@ def test_legacy_unpriced_front_requirement_never_merges_into_body_without_part_s
     rows=aggregate_unpriced_rows([{**base,"requirement_ids":["cb-material-001-body"]},
                                 {**base,"requirement_ids":["cb-material-001-front"]}])
     assert len(rows)==2 and len({r['material_scope_id'] for r in rows})==2
+
+
+def test_explicit_handle_role_uses_grounded_moving_fronts_once_per_front():
+    p=parts();scope=p["objects"]["one"]["blocks"][0]
+    scope["parts"] += [{"role":role,"quantity":1,"instance_ref":ref,"dimensions":dims()}
+                       for role,ref in [("door_front","D1"),("drawer_front","F1")]]
+    row=req(kind="hardware",roles=["handle"],quote="אופן פתיחה: ידית רוכבת",quantity=None)
+    bound=bind_requirements([row],{"source:1":row["quote"]})
+    a={"understanding":{"one":{"source_requirements":bound}}}
+    apply_source_requirements(p,a);apply_source_requirements(p,a)
+    handles=[x for x in scope["parts"] if x["role"]=="handle"]
+    assert len(handles)==2 and {x["instance_ref"] for x in handles}=={"D1","F1"}
+    assert all(x["material_note"]["canonical_name_hint"]=="Edge handle" for x in handles)
+
+
+def test_one_source_clause_can_name_two_individually_unique_physical_roles():
+    p=parts();p["objects"]["one"]["shared_parts"]=[
+        {"id":role,"parts":[{"role":role,"quantity":1,"dimensions":dims()}]}
+        for role in ("shared_worktop","fixed_open_shelf")]
+    row=req(kind="material",scope="located_feature",roles=["shared_worktop","fixed_open_shelf"],
+            quote="הפלטה העליונה והמדף: בוצ'ר",quantity=None)
+    a={"understanding":{"one":{"source_requirements":bind_requirements([row],{"source:1":row["quote"]})}}}
+    apply_source_requirements(p,a)
+    assert all(x["parts"][0]["material_note"]["source_text"]==[row["quote"]]
+               for x in p["objects"]["one"]["shared_parts"])
+    assert p["objects"]["one"]["requirement_dispositions"][0]["status"]=="applied"
+    ambiguous=parts();ambiguous["objects"]["one"]["shared_parts"]=[
+        {"id":"two shelves","parts":[{"role":"fixed_open_shelf","quantity":1,"dimensions":dims()} for _ in range(2)]}]
+    apply_source_requirements(ambiguous,a)
+    assert ambiguous["objects"]["one"]["requirement_dispositions"][0]["status"]=="unresolved"
