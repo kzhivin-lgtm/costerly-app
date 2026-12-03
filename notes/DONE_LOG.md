@@ -176,6 +176,20 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V5.16: иврит, source requirements и геометрия,4декабря2026
+
+3.17.4.24-.28. Версионный manufacturing reference458понятий/1070ивритских вариантов,
+полный source OCR, bounded требования и dispositions, архитектурные засечки и
+calibrated Front/Top, source components с несколькими поверхностями, полки/ручки,
+точная физическая принадлежность закупок. Системные правила, без filename rules,
+смены Detection identity, SQL или переписывания issued history.
+
+Runtime `cb2bd4508dc77d577ccbe25831399388cdadf5cc`, build `labor-v5.16-b20261203233223-hebrew-source-geometry-materials`. Final local1884Python/6subtests passed; local11browser suites passed before build stamps changed. Clean exact-SHA GitHub1884Python/11browser/4shards passed485.631s. [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47229395753/job/144696956828). Official artifact15786980927, SHA256 `05936d90808f78a2ef1ce4071f7f603a4be9421a803ecd27dc5883ecfcf2762c`, CRC/shard hashes/reaggregation verified. Protected strict main/no-bypass publisher passed. Railway ACTIVE/success `370e6bad-8978-460e-a846-f4cdc51d81f3`, title `Labor V5.16: Hebrew estimation and source-bound manufacturing`. Actual public Core/meta/executed wrapper/version.json/reload/secondary-tab/zero-Core-before-grant/handoff passed2026-12-03T23:52:36.031Z. No SQL migration, company price/catalog writes or historical issued-file regeneration. Fresh document tests explicitly authorized; final physical costing replay blocked network. This is an experimental owner-approved release, not full calculation-quality acceptance. Full accepted product checkpointV5.4 unchanged; technical rollback tag labor-v5.15-before-v5.16 retained.
+
+Source quality остаётся частичной: furniture_2 identity/Section failure, Adda completeness и ряд finish/lighting/operation recipes не объявлены решёнными.
+[Протокол](LABOR_V5_16_IMPLEMENTATION_2026_12_04.md).
+
+
 ### Labor V5.15: полный V5.14 и тонкие CAD линии,3декабря2026
 
 3.17.4.21/22. По прямому запросу владельца возвращён полный V5.14, включая

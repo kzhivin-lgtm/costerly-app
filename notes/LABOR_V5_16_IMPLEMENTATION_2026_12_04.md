@@ -1,6 +1,6 @@
 # Labor V5.16, Estimation и иврит
 
-Owner-approved test release, 3-4 December 2026. Work 3.17.4.24-.28.
+Owner-approved test release technically published, 4 December 2026. Calculation-quality acceptance pending. Work 3.17.4.24-.28.
 
 ## Contract and protected behavior
 
@@ -124,3 +124,11 @@ Preserve the accepted V5.4 product checkpoint separately. V5.15 is a technical
 rollback source, not owner acceptance of Estimation quality. No schema migration,
 company catalog rewrite or regeneration of historical issued files is planned.
 Publish only using the required exact-SHA gate and existing protected publisher.
+
+## Verified publication
+
+Runtime `cb2bd4508dc77d577ccbe25831399388cdadf5cc`, build `labor-v5.16-b20261203233223-hebrew-source-geometry-materials`. Final local1884Python/6subtests passed; local11browser suites passed before build stamps changed. Clean exact-SHA GitHub1884Python/11browser/4shards passed485.631s. [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47229395753/job/144696956828). Official artifact15786980927, SHA256 `05936d90808f78a2ef1ce4071f7f603a4be9421a803ecd27dc5883ecfcf2762c`, CRC/shard hashes/reaggregation verified. Protected strict main/no-bypass publisher passed. Railway ACTIVE/success `370e6bad-8978-460e-a846-f4cdc51d81f3`, title `Labor V5.16: Hebrew estimation and source-bound manufacturing`. Actual public Core/meta/executed wrapper/version.json/reload/secondary-tab/zero-Core-before-grant/handoff passed2026-12-03T23:52:36.031Z. No SQL migration, company price/catalog writes or historical issued-file regeneration. Fresh document tests explicitly authorized; final physical costing replay blocked network. This is an experimental owner-approved release, not full calculation-quality acceptance. Full accepted product checkpointV5.4 unchanged; technical rollback tag labor-v5.15-before-v5.16 retained.
+
+Final furniture source interpretation preserves450/350mm depths, includes8edge handles and4internal shelves, binds butcher to worktop/shelf, and projects Materials+Labor+Overhead. Full canonical local total remains partial. Unresolved integrated lighting, full finish/operation recipes, Adda completeness and furniture_2 Detection/Section path remain in the authoritative backlog. The first normalized-response replay was invalid as an audit comparison; raw source responses provide the reproducible replay.
+
+Separate legacy Workers Builds: costerly-app check failed again, as on the prior releases. Its check output only links the external build, with no diagnostic error. The underlying cause remains unknown. Required UI gate, Pages, Railway and actual Core/wrapper delivery are independently verified; this release does not claim the legacy integration repaired.
