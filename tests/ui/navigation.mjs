@@ -1,4 +1,4 @@
-import { statePath, reportPath, fixturePath, chromeOptions, expandMaterials, checkWorkflowActionTypography, checkHeaderButtonTypography } from './support.mjs';
+import { statePath, reportPath, fixturePath, chromeOptions, expandMaterials, checkWorkflowActionTypography, checkHeaderButtonTypography, checkBrandAlignment } from './support.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -155,10 +155,25 @@ try {
 
   await move('Open Profile before restart',button('Profile'),'account');
   await move('Clear workflow URL with New Estimate',button('New Estimate'),'upload');
+  if(cfg.name==='current_wrapper'){
+   await page.setViewportSize({width:1440,height:674});
+   const clearance=await frame.evaluate(async()=>{
+    const scroll=document.querySelector('[data-testid="stMain"]');
+    scroll.scrollTop=scroll.scrollHeight;await new Promise(requestAnimationFrame);
+    const box=document.querySelector('[data-testid="stFileUploaderDropzone"]').getBoundingClientRect();
+    const result={bottom:box.bottom,viewport:innerHeight,scrollTop:scroll.scrollTop};scroll.scrollTop=0;return result;
+   });
+   assert.ok(clearance.scrollTop>0,JSON.stringify(clearance));
+   assert.ok(clearance.bottom<=clearance.viewport-54,JSON.stringify(clearance));
+   report.uploadBottomClearance=clearance;
+   await page.screenshot({path:reportPath('upload-bottom-clearance.png'),fullPage:true});
+   await page.setViewportSize({width:cfg.width,height:cfg.height});
+  }
   assert.ok(!new URL(frame.url()).searchParams.has('obs_trace'));
   const browserTrace=await frame.evaluate(()=>window.__costerlyWorkflowTransition.traceId);
   writeFileSync(config,JSON.stringify({...scenarioSettings,restart_once:true}));
   await move('Open Projects after server restart',button('All Projects'),'projects');
+  report['projectsBrand_'+cfg.name]=await checkBrandAlignment(core,'projects');
   assert.equal(await frame.evaluate(()=>window.__costerlyWorkflowTransition.traceId),browserTrace);
   await move('Open prepared Profile',button('Profile'),'account');
   for(const name of ['Machinery','Pricing Cost','Labor Costs','Contacts','Bank Details','Users','Overhead Expenses','Price Lists']){

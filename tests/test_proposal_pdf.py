@@ -47,7 +47,7 @@ def test_proposal_omits_empty_contacts_and_self_cost():
     assert payload.startswith(b"%PDF")
     with pymupdf.open(stream=payload, filetype="pdf") as document:
         text = "\n".join(page.get_text() for page in document)
-    assert "Display shelf" in text
+    assert "Display Shelf" in text
     assert "Delivery" in text
     assert "Installation" in text
     assert "Project Total" in text
@@ -219,7 +219,7 @@ def test_shared_webp_preview_is_embedded_without_rasterizing_the_page():
                               preview_bytes={'object-1':buffer.getvalue()})
     with pymupdf.open(stream=result,filetype='pdf') as pdf:
         assert pdf[0].get_images()
-        assert 'Display shelf' in pdf[0].get_text()
+        assert 'Display Shelf' in pdf[0].get_text()
         for image in pdf[0].get_images():
             assert all(rect.get_area()<pdf[0].rect.get_area()*.1 for rect in pdf[0].get_image_rects(image[0]))
 
@@ -500,7 +500,9 @@ def test_compact_a4_keeps_ordinary_objects_totals_and_full_terms_together(object
         assert len(pdf)==1,'Ordinary three-object quotes, including optional short metadata, fit A4'
         page=pdf[0];text=page.get_text()
         assert tuple(page.rect)==(0,0,595,842)
-        for row in snapshot['rows']:assert row['name'] in text
+        for row in snapshot['rows']:
+            from use_cases.object_names import object_display_name
+            assert object_display_name(row['name']) in text
         for value in ['Delivery','Installation','Project Price','VAT 18%','Project Total',
                       'Preliminary production time estimate:','approximately 15 working days',
                       '70% advance payment','Installation time is not included','הערכה ראשונית','ההתקנה']:
@@ -697,3 +699,57 @@ def test_subversion_survives_pdf_heading_and_download_name():
         text='\n'.join(page.get_text() for page in document)
     assert 'V4.2' in text
     assert 'V4.2' in proposal_download_name(project_name='Adda',partner_name='',version_number='4.2')
+
+
+def test_v512_quote_and_interface_share_exact_totals_and_public_contact_links():
+    from copy import deepcopy
+    from ui.objects_pricing import _money
+    snapshot=_snapshot()
+    snapshot['rows']=[{'name':'vanity unit','quantity':1,'sale_price_unit':9503.47,'sale_price_total':9503.47},
+        {'name':'corner display cabinet','quantity':1,'sale_price_unit':32097.71,'sale_price_total':32097.71}]
+    snapshot['project_costs']=[{'object_key':'delivery','name':'Delivery','sale_price_unit':4160.12},
+        {'object_key':'installation','name':'Installation','sale_price_unit':6240.18}]
+    snapshot['summary']={'project_price':52001.48,'vat':9360.27,'total':61361.75,'vat_percent':18}
+    profile={'facebook_url':'facebook.com/company','linkedin_url':'linkedin.com/company/test',
+        'instagram_url':'instagram.com/company','google_maps_url':'maps.app.goo.gl/CompanyPlace',
+        'waze_url':'waze.com/ul?ll=32.08,34.78&navigate=yes','website_url':'company.example'}
+    before=deepcopy(snapshot)
+    payload=build_proposal_pdf(profile=profile,project_name='Adda',partner_name='',client_name='',snapshot=snapshot)
+    with pymupdf.open(stream=payload,filetype='pdf') as pdf:
+        text='\n'.join(p.get_text() for p in pdf)
+        assert _money(snapshot['summary']['total'])=='₪61\u202f362'
+        assert _money(snapshot['summary']['total']) in text
+        assert 'Vanity Unit' in text and 'Corner Display' in text
+        links=[link['uri'] for page in pdf for link in page.get_links() if 'uri' in link]
+        for field,url in profile.items():
+            assert 'https://'+url in links
+        assert len(pdf)==1
+    assert snapshot==before
+
+
+def test_contact_icons_are_uniform_grayscale_smaller_and_spaced_below_website():
+    from io import BytesIO
+    from PIL import Image
+    from use_cases.proposal_document import contact_icon
+    labels=['instagram','facebook','linkedin','waze','google-maps']
+    bounds=[]
+    for label in labels:
+        image=Image.open(BytesIO(contact_icon(label+'.png'))).convert('RGBA')
+        assert image.size==(128,128)
+        assert all(r==g==b for r,g,b,a in image.getdata() if a)
+        bounds.append(max(image.getchannel('A').getbbox()[2]-image.getchannel('A').getbbox()[0],
+                          image.getchannel('A').getbbox()[3]-image.getchannel('A').getbbox()[1]))
+    assert len(set(bounds))==1 and bounds[0]==120
+    profile={'website_url':'example.com','public_phone':'+972504267740','instagram_url':'instagram.com/company',
+        'facebook_url':'facebook.com/company','linkedin_url':'linkedin.com/company/test',
+        'waze_url':'waze.com/ul?ll=32.08,34.78','google_maps_url':'maps.app.goo.gl/Place'}
+    payload=build_proposal_pdf(profile=profile,project_name='Adda',partner_name='',client_name='',snapshot=_snapshot())
+    with pymupdf.open(stream=payload,filetype='pdf') as pdf:
+        page=pdf[0];text=page.get_text()
+        assert '+972 50 426 7740' in text and '+972504267740' not in text
+        links=[l for l in page.get_links() if l.get('uri')!='https://example.com']
+        assert len(links)==5
+        assert all(abs(l['from'].width-12)<.01 and abs(l['from'].height-12)<.01 for l in links)
+        website=page.search_for('example.com')[0]
+        assert all(l['from'].y0-website.y1>=7 for l in links)
+        assert max(l['from'].y0 for l in links)==min(l['from'].y0 for l in links)

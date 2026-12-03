@@ -886,6 +886,25 @@ if scenario().get('history_restore'):
   return pd.DataFrame([{'operation':'project_version_restore','raw_usage':{'version_id':'history-revision'}}])
  history_rfq.fetch_agent_usage_events=history_usage
  file_review.load_file_review_data=history_rfq.load_file_review_data
+if scenario().get('late_project_naming') and st.session_state.get('screen') in {'file_review','objects'} and not st.session_state.get('_fixture_late_naming_setup'):
+ class ControlledNaming(Future):
+  def done(self):
+   if not super().done() and (STATE/'release-project-naming').exists():
+    (STATE/'object-names.json').write_text(json.dumps({'object-001':'Late named bench'}))
+    record('late-naming-durable-write')
+    self.set_result({'status':'succeeded'})
+   return super().done()
+ (STATE/'object-names.json').write_text(json.dumps({'object-001':'Object 1'}))
+ st.session_state.current_naming_future=ControlledNaming()
+ st.session_state.file_review_deferred_work={'run_id':run_id,'naming':True,'preview':False}
+ st.session_state._fixture_late_naming_setup=True
+if scenario().get('late_project_naming'):
+ def controlled_publication(scope_run,**kwargs):
+  assert scope_run==run_id
+  record('late-naming-terminal-read')
+  return {'status':'succeeded','names':{item['object_id']:item['name'] for item in review_objects()}}
+ file_review.load_file_review_naming_publication=controlled_publication
+
 app.main()
 if scenario().get('late_review_ack'):
  from streamlit.runtime.scriptrunner import get_script_run_ctx

@@ -19,7 +19,7 @@ PROPOSAL_BUCKET = "project-proposals"
 PROFILE_COLUMNS = (
     "company_name,legal_name,legal_name_hebrew,company_registration_number,vat_file_number,"
     "public_email,public_phone,website_url,address_street,address_house_number,address_city,"
-    "address_postal_code,address_country,bank_name,bank_number,branch_number,account_number,iban,swift,logo_url"
+    "address_postal_code,address_country,facebook_url,linkedin_url,instagram_url,google_maps_url,waze_url,bank_name,bank_number,branch_number,account_number,iban,swift,logo_url"
 )
 
 

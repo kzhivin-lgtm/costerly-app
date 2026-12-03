@@ -52,7 +52,7 @@ def test_object_detail_keeps_black_label_and_lilac_object_name():
     })
 
     assert 'class="workflow-title-text">Object:</span>' in html
-    assert 'class="object-detail-object-name">Display shelf</span>' in html
+    assert 'class="object-detail-object-name">Display Shelf</span>' in html
 
 
 def test_workflow_titles_use_brand_ink_and_only_object_names_use_accent():

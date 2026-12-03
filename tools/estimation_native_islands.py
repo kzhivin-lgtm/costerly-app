@@ -224,7 +224,9 @@ def extract_islands(source_pdf, detection, geometry, key):
             pixels, lines = extraction(page, paths_by_page[page_number], crop)
             number = len(views) + 1
             pixels.save(crop_dir / f"{key}-{number:02}.png")
-            segments = [(a, b) for a, b, width, color, _ in lines if width >= .65 and color == (0., 0., 0.)]
+            # CAD pen weight is presentation, including zero-width hairlines.
+            # Keep thin closed boundaries; validate their geometry below.
+            segments = [(a, b) for a, b, _width, color, _ in lines if color == (0., 0., 0.)]
             faces = [(area, polygon) for area, polygon in planar_faces(segments, .75) if area >= 500
                      and all(-2 <= x <= pixels.width + 2 and -2 <= y <= pixels.height + 2 for x, y in polygon)]
             faces.sort(key=lambda row: (bounds(row[1])[1], bounds(row[1])[0], row[0]))

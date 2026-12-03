@@ -570,6 +570,15 @@ def guard_price_source_row_activation(result: dict[str, Any]) -> dict[str, Any]:
             # proving its estimation unit. Keep it in Review instead of
             # allowing a later schema assertion to discard the whole source.
             blockers.append("missing_unit")
+        # A model's ready flag cannot bypass the same positive-price and
+        # conversion requirements enforced by strict validation below. Keep
+        # the source usable and route only the blocked candidate to Review.
+        factor = row.get("conversion_factor")
+        if isinstance(factor, (int, float)) and factor <= 0:
+            blockers.append("package_conversion_unresolved")
+        price = row.get("normalized_price")
+        if isinstance(price, (int, float)) and price <= 0:
+            blockers.append("normalized_price_unresolved")
         # A quantity greater than one on an invoice is a line quantity, not
         # evidence that the listed price is for an opaque package. When the
         # document already proves the same canonical purchase and calculation
@@ -638,6 +647,7 @@ def reconcile_price_source_arithmetic(result: dict[str, Any]) -> dict[str, Any]:
         tolerance = max(0.01, abs(expected_price) * 0.01)
         if (
             not isinstance(current_price, (int, float))
+            or current_price <= 0
             or abs(current_price - expected_price) > tolerance
         ):
             row["normalized_price"] = expected_price

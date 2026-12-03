@@ -189,7 +189,7 @@ def test_exclusion_saves_only_its_scope_and_purchase_quantity_is_a_stock_delta(m
     assert not calls[-1]['quantity_edits'] and not calls[-1]['front_choice_edits']
     save_object_detail_material_edits(estimate_id='estimate', object_id='one',
         edits=[{'field':'purchase_quantity','lineId':key,'value':2}]).result()
-    assert list(calls[-1]['purchase_edits'].values()) == [3]
+    assert list(calls[-1]['purchase_edits'].values()) == [2]  # Approved: front baseline 1, total = 1 + (2 - 1).
     assert calls[-1]['sheet_edits'] == {('one', group['id']): {'purchase_quantity': 2}}
     assert writes == []
 
@@ -411,3 +411,38 @@ def test_saved_shared_cost_receipt_includes_neighbour_whose_share_changed(monkey
     estimation_runtime._recalculate_front_panel_materials(object(),estimate_id='e',run_id='r',company_id='c',
         choices={},quantity_edits={},norm_edits={},purchase_edits={},front_preview=preview)
     assert published[0]['changed_requirements']=={('a','wood'),('b','wood')}
+
+
+def test_v512_whole_sheet_distribution_minimises_zeroes_and_prioritises_fronts():
+    from use_cases.estimation_sheet_materials import distribute_sheet_units
+    groups = [{'id':'body','front':False}, {'id':'front','front':True}]
+    assert distribute_sheet_units(1, groups, {'body':9,'front':1}) == {'body':0,'front':1}
+    assert distribute_sheet_units(2, groups, {'body':9,'front':1}) == {'body':1,'front':1}
+    for total in range(20):
+        result = distribute_sheet_units(total, groups, {'body':9,'front':1})
+        assert sum(result.values()) == total
+        assert all(isinstance(value,int) and value >= 0 for value in result.values())
+        assert sum(value==0 for value in result.values()) == max(0,len(groups)-total)
+    plan, lines, _ = _patch_witness()
+    plan = settle_material_purchases(plan)
+    before = deepcopy(plan)
+    rows = sheet_rows(plan, _material_rows_from_plan(plan,object_id='one'), lines, 'one')
+    assert {r['sheet_scope']['front']:r['purchase_quantity_value'] for r in rows} == {False:0,True:1}
+    assert sum(r['purchase_quantity_value'] for r in rows) == 1
+    assert all(r['total'] > 0 for r in rows)
+    assert sum(r['total'] for r in rows) == sum(r['total_cost'] for r in plan['lines'])
+    assert plan == before
+
+
+def test_v512_shared_is_only_the_display_of_an_automatic_sheet_zero():
+    from ui.object_detail_view import _row_values
+    from ui.object_detail_view import MATERIAL_PURCHASE_COLUMNS
+    plan, lines, _ = _patch_witness();plan=settle_material_purchases(plan)
+    rows=sheet_rows(plan,_material_rows_from_plan(plan,object_id='one'),lines,'one')
+    body=next(r for r in rows if not r['sheet_scope']['front'])
+    section={'columns':MATERIAL_PURCHASE_COLUMNS}
+    cell=_row_values(section,body)[4]
+    assert '>shared</div>' in cell and 'data-original-value="0"' in cell
+    assert '>shared</div>' not in _row_values(section,{**body,'purchase_is_manual':True})[4]
+    assert '>shared</div>' not in _row_values(section,{**body,'purchase_quantity_value':2})[4]
+    assert '>shared</div>' not in _row_values(section,{**body,'purchase_kind':'piece'})[4]

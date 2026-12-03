@@ -4069,7 +4069,7 @@ def test_review_activate_and_remove_row_are_auditable(monkeypatch):
                 "confidence": 42,
                 "result_status": "unresolved",
                 "raw_vat_included": None,
-                "reason_codes": ["vat_basis_unknown", "below_auto_activation_threshold"],
+                "reason_codes": ["vat_basis_unknown", "below_auto_activation_threshold", "normalized_price_unresolved", "package_conversion_unresolved"],
                 "evidence": {"material_type": "Other"},
             }
         ],
@@ -5689,3 +5689,79 @@ def test_price_source_failure_message_keeps_actionable_exception_detail_bounded(
 def test_url_import_rejects_private_or_credentialed_targets(url):
     with pytest.raises(PriceSourceError):
         _validate_public_url(url)
+
+
+@pytest.mark.parametrize(("price", "factor", "reason"), [
+    (0, 2.9768, "normalized_price_unresolved"),
+    (30, 0, "package_conversion_unresolved"),
+    (0, 0, "normalized_price_unresolved"),
+])
+def test_ready_missing_price_basis_goes_to_existing_review(price, factor, reason):
+    from screens.company_profile import _price_source_review_field
+    result = _result()
+    row = result["rows"][0]
+    row.update(normalized_price=price, conversion_factor=factor)
+    before = deepcopy(row)
+
+    assert guard_price_source_row_activation(result) is result
+    assert row["status"] == "unresolved"
+    assert reason in row["reason_codes"]
+    assert validate_price_source_result(result) is result
+    assert _price_source_review_field(row) == ("unit" if factor == 0 else "price")
+    for key in ("raw_price", "raw_description", "normalized_price", "conversion_factor", "evidence_reference"):
+        assert row[key] == before[key]
+
+
+@pytest.mark.parametrize("factor", [2.9768, 100000])
+def test_zero_normalized_price_recovers_only_from_proven_positive_basis(factor):
+    result = _result()
+    row = result["rows"][0]
+    row.update(normalized_price=0, conversion_factor=factor)
+    expected = row["raw_price"] / factor
+
+    reconciled = guard_price_source_row_activation(reconcile_price_source_arithmetic(result))
+    assert validate_price_source_result(reconciled) is result
+    assert row["status"] == "ready"
+    assert row["normalized_price"] == expected > 0
+    assert "normalized_price_recalculated" in row["reason_codes"]
+    assert "normalized_price_unresolved" not in row["reason_codes"]
+    assert row["raw_price"] == 90 and row["raw_line_total"] == 90
+
+
+def test_mixed_price_source_agent_keeps_good_rows_and_routes_only_blocked_candidate(monkeypatch):
+    from agents import price_source_agent as agent
+    source = _result()
+    source.update(document_subtotal=0, document_vat_amount=0, document_total=0)
+    good = source["rows"][0]
+    blocked = deepcopy(good)
+    blocked.update(source_row_number=2, raw_sku="PLY-PACK", raw_unit="pack",
+                   purchase_unit="pack", conversion_factor=0, normalized_price=0)
+    non_candidate = deepcopy(good)
+    non_candidate.update(source_row_number=3, raw_price=0, raw_line_total=0,
+                         normalized_price=0)
+    source["rows"] = [good, blocked, non_candidate]
+    calls = []
+    response = SimpleNamespace(stop_reason="end_turn")
+    client = SimpleNamespace(with_options=lambda **_kwargs: object())
+    monkeypatch.setattr(agent, "get_anthropic_client", lambda: client)
+    def streamed(*args, **kwargs):
+        calls.append(kwargs)
+        return response, {"request_started_at": "start", "request_finished_at": "finish"}
+    monkeypatch.setattr(agent, "create_claude_message_streamed", streamed)
+    monkeypatch.setattr(agent, "extract_text_from_claude_response", lambda _response: json.dumps(source))
+    monkeypatch.setattr(agent, "build_agent_usage_event", lambda **_kwargs: {"agent_name": "price_source"})
+
+    result = agent.run_price_source_agent(company_id="company-1", department="",
+        source_name="mixed-photo.jpg", extracted_text="Supplier source table", model="test-model")
+    assert len(calls) == 1, "No retry or additional model call for row validation"
+    assert [row["status"] for row in result["rows"]] == ["ready", "unresolved", "unresolved"]
+    assert result["rows"][0]["normalized_price"] == good["normalized_price"]
+    assert "normalized_price_unresolved" in result["rows"][1]["reason_codes"]
+    assert result["rows"][1]["evidence_reference"] == blocked["evidence_reference"]
+    normalize_price_source_rows(result, alias_context=_review_alias_context())
+    assert discard_price_source_non_candidates(result) == 1
+    assert [row["source_row_number"] for row in result["rows"]] == [1, 2]
+    assert result["rows"][1]["status"] == "unresolved"
+    assert persisted_price_source_result_status(result["rows"][1]["status"],
+        company_material_id=None, reference_operation_id=None) == ("unresolved", ())
+    assert result["document_number"] == "PL-204"

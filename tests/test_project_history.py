@@ -52,7 +52,7 @@ def test_history_escapes_names_and_rejects_active_url_schemes():
     data['versions'][0]['proposal_pdf_url']='javascript:alert(1)'
     data['versions'][0]['proposal_summary_url']='javascript:alert(2)'
     html=_projects_table(data)
-    assert '<img' not in html and '&lt;img' in html and 'javascript:' not in html
+    assert '<img' not in html.casefold() and '&lt;img' in html.casefold() and 'javascript:' not in html
 
 
 @pytest.mark.parametrize('paired',[False,True])
@@ -251,3 +251,14 @@ def test_saved_parts_report_is_hash_checked_then_bound_to_the_new_draft(monkeypa
     assert payload['input_ids']==['new-input'] and payload['objects']==report['objects']
     assert report['run_id']=='source-run'
     assert restore.restored_parts_check(client=Client(),company_id='c',run_id='run_revision_new',estimate_id='another-estimate') is None
+
+
+def test_v512_renamed_identical_source_keeps_history_and_shows_each_uploaded_name():
+    data=sample();before=deepcopy(data)
+    data['versions'][0]['source_file_name']='Drawing_2.pdf'
+    data['versions'][1]['source_file_name']='<new>.pdf'
+    html=_projects_table(data)
+    assert html.count('class="projects-file"') == 2
+    assert 'Drawing_2.pdf</small>' in html and '&lt;new&gt;.pdf</small>' in html
+    assert data['files'] == before['files']
+    assert [v['version_number'] for v in data['versions']] == [1,2,3]

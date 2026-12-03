@@ -3,7 +3,18 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
-## Owner-requested rollback to Labor V5.11,3December2026
+## Labor V5.15, owner approved3December2026
+
+The owner explicitly restores the complete V5.14 product/test/tool behavior,
+including V5.12/V5.13 changes, and adds the source-geometry stroke admission fix.
+Supersede the historical withdrawal below. Do not filter native CAD boundaries
+by pen thickness: visible black stroke geometry includes thin lines and PDF
+hairlines. Preserve closed-face/crop/area validation and all other recognition,
+identity, pricing, Labor, history and UI behavior. No additional downstream
+coordinate/planner/cost repair is included. Fresh geometry recovery is verified
+separately from fresh model recognition and a complete priced estimate.
+
+## Historical owner-requested rollback to Labor V5.11,3December2026
 
 The owner withdraws V5.12–V5.14 runtime behavior and requests exact V5.11
 source5fec2628, with only new synchronized build timestamps for update detection.

@@ -1,3 +1,14 @@
+Labor V5.15 explicitly restores the complete V5.14 source and behavior. The new
+native-geometry regression checks use real generated PDFs at seven pen weights,
+including true hairlines, and two page scales. Thickness cannot discard panel
+boundaries; existing closed-face/black-stroke/crop/area behavior remains. Add
+these fifteen checks to the full Python selection; keep all11browser suites,
+assertions, deadlines and four-shard exact-SHA publication enforcement. Compare
+real source geometry against furniture_corr and the unchanged Lev2 control.
+The V5.14 local UI baseline can be reused only for unchanged UI/test source;
+fresh local full Python/navigation-version and full remote exact-SHA gate are
+required. The historical V5.11 rollback below is superseded by owner instruction.
+
 Owner-requested rollback3December2026 restores V5.11 product/tests/tools
 5fec2628 exactly, except synchronized version markers. V5.12–V5.14 additions
 below are historical and withdrawn from runtime. Existing mandatory remote

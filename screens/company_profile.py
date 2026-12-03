@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from use_cases.company_contact_links import format_contact_phone as _format_israeli_phone
+
 import base64
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from copy import deepcopy
@@ -117,7 +119,7 @@ PROFILE_COLUMNS = (
     "company_id,company_name,legal_name,legal_name_hebrew,"
     "company_registration_number,vat_file_number,public_email,public_phone,"
     "website_url,address_street,address_house_number,address_city,"
-    "address_postal_code,address_country,linkedin_url,instagram_url,facebook_url,"
+    "address_postal_code,address_country,linkedin_url,instagram_url,facebook_url,google_maps_url,waze_url,"
     "bank_name,bank_number,branch_number,account_number,iban,swift,logo_url"
 )
 PROFILE_FIELDS = tuple(
@@ -131,6 +133,8 @@ CONTACT_VALIDATION_FIELDS = (
     "facebook_url",
     "linkedin_url",
     "instagram_url",
+    "google_maps_url",
+    "waze_url",
 )
 BANK_DETAILS_VALIDATION_FIELDS = (
     "company_registration_number",
@@ -1294,6 +1298,10 @@ def normalize_company_contact_values(values: dict[str, object]) -> dict[str, obj
         if postal_code and (not postal_code.isdigit() or len(postal_code) != 7):
             raise ValueError("Invalid postal code.")
         normalized["address_postal_code"] = postal_code
+    from use_cases.company_contact_links import MAP_HOSTS, contact_link
+    for field in MAP_HOSTS:
+        if field in values:
+            normalized[field] = contact_link(field, values[field]).removeprefix('https://')
     for field, hosts in _SOCIAL_CONTACT_HOSTS.items():
         if field in values:
             normalized[field] = _contact_url(values.get(field), allowed_hosts=hosts)
@@ -1802,22 +1810,6 @@ def _profile_save_button(label: str) -> bool:
     action = label.removeprefix("Save ").lower().replace(" ", "_")
     return st.form_submit_button(label, key=f"profile_save_{action}", type="primary", use_container_width=True)
 
-
-def _format_israeli_phone(value: object) -> str:
-    digits = "".join(character for character in str(value or "") if character.isdigit())
-    if digits == "0":
-        return "0"
-    if digits.startswith("972"):
-        digits = digits[3:]
-    elif digits.startswith("0"):
-        digits = digits[1:]
-    if not digits:
-        return ""
-    if digits.startswith("5"):
-        parts = [digits[:2], digits[2:5], digits[5:9]]
-    else:
-        parts = [digits[:1], digits[1:4], digits[4:8]]
-    return "+972 " + " ".join(part for part in parts if part)
 
 
 def _read_only_group(title: str, items: list[tuple[str, object]]) -> None:
@@ -4657,6 +4649,11 @@ def _render_owner_contacts(access: CompanyAccess, profile: dict, *, trace=None) 
             instagram = _text_input(
                 profile, "Instagram", "instagram_url", placeholder="https://instagram.com/..."
             )
+        maps_left, maps_right = st.columns(2)
+        with maps_left:
+            google_maps = _text_input(profile, "Google Maps", "google_maps_url", placeholder="https://maps.app.goo.gl/...")
+        with maps_right:
+            waze = _text_input(profile, "Waze", "waze_url", placeholder="https://waze.com/ul?...")
         saved = _profile_save_button("Save Contacts")
     invalid_fields: set[str] = set()
     if saved:
@@ -4671,6 +4668,8 @@ def _render_owner_contacts(access: CompanyAccess, profile: dict, *, trace=None) 
             "linkedin_url": linkedin,
             "instagram_url": instagram,
             "facebook_url": facebook,
+            "google_maps_url": google_maps,
+            "waze_url": waze,
         }
         invalid_fields = company_contact_validation_errors(contact_values)
         if not invalid_fields:
@@ -4708,6 +4707,8 @@ def _render_member_contacts(access: CompanyAccess, profile: dict, *, trace=None)
         ("Facebook", profile.get("facebook_url")),
         ("LinkedIn", profile.get("linkedin_url")),
         ("Instagram", profile.get("instagram_url")),
+        ("Google Maps", profile.get("google_maps_url")),
+        ("Waze", profile.get("waze_url")),
     ])
     _render_company_logo_card(access, profile, editable=False, trace=trace)
 
@@ -5792,7 +5793,7 @@ def render_company_profile(
     def render_profile_title() -> None:
         st.markdown(
             f'<div class="company-profile-heading"><div class="company-profile-mark">{_brand_mark()}</div>'
-            '<h1>Company profile</h1></div>',
+            '<h1>Company Profile</h1></div>',
             unsafe_allow_html=True,
         )
 
