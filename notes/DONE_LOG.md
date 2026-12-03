@@ -176,6 +176,19 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V5.15: полный V5.14 и тонкие CAD линии,3декабря2026
+
+3.17.4.21/22. По прямому запросу владельца возвращён полный V5.14, включая
+V5.12/V5.13, и снят необоснованный порог native stroke width>=.65. Реальный
+furniture_corr даёт27/2контуров вместо2/0; Lev2 control все69контуров и полный
+geometry view packet неизменны.15новых PDF-регрессий входят в обязательный gate.
+Свежий модельный расчёт/полная цена и отдельная Detection identity шкафа этим
+результатом не объявляются исправленными.
+
+Runtime `ec988a086791438f9cc1be7786c39ab7e31aec4b`, build `labor-v5.15-b20261203201653-restored-v5.14-thin-cad-geometry`. Local exact-SHA1805Python/3navigation-Objects-version suites passed; unchanged-source verified V5.14 local11suite baseline reused. Fresh clean exact-SHA1805Python/11browser/4shards passed301.744s. [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47194906907/job/144573715249). Official artifact15769697039, SHA256 `faae2b9b09902fd7f33ad0c1d0fd32fc9dbda03dbf4477f5983fc19ecd1ee849`, CRC/report hashes/independent reaggregation passed. Protected active strict main/no-bypass publisher, Railway ACTIVE/success `c831d636-e00e-4e48-82b1-bbbf606dd3cd` with proper Labor V5.15 title, and actual public Core/meta/executed-wrapper/version.json/reload/blocked-second-tab/zero-Core-before-grant/handoff passed2026-12-03T20:29:23.442Z. No SQL/catalog/issued-data writes or new AI calls. Fresh owner full-cycle acceptance pending; full checkpointV5.4 unchanged.
+[Протокол](LABOR_V5_15_IMPLEMENTATION_2026_12_03.md).
+
+
 ### Labor V5.4: сохранённый расчёт и стабильные Approve/Back
 
 **completed technical delivery; owner acceptance pending,2декабря2026,3.17.4.6/3.17.4.8.** Runtime `789a54db2d095c3800e3bf8f46285738c3afa3eb`, build `labor-v5.4-b20261201225647-saved-result-approval`. Полный local gate:1703 Python/11 browser suites, 781.2s; clean exact-SHA GitHub1703/11, [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/46764966841/job/143067982106), run46764966841. Официальный artifact перепроверен по SHA256/CRC и четырём shard receipts. Публикация через tools/promote_ui_release.py, protected main обновлён без обхода. Фактические Core, wrapper meta, executed wrapper и version.json совпадают; reload, вторая вкладка без Core и handoff прошли 2026-12-01T23:21:14.932Z. Owner-приёмка трёх Approve/Back, живой скорости и native popup в его Chrome остаётся pending. Новый accepted checkpoint не объявлен.

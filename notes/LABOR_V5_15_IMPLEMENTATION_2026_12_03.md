@@ -1,6 +1,6 @@
 # Labor V5.15, restore V5.14 and preserve thin CAD geometry
 
-Work3.17.4.22, active release, explicitly approved3December2026. Related geometry
+Work3.17.4.22, technical publication verified, fresh owner acceptance pending. Explicitly approved3December2026. Related geometry
 repair3.17.4.21. Remote main d7feb209 and branch3080fb6c / notes checked before
 assignment, .21 latest objective, .22 free, same3.17.4 block. Full accepted
 checkpointV5.4 unchanged. Protected foreign DONE41/LEGACY71/TODO strategy52 and
@@ -52,3 +52,21 @@ Release artifacts: /Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.
 Geometry artifacts: /Users/qb/Documents/ChatGPT/Costerly/.artifact-work/estimation-zero-080-20261203.
 Remote gate, publication and actual delivery receipts will be added after
 verification. No publication is claimed at this preparation stage.
+
+## Verified publication
+
+Runtime `ec988a086791438f9cc1be7786c39ab7e31aec4b`, build `labor-v5.15-b20261203201653-restored-v5.14-thin-cad-geometry`. Local exact-SHA1805Python/3navigation-Objects-version suites passed; unchanged-source verified V5.14 local11suite baseline reused. Fresh clean exact-SHA1805Python/11browser/4shards passed301.744s. [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47194906907/job/144573715249). Official artifact15769697039, SHA256 `faae2b9b09902fd7f33ad0c1d0fd32fc9dbda03dbf4477f5983fc19ecd1ee849`, CRC/report hashes/independent reaggregation passed. Protected active strict main/no-bypass publisher, Railway ACTIVE/success `c831d636-e00e-4e48-82b1-bbbf606dd3cd` with proper Labor V5.15 title, and actual public Core/meta/executed-wrapper/version.json/reload/blocked-second-tab/zero-Core-before-grant/handoff passed2026-12-03T20:29:23.442Z. No SQL/catalog/issued-data writes or new AI calls. Fresh owner full-cycle acceptance pending; full checkpointV5.4 unchanged.
+
+The separate legacy Workers Builds check again failed, as on prior releases;
+its output contains only the build link, without an error description. Its
+underlying cause remains unknown. Required GitHub UI gate, Cloudflare Pages,
+Railway and actual public delivery passed independently. Do not claim this
+legacy integration fixed or mistake its result for the Estimation incident.
+No mandatory gate/assertion/deadline was weakened.
+
+Local initial browser attempts found Node absent from PATH and the default
+Playwright Chromium cache absent. The existing supported COSTERLY_CHROME option
+used installed Google Chrome, without changing tests. The first public probe
+was blocked before browser launch by the filesystem/process sandbox; the same
+probe passed with authorized execution permissions. Neither was a product
+failure or a passing evidence claim.

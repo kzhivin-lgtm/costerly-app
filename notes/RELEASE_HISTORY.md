@@ -5,6 +5,17 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.15, опубликовано3декабря2026
+
+3.17.4.22, geometry fix3.17.4.21. Весь V5.14 (включая V5.12/V5.13) восстановлен
+по прямому запросу владельца. Удалён порог толщины native CAD линий. Штатный
+извлекатель восстанавливает27контуров фасада и2плана вместо2/0 на furniture_corr,
+не меняя полный69контурный Lev2 baseline. Остальные recognition/planner/cost
+изменения не включены. Новый полноценный модельный прогон ещё не подтверждён.
+
+[verified] Runtime `ec988a086791438f9cc1be7786c39ab7e31aec4b`, build `labor-v5.15-b20261203201653-restored-v5.14-thin-cad-geometry`. Local exact-SHA1805Python/3navigation-Objects-version suites passed; unchanged-source verified V5.14 local11suite baseline reused. Fresh clean exact-SHA1805Python/11browser/4shards passed301.744s. [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47194906907/job/144573715249). Official artifact15769697039, SHA256 `faae2b9b09902fd7f33ad0c1d0fd32fc9dbda03dbf4477f5983fc19ecd1ee849`, CRC/report hashes/independent reaggregation passed. Protected active strict main/no-bypass publisher, Railway ACTIVE/success `c831d636-e00e-4e48-82b1-bbbf606dd3cd` with proper Labor V5.15 title, and actual public Core/meta/executed-wrapper/version.json/reload/blocked-second-tab/zero-Core-before-grant/handoff passed2026-12-03T20:29:23.442Z. No SQL/catalog/issued-data writes or new AI calls. Fresh owner full-cycle acceptance pending; full checkpointV5.4 unchanged.
+[Протокол](LABOR_V5_15_IMPLEMENTATION_2026_12_03.md).
+
 ## Откат к Labor V5.11, опубликовано3декабря2026
 
 3.17.4.19, прямой запрос владельца. Новый forward runtime `d7feb209afdd10b7c6fbb403ab2d21a36c80d3ce` восстанавливает исходныйV5.11 `5fec2628beb70379077d0810d5b407143b762eee`: весь product/test/tool tree, исключение только3синхронные build метки `labor-v5.11-b20261203164806-rollback-from-v5.14`. V5.12–V5.14 отключены без удаления их commit/истории/данных компаний и issued snapshot/PDF/XLS. SQL/data rollback0, force push0.
