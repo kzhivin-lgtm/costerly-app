@@ -717,7 +717,8 @@ try{
  await core.locator('.file-review-summary-card-marker').waitFor({state:'attached'});
  await core.locator('.file-review-detected-title').waitFor();
  assert.equal(JSON.parse(readFileSync(statePath('history-restore-selected.json'))).version_id,'history-revision');
- report.historyRestore={selectedRevision:true,leafHasNoArrow:true,indent:22,nativeBridge:true,oneCover:true,failureActionable:true,retrySameRequest:true};
+ assert.ok(readFileSync(statePath('browser-journal'),'utf8').includes('history-real-file-review-loader'));
+ report.historyRestore={selectedRevision:true,leafHasNoArrow:true,indent:22,nativeBridge:true,oneCover:true,failureActionable:true,retrySameRequest:true,realFileReviewLoader:true};
  writeFileSync(reportPath('objects-v2.json'),JSON.stringify(report,null,2));
  console.log('Objects V2.4 passed: approved26px body lift, original geometry/field boundaries, top-right menu+metrics with4px offset, stacked half-width documents, local metrics toggle and original pricing/approval/proposal flow.');
 }catch(error){

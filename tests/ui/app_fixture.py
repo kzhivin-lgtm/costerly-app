@@ -862,6 +862,21 @@ if scenario().get('public_entry') and st.context.is_embedded is False:
 # native File Review acknowledgements must still be harmless.
 if scenario().get('late_review_ack') and (STATE/'hold-object-preparation').exists():
  st.session_state.estimation_batch_future=Future()
+if scenario().get('history_restore'):
+ # Exercise the real loader and normalizers, including the absence of an OCR
+ # cycle in restored drafts. Only the external repository reads are synthetic.
+ from use_cases import rfq_processing as history_rfq
+ history_rfq.get_supabase_client=Client
+ history_rfq.assert_run_owned=lambda *_: None
+ history_rfq.fetch_rfq_run=lambda *_: pd.DataFrame([{
+  'run_id':run_id,'file_name':'ui-fixture.pdf','pages_detected':1,**fixture_project_metadata()}])
+ history_rfq.fetch_rfq_detected_objects=lambda *_: pd.DataFrame([
+  {**row,'object_name':row['name']} for row in review_objects()])
+ def history_usage(*_):
+  record('history-real-file-review-loader')
+  return pd.DataFrame([{'operation':'project_version_restore','raw_usage':{'version_id':'history-revision'}}])
+ history_rfq.fetch_agent_usage_events=history_usage
+ file_review.load_file_review_data=history_rfq.load_file_review_data
 app.main()
 if scenario().get('late_review_ack'):
  from streamlit.runtime.scriptrunner import get_script_run_ctx

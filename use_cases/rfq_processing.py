@@ -1051,7 +1051,9 @@ def load_file_review_data(run_id: str) -> dict[str, Any]:
     restored = not usage_df.empty and "operation" in usage_df and bool((usage_df["operation"]=="project_version_restore").any())
     timings = _latest_runtime_timings(usage_df)
     if restored:
-        timings = {**timings, "naming_seconds":0, "preview_seconds":0}
+        # Restored drafts have restore/source receipts, not an OCR cycle.
+        # Historical processing timings are optional for this persisted path.
+        timings = {**(timings or {}), "naming_seconds":0, "preview_seconds":0}
 
     return {
         "run": _normalize_run(run),

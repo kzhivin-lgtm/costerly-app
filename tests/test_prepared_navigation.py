@@ -208,6 +208,34 @@ def test_cold_file_review_reads_overlap_only_after_ownership_is_accepted(monkeyp
     assert set(calls) == {"owned", "run", "objects", "usage"}
 
 
+
+@pytest.mark.parametrize("restored", [False, True])
+def test_file_review_without_processing_cycle_loads_saved_objects_and_source(monkeypatch, restored):
+    from use_cases import rfq_processing as rfq
+    from state import company_auth
+    run_id = "run_revision_test" if restored else "ordinary"
+    source = {"storage_ref": "storage://rfq-estimation-originals/c/" + "a" * 64 + ".pdf",
+              "content_sha256": "a" * 64, "size_bytes": 123, "mime_type": "application/pdf"}
+    events = [{"operation": "rfq_source_original", "raw_usage": {"estimation_original": source}}]
+    if restored:
+        events.append({"operation": "project_version_restore", "raw_usage": {"version_id": "saved"}})
+    monkeypatch.setattr(rfq, "get_supabase_client", object)
+    monkeypatch.setattr(company_auth, "company_auth_enabled", lambda: True)
+    monkeypatch.setattr(rfq, "get_company_id", lambda: "c")
+    owned = []
+    monkeypatch.setattr(rfq, "assert_run_owned", lambda *_: owned.append(run_id))
+    monkeypatch.setattr(rfq, "fetch_rfq_run", lambda *_: pd.DataFrame([{"run_id": run_id, "file_name": "Saved.pdf"}]))
+    monkeypatch.setattr(rfq, "fetch_rfq_detected_objects", lambda *_: pd.DataFrame([
+        {"object_id": "one", "object_name": "Saved Cabinet", "quantity": 3, "review_required": False}]))
+    monkeypatch.setattr(rfq, "fetch_agent_usage_events", lambda *_: pd.DataFrame(events))
+    result = rfq.load_file_review_data(run_id)
+    assert owned == [run_id]
+    assert result["run"]["run_id"] == run_id
+    assert result["objects"] == [{"object_id": "one", "name": "Saved Cabinet", "quantity": "3", "review_required": False}]
+    assert result["source"] == source
+    assert result["timings"] == ({"naming_seconds": 0, "preview_seconds": 0} if restored else None)
+
+
 def test_approval_handoff_preserves_committed_projection_and_neighbour_snapshots(monkeypatch):
     from screens import estimation_labor_v1 as labor
     st.session_state.clear()
