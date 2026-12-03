@@ -18,14 +18,20 @@ export async function checkClosingGap(frame,selector){
  await frame.locator(selector).waitFor({state:selector==='.object-detail-page-end'?'attached':'visible'});
  await frame.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const result=await frame.evaluate(async selector=>{
+  // A viewport resize can update innerHeight before the scroll container is
+  // laid out. Measure the promised scroll end, not a stale pre-resize offset.
+  await new Promise(requestAnimationFrame);
   const main=document.querySelector('[data-testid="stMain"]');
   main.scrollTop=main.scrollHeight;await new Promise(requestAnimationFrame);
+  if(main.scrollHeight-main.clientHeight-main.scrollTop>1){
+   main.scrollTop=main.scrollHeight;await new Promise(requestAnimationFrame);
+  }
   const node=document.querySelector(selector),rect=node.getBoundingClientRect();
   const previous=selector.includes('file_review')?'.st-key-file_review_missing_card':selector.includes('objects_actions')?'.objects-pricing-summary':'.object-detail-overhead-band';
   const content=document.querySelector(previous).getBoundingClientRect();
   const closing=selector.includes('object-detail')?document.querySelector('.object-detail-page-end').getBoundingClientRect():rect;
   const result={gap:innerHeight-46-rect.bottom,bottom:rect.bottom,height:innerHeight,
-   scrollable:main.scrollHeight-main.clientHeight>1,contentGap:closing.top-content.bottom};
+   scrollable:main.scrollHeight-main.clientHeight>1,remainingScroll:main.scrollHeight-main.clientHeight-main.scrollTop,contentGap:closing.top-content.bottom};
   main.scrollTop=0;await new Promise(requestAnimationFrame);return result;
  },selector);
  if((result.scrollable&&Math.abs(result.gap-26)>2)||result.gap<24||result.contentGap<0||result.contentGap>=100||
