@@ -21,3 +21,7 @@ Display migration applied to public.reference_material_families:1row, Melamine-f
 Owner accepted the current technical Railway title after noticing it, and requested correct version-first naming from the next release. The current deployment is not redeployed for its title. Future final promoted commits must start Labor V<version>, checked after all fix/documentation follow-ups. This release procedure is recorded in this protocol, the authoritative TODO and the owner-requested memory note. It does not modify the protected UI behavior contract.
 
 Evidence: `/Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.9/`. Original intermittent acknowledgement mismatch remains recorded, not claimed fixed; clean repeat passed without navigation/test/deadline changes.
+
+## Subsequent owner review
+
+Owner confirms the ordinary Add Work path works and MFC / LDSP looks correct. Historical File Review editing is still a next-block feature, not hidden behind new runs. Discuss All Projects/Partners heading and a1→2→3dot waiting suffix; no implementation/deploy requested in this review. Actual waiting strings and distinctions are recorded in WAITING_COPY_AND_PROJECTS_REVIEW_2026_12_03.md; the authoritative TODO is updated without duplicating the earlier punctuation request.
