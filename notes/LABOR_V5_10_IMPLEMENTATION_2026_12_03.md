@@ -1,6 +1,6 @@
 # Labor V5.10, historical File Review and waiting states
 
-Status: implementation and verification in progress, not published. Owner explicitly approved the three-part package and final file-level structure. Work3.17.4.13 continues the existing3.17.4 block; waiting copy continues3.17.4.6. Protected accepted checkpoint remainsV5.4, current productionV5.9 runtimeecd2e770f148496ef9f47f4f06efc835b15bb5dd.
+Status: technically verified and published. Fresh owner acceptance remains pending. Owner explicitly approved the three-part package and final file-level structure. Work3.17.4.13 continues the existing3.17.4 block; waiting copy continues3.17.4.6. Protected accepted checkpoint remainsV5.4, current productionV5.9 runtimeecd2e770f148496ef9f47f4f06efc835b15bb5dd.
 
 ## Approved result
 
@@ -18,7 +18,7 @@ A pristine restored calculation skips automatic current-norm refresh. Its commer
 
 Waiting uses shared CSS-only suffix clipping, fixed geometry and reduced-motion support. Approving unchanged, Saving spinner retained and Calculating removed. Last Estimate has action-specific Opening Last Estimate. Local catalog/price updates and retained Loading Object Detail follow the dots rule. No punctuation timer/observer/network loop.
 
-Read-only preflight verified the live finalization function body against the prior tracked migration. Hashce6ac551dc91b9f9f19dd92b62ae12b29df52e12edbf0f216ae53cb732fdcfef. Only custom trigger on cloned tables is project_canonical_object_name, which reads the cloned detected objects. New SQL is prepared, not applied. Migration preserves the old runtime's integer display contract during rolling deployment.
+Read-only preflight verified the live finalization function body against the prior tracked migration. Hashce6ac551dc91b9f9f19dd92b62ae12b29df52e12edbf0f216ae53cb732fdcfef. Only custom trigger on cloned tables is project_canonical_object_name, which reads the cloned detected objects. New SQL was subsequently applied and verified in the publication receipt below. Migration preserves the old runtime's integer display contract during rolling deployment.
 
 Transaction-local real AddaV4 replay passed:2objects/35lines, costs/overrides, frozen names/QTY, ignored selection, V4.1→V4.2→V4.3, fresh uploadV5, retry and cross-company rejection. Original issued snapshot unchanged, production writes0. Actual Project loader under deliberately different current policy preserves frozen prices and total. Receipt: /Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.10/sql-restore-replay.json.
 
@@ -30,7 +30,7 @@ Temporary SQL fixture required excluding generated columns and scoping pricing_o
 
 Initial full unit1757passed/1failed: an inserted synthetic scenario matched the wrong history_path occurrence and broke fixture indentation. Corrected the placement, then a full unit passed. Initial browser startup lacked an installed Playwright headless shell; use the existing COSTERLY_CHROME setting, no dependency change. Navigation and Calculation passed. The new Objects restore/failure/retry path completed, but its final assertion incorrectly waited for an intentionally hidden marker to become visible. Changed it to attached plus a separate visible detected-title assertion; the deadline was not extended.
 
-Final exact source unit/full browser/clean GitHub artifact/public Core-wrapper delivery remain pending. No test suite, original assertion outside approved UI supersessions, timeout, gate or remote rule is weakened. Fresh owner acceptance remains separate.
+Final local unit1759 and all11browser suites passed. The full browser run began on the runtime-frozen first candidate; the final candidate only changed the test measurement synchronization and this protocol. The clean exact-SHA GitHub gate passed1759Python/11browser suites, with4shards reaggregated and archive hashes/CRC verified. Public Core-wrapper delivery also passed. A real authenticated owner editing/issuing flow remains untested by this technical rollout: the accessible browser inventory had no authenticated production session, so synthetic UI and transaction-local real-data evidence are reported separately. No test suite, original assertion outside approved UI supersessions, timeout, gate or remote rule is weakened. Fresh owner acceptance remains separate.
 
 ## Publication and rollback
 
@@ -38,3 +38,11 @@ Final promoted Git subject starts Labor V5.10. Apply only the exact checked migr
 
 
 Candidate62a91f994906d8576fadad71e68ad25b9252a481: clean GitHub unit1759passed and navigation group passed. Calculation failed on the pre-existing File Review closing-gap check immediately after viewport5120x2800→1758x933: measured14.421875px vs required26, while content gap28 was correct. File Review markup/styles are unchanged, and local Navigation/Calculation pass. The leading explanation is a stale pre-resize scroll offset, not a confirmed product CSS cause. The measurement now awaits a layout frame before scrolling and, if the container is still short of its current scroll end, reapplies that end once before measuring. Existing26px/28px assertions,2px tolerance and deadlines remain unchanged. This is a bounded test synchronization experiment; no product spacing/style is adjusted. Failed run47104226874, job144245679809, artifact15718790048 (0ecd95bfae727fbb10bb1ea56dfacbb060aa350b455e4b9f263f5ceb3e48fa4a), excerpt retained in the release artifact folder.
+
+## Published technical release
+
+Work3.17.4.13 and waiting-copy3.17.4.6, Labor V5.10. Runtime `dd1909f170c63a3f7c2a69e2a54ae3c53e5d1a99`, build `labor-v5.10-b20261203115546-project-version-restore`. Promoted by `tools/promote_ui_release.py` through the active exact-SHA gate, never an unchecked main push. Git subject: Labor V5.10: saved File Review, project history and waiting states. Gate [47105332179](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47105332179/job/144252565106); official artifact15721250271, SHA256 `70b097a5fec109739ccd5b301bffeec452bbedece2197e43ea0d5dc1d65fbb46`. Local1759unit/11browser and clean remote1759unit/11browser passed. No assertions/tolerances/timeouts were weakened, no product File Review CSS changed. The initial resize failure mechanism remains a likely measurement race, not a confirmed historical product cause.
+
+Exact migration SQL SHA256 `47ff8ba314d4743f82911d422196adf711928fb9ff3d89e446f7f61f30db8735` applied. Both live function bodies match the checked source; restore execute is service_role only, anon/authenticated false. All9existing issued rows are byte-equivalent as JSON before/after the DDL. Railway succeeded; public Core/meta/executed wrapper/version.json all equal the expected build at2026-12-03T12:32:47.205Z. Reload, secondary-tab suppression with zero early Core requests, and handoff passed. Evidence root: `/Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.10`.
+
+Owner acceptance is pending. Recommended next action: open an existing Adda version in All Projects, edit the isolated File Review, then issue its next Vn.m proposal. The previous accepted full checkpointV5.4 is unchanged. Existing snapshots/PDF/XLS remain preserved. No paid recognition was run for this verification.
