@@ -1206,6 +1206,28 @@ await materialRowGeometry();
  await unknown.page.close();
  console.log(JSON.stringify({freshFrames:report.fresh.length,...report[1280],mobile:report[390]}));
  report.approvalV54=await checkApprovalScenarios({boot,settings,journal,openFrontEditor,chooseFront});
+ const shared=await boot({shared_sheet_costs:true},1280);
+ await shared.core.getByRole('button',{name:'Last Estimate',exact:true}).click();
+ await shared.core.getByRole('button',{name:/^continue to project$/i}).click();
+ await shared.core.getByRole('link',{name:/^(Done|Review)$/i}).first().click();
+ await expandMaterials(shared.core);
+ const sheetRows=shared.core.locator('[data-material-preview]').filter({has:shared.core.locator('[data-sheet-edit]')});
+ assert.equal(await sheetRows.count(),2);
+ const shares=await sheetRows.evaluateAll(rows=>rows.map(n=>JSON.parse(n.dataset.materialPreview)));
+ assert.ok(shares.every(row=>row.required_material_value>0&&row.total>0));
+ assert.ok(shares.some(row=>row.purchase_quantity_value===0),'Zero physical top-up still carries its material cost share');
+ const sharedTotal=shares.reduce((sum,row)=>sum+row.total,0);
+ const quantity=sheetRows.first().locator('[data-field="purchase_quantity"]');
+ await quantity.fill('2');await quantity.press('Tab');
+ const previewCosts=await sheetRows.locator('.object-detail-row-cost').allTextContents();
+ assert.ok(previewCosts.every(value=>!/^₪0$/.test(value)),JSON.stringify(previewCosts));
+ await quantity.press('Escape');
+ const restoredShares=await sheetRows.evaluateAll(rows=>rows.map(n=>JSON.parse(n.dataset.materialPreview)));
+ assert.equal(restoredShares.reduce((sum,row)=>sum+row.total,0),sharedTotal);
+ await shared.page.screenshot({path:reportPath('shared-sheet-area-costs.png'),fullPage:true});
+ report.sharedSheetCosts={positiveBodyAndFront:true,zeroPhysicalTopup:true,manualPreview:true,cancelRestores:true,total:sharedTotal};
+ await shared.page.close();
+
  writeFileSync(reportPath('calculation.json'),JSON.stringify(report,null,2));
 }catch(error){
  let index=0;

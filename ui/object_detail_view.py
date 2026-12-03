@@ -317,7 +317,7 @@ def _material_preview(row: dict[str, object]) -> dict[str, object]:
         "purchase_is_manual", "prior_required", "prior_purchase_quantity", "purchase_unit_cost", "stock_coverage",
         "stock_cuts", "stock_kerf_mm",
         "unit_price_display", "pieces_per_set",
-        "sheet_scope", "purchase_scope", "scoped_purchase", "sheet_stock_key", "sheet_parent_quantity", "sheet_scope_quantity",
+        "sheet_cost_pool", "sheet_scope", "purchase_scope", "scoped_purchase", "sheet_stock_key", "sheet_parent_quantity", "sheet_scope_quantity",
         "purchase_excluded", "excluded_display_total", "material_usage", "material_class",
         "is_coating", "locked", "policy_percent", "policy_basis", "policy_description", "coating_recipe", "policy_rate", "item",
     ) if key in row}

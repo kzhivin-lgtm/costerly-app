@@ -217,6 +217,68 @@ def _snapshot_allocation_weight(row: Mapping[str, Any]) -> Decimal:
     }))
 
 
+
+SHEET_COST_ALLOCATION_POLICY = "sheet_area_share_v1"
+
+
+def _sheet_area_costs(line, purchases):
+    """Keep physical top-ups, allocate their full cost by consumed sheet area."""
+    weights = defaultdict(Decimal)
+    for allocation in line.get("allocations", ()):
+        weight = _snapshot_allocation_weight(allocation)
+        if weight > 0:
+            weights[(allocation["object_id"], allocation["material_requirement_id"])] += weight
+    total = sum((Decimal(str(row["quantity"])) * Decimal(str(line["price_per_purchase_unit"]))
+                 for row in purchases.values()), Decimal(0))
+    shares = _split_purchase_cost(total, weights)
+    areas = defaultdict(Decimal)
+    for (oid, _), area in weights.items():
+        areas[oid] += area
+    purchases = {oid: {**row, "total": float(sum(
+        (cost for (owner, _), cost in shares.items() if owner == oid), Decimal(0)))}
+        for oid, row in purchases.items()}
+    return shares, {**line, "object_purchases": purchases,
+                   "cost_allocation_policy": SHEET_COST_ALLOCATION_POLICY,
+                   "cost_allocation_areas": {oid: float(area) for oid, area in areas.items()}}
+
+
+def rebalance_saved_sheet_costs(snapshot):
+    """Upgrade a live settled plan without changing physical buying or geometry.
+
+    The caller owns persistence. Frozen historical openings never call this.
+    """
+    costs = {(r["object_id"], r["material_requirement_id"]): Decimal(str(r["cost_ex_vat"]))
+             for r in snapshot.get("object_material_costs", ())}
+    lines, changed = [], set()
+    for line in snapshot.get("lines", ()):
+        purchases = line.get("object_purchases") or {}
+        if line.get("purchase_kind") != "sheet" or not purchases or line.get("cost_allocation_policy") == SHEET_COST_ALLOCATION_POLICY:
+            lines.append(line)
+            continue
+        old = defaultdict(Decimal)
+        for oid, purchase in purchases.items():
+            weights = defaultdict(Decimal)
+            for allocation in line.get("allocations", ()):
+                if allocation["object_id"] == oid:
+                    weights[(oid, allocation["material_requirement_id"])] += _snapshot_allocation_weight(allocation)
+            for key, value in _split_purchase_cost(Decimal(str(purchase["total"])), weights).items():
+                old[key] += value
+        shares, upgraded = _sheet_area_costs(line, purchases)
+        for key in old.keys() | shares.keys():
+            costs[key] = costs.get(key, Decimal(0)) - old.get(key, Decimal(0)) + shares.get(key, Decimal(0))
+            changed.add(key)
+        lines.append(upgraded)
+    if not changed:
+        return snapshot, set()
+    result = {**snapshot, "lines": lines, "object_material_costs": [
+        {"object_id": oid, "material_requirement_id": req, "cost_ex_vat": float(value)}
+        for (oid, req), value in sorted(costs.items())]}
+    if any((result.get("sheet_purchase_exclusions") or {}).values()):
+        from use_cases.estimation_sheet_materials import purchase_exclusion_projection
+        result = purchase_exclusion_projection(result)
+    return result, changed
+
+
 def object_purchase_key(object_id: str, selection_key: str) -> str:
     return f"object:{object_id}:{selection_key}"
 
@@ -258,6 +320,7 @@ def material_review_purchases(snapshot, *, review_order=(), overrides=None, chan
         approved_demands = []
         approved_bought = Decimal("0")
         local_lines = {}
+        line_costs = defaultdict(Decimal)
         approved = [oid for oid in order if oid in group]
         approved_ids = set()
         for oid in [*approved, *(oid for oid in owners if oid not in approved)]:
@@ -284,11 +347,18 @@ def material_review_purchases(snapshot, *, review_order=(), overrides=None, chan
                     weights[(oid, row["material_requirement_id"])] += _snapshot_allocation_weight(row)
             for key, cost in _split_purchase_cost(total, weights).items():
                 costs[key] = costs.get(key, Decimal("0")) + cost
+                line_costs[key] += cost
             if owner_is_approved and candidate.purchase_kind in {"sheet", "linear_stock", "piece"}:
                 approved_ids.add(oid)
                 approved_demands.extend(group[oid])
                 approved_bought += quantity
-        lines.append({**line, "object_purchases": local_lines})
+        if candidate.purchase_kind == "sheet":
+            shares, allocated = _sheet_area_costs(line, local_lines)
+            for key, cost in shares.items():
+                costs[key] = costs.get(key, Decimal(0)) - line_costs.get(key, Decimal(0)) + cost
+            lines.append(allocated)
+        else:
+            lines.append({**line, "object_purchases": local_lines})
 
     costs = {**previous_costs, **{key: float(cost) for key, cost in costs.items()}}
     return {**snapshot, "lines": lines, "material_review_order": order,

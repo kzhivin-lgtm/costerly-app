@@ -2594,8 +2594,12 @@ def install_object_detail_input_guard(
                         if (editableValue(purchase) !== text) setEditableValue(purchase, text);
                         purchase.dataset.materialPreviewValue = String(purchaseQuantity);
                     }
-                    const cost = purchaseQuantity != null && base.purchase_unit_cost != null
-                        ? purchaseQuantity * base.purchase_unit_cost : Number(base.total) || 0;
+                    const pool = base.sheet_cost_pool;
+                    const totalArea = localRequired + Number(pool?.other_required || 0);
+                    const cost = pool && totalArea > 0
+                        ? (purchaseQuantity + Number(pool.other_quantity || 0)) * base.purchase_unit_cost * localRequired / totalArea
+                        : purchaseQuantity != null && base.purchase_unit_cost != null
+                            ? purchaseQuantity * base.purchase_unit_cost : Number(base.total) || 0;
                     return {row, base, cost};
                 });
                 let materialDelta = 0;

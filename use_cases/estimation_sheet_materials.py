@@ -311,9 +311,9 @@ def purchase_exclusion_projection(snapshot):
             continue
         projected = financial.get(line['selection_key'])
         before = {key: deepcopy(line.get(key)) for key in
-                  ('purchase_quantity', 'total_cost', 'object_purchases')}
+                  ('purchase_quantity', 'total_cost', 'object_purchases', 'cost_allocation_policy', 'cost_allocation_areas')}
         if projected:
-            for field in ('purchase_quantity', 'total_cost', 'object_purchases'):
+            for field in ('purchase_quantity', 'total_cost', 'object_purchases', 'cost_allocation_policy', 'cost_allocation_areas'):
                 if field in projected:
                     line[field] = deepcopy(projected[field])
             # An entirely excluded owner still has physical parts and a tombstone.
@@ -372,6 +372,18 @@ def sheet_rows(plan, rows, lines, object_id):
         active_groups = [g for g in selected if g['id'] not in exclusions]
         manual_total = sum(preferences[g['id']] for g in active_groups if g['id'] in preferences)
         automatic = [g for g in active_groups if g['id'] not in preferences]
+        from decimal import Decimal
+        from use_cases.material_engine_adapter import SHEET_COST_ALLOCATION_POLICY, _split_purchase_cost
+        area_costed = stock.get('cost_allocation_policy') == SHEET_COST_ALLOCATION_POLICY
+        weights = {}
+        if area_costed:
+            for group in active_groups:
+                ids = {object_id + ':' + pid for pid in group['part_ids']}
+                matching = [a for a in stock['allocations'] if a['object_id'] == object_id and
+                            (a.get('demand_id') in ids or a['material_requirement_id'] in group['requirement_ids'])]
+                volume, _ = _required_material_volume(matching, purchase_kind='sheet')
+                weights[(object_id, group['id'])] = Decimal(str(volume))
+        shares = _split_purchase_cost(Decimal(str(row.get('total') or 0)), weights) if area_costed else {}
         for group in selected:
             ids = {object_id + ':' + pid for pid in group['part_ids']}
             allocations = [a for a in stock['allocations'] if a['object_id'] == object_id and
@@ -394,7 +406,8 @@ def sheet_rows(plan, rows, lines, object_id):
                 prior += required
                 assigned += purchase
             allocated_unit = float(row.get('total') or 0) / total_purchase if total_purchase else float(row['purchase_unit_cost'])
-            value = exclusions[group['id']].get('display_total', purchase * float(row['purchase_unit_cost'])) if excluded else purchase * allocated_unit
+            value = (exclusions[group['id']].get('display_total', purchase * float(row['purchase_unit_cost'])) if excluded else
+                     float(shares.get((object_id, group['id']), 0)) if area_costed else purchase * allocated_unit)
             result.append({**row, 'required_material_value': required,
                 **({'purchase_unit':unit,'purchase_quantity_unit':unit,'stock_coverage':float(stock.get('package_quantity') or 1)}
                    if group.get('additional') and stock['purchase_kind']=='piece' and unit!='pc' else {}),

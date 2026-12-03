@@ -183,6 +183,12 @@ const sheetEditor = (() => {
             if (manual.length) total+=manual.reduce((n,m)=>n+Number(m.buy.value)-Number(m.base.sheet_scope_quantity),0);
             let remaining=Math.max(0,total-manual.reduce((n,m)=>n+Number(m.buy.value),0)), prior=0;
             const automatic=active.filter(m=>!m.buy);
+            const area=active.reduce((n,m)=>n+m.requiredValue,0), pool=base.sheet_cost_pool;
+            const projectArea=area+Number(pool?.other_required||0);
+            const allocated=pool&&projectArea>0
+                ? (total+Number(pool.other_quantity||0))*Number(base.purchase_unit_cost||0)*area/projectArea : null;
+            const areaCents=allocated==null?0:Math.round(allocated*100);
+            let remainingCents=areaCents;
             for (const m of members) {
                 let bought=Number(m.base.purchase_quantity_value||0);
                 if (m.state.excluded) {result.set(m.row,{row:m.row,base:m.base,cost:0});continue;}
@@ -193,7 +199,14 @@ const sheetEditor = (() => {
                 }
                 if (m.required&&parentDoc.activeElement!==m.required&&!m.req) setEditableValue(m.required,quantityText(m.requiredValue,m.required));
                 if (m.purchase&&parentDoc.activeElement!==m.purchase&&!m.buy) setEditableValue(m.purchase,quantityText(bought,m.purchase));
-                result.set(m.row,{row:m.row,base:m.base,cost:!changed&&!manual.length?Number(m.base.total||0):bought*Number(m.base.purchase_unit_cost||0)});
+                let cost=Number(m.base.total||0);
+                if (changed||manual.length) {
+                    if (pool&&area>0) {
+                        const cents=m===active.at(-1)?remainingCents:Math.round(areaCents*m.requiredValue/area);
+                        remainingCents-=cents;cost=cents/100;
+                    } else cost=bought*Number(m.base.purchase_unit_cost||0);
+                }
+                result.set(m.row,{row:m.row,base:m.base,cost});
             }
         }
         return result;

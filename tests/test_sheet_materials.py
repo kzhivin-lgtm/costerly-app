@@ -376,3 +376,16 @@ def test_derived_purchase_save_reprices_the_object_even_without_stock_allocation
     assert len(calls)==1 and calls[0]['object_id']=='one'
     assert calls[0]['cost_context']['preserve_labor'] is True
     assert calls[0]['plan_snapshot']==plan
+
+
+def test_body_and_front_cost_shares_are_positive_even_when_a_scope_buys_zero():
+    plan, lines, _ = _patch_witness()
+    plan = settle_material_purchases(plan)
+    rows = sheet_rows(plan, _material_rows_from_plan(plan, object_id='one'), lines, 'one')
+    assert len(rows) == 2 and any(row['purchase_quantity_value'] == 0 for row in rows)
+    assert all(row['required_material_value'] > 0 and row['total'] > 0 for row in rows)
+    assert sum(row['total'] for row in rows) == sum(row['cost_ex_vat'] for row in plan['object_material_costs'])
+    for row in rows:
+        assert row['sheet_cost_pool'] == {'other_required': 0, 'other_quantity': 0}
+    a,b=rows
+    assert abs(a['total']/b['total']-a['required_material_value']/b['required_material_value']) < .01

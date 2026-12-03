@@ -3,6 +3,19 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V5.11, owner approved3December2026
+
+Preserve actual additional whole-sheet Purchase Quantity and manual overrides.
+Allocate total sheet purchasing cost by consumed area across objects and then
+front/body/other rows, independently of which object bought the common sheets.
+Positive demand carries its cost share even when additional buying is0. Keep
+whole project purchasing totals/cents, geometry and Labor intact. No label,
+fractional-quantity or extra-control change. Active legacy plans adopt this
+through their existing foreground cost path; read-only preparation and pristine
+historical restored drafts retain their frozen cost basis. Historical snapshots,
+PDF/XLS remain immutable. Restored File Review must load without an OCR-cycle
+timing receipt, as restoration performs no fresh recognition.
+
 ## Labor V5.10, owner approved3December2026, implementation under verification
 
 All Projects retains its existing styling, columns and saved-object tables.

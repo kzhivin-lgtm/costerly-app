@@ -31,6 +31,7 @@ from db.repositories import (
     upsert_rfq_estimate_material_norm_override,
     upsert_rfq_estimate_material_purchase_override,
     upsert_rfq_estimate_lines,
+    upsert_rfq_estimate_material_plan,
     mark_rfq_estimate_material_plan_stale,
     reset_rfq_object_estimate_approvals,
     upsert_rfq_estimate_shell,
@@ -207,6 +208,20 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
             "needs_review": summary["partial"], "raw_agent_json": summary,
         }])
     return summary, True
+
+
+
+def _upgrade_live_sheet_costs(client, *, estimate_id, company_id, plan):
+    from use_cases.material_engine_adapter import rebalance_saved_sheet_costs
+    updated, changed = rebalance_saved_sheet_costs(plan)
+    if not changed:
+        return False
+    apply_material_plan_allocations(client, estimate_id=estimate_id, plan_snapshot=updated,
+                                    changed_requirements=changed, preserve_labor=True)
+    upsert_rfq_estimate_material_plan(client, estimate_id=estimate_id, company_id=str(company_id), plan_payload=updated)
+    plan.clear()
+    plan.update(updated)
+    return True
 
 
 def _ensure_full_object_costs(client, *, estimate_id, objects, plan, settings, parallel_reads=False):
@@ -465,6 +480,8 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
     vat_percent = _number(settings.get("vat_percent"), 18)
     markup_percent = _number(settings.get("sale_price_markup_percent"), 30)
     if not pristine:
+        if _upgrade_live_sheet_costs(client, estimate_id=estimate_id, company_id=company_id, plan=material_plan):
+            objects_df = fetch_rfq_object_estimates(client, estimate_id)
         _ensure_full_object_costs(client, estimate_id=estimate_id, objects=objects_df,
                                  plan=material_plan, settings=settings,
                                  **({"parallel_reads": True} if parallel_reads else {}))
@@ -836,6 +853,11 @@ def load_object_detail_data(
                            if row.get("source") == _FULL_COST_SOURCE), {})
         object_row.update({key: saved_cost[key] for key in
                            ("version", "partial", "part_coating", "solid_wood") if key in saved_cost})
+    if refresh_costs and _upgrade_live_sheet_costs(client, estimate_id=estimate_id,
+            company_id=object_row.get("company_id"), plan=material_plan):
+        objects_df = fetch_rfq_object_estimates(client, estimate_id)
+        object_row = {**objects_df[objects_df["object_id"] == object_id].iloc[0].to_dict(), "estimate_id": estimate_id}
+        lines_df = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=object_id)
     if refresh_costs and material_plan.get("parts_check_source"):
         updated = _recalculate_object_estimate_totals(
             client, estimate_id=estimate_id, object_id=object_id, object_row=object_row,
@@ -1200,7 +1222,16 @@ def _material_rows_from_plan(plan_snapshot: dict[str, Any], *, object_id: str) -
         width = _number(dimensions.get("width_mm"), 0)
         item = (_assumption_material_display_name(fallback)
                 if isinstance(fallback, dict) else line.get("display_name"))
+        from use_cases.material_engine_adapter import SHEET_COST_ALLOCATION_POLICY
+        sheet_pool = None
+        if line.get("cost_allocation_policy") == SHEET_COST_ALLOCATION_POLICY:
+            areas = line.get("cost_allocation_areas") or {}
+            sheet_pool = {
+                "other_required": sum(value for owner, value in areas.items() if owner != object_id) / 1_000_000,
+                "other_quantity": sum(value["quantity"] for owner, value in (line.get("object_purchases") or {}).items() if owner != object_id),
+            }
         rows.append({
+            **({"sheet_cost_pool": sheet_pool} if sheet_pool is not None else {}),
             "item": _plan_material_display_label(line, family=family, name=item),
             "material_reference_name": item,
             "price_source": authority,

@@ -1101,7 +1101,7 @@ def test_every_purchase_plan_is_priced_when_another_fact_needs_assumption():
 
 
 
-def test_material_review_charges_the_first_object_for_whole_sheets_and_shares_the_remainder():
+def test_material_review_keeps_whole_sheet_topups_and_shares_cost_by_area():
     selection = "plywood|thickness=18"
     snapshot = {"object_material_costs": [], "lines": [{
         "selection_key": selection, "candidate_id": "hdf", "purchase_kind": "sheet",
@@ -1116,9 +1116,12 @@ def test_material_review_charges_the_first_object_for_whole_sheets_and_shares_th
         result = material_review_purchases(snapshot, review_order=order, overrides=overrides)
         purchases = result["lines"][0]["object_purchases"]
         assert {oid: row["quantity"] for oid, row in purchases.items()} == expected
-        assert {row["object_id"]: row["cost_ex_vat"] for row in result["object_material_costs"]} == {
-            oid: quantity * 105 for oid, quantity in expected.items()
-        }
+        costs = {row["object_id"]: row["cost_ex_vat"] for row in result["object_material_costs"]}
+        total = sum(expected.values()) * 105
+        a = round(total * 3_436_000 / (3_436_000 + 10_791_000), 2)
+        assert costs == {"A": a, "B": round(total - a, 2)}
+        assert sum(costs.values()) == total
+        assert {oid: row["total"] for oid, row in purchases.items()} == costs
 
     check([], {"A": 2, "B": 5})
     check(["A"], {"A": 2, "B": 4})
@@ -1178,3 +1181,36 @@ def test_estimate_buys_melamine_rolls_and_prices_veneer_by_consumed_metres():
     assert [line["total_cost"] for line in coloured] == [34, 34]
     cut, = [line for line in reviewed["lines"] if line["selection_key"].endswith("|variant=veneer")]
     assert (cut["purchase_kind"], cut["purchase_quantity"], cut["total_cost"]) == ("linear_cut", 2.5, 9.2)
+
+
+def test_sheet_costs_stay_positive_for_zero_topup_and_ignore_review_order():
+    from use_cases.material_engine_adapter import rebalance_saved_sheet_costs
+    line = {"selection_key": "plywood|thickness=18", "candidate_id": "sheet",
+        "purchase_kind": "sheet", "purchasable_dimensions": {"length_mm": 5000, "width_mm": 2000},
+        "price_per_purchase_unit": 100, "currency": "ILS", "authority": "company",
+        "purchase_quantity": 1, "total_cost": 100,
+        "allocations": [{"object_id": oid, "material_requirement_id": req, "demand_id": oid+":"+req,
+                         "area_mm2": area} for oid, req, area in [
+            ("A", "body", 1_000_000), ("A", "front", 2_000_000),
+            ("B", "body", 500_000), ("B", "front", 1_500_000)]]}
+    snapshot = {"lines": [line], "object_material_costs": []}
+    result = material_review_purchases(snapshot, review_order=["A", "B"])
+    costs = {(r["object_id"], r["material_requirement_id"]): r["cost_ex_vat"] for r in result["object_material_costs"]}
+    assert costs == {("A", "body"): 20, ("A", "front"): 40, ("B", "body"): 10, ("B", "front"): 30}
+    assert result["lines"][0]["object_purchases"]["B"]["quantity"] == 0
+    assert result["lines"][0]["object_purchases"]["B"]["total"] == 40
+    reverse = material_review_purchases(snapshot, review_order=["B", "A"])
+    assert reverse["object_material_costs"] == result["object_material_costs"]
+    # Upgrade the actual old contract, without replanning geometry or buying.
+    legacy = {"lines": [{**line, "object_purchases": {
+        "A": {"quantity": 1, "total": 100, "manual": True},
+        "B": {"quantity": 0, "total": 0, "manual": False}}}],
+        "object_material_costs": [{"object_id": oid, "material_requirement_id": req, "cost_ex_vat": cost}
+            for oid, req, cost in [("A", "body", 33.33), ("A", "front", 66.67), ("B", "body", 0), ("B", "front", 0)]]}
+    upgraded, changed = rebalance_saved_sheet_costs(legacy)
+    assert changed == set(costs)
+    assert upgraded["object_material_costs"] == result["object_material_costs"]
+    assert upgraded["lines"][0]["allocations"] == line["allocations"]
+    assert upgraded["lines"][0]["object_purchases"]["A"]["quantity"] == 1
+    assert upgraded["lines"][0]["object_purchases"]["A"]["manual"]
+    assert rebalance_saved_sheet_costs(upgraded) == (upgraded, set())

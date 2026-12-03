@@ -112,6 +112,15 @@ def read_objects(_client, estimate_id):
  names=json.loads(names_path.read_text()) if names_path.exists() else {}
  return pd.DataFrame([{**row,**({'object_name':names[row['object_id']]} if row['object_id'] in names else {}),**totals.get(row['object_id'],{}),**({'quantity':quantities[estimate_id+':'+row['object_id']]} if estimate_id+':'+row['object_id'] in quantities else {}),**({'approved':approvals[row['object_id']]} if row['object_id'] in approvals else {})} for row in sample['objects'] if row['estimate_id']==estimate_id])
 def read_plans(_client, estimate_id):
+ if scenario().get('shared_sheet_costs'):
+  from tests.test_estimation_front_panels import _patch_witness
+  from use_cases.material_engine_adapter import settle_material_purchases
+  from use_cases.estimation_sheet_materials import sheet_panel_controls
+  shared, source, _ = _patch_witness()
+  shared['sheet_panel_groups']={'one':sheet_panel_controls(shared,source,'one')}
+  shared=settle_material_purchases(shared)
+  shared=json.loads(json.dumps(shared).replace('"one"','"object-001"').replace('one:','object-001:'))
+  return pd.DataFrame([{**sample['plans'][0],'plan_payload':shared}])
  if scenario().get('additions') and (STATE/'additions-plan.json').exists():
   return pd.DataFrame([{**sample['plans'][0],'plan_payload':json.loads((STATE/'additions-plan.json').read_text())}])
  rows=[row for row in sample['plans'] if row['estimate_id']==estimate_id]

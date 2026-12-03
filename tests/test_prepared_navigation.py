@@ -603,3 +603,30 @@ def test_last_estimate_context_failure_never_starts_cost_writes(monkeypatch):
     with pytest.raises(ConnectionError, match="owned parts read failed"):
         e._ensure_full_object_costs(object(), estimate_id="e", objects=objects_frame,
                                   plan={"parts_check_source": {"current": True}}, settings={}, parallel_reads=True)
+
+
+def test_live_sheet_upgrade_publishes_costs_once_and_preserves_labor(monkeypatch):
+    from copy import deepcopy
+    from use_cases import estimation
+    plan = {"status": "planned", "lines": [{"selection_key": "plywood|thickness=18", "purchase_kind": "sheet",
+        "price_per_purchase_unit": 100, "allocations": [
+            {"object_id": "a", "material_requirement_id": "ra", "area_mm2": 1_000_000},
+            {"object_id": "b", "material_requirement_id": "rb", "area_mm2": 1_000_000}],
+        "object_purchases": {"a": {"quantity": 1, "total": 100}, "b": {"quantity": 0, "total": 0}}}],
+        "object_material_costs": [{"object_id": "a", "material_requirement_id": "ra", "cost_ex_vat": 100},
+                                  {"object_id": "b", "material_requirement_id": "rb", "cost_ex_vat": 0}]}
+    before = deepcopy(plan)
+    writes = []
+    def allocations(_client, **kwargs):
+        assert kwargs["preserve_labor"] is True
+        assert kwargs["changed_requirements"] == {("a", "ra"), ("b", "rb")}
+        writes.append(("costs", deepcopy(kwargs["plan_snapshot"])))
+    monkeypatch.setattr(estimation, "apply_material_plan_allocations", allocations)
+    monkeypatch.setattr(estimation, "upsert_rfq_estimate_material_plan", lambda _client, **kw: writes.append(("plan", deepcopy(kw["plan_payload"]))))
+    assert estimation._upgrade_live_sheet_costs(object(), estimate_id="e", company_id="c", plan=plan)
+    assert [name for name, _ in writes] == ["costs", "plan"]
+    assert writes[0][1] == writes[1][1] == plan
+    assert plan["lines"][0]["allocations"] == before["lines"][0]["allocations"]
+    assert plan["lines"][0]["object_purchases"]["b"] == {"quantity": 0, "total": 50}
+    assert not estimation._upgrade_live_sheet_costs(object(), estimate_id="e", company_id="c", plan=plan)
+    assert len(writes) == 2

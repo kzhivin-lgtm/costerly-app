@@ -1,3 +1,9 @@
+Labor V5.11 uses the real File Review loader in the existing native history
+restore test, with no OCR-cycle timings. Calculation also checks positive
+front/body allocated costs with0physical top-up, manual draft preview and
+cancellation. Python covers area conservation/order independence, live-plan
+upgrade idempotence and unchanged Labor. Existing suites/deadlines remain.
+
 Labor V5.10 extends the existing suites: file-level history without Calculation,
 leaf arrows only for subversions,22px indentation, native Open File Review,
 actionable failure and retry with the same request, frozen-version PDF/XLS labels,
