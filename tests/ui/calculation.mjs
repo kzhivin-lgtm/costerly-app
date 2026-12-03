@@ -1219,7 +1219,7 @@ await materialRowGeometry();
  const sharedTotal=shares.reduce((sum,row)=>sum+row.total,0);
  const acknowledgedCosts=await sheetRows.locator('.object-detail-row-cost').allTextContents();
  const quantity=sheetRows.first().locator('[data-field="purchase_quantity"]');
- await quantity.fill('2');await quantity.press('Tab');
+ await quantity.fill('2');
  const previewCosts=await sheetRows.locator('.object-detail-row-cost').allTextContents();
  assert.ok(previewCosts.every(value=>!/^₪0$/.test(value)),JSON.stringify(previewCosts));
  await quantity.press('Escape');

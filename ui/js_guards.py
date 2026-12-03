@@ -2690,7 +2690,7 @@ def install_object_detail_input_guard(
                 const laborHours = ctx.field === "labor_hours";
                 const valid = laborHours
                     ? /^(?:\\d+(?:\\.\\d?)?|\\.\\d)$/.test(raw) && amount >= 0 && amount <= 1_000_000
-                    : validAmount(raw) && (!wholeStock || Number.isInteger(amount)) && (!objectQuantity ||
+                    : (validAmount(raw) || (purchase && restored && amount === 0)) && (!wholeStock || Number.isInteger(amount)) && (!objectQuantity ||
                         (amount === Math.round(amount * 1000) / 1000 && amount <= 1_000_000));
                 if (!valid) {
                     if (reportInvalid) {
