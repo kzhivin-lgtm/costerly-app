@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from use_cases.company_contact_links import format_contact_phone as _format_israeli_phone
+
 import base64
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from copy import deepcopy
@@ -1808,22 +1810,6 @@ def _profile_save_button(label: str) -> bool:
     action = label.removeprefix("Save ").lower().replace(" ", "_")
     return st.form_submit_button(label, key=f"profile_save_{action}", type="primary", use_container_width=True)
 
-
-def _format_israeli_phone(value: object) -> str:
-    digits = "".join(character for character in str(value or "") if character.isdigit())
-    if digits == "0":
-        return "0"
-    if digits.startswith("972"):
-        digits = digits[3:]
-    elif digits.startswith("0"):
-        digits = digits[1:]
-    if not digits:
-        return ""
-    if digits.startswith("5"):
-        parts = [digits[:2], digits[2:5], digits[5:9]]
-    else:
-        parts = [digits[:1], digits[1:4], digits[4:8]]
-    return "+972 " + " ".join(part for part in parts if part)
 
 
 def _read_only_group(title: str, items: list[tuple[str, object]]) -> None:

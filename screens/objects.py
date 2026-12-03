@@ -973,15 +973,38 @@ def _render_objects_table_content(
     _render_pricing_table(data, estimate_id=estimate_id, run_id=run_id, company_id=company_id, header_slots=header_slots)
 
 
+def _project_naming_pending(run_id):
+    work=st.session_state.get('file_review_deferred_work') or {}
+    return bool(work.get('run_id')==run_id and work.get('naming'))
+
+
+def _consume_project_naming(run_id, company_id):
+    """One terminal publication through the existing scoped fragment, no model call."""
+    if not _project_naming_pending(run_id):return False
+    from screens.file_review import (_deferred_publication, _publish_persisted_naming,
+        _mark_deferred_work_complete, load_file_review_naming_publication)
+    try:
+        result=_deferred_publication(run_id,'naming',lambda r:load_file_review_naming_publication(
+            r,client=get_supabase_client(),company_id=company_id))
+    except Exception as exc:
+        report_runtime_failure('objects.naming_publication',exc,rfq_run_id=run_id)
+        return False
+    if result.get('status')=='pending':return False
+    _publish_persisted_naming(run_id,result,allow_refresh=True)
+    _mark_deferred_work_complete(run_id,'naming')
+    return True
+
+
 def _render_live_objects_content(
     *, estimate_id: str | None, run_id: str | None, company_id: str,
     initial_state: ObjectsScreenState, live: bool,
     header_slots: objects_workflow.ObjectsHeaderSlots | None = None,
-    preparing_details: bool = False,
+    preparing_details: bool = False, naming_refresh: bool = False,
 ) -> None:
     """Safely refresh persisted Estimation rows without mutating React-owned DOM."""
     if st.session_state.get("screen") not in {None, "objects"}:
         return
+    _consume_project_naming(run_id,company_id)
     future_before = st.session_state.get("estimation_batch_future")
     _consume_estimation_future()
     if isinstance(future_before, Future) and not isinstance(
@@ -996,7 +1019,7 @@ def _render_live_objects_content(
     # The first fragment render stays on the already prepared seed rows so the
     # Objects transition is not delayed by an extra Supabase read. Timed
     # fragment reruns then replace the seed with persisted per-object results.
-    if not live:
+    if not live or (naming_refresh and not isinstance(st.session_state.get("estimation_batch_future"), Future)):
         st.session_state.pop("objects_live_poll_estimate_id", None)
         screen_state = initial_state
     elif st.session_state.get("objects_live_poll_estimate_id") != estimate_id:
@@ -1036,6 +1059,10 @@ def _render_live_objects_content(
             ),
         )
     if preparing_details and not live and not _object_navigation_pending(routed_data, estimate_id):
+        objects_workflow.stop_completed_preparation_refresh()
+    elif (naming_refresh and not _project_naming_pending(run_id)
+            and not isinstance(st.session_state.get("estimation_batch_future"), Future)
+            and not _object_navigation_pending(routed_data, estimate_id)):
         objects_workflow.stop_completed_preparation_refresh()
 
 
@@ -1148,7 +1175,8 @@ def render_objects_screen(
         )
     if _final_approval_ready(screen_state.data):
         _load_existing_proposal_url(company_id=company_id, estimate_id=estimate_id, data=screen_state.data)
-    live = bool(estimate_id and isinstance(st.session_state.get("estimation_batch_future"), Future))
+    naming_refresh=_project_naming_pending(run_id)
+    live = bool(estimate_id and (isinstance(st.session_state.get("estimation_batch_future"), Future) or naming_refresh))
     # Terminal rows are actionable independently of the presentation cache.
     # Keep native bridges present while the active calculation fragment runs.
     action_data = _data_with_progress(screen_state.data, estimate_id)
@@ -1162,7 +1190,7 @@ def render_objects_screen(
         estimate_id=estimate_id, run_id=run_id, company_id=company_id,
         initial_state=screen_state, live=live,
         header_slots=header_slots,
-        preparing_details=preparing_details,
+        preparing_details=preparing_details, naming_refresh=naming_refresh,
     )
 
     # Actions and JavaScript runtimes remain outside the timed fragment. They

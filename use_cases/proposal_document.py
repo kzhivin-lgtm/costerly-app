@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from use_cases.object_names import object_display_name
-from use_cases.company_contact_links import contact_link, public_profile_links
+from use_cases.company_contact_links import contact_link, public_profile_links, format_contact_phone
 
 from use_cases.proposal_versions import version_number_text
 
@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 
 import pymupdf
-from PIL import Image
+from PIL import Image, ImageOps
 from use_cases.company_logo import _content_bbox, CARD_BORDER_COLOR, OUTPUT_SIZE, CONTENT_SIZE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,6 +69,22 @@ def logo_image(payload):
         image=image.crop(_content_bbox(image))
         output=BytesIO();image.save(output,format='PNG')
         return output.getvalue(), image.size
+
+
+@lru_cache(maxsize=5)
+def contact_icon(filename):
+    """Uniform visible bounds and grayscale, only for bundled contact marks."""
+    with Image.open(ROOT/'assets/proposal'/filename) as source:
+        image=source.convert('RGBA')
+        image=image.crop(_content_bbox(image))
+        alpha=image.getchannel('A')
+        image=ImageOps.grayscale(image).convert('RGBA');image.putalpha(alpha)
+        scale=120/max(image.size)
+        image=image.resize((max(1,round(image.width*scale)),max(1,round(image.height*scale))),Image.Resampling.LANCZOS)
+        canvas=Image.new('RGBA',(128,128),(255,255,255,0))
+        canvas.alpha_composite(image,((128-image.width)//2,(128-image.height)//2))
+        output=BytesIO();canvas.save(output,format='PNG')
+        return output.getvalue()
 
 
 def preview_image(payload):
@@ -215,7 +231,7 @@ class ProposalDocument:
         p = self.profile
         street = ' '.join(clean(p.get(k)) for k in ['address_street','address_house_number'] if clean(p.get(k)))
         city = ', '.join(clean(p.get(k)) for k in ['address_city','address_postal_code'] if clean(p.get(k)))
-        contacts = [street,city,clean(p.get('address_country')),clean(p.get('public_phone')),
+        contacts = [street,city,clean(p.get('address_country')),format_contact_phone(p.get('public_phone')),
                     clean(p.get('public_email')),clean(p.get('website_url'))]
         y = 39.
         for line in filter(None,contacts):
@@ -227,15 +243,17 @@ class ProposalDocument:
                 if url:self.page.insert_link({'kind':pymupdf.LINK_URI,'from':pymupdf.Rect(310,line_top,RIGHT,y),'uri':url})
         links=dict(public_profile_links(p))
         ordered=[(label,links[label]) for label in ['Instagram','Facebook','LinkedIn','Waze','Google Maps'] if label in links]
-        x=RIGHT-len(ordered)*18-10*max(0,len(ordered)-1)
+        size,gap=12,8
+        if ordered:y+=8
+        x=RIGHT-len(ordered)*size-gap*max(0,len(ordered)-1)
         icon_bottom=0
         filenames={'Instagram':'instagram.png','Facebook':'facebook.png','LinkedIn':'linkedin.png','Waze':'waze.png','Google Maps':'google-maps.png'}
         for label,url in ordered:
-            rect=pymupdf.Rect(x,y,x+18,y+18)
-            self.page.insert_image(rect,filename=str(ROOT/'assets/proposal'/filenames[label]),keep_proportion=True)
+            rect=pymupdf.Rect(x,y,x+size,y+size)
+            self.page.insert_image(rect,stream=contact_icon(filenames[label]),keep_proportion=True)
             self.page.insert_link({'kind':pymupdf.LINK_URI,'from':rect,'uri':url})
-            icon_bottom=y+18
-            x+=28
+            icon_bottom=y+size
+            x+=size+gap
         spans = [span for block in self.page.get_text('dict')['blocks']
                  for line in block.get('lines',[]) for span in line['spans']]
         top = min((span['bbox'][1] for span in spans),default=39.)

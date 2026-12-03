@@ -47,3 +47,20 @@ def public_profile_links(profile):
         except (TypeError,ValueError): continue
         if url: links.append((label,url))
     return links
+
+
+def format_contact_phone(value: object) -> str:
+    digits = "".join(character for character in str(value or "") if character.isdigit())
+    if digits == "0":
+        return "0"
+    if digits.startswith("972"):
+        digits = digits[3:]
+    elif digits.startswith("0"):
+        digits = digits[1:]
+    if not digits:
+        return ""
+    if digits.startswith("5"):
+        parts = [digits[:2], digits[2:5], digits[5:9]]
+    else:
+        parts = [digits[:1], digits[1:4], digits[4:8]]
+    return "+972 " + " ".join(part for part in parts if part)

@@ -1,3 +1,11 @@
+Labor V5.13 preserves all11suites and extends Objects V2 with a controlled late
+Naming receipt after fast Continue, while the native price input is focused.
+The value/focus and subsequent204save must survive, and publication reads once.
+Navigation checks the common All Projects mark at every existing viewport.
+Python covers scoped working projections, unchanged financials, six existing
+agent Naming cases, grayscale/equal icon bounds,12pt links and Contacts phone.
+No assertion, suite or deadline is removed or relaxed.
+
 Labor V5.12 extends the same11browser suites and full Python selection with
 front-first whole-sheet allocation, lowercase automatic shared0 and native
 focus/blur/Escape, exact-cent price replay, Contacts map save/reopen/validation,

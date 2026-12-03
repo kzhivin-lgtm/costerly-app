@@ -88,11 +88,11 @@ export async function checkHeaderButtonTypography(core,baseline=null){
 // Compare the SVG's visible artwork with the real content axis, preserving
 // the established mark-to-title spacing rather than measuring its empty artboard.
 export async function checkBrandAlignment(core,screen){
- const result=await core.locator(screen==='profile'?'.company-profile-heading':screen==='object'?'.object-detail-title.workflow-title':'.post-upload-shell:has(> #costerly-file-review-screen-active) h1').first().evaluate(async(node,screen)=>{
+ const result=await core.locator(screen==='profile'?'.company-profile-heading':screen==='projects'?'.projects-title':screen==='object'?'.object-detail-title.workflow-title':'.post-upload-shell:has(> #costerly-file-review-screen-active) h1').first().evaluate(async(node,screen)=>{
   await document.fonts.ready;
   const image=node.querySelector(screen==='profile'?'.company-profile-mark svg':'.workflow-title-mark img');
   const r=image.getBoundingClientRect(),text=node.querySelector(screen==='profile'?'h1':'.workflow-title-text').getBoundingClientRect();
-  const axis=screen==='profile'?document.querySelector('.st-key-company_metrics_card'):screen==='object'?document.querySelector('.object-detail-header-card'):document.querySelector('.file-review-summary-card-marker').closest('[data-testid="stVerticalBlock"]');
+  const axis=screen==='profile'?document.querySelector('.st-key-company_metrics_card'):screen==='object'?document.querySelector('.object-detail-header-card'):screen==='projects'?document.querySelector('.projects-table-card'):document.querySelector('.file-review-summary-card-marker').closest('[data-testid="stVerticalBlock"]');
   const a=axis.getBoundingClientRect();
   return {inkLeft:r.left+r.width*19.4823/120,axis:a.left,gap:text.left-r.left-r.width*105/120,
    expectedGap:screen==='profile'?8+r.width*15/120:parseFloat(getComputedStyle(node).fontSize)*.4};

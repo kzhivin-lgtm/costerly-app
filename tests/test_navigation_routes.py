@@ -1292,7 +1292,8 @@ def test_projects_is_one_page_with_native_partner_disclosure_rows():
     assert "projects_open_review_bridges" in source
     assert "on_click=_open_project_version" in source
     assert "set_screen(" not in source
-    assert '>All Projects</h1>' in source
+    assert "_workflow_title_html('All Projects')" in source
+    assert 'projects-title workflow-title' in source
     assert 'Grouped by Partner' in source
     assert 'version.get("proposal_pdf_url")' in source
 

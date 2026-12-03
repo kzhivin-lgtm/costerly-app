@@ -258,27 +258,35 @@ def _run_metadata_snapshot() -> dict[str, str]:
 
 
 def _accept_object_name_projection(run_id: str, object_id: str, name: str) -> None:
-    """Invalidate only affected draft confirmation, preserving issued snapshots."""
+    """Project the canonical name into this run's working views, never issued data."""
     affected=set()
-    estimate_id=str(st.session_state.get('current_estimate_id') or '')
+    current=str(st.session_state.get('current_estimate_id') or '')
+    def project(data, estimate_id):
+        for row in (data or {}).get('rows') or []:
+            if str(row.get('object_key'))==object_id and row.get('name')!=name:
+                row['name']=name
+                if estimate_id:affected.add(estimate_id)
     cache=st.session_state.get('objects_estimation_data_cache',{})
-    if estimate_id and (cache.get(estimate_id,{}).get('run_id')==run_id or estimate_id.startswith(run_id)):
-        affected.add(estimate_id)
+    for eid,data in cache.items():
+        if str(data.get('run_id') or '')==run_id:
+            project(data,str(eid))
     for key in ('objects_estimation_launch_plan','objects_navigation_ready'):
         prepared=st.session_state.get(key)
         if not isinstance(prepared,dict) or prepared.get('run_id')!=run_id:continue
         eid=str(prepared.get('estimate_id') or '')
-        if eid:affected.add(eid)
         prepared.get('object_edits',{}).get(object_id,{}).update(name=name,expected_name=name)
         state=prepared.get('screen_state',prepared)
-        data=state.get('data') or {} if isinstance(state,dict) else {}
-        for row in data.get('rows') or []:
-            if str(row.get('object_key'))==object_id:row['name']=name
+        project(state.get('data') if isinstance(state,dict) else {},eid)
+    if str(st.session_state.get('current_run_id') or '')==run_id:
+        for row in st.session_state.get('objects_estimation_seed_rows') or []:
+            if str(row.get('object_key',row.get('object_id')) or '')==object_id:
+                field='object_name' if 'object_name' in row else 'name'
+                if row.get(field)!=name:
+                    row[field]=name
+                    if current:affected.add(current)
     from ui.objects_workflow import invalidate_proposal
     from state.session import invalidate_object_detail_cache
     for eid in affected:
-        for row in cache.get(eid,{}).get('rows') or []:
-            if str(row.get('object_key'))==object_id:row['name']=name
         st.session_state.setdefault('objects_estimation_pricing_dirty',set()).add(eid)
         invalidate_proposal(eid);invalidate_object_detail_cache(eid)
 
@@ -786,6 +794,9 @@ def _publish_persisted_naming(
     names = result.get("names") or {}
     if not isinstance(names, dict):
         return True
+    for object_id, new_name in names.items():
+        if new_name:
+            _accept_object_name_projection(run_id, str(object_id), str(new_name))
     cache = st.session_state.setdefault("file_review_data_cache", {})
     data = cache.get(run_id)
     if isinstance(data, dict):
@@ -806,7 +817,7 @@ def _publish_persisted_naming(
                 edit["name"] = new_name
                 edit["expected_name"] = new_name
                 widget_key = f"file_review_object_edits.{object_id}.name"
-                if st.session_state.get(widget_key) == initial_name:
+                if st.session_state.get(widget_key) in {initial_name,object_display_name(initial_name)}:
                     stale_echoes[object_id] = {
                         "stale_name": initial_name,
                         "published_name": new_name,

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 
 from styles.projects import apply_projects_css
-from ui.layout import render_screen_header
+from ui.layout import render_screen_header, _workflow_title_html
 from use_cases.projects import load_projects_workspace
 from use_cases.proposal_versions import version_display_number, version_sort_key
 from uuid import uuid4
@@ -185,7 +185,7 @@ def render_projects_screen(
     apply_projects_css()
     st.markdown('<div class="projects-screen-active"></div>', unsafe_allow_html=True)
     render_screen_header(
-        lambda: st.markdown('<h1 class="projects-title">All Projects</h1>', unsafe_allow_html=True),
+        lambda: st.markdown('<h1 class="projects-title workflow-title">'+_workflow_title_html('All Projects')+'</h1>', unsafe_allow_html=True),
         render_header_controls,
     )
     try:

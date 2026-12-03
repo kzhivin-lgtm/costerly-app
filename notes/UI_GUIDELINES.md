@@ -3,6 +3,21 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V5.13, owner review3December2026
+
+Late Naming uses the same company-scoped compare-and-set RPC as manual File
+Review names, including working estimate projection. Project consumes the
+terminal receipt through its existing1.5s fragment, stops after completion and
+never waits before Continue. Preserve manual names, active input/focus, prices,
+quantities, IDs and issued history. Pending owned Futures cause no durable reads.
+All Projects uses the shared workflow title mark and existing visible-ink axis.
+
+Proposal contact icons share grayscale, normalized visible bounds,12pt boxes,
+8pt gap below the website and8pt between icons. Only valid populated links
+appear. Phone uses the same formatter as Contacts and stays plain text. Do not
+change stored contact values or regenerate issued bytes. Calculation quality
+and area diagnosis are explicitly deferred by the owner.
+
 ## Labor V5.12, owner approved3December2026
 
 Project pricing retains exact cents as its data basis; never recalculate from

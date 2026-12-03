@@ -1,4 +1,4 @@
-import { statePath, reportPath, fixturePath, chromeOptions, expandMaterials, checkWorkflowActionTypography, checkHeaderButtonTypography } from './support.mjs';
+import { statePath, reportPath, fixturePath, chromeOptions, expandMaterials, checkWorkflowActionTypography, checkHeaderButtonTypography, checkBrandAlignment } from './support.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -173,6 +173,7 @@ try {
   const browserTrace=await frame.evaluate(()=>window.__costerlyWorkflowTransition.traceId);
   writeFileSync(config,JSON.stringify({...scenarioSettings,restart_once:true}));
   await move('Open Projects after server restart',button('All Projects'),'projects');
+  report['projectsBrand_'+cfg.name]=await checkBrandAlignment(core,'projects');
   assert.equal(await frame.evaluate(()=>window.__costerlyWorkflowTransition.traceId),browserTrace);
   await move('Open prepared Profile',button('Profile'),'account');
   for(const name of ['Machinery','Pricing Cost','Labor Costs','Contacts','Bank Details','Users','Overhead Expenses','Price Lists']){

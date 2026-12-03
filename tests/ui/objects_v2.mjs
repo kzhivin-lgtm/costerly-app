@@ -1,3 +1,4 @@
+import {checkLateProjectNaming} from './late_project_naming.mjs';
 import { statePath, reportPath, fixturePath, chromeOptions, checkClosingGap } from './support.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs';
@@ -739,6 +740,8 @@ try{
  assert.equal(readFileSync(prices,'utf8'),exactSaved,'Untouched focus/blur and Escape preserve exact cents without writes');
  report.exactPrices={total:61361.75,display:'61362',focusBlur:true,escape:true};
  await exactPage.close();
+ await page.close();
+ report.lateProjectNaming=await checkLateProjectNaming(browser);
  writeFileSync(reportPath('objects-v2.json'),JSON.stringify(report,null,2));
  console.log('Objects V2.4 passed: approved26px body lift, original geometry/field boundaries, top-right menu+metrics with4px offset, stacked half-width documents, local metrics toggle and original pricing/approval/proposal flow.');
 }catch(error){
