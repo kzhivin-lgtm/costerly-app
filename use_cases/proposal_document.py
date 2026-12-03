@@ -1,6 +1,9 @@
 """Native A4 commercial-proposal rendering, using only frozen document data."""
 from __future__ import annotations
 
+from use_cases.object_names import object_display_name
+from use_cases.company_contact_links import contact_link, public_profile_links
+
 from use_cases.proposal_versions import version_number_text
 
 from io import BytesIO
@@ -216,11 +219,27 @@ class ProposalDocument:
                     clean(p.get('public_email')),clean(p.get('website_url'))]
         y = 39.
         for line in filter(None,contacts):
+            line_top=y
             y += self.text(line,310,y,RIGHT-310,8.5,color=MUTED,align='right')
+            if line==clean(p.get('website_url')):
+                try: url=contact_link('website_url',line)
+                except ValueError: url=''
+                if url:self.page.insert_link({'kind':pymupdf.LINK_URI,'from':pymupdf.Rect(310,line_top,RIGHT,y),'uri':url})
+        links=dict(public_profile_links(p))
+        ordered=[(label,links[label]) for label in ['Instagram','Facebook','LinkedIn','Waze','Google Maps'] if label in links]
+        x=RIGHT-len(ordered)*18-10*max(0,len(ordered)-1)
+        icon_bottom=0
+        filenames={'Instagram':'instagram.png','Facebook':'facebook.png','LinkedIn':'linkedin.png','Waze':'waze.png','Google Maps':'google-maps.png'}
+        for label,url in ordered:
+            rect=pymupdf.Rect(x,y,x+18,y+18)
+            self.page.insert_image(rect,filename=str(ROOT/'assets/proposal'/filenames[label]),keep_proportion=True)
+            self.page.insert_link({'kind':pymupdf.LINK_URI,'from':rect,'uri':url})
+            icon_bottom=y+18
+            x+=28
         spans = [span for block in self.page.get_text('dict')['blocks']
                  for line in block.get('lines',[]) for span in line['spans']]
         top = min((span['bbox'][1] for span in spans),default=39.)
-        bottom = max((span['bbox'][3] for span in spans),default=98.)
+        bottom = max(icon_bottom, max((span['bbox'][3] for span in spans),default=98.))
         logo_box = pymupdf.Rect(LEFT,top,286,bottom)
         if self.logo:
             payload,(width,height) = logo_image(self.logo)
@@ -302,7 +321,7 @@ class ProposalDocument:
         self.rule(self.y)
 
     def object_row(self, row, image):
-        name_lines=self.wrap(clean(row.get('name')) or 'Untitled object',150,12.3,'medium')
+        name_lines=self.wrap(object_display_name(clean(row.get('name')) or 'Untitled object'),150,12.3,'medium')
         detail_lines=self.wrap(clean(row.get('materials')),150,8.4)
         text_lines=[(v,12.3,'medium',INK) for v in name_lines]+[(v,8.4,'body',MUTED) for v in detail_lines if v]
         first=True
@@ -333,7 +352,7 @@ class ProposalDocument:
 
     def service(self, row):
         self.ensure(30, table_header=False)
-        self.text(clean(row.get('name')) or clean(row.get('object_key')).title(),LEFT,self.y+9,350,11)
+        self.text(object_display_name(clean(row.get('name')) or clean(row.get('object_key'))),LEFT,self.y+9,350,11)
         self.text(money(row.get('sale_price_unit')),420,self.y+9,124,12,'mono',align='right')
         self.y+=30;self.rule(self.y)
 

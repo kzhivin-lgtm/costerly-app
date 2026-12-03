@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from use_cases.object_names import object_display_name
+
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 import html
@@ -298,13 +300,13 @@ def _commit_object_name(run_id: str, object_id: str, widget_key: str) -> None:
     stale_echo = stale_echoes.get(object_id) if isinstance(stale_echoes, dict) else None
     if (
         isinstance(stale_echo, dict)
-        and submitted_name == str(stale_echo.get("stale_name") or "")
+        and submitted_name in {str(stale_echo.get("stale_name") or ""), object_display_name(stale_echo.get("stale_name"))}
         and expected_name == str(stale_echo.get("published_name") or "")
     ):
         published_name = str(stale_echo["published_name"])
         edit["name"] = published_name
         edit["expected_name"] = published_name
-        st.session_state[widget_key] = published_name
+        st.session_state[widget_key] = object_display_name(published_name)
         stale_echoes.pop(object_id, None)
         if not stale_echoes:
             st.session_state.pop(stale_echoes_key, None)
@@ -320,8 +322,12 @@ def _commit_object_name(run_id: str, object_id: str, widget_key: str) -> None:
     # A Streamlit widget can briefly report an empty value while its previous
     # screen is unmounted. Empty is never a valid user edit, so retain the
     # canonical File Review value instead of sending a destructive save.
+    if submitted_name == object_display_name(previous_name):
+        st.session_state[widget_key] = object_display_name(previous_name)
+        st.session_state.file_review_name_save_error = None
+        return
     if not submitted_name:
-        st.session_state[widget_key] = previous_name
+        st.session_state[widget_key] = object_display_name(previous_name)
         st.session_state.file_review_name_save_error = None
         return
 
@@ -338,7 +344,7 @@ def _commit_object_name(run_id: str, object_id: str, widget_key: str) -> None:
             _accept_object_name_projection(run_id,object_id,latest_name)
         edit["name"] = latest_name
         edit["expected_name"] = latest_name
-        st.session_state[widget_key] = latest_name
+        st.session_state[widget_key] = object_display_name(latest_name)
         cache = st.session_state.setdefault("file_review_data_cache", {})
         data = cache.get(run_id)
         if isinstance(data, dict):
@@ -350,7 +356,7 @@ def _commit_object_name(run_id: str, object_id: str, widget_key: str) -> None:
             "Name changed while this card was open. The latest saved name was retained."
         )
     except Exception as exc:
-        st.session_state[widget_key] = previous_name
+        st.session_state[widget_key] = object_display_name(previous_name)
         st.session_state.file_review_name_save_error = str(exc)
     else:
         if saved_name!=previous_name:
@@ -364,6 +370,7 @@ def _commit_object_name(run_id: str, object_id: str, widget_key: str) -> None:
                 if _object_id(item) == object_id:
                     item["name"] = saved_name
                     break
+        st.session_state[widget_key] = object_display_name(saved_name)
         st.session_state.file_review_name_save_error = None
 
 
@@ -670,8 +677,8 @@ def _render_object_card(item: dict[str, object]) -> None:
         if name_widget_key not in st.session_state or (
             canonical_name and not current_widget_name.strip()
         ):
-            st.session_state[name_widget_key] = canonical_name
-        edit["name"] = name_slot.text_input(
+            st.session_state[name_widget_key] = object_display_name(canonical_name)
+        name_slot.text_input(
             "Object name",
             key=name_widget_key,
             on_change=_commit_object_name,
@@ -804,7 +811,7 @@ def _publish_persisted_naming(
                         "stale_name": initial_name,
                         "published_name": new_name,
                     }
-                    st.session_state[widget_key] = new_name
+                    st.session_state[widget_key] = object_display_name(new_name)
             item["name"] = new_name
 
     if isinstance(timings, dict):
@@ -1497,7 +1504,9 @@ def _sync_object_edits_from_widget_values(objects: list[dict[str, object]]) -> N
         name_key = f"{edit_key}.name"
         quantity_key = f"{edit_key}.quantity"
         if name_key in st.session_state:
-            edit["name"] = str(st.session_state.get(name_key) or "").strip()
+            widget_name = str(st.session_state.get(name_key) or "").strip()
+            if widget_name != object_display_name(edit.get("name")):
+                edit["name"] = widget_name
         if quantity_key in st.session_state:
             edit["quantity"] = str(st.session_state.get(quantity_key) or "").strip()
 

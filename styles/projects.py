@@ -140,6 +140,8 @@ def apply_projects_css() -> None:
         .projects-objects small { display:block; color:rgba(42,31,44,.52); margin-top:3px; }
         .st-key-projects_open_review_bridges { display:none; }
         .projects-grouping-label { margin:0 0 12px; color:rgba(42,31,44,.52); font-size:13px; }
+        .projects-version-label { min-width:0; overflow-wrap:anywhere; }
+        .projects-version-source { display:block; font-size:12px; font-weight:400; color:rgba(42,31,44,.52); }
         .projects-subversions { margin-left:22px; }
         .projects-version-row { min-height:48px; display:flex; align-items:center; gap:16px; overflow-wrap:anywhere; font-size:14px; color:var(--color-text-strong); }
         .projects-version-row > .projects-total { margin-left:auto; }

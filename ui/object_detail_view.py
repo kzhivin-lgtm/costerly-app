@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from use_cases.object_names import object_display_name
+
 import html
 import json
 import math
@@ -113,21 +115,24 @@ def _input_html(value: object, kind: str = "text", field: str = "", line_id: str
     )
 
 
-def _material_input_html(*, value: object, field: str, line_id: str, unit: str, decimals: int) -> str:
+def _material_input_html(*, value: object, field: str, line_id: str, unit: str, decimals: int, shared: bool = False) -> str:
     has_unit = bool(str(unit or "").strip())
     modifier = " object-detail-material-input--required" if field == "required_material" else " object-detail-material-input--bare"
     unit_html = (
         f'<span class="object-detail-material-input-unit">{_escape(unit)}</span>'
         if has_unit else ""
     )
-    display_value = _material_quantity_text(value, decimals=decimals)
+    display_value = "shared" if shared and value == 0 else _material_quantity_text(value, decimals=decimals)
+    if line_id:
+        cell = _input_html(display_value, "number", field, line_id, original_value=value)
+        if shared:
+            cell = cell.replace('role="textbox"', 'data-shared-zero="true" role="textbox"')
+    else:
+        cell = f'<span class="object-detail-cell-input object-detail-cell-input--number">{_escape(display_value)}</span>'
     return (
         f'<span class="object-detail-material-input{modifier}" data-unit="{_escape(unit) if unit else ""}" '
         f'data-quantity-decimals="{decimals}">'
-        + (_input_html(display_value, "number", field, line_id, original_value=value) if line_id else
-           f'<span class="object-detail-cell-input object-detail-cell-input--number">{_escape(display_value)}</span>')
-        + unit_html
-        + "</span>"
+        + cell + unit_html + "</span>"
     )
 
 
@@ -218,6 +223,8 @@ def _row_values(section: dict[str, object], row: dict[str, object]) -> list[str]
             f'<span class="object-detail-unit-price">{_money(row.get("purchase_unit_cost"))}</span>',
             _material_input_html(value=row.get("purchase_quantity_value"), field="purchase_quantity",
                                  line_id=str(row.get("purchase_quantity_line_id") or ""), unit="",
+                                 shared=row.get('purchase_kind') == 'sheet'
+                                     and bool(required_value) and not row.get('purchase_is_manual') and not row.get('purchase_excluded'),
                                  decimals=_material_quantity_decimals(row.get("purchase_quantity_unit") or purchase_unit,
                                                                       purchase_kind=row.get("purchase_kind") or "")),
             f'<span class="object-detail-row-cost">{_money(row.get("excluded_display_total") if row.get("purchase_excluded") else row.get("total"))}</span>',
@@ -779,7 +786,7 @@ def hero_heading_html(data: dict[str, object]) -> str:
         '<h1 class="post-upload-title object-detail-title workflow-title">'
         f'{_workflow_title_html("Object:")}'
         '<br>'
-        f'<span class="object-detail-object-name">{_escape(data["name"])}</span>'
+        f'<span class="object-detail-object-name">{_escape(object_display_name(data["name"]))}</span>'
         '</h1>'
         '<div class="object-detail-info-row" '
         f'data-run-id="{_escape(data.get("run_id") or "")}" '
@@ -810,7 +817,7 @@ def hero_details_html(data: dict[str, object]) -> str:
     return (
         '<div class="object-detail-details">'
         '<h1 class="post-upload-title object-detail-title object-detail-title--name">'
-        f'<span class="object-detail-object-name">{_escape(data["name"])}</span>'
+        f'<span class="object-detail-object-name">{_escape(object_display_name(data["name"]))}</span>'
         '</h1>'
         '<div class="object-detail-info-row" '
         f'data-run-id="{_escape(data.get("run_id") or "")}" '

@@ -3,6 +3,33 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V5.12, owner approved3December2026
+
+Project pricing retains exact cents as its data basis; never recalculate from
+formatted whole-ILS text. Match Python rounding for currency display and cent
+previews. Untouched focus/blur/Escape must preserve exact values and avoid writes.
+Use one canonical saved object name and one Title Case display rule across views
+and new exports. Widget projections are not source edits and do not start fresh
+Parts Check/estimation. Company Profile heading uses Title Case.
+
+Within each object's existing shared-sheet purchase, reserve manual scope
+quantities, minimise automatic zeroes by assigning one whole sheet per positive
+scope when possible, fronts first if scarce, then remainder by area. Preserve
+whole buying and area-based cost shares. Only a system sheet0 displays lowercase
+shared, with exact numeric baseline/edit/cancel retained. This explicitly updates
+the V5.11 no-label policy; no fractional purchase or issued-history rewrite.
+
+Identical bytes inside one project retain file identity/history regardless of
+upload name; show the frozen upload name beside its version. Different content
+retains separate files. Preserve tenant/project scope and revision numbering.
+
+Contacts adds optional Google Maps/Waze links with server/client validation.
+Frozen proposals link the website and display one row immediately beneath it
+with only populated Instagram, Facebook, LinkedIn, Waze and Google Maps icons.
+No empty icons or phone hyperlink. Preserve native A4, prior logo fit and immutable
+issued bytes. Upload has a small scroll tail above the fixed Privacy Policy,
+including1440x674 at100percent zoom, without moving the footer.
+
 ## Labor V5.11, owner approved3December2026
 
 Preserve actual additional whole-sheet Purchase Quantity and manual overrides.

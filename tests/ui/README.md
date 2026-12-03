@@ -1,3 +1,12 @@
+Labor V5.12 extends the same11browser suites and full Python selection with
+front-first whole-sheet allocation, lowercase automatic shared0 and native
+focus/blur/Escape, exact-cent price replay, Contacts map save/reopen/validation,
+URI annotations in frozen proposals and Upload clearance at1440x674. Canonical
+names and no-write Title Case projections preserve last-estimate reuse and zero
+Parts Check launches. Previous assertions remain except owner-approved changed
+presentation literals and the front-first stock-delta baseline. No suite, gate,
+deadline or protected surrounding scenario is removed.
+
 Labor V5.11 uses the real File Review loader in the existing native history
 restore test, with no OCR-cycle timings. Calculation also checks positive
 front/body allocated costs with0physical top-up, manual draft preview and

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from use_cases.object_names import object_display_name
+
 from datetime import datetime
 from html import escape
 from typing import Any, Callable
@@ -78,7 +80,7 @@ def _project_row(
 def _objects_table(version):
     rows=[]
     for obj in version.get('objects') or []:
-        name=escape(str(obj.get('name') or 'Object'))
+        name=escape(object_display_name(obj.get('name') or 'Object'))
         material=escape(str(obj.get('materials') or ''))
         quantity=escape(str(obj.get('quantity') if obj.get('quantity') is not None else '—'))
         rows.append('<tr><td dir="auto">'+name+('<small>'+material+'</small>' if material else '')+'</td>'
@@ -111,7 +113,8 @@ def _version_rows(versions):
     def render(version, nested=False):
         descendants=sorted(children.get(str(version.get('version_id')),[]),key=version_sort_key,reverse=True)
         summary=version.get('summary') or {}
-        row=('<strong>V'+escape(version_display_number(version))+'</strong>'
+        row=('<span class="projects-version-label"><strong>V'+escape(version_display_number(version))+'</strong>'
+             +('<small class="projects-version-source">'+escape(str(version['source_file_name']))+'</small>' if version.get('source_file_name') else '')+'</span>'
              +'<span>'+_calculation_time(version.get('approved_at'),version.get('timezone'))+'</span>'
              +'<span class="projects-total">'+_money(summary.get('total'))+'</span>'
              +_pdf_link(version.get('proposal_pdf_url'))+_summary_link(version.get('proposal_summary_url'))

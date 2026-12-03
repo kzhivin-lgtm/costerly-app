@@ -1,6 +1,8 @@
 """Version-bound Summary export from the issued calculation, without live pricing."""
 from __future__ import annotations
 
+from use_cases.object_names import object_display_name
+
 from use_cases.proposal_versions import version_number_text
 
 from collections import OrderedDict
@@ -93,7 +95,7 @@ def summary_rows(snapshot):
     if any(line.get("currency") not in (None, "", "ILS") for line in plan.get("lines") or []):
         raise ValueError("Summary requires ILS costs; currencies cannot be combined")
     sources = (snapshot.get("document") or {}).get("summary_sources") or {}
-    names = {str(row["object_key"]): str(row.get("name") or row["object_key"])
+    names = {str(row["object_key"]): object_display_name(row.get("name") or row["object_key"])
              for row in snapshot.get("rows") or []}
     lines = calculation.get("lines") or []
     material_rows, work_rows = [], OrderedDict()

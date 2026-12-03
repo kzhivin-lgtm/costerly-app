@@ -1,0 +1,19 @@
+# Labor V5.12, consistent estimates and company contact links
+
+Status: active implementation/verification; owner approved deployment of the entire package. Work3.17.4.15 (exact pricing),3.17.4.16 (public links), existing3.17.4.13/history,3.17.4.14/sheets and3.17.4.6/presentation retained. Current remote branch742f735a, published runtime5fec2628, accepted full checkpointV5.4. Protected unrelated notes/DONE_LOG.md, notes/LEGACY_WORK_JOURNAL_2026_11_29.md and foreign strategy section of TODO, node_modules/outputs remain untouched.
+
+## Approved changes and protected behavior
+
+Same project plus same content hash retains file identity and major-version sequence; show each frozen upload name by version, no schema/lineage migration. Historical restore owner opening accepted, no fresh OCR/Parts Check on display. One common object-name display rule across File Review, Project, Object, history, PDF and Summary; canonical names/CAS and historical bytes remain unchanged. The widget projection must be translated back to the same canonical value at callback/Continue boundaries, avoiding false edits.
+
+Allocate the existing object-level whole-sheet buying among positive active scopes, fronts first when scarce, one per scope when possible, remainder by area. Preserve manual scope quantities, exclusions, geometry, Labor, global purchases and area-based cents. System0 displays lowercase shared only, with exact numeric0 on edit and normal cancel. Existing marginal purchasing between objects is retained; no extra sheets, fractional procurement or rewritten frozen plans.
+
+Pricing uses exact data-price-value instead of parsing formatted DOM text. Keep cents and display-only whole-ILS rounding, including half-even at exact .50; input focus/blur/Escape must not write or change exact cents. Original ownerV5 values9503.47+32097.71+4160.12+6240.18=52001.48, VAT9360.27, total61361.75 display61362 in UI/PDF/history. No silent financial precision migration.
+
+Contacts adds optional Google Maps/Waze columns, validated URLs saved through existing company owner path and frozen with every new document. Website remains linked; directly below it a single right-aligned row shows only populated Instagram/Facebook/LinkedIn/Waze/Google Maps icons, each its own URI annotation. No phone link or empty placeholder. Reuse native A4 renderer, fonts and company-logo bounds. Official gstatic/Waze assets are bundled, no render-time network. Source icons: https://www.gstatic.com/images/branding/product/2x/maps_96in128dp.png and Waze homepage favicon https://www.gstatic.com/marketing-cms/assets/images/23/e7/ba7f852d496b95a760baa2d580e6/favicon.ico . Map link formats checked against https://developers.google.com/maps/documentation/urls/get-started and https://developers.google.com/waze/deeplinks .
+
+Upload adds64px tail to the uploader for clearance above fixed46px Privacy Policy, preserving header/rest coordinates; browser checks1440x674 plus existing desktop/mobile. Company Profile heading Title Case. No authentication/tab/routing/Done/Save/Approve policy changes.
+
+## Verification and publication
+
+Existing full Python selection and11browser suites retained, with additive exact-price, shared, map save/reopen/validation, frozen link and upload-clearance checks. Owner explicitly authorized updates to presentation literals and front-first stock-delta expectation; other checks unchanged. First full gate found an actual widget projection→false edit→Parts Check regression, fixed at the canonical mapping boundary, not hidden by fixture changes. PDF font/height corrections preserve prior logos and compact A4. Publish exact passing SHA through trusted UI gate/protected publisher, verify official artifact4shards/hashes/CRC/reaggregation and real Core/wrapper/reload/handoff. Apply only the additive companies map-column migration before activating new runtime. Fresh authenticated owner acceptance stays separate.
