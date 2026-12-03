@@ -1414,3 +1414,12 @@ summary total. No visible Additional Work label in this composer; the created
 Labor row keeps its name. On compact screens controls remain adjacent and fit.
 V5.6's one-line left-growing dashboard with Total and V5.4's three Approve paths
 remain protected. No new observer, timer, read/write or calculation trigger.
+
+
+## Owner-approved Labor V5.8 refinements, 3 December 2026
+
+Continues3.17.4.11/12. Restores the visible Additional Work composer label on every opening, including after a saved additional-work row. Hours and Cancel/Done stay adjacent with12px gaps. Other numeric inputs, row48px/axes and arithmetic remain protected. Add Material persists across unrelated replacement-editor rerenders; each controller removes only its own forms.
+
+Group/Family placeholders are hidden and disabled in the open menu. Select focus uses the existing quiet purple input focus. Family labels are short; MFC / LDSP is exact. MDF/HDF, Plywood, MFC / LDSP lead Sheet Materials; Wood veneer leads Veneer & Laminates. New Solid Wood offers only generic Oak/Pine/Teak without deleting old catalog identities. Extra-clear glass is a separate exact catalog choice. Hardware exposes real priced Hinges, Drawer Slides, Door Tracks and Gas Lifts. Final exact Company Catalog choices show a circled C, including native option Ⓒ, never a blanket mixed-family badge.
+
+Actual pending additions say Adding Material…/Adding Work…; replacement remains Changing material… and dirty Approve keeps its accepted cover. Local Work Done adds no artificial wait. The owner rechecked production Approve and withdrew the speed task. No V5.8 approval backend or timing optimization is authorized.

@@ -1486,13 +1486,15 @@ def build_material_plan(
     material_purchase_overrides: Mapping[str, Mapping[str, Any]] | None = None,
     vat_percent: Decimal | int | float | str = Decimal("18"),
     allow_estimator_allowance: bool = True,
+    catalog_selection: bool = False,
     resolve_oversized_cnc: bool = False,
 ) -> MaterialEngineResult:
     """Build one document-wide purchase plan from facts and approved norms.
 
     Geometry remains preferred for sheets and stock. A user-edited per-item
     norm is deliberately converted to an aggregate physical demand instead of
-    fabricating new cut dimensions.
+    fabricating new cut dimensions. Validated catalog selections keep the sold
+    runner length; the ordinary carcass-depth fallback stays unchanged.
     """
     demands: list[MaterialDemand] = []
     candidates: dict[str, MaterialSupplyCandidate] = {}
@@ -1604,12 +1606,14 @@ def build_material_plan(
                 ))
                 continue
             specs = _complete_common_sheet_finish(material_family=str(material.get("family") or ""), source_name=material.get("source_name"), specifications=dict(material.get("specification") or {}))
-            specs, drawer_slide_trace = _apply_drawer_slide_last_resort_default(
-                material_family=str(material.get("family") or ""),
-                specifications=specs,
-                material_pricing_policies=catalogs.get("material_pricing_policies") or (),
-                material_families=catalogs.get("material_families") or (),
-            )
+            drawer_slide_trace = None
+            if not catalog_selection:
+                specs, drawer_slide_trace = _apply_drawer_slide_last_resort_default(
+                    material_family=str(material.get("family") or ""),
+                    specifications=specs,
+                    material_pricing_policies=catalogs.get("material_pricing_policies") or (),
+                    material_families=catalogs.get("material_families") or (),
+                )
             hint = normalize_material_phrase(material.get("identity_hint"))
             hint_tokens = set(hint.split())
             positions = catalogs.get("reference_positions") or ()

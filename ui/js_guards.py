@@ -2442,7 +2442,7 @@ def install_object_detail_input_guard(
             const updateSaveControls = (message, failedPreview=false) => {
                 lockSaveNavigation(Boolean(activeSave && !activeSave.preview));
                 let changing = parentDoc.querySelector(".object-detail-material-changing");
-                if (activeSave?.approveAfterSave || activeSave?.preview || activeSave?.frontMaterialPending) {
+                if (activeSave?.approveAfterSave || activeSave?.preview || activeSave?.frontMaterialPending || activeSave?.operation === 'adding_work') {
                     if (!changing) {
                         changing = parentDoc.createElement("div");
                         changing.className = "object-detail-material-changing";
@@ -2456,7 +2456,7 @@ def install_object_detail_input_guard(
                     }
                     const objectName=parentDoc.querySelector('.object-detail-title .object-detail-object-name')?.textContent?.trim()||'';
                     const displayName=objectName.replace(/\b[a-z]/g,c=>c.toUpperCase());
-                    changing.querySelector('.costerly-workflow-status').textContent = activeSave?.approveAfterSave ? `Approving: ${displayName}` : 'Changing material…';
+                    changing.querySelector('.costerly-workflow-status').textContent = activeSave?.approveAfterSave ? `Approving: ${displayName}` : activeSave?.operation === 'adding_material' ? 'Adding Material…' : activeSave?.operation === 'adding_work' ? 'Adding Work…' : 'Changing material…';
                 } else changing?.remove();
                 const approved = updateApprovalControl();
                 const button = saveButton();
@@ -2881,7 +2881,7 @@ def install_object_detail_input_guard(
                 }
             }
 
-            function submitDraft(approveAfterSave = false, preview = false) {
+            function submitDraft(approveAfterSave = false, preview = false, operation = null) {
                 if (activeSave || (!preview && !draft.size) || invalidMaterial()) return;
                 const submit = parentWindow.__costerlySubmitMaterialEdit;
                 if (typeof submit !== "function") {
@@ -2891,7 +2891,7 @@ def install_object_detail_input_guard(
                 const edits = preview ? [...[...parentDoc.querySelectorAll('[data-front-panels]')].map(input => ({
                     field: "front_material", lineId: input.dataset.lineId, value: input.value,
                 })), ...sheetEditor.pending(), ...additions.pending()] : [...draft.values()];
-                const request = {id: crypto.randomUUID(), scope, edits, approveAfterSave, preview};
+                const request = {id: crypto.randomUUID(), scope, edits, approveAfterSave, preview, operation: operation || edits.find(e=>e.operation)?.operation};
                 request.started = parentWindow.performance.now();
                 activeSave = request;
                 request.timeout = parentWindow.setTimeout(() => {

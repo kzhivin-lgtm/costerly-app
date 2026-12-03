@@ -376,7 +376,10 @@ estimation._full_cost_context=full_cost_context
 def fixture_addition_catalog():
  from tests.test_estimation_front_panels import _patch_witness
  _,_,context=_patch_witness()
- return {'company_id':company_id,'revision':'fixture-additions','catalogs':context['catalogs']}
+ data={'company_id':company_id,'revision':'fixture-additions-v58','catalogs':context['catalogs']}
+ data['catalogs']['items']=[{'company_material_id':'owned-mdf-17','canonical_name':'MDF 17 mm','specifications':{'material_family':'mdf_hdf','board_type':'mdf','surface':'raw','thickness':17}}]
+ data['catalogs']['offers']=[{'offer_id':'owned-mdf-offer','company_material_id':'owned-mdf-17','status':'active','currency':'ILS','price_scope':'material_only','normalized_unit':'sqm','normalized_price':80,'source_price':238.144,'source_unit':'sheet','purchase_unit':'sheet','vat_included':False,'purchasable_dimensions':{'length_mm':2440,'width_mm':1220}}]
+ return data
 
 from use_cases import sheet_editor_catalog as fixture_catalog_module
 _original_warm_catalog=fixture_catalog_module.warm_sheet_editor_catalog

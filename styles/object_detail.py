@@ -1396,6 +1396,10 @@ def apply_object_detail_css() -> None:
             border-radius:6px;background:white;color:inherit;font:400 13px/1.24 var(--font-mono);cursor:pointer; }
         .object-detail-extra-placeholder[data-options-pending]::before { content:'';display:inline-block;vertical-align:middle;margin-right:8px;width:14px;height:14px;border:2px solid #C9E1F1;border-top-color:#6CB8E3;border-radius:50%;animation:object-detail-options-spin .8s linear infinite; }
         .object-detail-addition-editor { min-height:64px;line-height:1.24; }
+        .object-detail-sheet-editor select:focus { outline:none;border-color:rgba(128,73,198,.58);box-shadow:0 0 0 3px rgba(128,73,198,.14); }
+        [data-addition-editor="work"] { position:relative; }
+        .object-detail-addition-work-title { position:absolute;left:21px;color:rgba(42,31,44,.62);font:700 13px/1.24 var(--font-mono);text-transform:uppercase; }
+        @media(max-width:760px) { [data-addition-editor="work"] { flex-wrap:wrap !important; } .object-detail-addition-work-title { position:static;flex-basis:100%; } }
         .object-detail-composer-quantity { flex:0 0 94px; }
         .object-detail-composer-quantity .object-detail-cell-input:empty { min-width:1ch; }
         [data-addition-editor="work"] { flex-wrap:nowrap; }

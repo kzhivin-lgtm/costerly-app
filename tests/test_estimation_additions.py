@@ -133,3 +133,39 @@ def test_additional_work_is_in_the_frozen_summary_and_uses_saved_not_live_rates(
     assert extra['hours']==2.5 and extra['taxes']==31.25 and extra['total']==156.25
     workbook=load_workbook(BytesIO(build_summary_xlsx(snapshot=snapshot)))
     assert any('Additional Work' in row for row in workbook.active.values)
+
+
+@pytest.mark.parametrize('family,specs',[('hardware_hinge',({},{})),('hardware_drawer_slide',({'nominal_length':300},{'nominal_length':500}))])
+def test_explicit_hardware_model_keeps_its_price_unit_and_independent_purchase(family,specs):
+    plan,_,catalog,_=witness();catalog['revision']='scoped-'+family
+    c=catalog['catalogs'];c['material_families'].append({'family_id':family,'family_code':family,'active':True})
+    c['material_pricing_policies'].append({'family_id':family,'active':True,'purchase_format_policy':'not_required',
+        'pricing_key_attribute_codes':['nominal_length'] if family=='hardware_drawer_slide' else []})
+    for index,(spec,price) in enumerate(zip(specs,(20,80))):
+        c['reference_positions'].append({'reference_position_id':'exact-'+str(index),'family_code':family,
+            'canonical_name':'Runner, '+str(spec.get('nominal_length',index))+' mm' if specs[0] else 'Hinge, Model '+str(index),
+            'specifications':spec,'prices':[{'model_price_id':'price-'+str(index),'status':'active','currency':'ILS',
+             'price_scope':'retail_package','unit':'ea','price_typical':price}],'supply_formats':[]})
+    offered=[r for r in choices(catalog).values() if r['family']==family and not r.get('legacy_only')]
+    assert len(offered)==2
+    edits={'additional-material-'+str(uuid4()):{'choice_id':row['id'],'quantity':2} for row in offered}
+    result,_=patch_additions(plan,edits,object_id='one',object_quantity=1,catalog=catalog)
+    stock=[r for r in result['lines'] if r['selection_key'].split('|',1)[0]==family and '|catalog_variant=' in r['selection_key']]
+    assert len(stock)==2 and sorted(r['total_cost'] for r in stock)==[40,160]
+    assert result['parts_check']==plan['parts_check']
+    assert all(r['authority']=='israel_reference' for r in stock)
+
+
+def test_final_company_marker_matches_the_priced_company_choice_and_filtered_menu():
+    plan,_,catalog,_=witness();catalog['revision']='company-final-choice'
+    c=catalog['catalogs'];c['items']=[{'company_material_id':'owned','canonical_name':'MDF 17 mm',
+        'specifications':{'material_family':'mdf_hdf','board_type':'mdf','surface':'raw','thickness':17}}]
+    c['offers']=[{'offer_id':'offer','company_material_id':'owned','status':'active','currency':'ILS','price_scope':'material_only',
+        'normalized_unit':'sqm','normalized_price':80,'source_price':238.144,'source_unit':'sheet','purchase_unit':'sheet',
+        'vat_included':False,'purchasable_dimensions':{'length_mm':2440,'width_mm':1220}}]
+    d=additional_catalog(catalog);owned=[r for r in d['choices'] if r['company']]
+    assert len(owned)==1 and owned[0]['values']['thickness']=='17'
+    req='additional-material-'+str(uuid4());result,_=patch_additions(plan,{req:{'choice_id':owned[0]['id'],'quantity':1}},object_id='one',object_quantity=1,catalog=catalog)
+    row=next(r for r in result['lines'] if any(a['material_requirement_id']==req for a in r['allocations']))
+    assert row['authority']=='company' and row['candidate_id'].endswith('offer')
+    assert all('price' not in r for r in d['choices'])

@@ -59,7 +59,7 @@ const sheetEditor = (() => {
             (restore?'<path d="M3 3v4h4M3.4 6.5A5 5 0 1 1 3.5 11"/>':'<path d="m4 4 8 8M12 4l-8 8"/>')+'</svg>';
     }
     function render() {
-        parentDoc.querySelectorAll('.object-detail-sheet-editor').forEach(node=>node.remove());
+        parentDoc.querySelectorAll('.object-detail-sheet-editor[data-sheet-editor-for]').forEach(node=>node.remove());
         materialRows().forEach(row=>{const state=stateFor(row);if(state)reflect(state);});
         if (!open) return;
         const row=rowFor(open.id); if (!row) {open=null;return;}
