@@ -5,6 +5,12 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.14, опубликовано3декабря2026
+
+3.17.4.18. Готовая строка без положительной нормализованной цены или доказанного пересчёта уходит в существующий Needs Review, остальные корректные строки файла продолжают импорт. Детерминированный пересчёт восстанавливает ноль только по положительной исходной цене и доказанному коэффициенту. Строгий валидатор, прежние non-candidate exclusions/counts, услуги и ручное исправление сохранены. Дополнительных вызовов модели, SQL и массового изменения каталога нет.
+
+[verified] Runtime `62613905e1eabfd7ab6275ec281ff07daa14b4da`, build `labor-v5.14-b20261203161414-price-source-review-safety`. Local1790Python/11browser и clean exact-SHA1790/11/4shards passed. [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47148371186/job/144406726879). Official artifact15748915598, hashes/CRC/reaggregation, protected publisher и Railway passed. Actual Core/wrapper/version.json/reload/blocked-tab/handoff verified2026-12-03T16:27:14.008Z. Fresh owner acceptance pending, полный checkpointV5.4 сохраняется. [Протокол](LABOR_V5_14_IMPLEMENTATION_2026_12_03.md).
+
 ## Labor V5.13, опубликовано3декабря2026
 
 3.17.4.17, продолжение3.17.4.16/.6. Поздний Naming после быстрого Continue синхронизирует каноническое имя с рабочими расчётами и открытым Project. Проверено сохранение активного ввода цены и фокуса. All Projects использует общий логотип и ось workflow header. В КП пять контактных значков монохромные, с одинаковыми видимыми габаритами,12pt и увеличенным отступом8pt; телефон форматируется как Contacts. Ссылки и неизменность issued history сохранены.

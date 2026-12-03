@@ -1,6 +1,6 @@
 # Labor V5.14, row-level price activation safety
 
-3.17.4.18, active implementation/verification. Owner explicitly approved next
+3.17.4.18, technical publication verified, fresh owner acceptance pending. Owner explicitly approved next
 releaseV5.14 after diagnosis-only. Remote mainf1eb6d4a/branchce86afa5 checked;
 .17 was latest distinct objective, same3.17.4block, .18 free. Last technical
 releaseV5.13 preserved, full accepted checkpointV5.4 unchanged. Foreign DONE41,
@@ -38,4 +38,8 @@ Targeted evidence:335existing Price Sources checks passed after the runtime
 change. Seven selected checks passed (six new parameterized cases plus the
 extended existing manual-save audit); the mixed-source replay uses actual
 run_price_source_agent normalizers/strict validator with only the external
-response mocked. No paid request or production data write. Full gate pending.
+response mocked. No paid request or production data write. Full gate results are recorded below.
+
+## Verified publication
+
+Runtime/main `62613905e1eabfd7ab6275ec281ff07daa14b4da`, build `labor-v5.14-b20261203161414-price-source-review-safety`. Final promoted/Railway subject: Labor V5.14: route unresolved price rows to Needs Review. Local1790Python passed32.811s and all11browser suites passed638.256s. Local browser started before commit; the affected Price Lists suite used final source, and remote independently verified the exact SHA. Clean exact-SHA1790Python/11browser/4shards passed313.168s. [Required UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47148371186/job/144406726879). Official artifact15748915598, SHA256 `a6ea9de40843a11399d3dc1435f1cff6e8cbc339c90b3ce18f7c6731c0bd83a2`, ZIP CRC, report hashes and independent reaggregation passed. Protected publisher, strict active main rule/no bypass and Railway success verified. Actual public Core/meta/executed wrapper/version.json/reload/blocked second tab/zero Core-before-grant/handoff matched2026-12-03T16:27:14.008Z. Production data writes0, no SQL. Original failed photo was not replayed: only its error screenshot was supplied for this task; exact zero-producing OCR/model row remains unknown. Corrected row-level mechanism is verified through controlled agent replay and regression checks. Fresh authenticated owner acceptance pending. Accepted full checkpointV5.4 preserved. Protected foreign notes/untracked paths excluded.
