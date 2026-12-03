@@ -301,6 +301,14 @@ Object Details V2.5 presentation is approved below and preserves this checkpoint
 
 ## Protected workflow behavior and release checks
 
+Owner release-name rule,3December2026, for every next release: the final Git
+commit promoted to main must start with the actual product version, for example
+`Labor V5.10: ...`. Railway uses this final commit subject as its deployment
+title. Check the exact promoted SHA after all fix/documentation commits, not
+only the first release-preparation commit. Never publish a technical-only title
+such as Record navigation evidence. The owner waived renaming currentV5.9;
+no redeploy/history rewrite solely for its title.
+
 Standing owner rule,21November2026: every deployment preserves previously
 accepted product behavior and verified progress. New work does not supersede
 earlier accepted requirements. Identify the affected checkpoints and regression

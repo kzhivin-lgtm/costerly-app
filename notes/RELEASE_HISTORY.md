@@ -5,6 +5,15 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.9, опубликовано3декабря2026
+
+Продолжение3.17.4.11/12. Done Add Material/Add Work теперь сохраняет только добавление с правильной заглушкой. Остальные несохранённые поля остаются для Save Changes, включая отдельную ручную правку Additional Work. MFC / LDSP используется общим форматтером и именем семейства в базе. Добавленные материалы остаются без карандаша. Принятые Save/Approve/расчёты/округление/старые issued PDF/XLS сохранены. Локальный checkpoint сохранён отдельно.
+
+[verified] Runtime `ecd2e770f148496ef9f47f4f06efc835b15bb5dd`, build `labor-v5.9-b20261203104216-isolated-addition-save`. Clean exact-SHA GitHub1750 Python/11browser suites,4shards,286.68s passed. [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47089958118/job/144199268284). Official artifact15710634270, SHA256 `476ea80e98570b3b93bc897066350152432daaed03c3f00c36b8479b48cd5579`, CRC/shard hashes/reaggregation verified. Local release1750 Python passed42.263s, navigation/Objects/version3browser suites passed209.917s; full local1750/11 and independently restored1750 from the checkpoint reused for unchanged functional source. Differences are exactly3build stamps plus the corrected display-only SQL target, with code-equivalence receipt. Protected publisher verified strict active main gate/no bypass; Railway success. Actual Core/meta/executed wrapper/version.json matched2026-12-03T10:58:40.832Z, reload/secondary-tab/no-Core-before-grant/handoff passed.
+
+Display migration applied to public.reference_material_families:1row, Melamine-faced particleboard→MFC / LDSP. Family identity/other fields unchanged, no trigger, no item/offer/price update. Separate legacy Workers Builds: completed/failure, root cause unknown. Cloudflare Pages and actual production delivery passed. Fresh owner acceptance pending.
+[Протокол релиза](LABOR_V5_9_RELEASE_2026_12_03.md).
+
 ## Labor V5.8, опубликовано3декабря2026
 
 Продолжение3.17.4.11/12. Устранено удаление Add Material composer при Save соседним replacement editor. Возвращена Additional Work в каждую форму добавления. Контекстные Adding Material…/Adding Work…, скрытые placeholders, тихий purple focus, короткие/приоритетные семейства и MFC / LDSP. Generic Oak/Pine/Teak, отдельный Extra-clear glass, реальные hardware SKU и финальный C совместимого Company Catalog. Точные аппаратные варианты сохраняют свою модель/цену/номинальную длину, старые draft IDs/обычный geometry routing сохранены. Approve speed владелец снял после повторной проверки; backend Approve не менялся. Остальные расчёты/оси/48px/PDF/Summary защищены.
