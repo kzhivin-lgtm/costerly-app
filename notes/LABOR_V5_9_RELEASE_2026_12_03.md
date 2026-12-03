@@ -7,3 +7,5 @@ Done in Add Material/Add Work writes only the addition through the existing Save
 Release preparation changes only three runtime/wrapper build stamps from the checkpoint. Reuse its full local functional verification; recheck the full Python selection and local navigation/version browser group, then all1750 tests/11browser suites on the clean exact release SHA. The official artifact and production delivery must pass before closure. No Project version-control implementation or material pricing-identity change is included.
 
 Publication, migration receipt and actual delivery pending.
+
+Read-only release preflight caught a prepared SQL target error before any database write: material_families is the catalog DTO key, while the persisted table is reference_material_families(confirmed by the existing catalog loader). Corrected the SQL table name only; no family/SKU/pricing identity change. The preflight and final committed migration receipts are retained separately.
