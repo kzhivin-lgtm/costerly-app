@@ -232,7 +232,7 @@ try{
    const m=document.querySelector('.objects-cycle-metrics'),b=document.querySelector('.objects-metrics-toggle').getBoundingClientRect(),d=document.querySelector('.objects-technical-metrics').getBoundingClientRect();
    return{viewport:innerWidth,x:d.x,right:d.right,width:d.width,arrowRight:b.right,client:m.clientWidth,scroll:m.scrollWidth,wrap:getComputedStyle(m).flexWrap,tops:[...m.children].map(n=>n.getBoundingClientRect().top)};
   });
-  assert(sizing.x>=0&&sizing.right<=sizing.viewport,'Many metrics stay inside the viewport');
+  assert(sizing.x>=0&&sizing.right<=sizing.viewport,'Many metrics stay inside the viewport: '+JSON.stringify(sizing));
   assert(Math.abs(sizing.arrowRight-sizing.right)<1);assert.equal(sizing.wrap,'nowrap');assert.ok(sizing.tops.every(y=>Math.abs(y-sizing.tops[0])<1));
   report.metricsCounts.push({count,...sizing});
  }

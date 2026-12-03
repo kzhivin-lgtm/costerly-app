@@ -565,7 +565,7 @@ def apply_objects_css() -> None:
         .st-key-objects_header_metrics {
             flex: 0 0 auto !important;
         }
-        .st-key-objects_header_metrics { min-width:0;max-width:var(--objects-metrics-max-width,calc(100vw - 32px));align-self:flex-end;width:max-content; }
+        .st-key-objects_header_metrics { min-width:0;max-width:min(var(--objects-metrics-max-width,calc(100vw - 32px)),calc((100vw + var(--post-upload-width)) / 2 - 16px));align-self:flex-end;width:max-content; }
         .st-key-objects_header_toolbar {
             position: absolute !important;
             top: 11px;
@@ -695,7 +695,7 @@ def apply_objects_css() -> None:
             display: flex;
             align-items: center;
             width: max-content;
-            max-width:var(--objects-metrics-max-width,calc(100vw - 32px));
+            max-width:min(var(--objects-metrics-max-width,calc(100vw - 32px)),calc((100vw + var(--post-upload-width)) / 2 - 16px));
             padding-right:22px;
         }
         .stApp .objects-metrics-toggle {

@@ -2120,7 +2120,7 @@ def install_objects_price_input_guard(
                 if (isProjectCostRow(row)) return;
                 const totalCell = row.querySelector(".objects-pricing-sale-total-cell");
                 if (!totalCell) return;
-                totalCell.textContent = formatMoney(rowSaleUnit(row) * rowQuantity(row));
+                totalCell.textContent = formatMoney(roundPriceCents(rowSaleUnit(row) * rowQuantity(row)));
             }
 
             function updateProjectPricing() {
