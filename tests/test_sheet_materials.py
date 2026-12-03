@@ -389,3 +389,25 @@ def test_body_and_front_cost_shares_are_positive_even_when_a_scope_buys_zero():
         assert row['sheet_cost_pool'] == {'other_required': 0, 'other_quantity': 0}
     a,b=rows
     assert abs(a['total']/b['total']-a['required_material_value']/b['required_material_value']) < .01
+
+
+def test_saved_shared_cost_receipt_includes_neighbour_whose_share_changed(monkeypatch):
+    import pandas as pd
+    from use_cases import estimation, estimation_runtime
+    from use_cases.estimation_front_panels import front_plan_revision
+    prior = {'status':'planned','lines':[], 'object_quantities':{'a':1,'b':1},
+             'object_material_costs':[{'object_id':'a','material_requirement_id':'wood','cost_ex_vat':100},
+                                      {'object_id':'b','material_requirement_id':'wood','cost_ex_vat':0}]}
+    preview = deepcopy(prior)
+    preview['object_material_costs']=[{**row,'cost_ex_vat':50} for row in prior['object_material_costs']]
+    preview['_front_preview_base']=front_plan_revision(prior)
+    preview['_front_preview_owners']=[['a','wood']]
+    monkeypatch.setattr(estimation_runtime,'fetch_rfq_estimate_material_plan',lambda *_:pd.DataFrame([{'plan_payload':prior}]))
+    monkeypatch.setattr(estimation_runtime,'fetch_rfq_object_estimates',lambda *_:pd.DataFrame([
+        {'object_id':'a','quantity':1},{'object_id':'b','quantity':1}]))
+    published=[]
+    monkeypatch.setattr(estimation,'apply_material_plan_allocations',lambda _client,**kw:published.append(kw) or {})
+    monkeypatch.setattr(estimation_runtime,'upsert_rfq_estimate_material_plan',lambda *_args,**_kw:None)
+    estimation_runtime._recalculate_front_panel_materials(object(),estimate_id='e',run_id='r',company_id='c',
+        choices={},quantity_edits={},norm_edits={},purchase_edits={},front_preview=preview)
+    assert published[0]['changed_requirements']=={('a','wood'),('b','wood')}

@@ -634,6 +634,11 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                 line['total_cost'] = sum(p['total'] for p in line['object_purchases'].values())
     if snapshot is not previous:
         snapshot["object_quantities"] = {oid: float(value) for oid, value in quantities.items()}
+    prior_costs = {(row["object_id"], row["material_requirement_id"]): row["cost_ex_vat"]
+                   for row in previous.get("object_material_costs", ())}
+    affected.update((row["object_id"], row["material_requirement_id"])
+                    for row in snapshot.get("object_material_costs", ())
+                    if row["cost_ex_vat"] != prior_costs.get((row["object_id"], row["material_requirement_id"])))
     if preview:
         if snapshot is previous:
             snapshot = deepcopy(snapshot)
