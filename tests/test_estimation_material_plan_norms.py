@@ -186,7 +186,7 @@ def test_project_material_purchase_rows_preserve_whole_sheet_cost():
     })
 
     assert rows == [{
-        "item": "LDSP 18 mm", "purchase": "2 sheet", "unit_price": 211.99,
+        "item": "MFC / LDSP 18 mm", "purchase": "2 sheet", "unit_price": 211.99,
         "total_cost": 423.98, "price_source": "I",
     }]
 

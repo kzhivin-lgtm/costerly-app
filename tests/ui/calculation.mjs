@@ -200,7 +200,7 @@ async function frontPanelChecks(){
   assert.equal(await core.locator('.object-detail-material-usage').first().evaluate(n=>getComputedStyle(n).fontStyle),'italic');
   assert.equal(await (await openFrontEditor(core)).inputValue(),'ldsp');
   assert.equal(await picker.locator('option').count(),6);
-  assert.deepEqual(await picker.locator('option').allTextContents(),['LDSP','MDF Veneered · Lacquer','MDF Veneered · Oil','MDF Raw · Enamel/Lacquer','Plywood · Lacquer','Plywood · Oil']);
+  assert.deepEqual(await picker.locator('option').allTextContents(),['MFC / LDSP','MDF Veneered · Lacquer','MDF Veneered · Oil','MDF Raw · Enamel/Lacquer','Plywood · Lacquer','Plywood · Oil']);
   const initialPrice=await core.locator('[data-material-group-key="fronts"] .object-detail-unit-price').first().innerText();
   const initialCost=await core.locator('.object-detail-final [data-final="excl_vat"]').innerText();
   assert.equal(initialCost,'₪1\u202f000','Each replacement scenario starts from its saved LDSP source');
@@ -210,7 +210,7 @@ async function frontPanelChecks(){
   const save=core.locator('.object-detail-material-save');
   const optionReadsBefore=(readFileSync(journal,'utf8').match(/sheet options request/g)||[]).length;
   await picker.selectOption('plywood');
-  assert.equal(await core.locator('[data-material-group-key="fronts"] .object-detail-material-name').first().innerText(),'LDSP 17 mm');
+  assert.equal(await core.locator('[data-material-group-key="fronts"] .object-detail-material-name').first().innerText(),'MFC / LDSP 17 mm');
   assert.equal(await core.locator('.object-detail-material-changing').count(),0);
   assert.equal(await save.isDisabled(),true,'Select changes stay inside the editor until Done');
   await core.locator('[data-sheet-editor-action="cancel"]').click();
