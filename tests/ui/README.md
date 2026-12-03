@@ -1,3 +1,5 @@
+Owner review3December adds isolated Done persistence checks to the same Calculation suite: Material/Work Done write only the addition, preserve another dirty hour field and a dirty Additional Work override, then ordinary Save/reopen/Approve remain valid. The shared material-normalization tests are now part of the full Python selection because the approved MFC / LDSP name affects both catalogs. No existing assertion, suite or deadline is removed.
+
 # Persistent UI release contract
 
 Owner approved30November: GitHub runs the same full Python selection and three

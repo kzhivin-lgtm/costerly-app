@@ -306,3 +306,27 @@ def test_new_estimate_retains_only_valid_last_project_read_snapshot(monkeypatch,
         assert calls == ["e"]
     else:
         assert st.session_state.objects_estimation_data_cache == {}
+
+
+@pytest.mark.parametrize("isolated", [False, True])
+def test_isolated_addition_does_not_persist_an_unrelated_cached_material_preview(monkeypatch, isolated):
+    st.session_state.clear()
+    context = object_detail.ObjectDetailContext(estimate_id="estimate", object_id="object", run_id="run")
+    cached = {"pending_other_sheet_choice": True}
+    st.session_state.object_detail_front_preview = {"scope": ("estimate", "object"), "plan": cached}
+    monkeypatch.setattr(object_detail, "_current_object_detail_context", lambda: context)
+    request = {"scope": ["estimate", "object"], "id": "request", "isolated": isolated,
+               "edits": [{"field": "additional_material", "lineId": "new", "value": {}}]}
+    monkeypatch.setattr(object_detail, "material_edit_bridge", lambda **kw: request)
+    monkeypatch.setattr(st, "rerun", lambda **kw: None)
+    captured = {}
+    def save(**kwargs):
+        captured.update(kwargs)
+        raise ValueError("stop after inspecting the request")
+    monkeypatch.setattr(object_detail, "save_object_detail_material_edits", save)
+    handler = object_detail._material_editor
+    while hasattr(handler, "__wrapped__"):
+        handler = handler.__wrapped__
+    handler(context)
+    assert captured["edits"] == request["edits"]
+    assert captured.get("front_preview") == (None if isolated else cached)

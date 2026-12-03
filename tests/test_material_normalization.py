@@ -177,3 +177,17 @@ def test_catalog_led_options_do_not_override_selected_colour_temperature():
     specs = {"colour_temperatures_k": [3000, 4000], "voltage_v": 24, "rated_w_per_m": 4.8}
     assert label("LED strip standard output", specifications=specs) == "LED 3000/4000 K 4.8 W/m 24 V"
     assert label("LED strip standard output, 4000K, 6 W/m", specifications=specs) == "LED 4000 K 4.8 W/m 24 V"
+
+
+def test_mfc_family_display_is_shared_by_catalogs_and_normalized_labels():
+    from use_cases.material_normalization import canonical_material_display_name, material_catalog_display_label
+    specs = {"thickness": 8, "surface": "one_sided"}
+    before = dict(specs)
+    for entity in ("LDSP", "MFC", "melamine_faced_particleboard", "Melamine-faced particleboard"):
+        assert canonical_material_display_name(entity, {"thickness_mm": 8}).startswith("MFC / LDSP 8 mm")
+    for raw in ("LDSP, 8 mm, P2, one-sided", "MFC / LDSP, 8 mm, P2, one-sided"):
+        label = material_catalog_display_label(raw, family="melamine_faced_particleboard", specifications=specs)
+        assert label.startswith("MFC / LDSP 8 mm")
+        assert "one" in label
+        assert material_catalog_display_label(label, family="melamine_faced_particleboard", specifications=specs) == label
+    assert specs == before

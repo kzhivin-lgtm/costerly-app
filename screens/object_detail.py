@@ -326,7 +326,7 @@ def _material_editor(context: ObjectDetailContext) -> None:
         if not isinstance(edits, list):
             raise ValueError("No material changes to save.")
         cached = st.session_state.get('object_detail_front_preview') or {}
-        front_preview = cached.get('plan') if cached.get('scope') == key else None
+        front_preview = cached.get('plan') if cached.get('scope') == key and request.get('isolated') is not True else None
         future = save_object_detail_material_edits(
             estimate_id=context.estimate_id, object_id=context.object_id,
             edits=edits, **({"preview": True} if preview else {}),

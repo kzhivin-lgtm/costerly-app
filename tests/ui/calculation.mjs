@@ -419,10 +419,20 @@ async function additionsChecks(){
  }
  await page.setViewportSize({width:1280,height:1000});
  assert.equal(await work.locator('.object-detail-composer-quantity span').isVisible(),false);
- await work.getByRole('button',{name:'Done',exact:true}).click();
+ await core.locator('[data-cost-band="preparation-packing"] > summary').click();
+ const unrelated=core.locator('[data-field="labor_hours"][contenteditable="true"]:not([data-line-id="additional-work"]):visible').first();
+ const unrelatedKey=await unrelated.getAttribute('data-line-id');
+ const storedHours=key=>{const values=existsSync(statePath('labor-hours.json'))?JSON.parse(readFileSync(statePath('labor-hours.json'),'utf8')):[];return values.find(r=>r.raw_agent_json?.block===key)?.raw_agent_json?.hours_per_item;};
+ await unrelated.fill('3.7');await unrelated.press('Tab');
+ const addingWork=await work.getByRole('button',{name:'Done',exact:true}).evaluate(n=>{n.click();return document.querySelector('.object-detail-material-changing')?.textContent;});assert.equal(addingWork,'Adding Work…');
+ await core.locator('.object-detail-material-changing').waitFor({state:'hidden'});
+ assert.equal(Number(storedHours('additional-work')),2.5,'Work Done persists without Save');
+ assert.notEqual(Number(storedHours(unrelatedKey)),3.7,'Work Done must not save another dirty input');
+ assert.equal(await unrelated.innerText(),'3.7');
+ assert.equal(await core.getByRole('button',{name:'Save Changes',exact:true}).isEnabled(),true);
  assert.equal(await core.locator('[data-cost-band="additional-work"]').isVisible(),true);
  assert.notEqual(await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText(),baseHours);
- const workedHours=await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText();
+ let workedHours=await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText();
  await core.getByRole('button',{name:'Add Material',exact:true}).click();
  const form=core.locator('[data-addition-editor="material"]');
  const placeholder=form.getByRole('combobox',{name:'Material family',exact:true}).locator('option[value=""]');
@@ -435,7 +445,7 @@ async function additionsChecks(){
  const reference=catalog.choices.find(r=>r.family==='mdf_hdf'&&!r.company);assert.ok(reference);await choose(reference);assert.equal(await form.locator('[data-addition-company]').count(),0);await choose(owned);
  const focus=form.getByRole('combobox').first();await focus.focus();const focusStyle=await focus.evaluate(n=>{const s=getComputedStyle(n);return {outline:s.outlineStyle,border:s.borderColor,ring:s.boxShadow};});
  assert.equal(focusStyle.outline,'none');assert.equal(focusStyle.border,'rgba(128, 73, 198, 0.58)');assert.ok(focusStyle.ring.includes('rgba(128, 73, 198, 0.14)'));
- const saveOpened=Date.now();const addingWork=await core.getByRole('button',{name:'Save Changes',exact:true}).evaluate(n=>{n.click();return document.querySelector('.object-detail-material-changing')?.textContent;});assert.equal(addingWork,'Adding Work…');
+ const saveOpened=Date.now();await core.getByRole('button',{name:'Save Changes',exact:true}).click();
  await core.getByRole('button',{name:'Saved',exact:true}).waitFor();assert.equal(await form.isVisible(),true,'Saving another draft retains the open Add Material composer');
  report.additionSaveWhileOpenMs=Date.now()-saveOpened;
 
@@ -444,9 +454,13 @@ async function additionsChecks(){
  const geometry=await form.evaluate(n=>{const q=n.querySelector('.object-detail-composer-quantity').getBoundingClientRect(),a=n.querySelector('.object-detail-sheet-editor-actions').getBoundingClientRect();return a.left-q.right;});assert.ok(Math.abs(geometry-12)<1);
  await form.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await core.locator('[data-addition-editor="material"]').count(),0);assert.equal(await core.getByRole('button',{name:'Add Material',exact:true}).isVisible(),true);
  await core.getByRole('button',{name:'Add Work',exact:true}).click();assert.equal(await work.locator('.object-detail-addition-work-title').textContent(),'Additional Work');await work.getByRole('button',{name:'Cancel',exact:true}).click();
+ await unrelated.fill('4.7');await unrelated.press('Tab');workedHours=await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText();
  await core.getByRole('button',{name:'Add Material',exact:true}).click();await form.getByRole('combobox',{name:'Material family',exact:true}).selectOption('mdf_hdf');await form.locator('[data-addition-quantity]').fill('2.5');
  const addingStarted=Date.now();const addingMaterial=await form.getByRole('button',{name:'Done',exact:true}).evaluate(n=>{n.click();return document.querySelector('.object-detail-material-changing')?.textContent;});assert.equal(addingMaterial,'Adding Material…');
- await core.locator('[data-material-preview*="additional-material-"]').first().waitFor();report.additionMaterialPreviewMs=Date.now()-addingStarted;
+ await core.locator('[data-material-preview*="additional-material-"]').first().waitFor();await core.locator('.object-detail-material-changing').waitFor({state:'hidden'});report.additionMaterialDoneMs=Date.now()-addingStarted;
+ assert.ok(existsSync(statePath('additions-plan.json')),'Material Done persists without Save');
+ assert.equal(Number(storedHours(unrelatedKey)),3.7,'Material Done must not save another dirty input');
+ assert.equal(await unrelated.innerText(),'4.7');
  assert.equal(await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText(),workedHours);
  assert.equal(await core.locator('[data-save-error]').count(),0);
  const savingStarted=Date.now();await core.getByRole('button',{name:'Save Changes',exact:true}).click();await core.getByRole('button',{name:'Saved',exact:true}).waitFor();report.additionSaveMs=Date.now()-savingStarted;
@@ -461,9 +475,17 @@ async function additionsChecks(){
  await core.locator('[data-cost-band="labor"] > summary').click();
  assert.equal(await core.getByRole('textbox',{name:'Additional Work hours',exact:true}).innerText(),'2.5');
  await page.screenshot({path:reportPath('additional-material-work-saved.png')});
+ const savedWork=core.locator('[data-cost-band="additional-work"] [data-field="labor_hours"]');
+ await savedWork.fill('5');await savedWork.press('Tab');
+ await core.getByRole('button',{name:'Add Work',exact:true}).click();await work.locator('[data-addition-quantity]').fill('1');
+ await work.getByRole('button',{name:'Done',exact:true}).click();await core.locator('.object-detail-material-changing').waitFor({state:'hidden'});
+ assert.equal(Number(storedHours('additional-work')),3.5,'Done adds to saved hours without committing the separate unsaved override');
+ assert.equal(Number(await savedWork.innerText()),6,'The unsaved override plus new hours remains visible');
+ await core.getByRole('button',{name:'Save Changes',exact:true}).click();await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
+ assert.equal(Number(storedHours('additional-work')),6);
  const approvingStarted=Date.now();await core.getByRole('link',{name:'APPROVE',exact:true}).click();await core.locator('.objects-pricing-table').waitFor();await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});report.additionSavedApproveMs=Date.now()-approvingStarted;
  assert.equal((readFileSync(journal,'utf8').match(/addition save/g)||[]).length,1);
- report.additions={catalogOnly:true,sequentialButtons:true,inlineUnits:true,cancel:true,noAutomaticLabor:true,additionalHours:2.5,saveReopen:true,fastSavedApprove:true};
+ report.additions={catalogOnly:true,sequentialButtons:true,inlineUnits:true,cancel:true,noAutomaticLabor:true,additionalHours:6,isolatedDone:true,sameFieldDraftRetained:true,saveReopen:true,fastSavedApprove:true};
  await page.close();
 }
 

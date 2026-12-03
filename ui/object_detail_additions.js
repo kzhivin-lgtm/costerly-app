@@ -1,6 +1,6 @@
 // The existing Object guard delegates only explicit Add/Cancel/Done events here.
-// Forms stay local; material Done uses the existing preview request/receipt,
-// work Done uses the existing hour draft. Cleanup removes only these forms.
+// Done saves only the submitted addition through the existing save bridge.
+// Unrelated edits stay in the local draft. Cleanup removes only these forms.
 const additions = (() => {
     let catalog = null, request = null;
     const forms = {material:null,work:null};
@@ -93,15 +93,16 @@ form.q.querySelector('span').textContent=form.choice?.unit||'';
         if(kind==='work'){
             const row=parentDoc.querySelector('[data-cost-band="additional-work"]');
             const input=row?.querySelector('[data-field="labor_hours"]');if(!input)return;
-            const edit={field:'labor_hours',lineId:'additional-work',operation:'adding_work'};
-            const before=Number(draft.get(editKey(edit))?.value??input.dataset.originalValue??0);
-            edit.value=Math.round((before+value)*10)/10;
-            draft.set(editKey(edit),edit);row.hidden=false;row.dataset.costUnknown='false';setEditableValue(input,String(edit.value));
-            close(kind);previewLabor();updateSaveControls();return;
+            const edit={field:'labor_hours',lineId:'additional-work'};
+            const saved=Number(input.dataset.originalValue??0);
+            const before=Number(draft.get(editKey(edit))?.value??saved);
+            edit.value=Math.round((saved+value)*10)/10;
+            draft.set(editKey(edit),{...edit,value:Math.round((before+value)*10)/10});row.hidden=false;row.dataset.costUnknown='false';setEditableValue(input,String(Math.round((before+value)*10)/10));
+            close(kind);previewLabor();updateSaveControls();submitDraft(false,false,'adding_work',[edit]);return;
         }
         if(!form.choice)return;
         const edit={field:'additional_material',lineId:'__additional_material__:additional-material-'+crypto.randomUUID(),value:{choice_id:form.choice.id,quantity:value}};
-        draft.set(editKey(edit),edit);close(kind);updateSaveControls();submitDraft(false,true,'adding_material');
+        draft.set(editKey(edit),edit);close(kind);updateSaveControls();submitDraft(false,false,'adding_material',[edit]);
     }
     function click(event){
         const addMaterial=event.target.closest('[data-add-material]'),addWork=event.target.closest('[data-add-work]'),action=event.target.closest('[data-addition-action]');

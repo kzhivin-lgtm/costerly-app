@@ -1,10 +1,12 @@
 """Front purpose and estimate-local stock choices for existing physical parts."""
 
+from use_cases.material_normalization import MFC_DISPLAY_NAME
+
 FRONT_PART_ROLES = frozenset({
     "facade", "door_front", "drawer_front", "lift_up_front", "hinged_facade", "lift_up_facade",
 })
 FRONT_MATERIALS = {
-    "ldsp": ("LDSP", "melamine_faced_particleboard", {}),
+    "ldsp": (MFC_DISPLAY_NAME, "melamine_faced_particleboard", {}),
     "veneered_mdf": ("MDF Veneered", "mdf_hdf", {"board_type": "mdf", "surface": "veneer_two_sided"}),
     "mdf": ("MDF Raw", "mdf_hdf", {"board_type": "mdf", "surface": "raw"}),
     "plywood": ("Plywood", "plywood", {}),
@@ -12,7 +14,7 @@ FRONT_MATERIALS = {
     "plywood_oil": ("Plywood", "plywood", {}),
 }
 FRONT_LABELS = {
-    "ldsp": "LDSP", "veneered_mdf": "MDF Veneered · Lacquer",
+    "ldsp": MFC_DISPLAY_NAME, "veneered_mdf": "MDF Veneered · Lacquer",
     "veneered_mdf_oil": "MDF Veneered · Oil", "mdf": "MDF Raw · Enamel/Lacquer",
     "plywood": "Plywood · Lacquer", "plywood_oil": "Plywood · Oil",
 }

@@ -1423,3 +1423,12 @@ Continues3.17.4.11/12. Restores the visible Additional Work composer label on ev
 Group/Family placeholders are hidden and disabled in the open menu. Select focus uses the existing quiet purple input focus. Family labels are short; MFC / LDSP is exact. MDF/HDF, Plywood, MFC / LDSP lead Sheet Materials; Wood veneer leads Veneer & Laminates. New Solid Wood offers only generic Oak/Pine/Teak without deleting old catalog identities. Extra-clear glass is a separate exact catalog choice. Hardware exposes real priced Hinges, Drawer Slides, Door Tracks and Gas Lifts. Final exact Company Catalog choices show a circled C, including native option Ⓒ, never a blanket mixed-family badge.
 
 Actual pending additions say Adding Material…/Adding Work…; replacement remains Changing material… and dirty Approve keeps its accepted cover. Local Work Done adds no artificial wait. The owner rechecked production Approve and withdrew the speed task. No V5.8 approval backend or timing optimization is authorized.
+
+
+## Owner-approved isolated Done, local candidate 3 December 2026
+
+Owner corrected the V5.8 draft behavior: Done in Add Material/Add Work persists only the addition, with Adding Material…/Adding Work… while pending. Other unsaved fields remain for Save Changes, including an unsaved Additional Work override. Do not reuse a cached preview containing other dirty material choices for this isolated write. Existing Save, dirty Approve and replacement/exclusion behavior remain protected. Added material rows continue to have no pencil, explicitly confirmed by the owner.
+
+MFC / LDSP is the shared material/family display name across catalogs and current estimate views, not an Add-menu-only alias. Canonical family_code/SKU/offers/prices and frozen issued documents stay unchanged. The display metadata migration is prepared for the next authorized release; local checkpointing does not apply it or deploy runtime.
+
+Project history is a next-block discussion: each version shows its own saved included objects/quantities and amount/PDF/XLS/date. Ignored states must also be preserved for a future editable File Review clone. Do not render current mutable composition as an older issued version.

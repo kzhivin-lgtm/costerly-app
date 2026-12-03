@@ -57,7 +57,15 @@ SECONDARY_ATTRIBUTE_ORDER: tuple[str, ...] = (
     "stone_type", "coating_system", "colour",
 )
 
+MFC_DISPLAY_NAME = "MFC / LDSP"
+
 _ENTITY_DISPLAY_OVERRIDES = {
+    "ldsp": MFC_DISPLAY_NAME,
+    "mfc": MFC_DISPLAY_NAME,
+    "mfc / ldsp": MFC_DISPLAY_NAME,
+    "melamine_faced_particleboard": MFC_DISPLAY_NAME,
+    "melamine-faced particleboard": MFC_DISPLAY_NAME,
+    "melamine faced particleboard": MFC_DISPLAY_NAME,
     "abs sheet": "ABS Sheet",
     "mdf": "MDF",
     "hdf": "HDF",
@@ -247,7 +255,7 @@ _SECTIONS = {
     "metal_profile_angle_channel": "", "metal_round_bar_rod_wire": "", "metal_tube": "",
 }
 _SHEET_FAMILIES = {
-    "plywood": "Plywood", "plywood_special": "Plywood", "mdf_hdf": "", "melamine_faced_particleboard": "LDSP",
+    "plywood": "Plywood", "plywood_special": "Plywood", "mdf_hdf": "", "melamine_faced_particleboard": MFC_DISPLAY_NAME,
     "particleboard": "Particleboard", "fibreboard_hardboard": "Hardboard", "osb": "OSB",
     "gypsum_board": "Gypsum board", "timber_solid_wood_panel": "Solid Timber Panel",
     "aluminium_composite_panel": "Aluminium Composite Panel",
@@ -492,6 +500,7 @@ def material_catalog_display_label(
     """Render the approved Family attributes without modifying the pricing identity."""
     specs = specifications or {}
     label = re.sub(r"(?<=\d),(?=\d)", ".", str(name or "Material").strip())
+    label = re.sub(r"^(?:MFC\s*/\s*LDSP|LDSP|MFC)(?=\b)", MFC_DISPLAY_NAME, label, flags=re.I)
     if _LED_STRIP_LABEL.search(label):
         temperature = _fact(specs, "colour_temperature_k") or _match(r"\b\d{4}(?:/\d{4})*(?=\s*K\b)", label)
         if not temperature and (options := specs.get("colour_temperatures_k")):

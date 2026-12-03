@@ -1,0 +1,9 @@
+# Labor V5.8, local review checkpoint, 3 December 2026
+
+Local correction checkpoint for work3.17.4.11/12, requested by owner before Project version-control work. Production stays at runtime6e96c21caec63ddfb70f8939276fa293d9ef103a/build labor-v5.8-b20261203093104-catalog-choices-save-forms. No deployment or production database mutation. Accepted production checkpointV5.4 remains the reference for owner-accepted behavior.
+
+Local candidate includes isolated real persistence for Add Material/Add Work Done and shared MFC / LDSP display labels. Other dirty fields remain for Save, existing Save/Approve/replacement flows protected. Manual material additions keep no pencil as confirmed by owner. Family display SQL is prepared for the next authorized release.
+
+Open findings: one/two-sided/grade reference variants share a thickness-only pricing identity, so current Add menu does not distinguish them; broader original Gypsum purchase editing lies outside the accepted wood-part scope and is not silently introduced. Project history flattening, per-version object composition and editable snapshot/File Review restoration remain next-block design, not implemented here. Historical File Review ignored/input states are not fully frozen in old snapshots.
+
+The full archive is `/Users/qb/Documents/ChatGPT/Costerly/backups/estimation-labor-v5.8-local-checkpoint-2026-12-03/`. Candidate source and records use separate immutable local-checkpoint tags; deployed V5.8 source, release evidence, owner findings, private diagnostic inputs, retained controls, Git bundle, SHA256 manifest and independent bytewise restore receipt are retained. Exact SHAs/counts and final verification are in checkpoint.json. Final local/clean GitHub verification and archive sealing pending at this source commit. No owner acceptance of deployed fixes is implied.

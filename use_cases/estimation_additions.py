@@ -6,6 +6,7 @@ from uuid import UUID
 import re
 import streamlit as st
 from use_cases.material_price_resolver import _canonical_unit
+from use_cases.material_normalization import MFC_DISPLAY_NAME
 from use_cases.material_engine_adapter import (
     company_supply_candidates, israel_reference_supply_candidates,
     material_pricing_selection_key, pricing_policy_by_family_code,
@@ -45,7 +46,7 @@ def addition_id(value):
 
 
 FAMILY_LABELS = {
-    'mdf_hdf':'MDF/HDF','plywood':'Plywood','melamine_faced_particleboard':'MFC / LDSP',
+    'mdf_hdf':'MDF/HDF','plywood':'Plywood','melamine_faced_particleboard':MFC_DISPLAY_NAME,
     'particleboard':'Chipboard','fibreboard_hardboard':'Hardboard','plywood_special':'Special plywood',
     'lightweight_sandwich_panel':'Lightweight panel','composite_sandwich_panel':'Sandwich panel',
     'wood_veneer':'Wood veneer','hpl_cpl':'HPL/CPL','decorative_film_foil':'Decorative film',

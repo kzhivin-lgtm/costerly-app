@@ -2442,7 +2442,7 @@ def install_object_detail_input_guard(
             const updateSaveControls = (message, failedPreview=false) => {
                 lockSaveNavigation(Boolean(activeSave && !activeSave.preview));
                 let changing = parentDoc.querySelector(".object-detail-material-changing");
-                if (activeSave?.approveAfterSave || activeSave?.preview || activeSave?.frontMaterialPending || activeSave?.operation === 'adding_work') {
+                if (activeSave?.approveAfterSave || activeSave?.preview || activeSave?.frontMaterialPending || ['adding_work', 'adding_material'].includes(activeSave?.operation)) {
                     if (!changing) {
                         changing = parentDoc.createElement("div");
                         changing.className = "object-detail-material-changing";
@@ -2881,17 +2881,17 @@ def install_object_detail_input_guard(
                 }
             }
 
-            function submitDraft(approveAfterSave = false, preview = false, operation = null) {
-                if (activeSave || (!preview && !draft.size) || invalidMaterial()) return;
+            function submitDraft(approveAfterSave = false, preview = false, operation = null, isolatedEdits = null) {
+                if (activeSave || (!preview && !draft.size) || (!isolatedEdits && invalidMaterial())) return;
                 const submit = parentWindow.__costerlySubmitMaterialEdit;
                 if (typeof submit !== "function") {
                     updateSaveControls("The material editor is connecting. Try again.");
                     return;
                 }
-                const edits = preview ? [...[...parentDoc.querySelectorAll('[data-front-panels]')].map(input => ({
+                const edits = isolatedEdits || (preview ? [...[...parentDoc.querySelectorAll('[data-front-panels]')].map(input => ({
                     field: "front_material", lineId: input.dataset.lineId, value: input.value,
-                })), ...sheetEditor.pending(), ...additions.pending()] : [...draft.values()];
-                const request = {id: crypto.randomUUID(), scope, edits, approveAfterSave, preview, operation: operation || edits.find(e=>e.operation)?.operation};
+                })), ...sheetEditor.pending(), ...additions.pending()] : [...draft.values()]);
+                const request = {id: crypto.randomUUID(), scope, edits, approveAfterSave, preview, isolated: !!isolatedEdits, operation: operation || edits.find(e=>e.operation)?.operation};
                 request.started = parentWindow.performance.now();
                 activeSave = request;
                 request.timeout = parentWindow.setTimeout(() => {
@@ -2900,7 +2900,7 @@ def install_object_detail_input_guard(
                     updateSaveControls("No response yet. Your changes are still here.", request.preview);
                 }, 90000);
                 updateSaveControls();
-                submit({id: request.id, scope, edits: request.edits, preview});
+                submit({id: request.id, scope, edits: request.edits, preview, isolated: request.isolated});
             }
 
             function saveMaterialDraft(event) {
