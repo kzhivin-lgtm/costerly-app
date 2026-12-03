@@ -182,8 +182,8 @@ def bind(raw,observed,ledger,anchors=None):
 def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,payload):
     ledger=source_ledger(input_rows,inventory["objects"])
     required={oid:u.get("source_requirements",[]) for oid,u in analyze.get("understanding",{}).items()}
-    active={oid for oid,rows in required.items() if any(r["kind"] in {"material","operation","dimension"}
-            and set(r["roles"]) & {"tabletop","shared_worktop","fixed_open_shelf","led_strip_run"} for r in rows)}
+    active={oid for oid,rows in required.items() if any(r.get("polarity")=="required" and r.get("scope")!="unresolved"
+            and r["kind"] in {"material","operation","dimension"} and set(r["roles"]) & {"tabletop","shared_worktop","fixed_open_shelf","led_strip_run"} for r in rows)}
     observed={i:r for i,r in candidates(inventory,views).items() if r["object_id"] in active}
     if not observed:
         return {"version":VERSION,"components":[],"audit":{"limit":MAX_COMPONENTS,"observations":0,"represented":0,"unassigned_observation_ids":[]}}
@@ -276,7 +276,8 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
             if len(worktops)==1:target=worktops[0]
         measured=[_measure_surface(s,oid,analyze,views,geometry) for s in component["surfaces"]]
         sources=[o["source"] for s in component["surfaces"] for o in s["observations"]]
-        timber=any(r["kind"]=="material" and set(r.get("concepts",())) & {"material.butcher_block","material.solid_wood"}
+        timber=any(r.get("polarity")=="required" and r.get("scope")!="unresolved"
+                   and r["kind"]=="material" and set(r.get("concepts",())) & {"material.butcher_block","material.solid_wood"}
                    and (role=="worktop" and "tabletop" in r["roles"] or role in r["roles"])
                    for r in analyze.get("understanding",{}).get(oid,{}).get("source_requirements",()))
         thicknesses=[s["thickness"] for s in measured if "thickness" in s]

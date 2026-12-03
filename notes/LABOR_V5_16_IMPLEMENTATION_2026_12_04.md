@@ -53,7 +53,10 @@ plan candidates to one physical component with up to16 nonoverlapping surfaces.
 Each surface retains its dimensions and source. Invalid siblings cannot erase
 independently valid components, and ambiguous shared physical owners are both
 rejected. Existing independently measured recipes keep priority. A failed additive
-binding is audited and does not erase the cabinet estimate. No polling, timer,
+binding is audited and does not erase the cabinet estimate. Only required, resolved-scope source requirements trigger this stage. Excluded,
+alternative and uncertain requirements cannot trigger additive construction.
+Exclusions of existing construction are retained for adjudication, not silently
+deleted; complete automated handling remains unverified. No polling, timer,
 background worker, navigation wait or additional UI state was added.
 
 Interior cabinet_shelf is distinct from the exterior fixed_open_shelf and uses
@@ -96,9 +99,14 @@ compatible quotes. Catalog selection remains deterministic.
   depths450/350mm, no unresolved material requirements. Final full local cost
   also completes; assembly/source inventory still partial. A bare image number
   without an explicit unit was rejected and calibrated geometry retained.
-- Final local Python gate1877passed,34warnings,6subtests,31.88s. Full local
+- Final local Python gate1882passed,34warnings,6subtests,30.45s. Full local
   browser11suites passed727.296s before build stamps changed. No existing suite,
-  assertion or deadline was removed. Exact-SHA clean remote gate and actual
+  assertion or deadline was removed. The final exclusion-boundary change preserves all6 fresh provider requests and
+  the complete Parts/material result exactly in a network-blocked raw-response
+  replay. An initial replay of already-normalized model_readings dropped the
+  recorded rejection audit; raw_response_text is the correct immutable response
+  evidence. This operator replay issue did not alter production.
+  Exact-SHA clean remote gate and actual
   public delivery remain mandatory and pending, with receipts appended below.
 
 ## Rollback

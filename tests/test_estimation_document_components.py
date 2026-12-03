@@ -112,3 +112,29 @@ def test_invalid_extra_light_does_not_erase_a_valid_shelf():
         assert len(result['components'])==1
         assert result['components'][0]['role']=='fixed_open_shelf'
         assert result['audit']['rejected']
+
+
+@pytest.mark.parametrize("polarity,scope,expected_calls", [
+    ("excluded", "all_matching_parts", 0),
+    ("alternative", "all_matching_parts", 0),
+    ("uncertain", "all_matching_parts", 0),
+    ("required", "unresolved", 0),
+    ("required", "all_matching_parts", 1),
+])
+def test_only_required_scoped_source_requirements_trigger_component_binding(polarity,scope,expected_calls):
+    from tools.estimation_document_components import resolve
+    calls=[]
+    def invoke(stage,request,validate):
+        calls.append(stage)
+        return validate({"components":[]})
+    finding={"role":"fixed_open_shelf", "source":observed()["a"]["source"]}
+    inventory={"objects":{"one":{"source_review_findings":[finding]}},
+               "sheets":[{"views":[{"id":"front","type":"Front elevation"}]}]}
+    analyze={"understanding":{"one":{"source_requirements":[{
+        "kind":"material","roles":["fixed_open_shelf"],"polarity":polarity,"scope":scope}]}},
+        "islands":{"front":"Front elevation"}}
+    result=resolve(invoke,[],analyze,inventory,{"front":{"object_id":"one"}},
+        {"front":[]},{"objects":{"one":{"printed_dimensions":{}}}},
+        lambda *a,**k:{"output_config":{}},lambda value:value)
+    assert len(calls)==expected_calls
+    assert result["components"]==[]
