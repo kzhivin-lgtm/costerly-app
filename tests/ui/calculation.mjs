@@ -924,6 +924,44 @@ await materialRowGeometry();
  report.completedAway={profileThenFileReview:true,readyOnReturn:true,oneWorker:true,metadataCounterHidden:true,maxLengthPreserved:240};
  await away.page.close();
  for(const width of [1280,390]){
+  for(const file of ['sheet-route-plan.json','labor-hours.json','full-cost-lines.json','full-cost-totals.json'])rmSync(statePath(file),{force:true});
+  const {page,core}=await boot({labor_ready:true,sheet_route:true},width);
+  await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
+  await core.getByRole('button',{name:/^continue to project$/i}).click();
+  await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
+  for(const key of ['labor','part-production','sheet-processing','preparation-packing']){
+   const band=core.locator(`[data-cost-band="${key}"]`);
+   if(!await band.evaluate(n=>n.open))await band.locator(':scope > summary .object-detail-cost-title').click();
+  }
+  const packing=core.getByRole('textbox',{name:'Packing hours',exact:true});
+  await packing.fill('2.3');await packing.press('Enter');
+  const routes=core.getByRole('radiogroup',{name:'Sheet Processing route'});
+  assert.equal(await routes.getByRole('radio',{name:'In-house',exact:true}).isChecked(),true);
+  const stockBefore=await core.locator('[data-material-preview]').count();
+  await routes.getByRole('radio',{name:'Subcontractor',exact:true}).check();
+  await core.locator('[data-sheet-route-saved="subcontractor"]').waitFor();
+  assert.equal(await packing.innerText(),'2.3');
+  assert.equal(await core.locator('[data-cost-band="sheet-processing"]').getAttribute('data-sheet-external-hours')!==null,true);
+  assert.ok(existsSync(statePath('sheet-route-plan.json')));
+  assert.equal(JSON.parse(readFileSync(statePath('sheet-route-plan.json'))).sheet_processing_choices['object-001'],'subcontractor');
+  assert.equal(existsSync(statePath('labor-hours.json')),false);
+  await routes.getByRole('radio',{name:'In-house',exact:true}).check();
+  await core.locator('[data-sheet-route-saved="in_house"]').waitFor();
+  assert.equal(await packing.innerText(),'2.3');
+  assert.equal(await core.locator('[data-material-preview]').count(),stockBefore);
+  settings({labor_ready:true,sheet_route:true,route_write_failure:true});
+  await routes.getByRole('radio',{name:'Subcontractor',exact:true}).check();
+  await core.getByRole('button',{name:'Retry Save',exact:true}).waitFor();
+  assert.equal(await routes.getByRole('radio',{name:'In-house',exact:true}).isChecked(),true);
+  assert.equal(await packing.innerText(),'2.3');
+  settings({labor_ready:true,sheet_route:true});
+  await routes.getByRole('radio',{name:'Subcontractor',exact:true}).check();
+  await core.locator('[data-sheet-route-saved="subcontractor"]').waitFor();
+  assert.equal(await packing.innerText(),'2.3');
+  await page.close();
+ }
+ for(const file of ['sheet-route-plan.json','labor-hours.json','full-cost-lines.json','full-cost-totals.json'])rmSync(statePath(file),{force:true});
+ for(const width of [1280,390]){
   rmSync(statePath('labor-hours.json'),{force:true});
   const {page,core,frame}=await boot({labor_ready:true,overhead_delay:1.5,edge_applicable:true},width);
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();

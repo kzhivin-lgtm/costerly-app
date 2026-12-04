@@ -86,6 +86,51 @@ def source_ledger(inputs, object_ids):
             ledger[oid][ref] = text
     return ledger
 
+MAX_QUOTE_BLOCKS = 3
+
+
+def _quote_tokens(text):
+    # Keep every word, number, decimal and arithmetic sign. Only typography,
+    # whitespace and sentence punctuation are ignored, never semantic words.
+    return " ".join(re.findall(r"\d+(?:[.,]\d+)?|[-+×*]|[^\W\d_]+", text, re.UNICODE))
+
+
+def _source_quote_binding(quote, supplied_ref, evidence):
+    if quote in evidence[supplied_ref]:
+        return supplied_ref, None
+    wanted = _quote_tokens(quote)
+    if not wanted:
+        raise ValueError("Requirement must quote bounded immutable source text")
+    blocks = list(evidence.items())
+    matches = {}
+    for start in range(len(blocks)):
+        window = []
+        for ref, text in blocks[start:start + MAX_QUOTE_BLOCKS]:
+            if window and ref.rsplit(":", 1)[0] != window[0][0].rsplit(":", 1)[0]:
+                break  # Never concatenate another page/document or object.
+            window.append((ref, text, _quote_tokens(text)))
+            joined = " ".join(row[2] for row in window)
+            offset = 0
+            while (index := joined.find(wanted, offset)) >= 0:
+                end = index + len(wanted)
+                # Tokens must be complete: 20 cannot prove 120 or 20.5.
+                if (index == 0 or joined[index-1] == " ") and (end == len(joined) or joined[end] == " "):
+                    cursor = 0; touched = []
+                    for owner, literal, canonical in window:
+                        if cursor < end and cursor + len(canonical) > index:
+                            touched.append((owner, literal, max(0, index-cursor), min(len(canonical), end-cursor)))
+                        cursor += len(canonical) + 1
+                    key = tuple((owner, a, b) for owner, literal, a, b in touched)
+                    matches[key] = touched
+                offset = index + 1
+    if len(matches) != 1:
+        raise ValueError("Requirement must quote bounded immutable source text")
+    matched = next(iter(matches.values()))
+    return matched[0][0], {"basis":"unique_owned_source_tokens", "supplied_source_ref":supplied_ref,
+        "max_blocks":MAX_QUOTE_BLOCKS,
+        "blocks":[{"source_ref":ref,"source_text":text} for ref,text,a,b in matched]}
+
+
 def bind_requirements(raw, evidence):
     if not isinstance(raw, list) or len(raw) > MAX_REQUIREMENTS:
         raise ValueError(f"source_requirements must have at most {MAX_REQUIREMENTS} rows")
@@ -102,9 +147,14 @@ def bind_requirements(raw, evidence):
             raise ValueError("Invalid requirement roles")
         quote, ref, value = row.get("quote"), row.get("source_ref"), row.get("value")
         if (not isinstance(quote, str) or not quote.strip() or len(quote) > MAX_QUOTE
-                or not isinstance(ref,str) or ref not in evidence or quote not in evidence[ref]
+                or not isinstance(ref,str) or ref not in evidence
                 or not isinstance(value, str) or len(value) > MAX_VALUE):
             raise ValueError("Requirement must quote bounded immutable source text")
+        bound_ref, proof = _source_quote_binding(quote, ref, evidence)
+        row["source_ref"] = bound_ref
+        if proof:
+            row["source_quote_binding"] = proof
+            row["source_refs"] = [block["source_ref"] for block in proof["blocks"]]
         count, thickness = row.get("quantity"), row.get("thickness_mm")
         if count is not None and (type(count) is not int or not 0 <= count <= 1000):
             raise ValueError("Invalid explicit requirement quantity")
@@ -180,8 +230,21 @@ def apply_source_requirements(parts, analyze):
                 target_roles.update({"door_front","drawer_front","lift_up_front"})
             matching = [(scope, p) for scope in scopes for p in scope["parts"] if p["role"] in target_roles
                         and (not req.get("scope_ids") or (scope.get("block_id") or scope.get("id")) in req["scope_ids"])]
+            # A requested attachment need not already exist before its carrier
+            # can be identified. Keep every explicit physical carrier role.
+            semantic = req["quote"] + " " + req["value"]
+            lighting = req["kind"] in {"operation", "hardware"} and bool(re.search(
+                r"תאור|lighting|light fitting|светиль", semantic, re.I))
+            carrier_roles = target_roles - {"led_strip_run"} if lighting else target_roles
+            if lighting and carrier_roles:
+                matching = [(scope, p) for scope, p in matching if p["role"] in carrier_roles]
+            elif lighting:
+                matching = [(scope, p) for scope in scopes for p in scope["parts"]
+                            if p["role"] in {"led_strip_run", "light_fixture"}
+                            and (not req.get("scope_ids") or (scope.get("block_id") or scope.get("id")) in req["scope_ids"])]
+                carrier_roles = {p["role"] for _, p in matching}
             role_groups={frozenset({"tabletop","shared_worktop"}) if r in {"tabletop","shared_worktop"}
-                         else frozenset({r}) for r in req["roles"]}
+                         else frozenset({r}) for r in carrier_roles}
             unique_targets=bool(role_groups) and all(
                 sum(p["role"] in group for _,p in matching)==1 for group in role_groups)
             if (req["scope"] == "unresolved" or req["polarity"] in {"alternative", "uncertain"}
@@ -246,19 +309,19 @@ def apply_source_requirements(parts, analyze):
                             "quantity_basis":"construction_assumption", "construction_policy":VERSION,
                             "construction_basis":"One handle per grounded moving front with explicit handle specification.",
                             "source_requirement_ids":[req["id"]],
-                            "material_note":{"basis":"ocr_material_note","source_text":[req["quote"]],"refs":[req["source_ref"]],
+                            "material_note":{"basis":"ocr_material_note","source_text":[req["quote"]],"refs":req.get("source_refs", [req["source_ref"]]),
                                              "canonical_name_hint":handle_name}})
-                if (req["kind"] in {"operation","hardware"} and p["role"]=="fixed_open_shelf"
-                        and re.search(r"תאור|lighting|light fitting|светиль",req["quote"],re.I)):
+                if (lighting and p["role"] not in {"light_fixture", "led_strip_run"}):
                     ref=p.get("instance_ref")
                     if ref and not any(x["role"]=="light_fixture" and x.get("instance_ref")==ref for x in scope["parts"]):
                         scope["parts"].append({**part("light_fixture",req["quantity"] or 1,material="Integrated light fixture"),
                             "unit":"piece","instance_ref":ref,"count_refs":[ref,req["source_ref"]],
                             "quantity_basis":"source_evidence" if req["quantity"] else "construction_assumption",
                             "construction_policy":VERSION,"source_requirement_ids":[req["id"]],
+                            "material_note":{"basis":"ocr_material_note","source_text":[req["quote"]],"refs":req.get("source_refs", [req["source_ref"]])},
                             "construction_basis":"One fixture allowance for explicit integrated lighting on one grounded surface; fixture design remains unspecified."})
                 if req["kind"] == "material":
-                    note = {"basis": "ocr_material_note", "source_text": [req["quote"]], "refs": [req["source_ref"]]}
+                    note = {"basis": "ocr_material_note", "source_text": [req["quote"]], "refs": req.get("source_refs", [req["source_ref"]])}
                     prior = p.get("material_note")
                     if prior and prior.get("source_text") != note["source_text"]:
                         state["reason"] = "conflicting_material_notes";continue

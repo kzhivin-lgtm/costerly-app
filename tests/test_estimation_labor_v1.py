@@ -32,7 +32,7 @@ def _plan(allocations, *, family="melamine_faced_particleboard", thickness=17, l
 
 
 class LaborV1Test(TestCase):
-    def test_sheet_processing_routes_from_machinery_and_keeps_the_comparison_table(self):
+    def test_sheet_processing_keeps_selected_route_and_machinery_breakdown(self):
         oid = "object-001"
         report = {"objects": {oid: {"parts": [_part("fixed_panel")]}}}
         plan = _plan([_allocation("B01:fixed_panel:001")])
@@ -48,8 +48,9 @@ class LaborV1Test(TestCase):
         html = _comparison_html(manual)
         self.assertIn("Sheet Processing", html)
         self.assertIn("Confirm iron-on tape", html)
-        self.assertIn("Panel saw and manual drilling", html)
-        self.assertEqual(html.count('class="object-detail-table-row"'), 5)
+        self.assertIn("Panel saw and manual work", html)
+        self.assertEqual(html.count('data-sheet-processing-route'), 2)
+        self.assertNotIn('Subcontractor sheet rates', html)
 
         machinery["availability"].update(wood_cnc_router="in_house", wood_edge_bander="in_house")
         cnc = calculate_sheet_processing(report, layout, plan, object_id=oid, machinery=machinery)
@@ -63,7 +64,8 @@ class LaborV1Test(TestCase):
         supplier = calculate_sheet_processing(report, layout, plan, object_id=oid, machinery=machinery)
         self.assertIsNone(supplier["in_house_route"])
         self.assertIsNone(supplier["panel_saw"])
-        self.assertIn("In-house route unavailable", _comparison_html(supplier))
+        self.assertIn('value="in_house" disabled', _comparison_html(supplier))
+        self.assertIn('value="subcontractor" checked', _comparison_html(supplier))
 
     def test_sheet_processing_flags_cutouts_and_keeps_zero_edge_time(self):
         oid = "object-001"
@@ -75,7 +77,7 @@ class LaborV1Test(TestCase):
         self.assertIsNone(result["in_house_route"])
         self.assertTrue(result["panel_saw"]["geometry_review"])
         self.assertEqual(result["panel_saw"]["edging"]["minutes"], 0)
-        self.assertIn("Review contours and cutouts", _comparison_html(result))
+        self.assertIn('value="subcontractor" checked', _comparison_html(result))
 
     def test_item_totals_share_saved_stock_and_show_only_its_issues(self):
         report = {"objects": {
@@ -136,17 +138,15 @@ class LaborV1Test(TestCase):
         self.assertEqual(prep["operator_ex_vat"], 1.62)
         self.assertEqual(configured["file_preparation"]["operator_ex_vat"], 2.35)
         html = _comparison_html(configured)
-        self.assertIn("1.41 min", html)
-        self.assertIn("Our operator", html)
-        self.assertIn("₪100", html)
-        self.assertIn("₪282", html)
-        self.assertIn("₪283", html)
-        bundled = _comparison_html(calculate_labor_v1(
-            layout, plan, file_preparation_parameters=CncFilePreparationParameters(supplier_includes_preparation=True),
-        ))
-        self.assertIn("Included", bundled)
-        self.assertIn("₪281", bundled)
-        self.assertNotIn("₪283", bundled)
+        self.assertIn('data-labor-detail="cnc"', html)
+        self.assertIn('File Preparation', html)
+        self.assertNotIn('Subcontractor sheet rates', html)
+        # Supplier preparation inclusion remains part of pricing, not another
+        # visible comparison column. The selected route is the sole breakdown.
+        bundled = calculate_labor_v1(layout, plan,
+            file_preparation_parameters=CncFilePreparationParameters(supplier_includes_preparation=True))
+        self.assertTrue(bundled['file_preparation']['supplier_includes_preparation'])
+        self.assertEqual(bundled['subcontractor']['bundle_ex_vat'], result['subcontractor']['bundle_ex_vat'])
 
     def test_oversize_back_and_visible_front_are_joined_if_only_standard_stock_is_selected(self):
         report = {"objects": {"object-001": {"parts": [_part("carcass_back"), _part("door_front")]}}}
@@ -212,9 +212,10 @@ class LaborV1Test(TestCase):
         self.assertEqual(supplier["bundle_ex_vat"], 1355.33)
         self.assertEqual(supplier["unpriced_sheets"], 0)
         html = _comparison_html(result)
-        self.assertIn("2800 × 2070 mm", html)
-        self.assertIn("₪130 · Estimate", html)
-        self.assertIn("₪640 · Estimate", html)
+        self.assertIn('value="in_house" checked', html)
+        self.assertNotIn("Subcontractor sheet rates", html)
+        self.assertNotIn("Subcontractor sheet rates", html)
+        self.assertNotIn("Subcontractor sheet rates", html)
 
     def test_veneered_mdf_estimate_uses_resolved_thickness_without_pricing_an_unknown_sheet(self):
         report = {"objects": {"object-001": {"parts": [_part("door_front"), _part("door_front")]}}}
@@ -258,18 +259,13 @@ class LaborV1Test(TestCase):
         self.assertEqual(edge["tape_stock_ex_vat"], 70.8)
         self.assertTrue(edge["tape_stock_complete"])
         html = _comparison_html(result)
-        self.assertIn("Materials<span", html)
-        self.assertIn("Sheets ₪180 · Edge tape ₪71", html)
-        self.assertEqual(html.count('class="object-detail-table-row"'), 5)
-        self.assertEqual(html.count("Estimated cost"), 2)
-        self.assertIn("Tape included", html)
-        self.assertIn("₪125", html)
-        self.assertIn("₪336", html)
-        self.assertIn("₪383", html)
-        plan["object_material_costs"].pop()
-        partial = calculate_labor_v1(build_sheet_layout(report, plan), plan, object_id="object-001")
-        self.assertFalse(partial["edge_banding"]["tape_stock_complete"])
-        self.assertIn("Quote needed", _comparison_html(partial))
+        self.assertIn('value="in_house" checked', html)
+        self.assertNotIn('Subcontractor sheet rates', html)
+        result['selected_route']='subcontractor'
+        external_html=_comparison_html(result)
+        self.assertIn('value="subcontractor" checked', external_html)
+        self.assertIn('₪125', external_html)
+        self.assertNotIn('data-labor-detail="cnc"', external_html)
 
     def test_unpriced_assumption_sheet_keeps_its_workload_and_needs_a_stock_price(self):
         report = {"objects": {"object-001": {"parts": [_part("fixed_panel")]}}}

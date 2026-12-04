@@ -31,7 +31,9 @@ def source_text(source, material=None):
         values = [values]
     spec = (material or {}).get('specification') or {}
     return ' '.join(map(str, [*values, (material or {}).get('source_name', ''),
-                             spec.get('finish', ''), spec.get('coating', ''), spec.get('surface', '')]))
+                             spec.get('finish', ''), spec.get('coating', ''), spec.get('surface', ''),
+                             *[r.get('quote', '') + ' ' + r.get('value', '') for r in source.get('manufacturing_requirements', ())
+                               if r.get('polarity') == 'required']]))
 
 
 def stock_recipe(source, material=None):
@@ -87,7 +89,8 @@ def stock_recipe(source, material=None):
             'glue_length_mm': str(length + 100), 'volume_per_part_mm3': str(volume),
             'species': species, 'grade': grade, 'finish': None if uncoated else 'oil' if oil else 'lacquer',
             'finish_basis': 'source' if oil or uncoated or re.search(r'lacquer|varnish|лак|לכה', text, re.I) else 'wood_lacquer_default',
-            'profile': bool(re.search(r'\bchamfer|edge[^.;]{0,12}radius|radius[^.;]{0,12}edge|фаск|скруглен\w*\s+кром', text, re.I)),
+            'profile': bool(re.search(r'\bchamfer|edge[^.;]{0,12}radius|radius[^.;]{0,12}edge|\bR\s*\d+|רדיוס|מעוגל|עיגול|rounded|פאזה|фаск|скруглен\w*\s+кром', text, re.I)),
+            'groove': bool(re.search(r'\bgroove\b|חריץ|паз', text, re.I)),
             'unsupported_geometry': source.get('shape') not in (None, '', 'rectangle', 'rectangular') or bool(source.get('worktop_cutouts') or source.get('has_internal_cutouts') or source.get('cutouts')),
             'assumptions': ['Dry rough stock estimating recipe; purchased blank allowances included once.'] if stock_form == 'boards' else []}
 
@@ -102,7 +105,7 @@ def collect_parts(plan, *, object_id=None, source_lines=()):
             if material.get('family') != FAMILY:
                 continue
             for source in material.get('part_sources', ()):
-                found[str(oid), source['part_id']] = (material, source)
+                found[str(oid), source['part_id'], (source.get('surface') or {}).get('id', '')] = (material, source)
     for line in source_lines:
         raw = line.get('raw_agent_json')
         facts = raw.get('facts') if isinstance(raw, dict) else None
@@ -110,13 +113,13 @@ def collect_parts(plan, *, object_id=None, source_lines=()):
             continue
         oid = str(object_id or line.get('object_id') or '')
         for source in facts.get('part_sources', ()):
-            found.setdefault((oid, source['part_id']), (facts, source))
+            found.setdefault((oid, source['part_id'], (source.get('surface') or {}).get('id', '')), (facts, source))
     from use_cases.estimation_front_panels import front_panel_controls
     replaced = {(str(oid), part_id) for oid in {key[0] for key in found}
                 for group in front_panel_controls(plan, source_lines, oid) if group['choice'] != 'source'
                 for part_id in group['part_ids']}
     rows = []
-    for (oid, part_id), (material, source) in sorted(found.items()):
+    for (oid, part_id, surface_id), (material, source) in sorted(found.items()):
         if (oid, part_id) in replaced:
             continue
         count = positive(source.get('source_quantity', source.get('quantity')))
@@ -124,7 +127,7 @@ def collect_parts(plan, *, object_id=None, source_lines=()):
         copies = positive((plan.get('object_quantities') or {}).get(oid, 1))
         count = count * scope * copies if count and scope and copies else None
         recipe = source.get('solid_wood_recipe') or stock_recipe(source, material)
-        rows.append({'object_id': oid, 'part_id': part_id, 'quantity': count,
+        rows.append({'object_id': oid, 'part_id': part_id + (':' + surface_id if surface_id and not part_id.endswith(':' + surface_id) else ''), 'quantity': count,
                      'recipe': recipe, 'source': source, 'material': material})
     return rows
 
@@ -139,9 +142,9 @@ def calculate_solid_wood(plan, *, object_id, machinery=None):
             if part['object_id'] == str(object_id):
                 issues.append({'part_id': part['part_id'], 'issue': 'solid_wood_geometry_unresolved'})
             continue
-        key = (recipe['stock_form'], recipe['species'], recipe['rough_thickness_mm'], recipe['finished_thickness_mm'],
-               json.dumps({k: v for k, v in (part['material'].get('specification') or {}).items()
-                           if k not in {'finish', 'coating'}}, sort_keys=True), recipe['profile'])
+        key = (recipe['stock_form'], recipe['species'], str(Decimal(recipe['rough_thickness_mm']).normalize()), str(Decimal(recipe['finished_thickness_mm']).normalize()),
+               json.dumps({k: str(Decimal(str(v)).normalize()) if isinstance(v, (float, int)) and not isinstance(v, bool) else v for k, v in (part['material'].get('specification') or {}).items()
+                           if k not in {'finish', 'coating'}}, sort_keys=True), recipe.get('groove', False), recipe['profile'])
         groups[key].append(part)
     operations, quantity_batches = [], []
     for key, batch in sorted(groups.items(), key=lambda pair: str(pair[0])):
@@ -181,6 +184,8 @@ def calculate_solid_wood(plan, *, object_id, machinery=None):
                     issues.append({'issue': 'solid_wood_external_route', 'machine': code})
         rows += [('size', 'Final sizing', 8, q['count'] * Decimal('5.6')),
                  ('helper', 'Handling assistance', 0, q['area'] * 5)]
+        if key[-2]:
+            rows += [('groove', 'Specified lighting groove', 10, q['count'] * 4 + q['area'] * Decimal('2'))]
         if key[-1]:
             rows += [('profile', 'Specified edge profile', 14, q['perimeter'] * Decimal('1.15'))]
         quantity_batches.append({'own_count': str(own_count), 'other_count': str(total_count - own_count),

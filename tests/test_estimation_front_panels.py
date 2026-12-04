@@ -331,7 +331,7 @@ def test_front_receipt_reuses_saved_labor_without_running_its_calculation(monkey
     saved = {'labor_basis_sha256': 'saved', 'basis_sha256': 'old', 'labor': {'hours': 2, 'total': 100, 'partial': False},
              'labor_blocks': {'sheet_processing': {'hours': 1}, 'assembly': {'hours': 1}}, 'previous_totals': {}}
     lines = pd.DataFrame([{'source': estimation._FULL_COST_SOURCE, 'raw_agent_json': saved}])
-    monkeypatch.setattr(estimation, '_object_detail_material_rows', lambda *a: [{'total': 200}])
+    monkeypatch.setattr(estimation, '_object_detail_material_rows', lambda *a, **kw: [{'total': 200}])
     monkeypatch.setattr(estimation, '_material_rows_from_plan', lambda *a, **kw: [{'total': 200}])
     def forbidden(*a, **kw):
         raise AssertionError('Front material selection reran Labor')

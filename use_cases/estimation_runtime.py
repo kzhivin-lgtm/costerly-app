@@ -440,20 +440,28 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
     from use_cases.estimation import apply_material_plan_allocations
 
     previous = plans.iloc[0]["plan_payload"]
+    route_edits = {owner: edit["route"] for (owner, key), edit in (sheet_edits or {}).items() if key == "__processing_route__"}
+    sheet_edits = {key: value for key, value in (sheet_edits or {}).items() if key[1] != "__processing_route__"}
     revision = front_plan_revision(previous)
     reusable = isinstance(front_preview, dict) and front_preview.get('_front_preview_base') == revision
-    snapshot = deepcopy(front_preview) if reusable else deepcopy(previous) if sheet_edits else previous
+    snapshot = deepcopy(front_preview) if reusable else deepcopy(previous) if sheet_edits or route_edits else previous
     objects = fetch_rfq_object_estimates(client, estimate_id)
     quantities = {str(row["object_id"]): quantity_edits.get(str(row["object_id"]),
                   (previous.get("object_quantities") or {}).get(str(row["object_id"]), row["quantity"]))
                   for _, row in objects.iterrows()}
+    if route_edits:
+        from use_cases.sheet_processing_route import validate_route
+        if not route_edits.keys() <= quantities.keys():
+            raise ValueError("This object is no longer available")
+        snapshot["sheet_processing_choices"] = {**previous.get("sheet_processing_choices", {}),
+                                                **{oid: validate_route(route) for oid, route in route_edits.items()}}
     contexts = {}
     publications = snapshot.pop('_front_preview_publications', []) if reusable else []
     affected = {tuple(owner) for owner in snapshot.pop('_front_preview_owners', [])} if reusable else set()
-    edited_objects = {oid for oid, _ in choices} | {oid for oid, _ in (sheet_edits or {})}
+    edited_objects = {oid for oid, _ in choices} | {oid for oid, _ in (sheet_edits or {})} | set(route_edits)
     technology_changed = False
     editor_catalog = None
-    for oid in edited_objects:
+    for oid in ({oid for oid, _ in choices} | {oid for oid, _ in (sheet_edits or {})}):
         lines = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=oid).to_dict("records")
         from use_cases.estimation_sheet_materials import sheet_panel_controls, group_material, choice_parts, validate_choice
         groups = sheet_panel_controls(snapshot, lines, oid) if sheet_edits else front_panel_controls(snapshot, lines, oid)
@@ -658,13 +666,25 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
         update_rfq_object_estimate_quantity(client, estimate_id=estimate_id, object_id=oid, quantity=quantity)
         update_rfq_detected_object(client, run_id=run_id, object_id=oid, values={"quantity": quantity})
     receipts = {}
-    if affected:
+    if affected or route_edits:
         receipts = apply_material_plan_allocations(client, estimate_id=estimate_id, plan_snapshot=snapshot,
-                                        changed_requirements=affected, changed_quantity_objects=set(quantity_edits),
-                                        preserve_labor=not bool(quantity_edits) and not bool(snapshot.get('_sheet_technology_changed')),
+                                        changed_requirements=affected, changed_quantity_objects=set(quantity_edits) | set(route_edits),
+                                        preserve_labor=not bool(route_edits) and not bool(quantity_edits) and not bool(snapshot.get('_sheet_technology_changed')),
                                         protected_approval_objects=set(quantities) - edited_objects - set(quantity_edits))
-        upsert_rfq_estimate_material_plan(client, estimate_id=estimate_id, company_id=company_id,
-                                         plan_payload=snapshot, plan_status=snapshot["status"])
+        try:
+            upsert_rfq_estimate_material_plan(client, estimate_id=estimate_id, company_id=company_id,
+                                             plan_payload=snapshot, plan_status=snapshot["status"])
+        except Exception:
+            # Route-only edits did not change purchases. Restore the derived
+            # costs of the still-authoritative prior plan if its write failed.
+            if route_edits and not choices and not sheet_edits and not quantity_edits and not norm_edits and not purchase_edits:
+                try:
+                    apply_material_plan_allocations(client, estimate_id=estimate_id, plan_snapshot=previous,
+                        changed_requirements=set(), changed_quantity_objects=set(route_edits), preserve_labor=False,
+                        protected_approval_objects=set(quantities) - set(route_edits))
+                except Exception:
+                    _LOG.exception("Could not reconcile the prior sheet route after a failed plan publication")
+            raise
     # Receipts are returned only after the plan write; they are not persisted in the plan.
     return {**snapshot, "_object_detail_receipts": receipts} if receipts else snapshot
 

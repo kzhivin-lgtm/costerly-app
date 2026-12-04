@@ -24,6 +24,8 @@ def choice_parts(value):
 
 
 def stock_choice(family, spec):
+    if "acrylic" in str(spec.get("surface", "")):
+        return "source"
     if family in {'particleboard', 'melamine_faced_particleboard'}:
         return 'ldsp'
     if family in {'plywood', 'plywood_special'}:

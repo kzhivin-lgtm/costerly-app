@@ -89,3 +89,24 @@ def test_front_replacement_removes_old_solid_recipe_and_finish_effects_remain_bo
     plan['front_panel_choices']={'o':{'front':'ldsp'}}
     assert not calculate_solid_wood(plan,object_id='o')['parts']
     assert not calculate_part_coating(plan,object_id='o')['batches']
+
+
+def test_split_worktop_retains_each_physical_surface_for_labor_coating_and_normalized_batch():
+    from use_cases.solid_wood import collect_parts
+    p=wood_plan(text="בוצ'ר")
+    first=p['parts_check']['o']['materials'][0]; first['specification']={'thickness_mm':40}
+    source=first['part_sources'][0];source['surface']={'id':'left'}
+    source['manufacturing_requirements']=[{'polarity':'required','quote':'עיגול פינות R20','value':'Radius R20 edges'},
+                                        {'polarity':'required','quote':'חריץ','value':'Lighting groove'}]
+    other=deepcopy(first);other['specification']['thickness_mm']=40.0
+    other['part_sources'][0]['surface']={'id':'right'}
+    other['part_sources'][0]['measurements']['length']['mm']=1000
+    p['parts_check']['o']['materials'].append(other)
+    rows=collect_parts(p,object_id='o'); assert len(rows)==2
+    assert {r['recipe']['length_mm'] for r in rows}=={'2000','1000'}
+    audit=calculate_solid_wood(p,object_id='o')
+    assert len(audit['quantity_batches'])==1
+    assert {'groove','profile'}<={r['operation'] for r in audit['operations']}
+    assert 'glue' not in {r['operation'] for r in audit['operations']}
+    coating=calculate_part_coating(p,object_id='o')
+    assert len(coating['parts'])==2

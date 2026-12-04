@@ -94,7 +94,8 @@ def test_actual_cnc_view_has_only_elements_and_work_breakdown_and_terminal_edito
     assert set(parsed.editors)=={'cnc-operator','file-preparation','edge-banding',
         'part-coating','block-assembly','hardware-fitting','additional-assembly','trial-fit','packing','additional-work'}
     assert '>CNC</div>' in html and 'Elements' in html
-    assert 'In-house' not in html and 'Subcontractor' not in html and 'Materials + labor' not in html
+    assert html.count('data-sheet-processing-route') == 2
+    assert 'Subcontractor sheet rates' not in html and 'Materials + labor' not in html
     assert 'Social +25%' in html
 
 

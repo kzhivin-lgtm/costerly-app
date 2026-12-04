@@ -275,7 +275,7 @@ def _physical_unit(row, role, measurements):
 
 
 def _worktop_requirements(row, part_source, object_quantity, families, materials, review_items,
-                          family_alias_context, *, kitchen):
+                          family_alias_context, *, kitchen, parts):
     outline = row.get("worktop_outline") or {}
     surfaces = outline.get("surfaces") or ()
     thickness = row["dimensions"].get("thickness", {}).get("mm")
@@ -315,6 +315,18 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
             specification["surface"] = _DEFAULT_PANEL_SURFACE
         if explicit:
             specification.update(stock_spec)
+        physical_source = {**part_source, "part_id": part_id + ":" + surface["id"], "surface": surface, "evidence_refs": evidence,
+                           "source_quantity": count, "scope_quantity": part_source["scope_quantity"]}
+        if family == "timber_solid_wood_panel" and area_resolved:
+            from use_cases.solid_wood import stock_recipe
+            measurements = {**row["dimensions"], **surface.get("dimensions", {})}
+            physical_source["measurements"] = measurements
+            recipe = stock_recipe(physical_source, {"source_name": source_name, "specification": specification})
+            if recipe:
+                physical_source["solid_wood_recipe"] = recipe
+                specification["thickness_mm"] = float(recipe["rough_thickness_mm"])
+                if recipe["species"]:
+                    specification["species"] = recipe["species"]
         surface_families[surface["material_role"]] = family
         materials[part_id, surface["id"]] = {
             "requirement_id": f"cb-material-{len(materials) + 1:03d}",
@@ -323,9 +335,22 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
             "specification": specification,
             "basis": "ocr_material_note" if explicit else "construction_assumption" if default else "material_unresolved",
             "evidence_refs": evidence, "quantity": quantity, "unit": "m2",
-            "part_sources": [{**part_source, "surface": surface, "evidence_refs": evidence}],
+            "part_sources": [physical_source],
             **({"area_basis": outline["area_basis"]} if area_resolved else {"geometry_pending": True}),
         }
+        if (family == "timber_solid_wood_panel" and area_resolved
+                and physical_source.get("solid_wood_recipe", {}).get("stock_form") == "ready_panel"):
+            # Use the existing physical sheet purchase path, preserving each
+            # finished surface's true axes. Area alone cannot prove stock fit.
+            material = materials[part_id, surface["id"]]
+            material.update(quantity=None, unit=None)
+            parts.append({"part_id": part_id + ":" + surface["id"], "assembly_id": part_source["scope_id"],
+                "component_role": row["role"], "material_requirement_id": material["requirement_id"],
+                "quantity": count * part_source["scope_quantity"],
+                "length_mm": measurements["length"]["mm"], "width_mm": measurements["width"]["mm"],
+                "rotation_allowed": False, "cnc_rotation_allowed": False,
+                "basis": "worktop_outline", "evidence_refs": evidence,
+                "solid_wood_recipe": physical_source["solid_wood_recipe"]})
         if not area_resolved or not family or not count_resolved:
             reason = ("worktop_cut_geometry_unresolved" if not area_resolved else
                       "worktop_material_family_unresolved" if not family else "quantity_unresolved")
@@ -426,7 +451,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             if row["role"] == "shared_worktop":
                 _worktop_requirements(
                     row, part_source, object_quantity, allowed_material_families, materials, review_items,
-                    family_alias_context, kitchen=kitchen,
+                    family_alias_context, kitchen=kitchen, parts=parts,
                 )
                 continue
             unit = _physical_unit(row, role, measurements)
@@ -529,6 +554,16 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             if visible_veneer:
                 name = "Veneered MDF"
                 spec.update(board_type="mdf", surface="veneer_two_sided")
+            finish_requests = [req for req in row.get("manufacturing_requirements", ())
+                               if req.get("kind") == "finish" and req.get("polarity") == "required"]
+            acrylic = [req for req in finish_requests if re.search(r"אקריל|acrylic|акрил", req["quote"] + " " + req["value"], re.I)]
+            if acrylic and family in {"plywood", "plywood_special", "mdf_hdf", "faced_mdf", "melamine_faced_particleboard"}:
+                # The facing constrains the existing board demand. It is not a
+                # transparent PMMA core, nor an extra lacquer material charge.
+                spec["surface"] = "acrylic_faced"
+                name = "Acrylic-faced " + name
+                material_refs = tuple(dict.fromkeys([*material_refs, *[req["source_ref"] for req in acrylic]]))
+                basis = "source_evidence"
             choice = (front_material_choices or {}).get(part_id)
             if choice:
                 name, family, selected_spec = FRONT_MATERIALS[choice]

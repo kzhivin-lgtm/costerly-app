@@ -358,7 +358,7 @@ def _material_editor(context: ObjectDetailContext) -> None:
             st.session_state.pop('object_detail_front_preview', None)
             st.session_state.setdefault("approved_object_keys", set()).discard(context.object_id)
             _reconcile_saved_details(context.estimate_id, context.object_id, plan if isinstance(plan, dict) else {}, data,
-                refresh_labor=any(edit.get("field") in {"object_quantity", "front_material", "sheet_material"} for edit in edits))
+                refresh_labor=any(edit.get("field") in {"object_quantity", "front_material", "sheet_material", "sheet_processing_route"} for edit in edits))
         result.update(
             **({"approved": False} if not preview else {}),
             rows=object_detail_view.material_preview_rows(data),
@@ -377,12 +377,21 @@ def _material_editor(context: ObjectDetailContext) -> None:
             additional_catalog=next((s.get("additional_catalog") for s in data.get("sections", ()) if s.get("key")=="material"),None),
             cost_policy=data.get("cost_policy"),
         )
+        if any(edit.get("field") == "sheet_processing_route" for edit in edits):
+            from screens.estimation_labor_v1 import _route_content_html
+            from use_cases.estimation_labor_v1 import labor_work_metrics
+            state = next((value for identity, value in st.session_state.get("labor_v1_comparisons", {}).items()
+                          if identity[2:] == (context.estimate_id, context.object_id)), None)
+            if state and state.get("status") == "ready":
+                result["sheet_processing_html"] = _route_content_html(state["result"], work=labor_work_metrics(
+                    state, quantity=data.get("cost_quantity", data.get("quantity", 1)), overrides=data.get("labor_hours_overrides")))
+                result["sheet_processing_route"] = state["result"].get("selected_route")
         if (data.get("overhead") or {}).get("status") == "ready":
             result["overhead_html"] = object_detail_view.overhead_section_html({
                 **data["overhead"], "run_id": context.run_id, "estimate_id": context.estimate_id,
                 "object_id": context.object_id,
             })
-        if any(edit.get("field") in {"front_material", "sheet_material", "material_excluded", "additional_material"} or str(edit.get("lineId", "")).startswith(("__sheet_scope__:", "__purchase_scope__:")) for edit in edits):
+        if any(edit.get("field") in {"front_material", "sheet_material", "material_excluded", "additional_material", "sheet_processing_route"} or str(edit.get("lineId", "")).startswith(("__sheet_scope__:", "__purchase_scope__:")) for edit in edits):
             section = data["sections"][0]
             result["material_rows_html"] = object_detail_view.material_rows_html(section["rows"])
             result["front_panels"] = section.get("front_panels", [])

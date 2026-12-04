@@ -60,6 +60,8 @@ def front_material_groups(materials):
             source_choice = "mdf"
         elif material["family"] in {"plywood", "plywood_special"}:
             source_choice = "laminated_plywood" if surface == "laminated_two_sided" else "plywood"
+        if "acrylic" in surface:
+            source_choice = "source"
         groups.append({
             "id": material["requirement_id"], "source_name": material["source_name"],
             "family": material["family"], "specification": dict(spec),

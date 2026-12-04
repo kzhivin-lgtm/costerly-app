@@ -266,7 +266,7 @@ def _cnc_time_breakdown(result, *, inline=False):
             '<summary class="object-detail-disclosure-summary"><span class="object-detail-disclosure-title">CNC time breakdown</span></summary>' + body + '</details>')
 
 
-def _cnc_sheet_html(result, *, elements_html, work):
+def _cnc_route_html(result, work):
     edge_source = result.get('edge_banding') or {}
     edge_applicable = any(edge_source.get(key) for key in ('metres', 'minutes', 'unestimated'))
     operations = (
@@ -278,123 +278,51 @@ def _cnc_sheet_html(result, *, elements_html, work):
     # CNC is one read-only work aggregate, not another charge or editable key.
     body = _cost_band('CNC', operations, work['sheet-processing'], key='cnc',
                       editable=False, aggregate=True, detail_key='cnc')
-    body += '<div class="object-detail-cnc-elements">' + elements_html + '</div>'
-    return _cost_band('Sheet Processing', body, work['sheet-processing'], key='sheet-processing',
-                      editable=False, aggregate=True)
+    return body
 
 
-def _comparison_html(result, *, elements_html='', metrics=None):
-    work = result["work"]
-    internal = result["in_house"]
-    rows = internal["materials"]
-    external = result["subcontractor"]
-    preparation = result["file_preparation"]
-    edge = result["edge_banding"]
-    issues = result["issues"]
-    route = result.get("in_house_route", "cnc")
-    panel_saw = result.get("panel_saw")
-    if not rows and not issues:
-        return _sheet_section('<p class="object-detail-cnc-caption">No sheet processing for this object.</p>' + elements_html,
-                              metrics=metrics if metrics is not None else _sheet_pay_metrics(result))
-    in_house_rows = panel_saw["materials"] if route == "panel_saw" else rows
-    sheet_count = sum(row["sheets"] for row in in_house_rows)
-    count_label = f"{_sheets(sheet_count)} {'sheet' if sheet_count == 1 else 'sheets'}"
-    if route == "panel_saw" and abs(sheet_count - work["sheet_count"]) > 0.005:
-        count_label = f"{_sheets(sheet_count)} in-house / {_sheets(work['sheet_count'])} subcontractor sheets"
-    count_label += f", {work['blank_count']} {'part' if work['blank_count'] == 1 else 'parts'}"
-    operator = internal["operator_ex_vat"]
-    has_work = bool(work["blank_count"])
-    supplier_stock = external["bundle_ex_vat"] if has_work else None
-    supplier_drilling = external["machining_ex_vat"] if has_work else None
-    prep_minutes = preparation["minutes"]
-    prep_cost = preparation["operator_ex_vat"]
-    supplier_includes_prep = preparation["supplier_includes_preparation"]
-    inside_prep_minutes, inside_prep_cost = prep_minutes, prep_cost
-    inside_edge = result.get("cnc_edging", {"method": "Edge bander", "minutes": edge["minutes"],
-                                            "cost": edge["in_house_ex_vat"]})
-    inside_operator_note = f"CNC · {internal['operator_hours']} h" if has_work else ""
-    inside_prep_label = "File preparation"
-    if route == "panel_saw":
-        inside_prep_minutes = panel_saw["preparation_minutes"]
-        inside_prep_cost = panel_saw["preparation_cost"]
-        inside_prep_label = "Layout preparation"
-        operator = panel_saw["operator_cost"]
-        inside_operator_note = "Panel saw and manual drilling"
-        inside_edge = panel_saw["edging"]
-    # Sum the rounded lines so the displayed whole-shekel totals reconcile.
-    internal_labor = round(operator) + round(inside_prep_cost) + round(inside_edge["cost"])
-    sheet_amounts = [row["stock_ex_vat"] for row in in_house_rows if row["sheets"]]
-    priced_sheet_amounts = [amount for amount in sheet_amounts if amount is not None]
-    sheet_stock = sum(priced_sheet_amounts) if priced_sheet_amounts else None
-    sheet_stock_complete = len(sheet_amounts) == len(priced_sheet_amounts)
-    tape_stock = edge["tape_stock_ex_vat"]
-    tape_stock_complete = edge["tape_stock_complete"]
-    materials_complete = sheet_stock_complete and tape_stock_complete
-    material_cost = round(sheet_stock or 0) + round(tape_stock or 0)
-    material_amount = material_cost if sheet_stock is not None or (edge["metres"] and tape_stock is not None) else None
-    material_notes = []
-    if sheet_amounts:
-        material_notes.append(f"Sheets {_money(sheet_stock)}")
-    if edge["metres"]:
-        material_notes.append(f"Edge tape {_money(tape_stock)}")
-    if not materials_complete:
-        material_notes.append("Quote needed")
-    internal_total = internal_labor + material_cost if has_work or prep_minutes or edge["metres"] else None
-
-    supplier_edge = round(edge["supplier_ex_vat"])
-    supplier_edge_complete = not edge["supplier_unpriced_metres"]
-    supplier_edge_notes = []
-    metres = f"{edge['metres']:.1f} m"
-    if edge["metres"]:
-        supplier_edge_notes.append(metres)
-        if edge["supplier_includes_tape"]:
-            supplier_edge_notes.append("Tape included")
+def _route_content_html(result, work=None):
+    selected = result.get("selected_route", "in_house" if result.get("in_house_route", "cnc") else "subcontractor")
+    controls = '<div class="object-detail-sheet-route" data-sheet-route-saved="' + selected + '" role="radiogroup" aria-label="Sheet Processing route">'
+    for value, label in (("in_house", "In-house"), ("subcontractor", "Subcontractor")):
+        checked = ' checked' if value == selected else ''
+        disabled = ' disabled data-route-unavailable="true"' if value == "in_house" and result.get("in_house_route", "cnc") is None else ''
+        controls += (f'<label><input type="radio" name="sheet-processing-route" data-sheet-processing-route value="{value}"{checked}{disabled}> {label}</label> ')
+    controls += '</div>'
+    if selected == "in_house":
+        if result.get("in_house_route", "cnc") == "panel_saw":
+            body = _panel_saw_breakdown(result["panel_saw"], tape_stock=result["edge_banding"]["tape_stock_ex_vat"],
+                tape_stock_complete=result["edge_banding"]["tape_stock_complete"],
+                layout_complete=not result["issues"] and not result["unplaced_blanks"])
         else:
-            supplier_edge += round(tape_stock or 0)
-            supplier_edge_complete = supplier_edge_complete and tape_stock_complete
-            supplier_edge_notes.append(f"Edge tape {_money(tape_stock)}")
-        if not supplier_edge_complete:
-            supplier_edge_notes.append("Quote needed")
+            if work is None:
+                work = labor_work_metrics({"status":"ready", "result":result})
+            body = _cnc_route_html(result, work)
+    else:
+        receipt = result.get("procurement") or {}
+        external, edge = result["subcontractor"], result["edge_banding"]
+        rows = [("Stock and cutting", external["bundle_ex_vat"]),
+                ("Drilling", external["machining_ex_vat"]), ("Edge banding", edge["supplier_ex_vat"])]
+        body = '<table class="object-detail-table"><tbody>' + ''.join(
+            f'<tr><td>{label}</td><td>{_money(amount)}</td></tr>' for label, amount in rows) + '</tbody></table>'
+        if receipt:
+            body += '<p class="object-detail-cnc-caption">Estimated cost ' + _estimate(receipt["amount"], not receipt["partial"]) + '</p>'
+    return '<div data-sheet-processing-content>' + controls + body + '</div>'
 
-    supplier_total = (round(supplier_stock or 0) + round(supplier_drilling or 0) + supplier_edge
-                      if has_work or edge["metres"] else None)
-    if prep_minutes and not supplier_includes_prep:
-        supplier_total = (supplier_total or 0) + round(prep_cost)
-    layout_complete = not issues and not result["unplaced_blanks"]
-    unpriced_sheets = external["unpriced_sheets"]
-    supplier_stock_note = f"{_sheets(unpriced_sheets)} need a quote" if unpriced_sheets else ""
-    duration = f"{inside_prep_minutes:.2f}".rstrip("0").rstrip(".")
-    edging_note = (f"{metres} · {inside_edge['minutes']:.1f} min" if edge["metres"] else "")
-    if edging_note and inside_edge["method"] == "Iron-on":
-        edging_note = " · ".join(("Iron-on", edging_note, inside_edge["note"]))
-    inside_complete = layout_complete and materials_complete and not inside_edge.get("unestimated")
-    comparison_rows = [
-        ((inside_prep_label, _money(inside_prep_cost) if inside_prep_minutes else "—",
-          f"{duration} min" if inside_prep_minutes else ""),
-         ("File preparation", "Included", "") if prep_minutes and supplier_includes_prep else
-         ("File preparation", _money(prep_cost) if prep_minutes else "—", "Our operator" if prep_minutes else "")),
-        (("Operator", _money(operator) if has_work else "—", inside_operator_note),
-         ("Stock and cutting", _estimate(supplier_stock, not unpriced_sheets), supplier_stock_note)),
-        (("Edge banding labor", _estimate(inside_edge["cost"] if edge["metres"] else None,
-                                         not inside_edge.get("unestimated")), edging_note),
-         ("Edge banding", _estimate(supplier_edge if edge["metres"] else None, supplier_edge_complete),
-          " · ".join(supplier_edge_notes))),
-        (("Materials", _estimate(material_amount, materials_complete), " · ".join(material_notes)),
-         ("Drilling allowance", _money(supplier_drilling), f"₪{external['drilling_rate']}/part")),
-        (("Estimated cost", _estimate(internal_total, inside_complete), "Materials + labor"),
-         ("Estimated cost", _estimate(supplier_total, layout_complete and not unpriced_sheets
-                                      and supplier_edge_complete), "Materials + labor")),
-    ]
-    if route is None:
-        comparison_rows = [(None, outside) for _, outside in comparison_rows]
-        comparison_rows[1] = (("In-house route unavailable", "—", "See Machinery settings"), comparison_rows[1][1])
-    comparison = _comparison_table(comparison_rows)
-    details = _cnc_time_breakdown(result)
-    saw_details = _panel_saw_breakdown(panel_saw, tape_stock=tape_stock, tape_stock_complete=tape_stock_complete,
-                                      layout_complete=layout_complete)
-    return _sheet_section(comparison + _supplier_stock_html(external["materials"])
-                          + (details if route == "cnc" else "") + saw_details + elements_html, count_label=count_label,
-                          metrics=metrics if metrics is not None else _sheet_pay_metrics(result))
+
+def _comparison_html(result, *, elements_html='', metrics=None, work=None):
+    physical = result["work"]
+    count = f"{_sheets(physical.get('sheet_count', 0))} sheets, {physical['blank_count']} parts"
+    if not physical["blank_count"] and not result["issues"]:
+        body = '<p class="object-detail-cnc-caption">No sheet processing for this object.</p>'
+    else:
+        body = _route_content_html(result, work=work)
+    metric = metrics if metrics is not None else _sheet_pay_metrics(result)
+    html = _cost_band('Sheet Processing', '<span class="object-detail-cnc-count">' + count + '</span>' + body + '<div class="object-detail-cnc-elements">' + elements_html + '</div>',
+                      metric, key='sheet-processing', editable=bool(result.get('in_house_route') == 'panel_saw' and result.get('selected_route') != 'subcontractor'), aggregate=result.get('in_house_route', 'cnc') == 'cnc')
+    if result.get('selected_route') == 'subcontractor':
+        html = html.replace('data-cost-band="sheet-processing"', 'data-cost-band="sheet-processing" data-sheet-external-hours="' + str(metric['hours'] if metric else 0) + '"', 1)
+    return html
 
 
 def _estimate(value, complete):
@@ -423,9 +351,7 @@ def _labor_html(state, *, elements=None, overlay_revision=None, object_id=None, 
     sheet_metrics, assembly_metrics, total = (work[key] for key in ('sheet-processing', 'block-assembly', 'labor'))
     elements_html = detail_elements_html(elements, revision=overlay_revision, object_id=object_id)
     if state['status'] == 'ready':
-        sheet = (_cnc_sheet_html(state['result'], elements_html=elements_html, work=work)
-                 if state['result'].get('in_house_route', 'cnc') == 'cnc' else
-                 _comparison_html(state['result'], elements_html=elements_html, metrics=sheet_metrics))
+        sheet = _comparison_html(state['result'], elements_html=elements_html, metrics=sheet_metrics, work=work)
     else:
         messages = {
             'preparing': 'Preparing Sheet Processing…', 'running': 'Waiting for Parts Check.',

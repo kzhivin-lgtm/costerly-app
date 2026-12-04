@@ -18,7 +18,7 @@ UNIT_TESTS = [
     "tests/test_detection_geometry_guard.py", "tests/test_detection_v641_large_document_budget.py",
     "tests/test_estimation_understanding_contract.py", "tests/test_estimation_document_components.py", "tests/test_estimation_requirements.py", "tests/test_estimation_geometry_contract_v516.py",
     "tests/test_additional_assembly.py", "tests/test_block_assembly.py",
-    "tests/test_part_coating.py", "tests/test_solid_wood.py", "tests/test_solid_integration.py",
+    "tests/test_part_coating.py", "tests/test_solid_wood.py", "tests/test_sheet_processing_route.py", "tests/test_solid_integration.py",
     "tests/test_material_normalization.py", "tests/test_material_engine.py", "tests/test_material_engine_adapter.py", "tests/test_machinery.py",
     "tests/test_preparation_packing.py", "tests/test_labor_work_editing.py",
     "tests/test_company_profile_preload.py", "tests/test_company_access.py",

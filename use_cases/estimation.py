@@ -96,13 +96,30 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     plan = context["plan"]
     # The purchase table is authoritative, including shared-stock allocation,
     # glass/mirror packages and policy rows. Do not substitute legacy line costs.
-    projected = _object_detail_material_rows(plan, lines, str(obj["object_id"]))
+    projected = _object_detail_material_rows(plan, lines, str(obj["object_id"]), apply_route=False)
+    route_choice = (plan.get("sheet_processing_choices") or {}).get(str(obj["object_id"]))
+    state = None
+    procurement = None
+    availability = context.get("machinery", {}).get("availability") or {}
+    external_route = route_choice == "subcontractor" or (route_choice is None and
+        availability.get("wood_cnc_router") == "not_in_house" and availability.get("wood_panel_saw") == "not_in_house")
+    if external_route and not context.get("preserve_labor"):
+        state = load_object_labor(client, identity=(str(obj["company_id"]), str(obj["run_id"]), estimate_id, str(obj["object_id"])),
+            plan=plan, parts_result=context["parts"] if "payload" in context["parts"] else None,
+            machinery_loader=lambda *_: context["machinery"])
+        procurement = (state.get("result") or {}).get("procurement")
+    elif external_route:
+        prior = next((row.get("raw_agent_json") for row in lines.to_dict("records") if row.get("source") == _FULL_COST_SOURCE), {}) or {}
+        procurement = prior.get("sheet_procurement")
+    if procurement:
+        from use_cases.sheet_processing_route import material_rows
+        projected = material_rows(projected, procurement)
     planned = bool(_material_rows_from_plan(plan, object_id=str(obj["object_id"]))
                    or (plan.get("parts_check") or {}).get(str(obj["object_id"])))
     amounts = [row.get("total", row.get("cost")) for row in projected]
     if planned or (plan.get("material_row_exclusions") or {}).get(str(obj["object_id"])):
         material_batch = sum(_number(value, 0) for value in amounts)
-    material_partial = any(value is None or (isinstance(value, float) and not isfinite(value)) for value in amounts)
+    material_partial = bool(external_route and (not procurement or procurement.get("partial"))) or any(value is None or (isinstance(value, float) and not isfinite(value)) for value in amounts)
     checked = (plan.get("parts_check") or {}).get(str(obj["object_id"])) or {}
     material_partial |= bool(checked.get("unpriced_requirements") or checked.get("has_unresolved_demands"))
     saved = next((row.get("raw_agent_json") for row in lines.to_dict("records")
@@ -123,7 +140,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
         labor_basis = hashlib.sha256(json.dumps({
             "version": _FULL_COST_SOURCE, "build": LABOR_BUILD_VERSION,
             "object_id": obj["object_id"], "estimate_id": estimate_id, "company_id": obj["company_id"],
-            "quantity": quantity, "overrides": overrides, "machinery": context["machinery"],
+            "quantity": quantity, "overrides": overrides, "machinery": context["machinery"], "sheet_processing_choice": route_choice,
             "source": plan.get("parts_check_source"),
             **({'solid_wood_basis': solid_basis['basis_sha256']} if solid_basis['parts'] else {}),
             "sheets": (plan["front_material_source_sheet_basis"] if "front_material_source_sheet_basis" in plan else sheet_layout_basis(plan)), "parts": context["parts"],
@@ -150,7 +167,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
             labor_work = with_coating_work(labor_work, coating, quantity=quantity, overrides=overrides)
             labor = labor_work['labor']
     else:
-        state = load_object_labor(
+        state = state or load_object_labor(
             client, identity=(str(obj["company_id"]), str(obj["run_id"]), estimate_id, str(obj["object_id"])),
             plan=plan, parts_result=context["parts"] if "payload" in context["parts"] else None,
             machinery_loader=lambda *_: context["machinery"],
@@ -176,7 +193,8 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     partial = material_partial or not labor or labor["partial"] or overhead["status"] != "ready"
     summary = {"version": _FULL_COST_SOURCE, "build": LABOR_BUILD_VERSION,
                "basis_sha256": basis, "labor_basis_sha256": labor_basis, "quantity": quantity,
-               "materials_batch": material_batch, "summary_materials": projected, "labor": labor, "overhead": overhead,
+               "materials_batch": material_batch, "summary_materials": projected,
+               "sheet_processing_choice": route_choice, "sheet_procurement": procurement, "labor": labor, "overhead": overhead,
                "quantity_basis": "per_priced_configuration",
                "partial": bool(partial), "self_cost_ex_vat": net, "vat_amount": vat,
                "self_cost_total": round(net + vat, 2),
@@ -1022,7 +1040,7 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
     }
 
 
-def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: str) -> list[dict[str, Any]]:
+def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: str, *, apply_route=True) -> list[dict[str, Any]]:
     rows = _material_rows_from_plan(plan, object_id=object_id)
     from use_cases.estimation_sheet_materials import sheet_rows
     rows = sheet_rows(plan, rows, lines.to_dict('records'), object_id)
@@ -1092,7 +1110,14 @@ def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: st
                 base = legacy_coatings if row['policy_basis'] == 'coatings' else primary
                 row['total'] = round(base * _number(row.get('policy_percent'), 0) / 100, 2)
     from use_cases.estimation_sheet_materials import purchase_row_scopes
-    return sorted(purchase_row_scopes(plan, rows, object_id), key=_material_display_order)
+    rows = sorted(purchase_row_scopes(plan, rows, object_id), key=_material_display_order)
+    if apply_route:
+        saved = next((row.get("raw_agent_json") for row in lines.to_dict("records")
+                      if row.get("source") == _FULL_COST_SOURCE), {}) or {}
+        if saved.get("sheet_processing_choice") == (plan.get("sheet_processing_choices") or {}).get(object_id):
+            from use_cases.sheet_processing_route import material_rows
+            rows = material_rows(rows, saved.get("sheet_procurement"))
+    return rows
 
 
 def _runner_set_size(line: dict[str, Any]) -> int:
@@ -1891,6 +1916,17 @@ def save_object_detail_material_edits(
             if line_id not in BLOCKS:
                 raise ValueError("This labor block is no longer available.")
             labor_hours[line_id] = validate_hours(edit.get("value"))
+            continue
+        if field == "sheet_processing_route":
+            from use_cases.sheet_processing_route import validate_route
+            if preview or line_id != "__sheet_processing_route__":
+                raise ValueError("Invalid sheet processing route change")
+            route = validate_route(edit.get("value"))
+            if route == "in_house":
+                availability = load_sheet_processing_machinery(client, company_id).get("availability") or {}
+                if availability.get("wood_cnc_router") == "not_in_house" and availability.get("wood_panel_saw") == "not_in_house":
+                    raise ValueError("In-house sheet processing is unavailable. Check Machinery settings.")
+            sheet_choices[(object_id, "__processing_route__")] = {"route": route}
             continue
         if field == "front_material" and line_id.startswith("__front_panels__:"):
             from use_cases.estimation_front_panels import validate_front_choices

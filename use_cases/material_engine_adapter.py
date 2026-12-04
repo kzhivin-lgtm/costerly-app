@@ -760,21 +760,22 @@ def _assumption_candidate(
     resolved_key = _assumption_selection_key(
         material_family=material_family, object_id=object_id, requirement_id=requirement_id,
     )
+    allowance = Decimal("30") if material_family == "hardware_handle" else _ASSUMPTION_ALLOWANCE_ILS
     assumption_price = validate_assumption_price_v1({
         "contract_version": ASSUMPTION_PRICE_V1,
         "material_requirement_id": requirement_id,
-        "amount": float(_ASSUMPTION_ALLOWANCE_ILS), "currency": "ILS", "unit": rationale_unit,
+        "amount": float(allowance), "currency": "ILS", "unit": rationale_unit,
         "confidence": 0, "basis_kind": "estimator_allowance",
         "rationale": [
             "No compatible Company Catalog or Israel Reference purchase candidate was available.",
-            f"A fixed 200 ILS allowance was applied for {rationale_unit} ({reason_code}).",
+            f"A fixed {allowance} ILS allowance was applied for {rationale_unit} ({reason_code}).",
         ],
         "source_candidates": [],
     })
     candidate = MaterialSupplyCandidate(
         candidate_id=f"assumption:{object_id}:{requirement_id}:{purchase_kind}",
         material_family=material_family, selection_key=resolved_key,
-        purchase_kind=purchase_kind, price_per_purchase_unit=_ASSUMPTION_ALLOWANCE_ILS,
+        purchase_kind=purchase_kind, price_per_purchase_unit=allowance,
         currency="ILS", purchasable_dimensions=dimensions, authority="assumption",
         display_name=str(material.get("source_name") or material_family),
         package_quantity=material.get("purchase_package_quantity") or 1,

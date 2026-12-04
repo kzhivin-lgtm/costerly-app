@@ -205,6 +205,30 @@ def printed_spans(page, view, inventory, *, fragmented=False):
     return resolved
 
 
+def validated_view_spans(view, spans):
+    """A mistaken OCR digit cannot overrule a corroborated orthographic scale.
+
+    Retain the original source reading in the audit. Never rewrite its digits or
+    infer a replacement caption. A conflicting anchor is omitted only when at
+    least three independent spans across both axes establish one physical scale.
+    """
+    from use_cases.estimation_geometry_scale import corroborated_scale
+    unique = {(row["axis"], tuple(row["bounds"]), row["value_mm"]) for row in spans}
+    calibration = corroborated_scale(view, {view["view_id"]: spans})
+    if len(unique) < 3 or {row["axis"] for row in spans} != {"x", "y"} or not calibration:
+        return spans, []
+    scale, witness = calibration
+    kept, rejected = [], []
+    for row in spans:
+        pixels = (row["bounds"][1] - row["bounds"][0]) * view["width" if row["axis"] == "x" else "height"] / 1000
+        if pixels > 0 and abs(row["value_mm"] / pixels / scale - 1) < .045:
+            kept.append(row)
+        else:
+            rejected.append({**row, "reason": "source_dimension_conflicts_with_corroborated_view_scale",
+                             "scale_witness": witness["source_id"]})
+    return kept, rejected
+
+
 def close(first, second):
     return abs(first - second) <= EDGE_TOLERANCE
 
@@ -549,6 +573,7 @@ def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_
                 ))
             coordinate_inventory = source_object.get("coordinate_dimension_inventory", {})
             printed = {}
+            rejected_anchors = {}
             for vid, view in measurable.items():
                 supplemental = local_inventory.get(vid) or coordinate_inventory.get(vid, [])
                 if analyze["islands"][vid] == "Section" and not supplemental:
@@ -560,7 +585,7 @@ def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_
                     occupied = {row["source_id"] for row in spans}
                     spans.extend(row for row in printed_spans(page, view, supplemental, fragmented=True)
                                  if row["source_id"] not in occupied)
-                printed[vid] = spans
+                printed[vid], rejected_anchors[vid] = validated_view_spans(view, spans)
             readings = resolve_supported_group(obj["planner"], views, analyze["islands"], printed)
             if not readings:
                 readings = resolve_orthographic_group(
@@ -576,7 +601,7 @@ def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_
             results[oid] = {"blocks": [
                 {"block_id": block["id"], "basis": block["basis"],
                  "measurements": readings.get(block["id"], dict.fromkeys(("width", "depth", "height"), unknown))}
-                for block in obj["planner"]["blocks"]], "printed_dimensions": printed}
+                for block in obj["planner"]["blocks"]], "printed_dimensions": printed, "dimension_anchor_review": rejected_anchors}
     result = {"stage": "Block Geometry", "analyze_version": analyze["version"], "provider_calls": 0,
               "source_audit_sha256": analyze["source_audit_sha256"], "objects": results}
     if local_inventory:

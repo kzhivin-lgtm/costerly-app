@@ -170,3 +170,58 @@ def test_one_source_clause_can_name_two_individually_unique_physical_roles():
         {"id":"two shelves","parts":[{"role":"fixed_open_shelf","quantity":1,"dimensions":dims()} for _ in range(2)]}]
     apply_source_requirements(ambiguous,a)
     assert ambiguous["objects"]["one"]["requirement_dispositions"][0]["status"]=="unresolved"
+
+
+@pytest.mark.parametrize("role", ["fixed_open_shelf", "carcass_top", "fixed_panel"])
+def test_fragmented_lighting_requirement_uses_existing_unique_carrier_and_bound_interpretation(role):
+    p=parts();p["objects"]["one"]["blocks"]=[]
+    p["objects"]["one"]["shared_parts"]=[{"id":"component","parts":[{
+        "role":role,"quantity":1,"dimensions":dims(),"instance_ref":"physical:one","material_hint":"panel"}]}]
+    row=req(kind="operation",scope="located_feature",roles=[role,"led_strip_run"],quote="במדף יש לבצע חריץ עבור גוף",
+            value="Groove for integrated lighting on the panel",quantity=None)
+    row=bind_requirements([row],{"source:1":row["quote"]})[0]
+    analyze={"understanding":{"one":{"source_requirements":[row]}}}
+    apply_source_requirements(p,analyze)
+    fixtures=[x for x in p["objects"]["one"]["shared_parts"][0]["parts"] if x["role"]=="light_fixture"]
+    assert len(fixtures)==1 and fixtures[0]["instance_ref"]=="physical:one"
+    assert fixtures[0]["material_note"]["refs"]==["source:1"]
+    apply_source_requirements(p,analyze)
+    assert sum(x["role"]=="light_fixture" for x in p["objects"]["one"]["shared_parts"][0]["parts"])==1
+
+
+def test_ambiguous_lighting_carriers_cannot_be_assigned_to_a_random_panel():
+    p=parts();row=req(kind="operation",scope="located_feature",roles=["carcass_bottom","led_strip_run"],
+        quote="תאורה",value="Integrated lighting",quantity=None)
+    row=bind_requirements([row],{"source:1":row["quote"]})[0]
+    apply_source_requirements(p,{"understanding":{"one":{"source_requirements":[row]}}})
+    assert not any(x["role"]=="light_fixture" for b in p["objects"]["one"]["blocks"] for x in b["parts"])
+    assert p["objects"]["one"]["requirement_dispositions"][0]["status"]=="unresolved"
+
+
+
+def test_joined_ocr_clause_preserves_all_original_blocks_and_unique_owner_binding():
+    evidence={'ocr:p1:b0012':'המדף מעוגל בצד ימין, בצד שמאל - צמוד לעמוד',
+              'ocr:p1:b0013':'הקיים במשרד. במדף יש לבצע חריץ עבור גוף',
+              'ocr:p1:b0014':'תאורה מובנה.'}
+    row=req(kind='operation',scope='located_feature',roles=['fixed_open_shelf','led_strip_run'],
+            source_ref='ocr:p1:b0013',quote='במדף יש לבצע חריץ עבור גוף תאורה מובנה',
+            value='Groove for integrated lighting',quantity=None)
+    bound=bind_requirements([row],evidence)[0]
+    assert bound['source_refs']==['ocr:p1:b0013','ocr:p1:b0014']
+    assert [b['source_text'] for b in bound['source_quote_binding']['blocks']]==list(evidence.values())[1:]
+    # A wrong reference can be rebound only to one exact owned source phrase.
+    bound=bind_requirements([dict(row,source_ref='ocr:p1:b0012')],evidence)[0]
+    assert bound['source_ref']=='ocr:p1:b0013'
+    for changed in [dict(row,quote=row['quote']+' oak'),dict(row,quote='20 mm'),dict(row,source_ref='foreign')]:
+        with pytest.raises(ValueError):bind_requirements([changed],evidence)
+
+
+def test_rebinding_rejects_duplicate_phrases_cross_page_joins_and_changed_numbers():
+    row=req(quote='A panel 20 mm',source_ref='ocr:p1:b1',quantity=None)
+    for evidence in [
+        {'ocr:p1:b1':'unrelated','ocr:p1:b2':row['quote'],'ocr:p1:b3':row['quote']},
+        {'ocr:p1:b1':'A panel','ocr:p2:b2':'20 mm'},
+        {'ocr:p1:b1':'A panel 120 mm'},
+        {'ocr:p1:b1':'A panel 20.5 mm'},
+    ]:
+        with pytest.raises(ValueError):bind_requirements([row],evidence)

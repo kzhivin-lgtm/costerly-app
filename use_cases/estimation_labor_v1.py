@@ -409,7 +409,7 @@ def calculate_labor_v1(
             line.get("authority") == "assumption"
             or line["selection_key"].startswith("assumption:")
         )
-        detail = {"material": group["material"], "thickness_mm": group["thickness_mm"], "size_mm": group["size_mm"]}
+        detail = {"selection_key": group["selection_key"], "material": group["material"], "thickness_mm": group["thickness_mm"], "size_mm": group["size_mm"]}
         if saved_layout is not None:
             sheets = saved_layout["stock_count"]
             usable_stock_rate = price if _positive(price) and not stock_is_assumed else None
@@ -476,6 +476,10 @@ def labor_pay_metrics(hours, *, partial=False, hourly_rate=DISPLAY_HOURLY_RATE):
 
 
 def sheet_pay_metrics(result):
+    if result.get("selected_route") == "subcontractor":
+        prep = result["file_preparation"]
+        hours = Decimal(0) if prep["supplier_includes_preparation"] else Decimal(str(prep["minutes"])) / 60
+        return labor_pay_metrics(hours, partial=bool(result["issues"] or result["unplaced_blanks"]))
     route = result.get('in_house_route', 'cnc')
     work = result['work']
     edge = result.get('cnc_edging', {'minutes': result['edge_banding']['minutes']})
@@ -514,8 +518,10 @@ def labor_work_metrics(state, *, quantity=1, overrides=None):
                 if key in overrides else calculated)
     work = {}
     sheet = sheet_pay_metrics(state['result']) if state['status'] == 'ready' else None
-    sheet = manual('sheet-processing', sheet)
-    if state['status'] == 'ready' and state['result'].get('in_house_route', 'cnc') == 'cnc':
+    external = state.get('result', {}).get('selected_route') == 'subcontractor'
+    if not external:
+        sheet = manual('sheet-processing', sheet)
+    if state['status'] == 'ready' and state['result'].get('in_house_route', 'cnc') == 'cnc' and not external:
         result = state['result']
         edge = result.get('cnc_edging', {'minutes': result['edge_banding']['minutes']})
         values = {
@@ -728,6 +734,11 @@ def _load_object_sheet(client, report, *, company_id, estimate_id, object_id, pl
         report, layout, plan, object_id=object_id,
         machinery={**machinery, 'cnc_operator_wage': float(DISPLAY_HOURLY_RATE)},
     )
+    result["selected_route"] = (plan.get("sheet_processing_choices") or {}).get(object_id) or (
+        "in_house" if result.get("in_house_route") else "subcontractor")
+    from use_cases.sheet_processing_route import validate_route, procurement
+    validate_route(result["selected_route"])
+    result["procurement"] = procurement(result, plan, object_id) if result["selected_route"] == "subcontractor" else None
     result["issues"] = describe_layout_issues(result["issues"], layout, report)
     from use_cases.part_coating import calculate_part_coating
     from use_cases.solid_wood import calculate_solid_wood

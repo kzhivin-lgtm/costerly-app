@@ -136,6 +136,9 @@ def read_plans(_client, estimate_id):
  if scenario().get('front_panels'):
   choice=(STATE/'front-choice').read_text() if (STATE/'front-choice').exists() else 'ldsp'
   rows=[{**row,'plan_payload':front_plan(row['plan_payload'],choice, excluded=(STATE/'sheet-excluded').exists())} for row in rows]
+ if scenario().get('sheet_route') and (STATE/'sheet-route-plan.json').exists():
+  saved=json.loads((STATE/'sheet-route-plan.json').read_text())
+  rows=[{**row,'plan_payload':saved} for row in rows]
  return pd.DataFrame(rows)
 
 def front_plan(plan, choice, excluded=False):
@@ -401,6 +404,18 @@ def fixture_warm_catalog(client,company):
 fixture_catalog_module.warm_sheet_editor_catalog=fixture_warm_catalog
 
 def save_materials(**kwargs):
+ if any(edit.get('field')=='sheet_processing_route' for edit in kwargs['edits']):
+  assert scenario().get('sheet_route')
+  from use_cases import estimation_runtime as runtime
+  runtime.fetch_rfq_estimate_material_plan=read_plans
+  runtime.fetch_rfq_object_estimates=read_objects
+  def publish_route(_client,**values):
+   sleep(float(scenario().get('route_delay',.05)))
+   if scenario().get('route_write_failure'):raise RuntimeError('Controlled route write failure')
+   (STATE/'sheet-route-plan.json').write_text(json.dumps(values['plan_payload'],default=str))
+   record('sheet route saved')
+  runtime.upsert_rfq_estimate_material_plan=publish_route
+  return estimation.save_object_detail_material_edits(**kwargs)
  assert kwargs['estimate_id']==estimate_id and kwargs['object_id']=='object-001'
  if scenario().get('additions') and any(edit['field']=='additional_material' or str(edit.get('lineId','')).startswith('__additional_material__:') for edit in kwargs['edits']):
   from use_cases.estimation_additions import patch_additions

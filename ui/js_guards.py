@@ -2474,7 +2474,10 @@ def install_object_detail_input_guard(
                 button.textContent = approved ? 'APPROVED' : 'APPROVE';
                 return approved;
             };
+            let failedSheetRoute = null;
             const updateSaveControls = (message, failedPreview=false) => {
+                for (const radio of parentDoc.querySelectorAll('[data-sheet-processing-route]')) radio.disabled = !!activeSave || radio.dataset.routeUnavailable === 'true';
+
                 lockSaveNavigation(Boolean(activeSave && !activeSave.preview));
                 let changing = parentDoc.querySelector(".object-detail-material-changing");
                 if (activeSave?.approveAfterSave || activeSave?.preview || activeSave?.frontMaterialPending || ['adding_work', 'adding_material'].includes(activeSave?.operation)) {
@@ -2793,6 +2796,11 @@ def install_object_detail_input_guard(
                 const valueFor = row => {
                     if (row.dataset.costBand === 'solid-wood' && row.hidden) return null;
                     let value;
+                    if (row.dataset.costBand === 'sheet-processing' && row.hasAttribute('data-sheet-external-hours')) {
+                        value = paid(Number(row.dataset.sheetExternalHours) * nextCount / count);
+                        update(row, value);
+                        return value;
+                    }
                     if (row.dataset.laborAggregate === 'true') {
                         const known = children(row).map(valueFor).filter(Boolean);
                         if (!known.length) { clearUnknown(row); return null; }
@@ -2927,7 +2935,7 @@ def install_object_detail_input_guard(
             }
 
             function submitDraft(approveAfterSave = false, preview = false, operation = null, isolatedEdits = null) {
-                if (activeSave || (!preview && !draft.size) || (!isolatedEdits && invalidMaterial())) return;
+                if (activeSave || (!preview && !draft.size && !isolatedEdits) || (!isolatedEdits && invalidMaterial())) return;
                 const submit = parentWindow.__costerlySubmitMaterialEdit;
                 if (typeof submit !== "function") {
                     updateSaveControls("The material editor is connecting. Try again.");
@@ -2949,12 +2957,29 @@ def install_object_detail_input_guard(
             }
 
             function saveMaterialDraft(event) {
+                if (event.target.closest?.('.object-detail-material-save') && failedSheetRoute && !activeSave) {
+                    event.preventDefault();
+                    submitDraft(false, false, 'sheet-route', failedSheetRoute);
+                    return;
+                }
                 if (event.target?.closest?.('[data-field="labor_hours"]')) event.preventDefault();
                 if (event.target?.closest?.(".object-detail-material-save")) {
                     event.preventDefault();event.stopImmediatePropagation();
                     if (activeSave) activeSave.approveAfterSave = false;
                     else submitDraft(false);
                 }
+            }
+
+            function changeSheetProcessingRoute(event) {
+                const input = event.target.closest?.('[data-sheet-processing-route]');
+                if (!input) return;
+                const group = input.closest('[data-sheet-route-saved]');
+                const saved = group.dataset.sheetRouteSaved;
+                if (activeSave || input.value === saved) {
+                    for (const radio of group.querySelectorAll('input')) radio.checked = radio.value === saved;
+                    return;
+                }
+                submitDraft(false, false, 'sheet-route', [{field:'sheet_processing_route', lineId:'__sheet_processing_route__', value:input.value}]);
             }
 
             function changeFrontMaterial(event) {
@@ -3059,6 +3084,9 @@ def install_object_detail_input_guard(
                     return;
                 }
                 if (result.error) {
+                    if (submitted.some(edit => edit.field === 'sheet_processing_route')) failedSheetRoute = submitted;
+                    for (const group of parentDoc.querySelectorAll('[data-sheet-route-saved]'))
+                        for (const radio of group.querySelectorAll('input')) radio.checked = radio.value === group.dataset.sheetRouteSaved;
                     for (const row of materialRows()) {
                         for (const input of row.querySelectorAll("[data-field][data-line-id]")) {
                             const key = editKey(contextFor(input));
@@ -3068,12 +3096,22 @@ def install_object_detail_input_guard(
                     updateSaveControls(result.error, result.preview);
                     return;
                 }
+                if (submitted.some(edit => edit.field === 'sheet_processing_route')) failedSheetRoute = null;
+                const sheetRoute = parentDoc.querySelector('[data-cost-band="sheet-processing"]');
+                if (sheetRoute && result.sheet_processing_route) {
+                    if (result.sheet_processing_route === 'subcontractor') sheetRoute.dataset.sheetExternalHours = String(result.labor_block_hours?.['sheet-processing'] ?? 0);
+                    else delete sheetRoute.dataset.sheetExternalHours;
+                }
                 const focused = parentDoc.activeElement;
                 const current = focused?.dataset?.lineId && materialField(focused.dataset.field)
                     ? {...contextFor(focused), value: materialValue(focused)} : null;
                 for (const edit of result.preview ? [] : submitted) {
                     const key = editKey(edit);
                     if (draft.get(key)?.value === edit.value || Number(draft.get(key)?.value) === Number(edit.value)) draft.delete(key);
+                }
+                if (result.sheet_processing_html) {
+                    const host = parentDoc.querySelector('[data-sheet-processing-content]');
+                    if (host) host.outerHTML = result.sheet_processing_html;
                 }
                 reconcileFrontMaterialRows(result);
                 reconcileReferenceLists(result.reference_lists);
@@ -3739,6 +3777,7 @@ def install_object_detail_input_guard(
             parentDoc.addEventListener("paste", handlePaste, true);
             parentDoc.addEventListener("input", handleInput, true);
             parentDoc.addEventListener("change", changeFrontMaterial, true);
+            parentDoc.addEventListener("change", changeSheetProcessingRoute, true);
             parentDoc.addEventListener("click", saveMaterialDraft, true);
             parentDoc.addEventListener("click", blockSaveNavigation, true);
             parentDoc.addEventListener("click", prepareApproveSnapshot, true);
@@ -3770,6 +3809,7 @@ def install_object_detail_input_guard(
                 parentDoc.removeEventListener("paste", handlePaste, true);
                 parentDoc.removeEventListener("input", handleInput, true);
                 parentDoc.removeEventListener("change", changeFrontMaterial, true);
+                parentDoc.removeEventListener("change", changeSheetProcessingRoute, true);
                 parentDoc.removeEventListener("click", saveMaterialDraft, true);
                 parentDoc.removeEventListener("click", blockSaveNavigation, true);
                 parentDoc.removeEventListener("click", prepareApproveSnapshot, true);
