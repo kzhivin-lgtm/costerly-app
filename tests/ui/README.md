@@ -1,3 +1,12 @@
+Labor V5.18 retains all11browser suites and every existing scenario/deadline.
+Objects V2 adds typing a manual name followed directly by Continue, without Tab
+or waiting for blur, then Project and File Review reopen verification. Calculation
+keeps all six original material options and adds ready laminated plywood. Full
+Python selection adds bounded physical/context ownership and source-unit tests,
+name CAS idempotence, finish-separated stock, no-coating/edging and canonical
+labels. The catalog migration is checked against real existing data in one
+transaction with rollback before publication and verified after applying.
+
 Labor V5.15 explicitly restores the complete V5.14 source and behavior. The new
 native-geometry regression checks use real generated PDFs at seven pen weights,
 including true hairlines, and two page scales. Thickness cannot discard panel

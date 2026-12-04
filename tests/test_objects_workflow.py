@@ -171,8 +171,8 @@ def test_failed_saved_read_cannot_confirm_prices(monkeypatch):
     assert session["final_approval_error"]
 def test_project_title_preserves_file_review_value_without_identity_repair():
     from ui.objects_workflow import project_title
-    assert project_title(' A3 ') == 'Project A3'
-    assert project_title('ADA') == 'Project ADA'
+    assert project_title(' A3 ') == 'Project: A3'
+    assert project_title('ADA') == 'Project: ADA'
     for value in (None,'','  ','Unknown','unknown'):
         assert project_title(value) == 'Project'
 

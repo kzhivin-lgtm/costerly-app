@@ -119,7 +119,7 @@ def test_invalid_extra_light_does_not_erase_a_valid_shelf():
     ("alternative", "all_matching_parts", 0),
     ("uncertain", "all_matching_parts", 0),
     ("required", "unresolved", 0),
-    ("required", "all_matching_parts", 1),
+    ("required", "all_matching_parts", 2),
 ])
 def test_only_required_scoped_source_requirements_trigger_component_binding(polarity,scope,expected_calls):
     from tools.estimation_document_components import resolve
@@ -138,3 +138,147 @@ def test_only_required_scoped_source_requirements_trigger_component_binding(pola
         lambda *a,**k:{"output_config":{}},lambda value:value)
     assert len(calls)==expected_calls
     assert result["components"]==[]
+
+
+def physical_group(role, box):
+    row=group();row["role"]=role
+    row["surfaces"][0]["physical_source"]={"view_id":"front","bbox_crop_1000":box}
+    return row
+
+
+def physical_views():
+    return {"front":{"view_id":"front","object_id":"one","page":1,"width":1000,"height":1000,"bbox_normalized":[.1,.1,.9,.9]}}
+
+
+def test_shared_context_can_support_distinct_physical_shelf_and_worktop():
+    result=bind({"components":[physical_group("fixed_open_shelf",[100,100,900,120]),
+                               physical_group("worktop",[100,400,900,420])]},
+                observed(),{"one":{}},views=physical_views())
+    assert len(result["components"])==2 and not result["audit"]["rejected"]
+    assert result["audit"]["represented"]==1
+    owners=[c["surfaces"][0]["observations"][0]["id"] for c in result["components"]]
+    assert len(set(owners))==2
+    assert all(c["surfaces"][0]["supporting_observations"][0]["id"]=="a" for c in result["components"])
+
+
+@pytest.mark.parametrize("box",[[100,100,900,120],[101,101,899,121]])
+def test_shared_or_overlapping_primary_regions_cannot_create_two_material_components(box):
+    result=bind({"components":[physical_group("fixed_open_shelf",[100,100,900,120]),
+                               physical_group("worktop",box)]},observed(),{"one":{}},views=physical_views())
+    assert not result["components"] and result["audit"]["rejected"]
+
+
+def test_duplicate_surface_inside_one_component_cannot_double_area():
+    g=physical_group("worktop",[100,400,900,420]);g["surfaces"]*=2
+    result=bind({"components":[g]},observed(),{"one":{}},views=physical_views())
+    assert not result["components"]
+
+
+@pytest.mark.parametrize("view",["foreign",[],None])
+def test_physical_source_requires_owned_view(view):
+    g=physical_group("fixed_open_shelf",[100,100,900,120]);g["surfaces"][0]["physical_source"]["view_id"]=view
+    assert not bind({"components":[g]},observed(),{"one":{}},views=physical_views())["components"]
+
+
+@pytest.mark.parametrize("units,expected",[(["cm","cm"],200),(["cm"],None),(["cm","mm"],None)])
+def test_bare_image_number_requires_same_view_unit_consensus(units,expected):
+    anchors={str(i):{"object_id":"one","view_id":"front","unit_basis":u,"source_id":str(i),"value_mm":1000}
+             for i,u in enumerate(units)}
+    r=bind({"components":[group([note(quote="20")])]},observed(),{"one":{}},anchors)
+    size=r["components"][0]["surfaces"][0]["dimensions"].get("width",{}).get("mm")
+    assert size==expected
+    if expected:assert r["components"][0]["surfaces"][0]["dimensions"]["width"]["unit_basis"]=="source_view_dimension_consensus"
+
+
+def test_other_view_unit_consensus_cannot_calibrate_image_number():
+    anchors={str(i):{"object_id":"one","view_id":"other","unit_basis":"cm","source_id":str(i),"value_mm":1000} for i in range(2)}
+    r=bind({"components":[group([note(quote="20")])]},observed(),{"one":{}},anchors)
+    assert not r["components"][0]["surfaces"][0]["dimensions"]
+
+
+def resolver_case(invoke, *, findings=True):
+    from tools.estimation_document_components import resolve
+    inventory={"objects":{"one":{"source_review_findings":([{"role":"fixed_open_shelf","source":observed()["a"]["source"]}] if findings else [])}},
+               "sheets":[{"views":[{"id":"front","type":"Front elevation"}]}]}
+    analyze={"understanding":{"one":{"source_requirements":[{"kind":"material","roles":["fixed_open_shelf"],"polarity":"required","scope":"all_matching_parts"}]}},"islands":{"front":"Front elevation"}}
+    from tools.estimation_document_components import candidates
+    obs=candidates(inventory,physical_views())
+    def actual_invoke(stage,request,validate):
+        def with_source_id(raw):
+            raw=deepcopy(raw)
+            for component in raw['components']:
+                for surface in component['surfaces']:
+                    surface['observation_ids']=[next(iter(obs)) if value=='a' else value for value in surface['observation_ids']]
+            return validate(raw)
+        return invoke(stage,request,with_source_id)
+    return resolve(actual_invoke,[],analyze,inventory,physical_views(),{"front":[]},
+        {"objects":{"one":{"printed_dimensions":{}}}},lambda *a,**k:{"output_config":{}},lambda x:x)
+
+
+def measured_group(box):
+    g=physical_group("fixed_open_shelf",box)
+    g["surfaces"][0]["dimension_notes"]=[note(),note(axis="length",quote="190 cm",number=190)]
+    return g
+
+
+def test_bounded_correction_keeps_each_measured_shelf_even_if_same_role():
+    calls=[];good=measured_group([100,100,900,120]);other=physical_group("fixed_open_shelf",[100,300,900,320])
+    def invoke(stage,request,validate):
+        calls.append(stage)
+        if len(calls)==1:return validate({"components":[good,other]})
+        return validate({"components":[measured_group([100,300,900,320])]})
+    r=resolver_case(invoke)
+    assert len(calls)==2 and len(r["components"])==2
+    assert not r["audit"]["remaining_issues"]
+
+
+def test_failed_correction_does_not_erase_measured_sibling_or_retry_forever():
+    calls=[];good=measured_group([100,100,900,120]);other=physical_group("fixed_open_shelf",[100,300,900,320])
+    def invoke(stage,request,validate):
+        calls.append(stage)
+        if len(calls)==1:return validate({"components":[good,other]})
+        raise TimeoutError("bounded test failure")
+    r=resolver_case(invoke)
+    assert len(calls)==2 and len(r["components"])==2
+    assert r["audit"]["remaining_issues"] and r["audit"]["correction_error"]
+
+
+def test_missing_observations_still_preserve_required_shelf_completeness():
+    def forbidden(*args):raise AssertionError("No owned image observations to bind")
+    r=resolver_case(forbidden,findings=False)
+    assert r["audit"]["required_roles_by_object"]=={"one":["fixed_open_shelf"]}
+
+
+def test_corrective_crop_adjustment_replaces_unresolved_owner_without_appending_old_one():
+    calls=[];initial=physical_group("fixed_open_shelf",[100,300,900,320])
+    def invoke(stage,request,validate):
+        calls.append(stage)
+        return validate({"components":[initial if len(calls)==1 else measured_group([100,300,900,325])]})
+    r=resolver_case(invoke)
+    assert len(calls)==2 and len(r["components"])==1
+    assert not r["audit"]["remaining_issues"] and not r["audit"]["rejected"]
+
+
+@pytest.mark.parametrize("value,unit,expected",[(20,"cm",200),(200,"mm",200),(.2,"m",200),
+                                               (20,"mm",None),(200,"cm",None),(30,"cm",None)])
+def test_source_literal_accepts_only_mathematically_equivalent_unit_pairs(value,unit,expected):
+    r=bind({"components":[group([note(number=value,unit=unit)])]},observed(),{"one":{}})
+    d=r["components"][0]["surfaces"][0]["dimensions"].get("width",{})
+    assert d.get("mm")==expected
+    if expected and unit!="cm":
+        assert d["printed_measurement"]=={"number":20,"unit":"cm"}
+        assert d["source_quote"]==note()["quote"]
+
+
+def test_bare_number_conversion_still_requires_consistent_same_view_units():
+    anchors={str(i):{"object_id":"one","view_id":"front","unit_basis":"cm","source_id":str(i),"value_mm":1000} for i in range(2)}
+    raw={"components":[group([note(quote="20",number=200,unit="mm")])]}
+    assert bind(raw,observed(),{"one":{}},anchors)["components"][0]["surfaces"][0]["dimensions"]["width"]["mm"]==200
+    assert not bind(raw,observed(),{"one":{}})["components"][0]["surfaces"][0]["dimensions"]
+
+
+@pytest.mark.parametrize("quote,number,unit",[("length 1 m, depth 20 cm",20,"m"),("weight 20 kg",200,"mm")])
+def test_unit_proof_cannot_mix_unrelated_numbers_and_units(quote,number,unit):
+    anchors={str(i):{"object_id":"one","view_id":"front","unit_basis":"cm","source_id":str(i),"value_mm":1000} for i in range(2)}
+    r=bind({"components":[group([note(quote=quote,number=number,unit=unit)])]},observed(),{"one":{}},anchors)
+    assert not r["components"][0]["surfaces"][0]["dimensions"]

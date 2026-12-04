@@ -26,7 +26,7 @@ def calculate(plan, **kwargs):
 
 
 @pytest.mark.parametrize('choice,finish,rate', [('ldsp',None,None),('mdf','enamel',16),
-    ('veneered_mdf','lacquer',22),('veneered_mdf_oil','oil',22),('plywood','lacquer',22),('plywood_oil','oil',22)])
+    ('veneered_mdf','lacquer',22),('veneered_mdf_oil','oil',22),('plywood','lacquer',22),('plywood_oil','oil',22),('laminated_plywood',None,None)])
 def test_approved_front_finish_matrix(choice, finish, rate):
     result=calculate(coating_plan(choice))
     assert [b['finish'] for b in result['batches']]==([finish] if finish else [])

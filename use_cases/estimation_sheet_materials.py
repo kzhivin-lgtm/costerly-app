@@ -27,7 +27,7 @@ def stock_choice(family, spec):
     if family in {'particleboard', 'melamine_faced_particleboard'}:
         return 'ldsp'
     if family in {'plywood', 'plywood_special'}:
-        return 'plywood'
+        return 'laminated_plywood' if spec.get('surface') == 'laminated_two_sided' else 'plywood'
     if family in {'mdf_hdf', 'faced_mdf'} and spec.get('board_type') != 'hdf':
         return 'veneered_mdf' if 'veneer' in str(spec.get('surface', '')) else 'mdf'
     return 'source'

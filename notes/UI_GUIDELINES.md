@@ -3,6 +3,24 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V5.18, owner approved4December2026
+
+Continue captures the current native object-name value into the prepared Project
+snapshot without synchronous IO. A fresh estimate persists it before immutable
+input creation; an existing estimate uses a name-only job on the existing RFQ
+executor and scoped1.5s refresh. Late Naming cannot overwrite a pending manual
+choice; failure reconciles canonical names through the existing error path.
+Preserve native focus, financial edits, IDs, issued snapshots and zero Parts
+Check launches for name-only changes. The header is `Project: <name>`.
+Native Object name uses session persistence so returning to File Review restores
+the same canonical draft in the browser without an extra read or rerun.
+
+Israel unstated sheet construction defaults to two-sided laminated plywood17mm.
+Explicit source stock/thickness and user choices remain authoritative. A separate
+Laminated Plywood choice retains the six original material/finish choices. Ready
+laminate needs edging, with no added painting/lacquering. Preserve sheet rounding,
+shared allocation, thin backing and historical issued bytes.
+
 ## Labor V5.15, owner approved3December2026
 
 The owner explicitly restores the complete V5.14 product/test/tool behavior,

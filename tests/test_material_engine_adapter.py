@@ -1214,3 +1214,40 @@ def test_sheet_costs_stay_positive_for_zero_topup_and_ignore_review_order():
     assert upgraded["lines"][0]["object_purchases"]["A"]["quantity"] == 1
     assert upgraded["lines"][0]["object_purchases"]["A"]["manual"]
     assert rebalance_saved_sheet_costs(upgraded) == (upgraded, set())
+
+
+@pytest.mark.parametrize("surface", ["raw", "laminated", "laminated_two_sided"])
+def test_plywood_finish_cannot_select_unproven_or_different_finish(surface):
+    rows=[{**_item(name), "specifications":{**_item()["specifications"], **spec}}
+          for name,spec in [("unknown",{}),("raw",{"surface":"raw"}),
+                            ("laminated",{"surface":"laminated"}),
+                            ("two-sided",{"surface":"laminated_two_sided"})]]
+    _,c=company_supply_candidates(requirement_name="Plywood",material_family="plywood",
+        specifications={"thickness_mm":18,"surface":surface},company_material_items=rows,
+        company_offers=[_offer(r["company_material_id"],item_id=r["company_material_id"]) for r in rows],
+        material_pricing_policies=[_policy()],material_families=[_family()])
+    expected={"raw":{"raw"},"laminated":{"laminated","two-sided"},"laminated_two_sided":{"two-sided"}}[surface]
+    assert {x.offer_id for x in c}==expected
+    positions=[_reference_position(r["company_material_id"],specifications=r["specifications"],
+        prices=[_reference_price()],formats=[_reference_format()]) for r in rows]
+    _,c=israel_reference_supply_candidates(material_family="plywood",
+        specifications={"thickness_mm":18,"surface":surface},reference_positions=positions,
+        material_pricing_policies=[_policy()],material_families=[_family()])
+    assert {x.candidate_id.split(":")[1] for x in c}==expected
+
+
+def test_raw_and_two_sided_plywood_use_separate_purchase_groups():
+    facts={}
+    items=[];offers=[]
+    for surface in ["raw","laminated_two_sided"]:
+        f=_facts(surface,"cut");f["composition_version"]="cb_parts_material_demand_v1"
+        f["materials"][0]["specification"]["surface"]=surface
+        facts[surface]=f
+        items.append({**_item(surface),"specifications":{**_item()["specifications"],"surface":surface}})
+        offers.append(_offer(surface,item_id=surface))
+    c=_catalogs(*offers);c["items"]=items
+    result=build_material_plan(facts_by_object=facts,catalogs=c)
+    assert result.plan.status=="planned"
+    assert len(result.plan.lines)==2
+    assert {x.candidate_id.split(":")[1] for x in result.plan.lines}=={"raw","laminated_two_sided"}
+    assert all("plywood_surface:" not in label for _,label in result.candidate_display_names)

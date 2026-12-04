@@ -9,14 +9,15 @@ FRONT_MATERIALS = {
     "ldsp": (MFC_DISPLAY_NAME, "melamine_faced_particleboard", {}),
     "veneered_mdf": ("MDF Veneered", "mdf_hdf", {"board_type": "mdf", "surface": "veneer_two_sided"}),
     "mdf": ("MDF Raw", "mdf_hdf", {"board_type": "mdf", "surface": "raw"}),
-    "plywood": ("Plywood", "plywood", {}),
+    "plywood": ("Plywood", "plywood", {"surface": "raw"}),
+    "laminated_plywood": ("Laminated plywood", "plywood", {"surface": "laminated_two_sided"}),
     "veneered_mdf_oil": ("MDF Veneered", "mdf_hdf", {"board_type": "mdf", "surface": "veneer_two_sided"}),
-    "plywood_oil": ("Plywood", "plywood", {}),
+    "plywood_oil": ("Plywood", "plywood", {"surface": "raw"}),
 }
 FRONT_LABELS = {
     "ldsp": MFC_DISPLAY_NAME, "veneered_mdf": "MDF Veneered · Lacquer",
     "veneered_mdf_oil": "MDF Veneered · Oil", "mdf": "MDF Raw · Enamel/Lacquer",
-    "plywood": "Plywood · Lacquer", "plywood_oil": "Plywood · Oil",
+    "laminated_plywood": "Laminated Plywood", "plywood": "Plywood · Lacquer", "plywood_oil": "Plywood · Oil",
 }
 
 
@@ -58,7 +59,7 @@ def front_material_groups(materials):
         elif material["family"] == "mdf_hdf" and spec.get("board_type") != "hdf":
             source_choice = "mdf"
         elif material["family"] in {"plywood", "plywood_special"}:
-            source_choice = "plywood"
+            source_choice = "laminated_plywood" if surface == "laminated_two_sided" else "plywood"
         groups.append({
             "id": material["requirement_id"], "source_name": material["source_name"],
             "family": material["family"], "specification": dict(spec),

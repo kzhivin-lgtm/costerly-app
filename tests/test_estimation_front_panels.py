@@ -9,6 +9,7 @@ from ui.object_detail_view import front_panels_html
 
 def source():
     parts = [{"role": role, "owner_id": "B01", "block_id": "B01", "quantity": 1,
+              "material_note": {"basis":"ocr_material_note","source_text":["LDSP 17 mm"],"refs":["source:material"]},
               "dimensions": {axis: {"mm": value, "basis": "source_dimension", "refs": ["dimension"]}
                              for axis, value in (("length", 700), ("width", 400), ("thickness", 17))}}
              for role in ("door_front", "drawer_front", "lift_up_front", "fixed_panel", "carcass_side")]
@@ -131,25 +132,26 @@ def test_catalog_type_selector_rejects_other_groups_and_materials():
     assert front_panels_html([]) == ""
 
 
-def test_selector_has_six_approved_material_and_finish_types_for_an_existing_ldsp_group():
+def test_selector_retains_six_original_choices_and_adds_laminated_plywood():
     from use_cases.estimation_front_panels import front_panel_controls
 
     group = facts()["front_panel_groups"][0]
     controls = front_panel_controls({"front_panel_groups": {"one": [group]}}, [], "one")
     rendered = front_panels_html(controls)
-    assert rendered.count('<option ') == 6
+    assert rendered.count('<option ') == 7
+    assert '<option value="laminated_plywood">Laminated Plywood</option>' in rendered
     assert 'aria-label="Front panels"' in rendered
     assert all(label in rendered for label in ("LDSP", "MDF Veneered", "MDF Raw", "Plywood"))
 
 
-def test_explicit_metal_keeps_original_and_all_six_replacement_options():
+def test_explicit_metal_keeps_original_and_all_seven_replacement_options():
     from use_cases.estimation_front_panels import front_panel_controls
 
     group = {**facts()["front_panel_groups"][0], "source_name": "Steel sheet 2 mm",
              "source_choice": None, "family": "sheet_steel", "thickness_mm": 2}
     controls = front_panel_controls({"front_panel_groups": {"one": [group]}}, [], "one")
     rendered = front_panels_html(controls)
-    assert rendered.count('<option ') == 7
+    assert rendered.count('<option ') == 8
     assert '<option value="source" selected>Steel sheet 2 mm</option>' in rendered
 
 
@@ -254,7 +256,7 @@ def _patch_witness():
         families.append({'family_id': family, 'family_code': family, 'active': True})
         policies.append({'family_id': family, 'active': True, 'purchase_format_policy': 'standard_sheet_2400x1220',
                          'pricing_key_attribute_codes': ['board_type', 'surface', 'thickness'] if family == 'mdf_hdf' else ['thickness']})
-        specs = [{'thickness': 17}]
+        specs = [{'thickness': 17, **({'surface':'raw'} if family == 'plywood' else {})}]
         if family == 'mdf_hdf':
             specs = [{'board_type': 'mdf', 'surface': 'raw', 'thickness': 17},
                      {'board_type': 'mdf', 'surface': 'veneer_two_sided', 'thickness': 18}]
@@ -423,3 +425,24 @@ def test_new_purchase_row_can_be_edited_before_the_front_choice_is_saved(monkeyp
                {'field': 'purchase_quantity', 'lineId': '__material_purchase__:' + key, 'value': '4'}])
     assert submitted[0]['front_preview'] is cached
     assert list(submitted[0]['purchase_edits'].values()) == [4]
+
+
+def test_new_unstated_panel_default_keeps_factory_laminate_identity_in_front_and_body():
+    from use_cases.estimation_sheet_materials import sheet_panel_controls
+    from use_cases.estimation_front_panels import front_material_finish
+    report,inputs,context=source()
+    for part in report['objects']['one']['parts']:part.pop('material_note')
+    result=calculate_cb_materials(parts_report=report,input_rows=inputs,catalog_context=context)
+    facts=result['facts_by_object']['one']
+    sheets=[m for m in facts['materials'] if m['family']=='plywood']
+    assert sheets and all(m['specification']['surface']=='laminated_two_sided' for m in sheets)
+    assert facts['front_panel_groups'][0]['source_choice']=='laminated_plywood'
+    assert front_material_finish('laminated_plywood') is None
+    assert facts['edge_runs'] and all(r['tape_kind']=='pvc' for r in facts['edge_runs'])
+    from use_cases.part_coating import calculate_part_coating,coating_material_rows
+    lines=[{'section':'material','raw_agent_json':{'facts':m}} for m in facts['materials']]
+    coating=calculate_part_coating(result['material_plan'],object_id='one',source_lines=lines)
+    assert coating['hours']=='0' and coating_material_rows(coating)==[]
+    restored=calculate_cb_materials(parts_report=report,input_rows=inputs,catalog_context=context,
+        front_panel_choices={'one':{facts['front_panel_groups'][0]['id']:'laminated_plywood'}})
+    assert facts['materials']==restored['facts_by_object']['one']['materials']

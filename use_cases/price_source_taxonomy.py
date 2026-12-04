@@ -1304,6 +1304,33 @@ def _taxonomy_material_name(rule: TaxonomyRule, attributes: Mapping[str, Any]) -
     return canonical_material_display_name(rule.family, attributes)
 
 
+def _apply_plywood_facing(row, attributes):
+    """Supplier facing notation is a stock fact, never a quantity multiplier.
+
+    Interpret only the original description of a proven plywood row. Keep
+    decor in raw evidence; it cannot split this assorted stock identity.
+    """
+    raw=str(row.get("raw_description") or "")
+    faces=set()
+    for match in re.finditer(r"(?<!\d)(?:([12])\s*\*(?!\s*\d)|\*\s*([12])(?!\d))",raw):
+        prefix=raw[:match.start()].rstrip()
+        if prefix and prefix[-1].isdigit():continue
+        if re.search(r"(?:qty|quantity|כמות)\s*$",prefix,re.I):continue
+        faces.add(int(match.group(1) or match.group(2)))
+    uncoated=bool(re.search(r"(?<![א-ת])גלוי(?![א-ת])|\b(?:raw|uncoated|unlaminated)\b",raw,re.I))
+    if len(faces)>1 or faces and uncoated:
+        row["status"]="needs_review"
+        row["reason_codes"]=sorted({*row.get("reason_codes",()),"material_surface_conflict"})
+        return
+    if uncoated:
+        attributes["surface"]="raw"
+    elif faces:
+        attributes["surface"]="laminated_"+("two" if next(iter(faces))==2 else "one")+"_sided"
+        attributes["colour"]=attributes["finish"]=""
+        if attributes.get("brand_basis") != "catalog":
+            attributes["brand"]="";attributes["brand_basis"]="unknown"
+
+
 def _discard_redundant_plywood_brand(attributes: dict[str, Any]) -> None:
     """Keep plywood trade variants once, as a secondary source fact.
 
@@ -1492,6 +1519,7 @@ def apply_material_taxonomy(
     _apply_family_pricing_facts(attributes, family=rule.family, text=text)
     if rule.family == "plywood":
         _discard_redundant_plywood_brand(attributes)
+        _apply_plywood_facing(row,attributes)
     attributes = normalize_identity_attributes(attributes)
     if rule.category in sheet_categories or rule.family == "solid timber":
         # Model-generated dimensions are not source evidence. Rebuild this

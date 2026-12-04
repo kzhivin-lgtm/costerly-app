@@ -40,6 +40,9 @@ _ROLES = {
 _COUNT_ROLES = {"leg", "drawer_slide", "pull_out_shelf_slide", "hinge", "gas_lift", "light_fixture"}
 _LDSP_FAMILY = "melamine_faced_particleboard"
 _LDSP_DEFAULT_THICKNESS_MM = 17
+_DEFAULT_PANEL_FAMILY = "plywood"
+_DEFAULT_PANEL_SURFACE = "laminated_two_sided"
+_DEFAULT_PANEL_THICKNESS_MM = 17
 _BACKING_FAMILY = "plywood_special"
 _BACKING_CATALOG_NAME = "Plywood, 5 mm, HPL-faced"
 _STANDARD_LED_STRIP = "LED strip standard output"
@@ -153,7 +156,13 @@ def _source_material(measurements, family_alias_context, material_note=None):
     refs = tuple(source.get("refs", ()))
     if len(materials) == 1 and refs:
         family, board_type = materials.pop()
-        return family, {"board_type": board_type} if board_type else {}, notes, refs
+        spec={"board_type": board_type} if board_type else {}
+        if family=="plywood":
+            text=" ".join(notes).casefold()
+            if re.search(r"\braw\b|unlaminated|необлиц|לא מצופה",text):spec["surface"]="raw"
+            elif re.search(r"laminat|ламинир|מצופה",text):
+                spec["surface"]="laminated_two_sided" if re.search(r"two.sided|double.sided|двухсторон|דו צדדי|שני צדדים",text) else "laminated"
+        return family, spec, notes, refs
     return None, {}, notes, ()
 
 
@@ -289,19 +298,21 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
     for surface in surfaces if area_resolved else ({"id": "main", "material_role": "main_worktop"},):
         main = surface["material_role"] == "main_worktop"
         explicit = main and stock_family in families
-        default_family = _WORKTOP_DEFAULT_FAMILY if main else _LDSP_FAMILY
+        default_family = _WORKTOP_DEFAULT_FAMILY if main else _DEFAULT_PANEL_FAMILY
         default = kitchen and default_family in families and (not main or not stock_notes)
         family = stock_family if explicit else default_family if default else None
-        surface_thickness = _LDSP_DEFAULT_THICKNESS_MM if default and not main else thickness
+        surface_thickness = _DEFAULT_PANEL_THICKNESS_MM if default and not main else thickness
         if explicit:
             source_name = " / ".join(stock_notes)
         elif default:
-            source_name = "Artificial stone" if main else _MATERIAL_NAMES[_LDSP_FAMILY]
+            source_name = "Artificial stone" if main else "Laminated plywood"
         else:
             source_name = "Main worktop material" if main else "Contrasting finish on beveled end"
         evidence = list(dict.fromkeys([*refs, *stock_refs])) if explicit else refs
         quantity = round(surface["area_m2"] * multiplier, 6) if area_resolved else None
         specification = {"thickness_mm": surface_thickness} if _positive(surface_thickness) else {}
+        if default and not main:
+            specification["surface"] = _DEFAULT_PANEL_SURFACE
         if explicit:
             specification.update(stock_spec)
         surface_families[surface["material_role"]] = family
@@ -496,6 +507,12 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             quantity = ceil(count * multiplier * object_quantity)
             unit = unit or (None if has_sheet_geometry or (pending_sheet and not fallback_reason) else "piece")
             spec = dict(material_spec)
+            default_panel=(family==_DEFAULT_PANEL_FAMILY and not notes and not source_family
+                           and role in {"carcass_sheet","internal_sheet","visible_sheet","worktop_substrate"}
+                           and not default_backing and not visible_veneer)
+            if default_panel:
+                spec["surface"]=_DEFAULT_PANEL_SURFACE
+                if not _positive(thickness_mm):thickness_mm=_DEFAULT_PANEL_THICKNESS_MM
             if _positive(thickness_mm) and not unit:
                 spec["thickness_mm"] = thickness_mm
             basis = "source_evidence" if material_refs else "construction_assumption"
@@ -534,6 +551,9 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 visible_veneer = front_material_base(choice) == "veneered_mdf"
                 basis = "user_selection"
                 fallback_reason = None
+            if default_panel and not choice:
+                name = "Laminated plywood"
+                identity_hint = None
             if default_backing:
                 name = "White single-sided HPL plywood backing"
                 identity_hint = _BACKING_CATALOG_NAME

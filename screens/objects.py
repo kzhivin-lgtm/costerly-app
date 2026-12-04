@@ -973,6 +973,49 @@ def _render_objects_table_content(
     _render_pricing_table(data, estimate_id=estimate_id, run_id=run_id, company_id=company_id, header_slots=header_slots)
 
 
+def _project_manual_names_pending(run_id):
+    return any(isinstance(value, dict) and value.get("run_id") == run_id
+               for value in (st.session_state.get("objects_manual_name_request"),
+                             st.session_state.get("objects_manual_name_job")))
+
+
+def _start_project_manual_names(run_id, company_id):
+    request = st.session_state.get("objects_manual_name_request")
+    if not isinstance(request, dict) or (request.get("run_id"), request.get("company_id")) != (run_id, company_id):
+        return
+    from use_cases.rfq_processing import submit_file_review_name_writes
+    prior = st.session_state.get("objects_manual_name_job") or {}
+    previous = prior.get("future") if (prior.get("run_id"), prior.get("company_id")) == (run_id, company_id) else None
+    future = submit_file_review_name_writes(company_id=company_id, run_id=run_id,
+        object_edits=request["object_edits"], previous=previous)
+    st.session_state.objects_manual_name_job = {**request, "future": future}
+    st.session_state.objects_manual_name_request = None
+
+
+def _consume_project_manual_names(run_id, company_id):
+    job = st.session_state.get("objects_manual_name_job")
+    if not isinstance(job, dict) or (job.get("run_id"), job.get("company_id")) != (run_id, company_id):
+        return
+    future = job["future"]
+    if not future.done():
+        return
+    from screens.file_review import _accept_object_name_projection
+    try:
+        result = future.result()
+    except Exception as exc:
+        result = {"status": "failed", "error": str(exc), "names": {}}
+    for oid, name in result.get("names", {}).items():
+        _accept_object_name_projection(run_id, oid, name)
+        edit = (st.session_state.get("file_review_object_edits") or {}).get(oid)
+        if isinstance(edit, dict):
+            edit["expected_name"] = name
+            if result["status"] == "succeeded":
+                edit["name"] = name
+    if result["status"] != "succeeded":
+        st.session_state.last_estimation_error = "Could not save object name: " + str(result.get("error") or "Please return to File Review and retry.")
+    st.session_state.objects_manual_name_job = None
+
+
 def _project_naming_pending(run_id):
     work=st.session_state.get('file_review_deferred_work') or {}
     return bool(work.get('run_id')==run_id and work.get('naming'))
@@ -1004,6 +1047,7 @@ def _render_live_objects_content(
     """Safely refresh persisted Estimation rows without mutating React-owned DOM."""
     if st.session_state.get("screen") not in {None, "objects"}:
         return
+    _consume_project_manual_names(run_id, company_id)
     _consume_project_naming(run_id,company_id)
     future_before = st.session_state.get("estimation_batch_future")
     _consume_estimation_future()
@@ -1061,6 +1105,7 @@ def _render_live_objects_content(
     if preparing_details and not live and not _object_navigation_pending(routed_data, estimate_id):
         objects_workflow.stop_completed_preparation_refresh()
     elif (naming_refresh and not _project_naming_pending(run_id)
+            and not _project_manual_names_pending(run_id)
             and not isinstance(st.session_state.get("estimation_batch_future"), Future)
             and not _object_navigation_pending(routed_data, estimate_id)):
         objects_workflow.stop_completed_preparation_refresh()
@@ -1148,6 +1193,7 @@ def render_objects_screen(
     # persistence only after the native destination header exists, so a click
     # never waits for worker setup before Objects starts replacing File Review.
     _start_prepared_estimation_launch()
+    _start_project_manual_names(run_id, company_id)
     _consume_estimation_future()
     _mark_objects_cache_dirty_when_estimation_runs(estimate_id)
     screen_state = _consume_prepared_objects_navigation_state(
@@ -1175,7 +1221,7 @@ def render_objects_screen(
         )
     if _final_approval_ready(screen_state.data):
         _load_existing_proposal_url(company_id=company_id, estimate_id=estimate_id, data=screen_state.data)
-    naming_refresh=_project_naming_pending(run_id)
+    naming_refresh=_project_naming_pending(run_id) or _project_manual_names_pending(run_id)
     live = bool(estimate_id and (isinstance(st.session_state.get("estimation_batch_future"), Future) or naming_refresh))
     # Terminal rows are actionable independently of the presentation cache.
     # Keep native bridges present while the active calculation fragment runs.

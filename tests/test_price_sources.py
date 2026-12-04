@@ -2100,7 +2100,8 @@ def test_sheet_taxonomy_removes_hallucinated_glass_and_resolves_known_okoume():
     normalize_price_source_sheet_rows(result)
 
     assert row["status"] == "ready"
-    assert row["normalized_name"] == "Plywood 5 mm 3100 mm, Okoume"
+    assert row["normalized_name"] == "Laminated plywood 5 mm one-sided Okoume"
+    assert row["identity_attributes"]["species"] == "okoume"
     assert "Glass" not in row["normalized_name"]
     assert "unknown_product_term" not in row["reason_codes"]
 
@@ -2120,7 +2121,8 @@ def test_sheet_taxonomy_replaces_model_acrylic_label_when_okoume_proves_plywood(
 
     assert row["material_type"] == "Wood Sheets"
     assert row["material_family"] == "plywood"
-    assert row["normalized_name"] == "Plywood 5 mm 3100 mm, Okoume"
+    assert row["normalized_name"] == "Laminated plywood 5 mm one-sided Okoume"
+    assert row["identity_attributes"]["species"] == "okoume"
 
 
 def test_sheet_taxonomy_accepts_compact_hebrew_mdf_abbreviation():
@@ -2216,7 +2218,7 @@ def test_sheet_normalization_classifies_proved_hebrew_trade_families_without_sup
     assert row["material_family"] == "plywood"
     assert row["identity_attributes"]["plywood_variant"] == "twin"
     assert row["identity_attributes"]["brand"] == ""
-    assert row["normalized_name"] == "Plywood 17 mm 3100 mm, Twin"
+    assert row["normalized_name"] == "Laminated plywood 17 mm two-sided"
     assert "taxonomy_wood_sheets" in row["reason_codes"]
 
 
@@ -2234,7 +2236,7 @@ def test_sheet_normalization_does_not_treat_mevuka_as_perforated():
     normalize_price_source_sheet_rows(result)
 
     assert row["identity_attributes"]["construction"] == ""
-    assert row["normalized_name"] == "Plywood 17 mm, Twin"
+    assert row["normalized_name"] == "Laminated plywood 17 mm two-sided"
 
 
 def test_sheet_normalization_keeps_okume_perforated_separate_from_the_plain_family():
@@ -2252,7 +2254,7 @@ def test_sheet_normalization_keeps_okume_perforated_separate_from_the_plain_fami
 
     assert row["material_type"] == "Wood Sheets"
     assert row["material_family"] == "plywood"
-    assert row["normalized_name"] == "Plywood 5 mm, Okoume, perforated"
+    assert row["normalized_name"] == "Laminated plywood 5 mm one-sided Okoume perforated"
     assert row["identity_attributes"]["construction"] == "perforated"
 
 
@@ -5765,3 +5767,42 @@ def test_mixed_price_source_agent_keeps_good_rows_and_routes_only_blocked_candid
     assert persisted_price_source_result_status(result["rows"][1]["status"],
         company_material_id=None, reference_operation_id=None) == ("unresolved", ())
     assert result["document_number"] == "PL-204"
+
+
+@pytest.mark.parametrize("description,surface",[("טווין 17 ממ 2* דימנוד","laminated_two_sided"),
+    ("טווין 17 ממ טפ *2","laminated_two_sided"),("Plywood 17 mm 1* white","laminated_one_sided"),
+    ("טווין 17 ממ גלוי","raw")])
+def test_plywood_supplier_facing_notation_becomes_physical_stock_fact(description,surface):
+    result=_result();row=result["rows"][0]
+    row.update(raw_description=description,normalized_name="Unknown",material_type="Other",material_family="other")
+    row["identity_attributes"].update(brand="Dimanud",brand_basis="candidate",colour="pink")
+    normalize_price_source_sheet_rows(result)
+    assert row["material_family"]=="plywood" and row["identity_attributes"]["surface"]==surface
+    if "laminated" in surface:
+        assert row["identity_attributes"]["brand"]==row["identity_attributes"]["colour"]==""
+        assert "Laminated plywood" in row["normalized_name"]
+
+
+@pytest.mark.parametrize("tail",["2440*1220","6 *2","qty 2* white","2*2440"])
+def test_plywood_dimensions_and_quantities_are_not_facing_notation(tail):
+    from use_cases.price_source_taxonomy import _apply_plywood_facing
+    attrs={};_apply_plywood_facing({"raw_description":"Plywood 17 mm "+tail},attrs)
+    assert not attrs.get("surface")
+
+
+def test_plywood_conflicting_facing_stays_in_existing_review_route():
+    from use_cases.price_source_taxonomy import _apply_plywood_facing
+    row={"raw_description":"טווין 17 ממ גלוי 2* לבן"};attrs={}
+    _apply_plywood_facing(row,attrs)
+    assert row["status"]=="needs_review" and not attrs.get("surface")
+
+
+def test_assorted_plywood_decor_does_not_split_physical_catalog_identity():
+    from use_cases.price_sources import material_catalog_key
+    rows=[]
+    for decor in ["דימנוד","לבן","pink","green"]:
+        result=_result();row=result["rows"][0]
+        row.update(raw_description="טווין 17 ממ 2* "+decor,normalized_name="Unknown",material_type="Other",material_family="other")
+        normalize_price_source_sheet_rows(result);rows.append(row)
+    assert len({material_catalog_key(r) for r in rows})==1
+    assert len({r["normalized_name"] for r in rows})==1

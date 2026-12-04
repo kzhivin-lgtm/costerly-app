@@ -25,10 +25,10 @@ _MATERIAL_ROLES = {
     "finish", "drawer_slide", "hinge", "gas_lift", "leg",
 }
 _FAMILY_PREFERENCE = {
-    "visible_sheet": ("mdf_hdf", "melamine_faced_particleboard", "particleboard"),
-    "internal_sheet": ("melamine_faced_particleboard", "particleboard", "mdf_hdf"),
+    "visible_sheet": ("plywood", "mdf_hdf", "melamine_faced_particleboard", "particleboard"),
+    "internal_sheet": ("plywood", "melamine_faced_particleboard", "particleboard", "mdf_hdf"),
     "backing_sheet": ("fibreboard_hardboard", "mdf_hdf", "particleboard"),
-    "worktop_sheet": ("mdf_hdf", "melamine_faced_particleboard", "particleboard"),
+    "worktop_sheet": ("plywood", "mdf_hdf", "melamine_faced_particleboard", "particleboard"),
     "finish": ("paint_lacquer_stain",),
     "drawer_slide": ("hardware_drawer_slide",),
     "hinge": ("hardware_hinge",),
@@ -36,6 +36,7 @@ _FAMILY_PREFERENCE = {
     "leg": ("purchased_fabricated_component",),
 }
 _CONSTRUCTION_MATERIAL_NAMES = {
+    "plywood": "Plywood",
     "mdf_hdf": "MDF",
     "melamine_faced_particleboard": "LDSP",
     "particleboard": "Particleboard",

@@ -44,14 +44,14 @@ class ObjectsHeaderSlots:
 
 def project_title(name) -> str:
     name = str(name or '').strip()
-    return 'Project' if not name or name.lower() in {'unknown', 'none', 'null', '—', '-'} else f'Project {name}'
+    return 'Project' if not name or name.lower() in {'unknown', 'none', 'null', '—', '-'} else f'Project: {name}'
 
 
 def project_header_html(title, **kwargs):
     markup = post_upload_title_html(title, **kwargs)
-    if title.startswith('Project '):
-        markup = markup.replace(html.escape(title), '<span class="project-title-label">Project</span> '
-                                '<span class="project-title-name">' + html.escape(title[8:]) + '</span>', 1)
+    if title.startswith('Project: '):
+        markup = markup.replace(html.escape(title), '<span class="project-title-label">Project:</span> '
+                                '<span class="project-title-name">' + html.escape(title[9:]) + '</span>', 1)
     return markup
 
 

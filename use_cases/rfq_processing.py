@@ -1444,9 +1444,9 @@ def apply_file_review_edits(
                 expected_name=expected_name,
                 object_name=object_name,
             ):
-                raise FileReviewNameConflict(
-                    _current_object_name(client, run_id=run_id, object_id=str(object_id)),
-                )
+                current = _current_object_name(client, run_id=run_id, object_id=str(object_id))
+                if current != object_name:
+                    raise FileReviewNameConflict(current)
             _queue_object_name_write_audit(
                 company_id=str(company_id or get_company_id()),
                 run_id=run_id,
@@ -1511,6 +1511,40 @@ def save_file_review_run_metadata(
 
     update_rfq_run(client, run_id=str(run_id), values=update_values)
     return normalized
+
+
+def submit_file_review_name_writes(*, company_id, run_id, object_edits, previous=None):
+    """One event-triggered name-only batch, using the existing RFQ executor.
+
+    No model call, estimate shell, recalculation or UI-thread IO. Successive
+    accepted edits of the same working run wait only on their own prior batch.
+    Project harvests completion through its existing scoped refresh fragment.
+    """
+    edits = {str(oid): dict(edit) for oid, edit in object_edits.items()}
+    def persist():
+        client = get_supabase_client()
+        assert_run_owned(client, run_id, company_id)
+        if previous is not None:
+            prior = previous.result()
+            if prior.get("status") == "succeeded":
+                for oid, edit in edits.items():
+                    if edit.get("expected_name") == (prior.get("expected_names") or {}).get(oid):
+                        edit["expected_name"] = (prior.get("names") or {}).get(oid, edit["expected_name"])
+        expected = {oid: edit["expected_name"] for oid, edit in edits.items()}
+        try:
+            apply_file_review_edits(run_id=run_id, company_id=company_id, object_edits=edits)
+        except Exception as exc:
+            # Read authoritative names after a possibly accepted/partially accepted
+            # write. Never pretend a timed-out response proves a rollback.
+            try:
+                names = {str(r["object_id"]): str(r["object_name"])
+                         for r in fetch_rfq_detected_object_names(client, run_id)}
+            except Exception:
+                names = {}
+            return {"status": "failed", "error": str(exc), "names": names, "expected_names": expected}
+        return {"status": "succeeded", "names": {oid: edit["name"] for oid, edit in edits.items()},
+                "expected_names": expected}
+    return _NAMING_EXECUTOR.submit(persist)
 
 
 def save_file_review_object_name(

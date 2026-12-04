@@ -199,8 +199,8 @@ async function frontPanelChecks(){
   assert.equal(await core.locator('[data-front-panels]').count(),0,'Standalone front picker is replaced by the scoped row editor');
   assert.equal(await core.locator('.object-detail-material-usage').first().evaluate(n=>getComputedStyle(n).fontStyle),'italic');
   assert.equal(await (await openFrontEditor(core)).inputValue(),'ldsp');
-  assert.equal(await picker.locator('option').count(),6);
-  assert.deepEqual(await picker.locator('option').allTextContents(),['MFC / LDSP','MDF Veneered · Lacquer','MDF Veneered · Oil','MDF Raw · Enamel/Lacquer','Plywood · Lacquer','Plywood · Oil']);
+  assert.equal(await picker.locator('option').count(),7);
+  assert.deepEqual(await picker.locator('option').allTextContents(),['MFC / LDSP','MDF Veneered · Lacquer','MDF Veneered · Oil','MDF Raw · Enamel/Lacquer','Laminated Plywood','Plywood · Lacquer','Plywood · Oil']);
   const initialPrice=await core.locator('[data-material-group-key="fronts"] .object-detail-unit-price').first().innerText();
   const initialCost=await core.locator('.object-detail-final [data-final="excl_vat"]').innerText();
   assert.equal(initialCost,'₪1\u202f000','Each replacement scenario starts from its saved LDSP source');

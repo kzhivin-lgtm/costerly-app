@@ -1,4 +1,4 @@
-import {checkLateProjectNaming} from './late_project_naming.mjs';
+import {checkLateProjectNaming,checkFastManualProjectNaming} from './late_project_naming.mjs';
 import { statePath, reportPath, fixturePath, chromeOptions, checkClosingGap } from './support.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs';
@@ -555,7 +555,7 @@ try{
  await memberCore.getByRole('button',{name:/continue to project/i}).waitFor();await memberCore.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  await memberCore.getByRole('button',{name:/continue to project/i}).click();await memberCore.locator('.objects-pricing-table').waitFor();await memberCore.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  assert.equal(await memberCore.locator('.objects-cycle-metrics,.objects-metrics-toggle').count(),0,'Technical metrics reuse existing platform-admin visibility');
- assert.equal((await memberCore.locator('h1 .workflow-title-text').textContent()).replace(/\s+/g,' '),'Project A3');
+ assert.equal((await memberCore.locator('h1 .workflow-title-text').textContent()).replace(/\s+/g,' '),'Project: A3');
  assert.equal(await memberCore.getByRole('textbox',{name:'Estimated production time',exact:true}).innerText(),'16','Reopening reads the newly saved production time');
  await member.setViewportSize({width:390,height:1000});
  assert(await memberCore.getByRole('textbox',{name:'Estimated production time',exact:true}).isVisible());
@@ -622,7 +622,7 @@ try{
  assert.equal(JSON.parse(readFileSync(statePath('project-metadata.json'))).project_name,'ADA renamed','File Review acknowledged the rename before Continue');
  await editCore.getByRole('button',{name:/continue to project/i}).click();
  await editCore.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
- assert.equal((await editCore.locator('h1 .workflow-title-text').innerText()).replace(/\s+/g,' '),'Project ADA renamed','Renaming a completed project appears on the first ready Project render');
+ assert.equal((await editCore.locator('h1 .workflow-title-text').innerText()).replace(/\s+/g,' '),'Project: ADA renamed','Renaming a completed project appears on the first ready Project render');
  assert.equal(JSON.parse(readFileSync(statePath('project-metadata.json'))).project_name,'ADA renamed');
  report.projectRename={saved:true,completedEstimate:true,immediateReadyTitle:true};
  await editPage.setViewportSize({width:3840,height:3000});
@@ -742,6 +742,7 @@ try{
  await exactPage.close();
  await page.close();
  report.lateProjectNaming=await checkLateProjectNaming(browser);
+ report.fastManualProjectNaming=await checkFastManualProjectNaming(browser);
  writeFileSync(reportPath('objects-v2.json'),JSON.stringify(report,null,2));
  console.log('Objects V2.4 passed: approved26px body lift, original geometry/field boundaries, top-right menu+metrics with4px offset, stacked half-width documents, local metrics toggle and original pricing/approval/proposal flow.');
 }catch(error){

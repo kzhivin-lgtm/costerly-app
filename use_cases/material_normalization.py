@@ -232,6 +232,8 @@ def canonical_material_display_name(
     normalized label remains the explicit fallback until the row is resolved.
     """
     family = " ".join(str(entity or "").strip().split())
+    if family.casefold()=="plywood" and "laminated" in str((attributes or {}).get("surface") or ""):
+        return _sheet_label("plywood", "", attributes or {})
     if family and family.casefold() not in {"other", "unclassified", "unknown"}:
         return canonical_display_name(family, attributes)
     return " ".join(str(fallback or "Material").strip().split()) or "Material"
@@ -421,10 +423,16 @@ def _sheet_label(family: str, label: str, specs: Mapping[str, Any]) -> str:
     if not entity or not size:
         return ""
     if family == "plywood":
+        surface=_label_text(specs.get("surface"))
+        laminated="laminated" in surface or (not surface and bool(re.search(r"\blaminated\b",label,re.I)))
+        entity="Laminated plywood" if laminated else entity
+        facing=next((side+"-sided" for side in ("one","two")
+                     if laminated and side+" sided" in surface.replace("-"," ")), "")
         service = _fact(specs, "required_service_class", "service_class")
-        return _joined(entity, size, _label_text(service).title(),
-                       _label_text(specs.get("required_species")).title(),
-                       _label_text(specs.get("required_grade")).title())
+        return _joined(entity, size, facing, _label_text(service).title(),
+                       _label_text(specs.get("required_species") or (specs.get("species") if laminated else "")).title(),
+                       _label_text(specs.get("required_grade")).title(),
+                       _label_text(specs.get("construction")) if laminated else "")
     traits = [_label_text(specs.get(field)) for field in _SHEET_TRAITS.get(family, ())]
     pattern = _LEGACY_SHEET_TRAITS.get(family, "")
     if pattern:

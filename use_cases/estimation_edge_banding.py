@@ -20,7 +20,7 @@ def sheet_edge_run(*, role, family, specifications, length_mm, width_mm, thickne
         tape = "veneer"
     elif family == "melamine_faced_particleboard" or "melamine" in finish:
         tape = "melamine"
-    elif "hpl" in finish or "formica" in finish:
+    elif "hpl" in finish or "formica" in finish or family == "plywood" and "laminated" in finish:
         tape = "pvc"
     else:
         return None

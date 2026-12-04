@@ -842,6 +842,20 @@ def _resolver_family_code(
     return family_code if family_code in policies else None
 
 
+def _plywood_surface_compatible(family, requested, supplied, label=""):
+    """A laminate request needs finish evidence, never a thickness-only match."""
+    if family != "plywood" or not requested.get("surface"):
+        return True
+    want=str(requested["surface"]).lower().replace("-","_").replace(" ","_")
+    have=str(supplied.get("surface") or "").lower().replace("-","_").replace(" ","_")
+    if not have:
+        name=normalize_material_phrase(label)
+        if "raw" in name.split():have="raw"
+        elif "laminated" in name.split():
+            have="laminated_two_sided" if "two sided" in name else "laminated"
+    return have == want or want == "laminated" and have == "laminated_two_sided"
+
+
 def _company_candidates(
     *,
     requirement_name: str,
@@ -865,9 +879,11 @@ def _company_candidates(
         if not same_name and not same_family:
             continue
         compatible, _matched = _hard_compatibility(
-            item, category_code=None, specifications=specifications,
+            item, category_code=None, specifications={k:v for k,v in specifications.items()
+                if not (material_family == "plywood" and k == "surface")},
         )
-        if compatible:
+        if compatible and _plywood_surface_compatible(
+                material_family, specifications, item_specs, item.get("canonical_name")):
             candidates.append(item)
     return tuple(candidates)
 
@@ -945,6 +961,9 @@ def _active_default_specifications(
             continue
         applicability = dict(variant.get("applicability_specifications") or {})
         defaults = dict(variant.get("default_specifications") or {})
+        if (material_family == "plywood" and specifications.get("surface") and defaults.get("surface")
+                and not _plywood_surface_compatible(material_family, specifications, defaults)):
+            continue
         if any(specifications.get(key) != value for key, value in applicability.items()):
             continue
         if has_evidenced_non_applicability_key(applicability=applicability, defaults=defaults, policy=policy):
@@ -1336,7 +1355,8 @@ def israel_reference_supply_candidates(
             specifications=dict(position.get("specifications") or {}),
             pricing_policies=policies,
         )
-        if position_key != selection_key:
+        if position_key != selection_key or not _plywood_surface_compatible(
+                material_family, specifications or {}, position.get("specifications") or {}, position.get("canonical_name")):
             continue
         position_id = str(position.get("reference_position_id") or "").strip()
         if not position_id:
@@ -1810,7 +1830,11 @@ def build_material_plan(
             if package_quantity := material.get("purchase_package_quantity"):
                 compatible = tuple(candidate for candidate in compatible
                                    if candidate.purchase_kind == "piece" and candidate.package_quantity == package_quantity)
-            if purchase_variant := material.get("purchase_variant"):
+            purchase_variant = material.get("purchase_variant")
+            plywood_surface = str(specs.get("surface") or "") if material.get("family") == "plywood" else ""
+            if plywood_surface:
+                purchase_variant = "plywood_surface:" + plywood_surface
+            if purchase_variant:
                 if purchase_variant == "melamine" and material.get("family") == EDGE_FAMILY:
                     compatible = tuple(candidate for candidate in compatible if candidate.purchase_kind == "linear_stock")
                 selection_key = f"{selection_key}|variant={purchase_variant}"
@@ -1823,7 +1847,8 @@ def build_material_plan(
                     label_variant["edge_finish"] = finish_group
                 compatible = tuple(
                     replace(candidate, candidate_id=f"{candidate.candidate_id}:variant:{variant_id}",
-                            selection_key=selection_key, display_name=f"{candidate.display_name}, {purchase_variant}",
+                            selection_key=selection_key,
+                            display_name=candidate.display_name if plywood_surface else f"{candidate.display_name}, {purchase_variant}",
                             label_specifications={
                                 **dict(candidate.label_specifications or {}),
                                 **label_variant,

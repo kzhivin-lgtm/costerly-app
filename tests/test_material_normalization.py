@@ -191,3 +191,12 @@ def test_mfc_family_display_is_shared_by_catalogs_and_normalized_labels():
         assert "one" in label
         assert material_catalog_display_label(label, family="melamine_faced_particleboard", specifications=specs) == label
     assert specs == before
+
+
+def test_laminated_plywood_has_one_name_in_source_catalog_and_estimate():
+    from use_cases.material_normalization import material_catalog_display_label
+    specs={"thickness_mm":17,"surface":"laminated_two_sided"}
+    expected="Laminated plywood 17 mm two-sided"
+    assert canonical_material_display_name("plywood",specs)==expected
+    assert material_catalog_display_label("Plywood 17 mm Twin",family="plywood",specifications=specs)==expected
+    assert "Laminated" not in canonical_material_display_name("plywood",{"thickness_mm":18,"surface":"raw"})

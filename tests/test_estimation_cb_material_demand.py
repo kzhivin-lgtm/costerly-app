@@ -496,7 +496,7 @@ def test_checked_operation_uses_a_compatible_catalog_offer_or_fallback(
     assert snapshot["parts_check"]["object-1"]["unpriced_requirements"] == []
 
 
-def test_unknown_visible_stock_and_kitchen_worktop_end_default_to_ldsp_17():
+def test_unknown_visible_stock_and_kitchen_worktop_end_default_to_laminated_plywood_17():
     visible = _part("door_front")
     visible["dimensions"]["thickness"] = {"mm": None}
     outline = {"area_basis": "gross_plan_outline", "kitchen_worktop": True, "source_refs": ["plan:C01"],
@@ -504,11 +504,11 @@ def test_unknown_visible_stock_and_kitchen_worktop_end_default_to_ldsp_17():
                             {"id": "end", "material_role": "contrasting_end", "area_m2": .2}]}
     worktop = _part("shared_worktop", quantity=1, worktop_outline=outline)
     worktop["dimensions"]["thickness"] = {"mm": 30, "basis": "construction_assumption"}
-    result = _build([visible, worktop], {"mdf_hdf", "melamine_faced_particleboard", "engineered_quartz_mineral_hybrid"})
+    result = _build([visible, worktop], {"plywood", "mdf_hdf", "melamine_faced_particleboard", "engineered_quartz_mineral_hybrid"})
     facade, main, end = result["materials"]
-    assert (facade["family"], facade["specification"]["thickness_mm"]) == ("melamine_faced_particleboard", 17)
+    assert (facade["family"], facade["specification"]["thickness_mm"], facade["specification"]["surface"]) == ("plywood", 17, "laminated_two_sided")
     assert (main["family"], main["specification"]["thickness_mm"]) == ("engineered_quartz_mineral_hybrid", 30)
-    assert (end["family"], end["specification"]["thickness_mm"]) == ("melamine_faced_particleboard", 17)
+    assert (end["family"], end["specification"]["thickness_mm"], end["specification"]["surface"]) == ("plywood", 17, "laminated_two_sided")
     assert end["quantity"] == .2 and end["basis"] == "construction_assumption"
 
 

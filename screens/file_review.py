@@ -689,6 +689,10 @@ def _render_object_card(item: dict[str, object]) -> None:
         name_slot.text_input(
             "Object name",
             key=name_widget_key,
+            # The canonical draft outlives this mounted screen. Native session
+            # persistence also rehydrates its frontend on return, rather than
+            # remounting an empty default while the Python value is retained.
+            persist_state="session",
             on_change=_commit_object_name,
             args=(
                 str(st.session_state.get("current_run_id") or ""),
@@ -794,8 +798,12 @@ def _publish_persisted_naming(
     names = result.get("names") or {}
     if not isinstance(names, dict):
         return True
+    edits = st.session_state.get("file_review_object_edits") or {}
+    manual_pending = {oid for oid, edit in edits.items()
+                      if isinstance(edit, dict) and "expected_name" in edit
+                      and str(edit.get("name") or "") != str(edit.get("expected_name") or "")}
     for object_id, new_name in names.items():
-        if new_name:
+        if new_name and object_id not in manual_pending:
             _accept_object_name_projection(run_id, str(object_id), str(new_name))
     cache = st.session_state.setdefault("file_review_data_cache", {})
     data = cache.get(run_id)
@@ -1516,7 +1524,7 @@ def _sync_object_edits_from_widget_values(objects: list[dict[str, object]]) -> N
         quantity_key = f"{edit_key}.quantity"
         if name_key in st.session_state:
             widget_name = str(st.session_state.get(name_key) or "").strip()
-            if widget_name != object_display_name(edit.get("name")):
+            if widget_name and widget_name != object_display_name(edit.get("name")):
                 edit["name"] = widget_name
         if quantity_key in st.session_state:
             edit["quantity"] = str(st.session_state.get(quantity_key) or "").strip()
@@ -1714,6 +1722,45 @@ def _mark_objects_estimation_cache_dirty(estimate_id: object) -> None:
         st.session_state.setdefault("objects_estimation_cache_dirty", set()).add(str(estimate_id))
 
 
+def _capture_continue_names(plan: dict[str, object], run_id: str) -> dict[str, object]:
+    """Capture the accepted widget values into the ready bundle, with no IO.
+
+    Blur and Continue may arrive together, before the name callback commits.
+    The existing new-estimate worker persists this snapshot before input creation;
+    saved estimates queue a name-only write through the existing RFQ executor.
+    """
+    edits = st.session_state.setdefault("file_review_object_edits", {})
+    captured = {oid: dict(edit) for oid, edit in (plan.get("object_edits") or {}).items()}
+    pending = {}
+    echoes = st.session_state.get(f"file_review_deferred_name_echoes.{run_id}") or {}
+    for oid, old in captured.items():
+        edit = edits.get(oid) or old
+        expected = str(edit.get("expected_name", old.get("expected_name", old.get("name", ""))) or "")
+        name = str(edit.get("name") or old.get("name") or "")
+        value = str(st.session_state.get(f"file_review_object_edits.{oid}.name") or "").strip()
+        echo = echoes.get(oid) or {}
+        stale = value in {str(echo.get("stale_name") or ""), object_display_name(echo.get("stale_name"))} and expected == echo.get("published_name")
+        if value and not stale and value != object_display_name(name):
+            name = value
+        if name and name != expected:
+            captured[oid].update(name=name, expected_name=expected)
+            edits.setdefault(oid, {}).update(name=name, expected_name=expected)
+            pending[oid] = {"name": name, "expected_name": expected}
+            _accept_object_name_projection(run_id, oid, name)
+            for row in plan.get("seed_rows") or []:
+                if str(row.get("object_key", row.get("object_id")) or "") == oid:
+                    row["name"] = name
+    if pending:
+        plan["object_edits"] = captured
+        plan["edits_changed"] = True
+        if plan.get("reuse_existing_estimate"):
+            st.session_state.objects_manual_name_request = {
+                "company_id": plan["company_id"], "run_id": run_id,
+                "estimate_id": plan["estimate_id"], "object_edits": pending,
+            }
+    return plan
+
+
 def _continue_to_objects_estimation(
     *,
     company_id: str,
@@ -1750,6 +1797,8 @@ def _continue_to_objects_estimation(
         action_error_code = "launch_plan_unavailable"
         record_action()
         return
+
+    plan = _capture_continue_names(plan, run_id)
 
     # Reopening an unchanged durable estimate remains a read path.  A newly
     # accepted snapshot, or one with File Review edits, receives a fresh shell
