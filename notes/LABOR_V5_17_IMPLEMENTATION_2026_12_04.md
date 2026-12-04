@@ -86,8 +86,8 @@ frozen-source-controls.json and all local/official release receipts.
 The incident directory retains original events and source/prototype evidence.
 
 [verified] Final local Python contract1932passed,34warnings,6subtests.
-Local full browser run and clean exact-SHA remote gate are pending; no existing
-required assertion, workflow, timeout or publication barrier was weakened.
+Local full browser and clean exact-SHA remote gate passed; no existing required
+assertion, workflow, timeout or publication barrier was weakened.
 
 ## Rollback and publication
 
@@ -100,3 +100,9 @@ Publish only with tools/promote_ui_release.py after the exact SHA passes the
 full required GitHub UI gate; verify official archive/shards, strict main rule,
 Railway title/ACTIVE and actual Core/wrapper/reload/secondary-tab/handoff.
 Runtime title: Labor V5.17: source-grounded Detection geometry.
+
+## Verified publication
+
+[verified] Runtime `bcc586418e3c5e7886dfca9a069c9f7d72ade992`, build `labor-v5.17-b20261204082843-source-grounded-detection-geometry`. Final local1932Python/6subtests and all11browser suites passed (full local677.399s; final expanded unit33.011s). Clean exact-SHA GitHub1932Python/11browser/4shards passed318.495s. [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47298884727/job/144927943830). Official artifact15824171773, SHA256 `b430777ab98206c8ae28b07ecc4da5ce6105add02b2f6c549831d4681f8dd96e`, CRC/shard hashes/reaggregation verified. Protected strict main/no-bypass publisher passed. Railway ACTIVE/success `0df82efa-ce09-44a7-8af8-f0fe52e6183e`, title `Labor V5.17: source-grounded Detection geometry`. Actual Core/meta/executed wrapper/version.json/reload/secondary-tab/zero-Core-before-grant/handoff passed2026-12-04T08:45:36.238Z. No SQL migration, company catalog/settings writes or historical issued-file regeneration. Technical rollback remote tag labor-v5.16-before-v5.17 retained; full accepted product checkpointV5.4 unchanged. Owner acceptance of this test release and full Estimation quality remains pending.
+
+Separate legacy Workers Builds: costerly-app check failed again. Its output only links the external build and contains no diagnostic error; underlying cause unknown. Required UI gate, Pages, Railway and actual public delivery are independently verified. The existing deferred Workers item remains deferred.

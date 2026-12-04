@@ -176,6 +176,18 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V5.17: раннее восстановление рамок Detection,4декабря2026
+
+3.17.4.29. Общая проверка до crop/Membership, source-grounded envelope без обрезки
+физического ядра, максимум одна адресная перепроверка и строгая повторная валидация.
+Подтверждённый сбой и независимый свежий прогон доходят до расчёта. Валидные Adda/
+Lev2 неизменны, новая API нагрузка только при ошибке. Object identity, Estimation,
+UI и данные компаний сохранены. Качество полного BOM остаётся частичным.
+
+Runtime `bcc586418e3c5e7886dfca9a069c9f7d72ade992`, build `labor-v5.17-b20261204082843-source-grounded-detection-geometry`. Final local1932Python/6subtests and all11browser suites passed (full local677.399s; final expanded unit33.011s). Clean exact-SHA GitHub1932Python/11browser/4shards passed318.495s. [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47298884727/job/144927943830). Official artifact15824171773, SHA256 `b430777ab98206c8ae28b07ecc4da5ce6105add02b2f6c549831d4681f8dd96e`, CRC/shard hashes/reaggregation verified. Protected strict main/no-bypass publisher passed. Railway ACTIVE/success `0df82efa-ce09-44a7-8af8-f0fe52e6183e`, title `Labor V5.17: source-grounded Detection geometry`. Actual Core/meta/executed wrapper/version.json/reload/secondary-tab/zero-Core-before-grant/handoff passed2026-12-04T08:45:36.238Z. No SQL migration, company catalog/settings writes or historical issued-file regeneration. Technical rollback remote tag labor-v5.16-before-v5.17 retained; full accepted product checkpointV5.4 unchanged. Owner acceptance of this test release and full Estimation quality remains pending.
+[Протокол](LABOR_V5_17_IMPLEMENTATION_2026_12_04.md).
+
+
 ### Labor V5.16: иврит, source requirements и геометрия,4декабря2026
 
 3.17.4.24-.28. Версионный manufacturing reference458понятий/1070ивритских вариантов,
