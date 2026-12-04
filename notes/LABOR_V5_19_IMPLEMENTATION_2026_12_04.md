@@ -42,3 +42,6 @@ The isolated1280/390browser matrix passed both directions, failure with authorit
 Legacy saved worktops already carry physical surface dimensions, so Solid Wood/Coating project those dimensions instead of repeating the old parent envelope. A real-data-shaped regression proves1900x460 and1110x360 total1.2736m2, without changing the saved plan. A full source/material rebuild preserves estimate-local route choices.
 
 Current full local and corrected exact-SHA remote verification are pending. These are candidate facts, not owner acceptance or a published checkpoint.
+
+
+Candidate2c37803f failed Calculation on the preserved CNC indentation contract: the added route-content wrapper bypassed the established direct-child title padding and mobile indentation selectors. The same existing desktop/mobile selectors now include that wrapper. No assertion or accepted work tree was removed. The local failure is archived under candidate-2c37803f; publication remains prohibited until the corrected exact SHA passes.

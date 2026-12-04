@@ -641,10 +641,10 @@ def apply_object_detail_css() -> None:
         .object-detail-labor-review { padding: 8px 12px; margin: 0; }
         .object-detail-work-row { --object-detail-work-indent: 20px; }
         .object-detail-work-row[data-labor-aggregate="true"] > .object-detail-work-body > .object-detail-work-row { --object-detail-work-indent: 32px; }
-        .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row { --object-detail-work-indent: 44px; }
+        .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row,
+        .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > [data-sheet-processing-content] > .object-detail-work-row { --object-detail-work-indent: 44px; }
         .object-detail-work-row[data-labor-detail="cnc"] > .object-detail-work-body > .object-detail-work-row { --object-detail-work-indent: 56px; }
 
-        .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > [data-sheet-processing-content] > .object-detail-work-row { --object-detail-work-indent: 44px; }
         .object-detail-sheet-route { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 12px 12px 12px calc(var(--object-detail-work-indent) + 11px); }
         .object-detail-sheet-route label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
         .object-detail-sheet-route input { margin: 0; accent-color: var(--color-accent); }
@@ -751,7 +751,8 @@ def apply_object_detail_css() -> None:
         .object-detail-cnc-elements .object-detail-overlay-actions { top: 5px; right: 12px; }
         .object-detail-cnc-elements .object-detail-elements-section:has(.object-detail-overlay-actions) .object-detail-elements > summary { min-height: 42px; }
         .object-detail-work-row[data-labor-aggregate="true"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 32px; }
-        .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 44px; }
+        .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title,
+        .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > [data-sheet-processing-content] > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 44px; }
         .object-detail-work-row[data-labor-detail="cnc"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 56px; }
         .object-detail-cnc-breakdown > .object-detail-disclosure-summary { padding: 0 44px; }
         [data-field="labor_hours"]:empty::before { content: attr(data-placeholder); font-weight: 400; }
@@ -1321,7 +1322,8 @@ def apply_object_detail_css() -> None:
             .object-detail-header-card .object-detail-final-total { font-size: 26px; }
             .object-detail-work-row { --object-detail-work-indent: 6px; }
             .object-detail-work-row[data-labor-aggregate="true"] > .object-detail-work-body > .object-detail-work-row { --object-detail-work-indent: 12px; }
-            .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row { --object-detail-work-indent: 20px; }
+            .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row,
+            .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > [data-sheet-processing-content] > .object-detail-work-row { --object-detail-work-indent: 20px; }
             .object-detail-work-row[data-labor-detail="cnc"] > .object-detail-work-body > .object-detail-work-row { --object-detail-work-indent: 28px; }
             .object-detail-cnc-elements .object-detail-element-group { --object-detail-element-indent: 28px; }
             .object-detail-band-summary.object-detail-cost-summary { grid-template-columns: minmax(0, 1fr) 100px; }
@@ -1340,7 +1342,8 @@ def apply_object_detail_css() -> None:
             }
             :is(.object-detail-work-row, .object-detail-material-group) > .object-detail-cost-summary .object-detail-cost-title { gap: 2px; padding-inline: 6px; }
             .object-detail-work-row[data-labor-aggregate="true"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 12px; }
-            .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 20px; }
+            .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title,
+            .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > [data-sheet-processing-content] > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 20px; }
             .object-detail-work-row[data-labor-detail="cnc"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 28px; }
             .object-detail-cnc-breakdown > .object-detail-disclosure-summary { padding-left: 32px; }
             .object-detail-disclosure-summary { padding-left: 20px; }
