@@ -1066,7 +1066,14 @@ await materialRowGeometry();
   for(const title of ['Labor','Part Production','Assembly','Preparation and Packing'])
    assert.equal(await core.getByRole('textbox',{name:title+' hours',exact:true}).count(),0);
   const cncSheet=core.locator('[data-cost-band="sheet-processing"]');
-  assert.ok(!/In-house|Subcontractor|Materials \+ labor/.test(await cncSheet.innerText()));
+  const routeChoices=cncSheet.locator('.object-detail-sheet-route');
+  assert.equal(await routeChoices.count(),1);
+  assert.deepEqual((await routeChoices.locator('label').allTextContents()).map(text=>text.trim()),['In-house','Subcontractor']);
+  assert.equal(await routeChoices.locator('input[type="radio"]').count(),2);
+  const breakdownText=await cncSheet.evaluate(node=>{
+   const copy=node.cloneNode(true);copy.querySelector('.object-detail-sheet-route').remove();return copy.textContent;
+  });
+  assert.ok(!/In-house|Subcontractor|Materials \+ labor|Subcontractor sheet rates/.test(breakdownText));
   assert.match(await core.locator('.object-detail-cost-column-headings').innerText(),/SOCIAL \+25%/);
 
   await checkAllDetailRows(core,width);

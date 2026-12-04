@@ -45,3 +45,6 @@ Current full local and corrected exact-SHA remote verification are pending. Thes
 
 
 Candidate2c37803f failed Calculation on the preserved CNC indentation contract: the added route-content wrapper bypassed the established direct-child title padding and mobile indentation selectors. The same existing desktop/mobile selectors now include that wrapper. No assertion or accepted work tree was removed. The local failure is archived under candidate-2c37803f; publication remains prohibited until the corrected exact SHA passes.
+
+
+Candidate8bdfc1c8 passed the CNC indentation contract, but the next preserved historical assertion prohibited In-house/Subcontractor labels anywhere in Sheet Processing. This contradicts the owner-approved before/after: two explicit route choices, no old comparison. The browser contract now requires exactly those two native choices and retains the old no-comparison assertion for all remaining content, additionally rejecting Subcontractor sheet rates. All other scenarios/assertions/deadlines remain. Local Navigation/Python on unchanged product source passed; the corrected Calculation group and full remote exact-SHA gate must pass before publication.
