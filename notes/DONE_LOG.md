@@ -623,3 +623,12 @@ source/records/tags, applied SQL и rollout evidence, manifest/replay/rollback.
 проверки, риски, текущую очередь и готовый стартовый prompt. Он сохранён отдельно
 от публичного репозитория и включён в частные checkpoint records. Текущие задачи
 по-прежнему живут только в TODO.md.
+
+
+## Labor V5.19, technical publication4December2026
+
+[verified] Runtime/main `5c011b7451ae09ebffe764293236c46ea99c7f18`, protected publisher, trusted UI release gate run47379543336:2003Python tests,6subtests, all11browser suites,4clean exact-SHA shards. Strict remote rule has no bypass. Local full Python2003 and Navigation passed on identical product source8bdfc1c8; final Calculation group (Calculation, Profile Recovery, Prices, Processing) passed all four suites. The authoritative clean remote exact-SHA gate passed all eleven browser suites. Railway ACTIVE deployment `ced4f822-9f91-4ba6-994d-b9017689aec8`, title Labor V5.19: source requirements, stock geometry and sheet routes. Public Core, wrapper meta, executed wrapper and version.json agree; reload and secondary-tab handoff passed. Official artifact and live receipts: `.artifact-work/labor-v5.19`. Legacy unrelated Workers Builds check is outside the mandatory UI gate and remains a separate deferred infrastructure issue.
+
+Existing work3.17.4.25-.28/.31/.32: source quote ownership across adjacent OCR blocks, general physical carrier requirements including lighting, acrylic facing, contradictory90mm dimension rejection with corroborated scale, separate physical worktop purchase dimensions,30ILS handle fallback and saved In-house/Subcontractor procurement/labor reconciliation. Route failure/retry and unrelated dirty edits verified on1280/390. Existing tests, assertions and deadlines preserved.
+
+[unknown] Full expert/owner acceptance remains pending. Graphical4cm thickness extraction is still incomplete (30mm construction assumption retained); Adda has12unresolved material requirements. Existing furniture_2_corr upstream Detection blocker3.17.4.20 remains separate. No claim of complete costing for those cases. Technical rollback: `labor-v5.18-before-v5.19` at5b0c7c069d8b925ced9887a840b34f7c08a3ec3d. Next authorized action is owner testing of a fresh run, no further implementation scope started.

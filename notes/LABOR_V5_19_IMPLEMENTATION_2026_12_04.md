@@ -14,7 +14,7 @@ Required scenarios: valid saw/CNC initial In-house, no-machine Subcontractor, bo
 
 Diagnose90mm dimension using saved owner intermediate artifacts before touching projection. Exercise general carrier/operation/component ownership on multiple roles, supported mixed-language requirements and unknown/alternative/excluded clauses. Existing contracts and limits stay shared. Replay saved owner responses (not all request fingerprints equal), then fresh authorized model controls to verify live recognition separately. Partial/unpriced source output is not a complete quote. No filename special case.
 
-Status: implementation active, no candidate published.
+Status: technically published, owner acceptance pending. See final publication evidence below.
 
 ## Implemented candidate, not yet a published checkpoint
 
@@ -48,3 +48,12 @@ Candidate2c37803f failed Calculation on the preserved CNC indentation contract: 
 
 
 Candidate8bdfc1c8 passed the CNC indentation contract, but the next preserved historical assertion prohibited In-house/Subcontractor labels anywhere in Sheet Processing. This contradicts the owner-approved before/after: two explicit route choices, no old comparison. The browser contract now requires exactly those two native choices and retains the old no-comparison assertion for all remaining content, additionally rejecting Subcontractor sheet rates. All other scenarios/assertions/deadlines remain. Local Navigation/Python on unchanged product source passed; the corrected Calculation group and full remote exact-SHA gate must pass before publication.
+
+
+## Labor V5.19, technical publication4December2026
+
+[verified] Runtime/main `5c011b7451ae09ebffe764293236c46ea99c7f18`, protected publisher, trusted UI release gate run47379543336:2003Python tests,6subtests, all11browser suites,4clean exact-SHA shards. Strict remote rule has no bypass. Local full Python2003 and Navigation passed on identical product source8bdfc1c8; final Calculation group (Calculation, Profile Recovery, Prices, Processing) passed all four suites. The authoritative clean remote exact-SHA gate passed all eleven browser suites. Railway ACTIVE deployment `ced4f822-9f91-4ba6-994d-b9017689aec8`, title Labor V5.19: source requirements, stock geometry and sheet routes. Public Core, wrapper meta, executed wrapper and version.json agree; reload and secondary-tab handoff passed. Official artifact and live receipts: `.artifact-work/labor-v5.19`. Legacy unrelated Workers Builds check is outside the mandatory UI gate and remains a separate deferred infrastructure issue.
+
+Existing work3.17.4.25-.28/.31/.32: source quote ownership across adjacent OCR blocks, general physical carrier requirements including lighting, acrylic facing, contradictory90mm dimension rejection with corroborated scale, separate physical worktop purchase dimensions,30ILS handle fallback and saved In-house/Subcontractor procurement/labor reconciliation. Route failure/retry and unrelated dirty edits verified on1280/390. Existing tests, assertions and deadlines preserved.
+
+[unknown] Full expert/owner acceptance remains pending. Graphical4cm thickness extraction is still incomplete (30mm construction assumption retained); Adda has12unresolved material requirements. Existing furniture_2_corr upstream Detection blocker3.17.4.20 remains separate. No claim of complete costing for those cases. Technical rollback: `labor-v5.18-before-v5.19` at5b0c7c069d8b925ced9887a840b34f7c08a3ec3d. Next authorized action is owner testing of a fresh run, no further implementation scope started.
