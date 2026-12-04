@@ -16,7 +16,7 @@
 
 ### Labor V5.20: общий контракт стоимости и совместной закупки
 
-**3.17.4.25-.28, active P1:** владелец4декабря прямо разрешил исправить общий механизм и проверить полный цикл на разных файлах дляCompany Catalog / Israel Reference / Assumption Fallback. Публикация разрешена только после подтверждения сохранения стоимости и отсутствия повторной закупки совместимых потребностей. Локально2033Python/30новыхconservation cases и36полных deterministic replay на3PDF прошли; browser/remote/live pending. Main5c011b74/V5.19сверены. [Границы и матрица](LABOR_V5_20_IMPLEMENTATION_2026_12_04.md). Исходная диагностикаV5.19сохраняется ниже; отдельная recognition/40mm/coatingпроблема не подменяет этот outcome.
+**3.17.4.25-.28, pending owner acceptance P1, финансовый механизм опубликован и проверен вV5.20:** владелец4декабря прямо разрешил исправить общий механизм и проверить полный цикл на разных файлах дляCompany Catalog / Israel Reference / Assumption Fallback. Публикация разрешена только после подтверждения сохранения стоимости и отсутствия повторной закупки совместимых потребностей. Локально2033Python/30новыхconservation cases/11browser и36полных deterministic replay на3PDF прошли; clean exact-SHA remote2033/11/4shards, protected publisher, Railway ACTIVE и публичнаяCore/wrapperparity прошли. Runtime `cc653d76`. Полная recognition/quoteприёмка остаётся отдельной pending. Main5c011b74/V5.19сверены. [Границы и матрица](LABOR_V5_20_IMPLEMENTATION_2026_12_04.md). Исходная диагностикаV5.19сохраняется ниже; отдельная recognition/40mm/coatingпроблема не подменяет этот outcome.
 
 ### Labor V5.19: точечное применение evidence и выбор обработки
 

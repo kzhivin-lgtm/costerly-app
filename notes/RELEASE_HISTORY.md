@@ -5,6 +5,16 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.20, опубликовано4декабря2026
+
+3.17.4.25-.28, общий финансовый механизм. Идентичность физической детали сохраняется до строки сметы дляCompany Catalog/Israel Reference/Assumption. Совместимая source-proven закупка общая; сумма и количество сверяются, ручное изменение/reopen не расходится сProject/PDF/XLS.
+
+[verified] Runtime `cc653d7698985d213c3d3eb19a1166d55d3ade98`. Local2033Python/11browser; official exact-SHA2033Python/11browser/4clean shards, [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47402575903/job/145288021452);36deterministic replay cycles на3PDF и двух furniture recognitions прошли. Protected publisher, Railway ACTIVE `c4542cb1-df9b-40ac-99b6-aaa770e349d1`, правильный titleLaborV5.20, Core/meta/executed wrapper/version.json/reload/secondary-tab handoff passed. Rollback taglabor-v5.19-before-v5.20→5c011b74. Полная точность распознавания/комплектность сметы и свежая owner-приёмка pending. [Протокол](LABOR_V5_20_IMPLEMENTATION_2026_12_04.md).
+
+## Labor V5.19, опубликовано4декабря2026, приёмка сметы не пройдена
+
+3.17.4.25-.28/.31/.32. Source requirements, acrylic/lighting, stock geometry,30ILS handle fallback и простой Sheet Processing route. Runtime `5c011b7451ae09ebffe764293236c46ea99c7f18`,2003Python/11browser/4clean shards и live parity прошли. Последний owner-run обнаружил потерю стоимости и лишнюю Assumption закупку, финансовая часть исправленаV5.20. Recognition/40mm/coating ограничения остаются pending. [Реализация](LABOR_V5_19_IMPLEMENTATION_2026_12_04.md), [owner-аудит](LABOR_V5_19_OWNER_RUN_AUDIT_2026_12_04.md).
+
 ## Labor V5.18, тестовый выпуск4декабря2026
 
 3.17.4.6/.25-.27/.30. Ручные имена, физическая полка/составная столешница, израильский стандарт ламинированной фанеры17mm и точный каталожный anchor.
