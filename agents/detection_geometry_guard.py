@@ -1,0 +1,194 @@
+"""Source-grounded Discovery geometry before crops and Membership.
+
+Valid proposals are preserved. Repair only a unique, bounded source envelope;
+never sacrifice the physical core to make a containment check pass. One guard
+instance owns the document's single corrective-call budget across request paths.
+"""
+from copy import deepcopy
+
+VERSION = "labor_v5_17_discovery_geometry_v1"
+MAX_CORRECTIVE_CALLS = 1
+BOX_KEYS = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
+
+
+class DiscoveryGeometryError(ValueError):
+    pass
+
+
+def valid_box(box):
+    return (isinstance(box, dict) and set(box) == set(BOX_KEYS)
+            and all(type(box[k]) is int for k in BOX_KEYS)
+            and 0 <= box["top_left_x"] < box["bottom_right_x"]
+            and 0 <= box["top_left_y"] < box["bottom_right_y"])
+
+
+def contains(outer, inner):
+    return (outer["top_left_x"] <= inner["top_left_x"]
+            and outer["top_left_y"] <= inner["top_left_y"]
+            and outer["bottom_right_x"] >= inner["bottom_right_x"]
+            and outer["bottom_right_y"] >= inner["bottom_right_y"])
+
+
+def overlaps(a, b):
+    return (max(a["top_left_x"], b["top_left_x"]) < min(a["bottom_right_x"], b["bottom_right_x"])
+            and max(a["top_left_y"], b["top_left_y"]) < min(a["bottom_right_y"], b["bottom_right_y"]))
+
+
+def dimensions(frame):
+    return (frame or {}).get("fusion_dimensions") or frame or {}
+
+
+def on_page(box, frame):
+    size = dimensions(frame)
+    return (valid_box(box) and type(size.get("width")) is int and type(size.get("height")) is int
+            and box["bottom_right_x"] <= size["width"] and box["bottom_right_y"] <= size["height"])
+
+
+def correction_schema(group_ids):
+    """One shared identity/count contract for request, binder and tests."""
+    box = {"type": "object", "properties": {k: {"type": "integer", "minimum": 0} for k in BOX_KEYS},
+           "required": list(BOX_KEYS), "additionalProperties": False}
+    item = {"type": "object", "properties": {"group_id": {"type": "string", "enum": list(group_ids)},
+            "bbox": box, "core_bbox": deepcopy(box)},
+            "required": ["group_id", "bbox", "core_bbox"], "additionalProperties": False}
+    return {"type": "object", "properties": {"repairs": {"type": "array", "items": item,
+            "minItems": len(group_ids), "maxItems": len(group_ids)}},
+            "required": ["repairs"], "additionalProperties": False}
+
+
+def bind_correction(raw, payload, group_ids):
+    rows = raw.get("repairs") if isinstance(raw, dict) and set(raw) == {"repairs"} else None
+    if not isinstance(rows, list) or len(rows) != len(group_ids):
+        raise DiscoveryGeometryError("Geometry correction must return every requested group exactly once")
+    result, seen = deepcopy(payload), set()
+    by_id = {g["group_id"]: g for g in result["visual_groups"]}
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {"group_id", "bbox", "core_bbox"}:
+            raise DiscoveryGeometryError("Geometry correction may change coordinates only")
+        ident = row.get("group_id")
+        if not isinstance(ident, str) or ident not in group_ids or ident in seen:
+            raise DiscoveryGeometryError("Geometry correction has foreign or duplicate group identity")
+        seen.add(ident)
+        by_id[ident].update(bbox=deepcopy(row["bbox"]), core_bbox=deepcopy(row["core_bbox"]))
+    return result
+
+
+class DiscoveryGeometryGuard:
+    def __init__(self, normalize_envelopes, normalize_cores):
+        self.normalize_envelopes = normalize_envelopes
+        self.normalize_cores = normalize_cores
+        self.corrective_calls = 0
+        self.audit = []
+
+    def inspect(self, payload, frames):
+        groups = payload.get("visual_groups")
+        if not isinstance(groups, list):
+            raise DiscoveryGeometryError("Discovery visual_groups must be an array")
+        ids = [g.get("group_id") if isinstance(g, dict) else None for g in groups]
+        if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
+            raise DiscoveryGeometryError("Discovery group identities must be unique before geometry correction")
+        issues = []
+        for group in groups:
+            ident, page = group["group_id"], group.get("page_number")
+            error = None
+            if type(page) is not int or page < 1 or (frames and page not in frames):
+                error = "group has no declared source-page coordinate frame"
+            elif not valid_box(group.get("bbox")) or not valid_box(group.get("core_bbox")):
+                error = "bbox/core_bbox must have integer, nonnegative, positive-area geometry"
+            elif frames and (not on_page(group["bbox"], frames[page]) or not on_page(group["core_bbox"], frames[page])):
+                error = "bbox/core_bbox exceeds its declared source page"
+            else:
+                try:
+                    mapping = {ident: ident}
+                    envelopes = self.normalize_envelopes([group], group_id_mapping=mapping)
+                    self.normalize_cores([group], group_id_mapping=mapping, evidence_envelopes=envelopes)
+                except ValueError as exc:
+                    error = str(exc)
+            if error:
+                issues.append({"group_id": ident, "page_number": page, "error": error,
+                               "bbox": deepcopy(group.get("bbox")), "core_bbox": deepcopy(group.get("core_bbox"))})
+        return issues
+
+    def recover_sources(self, payload, candidates, frames):
+        repairs = []
+        groups = payload["visual_groups"]
+        for group in groups:
+            box, core, page = group.get("bbox"), group.get("core_bbox"), group.get("page_number")
+            frame = frames.get(page) if type(page) is int else None
+            if not frame or not on_page(box, frame) or not on_page(core, frame) or contains(box, core):
+                continue
+            supported = []
+            for source in candidates:
+                candidate = source.get("bbox")
+                if (source.get("basis") != "mistral_graphic_region" or source.get("page_number") != page
+                        or not isinstance(source.get("candidate_region_id"), str)
+                        or not on_page(candidate, frame) or not contains(candidate, box) or not contains(candidate, core)):
+                    continue
+                if any(other is not group and other.get("page_number") == page
+                       and valid_box(other.get("core_bbox")) and overlaps(candidate, other["core_bbox"])
+                       for other in groups):
+                    continue
+                supported.append(source)
+            if len(supported) != 1:
+                continue
+            source, original = supported[0], deepcopy(box)
+            group["bbox"] = deepcopy(source["bbox"])
+            repairs.append({"group_id": group["group_id"], "page_number": page,
+                            "reason": "unique_source_envelope_preserves_physical_core",
+                            "source_candidate_id": source["candidate_region_id"], "original_bbox": original,
+                            "original_core_bbox": deepcopy(core), "canonical_bbox": deepcopy(group["bbox"])})
+        return repairs
+
+    def reconcile(self, payload, *, candidates, frames, phase, correct=None):
+        result = deepcopy(payload)
+        entry = {"version": VERSION, "phase": phase, "max_corrective_calls": MAX_CORRECTIVE_CALLS,
+                 "initial_issues": [], "source_repairs": [], "correction_attempted": False}
+        self.audit.append(entry)
+        try:
+            issues = self.inspect(result, frames)
+            entry["initial_issues"] = deepcopy(issues)
+            entry["source_repairs"] = self.recover_sources(result, candidates, frames)
+            issues = self.inspect(result, frames)
+            if issues:
+                if correct is None or self.corrective_calls >= MAX_CORRECTIVE_CALLS:
+                    raise DiscoveryGeometryError("Discovery geometry remains invalid; corrective-call budget exhausted or unavailable")
+                if any(type(i["page_number"]) is not int or i["page_number"] not in frames for i in issues):
+                    raise DiscoveryGeometryError("Cannot correct geometry without a declared source-page frame")
+                self.corrective_calls += 1
+                entry["correction_attempted"] = True
+                ids = [i["group_id"] for i in issues]
+                before_correction = deepcopy(result)
+                raw = correct(deepcopy(result), deepcopy(issues), correction_schema(ids))
+                result = bind_correction(raw, result, ids)
+                entry["corrected_coordinates"] = [deepcopy(g) for g in raw["repairs"]]
+                entry["source_repairs"].extend(self.recover_sources(result, candidates, frames))
+                issues = self.inspect(result, frames)
+                if issues:
+                    entry["final_issues"] = deepcopy(issues)
+                    raise DiscoveryGeometryError("Discovery geometry remains invalid after its single corrective call")
+                # Preserve pre-existing overlaps, but never accept a correction
+                # that newly claims a neighbouring physical depiction.
+                original = {g["group_id"]: g for g in before_correction["visual_groups"]}
+                claims = []
+                for group in result["visual_groups"]:
+                    if group["group_id"] not in ids:
+                        continue
+                    previous = original[group["group_id"]]
+                    for other in result["visual_groups"]:
+                        if other is group or other["page_number"] != group["page_number"]:
+                            continue
+                        old_other = original[other["group_id"]].get("core_bbox")
+                        already_shared = valid_box(old_other) and any(
+                            valid_box(previous.get(k)) and overlaps(previous[k], old_other)
+                            for k in ("bbox", "core_bbox"))
+                        if overlaps(group["bbox"], other["core_bbox"]) and not already_shared:
+                            claims.append({"group_id": group["group_id"], "neighbour_id": other["group_id"]})
+                if claims:
+                    entry["new_spatial_claims"] = claims
+                    raise DiscoveryGeometryError("Geometry correction newly claims a neighbouring physical core")
+            entry["status"] = "recovered" if entry["initial_issues"] else "valid"
+            entry["corrective_calls_used"] = self.corrective_calls
+            return result
+        except Exception as exc:
+            entry.update(status="failed", error=f"{type(exc).__name__}: {exc}", corrective_calls_used=self.corrective_calls)
+            raise
