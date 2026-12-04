@@ -20,6 +20,7 @@ UNIT_TESTS = [
     "tests/test_additional_assembly.py", "tests/test_block_assembly.py",
     "tests/test_part_coating.py", "tests/test_solid_wood.py", "tests/test_sheet_processing_route.py", "tests/test_solid_integration.py",
     "tests/test_material_normalization.py", "tests/test_material_engine.py", "tests/test_material_engine_adapter.py", "tests/test_machinery.py",
+    "tests/test_material_cost_conservation.py",
     "tests/test_preparation_packing.py", "tests/test_labor_work_editing.py",
     "tests/test_company_profile_preload.py", "tests/test_company_access.py",
     "tests/test_prices_lazy_groups.py", "tests/test_price_sources.py",

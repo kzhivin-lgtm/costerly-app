@@ -115,6 +115,22 @@ class MaterialAllocation:
     volume_mm3: Decimal | None = None
     quantity: Decimal | None = None
     rotated: bool = False
+    part_id: str | None = None
+
+
+def allocation_part_id(allocation: Mapping[str, object]) -> str | None:
+    """Read physical identity independently of purchase/candidate identity.
+
+    New snapshots carry the Demand's explicit part_id. The decoder is only
+    for existing snapshots, whose ordinary and Assumption demand IDs differed.
+    """
+    if allocation.get("part_id"):
+        return str(allocation["part_id"])
+    prefix = str(allocation.get("object_id") or "") + ":"
+    demand_id = str(allocation.get("demand_id") or "")
+    if prefix == ":" or not demand_id.startswith(prefix):
+        return None
+    return demand_id[len(prefix):].removesuffix(":assumption") or None
 
 
 @dataclass(frozen=True)
@@ -262,7 +278,7 @@ def _place_sheet_parts(
             direct_sheet_quantity += Decimal(quantity)
             allocations.append(MaterialAllocation(
                 demand_id=demand.demand_id, purchase_index=1, object_id=demand.object_id,
-                material_requirement_id=demand.material_requirement_id,
+                material_requirement_id=demand.material_requirement_id, part_id=demand.part_id,
                 area_mm2=quantity * sheet_length * sheet_width, quantity=Decimal(quantity),
             ))
             continue
@@ -271,7 +287,7 @@ def _place_sheet_parts(
             total_area += area
             allocations.append(MaterialAllocation(
                 demand_id=demand.demand_id, purchase_index=1, object_id=demand.object_id,
-                material_requirement_id=demand.material_requirement_id, area_mm2=area,
+                material_requirement_id=demand.material_requirement_id, part_id=demand.part_id, area_mm2=area,
             ))
             continue
         # A sheet-form Company offer is not compatible with a discrete demand
@@ -286,7 +302,7 @@ def _place_sheet_parts(
         allocations.append(MaterialAllocation(
             demand_id=demand.demand_id, purchase_index=1,
             object_id=demand.object_id,
-            material_requirement_id=demand.material_requirement_id,
+            material_requirement_id=demand.material_requirement_id, part_id=demand.part_id,
             length_mm=length, width_mm=width, area_mm2=area, quantity=Decimal(quantity),
         ))
 
@@ -318,7 +334,7 @@ def _plan_area_direct(*, demands, candidate):
             area = length * width * _demand_quantity(demand, whole=True)
         allocations.append(MaterialAllocation(
             demand_id=demand.demand_id, purchase_index=1, object_id=demand.object_id,
-            material_requirement_id=demand.material_requirement_id, area_mm2=area,
+            material_requirement_id=demand.material_requirement_id, part_id=demand.part_id, area_mm2=area,
         ))
     quantity = sum(row.area_mm2 for row in allocations) / Decimal("1000000")
     price = _positive(candidate.price_per_purchase_unit, "candidate.price_per_purchase_unit")
@@ -362,7 +378,7 @@ def _place_linear_stock(
         allocations.append(MaterialAllocation(
             demand_id=demand.demand_id, purchase_index=selected + 1,
             object_id=demand.object_id,
-            material_requirement_id=demand.material_requirement_id,
+            material_requirement_id=demand.material_requirement_id, part_id=demand.part_id,
             length_mm=length - kerf, quantity=Decimal("1"),
         ))
 
@@ -379,7 +395,7 @@ def _place_linear_stock(
             allocations.append(MaterialAllocation(
                 demand_id=demand.demand_id, purchase_index=stock_index,
                 object_id=demand.object_id,
-                material_requirement_id=demand.material_requirement_id,
+                material_requirement_id=demand.material_requirement_id, part_id=demand.part_id,
                 length_mm=used,
             ))
         while outstanding > 0:
@@ -389,7 +405,7 @@ def _place_linear_stock(
             allocations.append(MaterialAllocation(
                 demand_id=demand.demand_id, purchase_index=len(remaining),
                 object_id=demand.object_id,
-                material_requirement_id=demand.material_requirement_id,
+                material_requirement_id=demand.material_requirement_id, part_id=demand.part_id,
                 length_mm=used,
             ))
     price = _positive(candidate.price_per_purchase_unit, "candidate.price_per_purchase_unit")
@@ -415,7 +431,7 @@ def _place_linear_cut(*, demands: Sequence[MaterialDemand], candidate: MaterialS
             length = _positive(demand.length_mm, "demand.length_mm") * _demand_quantity(demand, whole=True)
         total_length += length
         allocations.append(MaterialAllocation(demand_id=demand.demand_id, purchase_index=1,
-            object_id=demand.object_id, material_requirement_id=demand.material_requirement_id, length_mm=length))
+            object_id=demand.object_id, material_requirement_id=demand.material_requirement_id, part_id=demand.part_id, length_mm=length))
     quantity = total_length / Decimal("1000")
     price = _positive(candidate.price_per_purchase_unit, "candidate.price_per_purchase_unit")
     return _CandidatePlan(line=MaterialPurchaseLine(selection_key=candidate.selection_key,
@@ -432,7 +448,7 @@ def _place_volume_direct(*, demands: Sequence[MaterialDemand], candidate: Materi
             return _CandidatePlan(line=None, reason_code="demand_volume_required")
         total += volume
         allocations.append(MaterialAllocation(demand_id=demand.demand_id, purchase_index=1,
-            object_id=demand.object_id, material_requirement_id=demand.material_requirement_id, volume_mm3=volume))
+            object_id=demand.object_id, material_requirement_id=demand.material_requirement_id, part_id=demand.part_id, volume_mm3=volume))
     quantity = total / Decimal("1000000000")
     price = _positive(candidate.price_per_purchase_unit, "candidate.price_per_purchase_unit")
     return _CandidatePlan(line=MaterialPurchaseLine(selection_key=candidate.selection_key,
@@ -456,7 +472,7 @@ def _plan_piece_or_direct(
             demand_id=demand.demand_id,
             purchase_index=1,
             object_id=demand.object_id,
-            material_requirement_id=demand.material_requirement_id,
+            material_requirement_id=demand.material_requirement_id, part_id=demand.part_id,
             quantity=_demand_quantity(demand),
         )
         for demand in demands
@@ -502,11 +518,16 @@ def plan_material_purchases(
     stock bars.
     """
     demands_by_key: dict[str, list[MaterialDemand]] = {}
+    seen_demands: set[tuple[str, str]] = set()
     for demand in demands:
         if not demand.demand_id or not demand.object_id or not demand.material_family or not demand.selection_key:
             raise MaterialEngineError("demand id, object id, family and selection key are required")
         if not demand.compatible_candidate_ids:
             raise MaterialEngineError("demand must have compatible candidate ids")
+        identity = demand.object_id, demand.demand_id
+        if identity in seen_demands:
+            raise MaterialEngineError("physical demand ids must be unique within an object")
+        seen_demands.add(identity)
         demands_by_key.setdefault(demand.selection_key, []).append(demand)
     candidate_by_id = {candidate.candidate_id: candidate for candidate in candidates}
     if len(candidate_by_id) != len(candidates):

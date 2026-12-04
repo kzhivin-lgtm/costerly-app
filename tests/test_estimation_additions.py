@@ -96,6 +96,7 @@ def test_added_non_sheet_quantity_keeps_the_catalog_unit(kind,fields,unit):
     plan['additional_materials']={'one':{req:{'material':{},'display_unit':unit}}}
     row=next(r for r in _object_detail_material_rows(plan,pd.DataFrame(lines),'one') if (r.get('purchase_scope') or {}).get('id')==req)
     assert row['required_material_value']==2 and row['required_material_unit']==unit
+    assert row['total']==100
 
 
 def test_combined_material_and_manual_hours_save_reuses_physical_labor_but_updates_full_cost(monkeypatch):

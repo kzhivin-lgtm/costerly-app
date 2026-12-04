@@ -22,6 +22,7 @@ from use_cases.material_identity_resolution import _hard_compatibility, normaliz
 from use_cases.material_cnc_stock import route_oversized_cnc_parts
 from use_cases.material_engine import (
     MaterialDemand,
+    allocation_part_id,
     MaterialEngineError,
     MaterialPlan,
     MaterialSupplyCandidate,
@@ -389,7 +390,12 @@ def settle_material_purchases(snapshot, *, object_order=(), overrides=None, chan
     settled.update(line['selection_key'] for line in result['lines']
                    if changed_keys is None or line['selection_key'] in changed_keys)
     result = {**result, 'purchase_allocation_policy': SAVED_PURCHASE_ALLOCATION_POLICY, 'lines': [
-        {**line, 'purchase_allocation_policy': SAVED_PURCHASE_ALLOCATION_POLICY}
+        {**line, 'purchase_allocation_policy': SAVED_PURCHASE_ALLOCATION_POLICY,
+         **({'purchase_quantity': float(sum((Decimal(str(row['quantity']))
+                                              for row in line['object_purchases'].values()), Decimal(0))),
+             'total_cost': float(sum((Decimal(str(row['total']))
+                                     for row in line['object_purchases'].values()), Decimal(0)))}
+            if line.get('object_purchases') else {})}
         if line['selection_key'] in settled else line for line in result['lines']]}
     if any((result.get('sheet_purchase_exclusions') or {}).values()):
         from use_cases.estimation_sheet_materials import purchase_exclusion_projection
@@ -474,8 +480,9 @@ def _snapshot_material_demands(
         area = _positive(allocation.get("area_mm2"))
         volume = _positive(allocation.get("volume_mm3"))
         width = _positive(allocation.get("width_mm"))
-        source_part_id = demand_id.removeprefix(f"{owner[0]}:").removesuffix(":assumption")
+        source_part_id = allocation_part_id(allocation)
         exact_count = part_counts.get((owner[0], source_part_id))
+        common["part_id"] = allocation.get("part_id") or (source_part_id if exact_count is not None else None)
         exact_total = totals.get(owner)
         if exact_total is not None and demand_id.endswith((":net-demand", ":service", ":assumption")):
             factor = {"sheet": Decimal("1000000"), "area_direct": Decimal("1000000"), "linear_stock": Decimal("1000"),
@@ -640,6 +647,7 @@ def material_plan_snapshot(
             "allocations": [
                 {
                     "demand_id": allocation.demand_id,
+                    **({"part_id": allocation.part_id} if allocation.part_id is not None else {}),
                     "purchase_index": allocation.purchase_index,
                     "object_id": allocation.object_id,
                     "material_requirement_id": allocation.material_requirement_id,
@@ -815,17 +823,49 @@ def _sheet_candidate_fits_finished_parts(
     return True
 
 
+def _source_material_identity(material):
+    """Use a proved material note, never a display name, for an incomplete key.
+
+    Different physical surfaces can cite the same material requirement. Missing
+    pricing attributes remain missing; this only establishes shared stock use.
+    """
+    notes = set()
+    for source in material.get("part_sources", ()):
+        note = source.get("material_note") or {}
+        texts = tuple(sorted({normalize_material_phrase(str(text))
+                              for text in note.get("source_text", ()) if str(text).strip()}))
+        refs = tuple(sorted(set(note.get("refs") or ())))
+        if not texts or not refs or note.get("basis") != "ocr_material_note":
+            return None
+        notes.add((texts, refs))
+    return next(iter(notes)) if len(notes) == 1 else None
+
+
+def _allowance_spec_key(value):
+    if isinstance(value, Mapping):
+        return {key: _allowance_spec_key(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_allowance_spec_key(item) for item in value]
+    if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+        return str(Decimal(str(value)).normalize())
+    return value
+
+
 def _shared_sheet_allowance_key(fallback, parts, candidate):
     """Identify interchangeable sheet allowances without conflating priced requirements."""
     spec = fallback["specification"]
     if (not fallback["share_sheet_allowance"] or candidate.purchase_kind != "sheet" or not parts
-            or fallback["reason_code"] != "no_company_or_israel_candidate"
-            or not fallback["selection_key"] or _positive(spec.get("thickness_mm")) is None
+            or _positive(spec.get("thickness_mm")) is None
             or not _sheet_candidate_fits_finished_parts(candidate, parts)):
         return None
-    return (fallback["object_id"], candidate.material_family, fallback["selection_key"],
-            normalize_material_phrase(candidate.display_name), fallback["finish_group"],
-            json.dumps(spec, sort_keys=True, default=str),
+    if fallback["reason_code"] == "no_company_or_israel_candidate" and fallback["selection_key"]:
+        identity = ("pricing_key", fallback["selection_key"])
+    elif fallback["reason_code"] == "material_pricing_key_incomplete" and fallback.get("source_material_identity"):
+        identity = ("source_material", json.dumps(fallback["source_material_identity"], sort_keys=True))
+    else:
+        return None
+    return (candidate.material_family, identity, fallback["finish_group"],
+            json.dumps(_allowance_spec_key(spec), sort_keys=True, default=str),
             tuple(sorted(candidate.purchasable_dimensions.items())), candidate.currency,
             candidate.price_per_purchase_unit)
 
@@ -1639,6 +1679,7 @@ def build_material_plan(
                     "parts": [dict(part) for part in parts],
                     "share_sheet_allowance": facts.get("composition_version") == "cb_parts_material_demand_v1",
                     "finish_group": material.get("finish_group"),
+                    "source_material_identity": _source_material_identity(material),
                 })
 
             parts = parts_by_requirement.get(requirement_id) or []

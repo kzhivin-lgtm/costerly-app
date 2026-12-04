@@ -10,6 +10,7 @@ import json
 from math import isfinite, ceil
 
 from use_cases.estimation_front_panels import FRONT_PART_ROLES, FRONT_MATERIALS, FRONT_LABELS
+from use_cases.material_engine import allocation_part_id, MaterialEngineError
 
 SHEET_FAMILIES = frozenset({'mdf_hdf', 'faced_mdf', 'particleboard',
     'melamine_faced_particleboard', 'plywood', 'plywood_special', 'fibreboard_hardboard'})
@@ -76,7 +77,7 @@ def _sources(plan, lines, object_id):
 
 
 def _allocation_ids(allocation, object_id, sources, facts):
-    key = str(allocation.get('demand_id') or '').removeprefix(object_id + ':').removesuffix(':assumption')
+    key = allocation_part_id(allocation)
     if key in sources:
         return {key}
     fact = facts.get(allocation.get('material_requirement_id')) or {}
@@ -86,9 +87,12 @@ def _allocation_ids(allocation, object_id, sources, facts):
 def _scope_allocation(allocation, group, object_id):
     if allocation.get('object_id') != object_id:
         return False
-    ids = {object_id + ':' + pid for pid in group.get('part_ids', ())}
-    if ids:
-        return allocation.get('demand_id') in ids
+    if allocation_part_id(allocation) in group.get('part_ids', ()):
+        return True
+    if group.get('part_ids') and allocation.get('part_id'):
+        return False
+    # Aggregate/legacy demands can belong to an exclusive requirement scope.
+    # Mixed scopes deliberately omit requirement_ids, preventing double use.
     return allocation.get('material_requirement_id') in group.get('requirement_ids', ())
 
 
@@ -275,7 +279,7 @@ def purchase_exclusion_projection(snapshot):
         selected = []
         for allocation in line.get('allocations', ()):
             oid = str(allocation['object_id'])
-            part = str(allocation.get('demand_id') or '').removeprefix(oid + ':').removesuffix(':assumption')
+            part = allocation_part_id(allocation)
             settings = excluded.get(oid) or {}
             omit = any(part in value.get('part_ids', ()) or allocation['material_requirement_id'] in
                        value.get('requirement_ids', ()) for value in settings.values())
@@ -383,6 +387,7 @@ def sheet_rows(plan, rows, lines, object_id):
     plans = {line['selection_key']: line for line in plan.get('lines', ())}
     result = []
     for row in rows:
+        output_start = len(result)
         key = str(row.get('purchase_quantity_line_id') or '').removeprefix('__material_purchase__:')
         stock = plans.get(key)
         selected = [g for g in groups if g['selection_key'] == key]
@@ -398,6 +403,12 @@ def sheet_rows(plan, rows, lines, object_id):
             result.append(row)
             continue
         selected.sort(key=lambda g: (bool(g.get('additional')), g['front'], g.get('order',g['id'])))
+        for allocation in stock['allocations']:
+            if allocation.get('object_id') != object_id:
+                continue
+            owners = [group for group in selected if _scope_allocation(allocation, group, object_id)]
+            if len(owners) != 1:
+                raise MaterialEngineError('each physical allocation must belong to exactly one sheet scope')
         exclusions = (plan.get('sheet_purchase_exclusions') or {}).get(object_id, {})
         prior = 0.0
         assigned = 0
@@ -410,7 +421,7 @@ def sheet_rows(plan, rows, lines, object_id):
         automatic = [g for g in active_groups if g['id'] not in preferences]
         from decimal import Decimal
         from use_cases.material_engine_adapter import SHEET_COST_ALLOCATION_POLICY, _split_purchase_cost
-        area_costed = stock.get('cost_allocation_policy') == SHEET_COST_ALLOCATION_POLICY
+        area_costed = stock['purchase_kind'] == 'sheet' and stock.get('cost_allocation_policy') == SHEET_COST_ALLOCATION_POLICY
         weights = {}
         if area_costed:
             for group in active_groups:
@@ -459,6 +470,17 @@ def sheet_rows(plan, rows, lines, object_id):
                 'scoped_purchase': True, 'material_class': group.get('material_class', row.get('material_class')),
                 'material_usage': '' if group.get('purchase_only') else group_usage(group, (plan.get('object_quantities') or {}).get(object_id, 1)),
                 'sheet_parent_quantity': total_purchase, 'sheet_scope_quantity': purchase, 'sheet_stock_key': key})
+        # Scope rows distribute one existing purchased amount; they cannot
+        # introduce a second financial result or silently discard its cost.
+        projected = result[output_start:]
+        expected = Decimal(str(row.get('total') or 0)).quantize(Decimal('0.01'))
+        actual = sum((Decimal(str(item.get('total') or 0)) for item in projected), Decimal(0)).quantize(Decimal('0.01'))
+        if actual != expected:
+            raise MaterialEngineError('sheet scope allocation must conserve purchased cost')
+        active_quantity = sum(float(item['purchase_quantity_value']) for item in projected
+                              if not item.get('purchase_excluded'))
+        if abs(active_quantity - total_purchase) > 1e-8:
+            raise MaterialEngineError('sheet scope allocation must conserve purchase quantity')
     return result
 
 

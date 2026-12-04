@@ -541,7 +541,7 @@ def test_material_plan_snapshot_preserves_purchase_and_object_traceability():
     assert snapshot["lines"][0]["purchasable_dimensions"] == {"length_mm": 2440.0, "width_mm": 1220.0}
     assert snapshot["lines"][0]["total_cost"] == 100.0
     assert snapshot["lines"][0]["allocations"] == [{
-        "demand_id": "cabinet-a:side-a", "purchase_index": 1,
+        "demand_id": "cabinet-a:side-a", "part_id": "side-a", "purchase_index": 1,
         "object_id": "cabinet-a", "material_requirement_id": "plywood",
         "length_mm": 1200.0, "width_mm": 600.0, "area_mm2": 720000.0,
         "quantity": 1.0, "rotated": False,

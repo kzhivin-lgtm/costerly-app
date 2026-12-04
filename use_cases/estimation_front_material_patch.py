@@ -1,5 +1,7 @@
 """Replace front demands inside the saved purchase plan, without rebuilding Parts."""
 from collections import defaultdict
+from use_cases.material_engine import allocation_part_id
+
 from copy import deepcopy
 from decimal import Decimal
 
@@ -150,7 +152,7 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
             remaining = []
             removed = False
             for allocation in line['allocations']:
-                source_id = allocation['demand_id'].removeprefix(object_id + ':').removesuffix(':assumption')
+                source_id = allocation_part_id(allocation)
                 selected = allocation['object_id'] == object_id and (
                     source_id in part_ids or allocation['material_requirement_id'] in exclusive)
                 if selected:

@@ -1,5 +1,7 @@
 """Saved panel layouts and the two CNC routes in Labor V1."""
 
+from use_cases.material_engine import allocation_part_id
+
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
@@ -124,7 +126,7 @@ def _line_groups(line, parts, object_quantities, scope_by_requirement, issues):
     sizes = {}
     material_choices = {}
     for allocation in line["allocations"]:
-        part_id = allocation["demand_id"].removesuffix(":assumption")
+        part_id = str(allocation["object_id"]) + ":" + str(allocation_part_id(allocation) or "")
         material_choices[part_id] = allocation.get("front_panel_material_choice")
         row = parts.get(part_id)
         requirement = allocation.get("object_id"), allocation.get("material_requirement_id")

@@ -915,7 +915,9 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
                      and group.get("source_choice") != "mdf" for part_id in group["part_ids"]}
     for line in snapshot["lines"]:
         for allocation in line.get("allocations", ()):
-            if allocation.get("demand_id") in raw_mdf_parts:
+            from use_cases.material_engine import allocation_part_id
+            physical_id = str(allocation["object_id"]) + ":" + str(allocation_part_id(allocation) or "")
+            if physical_id in raw_mdf_parts:
                 allocation["front_panel_material_choice"] = "mdf"
     snapshot["edge_runs_by_object"] = {oid: item.get("edge_runs", []) for oid, item in facts.items()}
     snapshot["parts_check_source"] = {key: parts_report[key] for key in ("run_id", "estimate_id", "input_ids", "source_audit_sha256",

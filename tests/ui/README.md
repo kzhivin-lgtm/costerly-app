@@ -1,3 +1,5 @@
+Labor V5.20 retains all11browser suites, assertions and deadlines. The full Python selection adds30 common material-conservation cases across Company/Israel/Assumption, explicit/legacy physical allocation identity, compatible source-proven stock sharing, manual quantity, exclusions, reopen and frozen Project exports. `tools/verify_material_cost_conservation.py` separately replays local saved reports through actual demand/resolver/engine, scope rows, full Object/Project costing and PDF/XLS, without network or production writes. Recognition completeness remains a separate acceptance criterion.
+
 Labor V5.18 retains all11browser suites and every existing scenario/deadline.
 Objects V2 adds typing a manual name followed directly by Continue, without Tab
 or waiting for blur, then Project and File Review reopen verification. Calculation

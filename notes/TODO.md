@@ -14,9 +14,15 @@
 
 ## Ближайший план
 
+### Labor V5.20: общий контракт стоимости и совместной закупки
+
+**3.17.4.25-.28, active P1:** владелец4декабря прямо разрешил исправить общий механизм и проверить полный цикл на разных файлах дляCompany Catalog / Israel Reference / Assumption Fallback. Публикация разрешена только после подтверждения сохранения стоимости и отсутствия повторной закупки совместимых потребностей. Локально2033Python/30новыхconservation cases и36полных deterministic replay на3PDF прошли; browser/remote/live pending. Main5c011b74/V5.19сверены. [Границы и матрица](LABOR_V5_20_IMPLEMENTATION_2026_12_04.md). Исходная диагностикаV5.19сохраняется ниже; отдельная recognition/40mm/coatingпроблема не подменяет этот outcome.
+
 ### Labor V5.19: точечное применение evidence и выбор обработки
 
 **pending owner acceptance P1:** Labor V5.19 технически опубликована4декабря, runtime `5c011b74`, Railway ACTIVE;2003Python/11browser/4clean exact-SHA shards и публичная Core/wrapper parity прошли. Владелец4декабря прямо разрешил следующую версию, публикацию и проверку. Sequential labelV5.19, GitHub main5b0c7c06/records14e537cb сверены, новый блок не создаётся. Scope .25-.28/.31/.32. [Матрица и реализация](LABOR_V5_19_IMPLEMENTATION_2026_12_04.md).
+
+**3.17.4.25-.28, active P1, последний owner-run V5.19 разобран, корректность сметы не принята:** run_3786d5bf5f4e425cba68c414bf0e66a1, furniture_corr.pdf,4декабря19:23-19:26Israel.55Parts,4131.99ILSexVAT,partial. Причинный one-factor replay подтвердил потерю фасадных1.76334m²/200ILS на join demand_id ссуффиксом:assumption и part IDs безнего; это обнуляет UI и итог. C21неподвижнаяпанель стала5-йдверью, добавленыручка/2петли. Две столешницы/полка получили3отдельныхAлиста по200из-за неполногоpricingkey; canonical names заменены rawHebrew. Полка/свет/groove/profile теперь есть, handle fallback30подтверждён; толщина30вместоsource4cm и unpriced external coating остаются. [Аудит и воспроизводимый replay](LABOR_V5_19_OWNER_RUN_AUDIT_2026_12_04.md). Диагностический checkpoint сохранён; общий allocation identity и совместимая закупка реализованы в кандидатеV5.20по отдельному прямому разрешению выше. Source-labelled role/40mm/coating остаются pending, качество полной сметы не принято.
 
 ### Свежий owner-run V5.18: комплектность, стоимость и простой выбор маршрута
 

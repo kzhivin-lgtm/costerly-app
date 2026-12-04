@@ -1,0 +1,22 @@
+# Labor V5.20, 3.17.4.25-.28
+
+Owner explicitly authorizes repairing the common material mechanism and publishing only after Company Catalog / Israel Reference / Assumption Fallback checks on different files show conserved cost and no duplicate compatible purchases. GitHub main verified5c011b7451ae09ebffe764293236c46ea99c7f18, Labor V5.19, so sequential release labelV5.20. Existing block/outcomes remain; no new work number.
+
+Protected: Company-first resolution, Israel fallback, disclosed Assumption prices; independent physical parts/dimensions and finish/specification compatibility; exact-cent shared allocation, whole-sheet quantities/front priority/shared display; manual quantities/materials/exclusions and route save/retry; unchanged labor; immutable issued PDF/XLS/history; no filename-specific behavior or extra model stage.
+
+Implementation: carry existing MaterialDemand.part_id through MaterialAllocation and persisted snapshots/repricing; one legacy identity decoder for existing serialized plans. Reconcile each sheet-scope projection against its purchased cost/quantity. Malformed unassigned or overlapping allocations cannot silently enter a financial total. Share compatible Assumption sheet stock when a complete key or the same proven source material note establishes identity; do not merge different finishes/specs/formats or unsupported/unknown unrelated materials. Keep existing Resolver/Engine and UI paths.
+
+Verification matrix: multiple objects and physical parts, allC/I/A routes, explicit opaque IDs and legacy IDs, partial source material keys, compatible/incompatible stock and multiple formats, order independence, cents, shared0and manual changes/exclusion/restore/reopen. Saved real source files furniture_corr.pdf, Lev2.pdf, Adda_2.pdf plus latest owner report, full Material Demand→Engine→snapshot→material rows→full cost→Project/proposal/frozen-history checks. Use recorded recognition and isolated fixtures, no paid recognition needed for a deterministic-only repair. Full local Python/relevant browser checks and unchanged exact-SHA remote11browser/four-shard gate; protected publisher; actual Railway/publicCore/wrapper parity. Existing unrelated recognition limitations stay explicit, they do not justify false price completeness.
+
+
+## Candidate verification, 4 December 2026
+
+[verified] Full existing local Python selection passed:2033 tests and6 subtests. New mandatory conservation suite contributes30 cases; no earlier assertions/deadlines removed. The first full selection exposed3 added-material purchase-kind regressions; corrected the generic sheet-only policy guard and strengthened the existing100ILS assertion before final2033/2033.
+
+[verified] Real-source deterministic replay passed36 cycles: latest55-part furniture owner report, independent53-part furniture control, Lev2 and two-object Adda, with Company-enabled, Israel-only and Assumption-only catalog contexts; each initial, settled reopen and manual quantity change. Actual current Company Catalog42items/47offers and Israel Reference3945positions were captured read-only. Each purchased stock key conserves cents and applicable quantity through demand, resolver/engine, per-object scope rows, full Object cost, Project pricing and frozen PDF/XLS. Labor hours survive manual/reopen. Unpriced mirror packages are retained as unresolved, not counted as purchased stock. No network/model calls or production writes in replay.
+
+Artifacts: `/Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.20`, particularly `full-cycle/receipt.json`, per-case snapshots/PDF/XLS and `final-unit`. Three representative exported PDF pages inspected visually: furniture Company, Lev2 Israel and Adda Assumption.
+
+[unknown] This verifies financial conservation, not fresh recognition quality or a complete quote. Source role C21/fifth-door error, graphical40mm versus30mm construction assumption, external coating quote and Adda unresolved materials remain separate open requirements in the authoritative backlog. Existing frozen historical versions remain immutable. An existing legacy plan gains correct allocation identity on read; new compatible-stock planning applies on fresh calculation/reprice, not silently to already-issued purchases.
+
+Status: candidate verification passed for financial scope; local browser, exact-SHA remote gate and live publication pending. Rollback tag `labor-v5.19-before-v5.20` points to `5c011b7451ae09ebffe764293236c46ea99c7f18`.

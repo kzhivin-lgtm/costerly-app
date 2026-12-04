@@ -118,7 +118,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
                    or (plan.get("parts_check") or {}).get(str(obj["object_id"])))
     amounts = [row.get("total", row.get("cost")) for row in projected]
     if planned or (plan.get("material_row_exclusions") or {}).get(str(obj["object_id"])):
-        material_batch = sum(_number(value, 0) for value in amounts)
+        material_batch = round(sum(_number(value, 0) for value in amounts), 2)
     material_partial = bool(external_route and (not procurement or procurement.get("partial"))) or any(value is None or (isinstance(value, float) and not isfinite(value)) for value in amounts)
     checked = (plan.get("parts_check") or {}).get(str(obj["object_id"])) or {}
     material_partial |= bool(checked.get("unpriced_requirements") or checked.get("has_unresolved_demands"))
@@ -433,7 +433,8 @@ def _object_visible_materials(plan: dict[str, Any], checked: dict[str, Any], obj
         if family == "hardware_electrical_component" and str(line.get("display_name") or "").lower().startswith("led strip"):
             roles.add("led_strip_run")
         for allocation in allocations:
-            parts = str(allocation.get("demand_id") or "").removesuffix(":assumption").rsplit(":", 2)
+            from use_cases.material_engine import allocation_part_id
+            parts = str(allocation_part_id(allocation) or "").rsplit(":", 2)
             if len(parts) < 3:
                 continue
             role = parts[-2]
