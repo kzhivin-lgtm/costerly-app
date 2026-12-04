@@ -1,6 +1,6 @@
 # Labor V5.18,4декабря2026
 
-Статус: кандидат, публикация и owner-приёмка pending. Полный принятый продуктовый checkpoint:Labor V5.4. Технический rollback:Labor V5.17,bcc586418e3c5e7886dfca9a069c9f7d72ade992, tag`labor-v5.17-before-v5.18`. Предыдущий owner-run audit сохранён в [отчёте](LABOR_V5_17_OWNER_RUN_AUDIT_2026_12_04.md).
+Статус: тестовый выпуск технически опубликован, owner-приёмка pending. Полный принятый продуктовый checkpoint:Labor V5.4. Технический rollback:Labor V5.17,bcc586418e3c5e7886dfca9a069c9f7d72ade992, tag`labor-v5.17-before-v5.18`. Предыдущий owner-run audit сохранён в [отчёте](LABOR_V5_17_OWNER_RUN_AUDIT_2026_12_04.md).
 
 ## Состав и номера
 
@@ -40,3 +40,11 @@ final-replay-receipt.json,fresh-final-correction-receipt.json,catalog-dry-run.js
 local-release/gate-report.json. Публикационный receipt добавляется после delivery.
 
 [verified] Source→taxonomy→Company Catalog normalized key совпал с ключом миграции. 472целевые проверки прошли. Прямой fast Continue браузерный тест подтвердил Project имя. Диагностический trace при reopen доказал: canonical/Python имя сохранено, но native widget без session persistence передавал default пустую строку без setValue. Добавлено штатное persist_state=session для Object name, без новых таймеров/запросов. Изолированные неизменённые browser сценарии fast Continue→Project→File Review и late Naming с активной ценой/focus прошли. После сценариев тестовый сервер потребовал forced cleanup, поэтому отдельный probe process не объявлен полным gate. Полный11suite gate после правки обязателен.
+
+## Проверенная публикация
+
+[verified] Runtime `5b0c7c069d8b925ced9887a840b34f7c08a3ec3d`, build `labor-v5.18-b20261204103312-names-components-laminated-plywood`. Local1980Python/6subtests и все11browser suites passed (675.309s). Clean exact-SHA GitHub1980Python/11browser/4shards passed (287.142s). [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47323714344/job/145012112019). Official artifact15836466557, SHA256 `6ae74c9562d37a57cd7b7f202e25c2ca2cfba9f274087216d46c0e50f9407f68`, CRC/shard hashes/reaggregation verified. Strict main/no-bypass protected publisher passed. Railway ACTIVE `467409f2-ef10-402a-ba4c-45b5178c2971`, title `Labor V5.18: review names, source components and laminated plywood`. Actual Core/meta/executed wrapper/version.json/reload/secondary-tab/zero-Core-before-grant/handoff passed 2026-12-04T11:26:05.546Z. Точная каталожная миграция committed и независимо перечитана: Company080 и Israel Reference, Laminated plywood17mm two-sided,110ILS/лист2440×1220 exVAT. Исходная private offer цена/raw17reference/issued history не переписаны. Technical rollback:remote tag labor-v5.17-before-v5.18 -> bcc58641 и сохранённые каталожные before evidence; полный принятый продуктовый checkpointV5.4 сохранён. Owner acceptance тестового выпуска и полная точность Estimation pending.
+
+Приёмка ограничена утверждённым scope: свежая source-component привязка сохраняет полку1900×200 и обе поверхности столешницы. furniture_2_corr остаётся upstream blocker3.17.4.20; Adda11unresolved quotes и общий partial BOM не объявлены исправленными. Настоящий браузерный UI fixture проверяет authenticated CompanyAccess path, публичная доставка проверяет реальный production runtime; owner pilot-account повторный rename остаётся pending.
+
+Отдельная legacy Workers Builds: costerly-app проверка вновь failed; API output содержит только external build link, причина unknown. Обязательный UI gate, Pages, Railway и фактическая доставка проверены независимо. Существующий deferred item не закрыт.

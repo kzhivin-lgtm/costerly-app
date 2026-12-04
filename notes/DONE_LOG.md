@@ -176,6 +176,14 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor V5.18: имя, физические компоненты и ламинированная фанера,4декабря2026
+
+3.17.4.6/.25-.27/.30. Быстрое ручное имя, Project:, исходная полка/составная столешница с доказанными размерами и эквивалентными единицами, готовая двухсторонняя фанера17mm по110ILS/лист без лишнего покрытия. Декор ассортиментный,1*/2* трактуются как стороны только внутри доказанной фанерной позиции.
+
+Runtime `5b0c7c069d8b925ced9887a840b34f7c08a3ec3d`, build `labor-v5.18-b20261204103312-names-components-laminated-plywood`. Local1980Python/6subtests и все11browser suites passed (675.309s). Clean exact-SHA GitHub1980Python/11browser/4shards passed (287.142s). [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47323714344/job/145012112019). Official artifact15836466557, SHA256 `6ae74c9562d37a57cd7b7f202e25c2ca2cfba9f274087216d46c0e50f9407f68`, CRC/shard hashes/reaggregation verified. Strict main/no-bypass protected publisher passed. Railway ACTIVE `467409f2-ef10-402a-ba4c-45b5178c2971`, title `Labor V5.18: review names, source components and laminated plywood`. Actual Core/meta/executed wrapper/version.json/reload/secondary-tab/zero-Core-before-grant/handoff passed 2026-12-04T11:26:05.546Z. Точная каталожная миграция committed и независимо перечитана: Company080 и Israel Reference, Laminated plywood17mm two-sided,110ILS/лист2440×1220 exVAT. Исходная private offer цена/raw17reference/issued history не переписаны. Technical rollback:remote tag labor-v5.17-before-v5.18 -> bcc58641 и сохранённые каталожные before evidence; полный принятый продуктовый checkpointV5.4 сохранён. Owner acceptance тестового выпуска и полная точность Estimation pending.
+[Протокол](LABOR_V5_18_IMPLEMENTATION_2026_12_04.md).
+
+
 ### Labor V5.17: раннее восстановление рамок Detection,4декабря2026
 
 3.17.4.29. Общая проверка до crop/Membership, source-grounded envelope без обрезки
