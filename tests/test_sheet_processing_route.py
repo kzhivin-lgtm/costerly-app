@@ -35,7 +35,9 @@ def test_external_preparation_stays_our_paid_work_and_missing_quote_stays_partia
     assert sheet_pay_metrics(result)["hours"]==Decimal(".5")
     result.update(subcontractor={"materials":[{"selection_key":"s","bundle_ex_vat":None}],"unpriced_sheets":1,"machining_ex_vat":0})
     result["edge_banding"].update(supplier_includes_tape=False,supplier_ex_vat=0,supplier_unpriced_metres=0)
-    assert procurement(result,{"lines":[]},"one")["partial"]
+    receipt=procurement(result,{"lines":[]},"one")
+    assert receipt["partial"]
+    assert material_rows([],receipt)[-1]["total"] is None
 
 
 @pytest.mark.parametrize("value",[None,"CNC","other","",1,True])
@@ -97,3 +99,36 @@ def test_failed_route_publication_is_not_reported_as_success(monkeypatch):
         runtime._recalculate_front_panel_materials(None,estimate_id="e",run_id="r",company_id="c",choices={},
             quantity_edits={},norm_edits={},purchase_edits={},sheet_edits={("one","__processing_route__"):{"route":"subcontractor"}})
     assert "sheet_processing_choices" not in old
+
+
+
+def test_edit_receipt_uses_acknowledged_material_costs_without_recalculating_old_lines(monkeypatch):
+    import pandas as pd
+    from use_cases import estimation, sheet_editor_catalog
+    monkeypatch.setattr(estimation,'get_supabase_client',lambda:None)
+    monkeypatch.setattr(sheet_editor_catalog,'warm_sheet_editor_catalog',lambda *args:None)
+    def forbidden(*a,**kw):raise AssertionError('A receipt must not reinterpret pre-write material lines')
+    monkeypatch.setattr(estimation,'_object_detail_material_rows',forbidden)
+    row={'item':'Subcontractor sheet processing','total':269,'purchase_unit_cost':269,'sheet_processing_service':True}
+    summary={'sheet_procurement':{'route':'subcontractor'},'summary_materials':[row],'materials_batch':269,'labor':{'total':0},'overhead':{'cost':0},
+             'version':'object_costs_v3_1','self_cost_ex_vat':269,'vat_amount':48.42,'self_cost_total':317.42}
+    receipt=estimation._project_detail_receipt({'object_id':'one','company_id':'c','quantity':1},pd.DataFrame([]),{},summary)
+    assert receipt['sections'][0]['rows']==[row]
+    assert receipt['self_cost']['excl_vat']==sum(r['total'] for r in receipt['sections'][0]['rows'])
+    from ui.material_groups import material_group_key
+    assert material_group_key(row)=='panels'
+
+
+
+def test_source_rebuild_retains_saved_route_for_the_existing_object(monkeypatch):
+    import pandas as pd
+    from use_cases import estimation_runtime as runtime
+    previous={'sheet_processing_choices':{'one':'subcontractor'}}
+    monkeypatch.setattr(runtime,'fetch_rfq_object_estimates',lambda *a:pd.DataFrame([{'object_id':'one','quantity':2}]))
+    monkeypatch.setattr(runtime,'_saved_material_inputs',lambda *a:({},[]))
+    monkeypatch.setattr(runtime,'fetch_rfq_estimate_material_plan',lambda *a:pd.DataFrame([{'plan_payload':previous}]))
+    monkeypatch.setattr(runtime,'_calculate_material_plan',lambda **kw:{'material_plan':{},'facts_by_object':{}})
+    monkeypatch.setattr(runtime,'_build_and_persist_material_plan',lambda **kw:kw['calculation']['material_plan'])
+    result=runtime._recalculate_from_parts_check(None,estimate_id='e',run_id='r',company_id='c')
+    assert result['sheet_processing_choices']=={'one':'subcontractor'}
+    assert previous=={'sheet_processing_choices':{'one':'subcontractor'}}

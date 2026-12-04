@@ -924,7 +924,7 @@ await materialRowGeometry();
  report.completedAway={profileThenFileReview:true,readyOnReturn:true,oneWorker:true,metadataCounterHidden:true,maxLengthPreserved:240};
  await away.page.close();
  for(const width of [1280,390]){
-  for(const file of ['sheet-route-plan.json','labor-hours.json','full-cost-lines.json','full-cost-totals.json'])rmSync(statePath(file),{force:true});
+  for(const file of ['sheet-route-plan.json','route-policy-lines.json','labor-hours.json','full-cost-lines.json','full-cost-totals.json'])rmSync(statePath(file),{force:true});
   const {page,core}=await boot({labor_ready:true,sheet_route:true},width);
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
   await core.getByRole('button',{name:/^continue to project$/i}).click();
@@ -945,6 +945,11 @@ await materialRowGeometry();
   assert.ok(existsSync(statePath('sheet-route-plan.json')));
   assert.equal(JSON.parse(readFileSync(statePath('sheet-route-plan.json'))).sheet_processing_choices['object-001'],'subcontractor');
   assert.equal(existsSync(statePath('labor-hours.json')),false);
+  const stored=JSON.parse(readFileSync(statePath('full-cost-lines.json'))).find(line=>line.source==='object_costs_v3_1').raw_agent_json;
+  assert.equal(stored.sheet_procurement.amount,269);
+  assert.equal(stored.summary_materials.some(row=>row.item.includes('LDSP')),false);
+  assert.equal(Number((await core.locator('[data-material-section-total]').innerText()).replace(/[^0-9]/g,'')),269);
+  await page.screenshot({path:reportPath(`sheet-route-${width}.png`)});
   await routes.getByRole('radio',{name:'In-house',exact:true}).check();
   await core.locator('[data-sheet-route-saved="in_house"]').waitFor();
   assert.equal(await packing.innerText(),'2.3');
@@ -958,9 +963,12 @@ await materialRowGeometry();
   await routes.getByRole('radio',{name:'Subcontractor',exact:true}).check();
   await core.locator('[data-sheet-route-saved="subcontractor"]').waitFor();
   assert.equal(await packing.innerText(),'2.3');
+  await core.locator('.object-detail-material-save').click();
+  await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
+  assert.equal(Number((await core.locator('[data-material-section-total]').innerText()).replace(/[^0-9]/g,'')),269);
   await page.close();
  }
- for(const file of ['sheet-route-plan.json','labor-hours.json','full-cost-lines.json','full-cost-totals.json'])rmSync(statePath(file),{force:true});
+ for(const file of ['sheet-route-plan.json','route-policy-lines.json','labor-hours.json','full-cost-lines.json','full-cost-totals.json'])rmSync(statePath(file),{force:true});
  for(const width of [1280,390]){
   rmSync(statePath('labor-hours.json'),{force:true});
   const {page,core,frame}=await boot({labor_ready:true,overhead_delay:1.5,edge_applicable:true},width);

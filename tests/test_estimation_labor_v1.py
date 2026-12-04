@@ -65,7 +65,7 @@ class LaborV1Test(TestCase):
         self.assertIsNone(supplier["in_house_route"])
         self.assertIsNone(supplier["panel_saw"])
         self.assertIn('value="in_house" disabled', _comparison_html(supplier))
-        self.assertIn('value="subcontractor" checked', _comparison_html(supplier))
+        self.assertIn('data-sheet-route-saved="subcontractor"', _comparison_html(supplier))
 
     def test_sheet_processing_flags_cutouts_and_keeps_zero_edge_time(self):
         oid = "object-001"
@@ -77,7 +77,7 @@ class LaborV1Test(TestCase):
         self.assertIsNone(result["in_house_route"])
         self.assertTrue(result["panel_saw"]["geometry_review"])
         self.assertEqual(result["panel_saw"]["edging"]["minutes"], 0)
-        self.assertIn('value="subcontractor" checked', _comparison_html(result))
+        self.assertIn('data-sheet-route-saved="subcontractor"', _comparison_html(result))
 
     def test_item_totals_share_saved_stock_and_show_only_its_issues(self):
         report = {"objects": {
@@ -212,7 +212,7 @@ class LaborV1Test(TestCase):
         self.assertEqual(supplier["bundle_ex_vat"], 1355.33)
         self.assertEqual(supplier["unpriced_sheets"], 0)
         html = _comparison_html(result)
-        self.assertIn('value="in_house" checked', html)
+        self.assertIn('data-sheet-route-saved="in_house"', html)
         self.assertNotIn("Subcontractor sheet rates", html)
         self.assertNotIn("Subcontractor sheet rates", html)
         self.assertNotIn("Subcontractor sheet rates", html)
@@ -259,11 +259,11 @@ class LaborV1Test(TestCase):
         self.assertEqual(edge["tape_stock_ex_vat"], 70.8)
         self.assertTrue(edge["tape_stock_complete"])
         html = _comparison_html(result)
-        self.assertIn('value="in_house" checked', html)
+        self.assertIn('data-sheet-route-saved="in_house"', html)
         self.assertNotIn('Subcontractor sheet rates', html)
         result['selected_route']='subcontractor'
         external_html=_comparison_html(result)
-        self.assertIn('value="subcontractor" checked', external_html)
+        self.assertIn('data-sheet-route-saved="subcontractor"', external_html)
         self.assertIn('₪125', external_html)
         self.assertNotIn('data-labor-detail="cnc"', external_html)
 

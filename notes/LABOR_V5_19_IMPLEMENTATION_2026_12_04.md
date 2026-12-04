@@ -31,3 +31,14 @@ Handle family fallback is30ILS/piece. Other fallback families remain200; exact c
 Sheet Processing uses one plan-scoped saved In-house/Subcontractor choice through the existing serialized plan queue and edit bridge. Selected supplier purchase replaces matched included sheet/tape stock once, with fee separate from employee payroll; other hardware, light, solid wood and assembly remain. Default machinery route and applicable CNC/Panel Saw breakdown, manual overrides for return to In-house, Elements and pending feedback remain. Route-only save/retry is isolated from other dirty edits. A failed route plan publication reconciles derived costs back to the prior plan; no success is reported. No database migration, new polling loop or model stage.
 
 Technical rollback remainsV5.18; full product/owner acceptance remains pending. Verification artifacts are local in .artifact-work/labor-v5.19, including the rejected first fresh result and its requirement_audit, not overwritten.
+
+
+## Candidate revision and actual interactive evidence
+
+Candidate5ee48790 reached a terminal failed UI gate (47370367688), was never published. Navigation/profile/Python passed; Calculation exposed a hidden zero-work editor. That established work tree is retained, with only the selected route breakdown replacing the comparison. A browser trace then proved Streamlit React restored a controlled radio before change. The existing event guard now initializes native uncontrolled radios from the saved route, with normal cleanup/pending/keyboard semantics, no private React access in product code.
+
+The isolated1280/390browser matrix passed both directions, failure with authoritative derived-cost reconciliation, retry, unrelated dirty Packing2.3 retention and later ordinary Save. A nonzero physical sheet witness replaces1000ILS stock with269ILS supplier service (245stock/cutting +24drilling). Matching stock is absent from the saved purchase rows; the acknowledged cost snapshot supplies the same269to the material table. The service is an ordinary read-only purchase, not a percentage formula or staff payroll, and appears with panels. No-job zero service rows/zero policies are suppressed only on this selected route; missing supplier quote remains null/partial. Other existing display enrichment is retained.
+
+Legacy saved worktops already carry physical surface dimensions, so Solid Wood/Coating project those dimensions instead of repeating the old parent envelope. A real-data-shaped regression proves1900x460 and1110x360 total1.2736m2, without changing the saved plan. A full source/material rebuild preserves estimate-local route choices.
+
+Current full local and corrected exact-SHA remote verification are pending. These are candidate facts, not owner acceptance or a published checkpoint.

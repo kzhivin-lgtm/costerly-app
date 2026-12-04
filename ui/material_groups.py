@@ -99,6 +99,8 @@ _CATEGORY_GROUP = {'coating': 'finishes',
 
 
 def material_group_key(row: dict) -> str:
+    if row.get("sheet_processing_service"):
+        return "panels"
     # Price authority C/I/A is deliberately irrelevant to physical categorization.
     if row.get("locked") or row.get("is_coating") or row.get("coating_recipe"):
         return "finishes"

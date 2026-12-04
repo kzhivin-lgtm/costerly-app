@@ -417,6 +417,9 @@ def _recalculate_from_parts_check(client, *, estimate_id, run_id, company_id):
         review_order=previous.get("material_review_order", ()),
         front_panel_choices=previous.get("front_panel_choices", {}),
     )
+    if previous.get("sheet_processing_choices"):
+        calculation["material_plan"]["sheet_processing_choices"] = {
+            oid: route for oid, route in previous["sheet_processing_choices"].items() if oid in quantities}
     return _build_and_persist_material_plan(
         client=client, estimate_id=estimate_id, company_id=company_id, parts_report=report, input_rows=input_rows,
         rebuild=True, calculation=calculation,

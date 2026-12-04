@@ -922,7 +922,8 @@ def load_object_detail_data(
                 }
             )
 
-    material_rows = _object_detail_material_rows(_with_saved_led_catalog_specs(client, material_plan), lines_df, object_id)
+    material_rows = ([dict(row) for row in object_row["summary_materials"]] if object_row.get("sheet_procurement") is not None and "summary_materials" in object_row else
+                     _object_detail_material_rows(_with_saved_led_catalog_specs(client, material_plan), lines_df, object_id))
     from use_cases.sheet_editor_catalog import attach_sheet_options
     material_rows = attach_sheet_options(material_rows, catalog_future.result() if catalog_future and catalog_future.done() and not catalog_future.exception() else None)
 
@@ -1015,7 +1016,8 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
                           if row.get("source") == _FULL_COST_SOURCE), {})
     from use_cases.sheet_editor_catalog import attach_sheet_options, warm_sheet_editor_catalog
     catalog_future=warm_sheet_editor_catalog(get_supabase_client(), str(obj["company_id"]))
-    rows = attach_sheet_options(_object_detail_material_rows(plan, lines, object_id),
+    rows = attach_sheet_options(([dict(row) for row in cost_snapshot["summary_materials"]] if cost_snapshot.get("sheet_procurement") is not None and "summary_materials" in cost_snapshot else
+                                 _object_detail_material_rows(plan, lines, object_id)),
         catalog_future.result() if catalog_future and catalog_future.done() and not catalog_future.exception() else None)
     return {
         "sections": [{"key": "material", "rows": rows,
@@ -2125,6 +2127,8 @@ def front_material_preview_receipt(*, estimate_id, object_id, plan):
     context = _full_cost_context(client, obj, plan, preserve_labor=not bool(plan.get('_sheet_technology_changed')))
     summary, _ = _full_cost_summary(client, estimate_id=estimate_id, obj=obj, lines=lines,
                                    material_batch=primary, context=context, persist=False)
+    if summary.get("sheet_procurement") is not None:
+        rows = [dict(row) for row in summary.get("summary_materials", rows)]
     return {
         "sections": [{"key": "material", "rows": rows,
                       "front_panels": front_panel_controls(plan, lines.to_dict("records"), object_id)}],

@@ -110,3 +110,17 @@ def test_split_worktop_retains_each_physical_surface_for_labor_coating_and_norma
     assert 'glue' not in {r['operation'] for r in audit['operations']}
     coating=calculate_part_coating(p,object_id='o')
     assert len(coating['parts'])==2
+
+
+
+def test_legacy_saved_worktop_uses_surface_dimensions_instead_of_repeating_parent_envelope():
+    from use_cases.solid_wood import collect_parts
+    plan=wood_plan(text="בוצ'ר")
+    first=plan['parts_check']['o']['materials'][0]
+    first['part_sources'][0]['surface']={'id':'left','dimensions':{'length':{'mm':1900},'width':{'mm':460}}}
+    second=deepcopy(first);second['part_sources'][0]['surface']={'id':'right','dimensions':{'length':{'mm':1110},'width':{'mm':360}}}
+    plan['parts_check']['o']['materials'].append(second)
+    before=deepcopy(plan);rows=collect_parts(plan,object_id='o')
+    assert {(r['recipe']['length_mm'],r['recipe']['width_mm']) for r in rows}=={('1900','460'),('1110','360')}
+    assert sum(Decimal(r['recipe']['length_mm'])*Decimal(r['recipe']['width_mm']) for r in rows)==1273600
+    assert plan==before

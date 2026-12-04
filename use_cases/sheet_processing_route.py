@@ -16,7 +16,7 @@ def procurement(result, plan, object_id):
                     if line.get("selection_key") in keys for a in line["allocations"] if a["object_id"] == object_id and not a["material_requirement_id"].startswith("additional-material-")}
     if edge["supplier_includes_tape"]:
         requirements.update(m["requirement_id"] for m in (plan.get("parts_check", {}).get(object_id) or {}).get("materials", ())
-                            if m.get("material_role") == "edge_banding")
+                            if m.get("material_role") == "edge_banding" and not m["requirement_id"].startswith("additional-material-"))
     total = sum(row["bundle_ex_vat"] or 0 for row in external["materials"])
     total += external["machining_ex_vat"] + edge["supplier_ex_vat"]
     partial = bool(external["unpriced_sheets"] or edge["supplier_unpriced_metres"]
@@ -42,13 +42,16 @@ def material_rows(rows, receipt):
             continue
         kept.append(deepcopy(row))
     # Purchased services are not employee hours and are charged once.
-    kept.append({"item": "Subcontractor sheet processing", "material_family": "subcontractor_service",
+    amount = None if receipt["partial"] else receipt["amount"]
+    if included or receipt["amount"] or receipt["partial"]:
+        kept.append({"item": "Subcontractor sheet processing", "material_family": "subcontractor_service",
                  "purchase_unit": "service", "purchase_quantity_value": 1,
-                 "purchase_unit_cost": receipt["amount"], "required_material_unit": "service",
-                 "required_material_value": 1, "total": receipt["amount"],
-                 "locked": True, "price_source": "I", "sheet_processing_service": True})
+                 "purchase_unit_cost": amount, "required_material_unit": "service",
+                 "required_material_value": 1, "total": amount,
+                 "price_source": "I", "sheet_processing_service": True})
     primary = sum(float(row.get("total") or 0) for row in kept if not row.get("locked") and not row.get("sheet_processing_service"))
     for row in kept:
         if row.get("locked") and row.get("policy_basis") == "materials":
             row["total"] = round(primary * float(row.get("policy_percent") or 0) / 100, 2)
-    return kept
+    return [row for row in kept if not (row.get("locked") and row.get("policy_basis") in {"materials", "coatings"}
+                                       and row.get("total") is not None and float(row["total"]) == 0)]

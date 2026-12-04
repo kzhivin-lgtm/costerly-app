@@ -54,6 +54,25 @@ if fixture_config.get('approval_pair'):
   plan['object_material_costs'].extend(clone_second(plan['object_material_costs']))
   for line in plan['lines']:
    line['allocations'].extend(clone_second(line['allocations']))
+if fixture_config.get('sheet_route'):
+ # A real purchasable sheet and physical Parts IDs exercise nonzero replacement,
+ # not only the legacy empty-layout navigation fixture.
+ oid='object-001';source=sample['parts']['objects'][oid]['parts'][0]
+ source.update(role='fixed_panel',dimensions={key:{'mm':value,'basis':'source_note_dimension','refs':['fixture:dimension']}
+     for key,value in [('length',700),('width',550),('thickness',17)]})
+ stock=sample['plans'][0]['plan_payload']['lines'][0]
+ stock.update(selection_key='melamine_faced_particleboard|thickness=17',label_specifications={'thickness_mm':17})
+ stock['allocations'][0]['demand_id']='object-001:B01:fixed_panel:001'
+ material={'requirement_id':'panel-stock','family':'melamine_faced_particleboard','source_name':'LDSP white',
+   'material_role':'carcass_sheet','unit':None,'quantity':None,'specification':{'thickness_mm':17},
+   'part_sources':[{**source,'part_id':'B01:fixed_panel:001','source_quantity':2,'scope_quantity':1,'measurements':source['dimensions']}]}
+ checked=sample['plans'][0]['plan_payload']['parts_check'][oid]
+ checked.update(parts=[source],materials=[material])
+ for line in sample['lines']:
+  if line.get('section')=='material' and line.get('source')!='pricing_policy':
+   line['raw_agent_json']={**line.get('raw_agent_json',{}),'facts':material}
+ sample['lines'].extend(estimation._material_policy_lines(estimate_id=sample['routes'][0]['estimate_id'],
+   object_id=oid,company_id=sample['objects'][0]['company_id'],settings={},primary_material_total=1000,coating_material_total=0))
 sample['run_id'] = sample['routes'][0]['run_id']
 estimate_id = sample['routes'][0]['estimate_id']
 for fixture_object in sample['parts']['objects'].values():
@@ -306,11 +325,20 @@ derived_path=STATE / 'full-cost-lines.json'
 def read_lines(_client, **kwargs):
  extra=json.loads(hours_path.read_text()) if hours_path.exists() else []
  extra+=(json.loads(derived_path.read_text()) if derived_path.exists() else [])
- return pd.DataFrame([row for row in lines+extra
+ values={row['line_id']:row for row in lines+extra}
+ if scenario().get('sheet_route') and (STATE/'route-policy-lines.json').exists():
+  values.update(json.loads((STATE/'route-policy-lines.json').read_text()))
+ return pd.DataFrame([row for row in values.values()
   if row['estimate_id']==kwargs['estimate_id'] and row['object_id']==kwargs['object_id']])
 estimation.fetch_rfq_estimate_lines_for_object = read_lines
 def save_hours(_client, *, lines):
  if not lines:return
+ if scenario().get('sheet_route') and all(row['source']=='pricing_policy' for row in lines):
+  assert all(row['company_id']==company_id for row in lines)
+  path=STATE/'route-policy-lines.json'
+  saved=json.loads(path.read_text()) if path.exists() else {}
+  saved.update({row['line_id']:row for row in lines});path.write_text(json.dumps(saved,default=str))
+  return
  if all(row['source']=='object_costs_v3_1' for row in lines):
   assert all(row['company_id']==company_id for row in lines)
   saved={row['line_id']:row for row in json.loads(derived_path.read_text())} if derived_path.exists() else {}
@@ -329,6 +357,12 @@ def save_totals(_client, *, estimate_id, object_id, **values):
  data[object_id]={**data.get(object_id,{}),**{k:v for k,v in values.items() if v is not None}}
  totals_path.write_text(json.dumps(data))
 estimation.update_rfq_object_estimate_totals=save_totals
+if fixture_config.get('sheet_route'):
+ def update_policy_line(_client, *, estimate_id, line_id, values):
+  existing=next(row for row in read_lines(_client,estimate_id=estimate_id,object_id='object-001').to_dict('records') if row['line_id']==line_id)
+  assert existing['source']=='pricing_policy'
+  save_hours(_client,lines=[{**existing,**values}])
+ estimation.update_rfq_estimate_line=update_policy_line
 estimation.fetch_company_overhead_settings = lambda *args: pd.DataFrame([])
 estimation._with_saved_led_catalog_specs = lambda _client, plan: plan
 estimation._with_saved_element_ownership = lambda _client, checked, *a, **kw: checked
@@ -407,6 +441,9 @@ def save_materials(**kwargs):
  if any(edit.get('field')=='sheet_processing_route' for edit in kwargs['edits']):
   assert scenario().get('sheet_route')
   from use_cases import estimation_runtime as runtime
+  runtime.get_supabase_client=Client
+  estimation.update_rfq_object_estimate_progress=save_totals
+  estimation.load_sheet_processing_machinery=labor.load_sheet_processing_machinery
   runtime.fetch_rfq_estimate_material_plan=read_plans
   runtime.fetch_rfq_object_estimates=read_objects
   def publish_route(_client,**values):

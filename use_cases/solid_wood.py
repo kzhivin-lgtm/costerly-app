@@ -126,7 +126,12 @@ def collect_parts(plan, *, object_id=None, source_lines=()):
         scope = positive(source.get('scope_quantity', 1))
         copies = positive((plan.get('object_quantities') or {}).get(oid, 1))
         count = count * scope * copies if count and scope and copies else None
-        recipe = source.get('solid_wood_recipe') or stock_recipe(source, material)
+        surface_dims = (source.get('surface') or {}).get('dimensions')
+        if surface_dims:
+            # Older saved worktops carry an aggregate rectangle on the parent,
+            # but already retain the correct dimensions on each physical surface.
+            source = {**source, 'measurements': {**(source.get('measurements') or source.get('dimensions') or {}), **surface_dims}}
+        recipe = stock_recipe(source, material) if surface_dims else source.get('solid_wood_recipe') or stock_recipe(source, material)
         rows.append({'object_id': oid, 'part_id': part_id + (':' + surface_id if surface_id and not part_id.endswith(':' + surface_id) else ''), 'quantity': count,
                      'recipe': recipe, 'source': source, 'material': material})
     return rows

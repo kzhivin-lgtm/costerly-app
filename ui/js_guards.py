@@ -2476,7 +2476,13 @@ def install_object_detail_input_guard(
             };
             let failedSheetRoute = null;
             const updateSaveControls = (message, failedPreview=false) => {
-                for (const radio of parentDoc.querySelectorAll('[data-sheet-processing-route]')) radio.disabled = !!activeSave || radio.dataset.routeUnavailable === 'true';
+                for (const group of parentDoc.querySelectorAll('[data-sheet-route-saved]')) {
+                    if (group.dataset.sheetRouteInitialized !== group.dataset.sheetRouteSaved) {
+                        for (const radio of group.querySelectorAll('input')) radio.checked = radio.value === group.dataset.sheetRouteSaved;
+                        group.dataset.sheetRouteInitialized = group.dataset.sheetRouteSaved;
+                    }
+                    for (const radio of group.querySelectorAll('input')) radio.disabled = !!activeSave || radio.dataset.routeUnavailable === 'true';
+                }
 
                 lockSaveNavigation(Boolean(activeSave && !activeSave.preview));
                 let changing = parentDoc.querySelector(".object-detail-material-changing");
@@ -2575,6 +2581,7 @@ def install_object_detail_input_guard(
                 const projected = materialRows().map(row => {
                     if (sheetRows.has(row)) return sheetRows.get(row);
                     const base = rowPreview(row);
+                    if (base.sheet_processing_service) return {row, base, cost: base.total == null ? null : Number(base.total)};
                     if (base.coating_recipe) {
                         return {row, base, cost: Number(base.total || 0) * (quantityEdit ? nextCount / count : 1)};
                     }
@@ -2647,7 +2654,7 @@ def install_object_detail_input_guard(
                     if (base.is_coating) coatingDelta += cost - base.total;
                 }
                 let formulaDelta = 0;
-                const activePrimary=projected.filter(p=>!p.base.locked).reduce((sum,p)=>sum+p.cost,0);
+                const activePrimary=projected.filter(p=>!p.base.locked&&!p.base.sheet_processing_service).reduce((sum,p)=>sum+p.cost,0);
                 const activeCoatings=projected.filter(p=>!p.base.locked&&p.base.is_coating&&!p.base.coating_recipe).reduce((sum,p)=>sum+p.cost,0);
                 for (const item of projected) {
                     const {row,base}=item;if(!base.locked)continue;
@@ -3111,7 +3118,9 @@ def install_object_detail_input_guard(
                 }
                 if (result.sheet_processing_html) {
                     const host = parentDoc.querySelector('[data-sheet-processing-content]');
+                    const restoreRouteFocus = !focused || focused === parentDoc.body || host?.contains(focused);
                     if (host) host.outerHTML = result.sheet_processing_html;
+                    if (restoreRouteFocus) parentDoc.querySelector(`[data-sheet-processing-route][value="${CSS.escape(result.sheet_processing_route || '')}"]`)?.focus({preventScroll:true});
                 }
                 reconcileFrontMaterialRows(result);
                 reconcileReferenceLists(result.reference_lists);

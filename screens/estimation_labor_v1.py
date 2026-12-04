@@ -285,7 +285,7 @@ def _route_content_html(result, work=None):
     selected = result.get("selected_route", "in_house" if result.get("in_house_route", "cnc") else "subcontractor")
     controls = '<div class="object-detail-sheet-route" data-sheet-route-saved="' + selected + '" role="radiogroup" aria-label="Sheet Processing route">'
     for value, label in (("in_house", "In-house"), ("subcontractor", "Subcontractor")):
-        checked = ' checked' if value == selected else ''
+        checked = ''  # Native state is initialized by the existing guard; React must not control checked.
         disabled = ' disabled data-route-unavailable="true"' if value == "in_house" and result.get("in_house_route", "cnc") is None else ''
         controls += (f'<label><input type="radio" name="sheet-processing-route" data-sheet-processing-route value="{value}"{checked}{disabled}> {label}</label> ')
     controls += '</div>'
@@ -301,22 +301,25 @@ def _route_content_html(result, work=None):
     else:
         receipt = result.get("procurement") or {}
         external, edge = result["subcontractor"], result["edge_banding"]
-        rows = [("Stock and cutting", external["bundle_ex_vat"]),
-                ("Drilling", external["machining_ex_vat"]), ("Edge banding", edge["supplier_ex_vat"])]
-        body = '<table class="object-detail-table"><tbody>' + ''.join(
+        rows = ([("Stock and cutting", external["bundle_ex_vat"])] if external["materials"] else [])
+        if external["machining_ex_vat"]:
+            rows.append(("Drilling", external["machining_ex_vat"]))
+        if edge["metres"]:
+            rows.append(("Edge banding", edge["supplier_ex_vat"]))
+        body = '<div class="object-detail-table object-detail-cnc-breakdown object-detail-sheet-supplier"><table><tbody>' + ''.join(
             f'<tr><td>{label}</td><td>{_money(amount)}</td></tr>' for label, amount in rows) + '</tbody></table>'
-        if receipt:
+        if receipt and rows:
             body += '<p class="object-detail-cnc-caption">Estimated cost ' + _estimate(receipt["amount"], not receipt["partial"]) + '</p>'
+        body += '</div>'
     return '<div data-sheet-processing-content>' + controls + body + '</div>'
 
 
 def _comparison_html(result, *, elements_html='', metrics=None, work=None):
     physical = result["work"]
     count = f"{_sheets(physical.get('sheet_count', 0))} sheets, {physical['blank_count']} parts"
+    body = _route_content_html(result, work=work)
     if not physical["blank_count"] and not result["issues"]:
-        body = '<p class="object-detail-cnc-caption">No sheet processing for this object.</p>'
-    else:
-        body = _route_content_html(result, work=work)
+        body = '<p class="object-detail-cnc-caption">No sheet processing for this object.</p>' + body
     metric = metrics if metrics is not None else _sheet_pay_metrics(result)
     html = _cost_band('Sheet Processing', '<span class="object-detail-cnc-count">' + count + '</span>' + body + '<div class="object-detail-cnc-elements">' + elements_html + '</div>',
                       metric, key='sheet-processing', editable=bool(result.get('in_house_route') == 'panel_saw' and result.get('selected_route') != 'subcontractor'), aggregate=result.get('in_house_route', 'cnc') == 'cnc')
