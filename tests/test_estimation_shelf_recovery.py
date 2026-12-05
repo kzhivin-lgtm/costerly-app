@@ -57,3 +57,32 @@ def test_leaves_ambiguous_ownership_unresolved():
     before = deepcopy(args[1:3])
     assert recover_fixed_shelves(*args) == []
     assert args[1:3] == before
+
+
+def test_grounded_stack_refines_a_coarse_source_placeholder_without_duplicate_shelf():
+    args=_shelf_case(3)
+    coverage,inventory,parts,analyze,views,render=args
+    source=inventory['objects']['o']['source_review_findings'][0]['source']
+    inventory['objects']['o']['source_review_findings'][0]['status']='assigned'
+    coarse={'role':'fixed_open_shelf','quantity':1,'dimensions':{'length':{'mm':None},'width':{'mm':420}},
+            'source_component_binding':{'surfaces':[{'supporting_observations':[{'source':deepcopy(source)}]}]}}
+    parts['objects']['o']['shared_parts']=[{'id':'coarse','parts':[coarse]}]
+    inventory['objects']['o']['items'].append({'id':'coarse','kind':'element','children':[]})
+    coverage['objects']['o']['inventory_issues']=[{'role':'fixed_open_shelf','reason':'dimensions_pending'}]
+    assert recover_fixed_shelves(*args)==[{'object_id':'o','block_id':'B','role':'fixed_open_shelf','quantity':3}]
+    assert not parts['objects']['o']['shared_parts']
+    rows=parts['objects']['o']['blocks'][0]['parts']
+    assert sum(p.get('quantity',0) for p in rows if p['role']=='fixed_open_shelf')==3
+    assert all(row['id']!='coarse' for row in inventory['objects']['o']['items'])
+    assert recover_fixed_shelves(*args)==[]
+
+
+def test_stack_refinement_never_erases_an_unrelated_source_shelf():
+    args=_shelf_case(3)
+    args[0]['objects']['o']['inventory_issues']=[{'role':'fixed_open_shelf','reason':'dimensions_pending'}]
+    part={'role':'fixed_open_shelf','quantity':1,'dimensions':{'length':{'mm':None}},
+          'source_component_binding':{'surfaces':[{'supporting_observations':[{'source':{'view_id':'unrelated'}}]}]}}
+    args[2]['objects']['o']['shared_parts']=[{'id':'unrelated','parts':[part]}]
+    before=deepcopy(args[1:3])
+    assert recover_fixed_shelves(*args)==[]
+    assert args[1:3]==before

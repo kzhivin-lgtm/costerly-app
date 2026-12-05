@@ -14,10 +14,11 @@ import re
 from use_cases.estimation_requirements import source_ledger, MAX_QUOTE
 from use_cases.manufacturing_lexicon import normalize_hebrew
 
-VERSION = "source_component_binding_v4"
+VERSION = "source_component_binding_v5"
 MAX_CORRECTIVE_CALLS = 1
 MAX_COMPONENTS = 64
 MAX_SURFACES = 16
+MAX_SHELF_SURFACES = 1
 MAX_NOTES = 6
 MAX_OBSERVATIONS = 8
 ROLES = ("worktop", "fixed_open_shelf", "led_strip_run")
@@ -48,6 +49,17 @@ def candidates(inventory, views):
                 result[key]={"id":key,"object_id":oid,"role":"native_footprint_candidate",
                     "source":{"view_id":vid,"page":view["page"],"candidate_id":contour["id"],
                               "bbox_normalized":page_box(contour["bbox"],view,size=(view["width"],view["height"]))}}
+        if not any(row["object_id"] == oid for row in result.values()):
+            continue  # A whole view alone is not a discovered component.
+        # All owned linked views are evidence context, never extra quantities.
+        # A Top-only discovery must not hide the shelf/worktop elevation.
+        for vid, view in views.items():
+            if view["object_id"] != oid or "page" not in view or "bbox_normalized" not in view:
+                continue
+            key = "linked-view:" + vid
+            result[key] = {"id": key, "object_id": oid, "role": "linked_view_context",
+                           "source": {"view_id": vid, "page": view["page"],
+                                      "bbox_normalized": view["bbox_normalized"]}}
     return result
 
 
@@ -60,10 +72,15 @@ def schema():
     surface={"observation_ids":{"type":"array","minItems":1,"maxItems":MAX_OBSERVATIONS,"items":{"type":"string"}},
              "physical_source":{"type":"object","properties":physical,"required":list(physical),"additionalProperties":False},
              "dimension_notes":{"type":"array","maxItems":MAX_NOTES,"items":{"type":"object","properties":note,"required":list(note),"additionalProperties":False}}}
-    component={"object_id":{"type":"string"},"role":{"type":"string","enum":list(ROLES)},
-               "surfaces":{"type":"array","minItems":1,"maxItems":MAX_SURFACES,"items":{"type":"object","properties":surface,"required":list(surface),"additionalProperties":False}}}
+    def component(roles, limit):
+        fields = {"object_id": {"type": "string"}, "role": {"type": "string", "enum": roles},
+                  "surfaces": {"type": "array", "minItems": 1, "maxItems": limit,
+                               "items": {"type": "object", "properties": surface,
+                                         "required": list(surface), "additionalProperties": False}}}
+        return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
     return {"type":"object","properties":{"components":{"type":"array","maxItems":MAX_COMPONENTS,
-           "items":{"type":"object","properties":component,"required":list(component),"additionalProperties":False}}},
+           "items":{"anyOf": [component(["worktop"], MAX_SURFACES),
+                                component(["fixed_open_shelf", "led_strip_run"], MAX_SHELF_SURFACES)]}}},
            "required":["components"],"additionalProperties":False}
 
 
@@ -144,8 +161,9 @@ def _bind_strict(raw,observed,ledger,anchors=None,views=None):
         oid,role,surfaces=(group.get(k) for k in ("object_id","role","surfaces"))
         if role not in ROLES or not isinstance(oid,str) or oid not in ledger:
             raise ValueError("Invalid source component identity")
-        if not isinstance(surfaces,list) or not 1<=len(surfaces)<=MAX_SURFACES:
-            raise ValueError("Source component surface limit exceeded")
+        limit = MAX_SURFACES if role == "worktop" else MAX_SHELF_SURFACES
+        if not isinstance(surfaces,list) or not 1<=len(surfaces)<=limit:
+            raise ValueError("Source component surface limit exceeded for " + role)
         bound=[]
         group_used=set()
         for surface in surfaces:
@@ -155,6 +173,8 @@ def _bind_strict(raw,observed,ledger,anchors=None,views=None):
             if any(i not in observed or observed[i]["object_id"]!=oid for i in ids):
                 raise ValueError("Source observation reused or assigned to a foreign object")
             physical=surface.get("physical_source")
+            if physical is None and any(observed[i]["role"] == "linked_view_context" for i in ids):
+                raise ValueError("A linked view is supporting context, not a physical part")
             context=[deepcopy(observed[i]) for i in ids]
             physical_observations=context
             owned_ids=ids
@@ -171,7 +191,7 @@ def _bind_strict(raw,observed,ledger,anchors=None,views=None):
                 physical_id="physical:"+vid+":"+sha256(json.dumps(b).encode()).hexdigest()[:20]
                 physical_observations=[{"id":physical_id,"object_id":oid,"role":"physical_feature_region",
                     "source":{"view_id":vid,"page":view["page"],"bbox_normalized":region,
-                              "physical_source":deepcopy(physical)}}]
+                              "projection":view.get("projection"), "physical_source":deepcopy(physical)}}]
                 owned_ids=[physical_id]
                 if physical_id in used or physical_id in group_used:
                     raise ValueError("Physical component region reused")
@@ -201,7 +221,7 @@ def _bind_strict(raw,observed,ledger,anchors=None,views=None):
             "observations":len(observed),"represented":len(used),"unassigned_observation_ids":sorted(set(observed)-used),"rejected":rejected}}
 
 
-def bind(raw,observed,ledger,anchors=None,views=None):
+def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None):
     """A rejected extra component cannot erase independently valid siblings.
 
     Validate each component strictly, then reject BOTH owners of a shared physical
@@ -225,7 +245,9 @@ def bind(raw,observed,ledger,anchors=None,views=None):
     # a shared Top view belongs in supporting context.
     for i,first in enumerate(valid):
         for j,second in enumerate(valid[i+1:],i+1):
-            if first["object_id"]!=second["object_id"] or {first["role"],second["role"]}!={"worktop","fixed_open_shelf"}:continue
+            if first["object_id"] == second["object_id"] and _same_elevation_shelf_observation(first, second):
+                conflicting.update((i,j))
+            if first["object_id"] != second["object_id"] or not {first["role"], second["role"]} <= {"worktop", "fixed_open_shelf"}:continue
             for a in (o for s in first["surfaces"] for o in s["observations"] if o["role"]=="physical_feature_region"):
                 for b in (o for s in second["surfaces"] for o in s["observations"] if o["role"]=="physical_feature_region"):
                     x,y=a["source"],b["source"]
@@ -239,16 +261,94 @@ def bind(raw,observed,ledger,anchors=None,views=None):
         if i in conflicting:
             rejected.append({"reason":"ambiguous_physical_component_ownership","supplied":group})
         else:accepted.append(group)
+    retained_existing=[]
+    for group in list(accepted):
+        if group["role"] != "fixed_open_shelf":
+            continue
+        # Supplementary review has provisional roles. Explicit moving-shelf
+        # evidence cannot become a new fixed board; leave it to typed Front.
+        from use_cases.manufacturing_lexicon import lookup
+        descriptions=[" ".join(str(o["source"].get(key) or "") for key in ("source_text", "evidence"))
+            for surface in group["surfaces"] for o in surface.get("supporting_observations", ())
+            if o["role"] not in {"linked_view_context", "native_footprint_candidate"}
+            and (o["source"].get("source_text") or o["source"].get("evidence"))]
+        def explicit_moving(text):
+            return ("part.pullout_shelf" in {row["id"] for row in lookup(text)}
+                    and not re.search(r"\b(?:not|without|fixed)\b|לא\s|без\s", text, re.I))
+        if descriptions and all(explicit_moving(text) for text in descriptions):
+            accepted.remove(group)
+            rejected.append({"reason":"moving_shelf_evidence_cannot_create_fixed_shelf", "supplied":group})
+            continue
+        matches=[]
+        for scope in [*(parts or {}).get("objects", {}).get(group["object_id"], {}).get("blocks", ())]:
+            for existing in scope["parts"]:
+                if existing["role"] != "pull_out_shelf" or not existing.get("instance_ref"):
+                    continue
+                vid,_,cid=existing["instance_ref"].partition(":")
+                view=(views or {}).get(vid)
+                native=next((c["bbox"] for c in (view or {}).get("candidates", ()) if c["id"]==cid),None)
+                if not native:
+                    continue
+                from use_cases.estimation_v9_inventory import page_box
+                target=page_box(native,view,size=(view["width"],view["height"]))
+                for surface in group["surfaces"]:
+                    for observation in surface["observations"]:
+                        source=observation["source"]
+                        if source["view_id"] != vid:
+                            continue
+                        box=source["bbox_normalized"]
+                        overlap=max(0,min(box[2],target[2])-max(box[0],target[0]))*max(0,min(box[3],target[3])-max(box[1],target[1]))
+                        area=(target[2]-target[0])*(target[3]-target[1])
+                        if area>0 and overlap/area>.8:
+                            matches.append({"instance_ref":existing["instance_ref"],"owner_id":scope.get("block_id",scope.get("id"))})
+        if matches:
+            accepted.remove(group)
+            retained_existing.append({"component_id":group["id"],"object_id":group["object_id"],
+                "role":"pull_out_shelf","parts":matches,
+                "sources":[o["source"] for surface in group["surfaces"]
+                           for o in surface.get("supporting_observations", ()) if o["role"] != "linked_view_context"]})
     used={o["id"] for group in accepted for surface in group["surfaces"]
           for o in surface.get("supporting_observations",surface["observations"])}
+    evidence_ids = {key for key, value in observed.items() if value["role"] != "linked_view_context"}
     return {"version":VERSION,"components":accepted,"audit":{"limit":MAX_COMPONENTS,"surface_limit":MAX_SURFACES,
-        "observations":len(observed),"represented":len(used),"unassigned_observation_ids":sorted(set(observed)-used),
-        "rejected":rejected,"status":"partial" if rejected or set(observed)-used else "bound"}}
+        "shelf_surface_limit": MAX_SHELF_SURFACES, "retained_existing_parts": retained_existing,
+        "observations":len(evidence_ids),"represented":len(used & evidence_ids),
+        "linked_context_views": len(observed) - len(evidence_ids),
+        "unassigned_observation_ids":sorted(evidence_ids-used),
+        "rejected":rejected,"status":"partial" if rejected or evidence_ids-used else "bound"}}
+
+
+def _same_elevation_shelf_observation(first, second):
+    """A corrective frame is not an extra shelf of the same source observation.
+
+    Distinct shelf planes in one elevation have distinct regions. Shared whole
+    view context alone never proves identity, and Top overlap alone never merges
+    shelves at different heights.
+    """
+    if first["role"] != "fixed_open_shelf" or second["role"] != "fixed_open_shelf":
+        return False
+    def support(group):
+        return {o["id"] for surface in group["surfaces"]
+                for o in surface.get("supporting_observations", ())
+                if o["role"] != "linked_view_context"}
+    if not support(first) & support(second):
+        return False
+    elevations = {"Front elevation", "Rear view", "Side view", "Section"}
+    for a in (o["source"] for surface in first["surfaces"] for o in surface["observations"]):
+        for b in (o["source"] for surface in second["surfaces"] for o in surface["observations"]):
+            if a["view_id"] != b["view_id"] or a.get("projection") not in elevations:
+                continue
+            x,y=a["bbox_normalized"],b["bbox_normalized"]
+            if min(x[2],y[2]) > max(x[0],y[0]) and min(x[3],y[3]) > max(x[1],y[1]):
+                return True
+    return False
 
 
 def _same_physical_component(first, second):
     """Small crop adjustments do not create a new material owner during repair."""
     if (first["object_id"],first["role"]) != (second["object_id"],second["role"]):return False
+    if _same_elevation_shelf_observation(first, second):
+        return True
     a=[o for surface in first["surfaces"] for o in surface["observations"]]
     b=[o for surface in second["surfaces"] for o in surface["observations"]]
     if {o["id"] for o in a}&{o["id"] for o in b}:return True
@@ -262,7 +362,8 @@ def _same_physical_component(first, second):
     return False
 
 
-def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,payload):
+def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,payload, *, parts=None):
+    views = {vid: {**view, "projection": analyze.get("islands", {}).get(vid)} for vid,view in views.items()}
     ledger=source_ledger(input_rows,inventory["objects"])
     required={oid:u.get("source_requirements",[]) for oid,u in analyze.get("understanding",{}).items()}
     active={oid for oid,rows in required.items() if any(r.get("polarity")=="required" and r.get("scope")!="unresolved"
@@ -271,7 +372,18 @@ def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,pa
         for r in rows if r.get("polarity")=="required" and r.get("scope")!="unresolved"
         for role in r.get("roles",()) if role in {"tabletop","shared_worktop","fixed_open_shelf"}})
         for oid,rows in required.items() if oid in active}
-    observed={i:r for i,r in candidates(inventory,views).items() if r["object_id"] in active}
+    all_observations = candidates(inventory, views)
+    for row in all_observations.values():
+        if row["role"] in {"worktop", "fixed_open_shelf"}:
+            oid = row["object_id"]
+            aliases = {"tabletop", "shared_worktop"} if row["role"] == "worktop" else {"fixed_open_shelf"}
+            scoped = [r for r in required.get(oid, ()) if set(r.get("roles", ())) & aliases]
+            if scoped and not any(r.get("polarity") == "required" and r.get("scope") != "unresolved" for r in scoped):
+                continue  # Excluded, alternative or unresolved text cannot authorize fabrication.
+            active.add(oid)
+            # Page-review roles are discovery candidates, not mandatory parts.
+            # Only explicit scoped source requirements mandate a physical role.
+    observed={i:r for i,r in all_observations.items() if r["object_id"] in active}
     if not observed:
         audit={"limit":MAX_COMPONENTS,"observations":0,"represented":0,"unassigned_observation_ids":[]}
         if any(required_roles.values()):
@@ -324,19 +436,50 @@ No prices, new objects, default dimensions, unsupported seams or invented materi
 Return JSON with at most """+str(MAX_COMPONENTS)+""" components, """+str(MAX_SURFACES)+""" surfaces per component,
 """+str(MAX_NOTES)+""" notes and """+str(MAX_OBSERVATIONS)+""" observations per surface, matching:
 """+json.dumps(schema(),ensure_ascii=False)
+    from tools.estimation_horizontal_instructions import horizontal_instructions
+    physical_roles = {role for roles in required_roles.values() for role in roles} | {
+        row["role"] for row in observed.values() if row["role"] in {"worktop", "fixed_open_shelf"}}
+    system += horizontal_instructions(worktop="worktop" in physical_roles, shelf="fixed_open_shelf" in physical_roles)
+    system += """
+OUTPUT ADAPTER FOR THIS EXISTING STAGE:
+Return only the supplied component schema. One fixed_open_shelf component is ONE
+physical shelf, with exactly one surface. For stacked shelves return separate
+components with distinct elevation regions; a common Top view is supporting context.
+A worktop can retain several distinct surfaces, at most """ + str(MAX_SURFACES) + """.
+Use linked-view context IDs to read ALL owned views, never as material quantity.
+Page-review observations are provisional. Reject/reinterpret a mislabeled shelf
+or worktop using the images; a whole shelving unit is not one shelf plane.
+Open shelves may be PARTS WITHIN A CARCASS, not independent wall-hung products.
+Keep their owning block/assembly; do not add wall fixings merely for being open.
+Existing carcass_top/carcass_bottom parts are context: do not invent an additional
+worktop or shelf for the same visible panel unless a distinct extra part is shown
+or explicitly specified. Do not modify those existing carcass/front parts.
+Do not infer a whole-view rectangle to be a panel. Keep source requirements and
+existing worktop_outline/worktop_cutouts intact for their established consumers.
+Do not create prices, labor, appliances for supply, or unrelated carcass/front edits.
+"""
+    existing_horizontal = {oid: [{"role": p["role"], "owner": scope.get("block_id", scope.get("id")),
+        "dimensions": p.get("dimensions", {}), "instance_ref": p.get("instance_ref")}
+        for scope in [*obj.get("blocks", ()), *obj.get("shared_parts", ())]
+        for p in scope["parts"] if p["role"] in {"carcass_top", "carcass_bottom", "cabinet_shelf", "fixed_open_shelf", "pull_out_shelf", "shared_worktop"}]
+        for oid,obj in (parts or {}).get("objects", {}).items() if oid in active}
     base_context={"source_text":ledger,"source_requirements":required,"observations":observed,
-                  "normalized_dimension_anchors":anchors,"projections":analyze["islands"]}
+                  "normalized_dimension_anchors":anchors,"projections":analyze["islands"],
+                  "existing_horizontal_parts": existing_horizontal}
     raw_attempts=[]
     def call(stage,context,validator):
         content=[payload(context)]
         for vid in sorted({r["source"]["view_id"] for r in observed.values()}):content.extend(images[vid][:2])
         from agents.anthropic_adapter import strip_schema_for_claude
         response_schema=schema()
-        component=response_schema["properties"]["components"]["items"]["properties"]
-        component["object_id"]["enum"]=sorted(active)
-        component["role"]["enum"]=[r for r in ROLES if r!="led_strip_run" or any(o["role"]=="lighting" for o in observed.values())]
-        component["surfaces"]["items"]["properties"]["observation_ids"]["items"]["enum"]=sorted(observed)
-        component["surfaces"]["items"]["properties"]["physical_source"]["properties"]["view_id"]["enum"]=sorted({r["source"]["view_id"] for r in observed.values()})
+        for branch in response_schema["properties"]["components"]["items"]["anyOf"]:
+            fields = branch["properties"]
+            fields["object_id"]["enum"] = sorted(active)
+            fields["role"]["enum"] = [r for r in fields["role"]["enum"]
+                                      if r != "led_strip_run" or any(o["role"] == "lighting" for o in observed.values())]
+            surface = fields["surfaces"]["items"]["properties"]
+            surface["observation_ids"]["items"]["enum"] = sorted(observed)
+            surface["physical_source"]["properties"]["view_id"]["enum"] = sorted({r["source"]["view_id"] for r in observed.values()})
         params=request(system,content,max_tokens=9000)
         params["output_config"]["format"]={"type":"json_schema","schema":strip_schema_for_claude(response_schema)}
         def validate(raw):
@@ -357,7 +500,7 @@ Return JSON with at most """+str(MAX_COMPONENTS)+""" components, """+str(MAX_SUR
                                  "role":c["role"],"surface_id":surface["id"]})
         return rows
     try:
-        result=call("manufacturing-source-components",base_context,lambda raw:bind(raw,observed,ledger,anchors,views))
+        result=call("manufacturing-source-components",base_context,lambda raw:bind(raw,observed,ledger,anchors,views,parts=parts))
         initial_raw=raw_attempts[-1]
     except (ValueError,RuntimeError,TimeoutError,APIError) as exc:
         result={"version":VERSION,"components":[],"audit":{"limit":MAX_COMPONENTS,"surface_limit":MAX_SURFACES,
@@ -372,14 +515,26 @@ Return JSON with at most """+str(MAX_COMPONENTS)+""" components, """+str(MAX_SUR
         accepted_ids={c["id"] for c in result["components"]}
         original_groups=initial_raw.get("components",()) if isinstance(initial_raw,dict) else ()
         def identity(raw_group):
-            item=bind({"components":[raw_group]},observed,ledger,anchors,views)
+            item=bind({"components":[raw_group]},observed,ledger,anchors,views,parts=parts)
             return item["components"][0] if len(item["components"])==1 else None
         originals=[(deepcopy(c),identity(c)) for c in original_groups]
-        preserved=[c for c,bound in originals if bound and bound["id"] in accepted_ids
-            and not bind({"components":[c]},observed,ledger,anchors,views)["audit"]["rejected"] and all(
-            all(_measure_surface(surface,bound["object_id"],analyze,views,geometry).get(axis,{}).get("mm")
-                for axis in (("length",) if bound["role"]=="led_strip_run" else ("length","width")))
-            for surface in bound["surfaces"])]
+        preserved=[]
+        for c,bound in originals:
+            if not bound or bound["id"] not in accepted_ids:
+                continue
+            check=bind({"components":[c]},observed,ledger,anchors,views,parts=parts)
+            invalid_notes=[issue.get("supplied") for issue in check["audit"]["rejected"]]
+            source_notes=[note for surface in c["surfaces"] for note in surface["dimension_notes"]]
+            if any(note not in source_notes for note in invalid_notes):
+                continue
+            cleaned=deepcopy(c)
+            for surface in cleaned["surfaces"]:
+                surface["dimension_notes"]=[note for note in surface["dimension_notes"] if note not in invalid_notes]
+            clean_bound=identity(cleaned)
+            if clean_bound and all(all(_measure_surface(surface,bound["object_id"],analyze,views,geometry).get(axis,{}).get("mm")
+                    for axis in (("length",) if bound["role"]=="led_strip_run" else ("length","width")))
+                    for surface in clean_bound["surfaces"]):
+                preserved.append(cleaned)
         protected_ids={identity(c)["id"] for c in preserved}
         def repaired(raw):
             if not isinstance(raw,dict) or not isinstance(raw.get("components"),list) or len(raw["components"])>MAX_COMPONENTS:
@@ -397,7 +552,7 @@ Return JSON with at most """+str(MAX_COMPONENTS)+""" components, """+str(MAX_SUR
             replacement.extend(c for c,bound in originals if bound and bound["id"] in accepted_ids
                 and bound["id"] not in protected_ids
                 and not any(_same_physical_component(bound,new) for new in replacement_bound))
-            return bind({"components":[*preserved,*replacement]},observed,ledger,anchors,views)
+            return bind({"components":[*preserved,*replacement]},observed,ledger,anchors,views,parts=parts)
         correction={**base_context,"previous_components":initial_raw,"validation_issues":initial_issues,
             "protected_components":preserved,"corrective_call_limit":MAX_CORRECTIVE_CALLS,
             "instruction":"Single corrective pass. Reinspect the original linked images. Resolve physical ownership before dimensions. "
@@ -442,6 +597,12 @@ def _measure_surface(surface,oid,analyze,views,geometry):
 
 def compile_components(parts,inventory,analyze,views,geometry,binding):
     from use_cases.estimation_cb_geometry_parts import part,stock,dimension
+    for retained in binding["audit"].get("retained_existing_parts", ()):
+        owners=list(dict.fromkeys(p["owner_id"] for p in retained["parts"]))
+        for finding in inventory["objects"][retained["object_id"]]["source_review_findings"]:
+            if finding["source"] in retained["sources"]:
+                finding.update(status="assigned",candidate_owner_ids=owners,
+                    disposition="existing_typed_shelf_preserved",evidence_role="supporting_context")
     for component in binding["components"]:
         oid,role,ident=component["object_id"],component["role"],component["id"]
         obj=parts["objects"][oid];scopes=[*obj["blocks"],*obj["shared_parts"]]
@@ -477,7 +638,8 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
                 row["worktop_outline"]={"area_basis":"gross_plan_outline","geometry_basis":VERSION,
                     "source_refs":[ident],"surfaces":surfaces,"kitchen_worktop":False}
         else:
-            if len(measured)!=1:continue  # A visible shelf/light needs its own physical owner.
+            if len(measured) != MAX_SHELF_SURFACES:
+                raise ValueError("Accepted shelf/light cannot be transferred: one physical surface is required")
             sizes=measured[0]
             if role=="led_strip_run":sizes={k:v for k,v in sizes.items() if k=="length"}
             else:
@@ -489,6 +651,13 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
         if target is not None:
             scope_id=target["id"]
             removed=[p for p in target["parts"] if p["role"]=="shared_worktop"]
+            cutouts = {c["id"]: deepcopy(c) for p in removed for c in p.get("worktop_cutouts", ())}
+            if cutouts:
+                row["worktop_cutouts"] = list(cutouts.values())
+            if any(p.get("kitchen_worktop") for p in removed):
+                row["kitchen_worktop"] = True
+                if row.get("worktop_outline"):
+                    row["worktop_outline"]["kitchen_worktop"] = True
             target["superseded_source_placeholders"]=deepcopy(removed)
             target["parts"]=[p for p in target["parts"] if p not in removed]+[row]
         else:

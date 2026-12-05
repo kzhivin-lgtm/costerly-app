@@ -16,7 +16,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 UNIT_TESTS = [
     "tests/test_detection_geometry_guard.py", "tests/test_detection_v641_large_document_budget.py",
-    "tests/test_estimation_understanding_contract.py", "tests/test_estimation_document_components.py", "tests/test_estimation_requirements.py", "tests/test_estimation_geometry_contract_v516.py",
+    "tests/test_estimation_understanding_contract.py", "tests/test_estimation_document_components.py", "tests/test_estimation_worktop_geometry.py", "tests/test_estimation_requirements.py", "tests/test_estimation_geometry_contract_v516.py",
     "tests/test_additional_assembly.py", "tests/test_block_assembly.py",
     "tests/test_part_coating.py", "tests/test_solid_wood.py", "tests/test_sheet_processing_route.py", "tests/test_solid_integration.py",
     "tests/test_material_normalization.py", "tests/test_material_engine.py", "tests/test_material_engine_adapter.py", "tests/test_machinery.py",
@@ -39,7 +39,7 @@ UNIT_TESTS = [
     "tests/test_overhead_restore.py",
     "tests/test_isometric_attachment_policy.py",
     "tests/test_detection_explicit_pairs.py",
-    "tests/test_estimation_native_islands.py", "tests/test_estimation_arrow_contacts.py", "tests/test_estimation_direct_label_review.py",
+    "tests/test_estimation_native_islands.py", "tests/test_estimation_annotation_geometry.py", "tests/test_estimation_arrow_contacts.py", "tests/test_estimation_direct_label_review.py",
     "tests/test_parts_diagnostic_trace.py",
     "tests/test_estimation_front_structure.py", "tests/test_estimation_object_inventory.py",
     "tests/test_estimation_v9_inventory.py", "tests/test_estimation_parts_check_runtime.py",

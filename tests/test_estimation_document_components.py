@@ -282,3 +282,151 @@ def test_unit_proof_cannot_mix_unrelated_numbers_and_units(quote,number,unit):
     anchors={str(i):{"object_id":"one","view_id":"front","unit_basis":"cm","source_id":str(i),"value_mm":1000} for i in range(2)}
     r=bind({"components":[group([note(quote=quote,number=number,unit=unit)])]},observed(),{"one":{}},anchors)
     assert not r["components"][0]["surfaces"][0]["dimensions"]
+
+
+def test_shelf_surface_bound_matches_schema_binder_and_compiler():
+    from tools.estimation_document_components import MAX_SHELF_SURFACES
+    branches = schema()["properties"]["components"]["items"]["anyOf"]
+    shelf_schema = next(x for x in branches if "fixed_open_shelf" in x["properties"]["role"]["enum"])
+    assert shelf_schema["properties"]["surfaces"]["maxItems"] == MAX_SHELF_SURFACES == 1
+    g = physical_group("fixed_open_shelf", [100,100,900,120])
+    assert len(bind({"components":[g]}, observed(), {"one":{}}, views=physical_views())["components"]) == 1
+    g["surfaces"].append({**deepcopy(g["surfaces"][0]), "physical_source":{"view_id":"front","bbox_crop_1000":[100,300,900,320]}})
+    r = bind({"components":[g]}, observed(), {"one":{}}, views=physical_views())
+    assert not r["components"] and "fixed_open_shelf" in r["audit"]["rejected"][0]["reason"]
+
+
+def test_multiple_shelves_reach_parts_as_distinct_pieces_even_without_dimensions():
+    groups = [physical_group("fixed_open_shelf", [100,y,900,y+20]) for y in [100,300,500]]
+    binding = bind({"components":groups}, observed(), {"one":{}}, views=physical_views())
+    parts = {"objects":{"one":{"blocks":[],"shared_parts":[]}}}
+    inv = {"objects":{"one":{"items":[],"source_review_findings":[]}}}
+    compile_components(parts, inv, {"islands":{"front":"Front elevation"}}, physical_views(),
+                       {"objects":{"one":{"printed_dimensions":{}}}}, binding)
+    shelves = [p for scope in parts["objects"]["one"]["shared_parts"] for p in scope["parts"]]
+    assert len(shelves) == 3 and all(p["role"] == "fixed_open_shelf" and p["quantity"] == 1 for p in shelves)
+    assert len({p["instance_ref"] for p in shelves}) == 3
+    assert all(p["dimensions"]["width"]["mm"] is None for p in shelves)
+
+
+def test_invalid_direct_compile_cannot_silently_drop_accepted_shelf():
+    binding = bind({"components":[physical_group("fixed_open_shelf", [100,100,900,120])]},
+                   observed(), {"one":{}}, views=physical_views())
+    binding["components"][0]["surfaces"] *= 2  # Simulate an incompatible old/internal caller.
+    with pytest.raises(ValueError, match="cannot be transferred"):
+        compile_components({"objects":{"one":{"blocks":[],"shared_parts":[]}}},
+            {"objects":{"one":{"items":[],"source_review_findings":[]}}},
+            {"islands":{"front":"Front elevation"}}, physical_views(),
+            {"objects":{"one":{"printed_dimensions":{}}}}, binding)
+
+
+def test_top_discovery_supplies_front_view_without_fabricating_a_part_from_the_view():
+    from tools.estimation_document_components import candidates
+    views = physical_views()
+    views["plan"] = {**deepcopy(views["front"]),"view_id":"plan"}
+    finding = {"role":"worktop","source":{"view_id":"plan","bbox_normalized":[.2,.3,.8,.5],"page":1}}
+    inv = {"objects":{"one":{"source_review_findings":[finding]}},
+           "sheets":[{"views":[{"id":"front","type":"Front elevation"},{"id":"plan","type":"Top view"}]}]}
+    obs = candidates(inv, views)
+    assert "linked-view:front" in obs and "linked-view:plan" in obs
+    raw = {"components":[{"object_id":"one","role":"fixed_open_shelf","surfaces":[
+        {"observation_ids":["linked-view:front"],"dimension_notes":[]}]}]}
+    assert not bind(raw, obs, {"one":{}}, views=views)["components"]
+    raw["components"][0]["surfaces"][0]["physical_source"] = {"view_id":"front","bbox_crop_1000":[100,100,900,120]}
+    assert len(bind(raw, obs, {"one":{}}, views=views)["components"]) == 1
+
+
+def test_bad_multi_surface_shelf_uses_existing_single_corrective_pass():
+    invalid = physical_group("fixed_open_shelf", [100,100,900,120])
+    invalid["surfaces"].append({**deepcopy(invalid["surfaces"][0]),"physical_source":{"view_id":"front","bbox_crop_1000":[100,300,900,320]}})
+    calls=[]
+    def invoke(stage, request, validate):
+        calls.append(stage)
+        if len(calls)==1:return validate({"components":[invalid]})
+        return validate({"components":[measured_group([100,100,900,120]),measured_group([100,300,900,320])]})
+    r=resolver_case(invoke)
+    assert len(calls)==2 and len(r["components"])==2 and not r["audit"]["remaining_issues"]
+
+
+def test_horizontal_instruction_blocks_are_english_and_role_conditional():
+    from tools.estimation_horizontal_instructions import horizontal_instructions
+    assert "CONDITIONAL BLOCK: WORKTOP" in horizontal_instructions(worktop=True,shelf=False)
+    assert "CONDITIONAL BLOCK: WALL" not in horizontal_instructions(worktop=True,shelf=False)
+    assert horizontal_instructions(worktop=False,shelf=False)==""
+    text=horizontal_instructions()
+    assert not any("\u0590" <= c <= "\u05ff" or "\u0400" <= c <= "\u04ff" for c in text)
+    assert "different" in text.lower() and "driver per shelf" in text and "worktop_cutouts" in text
+
+
+def test_new_source_worktop_keeps_existing_opening_requirements():
+    dim=lambda v:{"mm":v,"basis":"unresolved" if v is None else "construction_assumption","refs":[]}
+    cuts=[{"id":"sink-1","view_id":"front","bbox_px":[100,100,120,120],"fixture_hint":"sink","surface":"main_worktop"}]
+    old={"role":"shared_worktop","quantity":1,"dimensions":{"length":dim(None),"width":dim(None),"thickness":dim(30)},
+         "worktop_cutouts":cuts,"kitchen_worktop":True}
+    parts={"objects":{"one":{"blocks":[],"shared_parts":[{"id":"worktop","role":"worktop","parts":[old]}]}}}
+    g=measured_group([100,400,900,420]);g['role']='worktop'
+    binding=bind({'components':[g]},observed(),{'one':{}},views=physical_views())
+    compile_components(parts,{'objects':{'one':{'items':[],'source_review_findings':[]}}},
+        {'islands':{'front':'Front elevation'}},physical_views(),
+        {'objects':{'one':{'printed_dimensions':{}}}},binding)
+    result=parts['objects']['one']['shared_parts'][0]['parts']
+    assert len(result)==1 and result[0]['worktop_cutouts']==cuts and result[0]['kitchen_worktop']
+    assert result[0]['worktop_outline']['kitchen_worktop']
+
+
+def test_zero_surface_shelf_is_rejected_instead_of_creating_a_lost_part():
+    result=bind({'components':[{'object_id':'one','role':'fixed_open_shelf','surfaces':[]}]},observed(),{'one':{}})
+    assert not result['components'] and result['audit']['rejected']
+
+
+def test_corrective_frame_change_does_not_add_another_shelf_from_same_elevation_note():
+    calls=[]
+    good=measured_group([103,300,700,420])
+    changed=physical_group('fixed_open_shelf',[113,270,620,410])
+    def invoke(stage,request,validate):
+        calls.append(stage)
+        # A rejected extra dimension triggers the existing corrective pass.
+        if len(calls)==1:
+            raw=deepcopy(good)
+            raw['surfaces'][0]['dimension_notes'].append(note(axis='thickness',quote='4',number=4))
+            return validate({'components':[raw]})
+        return validate({'components':[changed]})
+    r=resolver_case(invoke)
+    assert len(calls)==2 and len(r['components'])==1
+    assert r['components'][0]['surfaces'][0]['dimensions']['length']['mm']==1900
+
+
+def test_same_source_stack_keeps_distinct_elevation_planes_and_top_overlap_is_not_identity():
+    views=physical_views();views['front']['projection']='Front elevation'
+    a=physical_group('fixed_open_shelf',[100,100,900,120])
+    b=physical_group('fixed_open_shelf',[100,300,900,320])
+    assert len(bind({'components':[a,b]},observed(),{'one':{}},views=views)['components'])==2
+    views['front']['projection']='Top view'
+    from tools.estimation_document_components import _same_elevation_shelf_observation
+    r=bind({'components':[a]},observed(),{'one':{}},views=views)
+    assert not _same_elevation_shelf_observation(r['components'][0],r['components'][0])
+
+
+def test_source_shelf_cannot_duplicate_an_already_typed_pull_out_shelf():
+    views=physical_views();views['front']['candidates']=[{'id':'P1','bbox':[100,100,900,120]}]
+    existing={'objects':{'one':{'blocks':[{'block_id':'B','parts':[{'role':'pull_out_shelf','quantity':1,'instance_ref':'front:P1'}]}]}}}
+    before=deepcopy(existing)
+    r=bind({'components':[physical_group('fixed_open_shelf',[100,100,900,120])]},
+        observed(),{'one':{}},views=views,parts=existing)
+    assert not r['components']
+    assert r['audit']['retained_existing_parts'][0]['role']=='pull_out_shelf'
+    assert existing==before
+    distinct=bind({'components':[physical_group('fixed_open_shelf',[100,300,900,320])]},
+        observed(),{'one':{}},views=views,parts=existing)
+    assert len(distinct['components'])==1 and not distinct['audit']['retained_existing_parts']
+
+
+def test_provisional_fixed_role_cannot_override_an_explicit_sliding_shelf_note():
+    obs=observed();obs['a']['source']['evidence']='Callout pointing to a sliding shelf in the display unit'
+    obs['a']['source']['source_text']='Выдвижная полка'
+    r=bind({'components':[physical_group('fixed_open_shelf',[100,100,900,120])]},obs,{'one':{}},views=physical_views())
+    assert not r['components']
+    assert r['audit']['rejected'][0]['reason']=='moving_shelf_evidence_cannot_create_fixed_shelf'
+    obs['a']['source']['evidence']='A fixed shelf, not a sliding shelf'
+    obs['a']['source']['source_text']='Неподвижная полка'
+    assert len(bind({'components':[physical_group('fixed_open_shelf',[100,100,900,120])]},obs,{'one':{}},views=physical_views())['components'])==1

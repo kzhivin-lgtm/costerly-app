@@ -226,6 +226,9 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
         return raw
 
     system = ISLAND_MAP + WORKTOP_CUTOUTS + VISIBLE_FINISH if include_worktop_cutouts else ISLAND_MAP
+    if include_worktop_cutouts:
+        from tools.estimation_horizontal_instructions import horizontal_instructions
+        system += horizontal_instructions()
     system += requirement_prompt()
     max_tokens = min(5000 + 3000 * len(by_object), 24000) if include_worktop_cutouts else 5000
     from agents.anthropic_adapter import strip_schema_for_claude
@@ -716,14 +719,33 @@ def read_marked(invoke, view, page, images, marks, *, component_observations=Non
     return result, features
 
 
-def read_labelled(invoke, view, frame, images):
+def read_labelled(invoke, view, frame, images, *, captions=None, panel_tiles=(), findings=None):
+    """Read callout meaning once; use the existing geometric target binder."""
     vid = view["view_id"]
-    arrows = [{"root": row["root"], "tips": [
-        {key: tip[key] for key in ("xy", "path", "hits")} for tip in row["tips"]]} for row in view["arrows"]]
-    content = images[vid] + [payload({"view_id": vid, "neutral_leader_candidates": arrows})]
-    return invoke(f"labelled-{vid}", provider_request(EXPLICIT_FRONT, content, max_tokens=2500),
-                  lambda raw: bind_island_faces(raw, {vid: frame}))["faces"]
-
+    leaders = leader_packet(view)
+    clean = images[vid][1]
+    mapped = typed_map(view, b64decode(clean["source"]["data"]), leaders)
+    contours = {row["id"]:row["bbox"] for row in view["candidates"]}
+    context = {"view_id":vid, "leader_groups":leaders, "side_stroke_pairs":{}}
+    content = [{"type":"text", "text":"Clean source view."}, clean,
+               {"type":"text", "text":"Same source with physical contour and annotation IDs."}, mapped, payload(context)]
+    if captions:
+        content.extend([{"type":"text", "text":"Indexed original caption crops. Read each A ID at its own origin."}, image_block(captions)])
+    content.append({"type":"text", "text":DIRECT_LABEL_CHECK})
+    def bind(raw):
+        if {r["id"] for r in raw["leader_readings"]} != leaders.keys():
+            raise ValueError("labelled Front missed a source annotation")
+        bound = bind_front_roles(raw, leaders=leaders, contours=contours, stroke_ids={})
+        return {"readings":raw, "items":bound["items"], "issues":bound["issues"]}
+    request = provider_request(TYPED_FRONT, content, max_tokens=2500)
+    result = invoke(f"labelled-{vid}", request, bind)
+    from tools.estimation_direct_label_review import reconcile_direct_labels
+    result = reconcile_direct_labels(invoke, request, result, bind, view_id=vid,
+                                     findings=findings, panel_tiles=panel_tiles)
+    result["faces"] = [{"view_id":vid, **row,
+                        "evidence":"source annotation IDs: " + ", ".join(row["source_ids"])}
+                       for row in result["items"] if row["role"] in {"drawer", "pull_out_shelf", "mirror"}]
+    return result
 
 def oblique_evidence(view):
     total, oblique = 0, 0
@@ -799,11 +821,21 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
                                                      component_observations=component_observations)
                 features.extend(additions)
             else:
-                calls[vid] = pool.submit(read_labelled, invoke, view, frames[vid], images)
+                # Native PDF access stays on the caller thread; the existing
+                # bounded model calls retain their per-view parallelism.
+                from tools.estimation_direct_label_review import render_panel_tiles
+                page = pdf[view["page"]-1]
+                captions = render_caption_image(page, view, leader_packet(view))
+                tiles = render_panel_tiles(page, view)
+                calls[vid] = pool.submit(read_labelled, invoke, view, frames[vid], images,
+                                        captions=captions, panel_tiles=tiles, findings=component_observations)
+        labelled_reviews = {}
         for vid, future in calls.items():
-            rows = future.result()
+            source = future.result()
+            rows = source["faces"]
             if any(row["role"] in {"drawer", "pull_out_shelf"} for row in rows):
                 labelled[vid] = rows
+                labelled_reviews[vid] = source
         review, additions = reviews.result()
         features.extend(additions)
     objects = assemble_native_front_blocks(
@@ -814,14 +846,14 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
     for oid, obj in objects.items():
         front_result = obj["front"]
         front_result["direct_label_reviews"] = {
-            vid: source["direct_label_review"] for vid, source in marked.items()
+            vid: source["direct_label_review"] for vid, source in {**marked, **labelled_reviews}.items()
             if views[vid]["object_id"] == oid and "direct_label_review" in source}
-        front_result["audit"].extend(issue for vid, source in marked.items()
+        front_result["audit"].extend(issue for vid, source in {**marked, **labelled_reviews}.items()
                                      if views[vid]["object_id"] == oid for issue in source["issues"]
                                      if issue.get("reason") == "front_role_review_pending")
         if component_observations is not None:
             front_result["typed_leaders"] = {vid: source["readings"]["leader_readings"]
-                                              for vid, source in marked.items() if views[vid]["object_id"] == oid}
+                                              for vid, source in {**marked, **labelled_reviews}.items() if views[vid]["object_id"] == oid}
         front_result["audit"].extend(row for row in audit if views[row["view_id"]]["object_id"] == oid)
         inference = {(row["view_id"], row["candidate_id"]): row["role_basis"]
                      for row in corrections if row.get("role_basis")}
@@ -999,7 +1031,7 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                 if not args.parts_profile:
                     from tools.estimation_document_components import resolve, compile_components
                     component_binding = resolve(invoke, source.get("inputs", ()), result, inventory,
-                                                views, images, measurements, provider_request, payload)
+                                                views, images, measurements, provider_request, payload, parts=parts)
                     compile_components(parts, inventory, result, views, measurements, component_binding)
                     (args.output / "manufacturing-source-components-bound.json").write_text(
                         json.dumps(component_binding, ensure_ascii=False, indent=2) + "\n")

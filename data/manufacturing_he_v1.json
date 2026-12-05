@@ -7,7 +7,11 @@
     "ambiguous": "keep competing concepts until role/context disambiguates them",
     "brands": "brand mentions never imply an exact product, material substrate or approved equivalence",
     "colors": "color and wood species appearance do not establish substrate",
-    "updates": "versioned reviewed changes; model suggestions are not automatically promoted"
+    "updates": "versioned reviewed changes; model suggestions are not automatically promoted",
+    "scope": "equipment name or room does not decide fabricate/supply/fit/existing/by-others; source clause governs",
+    "lighting": "integrated lighting does not by itself establish an LED strip, groove, kit or driver per shelf",
+    "structure": "stable concept IDs and categories; preserve all unknown original text and polysemy",
+    "units": "short unit abbreviations are contextual measurement tokens, not letter fragments inside cable or other Hebrew words"
   },
   "sources": [
     {
@@ -955,7 +959,8 @@
       "hebrew": [
         "קוריאן",
         "משטח אקרילי",
-        "סוליד סרפס"
+        "סוליד סרפס",
+        "משטח סוליד סרפייס"
       ],
       "english": "solid surface",
       "status": "curated_seed",
@@ -2038,7 +2043,9 @@
       "category": "part",
       "hebrew": [
         "מדף נשלף",
-        "מדפים נשלפים"
+        "מדפים נשלפים",
+        "sliding shelf",
+        "pullout shelf"
       ],
       "english": "pull out shelf",
       "status": "curated_seed",
@@ -3056,7 +3063,9 @@
       "category": "hardware",
       "hebrew": [
         "מעבר כבלים",
-        "רוזטה לכבלים"
+        "רוזטה לכבלים",
+        "פתח כבלים",
+        "מכסה מעבר כבלים"
       ],
       "english": "cable grommet",
       "status": "curated_seed",
@@ -3068,7 +3077,11 @@
       "category": "hardware",
       "hebrew": [
         "גריל אוורור",
-        "רשת אוורור"
+        "רשת אוורור",
+        "רשת איוורור",
+        "סבכת אוורור",
+        "פתח אוורור",
+        "פתחי אוורור"
       ],
       "english": "ventilation grille",
       "status": "curated_seed",
@@ -3080,14 +3093,12 @@
       "category": "hardware",
       "hebrew": [
         "פס לד",
-        "סרט לד",
-        "LED",
-        "תאורה מובנית"
+        "סרט לד"
       ],
       "english": "LED strip",
       "status": "curated_seed",
       "interpretation": "context_required",
-      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+      "rule": "Use LED-strip interpretation only for a strip/run cue. Generic integrated lighting does not prove a strip, full-shelf length, profile, driver count or supply scope."
     },
     {
       "id": "hardware.led_profile",
@@ -3705,7 +3716,12 @@
       "hebrew": [
         "מדידה",
         "מדידות",
-        "מדידת שטח"
+        "מדידת שטח",
+        "מידות בשטח",
+        "למדוד בשטח",
+        "מדידה בשטח",
+        "לפי מדידה",
+        "לפי מידות בשטח"
       ],
       "english": "site measurement",
       "status": "curated_seed",
@@ -4325,7 +4341,7 @@
       "english": "by others",
       "status": "curated_seed",
       "interpretation": "context_required",
-      "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
+      "rule": "Scope is contextual. A drawing-wide not-for-construction issue note is not an instruction to exclude every part. Preserve clause ownership; by-others supply can coexist with in-scope cut-outs or fitting."
     },
     {
       "id": "qualifier.existing",
@@ -4679,7 +4695,8 @@
       "category": "document",
       "hebrew": [
         "חתך",
-        "חתכים"
+        "חתכים",
+        "חתך א א"
       ],
       "english": "section",
       "status": "curated_seed",
@@ -4691,7 +4708,9 @@
       "category": "document",
       "hebrew": [
         "פרט",
-        "פרטים"
+        "פרטים",
+        "פרט חיבור",
+        "פרט ביצוע"
       ],
       "english": "detail",
       "status": "curated_seed",
@@ -5680,6 +5699,1561 @@
       "status": "curated_seed",
       "interpretation": "context_required",
       "rule": "Reference aid only; preserve exact declared grade."
+    },
+    {
+      "id": "equipment.sink",
+      "category": "equipment",
+      "hebrew": [
+        "כיור",
+        "כיורים",
+        "כיור אינטגרלי",
+        "כיור מובנה"
+      ],
+      "english": "sink",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.hob",
+      "category": "equipment",
+      "hebrew": [
+        "כיריים",
+        "כירים",
+        "כיריים אינדוקציה",
+        "כיריים גז",
+        "משטח בישול"
+      ],
+      "english": "hob / cooktop",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.refrigerator",
+      "category": "equipment",
+      "hebrew": [
+        "מקרר",
+        "מקררים",
+        "מקרר משרדי",
+        "מקרר אינטגרלי"
+      ],
+      "english": "refrigerator",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.freezer",
+      "category": "equipment",
+      "hebrew": [
+        "מקפיא",
+        "מקפיאים"
+      ],
+      "english": "freezer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.oven",
+      "category": "equipment",
+      "hebrew": [
+        "תנור",
+        "תנורים",
+        "תנור אפיה",
+        "תנור אפייה"
+      ],
+      "english": "oven",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.microwave",
+      "category": "equipment",
+      "hebrew": [
+        "מיקרוגל",
+        "מיקרו גל",
+        "תנור מיקרוגל"
+      ],
+      "english": "microwave oven",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.dishwasher",
+      "category": "equipment",
+      "hebrew": [
+        "מדיח",
+        "מדיח כלים",
+        "מדיח אינטגרלי"
+      ],
+      "english": "dishwasher",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.extractor",
+      "category": "equipment",
+      "hebrew": [
+        "קולט אדים",
+        "קולט",
+        "קולטי אדים",
+        "קולט משולב בכיריים"
+      ],
+      "english": "extractor hood",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.tap",
+      "category": "equipment",
+      "hebrew": [
+        "ברז",
+        "ברזים",
+        "ברז מים",
+        "ברז מטבח"
+      ],
+      "english": "tap / faucet",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.soap_dispenser",
+      "category": "equipment",
+      "hebrew": [
+        "סבוניה",
+        "סבונייה",
+        "דיספנסר סבון",
+        "מתקן סבון"
+      ],
+      "english": "soap dispenser",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.water_dispenser",
+      "category": "equipment",
+      "hebrew": [
+        "מתקן מים",
+        "בר מים",
+        "מסנן מים",
+        "מערכת סינון מים"
+      ],
+      "english": "water dispenser / filter",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.washing_machine",
+      "category": "equipment",
+      "hebrew": [
+        "מכונת כביסה",
+        "מכונות כביסה"
+      ],
+      "english": "washing machine",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.dryer",
+      "category": "equipment",
+      "hebrew": [
+        "מייבש כביסה",
+        "מיבש כביסה"
+      ],
+      "english": "clothes dryer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.wine_cooler",
+      "category": "equipment",
+      "hebrew": [
+        "מקרר יין",
+        "מקרר יינות"
+      ],
+      "english": "wine cooler",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.coffee_machine",
+      "category": "equipment",
+      "hebrew": [
+        "מכונת קפה",
+        "מכונת אספרסו"
+      ],
+      "english": "coffee machine",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.socket_module",
+      "category": "equipment",
+      "hebrew": [
+        "שקע",
+        "שקעים",
+        "שקע חשמל",
+        "שקע קופץ",
+        "שקע נשלף",
+        "יחידת שקעים"
+      ],
+      "english": "power socket module",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.waste_disposer",
+      "category": "equipment",
+      "hebrew": [
+        "טוחן אשפה",
+        "טוחן מזון"
+      ],
+      "english": "food waste disposer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "equipment.oven_housing",
+      "category": "equipment",
+      "hebrew": [
+        "נישה לתנור",
+        "נישה למקרר",
+        "מקום עבור מקרר",
+        "מקום למכשיר",
+        "ארון למכשירי חשמל"
+      ],
+      "english": "appliance housing / niche",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.integrated",
+      "category": "lighting",
+      "hebrew": [
+        "תאורה מובנית",
+        "תאורה מובנה",
+        "תאורה משולבת",
+        "גוף תאורה מובנה"
+      ],
+      "english": "integrated lighting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.concealed",
+      "category": "lighting",
+      "hebrew": [
+        "תאורה נסתרת",
+        "תאורה סמויה"
+      ],
+      "english": "concealed lighting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.fixture",
+      "category": "lighting",
+      "hebrew": [
+        "גוף תאורה",
+        "גופי תאורה",
+        "תאורה"
+      ],
+      "english": "light fixture",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.led",
+      "category": "lighting",
+      "hebrew": [
+        "LED",
+        "לד",
+        "לדים",
+        "תאורת לד"
+      ],
+      "english": "LED technology",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.driver",
+      "category": "lighting",
+      "hebrew": [
+        "דרייבר",
+        "דריבר",
+        "ספק כוח",
+        "ספק כח",
+        "ספק לד",
+        "שנאי",
+        "שנאי לד"
+      ],
+      "english": "LED driver / power supply",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.profile",
+      "category": "lighting",
+      "hebrew": [
+        "פרופיל תאורה",
+        "פרופיל לד",
+        "פרופיל אלומיניום לתאורה",
+        "תעלת לד"
+      ],
+      "english": "lighting profile / channel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.diffuser",
+      "category": "lighting",
+      "hebrew": [
+        "דיפיוזר",
+        "דיפוזר",
+        "מפזר אור",
+        "כיסוי חלבי"
+      ],
+      "english": "lighting diffuser",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.end_cap",
+      "category": "lighting",
+      "hebrew": [
+        "פקק לפרופיל",
+        "סופית לפרופיל",
+        "סופיות לפרופיל"
+      ],
+      "english": "lighting profile end cap",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.connector",
+      "category": "lighting",
+      "hebrew": [
+        "מחבר לד",
+        "מחברי לד",
+        "חיבור פסי לד"
+      ],
+      "english": "lighting connector",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.cable",
+      "category": "lighting",
+      "hebrew": [
+        "כבל",
+        "כבלים",
+        "חיווט",
+        "חיווט חשמלי",
+        "כבל הזנה"
+      ],
+      "english": "electrical cable / wiring",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.switch",
+      "category": "lighting",
+      "hebrew": [
+        "מפסק",
+        "מתג",
+        "מתג תאורה"
+      ],
+      "english": "light switch",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.sensor",
+      "category": "lighting",
+      "hebrew": [
+        "חיישן",
+        "חישן",
+        "חיישן תנועה",
+        "חיישן דלת",
+        "חיישן מגע"
+      ],
+      "english": "lighting sensor",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.dimmer",
+      "category": "lighting",
+      "hebrew": [
+        "דימר",
+        "עמעם",
+        "עמעום"
+      ],
+      "english": "dimmer",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.spot",
+      "category": "lighting",
+      "hebrew": [
+        "ספוט",
+        "ספוטים",
+        "תאורה נקודתית"
+      ],
+      "english": "spot light",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.recessed",
+      "category": "lighting",
+      "hebrew": [
+        "תאורה שקועה",
+        "גוף תאורה שקוע",
+        "פרופיל שקוע"
+      ],
+      "english": "recessed lighting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.surface_mounted",
+      "category": "lighting",
+      "hebrew": [
+        "תאורה צמודה",
+        "גוף תאורה צמוד",
+        "פרופיל חיצוני"
+      ],
+      "english": "surface-mounted lighting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.voltage",
+      "category": "lighting",
+      "hebrew": [
+        "מתח",
+        "וולט",
+        "12V",
+        "24V"
+      ],
+      "english": "lighting voltage",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.power",
+      "category": "lighting",
+      "hebrew": [
+        "הספק",
+        "וואט",
+        "ואט",
+        "W/m"
+      ],
+      "english": "lighting power",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.colour_temperature",
+      "category": "lighting",
+      "hebrew": [
+        "טמפרטורת צבע",
+        "גוון אור",
+        "אור חם",
+        "אור קר",
+        "לבן חם",
+        "לבן קר",
+        "קלוין",
+        "קלווין"
+      ],
+      "english": "colour temperature",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "lighting.shared_power",
+      "category": "lighting",
+      "hebrew": [
+        "ספק משותף",
+        "שנאי משותף",
+        "הזנה משותפת",
+        "מפסק משותף"
+      ],
+      "english": "shared lighting power supply",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.between_blocks",
+      "category": "mounting",
+      "hebrew": [
+        "בין ארונות",
+        "בין הארונות",
+        "בין יחידות",
+        "בין שני ארונות",
+        "בין בלוקים"
+      ],
+      "english": "between adjacent blocks",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.clamped",
+      "category": "mounting",
+      "hebrew": [
+        "מהודק",
+        "מהודקת",
+        "לחוץ בין",
+        "תפוס בין",
+        "תפוסה בין"
+      ],
+      "english": "clamped mounting",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.bearing",
+      "category": "mounting",
+      "hebrew": [
+        "נשען",
+        "נשענת",
+        "מונח על",
+        "מונחת על",
+        "נתמך",
+        "נתמכת"
+      ],
+      "english": "bearing / resting on support",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.concealed_support",
+      "category": "mounting",
+      "hebrew": [
+        "תומך נסתר",
+        "תומכים נסתרים",
+        "מחזיק מדף סמוי",
+        "פין נסתר"
+      ],
+      "english": "concealed shelf support",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.bracket",
+      "category": "mounting",
+      "hebrew": [
+        "זוויתן",
+        "זויתן",
+        "זווית למדף",
+        "תומך מדף",
+        "קונזולה",
+        "קונסולה"
+      ],
+      "english": "shelf bracket",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.wall_fixing",
+      "category": "mounting",
+      "hebrew": [
+        "קיבוע לקיר",
+        "חיבור לקיר",
+        "עיגון לקיר",
+        "תלייה על הקיר"
+      ],
+      "english": "wall fixing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.floor_fixing",
+      "category": "mounting",
+      "hebrew": [
+        "קיבוע לרצפה",
+        "עיגון לרצפה"
+      ],
+      "english": "floor fixing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.column_interface",
+      "category": "mounting",
+      "hebrew": [
+        "צמוד לעמוד",
+        "סביב עמוד",
+        "עמוד קיים",
+        "חיבור לעמוד"
+      ],
+      "english": "column interface",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.undermount",
+      "category": "mounting",
+      "hebrew": [
+        "התקנה תחתונה",
+        "כיור תחתון",
+        "כיור בהתקנה תחתונה"
+      ],
+      "english": "undermount installation",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.flush",
+      "category": "mounting",
+      "hebrew": [
+        "התקנה שטוחה",
+        "התקנה בקו אפס",
+        "קו אפס",
+        "שקוע בקו המשטח"
+      ],
+      "english": "flush installation",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "mounting.topmount",
+      "category": "mounting",
+      "hebrew": [
+        "התקנה עליונה",
+        "כיור עליון",
+        "כיור בהתקנה עליונה"
+      ],
+      "english": "topmount installation",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "placement.above",
+      "category": "placement",
+      "hebrew": [
+        "מעל",
+        "מעל המשטח",
+        "מעל הארון"
+      ],
+      "english": "above / over",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "placement.below",
+      "category": "placement",
+      "hebrew": [
+        "מתחת",
+        "מתחת למדף",
+        "מתחת למשטח"
+      ],
+      "english": "below / under",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "placement.stacked",
+      "category": "placement",
+      "hebrew": [
+        "אחד מעל השני",
+        "אחת מעל השנייה",
+        "זה מעל זה",
+        "אחת מעל השניה",
+        "מדפים אחד מעל השני"
+      ],
+      "english": "vertically stacked",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "placement.overlap",
+      "category": "placement",
+      "hebrew": [
+        "חפיפה",
+        "חופף",
+        "חופפים",
+        "קווי הסתר",
+        "קו נסתר"
+      ],
+      "english": "projected overlap",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "placement.dashed",
+      "category": "placement",
+      "hebrew": [
+        "קו מקווקו",
+        "קווים מקווקווים",
+        "קו מרוסק"
+      ],
+      "english": "dashed line",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "placement.height_level",
+      "category": "placement",
+      "hebrew": [
+        "מפלס",
+        "מפלסים",
+        "גובה התקנה",
+        "גובה מהרצפה"
+      ],
+      "english": "height / level",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "placement.front_edge",
+      "category": "placement",
+      "hebrew": [
+        "חזית המדף",
+        "קצה קדמי",
+        "שפה קדמית"
+      ],
+      "english": "front edge",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "placement.rear_edge",
+      "category": "placement",
+      "hebrew": [
+        "קצה אחורי",
+        "שפה אחורית",
+        "גב המדף"
+      ],
+      "english": "rear edge",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "placement.continuous",
+      "category": "placement",
+      "hebrew": [
+        "משטח רציף",
+        "המשך משטח",
+        "ברצף"
+      ],
+      "english": "continuous surface",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "placement.separate",
+      "category": "placement",
+      "hebrew": [
+        "נפרד",
+        "נפרדת",
+        "עצמאי",
+        "עצמאית"
+      ],
+      "english": "separate / independent",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "space.office",
+      "category": "space",
+      "hebrew": [
+        "משרד",
+        "משרדים",
+        "משרד תיווך"
+      ],
+      "english": "office context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.bathroom",
+      "category": "space",
+      "hebrew": [
+        "חדר רחצה",
+        "חדר אמבטיה",
+        "אמבטיה"
+      ],
+      "english": "bathroom context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.bedroom",
+      "category": "space",
+      "hebrew": [
+        "חדר שינה"
+      ],
+      "english": "bedroom context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.living_room",
+      "category": "space",
+      "hebrew": [
+        "סלון",
+        "חדר מגורים"
+      ],
+      "english": "living room context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.laundry",
+      "category": "space",
+      "hebrew": [
+        "חדר כביסה",
+        "חדר שירות"
+      ],
+      "english": "laundry context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.utility",
+      "category": "space",
+      "hebrew": [
+        "חדר טכני",
+        "חדר מערכות"
+      ],
+      "english": "utility context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.restaurant",
+      "category": "space",
+      "hebrew": [
+        "מסעדה",
+        "מסעדות"
+      ],
+      "english": "restaurant context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.cafe",
+      "category": "space",
+      "hebrew": [
+        "בית קפה"
+      ],
+      "english": "cafe context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.retail",
+      "category": "space",
+      "hebrew": [
+        "חנות",
+        "חנויות"
+      ],
+      "english": "retail context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.reception",
+      "category": "space",
+      "hebrew": [
+        "קבלה",
+        "לובי",
+        "אזור קבלה"
+      ],
+      "english": "reception context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.classroom",
+      "category": "space",
+      "hebrew": [
+        "כיתה",
+        "כיתות"
+      ],
+      "english": "classroom context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.clinic",
+      "category": "space",
+      "hebrew": [
+        "מרפאה",
+        "קליניקה"
+      ],
+      "english": "clinic context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.outdoor",
+      "category": "space",
+      "hebrew": [
+        "חוץ",
+        "מרפסת",
+        "גינה"
+      ],
+      "english": "outdoor context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.indoor",
+      "category": "space",
+      "hebrew": [
+        "פנים",
+        "חלל פנימי"
+      ],
+      "english": "indoor context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "space.wet_area",
+      "category": "space",
+      "hebrew": [
+        "אזור רטוב",
+        "חלל רטוב"
+      ],
+      "english": "wet area context",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Room/context cue only; it never proves fabrication scope, material, appliance supply or a dimension."
+    },
+    {
+      "id": "function.storage",
+      "category": "function",
+      "hebrew": [
+        "אחסון",
+        "אכסון"
+      ],
+      "english": "storage function",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "function.display",
+      "category": "function",
+      "hebrew": [
+        "תצוגה",
+        "ויטרינה לתצוגה"
+      ],
+      "english": "display function",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "function.work",
+      "category": "function",
+      "hebrew": [
+        "עבודה",
+        "עמדת עבודה",
+        "משטח עבודה"
+      ],
+      "english": "work function",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "function.washing",
+      "category": "function",
+      "hebrew": [
+        "שטיפה",
+        "אזור שטיפה"
+      ],
+      "english": "washing function",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "function.cooking",
+      "category": "function",
+      "hebrew": [
+        "בישול",
+        "אזור בישול"
+      ],
+      "english": "cooking function",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "function.cooling",
+      "category": "function",
+      "hebrew": [
+        "קירור"
+      ],
+      "english": "cooling function",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "function.seating",
+      "category": "function",
+      "hebrew": [
+        "ישיבה",
+        "מקום ישיבה"
+      ],
+      "english": "seating function",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "function.serving",
+      "category": "function",
+      "hebrew": [
+        "הגשה",
+        "דלפק הגשה"
+      ],
+      "english": "serving function",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "function.access",
+      "category": "function",
+      "hebrew": [
+        "גישה",
+        "נגישות",
+        "פתח שירות"
+      ],
+      "english": "access function",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "function.service_access",
+      "category": "function",
+      "hebrew": [
+        "גישה לתחזוקה",
+        "פתח ביקורת",
+        "דלת שירות"
+      ],
+      "english": "service access function",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "document.sample",
+      "category": "document",
+      "hebrew": [
+        "דוגמה",
+        "דוגמא",
+        "דוגמת חומר",
+        "דוגמית"
+      ],
+      "english": "material sample",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "document.swatch",
+      "category": "document",
+      "hebrew": [
+        "מניפת צבעים",
+        "דוגמת גוון",
+        "דוגמת צבע"
+      ],
+      "english": "colour / finish swatch",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "document.sample_approval",
+      "category": "document",
+      "hebrew": [
+        "לאישור דוגמה",
+        "אישור דוגמא",
+        "דוגמה לאישור",
+        "לאישור המזמין"
+      ],
+      "english": "sample approval",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "document.verify_dimensions",
+      "category": "document",
+      "hebrew": [
+        "לוודא מידות",
+        "בדיקת מידות",
+        "אימות מידות",
+        "יש לוודא באתר"
+      ],
+      "english": "verify dimensions",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "document.as_built",
+      "category": "document",
+      "hebrew": [
+        "מצב קיים",
+        "מידות קיימות",
+        "תכנית עדות",
+        "תוכנית עדות"
+      ],
+      "english": "as-built condition",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "document.template",
+      "category": "document",
+      "hebrew": [
+        "שבלונה",
+        "שבלונה בשטח",
+        "תבנית חיתוך"
+      ],
+      "english": "fabrication template",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "document.shop_drawing",
+      "category": "document",
+      "hebrew": [
+        "תכנית ייצור",
+        "תוכנית ייצור",
+        "שרטוט ייצור",
+        "תכניות עבודה",
+        "תוכניות עבודה"
+      ],
+      "english": "shop drawing",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "document.legend",
+      "category": "document",
+      "hebrew": [
+        "מקרא",
+        "סימנים מוסכמים"
+      ],
+      "english": "drawing legend",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "scope.fabricate",
+      "category": "scope",
+      "hebrew": [
+        "לייצור",
+        "ליצור",
+        "לביצוע נגר",
+        "עבודת נגרות",
+        "לייצר"
+      ],
+      "english": "fabrication scope",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "scope.supply",
+      "category": "scope",
+      "hebrew": [
+        "לאספקה",
+        "אספקה",
+        "כולל אספקה",
+        "יסופק על ידי"
+      ],
+      "english": "supply scope",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "scope.install",
+      "category": "scope",
+      "hebrew": [
+        "כולל התקנה",
+        "לביצוע התקנה",
+        "התקנה בלבד"
+      ],
+      "english": "installation scope",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "scope.client_supplied",
+      "category": "scope",
+      "hebrew": [
+        "מסופק על ידי הלקוח",
+        "באספקת המזמין",
+        "יסופק על ידי המזמין",
+        "ציוד הלקוח"
+      ],
+      "english": "client-supplied item",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "scope.reference_only",
+      "category": "scope",
+      "hebrew": [
+        "להמחשה בלבד",
+        "להתייחסות בלבד",
+        "לא כלול",
+        "אינו כלול",
+        "מחוץ לתכולה"
+      ],
+      "english": "reference-only item",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "scope.existing_item",
+      "category": "scope",
+      "hebrew": [
+        "קיים",
+        "קיימת",
+        "קיימים",
+        "קיים בשטח"
+      ],
+      "english": "existing item",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "scope.fit_only",
+      "category": "scope",
+      "hebrew": [
+        "התקנת ציוד מסופק",
+        "התקנה ללא אספקה",
+        "ללא אספקת המכשיר"
+      ],
+      "english": "fit supplied item",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "scope.alternative",
+      "category": "scope",
+      "hebrew": [
+        "חלופה",
+        "חלופי",
+        "או שווה ערך",
+        "או שו״ע",
+        "שווה ערך מאושר"
+      ],
+      "english": "alternative specification",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "operation.cable_groove",
+      "category": "operation",
+      "hebrew": [
+        "חריץ לכבל",
+        "תעלה לכבל",
+        "תעלת חיווט",
+        "חריץ לחיווט"
+      ],
+      "english": "cable groove / channel",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "operation.lighting_groove",
+      "category": "operation",
+      "hebrew": [
+        "חריץ לתאורה",
+        "חריץ עבור גוף",
+        "חריץ לפרופיל",
+        "מגרעת לפרופיל"
+      ],
+      "english": "lighting groove",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "operation.sink_cutout",
+      "category": "operation",
+      "hebrew": [
+        "פתח לכיור",
+        "חיתוך לכיור",
+        "חור לכיור"
+      ],
+      "english": "sink cutout",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "operation.hob_cutout",
+      "category": "operation",
+      "hebrew": [
+        "פתח לכיריים",
+        "חיתוך לכיריים",
+        "פתח לכירים"
+      ],
+      "english": "hob cutout",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "operation.tap_hole",
+      "category": "operation",
+      "hebrew": [
+        "חור לברז",
+        "קדח לברז",
+        "קידוח לברז"
+      ],
+      "english": "tap hole",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "operation.flush_rebate",
+      "category": "operation",
+      "hebrew": [
+        "מגרעת להתקנה שטוחה",
+        "חריטה לקו אפס",
+        "מדרגה לכיור"
+      ],
+      "english": "flush-mount rebate",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "operation.edge_thickening",
+      "category": "operation",
+      "hebrew": [
+        "עיבוי קנט",
+        "קנט מעובה",
+        "עיבוי שפה"
+      ],
+      "english": "edge thickening",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "part.worktop_upstand",
+      "category": "part",
+      "hebrew": [
+        "הגבהה אחורית",
+        "פס הגבהה",
+        "סף אחורי"
+      ],
+      "english": "worktop upstand",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "part.worktop_return",
+      "category": "part",
+      "hebrew": [
+        "רגל ממשטח",
+        "דופן ממשטח",
+        "דופן יורדת",
+        "מפל צדדי"
+      ],
+      "english": "vertical worktop return",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "part.inter_block_shelf",
+      "category": "part",
+      "hebrew": [
+        "מדף בין ארונות",
+        "מדף בין יחידות",
+        "מדפים בין ארונות"
+      ],
+      "english": "open shelf between blocks",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "part.hollow_shelf",
+      "category": "part",
+      "hebrew": [
+        "מדף חלול",
+        "מדף קופסה",
+        "מדף מעובה"
+      ],
+      "english": "hollow / built-up shelf",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "material.sintered_surface",
+      "category": "material",
+      "hebrew": [
+        "משטח פורצלן",
+        "גרניט פורצלן",
+        "משטח קרמי"
+      ],
+      "english": "sintered / ceramic surface",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "material.metal_cladding",
+      "category": "material",
+      "hebrew": [
+        "חיפוי מתכת",
+        "חיפוי נירוסטה",
+        "ציפוי מתכת"
+      ],
+      "english": "metal cladding",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "qualifier.both_sides",
+      "category": "qualifier",
+      "hebrew": [
+        "דו צדדי",
+        "דו-צדדי",
+        "משני הצדדים",
+        "שני צדדים"
+      ],
+      "english": "both sides / two-sided",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
+    },
+    {
+      "id": "qualifier.single_side",
+      "category": "qualifier",
+      "hebrew": [
+        "חד צדדי",
+        "חד-צדדי",
+        "צד אחד"
+      ],
+      "english": "single side",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
     }
-  ]
+  ],
+  "revision": "2026-12-05-worktop-shelf-equipment-context",
+  "taxonomy": {
+    "material": "substrate, purchased stock and composition; not inferred from appearance",
+    "finish": "facing, decor and finish; distinct from substrate",
+    "part": "physical fabrication components; not commercial object count",
+    "assembly": "assembly/context types; not automatic BOM templates",
+    "equipment": "appliances and fixtures; physical presence is separate from supply scope",
+    "lighting": "light runs, fixtures, profile, power and control; not an automatic complete kit",
+    "mounting": "support, connection and installation method; keep its physical carrier",
+    "placement": "spatial relationships and projected overlap; no automatic duplicate/merge",
+    "space": "room/building context; does not select material or fabrication scope",
+    "function": "intended use; no automatic appliance or material addition",
+    "scope": "fabricate/supply/fit/existing/by-others/alternative; resolve per source clause",
+    "document": "drawing issue, sample approval, site dimensions and measurement evidence",
+    "dimension": "units and quantity notation; short unit abbreviations require a measurement",
+    "qualifier": "negation, universality, exceptions, positions and alternatives remain contextual"
+  }
 }

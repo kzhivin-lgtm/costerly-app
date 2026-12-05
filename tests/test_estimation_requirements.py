@@ -225,3 +225,39 @@ def test_rebinding_rejects_duplicate_phrases_cross_page_joins_and_changed_number
         {'ocr:p1:b1':'A panel 20.5 mm'},
     ]:
         with pytest.raises(ValueError):bind_requirements([row],evidence)
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("כיור", "equipment.sink"), ("כיריים אינדוקציה", "equipment.hob"),
+    ("מקרר משרדי", "equipment.refrigerator"), ("תנור אפייה", "equipment.oven"),
+    ("מדיח כלים", "equipment.dishwasher"), ("ספק כוח", "lighting.driver"),
+    ("תאורה מובנית", "lighting.integrated"), ("פרופיל לד", "lighting.profile"),
+    ("חפיפה", "placement.overlap"), ("משרד תיווך", "space.office"),
+    ("מדף בין ארונות", "part.inter_block_shelf"),
+    ("באספקת המזמין", "scope.client_supplied"),
+    ("דוגמה לאישור", "document.sample_approval"),
+])
+def test_expanded_reference_covers_equipment_lighting_scope_and_context(text,expected):
+    assert expected in {r["id"] for r in lookup(text)}
+
+
+def test_generic_integrated_lighting_does_not_force_an_led_strip():
+    ids={r["id"] for r in lookup("תאורה מובנית")}
+    assert "lighting.integrated" in ids and "hardware.led_strip" not in ids
+    assert "hardware.led_strip" in {r["id"] for r in lookup("פס לד")}
+
+
+def test_short_unit_aliases_do_not_parse_cable_or_profile_as_litres():
+    assert "dimension.litre" not in {r["id"] for r in lookup("חריץ כבל פרופיל דיפיוזר")}
+    assert "dimension.litre" in {r["id"] for r in lookup("נפח 20 ל׳")}
+
+
+def test_reference_context_keeps_unknown_source_and_separate_semantic_categories():
+    from use_cases.manufacturing_lexicon import relevant_context, MAX_CONTEXT_TERMS
+    ctx=relevant_context("כיור באספקת המזמין עם תאורה מובנית וכבל")
+    assert {"equipment","scope","lighting"} <= set(ctx["taxonomy"])
+    assert len(ctx["terms"]) <= MAX_CONTEXT_TERMS == ctx["audit"]["limit"]
+    assert "unknown" in ctx["policy"] and "scope" in ctx["policy"]
+    source="ZXQ חדש כיור באספקת המזמין"
+    rows=[{"input_payload":{"object":{"object_id":"one"},"evidence":{"ocr_blocks":[{"block_ref":"q","text":source}]}}}]
+    assert source_ledger(rows,["one"])["one"]["q"] == source

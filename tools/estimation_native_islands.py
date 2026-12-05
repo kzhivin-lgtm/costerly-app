@@ -126,25 +126,47 @@ def bind_arrow_tip(tip, root, candidates, *, tolerance=.75):
 
 
 def arrow_clusters(vectors):
-    # Both arms meet the long shaft at its tip. The long shafts in one callout share a root.
-    at_node = defaultdict(list)
-    for a,b,w,c,i in vectors:
-        if w < .4 and c==(0.,0.,0.):
-            at_node[a].append((b,i))
-            at_node[b].append((a,i))
+    # Compatibility adapter for existing geometric callers. Pen weight alone
+    # neither proves an annotation nor excludes a physical boundary.
+    from tools.estimation_annotation_geometry import annotation_geometry
+    annotations, _ = annotation_geometry(vectors)
     groups = defaultdict(list)
-    for tip, neighbors in at_node.items():
-        for root, i in neighbors:
-            if dist(tip,root) < 25:
-                continue
-            arms=[(p,k) for p,k in neighbors if 3 < dist(tip,p) < 25 and
-                  dot(delta(tip,root),delta(tip,p))>0]
-            if len(arms)!=2:
-                continue
-            if cross(delta(tip,root),delta(tip,arms[0][0])) * cross(delta(tip,root),delta(tip,arms[1][0])) < 0:
-                groups[root].append((tip,i,[k for p,k in arms]))
+    for item in annotations:
+        groups[tuple(item["root"])].append((tuple(item["tip"]), vectors[item["shaft_index"]][4],
+                                           [vectors[i][4] for i in item["head_indices"]]))
     return groups
 
+
+def annotation_context(page, paths, crop, pixels):
+    """Native text anchors and terminal shapes in the same owned-view frame."""
+    clip = pdf.Rect(crop[0]*page.rect.width, crop[1]*page.rect.height,
+                    crop[2]*page.rect.width, crop[3]*page.rect.height)
+    zoom = 1100 / clip.width
+    def point(raw):
+        p = pdf.Point(raw) * page.rotation_matrix
+        return p.x*zoom-pixels.x, p.y*zoom-pixels.y
+    texts, terminals = [], []
+    for index, block in enumerate(page.get_text("blocks")):
+        if len(block) < 7 or block[6] != 0 or not any(c.isalpha() for c in block[4]):
+            continue
+        a, b = point(block[:2]), point(block[2:4])
+        box = [min(a[0],b[0]), min(a[1],b[1]), max(a[0],b[0]), max(a[1],b[1])]
+        if box[2] < 0 or box[0] > pixels.width or box[3] < 0 or box[1] > pixels.height:
+            continue
+        texts.append({"bbox":box, "text":block[4], "source_ref":f"native-text:{page.number+1}:{index}"})
+    for path in paths:
+        if not any(item[0] == "c" for item in path["items"]):
+            continue
+        if path.get("color") != (0.,0.,0.) and path.get("fill") != (0.,0.,0.):
+            continue
+        a, b = point(path["rect"].tl), point(path["rect"].br)
+        width, height = abs(a[0]-b[0]), abs(a[1]-b[1])
+        if not (1 <= max(width,height) <= 20 and .7 <= width/max(height,1e-8) <= 1.3):
+            continue
+        terminals.append({"center":((a[0]+b[0])/2,(a[1]+b[1])/2), "radius":max(width,height)/2,
+                          "kind":"dot" if path.get("fill") == (0.,0.,0.) else "circle",
+                          "source_path_id":path["seqno"]})
+    return texts, terminals
 
 def x_marks(lines, candidates):
     at_node=defaultdict(set)
@@ -226,23 +248,34 @@ def extract_islands(source_pdf, detection, geometry, key):
             pixels.save(crop_dir / f"{key}-{number:02}.png")
             # CAD pen weight is presentation, including zero-width hairlines.
             # Keep thin closed boundaries; validate their geometry below.
-            segments = [(a, b) for a, b, _width, color, _ in lines if color == (0., 0., 0.)]
+            from tools.estimation_annotation_geometry import annotation_geometry
+            text_regions, terminals = annotation_context(page, paths_by_page[page_number], crop, pixels)
+            annotations, excluded = annotation_geometry(lines, text_regions=text_regions, terminals=terminals)
+            segments = [(a, b) for i, (a, b, _width, color, _) in enumerate(lines)
+                        if color == (0., 0., 0.) and i not in excluded]
             faces = [(area, polygon) for area, polygon in planar_faces(segments, .75) if area >= 500
                      and all(-2 <= x <= pixels.width + 2 and -2 <= y <= pixels.height + 2 for x, y in polygon)]
             faces.sort(key=lambda row: (bounds(row[1])[1], bounds(row[1])[0], row[0]))
             candidates = [{"id": f"C{i:02}", "area": round(area, 1), "polygon": polygon, "bbox": bounds(polygon)}
                           for i, (area, polygon) in enumerate(faces, 1)]
-            leaders = [
-                {"root": root, "tips": [{"xy": tip, "path": path, "arrowhead_paths": arms,
-                    **bind_arrow_tip(tip, root, candidates)}
-                    for tip, path, arms in sorted(group)]}
-                for root, group in sorted(arrow_clusters(lines).items())
-                if 0 <= root[0] <= pixels.width and 0 <= root[1] <= pixels.height
-            ]
+            grouped = defaultdict(list)
+            for annotation in annotations:
+                root, tip = annotation["root"], annotation["tip"]
+                if 0 <= root[0] <= pixels.width and 0 <= root[1] <= pixels.height:
+                    grouped[tuple(root)].append({"xy":tip, "path":lines[annotation["shaft_index"]][4],
+                        "arrowhead_paths":[lines[i][4] for i in annotation["head_indices"]],
+                        "terminal_type":annotation["terminal_type"], "polyline":annotation["polyline"],
+                        **bind_arrow_tip(tip, annotation["polyline"][-2], candidates)})
+            leaders = [{"root":root, "tips":sorted(tips, key=lambda t:t["xy"])}
+                       for root,tips in sorted(grouped.items())]
             views.append({"view_id": island["island_id"], "object_id": object_id,
                           "bbox_normalized": crop, "coordinate_frame_pixels": frame, "page": page_number,
                           "number": number, "width": pixels.width, "height": pixels.height,
-                          "candidates": candidates, "arrows": leaders, "x_marks": x_marks(lines, candidates)})
+                          "candidates": candidates, "arrows": leaders, "x_marks": x_marks(lines, candidates),
+                          "annotation_geometry":annotations,
+                          "annotation_audit":{"version":"source_annotation_topology_v1",
+                              "native_segments":len(lines), "excluded_annotation_segments":len(excluded),
+                              "physical_segments":len(segments), "width_is_admission_filter":False}})
     (geometry / "estimation-offline-all-islands-evidence.json").write_text(json.dumps({
         "model_calls": 0, "source_sha256": {key: sha256(source_pdf.read_bytes()).hexdigest()},
         "snap_tolerance_px": .75, "min_contour_area_px2": 500, "documents": {key: views},

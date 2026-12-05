@@ -16,7 +16,7 @@ LEADER_ROLES = {
     "drawer", "pull_out_shelf", "fixed_open_shelf", "mirror", "glazed_zone",
     "lighting", "cover", "other", "unresolved",
 }
-TIP_BOUND_ROLES = {"drawer", "pull_out_shelf", "fixed_open_shelf"}
+TIP_BOUND_ROLES = {"drawer", "pull_out_shelf", "fixed_open_shelf", "mirror"}
 SWING_ROLES = {"hinged_door", "cut_or_fixed", "unresolved"}
 SOURCE_NAMES = {"lev1": "Lev_1.pdf", "lev2": "Lev 2.pdf", "adda": "Adda.pdf"}
 SYSTEM = """Read the clean drawing and interpret its evidence. The second image has neutral

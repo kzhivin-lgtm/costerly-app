@@ -158,11 +158,22 @@ def recover_fixed_shelves(coverage, inventory, parts, analyze, views, render):
     """Amend a checked gap only when visible instances and one owner are grounded."""
     changes = []
     for oid, obj in inventory["objects"].items():
-        if not any(row.get("role") == ROLE and row["reason"] == "ownership_pending"
+        # An unresolved whole-stack source component can hide the original
+        # ownership issue from coverage. Refine only that unannotated placeholder
+        # after the existing render+elevation proof has found individual planes.
+        provisional = [(scope, p) for scope in parts["objects"][oid].get("shared_parts", ())
+                       for p in scope["parts"] if p["role"] == ROLE
+                       and p.get("source_component_binding")
+                       and any(d.get("mm") is None for d in p.get("dimensions", {}).values())
+                       and not p.get("source_requirement_ids") and not p.get("manufacturing_requirements")]
+        if not provisional and not any(row.get("role") == ROLE and row["reason"] == "ownership_pending"
                    for row in coverage["objects"][oid]["inventory_issues"]):
             continue
         for finding in obj["source_review_findings"]:
-            if finding["role"] != ROLE or finding["status"] != "ownership_pending":
+            linked_provisional = any(observation.get("source") == finding["source"]
+                for _, p in provisional for surface in p["source_component_binding"].get("surfaces", ())
+                for observation in surface.get("supporting_observations", ()))
+            if finding["role"] != ROLE or (finding["status"] != "ownership_pending" and not linked_provisional):
                 continue
             source = finding["source"]
             vid = source["view_id"]
@@ -185,6 +196,17 @@ def recover_fixed_shelves(coverage, inventory, parts, analyze, views, render):
             if ownership is None:
                 continue
             (item, scope, panel, front, thickness), front_axis = ownership
+            superseded = [(old_scope, old) for old_scope, old in provisional
+                          if any(observation.get("source") == source
+                                 for surface in old["source_component_binding"].get("surfaces", ())
+                                 for observation in surface.get("supporting_observations", ()))
+                          and len(planes) > (old.get("quantity") or 0)
+                          and len(old_scope["parts"]) == 1]
+            if provisional and not superseded:
+                continue  # Do not replace another shelf or drop scoped requirements.
+            for old_scope, old in superseded:
+                parts["objects"][oid]["shared_parts"].remove(old_scope)
+                obj["items"][:] = [row for row in obj["items"] if row["id"] != old_scope["id"]]
             facade = front["dimensions"]["length"]
             scale = facade["mm"] / neighbor[2]
             stock = {"mm": thickness, "basis": "construction_assumption", "refs": [],

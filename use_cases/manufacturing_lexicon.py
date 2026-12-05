@@ -24,7 +24,12 @@ def reference():
 
 @lru_cache(maxsize=1)
 def _index():
-    return [(row, [(a, re.compile(r"(?<!\w)(?:[והבלכ]{0,2})?" + re.escape(a) + r"(?!\w)"))
+    def pattern(row, alias):
+        # Unit abbreviations such as ל must not parse כבל (cable) as litres.
+        if row["category"] == "dimension" and len(alias) <= 2:
+            return re.compile(r"(?<!\w)\d+(?:[.,]\d+)?\s*" + re.escape(alias) + r"(?!\w)")
+        return re.compile(r"(?<!\w)(?:[והבלכ]{0,2})?" + re.escape(alias) + r"(?!\w)")
+    return [(row, [(a, pattern(row, a))
                    for a in sorted({normalize_hebrew(a) for a in [*row["hebrew"], row["english"]]}, key=lambda a: (-len(a), a)) if a])
             for row in reference()["terms"]]
 
@@ -41,7 +46,11 @@ def lookup(text):
 
 def relevant_context(text):
     matches = lookup(text)
-    return {"version": VERSION, "terms": matches[:MAX_CONTEXT_TERMS],
+    ref = reference()
+    categories = {row["category"] for row in matches[:MAX_CONTEXT_TERMS]}
+    return {"version": VERSION, "revision": ref.get("revision", VERSION),
+            "taxonomy": {k:v for k,v in ref.get("taxonomy", {}).items() if k in categories},
+            "terms": matches[:MAX_CONTEXT_TERMS],
             "audit": {"matched": len(matches), "supplied": min(len(matches), MAX_CONTEXT_TERMS),
                       "limit": MAX_CONTEXT_TERMS, "omitted_reference_only": max(0, len(matches)-MAX_CONTEXT_TERMS)},
             "policy": reference()["policy"]}
