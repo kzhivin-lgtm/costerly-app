@@ -57,8 +57,9 @@ def _input_money(value: object) -> str:
         return _escape(value)
 
 
-def _sale_input_html(value: object, *, overridden: bool = False, currency: bool = True, label: str | None = None) -> str:
-    input_value = _input_money(value) if currency else (str(int(value)) if value is not None else '')
+def _sale_input_html(value: object, *, overridden: bool = False, currency: bool = True, label: str | None = None,
+                     disabled: bool = False) -> str:
+    input_value = "—" if disabled else (_input_money(value) if currency else (str(int(value)) if value is not None else ''))
     editable_attr = '' if input_value == "—" else ' contenteditable="true" tabindex="0"'
     disabled_attr = ' aria-disabled="true"' if input_value == "—" else ' aria-disabled="false"'
     overridden_attr = ' data-pricing-overridden="true"' if overridden else ''
@@ -176,6 +177,7 @@ def _project_cost_row_html(
         '<div class="objects-pricing-row objects-pricing-row--project-cost" '
         f'data-object-key="{object_key}" '
         f'data-percent="{_number(row.get("percent"), 0)}" '
+        f'data-minimum="{_number(row.get("minimum"), 0)}" '
         f'data-estimate-id="{estimate_key}" '
         f'data-run-id="{run_key}">'
         '<div>'
@@ -190,18 +192,28 @@ def _project_cost_row_html(
     )
 
 
-def _production_time_html(value, *, estimate_id, run_id) -> str:
+def _production_time_html(value, *, estimate_id, run_id, architectural_percent=None,
+                          architectural_percent_enabled=True) -> str:
     if not estimate_id:
         return ''
     return (
         '<div class="objects-pricing-row objects-pricing-row--project-cost" '
-        'data-object-key="__project__" data-commercial-term="production_time_working_days" '
-        f'data-estimate-id="{_estimate_key(estimate_id)}" data-run-id="{_run_key(run_id)}">'
+        '>'
         '<div><div class="objects-pricing-name">Estimated production time</div>'
         '<div class="objects-pricing-materials">preliminary estimate in working days<br>installation time not included</div></div>'
-        '<div class="objects-pricing-project-cost-cell">'
-        + _sale_input_html(value, overridden=value is not None, currency=False, label='Estimated production time') +
-        '</div></div>'
+        '<div class="objects-pricing-project-cost-cell objects-pricing-project-terms">'
+        '<div class="objects-pricing-commercial-term" data-object-key="__project__" '
+        'data-commercial-term="production_time_working_days" '
+        f'data-estimate-id="{_estimate_key(estimate_id)}" data-run-id="{_run_key(run_id)}">'
+        + _sale_input_html(value, overridden=value is not None, currency=False, label='Estimated production time')
+        + '</div><div class="objects-pricing-commercial-term objects-pricing-arch-term" data-object-key="__project__" '
+        'data-commercial-term="architectural_percent" '
+        f'data-estimate-id="{_estimate_key(estimate_id)}" data-run-id="{_run_key(run_id)}"'
+        + ('' if architectural_percent_enabled else ' title="Design bureau commission is already included in Overhead"')
+        + '><span>Arch %</span>'
+        + _sale_input_html(architectural_percent or 0, overridden=architectural_percent is not None,
+                           currency=False, label='Arch %', disabled=not architectural_percent_enabled)
+        + '</div></div></div>'
     )
 
 
@@ -457,6 +469,8 @@ def _pricing_table_html(
     proposal_summary_url: str | None = None,
     cycle_html: str = "",
     production_time_working_days: int | None = None,
+    architectural_percent: int | None = None,
+    architectural_percent_enabled: bool = True,
 ) -> str:
     """Build the complete Objects Estimation pricing table HTML."""
     object_rows = _rows_html(
@@ -479,7 +493,9 @@ def _pricing_table_html(
         f'{_pricing_table_header_html()}'
         '<div class="objects-pricing-table">'
         f'{object_rows}'
-        f'{_production_time_html(production_time_working_days, estimate_id=estimate_id, run_id=run_id)}'
+        f'{_production_time_html(production_time_working_days, estimate_id=estimate_id, run_id=run_id,
+                                 architectural_percent=architectural_percent,
+                                 architectural_percent_enabled=architectural_percent_enabled)}'
         f'{project_cost_rows}'
         f'{_summary_html(summary, proposal_pdf_url=proposal_pdf_url, proposal_summary_url=proposal_summary_url)}'
         '</div>'

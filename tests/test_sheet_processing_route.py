@@ -6,6 +6,20 @@ from use_cases.estimation_labor_v1 import sheet_pay_metrics, labor_work_metrics
 from tests.test_object_cost_hierarchy import sheet_result
 
 
+@pytest.mark.parametrize(("family", "format_mm", "specs", "variant", "stock_rate", "expected"), [
+    ("mdf_hdf", (2800, 1300), {"surface": "acrylic_two_sided"}, "", 670, 720.85),
+    ("plywood", (2440, 1220), {}, "plywood_surface:laminated_two_sided", 110, 160.85),
+])
+def test_finished_sheet_stock_uses_cutting_budget_without_replacing_known_stock_price(
+        family, format_mm, specs, variant, stock_rate, expected):
+    from use_cases.estimation_cnc_supplier_rates import supplier_sheet_rate
+
+    assert supplier_sheet_rate(family, thickness_mm=17, size_mm=format_mm, specs=specs, stock_rate=stock_rate,
+                               variant=variant) == (expected, "stock_plus_straight_cut_estimate")
+    assert supplier_sheet_rate(family, thickness_mm=17, size_mm=format_mm, specs=specs, stock_rate=None,
+                               variant=variant) == (None, "quote_required")
+
+
 def test_supplier_replaces_only_included_stock_and_tape_without_payroll_on_fee():
     result = sheet_result()
     result.update(selected_route="subcontractor", subcontractor={"materials":[{"selection_key":"s", "bundle_ex_vat":300}],

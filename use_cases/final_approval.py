@@ -52,6 +52,7 @@ def final_approval(
     snapshot = _json_safe({
         "versioning_contract": "labor-v5.10",
         "production_time_working_days": data.get('production_time_working_days'),
+        "architectural_percent": data.get('architectural_percent'),
         "advance_payment_percent": data.get('advance_payment_percent'),
         "rows": rows,
         "project_costs": [dict(row) for row in data.get("project_costs") or []],

@@ -299,6 +299,14 @@ def apply_objects_css() -> None:
             user-select: text;
         }
 
+        .objects-pricing-row--project-cost .objects-pricing-project-terms {
+            flex-direction: row;
+            align-items: flex-start;
+            gap: 18px;
+        }
+        .objects-pricing-arch-term { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+        .objects-pricing-row--project-cost .objects-pricing-arch-term .objects-pricing-price-input { width: 56px; }
+
         .objects-pricing-row--project-cost {
             /* Prevent native click-to-caret from choosing the nearby editing
                host when the click is outside its visible border. */

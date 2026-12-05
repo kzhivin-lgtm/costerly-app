@@ -576,6 +576,8 @@ def _render_pricing_table(
             run_id=run_id,
             cycle_html="" if header_slots is not None else metrics_html,
             production_time_working_days=data.get('production_time_working_days'),
+            architectural_percent=data.get('architectural_percent'),
+            architectural_percent_enabled=data.get('architectural_percent_enabled', True),
             proposal_summary_url=st.session_state.get('proposal_summary_urls_by_estimate', {}).get(str(estimate_id)),
             proposal_pdf_url=(
                 st.session_state.get("proposal_pdf_urls_by_estimate", {}).get(str(estimate_id))
@@ -840,7 +842,7 @@ def _set_objects_prices(*, estimate_id: str) -> None:
         st.session_state.setdefault("objects_set_price_basis", {})[estimate_id] = basis
         st.session_state.setdefault('objects_confirmed_proposal_data', {})[estimate_id] = {
             key: deepcopy(state.data.get(key)) for key in (
-                'rows','project_costs','summary','production_time_working_days','advance_payment_percent',
+                'rows','project_costs','summary','production_time_working_days','advance_payment_percent','architectural_percent',
                 'company_id','project_name','design_partner','client','proposal_source')
         }
         selected = st.session_state.get('file_review_selected_projects', {}).get(str(st.session_state.get('current_run_id') or ''))

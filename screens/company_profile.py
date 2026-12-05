@@ -10,6 +10,7 @@ import hashlib
 from html import escape
 import json
 import logging
+from math import isfinite
 from pathlib import Path
 import re
 import time
@@ -161,6 +162,7 @@ PRICING_SETTING_FIELDS = (
     "delivery_percent",
     "installation_percent",
 )
+PRICING_MINIMUM_FIELDS = ("delivery_minimum", "installation_minimum")
 METRIC_SETTING_INSERT_DEFAULTS = {
     "vat_percent": 18,
     "employer_load_percent": 25,
@@ -1473,10 +1475,17 @@ def save_company_pricing(access: CompanyAccess, values: dict[str, object]) -> No
             payload[field] = int(value)
             continue
         value = float(values.get(field) or 0)
-        if value < 0 or value > 100:
+        if not 0 <= value <= 100:
             raise ValueError("Pricing percentages must be between 0 and 100.")
         normalized = round(value, 2)
         payload[field] = int(normalized) if normalized.is_integer() else normalized
+    for field in PRICING_MINIMUM_FIELDS:
+        if field not in values:
+            continue
+        value = float(values[field] or 0)
+        if not isfinite(value) or not 0 <= value < 1e12:
+            raise ValueError("Minimum delivery and installation amounts must be finite and non-negative.")
+        payload[field] = round(value, 2)
     rows = (
         client.table("overhead_settings")
         .update(payload)

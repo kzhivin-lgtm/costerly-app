@@ -1505,6 +1505,11 @@ def israel_reference_supply_candidates(
                         continue
                     tape = _edge_tape_kind(family_code, position.get("canonical_name"))
                     is_edge_cut = family_code == EDGE_FAMILY and tape != "melamine"
+                    if tape == "abs":
+                        # Shared roll formats may carry a legacy 0.8 mm default.
+                        # The selected ABS model specifies the tape's dimensions.
+                        tape_dimensions = (position.get("specifications") or {}).get("width_thickness") or {}
+                        dimensions.update({key: tape_dimensions[key] for key in ("width_mm", "thickness_mm") if key in tape_dimensions})
                     if tape == "melamine" and supply_format.get("purchase_unit") != "roll":
                         continue
                     linear_price = _edge_ils_per_m(typical, unit, length) if family_code == EDGE_FAMILY else typical
@@ -1910,7 +1915,7 @@ def build_material_plan(
                 variant_id = str(purchase_variant)
                 label_variant = {}
                 finish_group = str(material.get("edge_finish_group") or "")
-                if finish_group and purchase_variant == "melamine" and material.get("family") == EDGE_FAMILY:
+                if finish_group and purchase_variant in {"melamine", "abs"} and material.get("family") == EDGE_FAMILY:
                     selection_key += f"|edge_finish={finish_group}"
                     variant_id += f":{finish_group}"
                     label_variant["edge_finish"] = finish_group

@@ -133,18 +133,21 @@ def test_acrylic_paint_does_not_select_prefinished_acrylic_sheet():
 
 
 @pytest.mark.parametrize("families", [{"plywood", "hardware_mounting_part"}, {"plywood"}])
-def test_one_mounting_kit_per_physical_wall_shelf_even_when_dimensions_are_missing(families):
+def test_one_mounting_kit_per_open_shelf_regardless_of_mounting_class_or_dimensions(families):
     missing_depth = _part("fixed_open_shelf", quantity=2, shelf_mounting="wall", owner_id="wall-1")
     missing_depth["dimensions"]["width"] = {"mm": None, "basis": "unresolved"}
     rows = [missing_depth, _part("fixed_open_shelf", quantity=1, shelf_mounting="wall", owner_id="wall-2"),
             _part("fixed_open_shelf", quantity=4, shelf_mounting="casework", owner_id="casework"),
             _part("fixed_open_shelf", quantity=1, shelf_mounting="unknown", owner_id="untyped",
                   source_component_binding={"id": "untyped"}),
+            _part("fixed_open_shelf", quantity=1, owner_id="no-mounting-field"),
             _part("cabinet_shelf", quantity=2, owner_id="internal")]
     facts = _build(rows, families, quantity=2)
     kit, = (m for m in facts["materials"] if m.get("material_role") == "shelf_mounting_kit")
-    assert (kit["unit"], kit["quantity"]) == ("set", 6)
-    assert [p["owner_id"] for p in kit["part_sources"]] == ["wall-1", "wall-2"]
+    assert (kit["unit"], kit["quantity"]) == ("set", 18)
+    assert [p["owner_id"] for p in kit["part_sources"]] == [
+        "wall-1", "wall-2", "casework", "untyped", "no-mounting-field",
+    ]
 
 
 def test_finished_glass_parts_price_one_set_and_keep_breakdown_for_quantity_edits():

@@ -49,7 +49,8 @@ def material_rows(rows, receipt):
                  "purchase_unit_cost": amount, "required_material_unit": "service",
                  "required_material_value": 1, "total": amount,
                  "price_source": "I", "sheet_processing_service": True})
-    primary = sum(float(row.get("total") or 0) for row in kept if not row.get("locked") and not row.get("sheet_processing_service"))
+    primary = sum(float(row.get("total") or 0) for row in kept
+                  if not row.get("locked") and not row.get("sheet_processing_service") and not row.get("coating_service"))
     for row in kept:
         if row.get("locked") and row.get("policy_basis") == "materials":
             row["total"] = round(primary * float(row.get("policy_percent") or 0) / 100, 2)

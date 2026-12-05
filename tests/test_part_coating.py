@@ -64,12 +64,22 @@ def test_oil_is_linear_without_a_booth_or_batch_surcharge(area):
     assert result['partial'] is False and result['batches'][0]['route']=='hand_application'
 
 
-@pytest.mark.parametrize('availability',[None,'not_in_house','subcontractor'])
-def test_spray_work_requires_company_in_house_route_and_never_becomes_free_work(availability):
+def test_unknown_spray_route_never_becomes_free_work():
     result=calculate_part_coating(coating_plan(),object_id='o',
-                                  machinery={'availability':{'finish_wet_spray_booth':availability}})
+                                  machinery={'availability':{}})
     assert result['hours'] is None and result['partial'] is True
     assert result['batches'][0]['material_cost']==46.64
+
+
+@pytest.mark.parametrize('availability', ['not_in_house', 'subcontractor'])
+def test_outsourced_coating_bills_one_batch_without_internal_labor_or_materials(availability):
+    result = calculate_part_coating(coating_plan(), object_id='o',
+                                    machinery={'availability': {'finish_wet_spray_booth': availability}})
+    assert result['hours'] == '0' and not result['partial']
+    service, = coating_material_rows(result)
+    expected = coating_hours(2.12, RECIPES['lacquer']) * 100 + Decimal('67.84')
+    assert service['total'] == float(round(expected, 2))
+    assert service['price_source'] == 'A' and service['coating_service']
 
 
 def test_missing_dimensions_and_empty_count_remain_unknown():

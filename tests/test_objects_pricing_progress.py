@@ -154,3 +154,25 @@ def test_v512_one_object_name_rule_keeps_canonical_spelling_and_acronyms():
     assert object_display_name('corner display cabinet') == 'Corner Display Cabinet'
     assert object_display_name('тумба с LED') == 'Тумба С LED'
     assert object_display_name('') == ''
+def test_project_pricing_minima_and_quote_only_architectural_split():
+    from decimal import Decimal
+
+    from use_cases.estimation import _objects_project_pricing
+    from use_cases.project_commercial_terms import proposal_price_rows
+
+    rows = [
+        {"object_key": "a", "quantity": 3, "status": "completed", "sale_price_total": 1800, "sale_price_unit": 600},
+        {"object_key": "b", "quantity": 1, "status": "completed", "sale_price_total": 1200, "sale_price_unit": 1200},
+    ]
+    costs, base = _objects_project_pricing(rows, delivery_minimum=500, installation_minimum=900)
+    assert [row["sale_price_unit"] for row in costs] == [500, 900]
+    assert base["total"] == 5192
+    costs, summary = _objects_project_pricing(rows, delivery_minimum=500, installation_minimum=900, architectural_percent=10)
+    assert summary["total"] == 5711.2
+    priced, services = proposal_price_rows({"rows": rows, "project_costs": costs, "summary": summary})
+    assert [row["sale_price_total"] for row in priced] == [Decimal("2011.20"), Decimal("1340.80")]
+    assert [row["sale_price_unit"] for row in services] == [500, Decimal("988.00")]
+    assert sum(row["sale_price_total"] for row in priced) + sum(row["sale_price_unit"] for row in services) == Decimal(str(summary["project_price"]))
+    assert [row["sale_price_total"] for row in rows] == [1800, 1200]
+    manual, _ = _objects_project_pricing(rows, {"delivery": 0}, delivery_minimum=500)
+    assert manual[0]["sale_price_unit"] == 0

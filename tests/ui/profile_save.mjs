@@ -260,13 +260,18 @@ try{
  await move(feedback,'Profile','account');await tab(feedback,'Pricing Cost');
  assert.equal(await feedback.core.locator('.st-key-company_profile_feedback_bridge').evaluate(n=>getComputedStyle(n.closest('[data-testid="stLayoutWrapper"]')||n).display),'none','Feedback bridge must not insert a visible layout slot');
  const delivery=feedback.core.locator('.company-pricing-input[data-field="delivery_percent"]');
+ const deliveryMinimum=feedback.core.getByRole('textbox',{name:'Minimum delivery',exact:true});
+ const installationMinimum=feedback.core.getByRole('textbox',{name:'Minimum installation',exact:true});
  await delivery.fill('9');await delivery.press('Tab');
+ await deliveryMinimum.fill('450.50');await deliveryMinimum.press('Tab');
+ await installationMinimum.fill('1200');await installationMinimum.press('Tab');
  const feedbackSave=feedback.core.locator('[data-company-settings-save="pricing"]');
  await feedbackSave.click();
  await feedback.core.getByRole('button',{name:'Saving…',exact:true}).waitFor();
  assert.equal(await feedbackSave.getAttribute('data-profile-save-saved'),null);
  await feedback.core.getByRole('button',{name:'Saved',exact:true}).waitFor();
  await waitDb(data=>data.overhead_settings[0].delivery_percent===9);
+ await waitDb(data=>data.overhead_settings[0].delivery_minimum===450.5&&data.overhead_settings[0].installation_minimum===1200);
  assert.equal(await feedback.core.locator('[data-testid="stAlertContentSuccess"]').count(),0);
  const feedbackRender=await feedback.core.locator('[data-costerly-render-id]').last().getAttribute('data-costerly-render-id');
  await feedback.core.getByRole('button',{name:'SAVE PRICING COST',exact:true}).waitFor({timeout:3500});

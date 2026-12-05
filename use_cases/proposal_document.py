@@ -432,14 +432,17 @@ class ProposalDocument:
 
 
 def render_proposal(*, profile,project_name,partner_name,client_name,snapshot,logo_bytes=None,preview_bytes=None):
+    from use_cases.project_commercial_terms import proposal_price_rows
+
     canvas=ProposalDocument(profile,project_name,snapshot,logo_bytes)
     document=snapshot.get('document') or {}
     canvas.heading(partner_name,client_name,snapshot.get('version_number',1),document.get('issued_at'),document.get('timezone','Asia/Jerusalem'))
     preview_bytes=preview_bytes or {}
-    for row in snapshot.get('rows') or []:
+    rows, services = proposal_price_rows(snapshot)
+    for row in rows:
         image=preview_bytes.get(clean(row.get('object_key')))
         canvas.object_row(row,image)
-    for row in snapshot.get('project_costs') or []:
+    for row in services:
         canvas.service(row)
     canvas.totals()
     return canvas.finish()

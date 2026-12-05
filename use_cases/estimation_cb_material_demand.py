@@ -9,7 +9,7 @@ from use_cases.estimation_assembly_bom import ASSEMBLY_BOM_V1
 from use_cases.estimation_cb_geometry_parts import (
     STANDARD_BACKING_THICKNESS_MM, VENEERED_MDF, is_explicit_solid_wood_note, is_kitchen_name,
 )
-from use_cases.estimation_edge_banding import EDGE_FAMILY, EDGE_TAPE_NAMES, EDGE_TAPE_THICKNESS_MM, sheet_edge_run
+from use_cases.estimation_edge_banding import EDGE_FAMILY, edge_material_requirements, sheet_edge_run
 from use_cases.estimation_front_panels import (
     FRONT_MATERIALS, FRONT_PART_ROLES, PLINTH_MATERIAL_ROLES, classify_front_materials,
     front_choices_by_part, front_material_groups, preserve_front_norms, front_material_base, visible_detail,
@@ -54,8 +54,6 @@ _LED_PROFILE_STOCK_MM = 2000
 _LED_ESTIMATE_WATTS_PER_M = 6
 _SHELF_MOUNTING_KIT = "Floating shelf mounting kit"
 _SHELF_MOUNTING_FAMILY = "hardware_mounting_part"
-_SHELF_WALL_MOUNT = re.compile(r"wall[ -]mount|floating shelf|навесн|парящ|מדף (?:צף|מרחף)|תלוי", re.I)
-_SHELF_BUILT_IN = re.compile(r"rests? on|supported by|between cabinets|опира|между шкафами|בין ארונות", re.I)
 _ROLE_FAMILY_PREFERENCE = {
     "light_fixture": ("hardware_electrical_component",),
     **_FAMILY_PREFERENCE,
@@ -507,16 +505,7 @@ def _worktop_cutout_requirements(row, part_source, object_quantity, materials, s
         }
 
 
-def _shelf_mounting_requirement(row, source, quantity, materials):
-    mounting = row.get("shelf_mounting")
-    if mounting in {"casework", "unknown"}:
-        return
-    requirements = [req for req in row.get("manufacturing_requirements", ()) if req.get("polarity") == "required"]
-    text = " ".join([str(row.get("material_hint") or ""), *map(_finish_text, requirements)])
-    independent_shelf = bool(row.get("source_component_binding") and not row.get("block_id"))
-    legacy_wall_shelf = _SHELF_WALL_MOUNT.search(text) or (independent_shelf and not _SHELF_BUILT_IN.search(text))
-    if mounting != "wall" and not legacy_wall_shelf:
-        return
+def _shelf_mounting_requirement(source, quantity, materials):
     key = ("shelf_mounting_kit",)
     kit = materials.setdefault(key, {
         "requirement_id": f"cb-material-{len(materials) + 1:03d}",
@@ -864,10 +853,8 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                                              "source_quantity": row["quantity"], "source_unit": row.get("unit"),
                                              "measurements": measurements,
                                              **({'solid_wood_recipe': solid_recipe} if solid_recipe else {})})
-            if row["role"] == "fixed_open_shelf" and (
-                row.get("shelf_mounting") == "wall" or _SHELF_MOUNTING_FAMILY in allowed_material_families
-            ):
-                _shelf_mounting_requirement(row, part_source, quantity, materials)
+            if row["role"] == "fixed_open_shelf":
+                _shelf_mounting_requirement(part_source, quantity, materials)
             if unit:
                 material["quantity"] += quantity * measurements["length"]["mm"] / 1000 if unit == "m" else quantity
             elif has_sheet_geometry:
@@ -894,7 +881,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                         thickness_mm=thickness_mm, quantity=quantity,
                     )
                     if edge:
-                        if edge["tape_kind"] == "melamine" and material_refs:
+                        if edge["tape_kind"] in {"melamine", "abs"} and material_refs:
                             edge["finish_group"] = _declared_edge_finish(notes)
                         edge_runs.append({"part_id": part_id, **edge})
     if glass_parts:
@@ -908,25 +895,8 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             "quantity": object_quantity, "unit": "set", "part_sources": glass_sources,
             "finished_glass_set": glass_set,
         }
-    edge_groups = defaultdict(list)
-    for run in edge_runs:
-        edge_groups[(run["tape_kind"], run["tape_width_mm"], run.get("finish_group", ""))].append(run["metres"])
-    for (tape, width, finish), lengths in sorted(edge_groups.items()):
-        # Quantities stay in consumed metres; the Resolver selects the purchase unit.
-        width_band = {24: "up to 24", 45: "25-45", 65: "46-65"}[width]
-        name = EDGE_TAPE_NAMES[tape]
-        materials[("edge_tape", tape, width, finish)] = {
-            "requirement_id": f"cb-edge-tape-{tape}-{width}" + (f"-{finish.replace(' ', '-')}" if finish else ""),
-            "source_name": f"{name}, {width:g} × {EDGE_TAPE_THICKNESS_MM:g} mm",
-            "identity_hint": f"{name}, {EDGE_TAPE_THICKNESS_MM:g} mm, {width_band} mm wide",
-            "family": EDGE_FAMILY, "material_role": EDGE_FAMILY,
-            "specification": {"width_mm": width, "thickness_mm": EDGE_TAPE_THICKNESS_MM},
-            "purchase_variant": tape,
-            **({"edge_finish_group": finish} if finish else {}),
-            "basis": "construction_assumption", "evidence_refs": [], "part_sources": [],
-            "quantity": round(sum(lengths), 6),
-            "unit": "m",
-        }
+    for edge in edge_material_requirements(edge_runs):
+        materials[("edge_tape", edge["requirement_id"])] = edge
     if _LED_FAMILY in allowed_material_families:
         _lighting_accessories(materials, object_quantity, _LED_FAMILY, review_items)
     for requirement, group in sorted(mirror_groups.items()):

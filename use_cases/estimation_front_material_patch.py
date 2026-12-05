@@ -5,6 +5,7 @@ from use_cases.material_engine import allocation_part_id
 from copy import deepcopy
 from decimal import Decimal
 
+from use_cases.estimation_edge_banding import ACRYLIC_SURFACES, EDGE_FAMILY, edge_material_requirements, sheet_edge_run
 from use_cases.estimation_front_panels import (
     ACRYLIC_PANEL_CHOICES, FRONT_MATERIALS, front_panel_controls, validate_front_choices, front_material_base,
 )
@@ -85,7 +86,7 @@ def front_group_material(group, choice, *, object_quantity):
     return material, parts
 
 
-def patch_front_material_plan(previous, *, object_id, source_lines, choices, contexts, sheet_groups=None):
+def patch_front_material_plan(previous, *, object_id, source_lines, choices, contexts, sheet_groups=None, edge_context=None):
     """Reprice selected fronts plus only the stock baskets they leave or join."""
     snapshot = deepcopy(previous)
     groups = sheet_groups if sheet_groups is not None else front_panel_controls(previous, source_lines, object_id)
@@ -99,6 +100,8 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
     new_lines = []
     stored_groups = []
     quantity = previous.get('object_quantities', {}).get(object_id, 1)
+    original_edges = (previous.get('edge_runs_by_object') or {}).get(object_id, [])
+    edges = list(original_edges)
     for initial in groups:
         group = deepcopy(initial)
         part_ids = set(group['part_ids'])
@@ -189,6 +192,19 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
         patch = material_plan_snapshot(result)
         if patch['unresolved_requirement_ids'] or not patch['lines']:
             raise ValueError('No compatible catalog price was found for this sheet material and thickness.')
+        specs = material['specification']
+        if specs.get('surface') in ACRYLIC_SURFACES or any(
+                edge['part_id'] in part_ids and edge['tape_kind'] == 'abs' for edge in edges):
+            edges = [edge for edge in edges if edge['part_id'] not in part_ids]
+            stock_specs = patch['lines'][0].get('label_specifications') or {}
+            thickness = specs.get('thickness_mm') or stock_specs.get('thickness_mm') or group.get('thickness_mm')
+            for panel in parts:
+                edge = sheet_edge_run(role=panel['component_role'], family=material['family'], specifications=specs,
+                                      length_mm=panel['length_mm'], width_mm=panel['width_mm'],
+                                      thickness_mm=float(thickness) if thickness else None, quantity=panel['quantity'])
+                if edge:
+                    edges.append({'part_id': panel['part_id'], **edge,
+                                  'finish_group': group.get('finish_group') if edge['tape_kind'] in {'abs', 'melamine'} else None})
         if group.get('mixed') and group['id'] in facts_by_id:
             original = facts_by_id[group['id']]
             body = [source for source in original.get('part_sources', ()) if source['part_id'] not in part_ids]
@@ -217,6 +233,35 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
         stored_groups.append(group)
     if not updated_materials and not finish_changed:
         return previous, {}, set()
+    changed_edges = set()
+    unresolved_edges = set()
+    if edges != original_edges:
+        before = {row['requirement_id']: row for row in edge_material_requirements(original_edges)}
+        current_edges = {row['requirement_id']: row for row in edge_material_requirements(edges)}
+        changed_edges = {key for key in before.keys() | current_edges.keys() if before.get(key) != current_edges.get(key)}
+        snapshot.setdefault('edge_runs_by_object', {})[object_id] = edges
+        snapshot['_sheet_technology_changed'] = True
+        for line in snapshot['lines']:
+            removed = [allocation for allocation in line['allocations'] if allocation['object_id'] == object_id
+                       and allocation['material_requirement_id'] in changed_edges]
+            if removed:
+                line['allocations'] = [allocation for allocation in line['allocations'] if allocation not in removed]
+                changed_keys.add(line['selection_key'])
+        priced_edges = {key: value for key, value in current_edges.items() if key in changed_edges}
+        if priced_edges:
+            context = edge_context() if edge_context is not None else contexts.get(EDGE_FAMILY, {})
+            edge_facts = {'object_id': object_id, 'company_id': context.get('company_id'), 'quantity': quantity,
+                          'composition_version': 'cb_parts_material_demand_v1', 'materials': list(priced_edges.values()), 'parts': []}
+            edge_patch = material_plan_snapshot(build_material_plan(
+                facts_by_object={object_id: edge_facts}, catalogs=context.get('catalogs') or {},
+                allow_estimator_allowance=False,
+            ))
+            new_lines.extend(edge_patch['lines'])
+            unresolved_edges = {key.split(':', 1)[1] for key in edge_patch['unresolved_requirement_ids']}
+            updated_materials.update(priced_edges)
+        replaced = {f'{object_id}:{key}' for key in changed_edges}
+        snapshot['unresolved_requirement_ids'] = [key for key in snapshot.get('unresolved_requirement_ids', ()) if key not in replaced]
+        snapshot['unresolved_requirement_ids'].extend(f'{object_id}:{key}' for key in sorted(unresolved_edges))
     # Merge new fronts with an already purchased stock only when its full key
     # agrees. Its saved offer/price remains authoritative for that basket.
     by_key = {line['selection_key']: line for line in snapshot['lines']}
@@ -259,15 +304,21 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
         snapshot.pop('front_material_source_sheet_basis', None)
     checked = snapshot.get('parts_check', {}).get(object_id)
     if checked is not None:
-        current = {row['requirement_id']: row for row in checked.get('materials', ())}
+        current = {row['requirement_id']: row for row in checked.get('materials', ())
+                   if row['requirement_id'] not in changed_edges}
         for requirement, material in updated_materials.items():
             current[requirement] = {**current.get(requirement, {}), 'requirement_id': requirement,
                 'source_name': material['source_name'], 'material_role': material['material_role'],
                 'unit': material.get('unit'), 'quantity': material.get('quantity')}
         checked['materials'] = list(current.values())
+        if changed_edges:
+            checked['unpriced_requirements'] = sorted(
+                (set(checked.get('unpriced_requirements') or ()) - changed_edges) | unresolved_edges)
     snapshot['front_material_patch'] = {'object_id': object_id, 'group_ids': list(choices),
                                       'affected_stock_keys': sorted(changed_keys)}
     from use_cases.estimation_labor_v1 import sheet_layout_basis
-    if sheet_groups is None and 'front_material_source_sheet_basis' not in snapshot:
+    if edges != original_edges:
+        snapshot.pop('front_material_source_sheet_basis', None)
+    elif sheet_groups is None and 'front_material_source_sheet_basis' not in snapshot:
         snapshot['front_material_source_sheet_basis'] = sheet_layout_basis(previous)
     return snapshot, updated_materials, changed_owners

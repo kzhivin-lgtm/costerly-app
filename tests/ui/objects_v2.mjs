@@ -40,7 +40,7 @@ const server=createServer(async(req,res)=>{
   await new Promise(resolve=>setTimeout(resolve,row.value===333?300:priceDelay));
   if(priceFailure)return res.writeHead(503,headers).end();
   const latest=existsSync(prices)?JSON.parse(readFileSync(prices)):[];
-  const filtered=latest.filter(old=>old.object_key!==row.object_key);filtered.push(row);writeFileSync(prices,JSON.stringify(filtered));
+  const filtered=latest.filter(old=>old.object_key!==row.object_key||old.field!==row.field);filtered.push(row);writeFileSync(prices,JSON.stringify(filtered));
   return res.writeHead(204,headers).end();
  }
  if(req.url.startsWith('/api/'))return res.writeHead(202).end();
@@ -180,7 +180,7 @@ try{
    const heading=box(document.querySelector('.objects-pricing-summary-title'));
    const documents=[...document.querySelectorAll('.objects-document-button')].map(box);
    const back=box(document.querySelector('.st-key-objects_actions button'));
-   return{preserved,lines,end,action,docs,heading,documents,back,productionHeight:box(document.querySelector('[data-commercial-term]')).height};
+   return{preserved,lines,end,action,docs,heading,documents,back,productionHeight:box(document.querySelector('[data-commercial-term="production_time_working_days"]').closest('.objects-pricing-row')).height};
   },Object.keys(baseline.viewports[width]));
   for(const [selector,expected] of Object.entries(baseline.viewports[width]))for(const [axis,recorded] of Object.entries(expected)){
    if(selector==='.st-key-objects_actions'&&axis==='y')continue; //9.45 pins the terminal gap, all other axes remain strict.
@@ -281,6 +281,15 @@ try{
  assert.equal(await production.innerText(),'15');
  await production.evaluate(input=>{const data=new DataTransfer();data.setData('text/plain','12.5');input.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));});
  assert.equal(await production.innerText(),'15','Fractional day paste is rejected without silently concatenating digits');
+ const arch=core.getByRole('textbox',{name:'Arch %',exact:true});
+ const archSaved=page.waitForResponse(response=>response.url().includes('/rfq_estimate_pricing_overrides')&&response.request().method()==='POST'&&response.request().postDataJSON()?.field==='architectural_percent');
+ await arch.fill('10');await arch.press('Tab');assert.equal((await archSaved).status(),204);
+ assert.equal(JSON.parse(readFileSync(prices)).find(row=>row.field==='architectural_percent').value,10);
+ assert.equal(JSON.parse(readFileSync(prices)).find(row=>row.field==='production_time_working_days').value,15);
+ assert.notDeepEqual(await core.locator('[data-summary-field]').allTextContents(),financialBefore);
+ const clearedArch=page.waitForResponse(response=>response.url().includes('/rfq_estimate_pricing_overrides')&&response.request().method()==='POST'&&response.request().postDataJSON()?.field==='architectural_percent');
+ await arch.fill('0');await arch.press('Tab');assert.equal((await clearedArch).status(),204);
+ assert.deepEqual(await core.locator('[data-summary-field]').allTextContents(),financialBefore);
  const totalStyles=await core.locator('[data-summary-field]').evaluateAll(nodes=>nodes.map(n=>({field:n.dataset.summaryField,font:getComputedStyle(n).fontFamily,size:getComputedStyle(n).fontSize,weight:getComputedStyle(n).fontWeight,color:getComputedStyle(n).color})));
  assert(totalStyles.every(s=>s.font===totalStyles[2].font&&s.size==='30px'));
  assert(totalStyles.slice(0,2).every(s=>s.weight==='400'&&s.color==='rgb(23, 19, 28)'));assert.equal(totalStyles[2].weight,'700');

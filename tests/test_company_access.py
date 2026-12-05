@@ -1291,8 +1291,10 @@ def test_company_profile_has_pricing_tab_and_owner_only_controls(monkeypatch, ro
     app.run()
     pricing_markup = "".join(item.value for item in app.markdown)
     assert not app.text_input
-    assert pricing_markup.count("company-pricing-input") == 10
-    assert (pricing_markup.count('contenteditable="true"') == 10) is (role == "owner")
+    assert pricing_markup.count("company-pricing-input") == 12
+    assert 'data-field="delivery_minimum"' in pricing_markup
+    assert 'data-field="installation_minimum"' in pricing_markup
+    assert pricing_markup.count('contenteditable="true"') == (12 if role == "owner" else 0)
     assert ("SAVE PRICING COST" in pricing_markup) is (role == "owner")
 
     app.session_state["company_profile_tab"] = "Labor Costs"
@@ -2999,7 +3001,9 @@ def test_company_pricing_cost_uses_compact_overhead_inputs_and_bridge(monkeypatc
     assert company_profile._consume_company_pricing_snapshot(access, snapshot) == "Pricing Cost saved"
     assert pricing_saves and pricing_saves[-1]["vat_percent"] == 1
     html = company_metrics_view.pricing_table_html({}, editable=True)
-    assert html.count("company-pricing-input") == len(company_profile.PRICING_SETTING_FIELDS)
+    assert html.count("company-pricing-input") == (
+        len(company_profile.PRICING_SETTING_FIELDS) + len(company_profile.PRICING_MINIMUM_FIELDS)
+    )
     assert html.index("Delivery") < html.index("Installation") < html.index("Consumables")
     assert html.index("Consumables") < html.index("Paint consumables") < html.index("Packaging")
     assert html.index("Management buffer") < html.index("Warranty reserve")

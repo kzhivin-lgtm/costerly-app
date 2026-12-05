@@ -510,6 +510,7 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                 validate_choice(group, choice, contexts, rules=editor_catalog["rules"] if editor_catalog else None)
         snapshot, changed_materials, owners = patch_front_material_plan(
             snapshot, object_id=oid, source_lines=lines, choices=selected, contexts=contexts,
+            edge_context=lambda: build_front_material_context(client, company_id, "edge_banding"),
             **({"sheet_groups": groups} if sheet_edits else {}),
         )
         affected.update(owners)
@@ -589,7 +590,7 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
             if line['selection_key'] in sheet_stock and line.get('object_purchases'):
                 line['purchase_quantity'] = sum(p['quantity'] for p in line['object_purchases'].values())
                 line['total_cost'] = sum(p['total'] for p in line['object_purchases'].values())
-        snapshot['_sheet_technology_changed'] = technology_changed
+        snapshot['_sheet_technology_changed'] = technology_changed or bool(snapshot.get('_sheet_technology_changed'))
     publications = list({row['line_id']: row for row in publications}.values())
     # Numeric edits in the same explicit Save keep their existing incremental
     # path. They do not trigger a Parts or catalog rebuild either.

@@ -43,4 +43,6 @@ def pricing_signature(data: dict[str, Any]) -> str:
                           for row in data.get("project_costs") or []],
         "summary": {field: (data.get("summary") or {}).get(field) for field in ("project_price", "vat", "total", "vat_percent")},
     }
+    if data.get("architectural_percent"):
+        basis["architectural_percent"] = data["architectural_percent"]
     return hashlib.sha256(json.dumps(_json_safe(basis), sort_keys=True, separators=(",", ":")).encode()).hexdigest()

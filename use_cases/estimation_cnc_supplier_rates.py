@@ -1,11 +1,12 @@
 """Israel reference prices for sheet stock and standard cutting, before VAT."""
 
-SUPPLIER_PROFILE_VERSION = "israel-cnc-sheet-reference-v1"
+SUPPLIER_PROFILE_VERSION = "israel-cnc-sheet-reference-v2"
 SUPPLIER_MACHINING_RATE = 12
 # Installed tape, a budget estimate. Veneer has a separate tape allowance.
 SUPPLIER_EDGE_RATE_PER_M = {
     ("melamine", 24): 7, ("melamine", 45): 12,
     ("pvc", 24): 7, ("pvc", 45): 12,
+    ("abs", 24): 7, ("abs", 45): 12,
     ("veneer", 24): 9, ("veneer", 45): 14,
 }
 SUPPLIER_EDGE_RATE_INCLUDES_TAPE = True
@@ -66,13 +67,22 @@ def supplier_sheet_rate(
 ):
     """Return a bundled sheet rate and its basis for this stock group."""
     size = tuple(sorted(size_mm))
+    surface = str(specs.get("surface") or "").casefold()
+    if family in {"mdf_hdf", "faced_mdf"} and surface in {"acrylic_one_sided", "acrylic_two_sided"}:
+        if stock_rate is not None:
+            return round(stock_rate + STANDARD_PANEL_CUT_EX_VAT, 2), "stock_plus_straight_cut_estimate"
+        return None, "quote_required"
     color = str(specs.get("color") or specs.get("colour") or specs.get("color_family") or "").casefold()
     if family == "melamine_faced_particleboard" and thickness_mm == 17 and size in MELAMINE_17_LARGE_FORMAT_RATES:
         white, standard = MELAMINE_17_LARGE_FORMAT_RATES[size]
         return (white if color == "white" else standard), "format_estimate"
     if size not in STANDARD_FORMATS_MM:
         return None, "quote_required"
-    surface = str(specs.get("surface") or "").casefold()
+    laminated = {"laminated_one_sided", "laminated_two_sided"}
+    if family == "plywood" and (surface in laminated or variant.removeprefix("plywood_surface:") in laminated):
+        if stock_rate is not None:
+            return round(stock_rate + STANDARD_PANEL_CUT_EX_VAT, 2), "stock_plus_straight_cut_estimate"
+        return None, "quote_required"
     coating = str(specs.get("coating") or "").casefold()
     name = stock_name.casefold()
     if (family == "plywood_special" and thickness_mm == 5 and variant in FINISHED_BACKING_RATES

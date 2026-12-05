@@ -94,9 +94,19 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
         str(obj["object_id"]), obj.get("quantity")), 1) or 1
     overrides = overrides_from_lines(lines)
     plan = context["plan"]
+    saved = next((row.get("raw_agent_json") for row in lines.to_dict("records")
+                  if row.get("source") == _FULL_COST_SOURCE), None)
+    coating_machinery = context['machinery']
+    if context.get('preserve_labor') and isinstance(saved, dict):
+        coating_machinery = {'availability': {'finish_wet_spray_booth':
+                            (saved.get('part_coating') or {}).get('booth_availability')}}
+    if _number(overrides.get('part-coating'), 0) > 0:
+        coating_machinery = {'availability': {'finish_wet_spray_booth': 'in_house'}}
+    coating = calculate_part_coating(plan, object_id=str(obj['object_id']),
+                                    source_lines=lines.to_dict('records'), machinery=coating_machinery)
     # The purchase table is authoritative, including shared-stock allocation,
     # glass/mirror packages and policy rows. Do not substitute legacy line costs.
-    projected = _object_detail_material_rows(plan, lines, str(obj["object_id"]), apply_route=False)
+    projected = _object_detail_material_rows(plan, lines, str(obj["object_id"]), apply_route=False, coating=coating)
     route_choice = (plan.get("sheet_processing_choices") or {}).get(str(obj["object_id"]))
     state = None
     procurement = None
@@ -122,14 +132,6 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     material_partial = bool(external_route and (not procurement or procurement.get("partial"))) or any(value is None or (isinstance(value, float) and not isfinite(value)) for value in amounts)
     checked = (plan.get("parts_check") or {}).get(str(obj["object_id"])) or {}
     material_partial |= bool(checked.get("unpriced_requirements") or checked.get("has_unresolved_demands"))
-    saved = next((row.get("raw_agent_json") for row in lines.to_dict("records")
-                  if row.get("source") == _FULL_COST_SOURCE), None)
-    coating_machinery = context['machinery']
-    if context.get('preserve_labor') and isinstance(saved, dict):
-        coating_machinery = {'availability': {'finish_wet_spray_booth':
-                            (saved.get('part_coating') or {}).get('booth_availability')}}
-    coating = calculate_part_coating(plan, object_id=str(obj['object_id']),
-                                    source_lines=lines.to_dict('records'), machinery=coating_machinery)
     from use_cases.solid_wood import calculate_solid_wood
     solid_basis = calculate_solid_wood(plan, object_id=str(obj['object_id']), machinery=context.get('machinery'))
     if context.get("preserve_labor"):
@@ -145,9 +147,11 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
             **({'solid_wood_basis': solid_basis['basis_sha256']} if solid_basis['parts'] else {}),
             "sheets": (plan["front_material_source_sheet_basis"] if "front_material_source_sheet_basis" in plan else sheet_layout_basis(plan)), "parts": context["parts"],
         }, sort_keys=True, default=str).encode()).hexdigest()
+    cost_settings = {key: value for key, value in context["settings"].items()
+                     if key not in {"delivery_minimum", "installation_minimum"}}
     basis = hashlib.sha256(json.dumps({"cost_basis": "priced_configuration_v1", "labor_basis": labor_basis,
         "coating_basis": coating['basis_sha256'], "materials": material_batch,
-        "materials_partial": material_partial, "settings": context["settings"], "monthly": context["monthly"],
+                                           "materials_partial": material_partial, "settings": cost_settings, "monthly": context["monthly"],
         **({"additional_work_hours_per_item": overrides["additional-work"]} if "additional-work" in overrides else {})
     }, sort_keys=True, default=str).encode()).hexdigest()
     if isinstance(saved, dict) and saved.get("basis_sha256") == basis:
@@ -506,6 +510,8 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
                                  **({"parallel_reads": True} if parallel_reads else {}))
     delivery_percent = _number(settings.get("delivery_percent"), 3)
     installation_percent = _number(settings.get("installation_percent"), 10)
+    arch_enabled = not _number(settings.get("design_bureau_commission_percent"), 0)
+    arch_percent = _project_integer_term(overrides_df, "architectural_percent", minimum=0, maximum=100)
     checked_objects = material_plan.get("parts_check") or {}
     rows = []
     for _, item in objects_df.iterrows():
@@ -550,6 +556,9 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
         vat_percent=vat_percent,
         delivery_percent=delivery_percent,
         installation_percent=installation_percent,
+        delivery_minimum=_number(settings.get("delivery_minimum"), 0),
+        installation_minimum=_number(settings.get("installation_minimum"), 0),
+        architectural_percent=arch_percent if arch_enabled else 0,
     )
     run = {}
     project_name = ''
@@ -572,6 +581,8 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
             "settings": {k: v for k, v in settings.items() if k not in {'updated_at', 'created_at'}},
         },
         "production_time_working_days": production_time_from_overrides(overrides_df),
+        "architectural_percent": arch_percent,
+        "architectural_percent_enabled": arch_enabled,
         "advance_payment_percent": _optional_advance_payment(settings),
         "company_id": str(objects_df.iloc[0].get("company_id") or "") if not objects_df.empty else "",
         "project_costs": project_costs,
@@ -642,10 +653,15 @@ def refresh_objects_estimation_prices(estimate_id: str, cached: dict[str, Any], 
                      "sale_price_unit": price, "sale_price_total": _line_total(price, quantity),
                      "sale_price_overridden": oid in overrides, "reviewed": bool(obj.get("approved")),
                      "status": obj.get("status", original.get("status"))})
+    arch_enabled = not _number(settings.get("design_bureau_commission_percent"), 0)
+    arch_percent = _project_integer_term(saved_overrides, "architectural_percent", minimum=0, maximum=100)
     project, summary = _objects_project_pricing(
         rows, overrides, vat_percent=_number(settings.get("vat_percent"), 18),
         delivery_percent=_number(settings.get("delivery_percent"), 3),
-        installation_percent=_number(settings.get("installation_percent"), 10))
+        installation_percent=_number(settings.get("installation_percent"), 10),
+        delivery_minimum=_number(settings.get("delivery_minimum"), 0),
+        installation_minimum=_number(settings.get("installation_minimum"), 0),
+        architectural_percent=arch_percent if arch_enabled else 0)
     source = dict(cached.get('proposal_source') or {})
     source['settings'] = {k: v for k, v in settings.items() if k not in {'updated_at', 'created_at'}}
     if refresh_inputs:
@@ -653,6 +669,7 @@ def refresh_objects_estimation_prices(estimate_id: str, cached: dict[str, Any], 
     return {**cached, **({'material_plan': plan, 'material_plan_ready': _material_plan_status(plan_row) == 'planned'} if refresh_inputs else {}), "rows": rows, "project_costs": project, "summary": summary,
             "proposal_source": source,
             "advance_payment_percent": _optional_advance_payment(settings),
+            "architectural_percent": arch_percent, "architectural_percent_enabled": arch_enabled,
             "production_time_working_days": production_time_from_overrides(saved_overrides)}
 
 
@@ -702,12 +719,16 @@ def _pricing_overrides_by_object(overrides_df: Any) -> dict[str, float]:
 
 
 def production_time_from_overrides(overrides_df) -> int | None:
+    return _project_integer_term(overrides_df, "production_time_working_days", minimum=1)
+
+
+def _project_integer_term(overrides_df, field, *, minimum, maximum=float("inf")) -> int | None:
     if overrides_df is None or overrides_df.empty:
         return None
     for row in overrides_df.to_dict('records'):
-        if row.get('object_key') == '__project__' and row.get('field') == 'production_time_working_days':
-            value = _number(row.get('value'), 0)
-            if isfinite(value) and value > 0 and value == int(value):
+        if row.get('object_key') == '__project__' and row.get('field') == field:
+            value = _number(row.get('value'), float("nan"))
+            if isfinite(value) and minimum <= value <= maximum and value == int(value):
                 return int(value)
     return None
 
@@ -719,6 +740,9 @@ def _objects_project_pricing(
     vat_percent: float = 18,
     delivery_percent: float = 3,
     installation_percent: float = 10,
+    delivery_minimum: float = 0,
+    installation_minimum: float = 0,
+    architectural_percent: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Calculate project-level suggested costs after all objects are priced."""
     sale_price_overrides = sale_price_overrides or {}
@@ -730,8 +754,18 @@ def _objects_project_pricing(
     )
     objects_subtotal = sum(_number(row.get("sale_price_total"), 0) for row in object_rows)
 
-    delivery_suggested = round(objects_subtotal * delivery_percent / 100, 2) if all_priced else None
-    installation_suggested = round(objects_subtotal * installation_percent / 100, 2) if all_priced else None
+    def suggested(percent, minimum):
+        return max(round(objects_subtotal * percent / 100, 2), minimum) if all_priced else None
+
+    def suggestion(service, percent, minimum, auto):
+        if service in sale_price_overrides:
+            return ""
+        if minimum and auto == minimum:
+            return f"suggested: minimum ₪{_format_number(minimum)}"
+        return f"suggested: {_format_number(percent)}% of objects subtotal"
+
+    delivery_suggested = suggested(delivery_percent, delivery_minimum)
+    installation_suggested = suggested(installation_percent, installation_minimum)
     delivery = sale_price_overrides.get("delivery", delivery_suggested)
     installation = sale_price_overrides.get("installation", installation_suggested)
     project_price = (
@@ -745,6 +779,10 @@ def _objects_project_pricing(
         else None
     )
     total = round(_number(project_price, 0) + _number(vat, 0), 2) if all_priced else None
+    summary = {"project_price": project_price, "vat": vat, "total": total, "vat_percent": vat_percent}
+    if architectural_percent and all_priced:
+        from use_cases.project_commercial_terms import architectural_quote
+        summary.update(architectural_quote(project_price, vat_percent, architectural_percent))
 
     return (
         [
@@ -758,7 +796,8 @@ def _objects_project_pricing(
                 "sale_price_total": None,
                 "sale_price_overridden": "delivery" in sale_price_overrides,
                 "percent": delivery_percent,
-                "suggestion": "" if "delivery" in sale_price_overrides else f"suggested: {_format_number(delivery_percent)}% of objects subtotal",
+                "minimum": delivery_minimum,
+                "suggestion": suggestion("delivery", delivery_percent, delivery_minimum, delivery_suggested),
                 "reviewed": False,
             },
             {
@@ -771,11 +810,12 @@ def _objects_project_pricing(
                 "sale_price_total": None,
                 "sale_price_overridden": "installation" in sale_price_overrides,
                 "percent": installation_percent,
-                "suggestion": "" if "installation" in sale_price_overrides else f"suggested: {_format_number(installation_percent)}% of objects subtotal",
+                "minimum": installation_minimum,
+                "suggestion": suggestion("installation", installation_percent, installation_minimum, installation_suggested),
                 "reviewed": False,
             },
         ],
-        {"project_price": project_price, "vat": vat, "total": total, "vat_percent": vat_percent},
+        summary,
     )
 
 
@@ -1043,7 +1083,7 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
     }
 
 
-def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: str, *, apply_route=True) -> list[dict[str, Any]]:
+def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: str, *, apply_route=True, coating=None) -> list[dict[str, Any]]:
     rows = _material_rows_from_plan(plan, object_id=object_id)
     from use_cases.estimation_sheet_materials import sheet_rows
     rows = sheet_rows(plan, rows, lines.to_dict('records'), object_id)
@@ -1095,7 +1135,8 @@ def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: st
                 **{key: raw[key] for key in ("material_family", "category_code", "entity_role_code", "production_department_code") if raw.get(key)},
                 "locked": item.get("source") == "pricing_policy", "policy_percent": raw.get("percent"),
             })
-    coating = calculate_part_coating(plan, object_id=object_id, source_lines=lines.to_dict('records'))
+    if coating is None:
+        coating = calculate_part_coating(plan, object_id=object_id, source_lines=lines.to_dict('records'))
     recipe_rows = coating_material_rows(coating)
     if recipe_rows:
         # Existing percent policies still cover existing materials. Coating's
@@ -1103,7 +1144,8 @@ def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: st
         rows.extend(recipe_rows)
         from use_cases.estimation_sheet_materials import purchase_row_scopes
         rows = purchase_row_scopes(plan, rows, object_id)
-        primary = sum(_number(row.get('total'), 0) for row in rows if not row.get('locked'))
+        primary = sum(_number(row.get('total'), 0) for row in rows
+                      if not row.get('locked') and not row.get('coating_service'))
         legacy_coatings = sum(_number(row.get('total'), 0) for row in rows
                               if row.get('is_coating') and not row.get('coating_recipe'))
         rows = [row for row in rows if not (row.get('locked') and row.get('policy_basis') == 'coatings'
@@ -2131,8 +2173,7 @@ def front_material_preview_receipt(*, estimate_id, object_id, plan):
     context = _full_cost_context(client, obj, plan, preserve_labor=not bool(plan.get('_sheet_technology_changed')))
     summary, _ = _full_cost_summary(client, estimate_id=estimate_id, obj=obj, lines=lines,
                                    material_batch=primary, context=context, persist=False)
-    if summary.get("sheet_procurement") is not None:
-        rows = [dict(row) for row in summary.get("summary_materials", rows)]
+    rows = [dict(row) for row in summary.get("summary_materials", rows)]
     return {
         "sections": [{"key": "material", "rows": rows,
                       "front_panels": front_panel_controls(plan, lines.to_dict("records"), object_id)}],

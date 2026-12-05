@@ -473,7 +473,9 @@ def install_company_metrics_input_guard() -> None:
                     if (!cleanNumber(pricing.textContent)) pricing.textContent = pricing.dataset.focusZero;
                     delete pricing.dataset.focusZero;
                 }
-                if (pricing?.dataset.optionalPercent && !cleanNumber(pricing.textContent)) pricing.textContent = "";
+                if (pricing?.dataset.pricingAmount) {
+                    pricing.textContent = readNumber(pricing.textContent).toLocaleString("en-US", {maximumFractionDigits: 2});
+                } else if (pricing?.dataset.optionalPercent && !cleanNumber(pricing.textContent)) pricing.textContent = "";
                 else if (pricing) pricing.textContent = formatPercent(pricing.textContent);
             }
 
@@ -1800,7 +1802,7 @@ def install_objects_price_input_guard(
                 if (!target || !target.closest) return null;
                 const input = target.closest(".objects-pricing-price-input");
                 if (!input) return null;
-                const row = input.closest(".objects-pricing-row");
+                const row = input.closest(".objects-pricing-row, .objects-pricing-commercial-term");
                 if (!row || row.dataset.estimateId !== String(ESTIMATE_ID || "")) return null;
                 return { input, row };
             }
@@ -1969,13 +1971,12 @@ def install_objects_price_input_guard(
 
             function seedManualPricesFromDom() {
                 const prices = manualPrices();
-                for (const row of parentDoc.querySelectorAll(
-                    `.objects-pricing-row[data-estimate-id="${CSS.escape(String(ESTIMATE_ID || ""))}"]`
-                )) {
+                for (const row of rowsForEstimate()) {
                     const input = row.querySelector('.objects-pricing-price-input[data-pricing-overridden="true"]');
                     const objectKey = row.dataset.objectKey || "";
                     const anyInput = row.querySelector('.objects-pricing-price-input');
-                    const write = priceWrites.get(JSON.stringify([ESTIMATE_ID, objectKey]));
+                    const key = priceWriteKey(row);
+                    const write = priceWrites.get(key);
                     if (write && anyInput) {
                         if (anyInput === parentDoc.activeElement) continue;
                         const confirmed = write.done && input && readMoneyNumber(saleInputValue(input)) === write.value;
@@ -1987,7 +1988,7 @@ def install_objects_price_input_guard(
                             anyInput.title = "Could not save. Leave the field to retry.";
                         }
                         if (confirmed) {
-                            priceWrites.delete(JSON.stringify([ESTIMATE_ID, objectKey]));
+                            priceWrites.delete(key);
                         }
                         hideProjectCostSuggestion(row);
                         continue;
@@ -2008,6 +2009,10 @@ def install_objects_price_input_guard(
                 hideProjectCostSuggestion(row);
             }
 
+            function priceWriteKey(row) {
+                return JSON.stringify([ESTIMATE_ID, row.dataset.objectKey || "", row.dataset.commercialTerm || "sale_price_unit"]);
+            }
+
             function persistManualSaleUnit(row, value) {
                 const objectKey = row ? row.dataset.objectKey || "" : "";
                 if (!objectKey) return;
@@ -2018,14 +2023,17 @@ def install_objects_price_input_guard(
                     value: Math.max(0, Math.round(readNumber(value, 0))),
                     updated_at: new Date().toISOString(),
                 };
-                const key = JSON.stringify([ESTIMATE_ID, objectKey]);
+                const key = priceWriteKey(row);
                 const previous = priceWrites.get(key);
                 const write = {value: payload.value, done: false, failed: false};
                 priceWrites.set(key, write);
                 write.promise = Promise.resolve(previous?.promise).then(async () => {
                   try {
-                    if (row.dataset.commercialTerm && (!Number.isInteger(payload.value) || payload.value < 1)) {
+                    if (payload.field === "production_time_working_days" && payload.value < 1) {
                         throw new Error("Enter a positive whole number of working days");
+                    }
+                    if (payload.field === "architectural_percent" && payload.value > 100) {
+                        throw new Error("Enter a percentage between 0 and 100");
                     }
                     if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_ACCESS_TOKEN) {
                         throw new Error("Authenticated price persistence is unavailable");
@@ -2044,7 +2052,8 @@ def install_objects_price_input_guard(
                     if (!response.ok) throw new Error(`Price save failed (${response.status})`);
                     write.done = true;
                     if (priceWrites.get(key) === write) {
-                        const input = rowForObject(objectKey)?.querySelector(".objects-pricing-price-input");
+                        const input = rowForObject(objectKey, row.dataset.commercialTerm)?.querySelector(".objects-pricing-price-input");
+                        if (input) input.dataset.priceValue = String(payload.value);
                         input?.removeAttribute("aria-invalid");
                         input?.removeAttribute("title");
                     }
@@ -2052,10 +2061,11 @@ def install_objects_price_input_guard(
                   } catch (error) {
                     write.failed = true;
                     if (priceWrites.get(key) === write) {
-                        const input = rowForObject(objectKey)?.querySelector(".objects-pricing-price-input");
+                        const input = rowForObject(objectKey, row.dataset.commercialTerm)?.querySelector(".objects-pricing-price-input");
                         input?.setAttribute("aria-invalid", "true");
-                        if (input) input.title = row.dataset.commercialTerm && payload.value < 1
-                            ? "Enter a positive whole number of working days" : "Could not save. Leave the field to retry";
+                        if (input) input.title = payload.field === "production_time_working_days" && payload.value < 1
+                            || payload.field === "architectural_percent" && payload.value > 100
+                            ? error.message : "Could not save. Leave the field to retry";
                     }
                     if (parentWindow.console && parentWindow.console.warn) {
                         parentWindow.console.warn("Could not persist pricing override", error);
@@ -2093,8 +2103,9 @@ def install_objects_price_input_guard(
             }
 
             function rowsForEstimate() {
+                const estimate = CSS.escape(String(ESTIMATE_ID || ""));
                 return Array.from(parentDoc.querySelectorAll(
-                    `.objects-pricing-row[data-estimate-id="${CSS.escape(String(ESTIMATE_ID || ""))}"]`
+                    `:is(.objects-pricing-row, .objects-pricing-commercial-term)[data-estimate-id="${estimate}"]`
                 ));
             }
 
@@ -2105,7 +2116,8 @@ def install_objects_price_input_guard(
                 });
             }
 
-            function rowForObject(objectKey) {
+            function rowForObject(objectKey, term) {
+                if (term) return rowsForEstimate().find(row => row.dataset.objectKey === objectKey && row.dataset.commercialTerm === term);
                 return parentDoc.querySelector(
                     `.objects-pricing-row[data-estimate-id="${CSS.escape(String(ESTIMATE_ID || ""))}"][data-object-key="${CSS.escape(String(objectKey || ""))}"]`
                 );
@@ -2125,8 +2137,9 @@ def install_objects_price_input_guard(
 
             function updateProjectPricing() {
                 let subtotal = 0;
-                for (const row of objectRows()) {
-                    const totalCell = row.querySelector(".objects-pricing-sale-total-cell");
+                const objects = objectRows();
+                if (!objects.length || objects.some(row => isDisabled(row.querySelector(".objects-pricing-price-input")))) return;
+                for (const row of objects) {
                     subtotal += roundPriceCents(rowSaleUnit(row) * rowQuantity(row));
                 }
 
@@ -2135,8 +2148,10 @@ def install_objects_price_input_guard(
                 const prices = manualPrices();
                 const deliveryPercent = readMoneyNumber(deliveryRow ? deliveryRow.dataset.percent : "3");
                 const installationPercent = readMoneyNumber(installationRow ? installationRow.dataset.percent : "10");
-                const deliveryDefault = roundPriceCents(subtotal * deliveryPercent / 100);
-                const installationDefault = roundPriceCents(subtotal * installationPercent / 100);
+                const deliveryMinimum = readMoneyNumber(deliveryRow?.dataset.minimum);
+                const installationMinimum = readMoneyNumber(installationRow?.dataset.minimum);
+                const deliveryDefault = Math.max(roundPriceCents(subtotal * deliveryPercent / 100), deliveryMinimum);
+                const installationDefault = Math.max(roundPriceCents(subtotal * installationPercent / 100), installationMinimum);
                 const delivery = Number.isFinite(prices.delivery) ? prices.delivery : deliveryDefault;
                 const installation = Number.isFinite(prices.installation) ? prices.installation : installationDefault;
                 if (deliveryRow && Number.isFinite(prices.delivery)) hideProjectCostSuggestion(deliveryRow);
@@ -2147,6 +2162,9 @@ def install_objects_price_input_guard(
                     if (input && parentDoc.activeElement !== input && input.getAttribute("aria-disabled") !== "true") {
                         input.dataset.priceValue = String(deliveryDefault);
                         setSaleInputValue(input, formatMoney(deliveryDefault));
+                        const suggestion = deliveryRow.querySelector(".objects-pricing-suggestion");
+                        if (suggestion) suggestion.textContent = deliveryMinimum && deliveryDefault === deliveryMinimum
+                            ? `suggested: minimum ${formatMoney(deliveryMinimum)}` : `suggested: ${deliveryPercent}% of object prices`;
                     }
                 }
                 if (installationRow && !Number.isFinite(prices.installation)) {
@@ -2154,13 +2172,29 @@ def install_objects_price_input_guard(
                     if (input && parentDoc.activeElement !== input && input.getAttribute("aria-disabled") !== "true") {
                         input.dataset.priceValue = String(installationDefault);
                         setSaleInputValue(input, formatMoney(installationDefault));
+                        const suggestion = installationRow.querySelector(".objects-pricing-suggestion");
+                        if (suggestion) suggestion.textContent = installationMinimum && installationDefault === installationMinimum
+                            ? `suggested: minimum ${formatMoney(installationMinimum)}` : `suggested: ${installationPercent}% of object prices`;
                     }
                 }
 
-                const projectPrice = roundPriceCents(subtotal + delivery + installation);
+                let projectPrice = roundPriceCents(subtotal + delivery + installation);
                 const card = parentDoc.querySelector(".objects-pricing-card");
                 const vatPercent = readMoneyNumber(card ? card.dataset.vatPercent : "18");
-                const vat = roundPriceCents(projectPrice * vatPercent / 100);
+                let vat = roundPriceCents(projectPrice * vatPercent / 100);
+                const archInput = rowForObject("__project__", "architectural_percent")?.querySelector(".objects-pricing-price-input");
+                const entered = readMoneyNumber(saleInputValue(archInput));
+                const arch = !archInput || isDisabled(archInput) ? 0
+                    : entered <= 100 ? entered : readMoneyNumber(archInput.dataset.priceValue);
+                if (arch > 0) {
+                    const factor = 1 + vatPercent / 100;
+                    const baseCents = Math.round(projectPrice * 100);
+                    const grossCents = Math.round(baseCents * factor);
+                    const surcharge = Math.round(grossCents * arch / 100);
+                    const netCents = Math.round((grossCents + surcharge) / factor);
+                    projectPrice = netCents / 100;
+                    vat = Math.round(netCents * vatPercent / 100) / 100;
+                }
                 setSummaryValue("project_price", projectPrice);
                 setSummaryValue("vat", vat);
                 setSummaryValue("total", roundPriceCents(projectPrice + vat));

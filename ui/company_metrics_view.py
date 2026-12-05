@@ -143,6 +143,16 @@ def pricing_table_html(settings: dict, *, editable: bool) -> str:
                 optional = field == 'advance_payment_percent'
                 display = '' if optional and value is None else _percent(value)
                 attrs = editable_attrs.replace('inputmode="decimal"', 'inputmode="numeric"') if optional else editable_attrs
+                minimum = ""
+                if field in {"delivery_percent", "installation_percent"}:
+                    minimum_field = field.removesuffix("_percent") + "_minimum"
+                    amount = f"{_amount(settings.get(minimum_field)):,.2f}".rstrip("0").rstrip(".")
+                    minimum = (
+                        '<div class="company-pricing-minimum"><span>Min ₪</span>'
+                        '<div class="object-detail-cell-input company-pricing-input" '
+                        f'data-field="{minimum_field}" data-pricing-amount="true" aria-label="Minimum {_escape(label.lower())}"'
+                        f'{editable_attrs}>{amount}</div></div>'
+                    )
                 cells.extend((
                     '<div class="object-detail-table-cell company-pricing-label">'
                     f'{_escape(label)}<span class="company-pricing-help" '
@@ -150,7 +160,7 @@ def pricing_table_html(settings: dict, *, editable: bool) -> str:
                     '<div class="object-detail-table-cell"><div class="object-detail-cell-input '
                     f'company-pricing-input" data-field="{_escape(field)}"'
                     + (' data-optional-percent="true"' if optional else '') + attrs + '>'
-                    f'{display}</div></div>',
+                    f'{display}</div>{minimum}</div>',
                 ))
             while len(cells) < 4:
                 cells.append('<div class="object-detail-table-cell company-pricing-empty"></div>')

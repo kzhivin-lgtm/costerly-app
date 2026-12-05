@@ -193,16 +193,21 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
         route = 'hand_application' if finish == 'oil' else 'in_house' if availability == 'in_house' else availability or 'unknown'
         hours = coating_hours(area, recipe) if route in {'hand_application', 'in_house'} else None
         unknown_material = any(row['finish'] == finish and row['material_multiplier'] is None for row in rows)
+        outsourced = route in {'not_in_house', 'subcontractor'} and not unknown_material
+        service_cost = ((coating_hours(area, recipe) * HOURLY_RATE + material_totals[finish]
+                         + area * CONSUMABLES_RATE).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+                        if outsourced else None)
         batches.append({'finish': finish, **recipe, 'area_m2': float(area), 'hours': str(hours) if hours is not None else None,
                         'route': route, 'material_cost': None if unknown_material else float(material_totals[finish].quantize(Decimal('.01'), rounding=ROUND_HALF_UP)),
-                        'effective_material_rate': None if unknown_material else float(material_totals[finish] / area)})
+                        'effective_material_rate': None if unknown_material else float(material_totals[finish] / area),
+                        **({'subcontractor_allowance': float(service_cost)} if outsourced else {})})
     audit = {'version': VERSION, 'parts': rows, 'batches': batches, 'issues': issues, 'material_issues': material_issues,
              'area_m2': float(sum(areas.values())), 'hourly_rate': str(HOURLY_RATE),
              'consumables_rate': str(CONSUMABLES_RATE), 'booth_availability': availability}
     if preparation_operations:
         audit['preparation_operations'] = preparation_operations
         audit['solid_wood_version'] = 'solid_wood_finish_v1'
-    audit['partial'] = bool(issues or any(b['hours'] is None for b in batches))
+    audit['partial'] = bool(issues or any(b['hours'] is None and 'subcontractor_allowance' not in b for b in batches))
     audit['hours'] = (str(sum((Decimal(b['hours']) for b in batches if b['hours'] is not None), Decimal(0)))
                       if not audit['partial'] else None)
     audit['basis_sha256'] = hashlib.sha256(json.dumps(audit, sort_keys=True).encode()).hexdigest()
@@ -210,16 +215,26 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
 
 
 def coating_material_rows(audit):
-    rows = [{'item': batch['label'], 'material_family': 'wood_coatings', 'price_source': 'A',
-             'is_coating': True, 'coating_recipe': True, 'required_material_value': batch['area_m2'],
-             'required_material_unit': 'm²', 'purchase_unit': 'm²', 'purchase_quantity_value': batch['area_m2'],
-             'purchase_unit_cost': batch['effective_material_rate'], 'total': batch['material_cost']}
-            for batch in audit['batches']]
-    if rows or audit['issues']:
-        if audit['issues']:
-            rows.append({'item': 'Unresolved coating area', 'coating_recipe': True, 'is_coating': True, 'total': None})
+    rows = []
+    own_area = Decimal(0)
+    for batch in audit['batches']:
+        outsourced = 'subcontractor_allowance' in batch
+        area = batch['area_m2']
+        amount = batch['subcontractor_allowance'] if outsourced else batch['material_cost']
+        rows.append({'item': f"{batch['label']} (subcontractor)" if outsourced else batch['label'],
+                     'material_family': 'subcontractor_service' if outsourced else 'wood_coatings', 'price_source': 'A',
+                     'is_coating': True, 'coating_recipe': True, 'coating_service': outsourced,
+                     'required_material_value': area, 'required_material_unit': 'm²',
+                     'purchase_unit': 'm²', 'purchase_quantity_value': area,
+                     'purchase_unit_cost': round(amount / area, 4) if outsourced else batch['effective_material_rate'],
+                     'total': amount})
+        if not outsourced:
+            own_area += Decimal(str(area))
+    if audit['issues']:
+        rows.append({'item': 'Unresolved coating area', 'coating_recipe': True, 'is_coating': True, 'total': None})
+    if own_area or audit['issues']:
         rows.append({'item': 'Coating consumables', 'locked': True, 'policy_basis': 'coating_area',
                      'policy_description': '₪10/m² of coated area', 'coating_recipe': True,
-                     'required_material_value': audit['area_m2'], 'policy_rate': 10,
-                     'total': float((Decimal(str(audit['area_m2'])) * CONSUMABLES_RATE).quantize(Decimal('.01'), rounding=ROUND_HALF_UP))})
+                     'required_material_value': float(own_area), 'policy_rate': 10,
+                     'total': float((own_area * CONSUMABLES_RATE).quantize(Decimal('.01'), rounding=ROUND_HALF_UP))})
     return rows

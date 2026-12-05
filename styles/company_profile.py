@@ -2928,6 +2928,13 @@ def apply_company_profile_css() -> None:
             border-bottom: 0;
         }
         .company-pricing-label { gap: 7px; font-weight: 700; }
+        .company-pricing-minimum {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: 10px;
+            white-space: nowrap;
+        }
         .company-pricing-row .object-detail-table-cell:nth-child(2) {
             justify-content: flex-start;
             padding-left: 16px;
