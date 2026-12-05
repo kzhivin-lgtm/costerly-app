@@ -144,8 +144,7 @@ def test_understanding_binds_solid_wood_only_to_a_literal_source_note():
         assert stage == "island-map"
         assert "choose veneered MDF" in request["system"]
         context = json.loads(request["messages"][0]["content"][0]["text"])
-        assert context["manufacturing_sources"]["object-1"]["source_text"]["ocr-1"] == note
-        assert "material_notes" not in context
+        assert context["material_notes"]["object-1"]["ocr-1"] == [note]
         return validate({"islands": {"view-1": "Front elevation"}, "understanding": {"object-1": {"wood_grain": [
             {"role": "door_front", "view_id": "view-1", "material": "solid_wood",
              "source_ref": "ocr-1", "source_quote": note},

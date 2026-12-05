@@ -173,14 +173,12 @@ def test_one_source_clause_can_name_two_individually_unique_physical_roles():
 
 
 @pytest.mark.parametrize("role", ["fixed_open_shelf", "carcass_top", "fixed_panel"])
-@pytest.mark.parametrize("interpretation", ["Groove for integrated lighting on the panel",
-                                          "Groove to be made in shelf for a light fixture body"])
-def test_fragmented_lighting_requirement_uses_existing_unique_carrier_and_bound_interpretation(role, interpretation):
+def test_fragmented_lighting_requirement_uses_existing_unique_carrier_and_bound_interpretation(role):
     p=parts();p["objects"]["one"]["blocks"]=[]
     p["objects"]["one"]["shared_parts"]=[{"id":"component","parts":[{
         "role":role,"quantity":1,"dimensions":dims(),"instance_ref":"physical:one","material_hint":"panel"}]}]
     row=req(kind="operation",scope="located_feature",roles=[role,"led_strip_run"],quote="במדף יש לבצע חריץ עבור גוף",
-            value=interpretation,quantity=None)
+            value="Groove for integrated lighting on the panel",quantity=None)
     row=bind_requirements([row],{"source:1":row["quote"]})[0]
     analyze={"understanding":{"one":{"source_requirements":[row]}}}
     apply_source_requirements(p,analyze)

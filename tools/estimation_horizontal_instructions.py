@@ -4,20 +4,6 @@ These extend existing model calls; they do not define prices, object identity,
 new model stages, or a parallel geometry/material pipeline.
 """
 
-UNDERSTANDING_INSTRUCTIONS = """
-At this stage identify shown worktops and shelves, their distinct physical roles,
-shared material clauses, support/height relationships, and specified lighting or
-openings. Linked views of one object are not extra objects or quantities. A shared
-Top outline may overlap shelves/worktops at different heights; use the elevations
-and notes to retain each identified component. Internal, exterior and pull-out
-shelves differ. Keep graphical dimensions for Geometry/component binding, not
-OCR-only source_requirements. Do not construct a BOM, remeasure every panel or
-repeat the later manufacturing instructions. Description and characteristics
-should contain concise distinct source facts, without paraphrasing the OCR ledger.
-The existing component stage separately handles worktop outlines/thickness,
-cutouts, shelf supports, lighting and machining from all linked source views.
-"""
-
 WORKTOP_INSTRUCTIONS = """
 CONDITIONAL BLOCK: WORKTOP / COUNTERTOP
 Apply only when the supplied Understanding, Front, inventory or source notes
@@ -30,12 +16,7 @@ joint. A depth change alone is not a seam. Different views are not extra parts.
 2. Examine Top/plan for the true outside outline, overhangs, L/U/stepped or curved
 segments, radii, openings and holes. Do not replace a complex shape with its
 bounding rectangle. Use Front/Side/section/details/axonometric to identify the
-same physical surface. The complete plan footprint belongs ONLY to Top/plan.
-On Front/Rear/Side elevations the slab is its visible edge: horizontal extent
-and stock thickness, usually a narrow strip, not its full plan depth or area.
-Locate that actual edge, not a caption, leader, installation height or the
-space above the cabinets. Elevation notes can prove dimensions/materials without
-turning their text region into surface geometry. Perspective alone does not establish metric area. Keep
+same physical surface. Perspective alone does not establish metric area. Keep
 unknown shape unknown when the plan and other explicit evidence are inadequate.
 3. Projected outlines can overlap shelves, wall cabinets or other parts at
 DIFFERENT HEIGHTS. Their overlapping Top projections do not make them one part

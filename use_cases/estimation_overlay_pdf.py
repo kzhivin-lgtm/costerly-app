@@ -19,11 +19,6 @@ _FRONT_STYLES = {
     "mirror": ("Mirrors", "#6A40B3"),
     "fixed_open_shelf": ("Open shelves", "#B45309"),
     "support_leg": ("Legs", "#007495"),
-    "worktop_surface": ("Worktop surfaces", "#B05A16"),
-    "worktop_cutout": ("Worktop cutouts", "#C42532"),
-    "worktop_edge": ("Worktop edges", "#B05A16"),
-    "shelf_surface": ("Shelf surfaces", "#167E75"),
-    "shelf_edge": ("Shelf edges", "#167E75"),
 }
 
 
@@ -87,76 +82,6 @@ def _block_marks(obj, views):
                         polygons.append(points)
             if polygons:
                 yield vid, polygons, color, approximate, block["id"]
-
-
-def _worktop_marks(report, object_id, views, *, projections):
-    """Render the plan's source contour, never an elevation or mm envelope.
-
-    A free elevation box locates evidence, not a proven slab edge. Render only
-    the separately bound native elevation edges, never a squeezed model box.
-    """
-    source = (report or {}).get('objects', {}).get(object_id, {})
-    seen = set()
-    for part in source.get('parts', ()):
-        if part.get('role') not in {'shared_worktop', 'tabletop', 'fixed_open_shelf'}:
-            continue
-        shelf = part['role'] == 'fixed_open_shelf'
-        mark_role = 'shelf_surface' if shelf else 'worktop_surface'
-        outline = part.get('shelf_outline' if shelf else 'worktop_outline') or {}
-        vid = outline.get('view_id')
-        outer = outline if shelf else outline.get('outer') or {}
-        rings = []
-        if vid in views and projections.get(vid) == 'Top view':
-            points = _polygon(outer.get('polygon_px'), views[vid])
-            if points:
-                rings.append((vid, points, outer.get('geometry_basis') in {'model_traced_source_contour','native_periodic_hidden_boundary'}))
-        if not rings:
-            for surface in outline.get('surfaces', ()):
-                surface_view = surface.get('view_id', vid)
-                if surface_view not in views or projections.get(surface_view) != 'Top view':
-                    continue
-                points = _polygon(surface.get('polygon_px'), views[surface_view])
-                if points:
-                    rings.append((surface_view, points, surface.get('geometry_basis') in {'model_traced_source_contour','native_periodic_hidden_boundary'}))
-        if not rings:
-            for surface in outline.get('surfaces', ()):
-                for observation in surface.get('observations', ()):
-                    origin = observation.get('source') or {}
-                    vid = origin.get('view_id')
-                    physical = origin.get('physical_source') or {}
-                    box = physical.get('bbox_crop_1000')
-                    if (vid not in views or projections.get(vid) != 'Top view'
-                            or not isinstance(box, (list, tuple)) or len(box) != 4):
-                        continue
-                    view = views[vid]
-                    if not all(type(x) in (int, float) and isfinite(x) and 0 <= x <= 1000 for x in box):
-                        continue
-                    points = _rectangle([x * (view['width'] if i % 2 == 0 else view['height']) / 1000
-                                         for i, x in enumerate(box)], view)
-                    if points:
-                        rings.append((vid, points, True))
-        for vid, points, approximate in rings:
-            key = vid, tuple(points)
-            if key not in seen:
-                seen.add(key)
-                yield vid, [points], _FRONT_STYLES[mark_role][1], approximate, mark_role
-        for edge in part.get('source_elevation_edges', ()):
-            vid = edge.get('view_id')
-            if vid not in views or projections.get(vid) not in {'Front elevation', 'Rear view', 'Side view'}:
-                continue
-            role = 'shelf_edge' if shelf else 'worktop_edge'
-            polygons = [_polygon(polygon, views[vid]) for polygon in edge.get('polygons_px', ())]
-            for points in exterior_rings([p for p in polygons if p]) if any(polygons) else ():
-                yield vid, [points], _FRONT_STYLES[role][1], False, role
-        for cutout in part.get('worktop_cutouts', ()):
-            vid = cutout.get('view_id')
-            if vid not in views or projections.get(vid) != 'Top view':
-                continue
-            points = _polygon(cutout.get('polygon_px'), views[vid])
-            approximate = points is None
-            points = points or _rectangle(cutout.get('bbox_px'), views[vid])
-            if points:
-                yield vid, [points], _FRONT_STYLES['worktop_cutout'][1], approximate, 'worktop_cutout'
 
 
 def _crop_frame(page, view):
@@ -342,7 +267,7 @@ def _write_page(output, source, view, projection, marks, *, layer, title, crop_m
         page.insert_text((28, canvas.y1 + 28), message, fontsize=12, color=muted)
 
 
-def build_overlay_pdfs(pdf_bytes, result, views, *, project_name="", parts_report=None):
+def build_overlay_pdfs(pdf_bytes, result, views, *, project_name=""):
     """Yield one Front PDF and one Block PDF per object, with one source crop per page."""
     projections = result.get("islands", {})
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as source:
@@ -357,8 +282,6 @@ def build_overlay_pdfs(pdf_bytes, result, views, *, project_name="", parts_repor
                 blocks[vid].append(mark)
             fronts = {vid: [] for vid in owned}
             for vid, *mark in _front_marks(obj, owned):
-                fronts[vid].append(mark)
-            for vid, *mark in _worktop_marks(parts_report, object_id, owned, projections=projections):
                 fronts[vid].append(mark)
             total_blocks = len(obj["planner"]["blocks"])
             for layer, by_view in (("front", fronts), ("block", blocks)):

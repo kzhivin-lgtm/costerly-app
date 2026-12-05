@@ -1,0 +1,9 @@
+# Labor V5.23, rebuild from V5.21
+
+Status: active, owner requested rollback fromV5.22 toV5.21 and a careful rebuild asLaborV5.23. Work3.17.4.25-.28 remains the same objective/block. Current publishedV5.22runtime1092ffb0; rollback sourceV5.21db1ec1ddb1e6212da819d87bfd114b98ed00f564 verified againstGitHubmain/history. V5.22 remains preserved in commits and experiment receipts. Unrelated DONE_LOG/LEGACY_WORK_JOURNAL/TODO changes and node_modules/outputs are protected.
+
+First restore the exactV5.21product/tests/tools, with only synchronized fresh build markers. Use the mandatory local/exact-SHA remote gate and protected publisher, then verifyRailway/Core/wrapper. Production/company data and issued artifacts are untouched. This is an owner-requested controlled rollback, not proof that allV5.22changes caused every reported failure.
+
+V5.21is the owner-verified ordinary Detection→Estimation control. Latest owner runs had two distinct paths: normalOCR/registry with empty semantic/dimension relations and2objects; OCRtimeout/source-degraded Detection with1object followed by an unsupported handoff atload_detection. Both the source loader andDetection code are identical inV5.21andV5.22. The known fallback defect remains to fix, but does not invalidate the verified ordinaryV5.21cycle. Find the earliest supported cause rather than add a review over a review. Opus remains excluded.
+
+RebuildV5.23from this base, preserving explicitHaikuFront and agreed Sonnet-only direction. Scope fork to settle before restoring the broaderV5.22geometry changes: minimum model-route/handoff increment versus full previously agreed package. Validate actual fresh OCR/Detection output through the Continue/Parts boundary, including the alternate source route; frozen upstream evidence alone is insufficient. Required regression and cost/purchase conservation checks remain. No new architecture, file-specific counts or automatic same-page merge is approved.

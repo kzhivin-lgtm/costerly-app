@@ -3,7 +3,15 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
-## Labor V5.22, test release approved5December2026
+## Owner rollback to Labor V5.21,5December2026
+
+Owner explicitly requests restoring the completeV5.21product/test/tool tree
+fromdb1ec1dd before rebuildingV5.23. Only synchronized fresh build markers
+may differ in the rollback runtime. V5.22changes remain historical and must
+not be silently retained during this control. Preserve company/issued data,
+unrelated local changes and the existing protected publication gate.
+
+## Historical Labor V5.22, test release approved5December2026
 
 Owner approved the disclosed Sonnet5.5 medium/adaptive experiment for testing
 physical part recognition/marking. Preserve explicit Haiku5.5 marked Front,

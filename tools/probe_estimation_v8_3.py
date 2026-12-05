@@ -66,7 +66,7 @@ Treat a clear wood-grain pattern on a sheet or panel as veneer and choose veneer
 as the estimating substrate when the drawing does not specify a different material.
 Do not infer solid wood from grain, colour or a species name. Choose "solid_wood" only
 if a drawing note explicitly specifies solid wood for that role. For "solid_wood" also
-return "source_ref" from manufacturing_sources.source_text and a verbatim "source_quote" naming the role
+return "source_ref" from material_notes and a verbatim "source_quote" naming the role
 and solid material. If a note specifies another material, omit that role here.
 Use the clearest coloured or axonometric view for finish, and the drawing annotations
 and measured elevations for geometry. Extend a finish to another visible panel when
@@ -126,20 +126,6 @@ def payload(value):
     return {"type": "text", "text": json.dumps(value, ensure_ascii=False, separators=(",", ":"))}
 
 
-def route_estimation_request(request):
-    """Apply the reviewed Sonnet route at the final Estimation call boundary."""
-    from copy import deepcopy
-    if request.get("model") != "claude-sonnet-4-6":
-        return request
-    routed = deepcopy(request)
-    routed.update(model="claude-sonnet-5-5", thinking={"type": "adaptive"},
-                  max_tokens=max(8192, request.get("max_tokens", 4000) + 4096))
-    routed.setdefault("output_config", {})["effort"] = "medium"
-    for key in ("temperature", "top_p", "top_k"):
-        routed.pop(key, None)
-    return routed
-
-
 def provider_request(system, content, *, model="claude-sonnet-4-6", max_tokens=4000):
     return {"model": model, "max_tokens": max_tokens, "thinking": {"type": "disabled"},
             "output_config": {"effort": "medium"}, "system": system,
@@ -177,38 +163,10 @@ def island_content(request, views):
     return result
 
 
-def classify_islands(invoke, views, images, detection, *, include_worktop_cutouts=False, inputs=(), executor=None):
+def classify_islands(invoke, views, images, detection, *, include_worktop_cutouts=False, inputs=()):
     by_object = {}
     for vid, view in views.items():
         by_object.setdefault(view["object_id"], []).append(vid)
-    if len(by_object) > 1:
-        # Independent locked objects do not need each other's source images or
-        # OCR. Never split the linked views of one physical object. Reuse the
-        # existing three-worker initial-stage pool, without adding concurrency.
-        def classify_object(index, oid):
-            owned = {vid: views[vid] for vid in by_object[oid]}
-            context = dict(detection)
-            if isinstance(context.get("objects"), list):
-                context["objects"] = [obj for obj in context["objects"] if obj["object_id"] == oid]
-            rows = [row for row in inputs if row["input_payload"]["object"]["object_id"] == oid]
-            return classify_islands(lambda stage, request, bind: invoke(f"{stage}-object-{index:03d}", request, bind),
-                owned, {vid: images[vid] for vid in owned}, context,
-                include_worktop_cutouts=include_worktop_cutouts, inputs=rows)
-        jobs = [(index, oid) for index, oid in enumerate(sorted(by_object), 1)]
-        if executor is None:
-            results = [classify_object(*job) for job in jobs]
-        else:
-            futures = [executor.submit(classify_object, *job) for job in jobs]
-            results = [future.result() for future in futures]
-        merged = {"islands": {}, "understanding": {}}
-        for result in results:
-            for key in merged:
-                if merged[key].keys() & result[key].keys():
-                    raise ValueError("Understanding object packets overlap")
-                merged[key].update(result[key])
-        if merged["islands"].keys() != views.keys() or merged["understanding"].keys() != by_object.keys():
-            raise ValueError("Understanding packets lost an owned object/view")
-        return merged
     context = {"objects": by_object, "projections": sorted(PROJECTIONS),
                "detection": detection}
     from use_cases.estimation_requirements import source_ledger, context_for_sources, bind_understanding, requirement_prompt
@@ -219,6 +177,7 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
         from use_cases.estimation_cb_geometry_parts import (
             SOLID_WOOD, VENEERED_MDF, VISIBLE_GRAIN_ROLES, is_explicit_solid_wood_note,
         )
+        context["material_notes"] = notes
     content = [payload(context)]
     for vid in images:
         content.extend(images[vid][:2])
@@ -268,9 +227,9 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
 
     system = ISLAND_MAP + WORKTOP_CUTOUTS + VISIBLE_FINISH if include_worktop_cutouts else ISLAND_MAP
     if include_worktop_cutouts:
-        from tools.estimation_horizontal_instructions import UNDERSTANDING_INSTRUCTIONS
-        system += UNDERSTANDING_INSTRUCTIONS
-    system += requirement_prompt(include_schema=False)
+        from tools.estimation_horizontal_instructions import horizontal_instructions
+        system += horizontal_instructions()
+    system += requirement_prompt()
     max_tokens = min(5000 + 3000 * len(by_object), 24000) if include_worktop_cutouts else 5000
     from agents.anthropic_adapter import strip_schema_for_claude
     from tools.estimation_understanding_contract import response_schema
@@ -278,7 +237,7 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
     request = provider_request(system, content, max_tokens=max_tokens)
     request["output_config"]["format"] = {"type":"json_schema", "schema":strip_schema_for_claude(
         response_schema(views, by_object, PROJECTIONS, VISIBLE_GRAIN_ROLES, MAX_FINISH_SURFACES,
-                        finishes=include_worktop_cutouts, source_refs=ledger))}
+                        finishes=include_worktop_cutouts))}
     return invoke("island-map", request, bind)
 
 
@@ -365,17 +324,15 @@ def bind_source_front(raw, frames):
     return bind_island_faces({**raw, "faces": records}, frames)
 
 
-def run_initial(geometry, key, source, output, *, resume=False, request_provider=None, component_pdf=None, caption_sink=None):
+def run_initial(geometry, key, source, output, *, resume=False, request_provider=None, component_pdf=None):
     audit_path = geometry / "estimation-offline-all-islands-evidence.json"
     views = {row["view_id"]: row for row in read_json(audit_path)["documents"][key]}
     request, frames, source_hash = prepare(geometry, key, source_review=True)
     images = island_content(request, views)
-    raw_invoke = request_provider or provider(output, source_hash, resume=resume)
-    def invoke(stage, params, validate):
-        return raw_invoke(stage, route_estimation_request(params), validate)
+    invoke = request_provider or provider(output, source_hash, resume=resume)
     with ThreadPoolExecutor(max_workers=3) as pool:
         map_call = pool.submit(classify_islands, invoke, views, images, source["detection_context"],
-                               include_worktop_cutouts=component_pdf is not None, inputs=source.get("inputs", ()), executor=pool)
+                               include_worktop_cutouts=component_pdf is not None, inputs=source.get("inputs", ()))
         if any(not any(view["arrows"] and oblique_evidence(view)
                        for view in views.values() if view["object_id"] == oid)
                for oid in {view["object_id"] for view in views.values()}):
@@ -395,8 +352,6 @@ def run_initial(geometry, key, source, output, *, resume=False, request_provider
                                    for tip in leader["tips"])}
                     if leaders and (caption := render_caption_image(pdf[view["page"] - 1], view, leaders)):
                         captions[vid] = caption, leaders
-            if caption_sink is not None:
-                caption_sink.update(captions)
             component_call = pool.submit(read_front_components, invoke, views, images, provider_request, payload,
                                          captions=captions, image_block=image_block)
         island_map = map_call.result()
@@ -990,11 +945,10 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
     if packet["source_sha256"][args.key] != sha256(args.pdf.read_bytes()).hexdigest():
         raise ValueError("Geometry packet belongs to a different PDF")
     report_estimation_stage(on_stage, "geometry_ready")
-    component_captions={}
     views, frames, images, invoke, island_map, front, source_hash, component_observations, front_review = run_initial(
         geometry, args.key, {"detection_context": detection, "inputs": source.get("inputs", ())},
         args.output, resume=args.resume,
-        request_provider=request_provider, component_pdf=args.pdf if v9 else None, caption_sink=component_captions)
+        request_provider=request_provider, component_pdf=args.pdf if v9 else None)
     report_estimation_stage(on_stage, "understanding_ready")
     with pymupdf.open(args.pdf) as pdf:
         page_count = len(pdf)
@@ -1077,8 +1031,7 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                 if not args.parts_profile:
                     from tools.estimation_document_components import resolve, compile_components
                     component_binding = resolve(invoke, source.get("inputs", ()), result, inventory,
-                                                views, images, measurements, provider_request, payload, parts=parts,
-                                                captions=component_captions)
+                                                views, images, measurements, provider_request, payload, parts=parts)
                     compile_components(parts, inventory, result, views, measurements, component_binding)
                     (args.output / "manufacturing-source-components-bound.json").write_text(
                         json.dumps(component_binding, ensure_ascii=False, indent=2) + "\n")

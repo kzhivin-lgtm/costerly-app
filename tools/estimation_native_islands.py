@@ -268,13 +268,10 @@ def extract_islands(source_pdf, detection, geometry, key):
                         **bind_arrow_tip(tip, annotation["polyline"][-2], candidates)})
             leaders = [{"root":root, "tips":sorted(tips, key=lambda t:t["xy"])}
                        for root,tips in sorted(grouped.items())]
-            from tools.estimation_hidden_contours import hidden_contours
-            hidden = hidden_contours(lines)
             views.append({"view_id": island["island_id"], "object_id": object_id,
                           "bbox_normalized": crop, "coordinate_frame_pixels": frame, "page": page_number,
                           "number": number, "width": pixels.width, "height": pixels.height,
                           "candidates": candidates, "arrows": leaders, "x_marks": x_marks(lines, candidates),
-                          'source_contours': hidden,
                           "annotation_geometry":annotations,
                           "annotation_audit":{"version":"source_annotation_topology_v1",
                               "native_segments":len(lines), "excluded_annotation_segments":len(excluded),

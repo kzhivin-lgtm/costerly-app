@@ -2,64 +2,7 @@ import pymupdf
 import pytest
 
 from use_cases.estimation_overlay_geometry import exterior_rings, separate_seams, volume_edges
-from use_cases.estimation_overlay_pdf import _covering_views, _worktop_marks, build_overlay_pdfs
-
-
-def test_worktop_overlay_preserves_concavity_cutouts_and_object_source_identity():
-    ring = [(100,100),(900,100),(900,300),(400,300),(400,700),(100,700)]
-    hole = [(150,160),(250,160),(250,220),(150,220)]
-    view = {'view_id':'top','object_id':'one','width':1000,'height':800}
-    report = {'objects': {'one': {'parts':[{'role':'shared_worktop','worktop_outline':{
-        'view_id':'top','outer':{'polygon_px':ring}}, 'worktop_cutouts':[{'view_id':'top','polygon_px':hole}]}]}}}
-    projections = {'top': 'Top view'}
-    marks = list(_worktop_marks(report, 'one', {'top':view}, projections=projections))
-    assert len(marks) == 2
-    assert marks[0][1] == [ring] and not marks[0][3]
-    assert marks[1][1] == [hole] and not marks[1][3]
-    assert len(marks[0][1][0]) == 6  # An L outline, never its four-corner envelope.
-    assert not list(_worktop_marks(report, 'other', {'top':view}, projections=projections))
-    assert not list(_worktop_marks(report, 'one', {'another-view':view}, projections=projections))
-
-
-def test_dimension_only_plan_can_locate_a_source_region_but_not_claim_a_measured_contour():
-    view = {'view_id':'plan','object_id':'one','width':1000,'height':800}
-    surface = {'polygon_mm':[[0,0],[1900,0],[1900,460],[0,460]], 'observations':[{'source':{
-        'view_id':'plan','physical_source':{'view_id':'plan','bbox_crop_1000':[100,400,900,420]}}}]}
-    report = {'objects':{'one':{'parts':[{'role':'shared_worktop','worktop_outline':{'surfaces':[surface]}}]}}}
-    mark, = _worktop_marks(report, 'one', {'plan':view}, projections={'plan':'Top view'})
-    assert mark[3] is True and mark[1] == [[(100,320),(900,320),(900,336),(100,336)]]
-    surface['observations'] = []
-    assert not list(_worktop_marks(report, 'one', {'plan':view}, projections={'plan':'Top view'}))
-
-
-@pytest.mark.parametrize('projection', ['Front elevation', 'Rear view', 'Side view', 'Section',
-                                       'Axonometric view', None])
-def test_elevation_or_unclassified_source_region_never_becomes_a_plan_overlay(projection):
-    view = {'view_id':'view','object_id':'one','width':1000,'height':800}
-    ring = [(100,100),(900,100),(900,700),(100,700)]
-    report = {'objects':{'one':{'parts':[{'role':'shared_worktop','worktop_outline':{
-        'view_id':'view','outer':{'polygon_px':ring}, 'surfaces':[{'observations':[{'source':{
-            'view_id':'view','physical_source':{'view_id':'view','bbox_crop_1000':[100,100,900,700]}}}]}]},
-        'worktop_cutouts':[{'view_id':'view','polygon_px':ring,'bbox_px':[100,100,900,700]}]}]}}}
-    assert not list(_worktop_marks(report, 'one', {'view':view}, projections={'view':projection}))
-
-
-def test_worktop_is_drawn_on_the_existing_front_pdf_without_changing_other_layer_outputs():
-    with pymupdf.open() as source:
-        source.new_page(width=220,height=180).insert_text((20,20),'Source plan')
-        pdf=source.tobytes()
-    ring=[(100,100),(900,100),(900,300),(400,300),(400,650),(100,650)]
-    view={'view_id':'view-001','object_id':'one','page':1,'bbox_normalized':[0,0,1,1],
-          'width':1100,'height':900,'candidates':[]}
-    result={'islands':{'view-001':'Top view'},'objects':{'one':{'front':{'faces':[]},'planner':{'blocks':[]}}}}
-    report={'objects':{'one':{'parts':[{'role':'shared_worktop','worktop_outline':{
-        'view_id':'view-001','outer':{'polygon_px':ring}}}]}}}
-    files={layer:data for _,layer,data in build_overlay_pdfs(pdf,result,[view],parts_report=report)}
-    assert set(files)=={'front','block'}
-    with pymupdf.open(stream=files['front'],filetype='pdf') as overlay:
-        assert 'Worktop surfaces  1' in overlay[0].get_text()
-        paths=[path for path in overlay[0].get_drawings() if path['width']==2]
-        assert len(paths)==1 and len(paths[0]['items'])==6
+from use_cases.estimation_overlay_pdf import _covering_views, build_overlay_pdfs
 
 
 def test_overlay_preserves_source_rotation_and_scopes_objects():
