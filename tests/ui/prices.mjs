@@ -39,7 +39,9 @@ try{
   const journal=readFileSync(statePath('browser-journal'),'utf8');
   if(width===1280)assert(!journal.includes('prices finished sources'),'Selected group must not wait for unrelated source-library read');
   await metal.locator('summary').click();
-  await core.locator('.st-key-price_catalog_row_price-row-0').waitFor({state:'hidden'});
+  // Collapsing the native details hides rows immediately. Wait for Streamlit
+  // to remove the preceding render before reopening or switching tabs.
+  await core.locator('.st-key-price_catalog_row_price-row-0').waitFor({state:'detached'});
   await metal.locator('details:not([open])').waitFor({state:'attached'});
   assert.equal(await metal.locator('details').first().evaluate(node=>node.open),false,'Closed group hides its cached content');
   await metal.locator('summary').click();
@@ -49,7 +51,7 @@ try{
   await page.screenshot({path:reportPath('prices-lazy-'+width+'.png')});
   results.push({width,rows:10,closedRows:290,independentRead:true});
   await metal.locator('summary').click();
-  await core.locator('.st-key-price_catalog_row_price-row-0').waitFor({state:'hidden'});
+  await core.locator('.st-key-price_catalog_row_price-row-0').waitFor({state:'detached'});
   await metal.locator('details:not([open])').waitFor({state:'attached'});
   assert.equal(await metal.locator('details').first().evaluate(node=>node.open),false,'Closed group hides its cached content');
   await core.getByRole('tab',{name:'Contacts',exact:true}).click();
