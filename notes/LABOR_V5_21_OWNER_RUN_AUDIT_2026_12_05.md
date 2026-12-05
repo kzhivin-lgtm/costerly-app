@@ -29,6 +29,8 @@ Worktop recognition observes2physical surfaces with length1900/1110 and source d
 
 Thickness30mm construction assumption versus source40mm and external coating pricing remain open. Full price3638.47ILS exVAT is partial: materials2052.50 + labor1002.25 + overhead583.72 =3638.47 exactly. Known material rows conserve2052.50; worktop and unresolved coating are not priced. Previous3039.68 versus current3638.47 does not prove estimate improvement. Labor8.966→16.036h requires separate recipe-level reconciliation, not an unsupported claim that the recovered shelf explains the whole increase.
 
+Additional verified comparison: B02 carcass top/bottom/back and two internal shelf clear widths1046→687mm, after the right fixed panel is excluded from the door-owner envelope. Counts remain equal; correctness of that envelope/width requires separate source adjudication and is not assumed from the better C21 label. B01 non-horizontal dimensions remain equal. The Labor increase mainly comes from Sheet Processing0.400→7.263h, not recovered shelf alone. Other work: solid wood0.769→1.439h, assembly5.547→5.417h, preparation/packing2.250→1.917h. Saved Sheet Processing partial=true→false, underlying route/layout inputs need reconciliation before calling the new hours correct. See part-dimension-diff.json and saved-cost snapshots.
+
 ## Confirmed earliest failure and isolated experiment
 
 Initial dimension notes cite observation IDs aff729.../4afc... as source_ref, rather than actual OCR ledger/image sources. The existing numeric validator rejects the width46/36cm notes as unbound. It retains shelf1900×200, keeping this independently measured component protected.
