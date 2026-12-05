@@ -182,11 +182,44 @@ def test_fragmented_lighting_requirement_uses_existing_unique_carrier_and_bound_
     row=bind_requirements([row],{"source:1":row["quote"]})[0]
     analyze={"understanding":{"one":{"source_requirements":[row]}}}
     apply_source_requirements(p,analyze)
-    fixtures=[x for x in p["objects"]["one"]["shared_parts"][0]["parts"] if x["role"]=="light_fixture"]
+    lighting_role = "led_strip_run" if role == "fixed_open_shelf" else "light_fixture"
+    fixtures=[x for x in p["objects"]["one"]["shared_parts"][0]["parts"] if x["role"]==lighting_role]
     assert len(fixtures)==1 and fixtures[0]["instance_ref"]=="physical:one"
-    assert fixtures[0]["material_note"]["refs"]==["source:1"]
+    if role == "fixed_open_shelf":
+        assert fixtures[0]["dimensions"]["length"]["mm"] == dims()["length"]["mm"]
+        assert "source:1" in fixtures[0]["count_refs"]
+    else:
+        assert fixtures[0]["material_note"]["refs"]==["source:1"]
     apply_source_requirements(p,analyze)
-    assert sum(x["role"]=="light_fixture" for x in p["objects"]["one"]["shared_parts"][0]["parts"])==1
+    assert sum(x["role"]==lighting_role for x in p["objects"]["one"]["shared_parts"][0]["parts"])==1
+
+
+@pytest.mark.parametrize("measurement,basis,expected", [
+    (41, "scaled_projection", 38), (None, "unresolved", 38),
+    (26, "scaled_projection", 26), (25, "source_note_dimension", 25),
+])
+def test_shared_stock_keeps_source_dimension_and_uses_compatible_nominal(measurement, basis, expected):
+    from use_cases.solid_wood import purchased_panel_thickness
+
+    p=parts()
+    p["objects"]["one"]["blocks"]=[]
+    surface={"dimensions":{"thickness":{"mm":38,"basis":"source_note_dimension","refs":["printed:38"]}}}
+    top={"role":"shared_worktop","quantity":1,"dimensions":dims(),"worktop_outline":{"surfaces":[surface]}}
+    top["dimensions"]["thickness"]={"mm":None,"basis":"unresolved","refs":[]}
+    shelf={"role":"fixed_open_shelf","quantity":1,"dimensions":dims()}
+    shelf["dimensions"]["thickness"]={"mm":measurement,"basis":basis,"refs":["native:shelf"]}
+    p["objects"]["one"]["shared_parts"]=[{"id":"top","parts":[top]}, {"id":"shelf","parts":[shelf]}]
+    text="Countertop and shelf: same butcher block stock"
+    row=req(kind="material",scope="located_feature",roles=[top["role"],shelf["role"]],quote=text,quantity=None)
+    row=bind_requirements([row],{"source:1":text})[0]
+    a={"understanding":{"one":{"source_requirements":[row]}}}
+    apply_source_requirements(p,a);apply_source_requirements(p,a)
+    resolved=shelf["dimensions"]["thickness"]
+    assert resolved["mm"] == expected
+    if expected == 38:
+        assert "printed:38" in resolved["refs"]
+        assert purchased_panel_thickness(resolved,text)["mm"] == 38
+        assert resolved.get("measured_mm") == measurement
 
 
 def test_ambiguous_lighting_carriers_cannot_be_assigned_to_a_random_panel():

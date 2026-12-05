@@ -303,6 +303,11 @@ family metadata for unpriced rows. Only genuinely untyped legacy rows use a
 conditional Other materials category. Catalog-typed assumptions never go there.
 Material group titles, numbers, uppercase,42px cells, spacing and filled purple
 triangles use the same CSS rules as Labor subgroups, including mobile states.
+
+Work 3.17.5.4 renames the exterior finish category to Visible panels and adds a
+separate Plinth category when present. Both use the existing inline pencil.
+Changing the plinth material applies to that scope. Identical stock can still
+be purchased jointly and the scopes retain their own material cost allocation.
 Do not restyle Labor to match the former Materials design.
 No price/recipe/allocation/quantity or backend change. Toggle is local, with no
 rerun/read/write/timer. Group subtotals use the original computed row costs.

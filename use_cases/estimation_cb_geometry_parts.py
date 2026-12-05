@@ -82,7 +82,10 @@ def _close_thickness(first, second):
 
 
 def is_explicit_solid_wood_note(text):
-    return bool(_SOLID_WOOD_NOTE.search(text) and not _NON_SOLID_QUALIFIER.search(text))
+    from use_cases.solid_wood import purchased_solid_panel
+
+    return bool(not _NON_SOLID_QUALIFIER.search(text)
+                and (_SOLID_WOOD_NOTE.search(text) or purchased_solid_panel(text)))
 
 
 def visible_grain_evidence(understanding):

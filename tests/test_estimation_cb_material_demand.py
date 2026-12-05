@@ -21,15 +21,130 @@ def _part(role, **fields):
             **fields}
 
 
-def _build(rows, families, *, quantity=1, issues=(), name=None):
+def _build(rows, families, *, quantity=1, issues=(), name=None, requirements=()):
     source = _input(quantity)
     if name:
         source["input_payload"]["object"]["object_name"] = name
     return build_cb_material_demand(
         parts_report={"stage": "Parts Check", "run_id": "run-1",
-                      "objects": {"object-1": {"parts": rows, "inventory_issues": list(issues)}}},
+                      "objects": {"object-1": {"parts": rows, "inventory_issues": list(issues),
+                                               "source_requirements": list(requirements)}}},
         input_row=source, allowed_material_families=families,
     )
+
+
+def _finish(quote, *, scope="all_matching_parts", citation="F01"):
+    return {"id": citation, "source_ref": citation, "scope": scope, "kind": "finish",
+            "polarity": "required", "quote": quote, "value": quote}
+
+
+def test_exterior_acrylic_follows_exposure_and_local_exceptions_without_changing_part_roles():
+    general = _finish("Cabinetry finish: light acrylic")
+    other_finish = _finish("Walnut veneer on this fixed panel", scope="located_feature", citation="F02")
+    plinth_finish = {**_finish("Black plinth", citation="F03"), "roles": ["plinth_front"]}
+    rows = [
+        _part("door_front", quantity=1),
+        _part("fixed_panel", quantity=1, instance_ref="view-1:C11",
+              visual_stock={"surface": "wood_grain", "refs": ["view-1"]}),
+        _part("fixed_panel", quantity=1),
+        _part("plinth_visible_run", quantity=1, visual_stock={"surface": "wood_grain", "refs": ["view-1"]}),
+        _part("plinth_front", quantity=1, manufacturing_requirements=[plinth_finish]),
+        _part("plinth_return", quantity=2, manufacturing_requirements=[general]),
+        _part("carcass_side", quantity=2, manufacturing_requirements=[general]),
+        _part("carcass_side", quantity=1, finish_surfaces=[{"finish": "plain"}]),
+        _part("fixed_panel", quantity=1, manufacturing_requirements=[other_finish],
+              visual_stock={"surface": "wood_grain", "refs": ["view-2"]}),
+        _part("cabinet_shelf", quantity=1),
+    ]
+    facts = _build(rows, {"mdf_hdf", "plywood"}, requirements=[general])
+    finished = [material for material in facts["materials"]
+                if material["specification"].get("surface") == "acrylic_one_sided"]
+    roles = sorted(source["role"] for material in finished for source in material["part_sources"])
+    assert roles == ["carcass_side", "door_front", "fixed_panel"]
+    assert len({material["finish_group"] for material in finished}) == 1
+    assert all(source["exterior_finish"]["requirement_id"] == "F01"
+               for material in finished for source in material["part_sources"])
+    assert not any(p.get("exterior_surface") for m in facts["materials"] for p in m["part_sources"]
+                   if p["role"] == "fixed_panel" and not p.get("instance_ref"))
+    assert any(m["specification"].get("surface") == "veneer_two_sided" for m in facts["materials"])
+    plinth = [m for m in facts["materials"] if any(p["role"].startswith("plinth_") for p in m["part_sources"])]
+    assert plinth and all(m["specification"].get("surface") == "laminated_two_sided" for m in plinth)
+
+
+def test_one_exposed_carcass_side_assigns_the_same_stock_to_the_grouped_pair():
+    general = _finish("Cabinetry finish: light acrylic")
+    pair = _part("carcass_side", finish_surfaces=[
+        {"finish": "plain", "contour_ref": "view-1:C09"},
+        {"finish": "plain", "contour_ref": "another-view:C99"},
+    ])
+    pair["dimensions"]["width"]["refs"] = ["view-1:C09"]
+    facts = _build([pair], {"mdf_hdf", "plywood"}, requirements=[general])
+    part, = facts["parts"]
+    assert (part["part_id"], part["quantity"]) == ("B01:carcass_side:001", 2)
+    material, = facts["materials"]
+    assert (material["family"], material["specification"]["surface"]) == ("mdf_hdf", "acrylic_one_sided")
+
+
+def test_side_pair_finish_does_not_spread_to_an_enclosed_neighbour():
+    general = _finish("Cabinetry finish: light acrylic")
+    rows = [
+        _part("carcass_side", quantity=1, finish_surfaces=[{"finish": "plain"}]),
+        _part("carcass_side", quantity=1),
+        _part("carcass_side", quantity=2, owner_id="B02"),
+    ]
+    facts = _build(rows, {"mdf_hdf", "plywood"}, requirements=[general])
+    assert {material["family"]: [(p["scope_id"], p["quantity"]) for p in material["part_sources"]]
+            for material in facts["materials"]} == {
+        "mdf_hdf": [("B01", 1), ("B01", 1)], "plywood": [("B02", 2)],
+    }
+
+
+def test_exposed_side_pair_respects_a_different_finish_on_its_other_side():
+    general = _finish("Cabinetry finish: light acrylic")
+    other = _finish("Oak veneer on the other side", scope="located_feature", citation="F02")
+    rows = [
+        _part("carcass_side", quantity=1, finish_surfaces=[{"finish": "plain"}]),
+        _part("carcass_side", quantity=1, manufacturing_requirements=[other],
+              visual_stock={"surface": "wood_grain", "refs": ["view-2"]}),
+    ]
+    facts = _build(rows, {"mdf_hdf", "plywood"}, requirements=[general])
+    assert [material["specification"]["surface"] for material in facts["materials"]] == [
+        "acrylic_one_sided", "veneer_two_sided",
+    ]
+    assert all(p["exterior_surface"] for material in facts["materials"] for p in material["part_sources"])
+
+
+def test_named_mdf_double_acrylic_uses_two_sided_stock_and_explicit_plywood_keeps_its_base():
+    finish = _finish("Double-sided acrylic", scope="located_feature")
+    acrylic = _part("door_front", manufacturing_requirements=[finish])
+    plywood = _part("fixed_panel", manufacturing_requirements=[finish], material_note={
+        "basis": "ocr_material_note", "source_text": "Plywood 17 mm", "refs": ["view-1:M1"],
+    })
+    facts = _build([acrylic, plywood], {"mdf_hdf", "plywood"})
+    assert [(m["family"], m["specification"].get("surface")) for m in facts["materials"]] == [
+        ("mdf_hdf", "acrylic_two_sided"), ("plywood", "acrylic_faced"),
+    ]
+
+
+def test_acrylic_paint_does_not_select_prefinished_acrylic_sheet():
+    finish = _finish("Cabinetry finish: acrylic paint")
+    facts = _build([_part("door_front")], {"mdf_hdf", "plywood"}, requirements=[finish])
+    assert not any("acrylic" in m["specification"].get("surface", "") for m in facts["materials"])
+
+
+@pytest.mark.parametrize("families", [{"plywood", "hardware_mounting_part"}, {"plywood"}])
+def test_one_mounting_kit_per_physical_wall_shelf_even_when_dimensions_are_missing(families):
+    missing_depth = _part("fixed_open_shelf", quantity=2, shelf_mounting="wall", owner_id="wall-1")
+    missing_depth["dimensions"]["width"] = {"mm": None, "basis": "unresolved"}
+    rows = [missing_depth, _part("fixed_open_shelf", quantity=1, shelf_mounting="wall", owner_id="wall-2"),
+            _part("fixed_open_shelf", quantity=4, shelf_mounting="casework", owner_id="casework"),
+            _part("fixed_open_shelf", quantity=1, shelf_mounting="unknown", owner_id="untyped",
+                  source_component_binding={"id": "untyped"}),
+            _part("cabinet_shelf", quantity=2, owner_id="internal")]
+    facts = _build(rows, families, quantity=2)
+    kit, = (m for m in facts["materials"] if m.get("material_role") == "shelf_mounting_kit")
+    assert (kit["unit"], kit["quantity"]) == ("set", 6)
+    assert [p["owner_id"] for p in kit["part_sources"]] == ["wall-1", "wall-2"]
 
 
 def test_finished_glass_parts_price_one_set_and_keep_breakdown_for_quantity_edits():

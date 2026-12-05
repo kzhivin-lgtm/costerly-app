@@ -5,7 +5,9 @@ from use_cases.material_engine import allocation_part_id
 from copy import deepcopy
 from decimal import Decimal
 
-from use_cases.estimation_front_panels import FRONT_MATERIALS, front_panel_controls, validate_front_choices, front_material_base
+from use_cases.estimation_front_panels import (
+    ACRYLIC_PANEL_CHOICES, FRONT_MATERIALS, front_panel_controls, validate_front_choices, front_material_base,
+)
 from use_cases.material_engine import MaterialSupplyCandidate, plan_material_purchases
 from use_cases.material_engine_adapter import (
     MaterialEngineResult, _snapshot_material_demands, _snapshot_allocation_weight, _split_purchase_cost,
@@ -121,7 +123,13 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
                                  (group.get('requirement_ids') or [group.get('front_requirement_id') or group['id']]))
             continue
         if sheet_groups is not None:
-            from use_cases.estimation_sheet_materials import group_material
+            from use_cases.estimation_sheet_materials import choice_parts, group_material
+            if group.get('material_class') == 'plinth_panels':
+                base, thickness = choice_parts(choice)
+                finishes = {other['finish_group'] for other in groups if other.get('front') and other.get('finish_group')
+                            and front_material_base(choices.get(other['id'], other.get('choice'))) == base
+                            and float(other.get('thickness_mm') or 0) == thickness}
+                group['finish_group'] = finishes.pop() if base in ACRYLIC_PANEL_CHOICES and len(finishes) == 1 else None
             material, parts = group_material(group, choice, object_quantity=quantity)
         else:
             material, parts = front_group_material(group, choice, object_quantity=quantity)
@@ -180,7 +188,7 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
                                      resolve_oversized_cnc=True)
         patch = material_plan_snapshot(result)
         if patch['unresolved_requirement_ids'] or not patch['lines']:
-            raise ValueError('No compatible catalog price was found for this front panel material and thickness.')
+            raise ValueError('No compatible catalog price was found for this sheet material and thickness.')
         if group.get('mixed') and group['id'] in facts_by_id:
             original = facts_by_id[group['id']]
             body = [source for source in original.get('part_sources', ()) if source['part_id'] not in part_ids]

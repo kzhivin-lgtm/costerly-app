@@ -4,12 +4,16 @@ An additive Estimation stage, never a Detection regrouping or a free-form BOM.
 Source observations, native footprints, dimensions and material requirements
 remain distinct. Existing independently measured recipes keep priority.
 """
+from base64 import b64decode
 from copy import deepcopy
-from anthropic import APIError
 from hashlib import sha256
+from io import BytesIO
 import json
-from math import isfinite
+from math import ceil, floor, isfinite
 import re
+
+from anthropic import APIError
+from PIL import Image
 
 from use_cases.estimation_requirements import source_ledger, MAX_QUOTE
 from use_cases.manufacturing_lexicon import normalize_hebrew
@@ -23,6 +27,8 @@ MAX_NOTES = 6
 MAX_OBSERVATIONS = 8
 ROLES = ("worktop", "fixed_open_shelf", "led_strip_run")
 SOURCE_ROLES = {"worktop", "fixed_open_shelf", "lighting"}
+SHELF_MOUNTING_TYPES = ("wall", "casework", "unknown")
+EDGE_PROJECTIONS = {"Front elevation", "Rear view", "Side view", "Section"}
 
 def candidates(inventory, views):
     result = {}
@@ -64,19 +70,31 @@ def candidates(inventory, views):
 
 
 def schema():
+    box={"type":"array","items":{"type":"number","minimum":0},"minItems":4,"maxItems":4}
     note={"axis":{"type":"string","enum":["length","width","thickness"]},
           "source_ref":{"type":"string"},"quote":{"type":"string","maxLength":MAX_QUOTE},
-          "bbox_crop_1000":{"anyOf":[{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},{"type":"null"}]},
+          "bbox_px":{"anyOf":[box,{"type":"null"}]},
           "number":{"type":"number","exclusiveMinimum":0},"unit":{"type":"string","enum":["mm","cm","m"]}}
-    physical={"view_id":{"type":"string"},"bbox_crop_1000":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"number","minimum":0,"maximum":1000}}}
+    physical={"view_id":{"type":"string"},"bbox_px":box,
+              "candidate_ids":{"type":"array","maxItems":MAX_OBSERVATIONS,"items":{"type":"string"}}}
+    plan_fields = {
+        "view_id": {"type": "string"},
+        "polygon_px": {"type": "array", "minItems": 3, "maxItems": 32,
+                       "items": {"type": "array", "minItems": 2, "maxItems": 2,
+                                 "items": {"type": "number", "minimum": 0}}},
+    }
+    plan = {"type": "object", "properties": plan_fields, "required": list(plan_fields), "additionalProperties": False}
     surface={"observation_ids":{"type":"array","minItems":1,"maxItems":MAX_OBSERVATIONS,"items":{"type":"string"}},
              "physical_source":{"type":"object","properties":physical,"required":list(physical),"additionalProperties":False},
+             "plan_source": {"anyOf": [plan, {"type": "null"}]},
              "dimension_notes":{"type":"array","maxItems":MAX_NOTES,"items":{"type":"object","properties":note,"required":list(note),"additionalProperties":False}}}
     def component(roles, limit):
         fields = {"object_id": {"type": "string"}, "role": {"type": "string", "enum": roles},
                   "surfaces": {"type": "array", "minItems": 1, "maxItems": limit,
                                "items": {"type": "object", "properties": surface,
                                          "required": list(surface), "additionalProperties": False}}}
+        if "fixed_open_shelf" in roles:
+            fields["shelf_mounting"] = {"type": "string", "enum": list(SHELF_MOUNTING_TYPES)}
         return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
     return {"type":"object","properties":{"components":{"type":"array","maxItems":MAX_COMPONENTS,
            "items":{"anyOf": [component(["worktop"], MAX_SURFACES),
@@ -84,7 +102,128 @@ def schema():
            "required":["components"],"additionalProperties":False}
 
 
-def _note_dimensions(notes, oid, ids, observed, ledger, anchors):
+def _normalized_source_box(source, frame):
+    """Convert one declared image frame to the owning view's saved 0–1000 frame."""
+    pixels = "bbox_px" in source
+    if pixels and ("bbox_crop_1000" in source or not frame):
+        return None
+    box = source.get("bbox_px" if pixels else "bbox_crop_1000")
+    limits = (frame["width"], frame["height"]) if pixels else (1000, 1000)
+    if (not isinstance(box, list) or len(box) != 4 or
+            any(type(value) not in (int, float) or not isfinite(value) or not 0 <= value <= limits[i % 2]
+                for i, value in enumerate(box)) or box[0] >= box[2] or box[1] >= box[3]):
+        return None
+    if not pixels:
+        return box  # Historical model replies use a distinctly named normalized field.
+    origin_x, origin_y, right, bottom = frame.get("crop_px", (0, 0, *limits))
+    offset, extent = (origin_x, origin_y), (right - origin_x, bottom - origin_y)
+    target = frame.get("view_size_px", limits)
+    return [1000 * (offset[i % 2] + value * extent[i % 2] / limits[i % 2]) / target[i % 2]
+            for i, value in enumerate(box)]
+
+
+def _traced_plan_outline(source, owner, views):
+    if not isinstance(source, dict) or not isinstance(vid := source.get("view_id"), str):
+        return None
+    view = views.get(vid, {})
+    points = source.get("polygon_px")
+    if view.get("object_id") != owner or view.get("projection") != "Top view" or not isinstance(points, list):
+        return None
+    if not 3 <= len(points) <= 32 or any(
+        not isinstance(p, list) or len(p) != 2 or any(
+            type(value) not in (int, float) or not isfinite(value) or not 0 <= value <= limit
+            for value, limit in zip(p, (view["width"], view["height"]))) for p in points
+    ):
+        return None
+    from shapely.geometry import Polygon
+
+    polygon = Polygon(points)
+    if not polygon.is_valid or polygon.area < 4:
+        return None
+    return {"view_id": vid, "polygon_px": points, "geometry_basis": "model_traced_source_contour"}
+
+
+def _native_edge(physical, views):
+    """Bind a flat panel edge to native contours in the same orthographic view."""
+    if not physical:
+        return None
+    view = views.get(physical.get("view_id"), {})
+    ids = physical.get("candidate_ids") or ()
+    if (view.get("projection") not in EDGE_PROJECTIONS or not isinstance(ids, (list, tuple)) or not ids
+            or len(ids) > MAX_OBSERVATIONS or not all(isinstance(key, str) for key in ids)):
+        return None
+    candidates = {c["id"]: c["bbox"] for c in view.get("candidates", ())}
+    if len(ids) != len(set(ids)) or any(key not in candidates for key in ids):
+        return None
+    boxes = [candidates[key] for key in ids]
+    l, t = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    r, b = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    if not 0 < b - t <= (r - l) / 4 or any(top - t > 2 or b - bottom > 2 for _, top, _, bottom in boxes):
+        return None
+    x0, y0, x1, y1 = physical["bbox_crop_1000"]
+    cx, cy = (l + r) * 500 / view["width"], (t + b) * 500 / view["height"]
+    if not (x0 <= cx <= x1 and y0 <= cy <= y1):
+        return None
+    ordered = sorted(boxes)
+    if any(right + 3 < left for (_, _, right, _), (left, _, _, _) in zip(ordered, ordered[1:])):
+        return None
+    return {"view_id": physical["view_id"], "candidate_ids": list(ids), "height_px": b - t,
+            "edge_y": [t * 1000 / view["height"], b * 1000 / view["height"]]}
+
+
+def _edge_at_dimension_ticks(physical, view, frame):
+    top, bottom = frame["vertical_span_px"]
+    left, _, right, _ = physical["bbox_crop_1000"]
+    left, right = left * view["width"] / 1000, right * view["width"] / 1000
+    covered = []
+    for candidate in view.get("candidates", ()):
+        x0, y0, x1, y1 = candidate["bbox"]
+        if left <= (x0 + x1) / 2 <= right and abs(y0 - top) <= 2 and abs(y1 - bottom) <= 2:
+            covered.append(candidate)
+    if not covered:
+        return None
+    x0 = min(c["bbox"][0] for c in covered)
+    x1 = max(c["bbox"][2] for c in covered)
+    if min(right, x1) - max(left, x0) < .7 * (right - left):
+        return None
+    return _native_edge({**physical, "candidate_ids": [c["id"] for c in covered]},
+                        {physical["view_id"]: view})
+
+
+def _edges_beside_caption(physical, view, caption, detail_frames):
+    # A caption can be read in the full view or in a detail. Both have
+    # already been converted to the same coordinates at this point.
+    center_x = (caption[0] + caption[2]) * view["width"] / 2000
+    center_y = (caption[1] + caption[3]) * view["height"] / 2000
+    found = {}
+    for frame in detail_frames.values():
+        if frame["view_id"] != physical["view_id"] or "vertical_span_px" not in frame:
+            continue
+        left, _, right, _ = frame["crop_px"]
+        top, bottom = frame["vertical_span_px"]
+        if left <= center_x <= right and top - 2 <= center_y <= bottom + 2:
+            edge = _edge_at_dimension_ticks(physical, view, frame)
+            if edge:
+                found[tuple(edge["candidate_ids"])] = edge
+    return list(found.values()) if len(found) == 1 else []
+
+
+def _edge_thickness_proof(edge, view, anchors, value_mm):
+    from use_cases.estimation_geometry_scale import corroborated_scale
+
+    vid = edge["view_id"]
+    scale = corroborated_scale(view, {vid: anchors})
+    if not scale:
+        return None
+    estimated = edge["height_px"] * scale[0]
+    if abs(estimated - value_mm) > max(2 * scale[0], .08 * value_mm):
+        return None
+    return {"view_id": vid, "candidate_ids": edge["candidate_ids"], "scale_ref": scale[1]["source_id"],
+            "edge_thickness_mm": round(estimated, 3)}
+
+
+def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=None, views=None, detail_frames=None,
+                     physical=None, unavailable_edges=frozenset()):
     if not isinstance(notes,list) or len(notes)>MAX_NOTES:
         raise ValueError("Source dimension note limit exceeded")
     sizes,rejected={},[]
@@ -96,12 +235,12 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors):
                and isinstance(quote,str) and 0<len(quote)<=MAX_QUOTE
                and type(value) in (int,float) and isfinite(value) and value>0
                and unit in {"mm","cm","m"})
-        box=note.get("bbox_crop_1000")
-        vid=ref.removeprefix("image:") if valid and ref.startswith("image:") else None
+        frame_id=ref.removeprefix("image:") if valid and ref.startswith("image:") else None
+        detail=(detail_frames or {}).get(frame_id)
+        vid=detail["view_id"] if detail else frame_id
         source_views={row["source"]["view_id"] for row in observed.values() if row["object_id"]==oid}
-        image=(valid and vid in source_views and isinstance(box,list) and len(box)==4
-               and all(type(n) in (int,float) and isfinite(n) and 0<=n<=1000 for n in box)
-               and box[0]<box[2] and box[1]<box[3])
+        box=_normalized_source_box(note, detail or (views or {}).get(vid)) if vid in source_views else None
+        image=bool(valid and box)
         existing=(valid and ref in ledger[oid] and quote in ledger[oid][ref])
         anchor=anchors.get(ref.removeprefix("dimension:")) if valid else None
         bound_anchor=(anchor and anchor["object_id"]==oid and anchor["view_id"] in source_views
@@ -134,24 +273,58 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors):
         explicit_unit=bool(printed_units)
         calibrated_unit=bool(image and not printed_units and proofs)
         normalized_quote=(proofs[0] if proofs and proofs[0]!=(value,unit) else None)
-        if image and axis=="thickness" and not re.search(r"עובי|thick|толщ",quote,re.I):
-            rejected.append({"reason":"thickness_label_missing","supplied":deepcopy(note)});continue
+        edge_proof = None
+        if image and axis == "thickness" and not re.search(r"עובי|thick|толщ", quote, re.I):
+            plain_measurement = bare_number or any(
+                re.fullmatch(r"\d+(?:[.,]\d+)?\s*" + pattern, text) for pattern in units.values())
+            if plain_measurement and physical and physical["view_id"] == vid:
+                edges = [native_edge] if native_edge else []
+                edges.extend(_edges_beside_caption(physical, views[vid], box, detail_frames or {}))
+                for edge in edges:
+                    if _edge_ids(edge) & unavailable_edges:
+                        continue
+                    top, bottom = edge["edge_y"]
+                    gap = max(top - box[3], box[1] - bottom, 0)
+                    if gap <= max(bottom - top, box[3] - box[1]):
+                        edge_proof = _edge_thickness_proof(edge, views[vid], unit_anchors, physical_mm)
+                    if edge_proof:
+                        break
+            if not edge_proof:
+                rejected.append({"reason": "thickness_label_missing_or_edge_unverified", "supplied": deepcopy(note)})
+                continue
+        if bound_anchor and axis == "thickness":
+            if native_edge and native_edge["view_id"] == anchor["view_id"] and anchor["axis"] == "y":
+                span = anchor["bounds"]
+                edge_span = native_edge["edge_y"]
+                tolerance = 2000 / views[native_edge["view_id"]]["height"]
+                if all(abs(a - b) <= tolerance for a, b in zip(span, edge_span)):
+                    edge_proof = _edge_thickness_proof(native_edge, views[native_edge["view_id"]],
+                        [a for a in anchors.values() if a["view_id"] == native_edge["view_id"]], physical_mm)
+            if not edge_proof:
+                rejected.append({"reason": "thickness_anchor_does_not_measure_the_owned_edge", "supplied": deepcopy(note)})
+                continue
         mm=value*{"mm":1,"cm":10,"m":1000}[unit]
         if axis in sizes and abs(sizes[axis]["mm"]-mm)>.01:
             raise ValueError("Different dimensions require distinct physical surfaces")
         if image:
             ref="image-literal:"+vid+":"+sha256(json.dumps([box,quote],ensure_ascii=False).encode()).hexdigest()[:20]
         sizes[axis]={"mm":mm,"basis":"source_note_dimension","refs":[ref],"source_quote":quote,
-                     **({"literal_source":{"view_id":vid,"bbox_crop_1000":box,"recognition":"model_image_transcription"}} if image else {}),
+                     **({"literal_source":{"view_id":vid,"bbox_crop_1000":box,"recognition":"model_image_transcription",
+                        **({"frame_id":frame_id,"bbox_px":note["bbox_px"]} if "bbox_px" in note else {})}} if image else {}),
                      **({"unit_basis":"source_view_dimension_consensus","unit_source_refs":[a["source_id"] for a in unit_anchors]}
                         if calibrated_unit and not explicit_unit else {}),
                      **({"normalized_dimension_anchor":deepcopy(anchor)} if bound_anchor else {}),
+                     **({"native_edge_thickness_proof": edge_proof} if edge_proof else {}),
                      **({"printed_measurement":{"number":normalized_quote[0],"unit":normalized_quote[1]},
                          "normalization":"exact_source_unit_conversion"} if normalized_quote else {})}
     return sizes,rejected
 
 
-def _bind_strict(raw,observed,ledger,anchors=None,views=None):
+def _edge_ids(edge):
+    return {f"edge:{edge['view_id']}:{key}" for key in edge["candidate_ids"]}
+
+
+def _bind_strict(raw,observed,ledger,anchors=None,views=None,detail_frames=None):
     if not isinstance(raw,dict) or not isinstance(raw.get("components"),list) or len(raw["components"])>MAX_COMPONENTS:
         raise ValueError("Source component contract limit exceeded")
     result,used,rejected=[],set(),[]
@@ -181,11 +354,10 @@ def _bind_strict(raw,observed,ledger,anchors=None,views=None):
             if physical is not None:
                 vid=physical.get("view_id") if isinstance(physical,dict) else None
                 view=(views or {}).get(vid) if isinstance(vid,str) else None
-                b=physical.get("bbox_crop_1000") if isinstance(physical,dict) else None
-                if (not view or view.get("object_id")!=oid or not isinstance(b,list) or len(b)!=4
-                        or any(type(n) not in (int,float) or not isfinite(n) or not 0<=n<=1000 for n in b)
-                        or b[0]>=b[2] or b[1]>=b[3]):
+                b=_normalized_source_box(physical, view) if view else None
+                if not view or view.get("object_id")!=oid or b is None:
                     raise ValueError("Physical component region has a foreign or invalid source frame")
+                physical={**physical,"bbox_crop_1000":b}
                 frame=view["bbox_normalized"];l,t,r,bottom=frame
                 region=[l+(r-l)*b[0]/1000,t+(bottom-t)*b[1]/1000,l+(r-l)*b[2]/1000,t+(bottom-t)*b[3]/1000]
                 physical_id="physical:"+vid+":"+sha256(json.dumps(b).encode()).hexdigest()[:20]
@@ -199,11 +371,23 @@ def _bind_strict(raw,observed,ledger,anchors=None,views=None):
                 raise ValueError("Source observation reused or assigned to a foreign object")
             if any((role=="led_strip_run") != (observed[i]["role"]=="lighting") for i in ids):
                 raise ValueError("Component type conflicts with physical evidence")
-            sizes,issues=_note_dimensions(surface.get("dimension_notes"),oid,ids,observed,ledger,anchors or {})
+            native_edge = _native_edge(physical, views or {})
+            unavailable_edges = used | group_used
+            sizes,issues=_note_dimensions(surface.get("dimension_notes"),oid,ids,observed,ledger,anchors or {},
+                                          native_edge=native_edge,views=views,detail_frames=detail_frames,
+                                          physical=physical,unavailable_edges=unavailable_edges)
+            if native_edge:
+                group_used.update(_edge_ids(native_edge) - unavailable_edges)
+            verified_edge = sizes.get("thickness", {}).get("native_edge_thickness_proof")
+            if verified_edge:
+                group_used.update(_edge_ids(verified_edge))
             rejected.extend(issues)
             bound.append({"id":"surface-"+sha256(json.dumps(sorted(owned_ids)).encode()).hexdigest()[:20],
                           "observations":physical_observations,"dimensions":sizes,
                           **({"supporting_observations":context} if physical is not None else {})})
+            if role != "led_strip_run":
+                if outline := _traced_plan_outline(surface.get("plan_source"), oid, views or {}):
+                    bound[-1]["plan_outline"] = outline
             group_used.update(owned_ids)
         used.update(group_used)
         if bound:
@@ -216,12 +400,14 @@ def _bind_strict(raw,observed,ledger,anchors=None,views=None):
                     if min(x[2],y[2])-max(x[0],y[0])>1e-6 and min(x[3],y[3])-max(x[1],y[1])>1e-6:
                         raise ValueError("Physical surfaces overlap in their native plan")
             ident="source-component-"+sha256(json.dumps(sorted(s["id"] for s in bound)).encode()).hexdigest()[:20]
-            result.append({"id":ident,"object_id":oid,"role":role,"surfaces":bound})
+            result.append({"id":ident,"object_id":oid,"role":role,"surfaces":bound,
+                           **({"shelf_mounting": group["shelf_mounting"]}
+                              if role == "fixed_open_shelf" and group.get("shelf_mounting") in SHELF_MOUNTING_TYPES else {})})
     return {"version":VERSION,"components":result,"audit":{"limit":MAX_COMPONENTS,"surface_limit":MAX_SURFACES,
             "observations":len(observed),"represented":len(used),"unassigned_observation_ids":sorted(set(observed)-used),"rejected":rejected}}
 
 
-def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None):
+def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None, detail_frames=None):
     """A rejected extra component cannot erase independently valid siblings.
 
     Validate each component strictly, then reject BOTH owners of a shared physical
@@ -233,7 +419,7 @@ def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None):
     valid,rejected=[],[]
     for group in raw["components"]:
         try:
-            result=_bind_strict({"components":[group]},observed,ledger,anchors,views)
+            result=_bind_strict({"components":[group]},observed,ledger,anchors,views,detail_frames)
             valid.extend(result["components"])
             rejected.extend(result["audit"]["rejected"])
         except ValueError as exc:
@@ -362,6 +548,90 @@ def _same_physical_component(first, second):
     return False
 
 
+def _dimension_detail_frames(views, images, anchors, view_ids):
+    """Show small captions on native vertical dimension tracks at a readable scale."""
+    from tools.probe_estimation_v7_4_visual_front import image_block
+
+    frames, content = {}, []
+    for vid in view_ids:
+        view, blocks = views[vid], images.get(vid, ())
+        if view["projection"] not in EDGE_PROJECTIONS or len(blocks) < 2:
+            continue
+        width, height = view["width"], view["height"]
+        tracks = {}
+        for anchor in anchors.values():
+            if anchor["view_id"] == vid and anchor["axis"] == "y" and anchor.get("across") is not None:
+                top, bottom = (point * height / 1000 for point in anchor["bounds"])
+                if bottom > top:
+                    x = anchor["across"] * width / 1000
+                    track_x = next((track for track in tracks if abs(track - x) <= 2), x)
+                    tracks.setdefault(track_x, []).append((top, bottom, anchor["value_mm"] / (bottom - top)))
+        if not tracks:
+            continue
+        groups = []
+        for x in sorted(tracks):
+            if not groups or x - groups[-1][-1] > 56:
+                groups.append([])
+            groups[-1].append(x)
+        with Image.open(BytesIO(b64decode(blocks[1]["source"]["data"]))) as clean:
+            if clean.size != (width, height):
+                continue
+            nearby_gaps = []
+            for x, spans in tracks.items():
+                spans.sort()
+                for (_, bottom, scale), (top, _, next_scale) in zip(spans, spans[1:]):
+                    gap = (top - bottom) * scale
+                    if 8 <= gap <= 65 and abs(scale - next_scale) <= .08 * scale:
+                        nearby_gaps.append((x, bottom, top))
+                # A short stock dimension can also be the first or last span
+                # of a chain. Use a native panel face to locate its outer tick.
+                first_top, _, top_scale = spans[0]
+                _, last_bottom, bottom_scale = max(spans, key=lambda span: span[1])
+                for panel in view.get("candidates", ()):
+                    left, top, right, bottom = panel["bbox"]
+                    height_px = bottom - top
+                    if (not 0 < height_px <= (right - left) / 4 or left <= x <= right):
+                        continue
+                    if abs(bottom - first_top) <= 2 and 8 <= height_px * top_scale <= 65:
+                        nearby_gaps.append((x, top, bottom))
+                    if abs(top - last_bottom) <= 2 and 8 <= height_px * bottom_scale <= 65:
+                        nearby_gaps.append((x, top, bottom))
+            crops = []
+            for x, top, bottom in nearby_gaps:
+                if any(abs(old_top - top) <= 2 and abs(old_bottom - bottom) <= 2
+                       for *_, (old_top, old_bottom) in crops):
+                    continue
+                related_tracks = [other_x for other_x, start, end in nearby_gaps
+                                  if abs(x - other_x) <= 56 and abs(start - top) <= 2 and abs(end - bottom) <= 2]
+                crops.append((min(related_tracks) - 35, top - 9, max(related_tracks) + 12,
+                              bottom + 9, (top, bottom)))
+                if len(crops) == 4:
+                    break
+            if not crops:
+                groups.sort(key=lambda group: -sum(len(tracks[x]) for x in group))
+                for group in groups[:2]:
+                    spans = [span for x in group for span in tracks[x]]
+                    crops.append((group[0] - 48, min(s[0] for s in spans) - 48,
+                                  group[-1] + 48, max(s[1] for s in spans) + 48, None))
+            for index, (x0, y0, x1, y1, span) in enumerate(crops, 1):
+                crop = (max(0, floor(x0)), max(0, floor(y0)), min(width, ceil(x1)), min(height, ceil(y1)))
+                detail = clean.crop(crop)
+                factor = min(4 if span else 2, 1100 / max(detail.size))
+                if factor > 1:
+                    detail = detail.resize(tuple(round(side * factor) for side in detail.size), Image.Resampling.LANCZOS)
+                data = BytesIO()
+                detail.save(data, format="PNG")
+                frame_id = f"{vid}-dimension-{index:02d}"
+                frames[frame_id] = {"view_id": vid, "width": detail.width, "height": detail.height,
+                                    "crop_px": crop, "view_size_px": clean.size,
+                                    **({"vertical_span_px": span} if span else {})}
+                content.extend([{"type": "text", "text": f"{frame_id}: enlarged dimension track from {vid}, "
+                                f"width {detail.width}, height {detail.height} pixels. Caption evidence only."
+                                + (" Read the numeral between the two close ticks." if span else "")},
+                                image_block(data.getvalue())])
+    return frames, content
+
+
 def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,payload, *, parts=None):
     views = {vid: {**view, "projection": analyze.get("islands", {}).get(vid)} for vid,view in views.items()}
     ledger=source_ledger(input_rows,inventory["objects"])
@@ -391,10 +661,23 @@ def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,pa
         return {"version":VERSION,"components":[],"audit":audit}
     anchors={r["source_id"]:{**r,"object_id":oid} for oid,obj in geometry["objects"].items()
              for rows in obj["printed_dimensions"].values() for r in rows}
+    view_ids = sorted({row["source"]["view_id"] for row in observed.values()})
+    detail_frames, detail_content = _dimension_detail_frames(views, images, anchors, view_ids)
+    full_frames = {vid: {"view_id": vid, "width": views[vid]["width"], "height": views[vid]["height"]}
+                   for vid in view_ids if views[vid].get("width") and views[vid].get("height")}
+    elevations = {
+        vid: [{"id": contour["id"], "bbox_px": contour["bbox"]}
+            for contour in view.get("candidates", ())
+            if 0 < contour["bbox"][3] - contour["bbox"][1] <= (contour["bbox"][2] - contour["bbox"][0]) / 4]
+        for vid, view in views.items() if view["object_id"] in active and view["projection"] in EDGE_PROJECTIONS
+    }
     system="""Bind manufacturing source notes to supplied physical component observations.
 Each object_id is ONE physical commercial object with linked views. Identity is locked.
-Each surface MUST locate its own physical_source {view_id,bbox_crop_1000}, a tight
-0-1000 box around the physical material in the clean supplied view, not its caption.
+Every bbox_px is [left, top, right, bottom] in PIXELS of the exact named image in
+image_frames, with origin at its top left. Right cannot exceed the frame width;
+bottom cannot exceed the frame height. Do not return percentages or 0-1000 values.
+Each surface MUST locate its own physical_source {view_id,bbox_px}, a tight box
+around the physical material in the full clean view, not its caption or detail crop.
 These physical regions own the material quantity. observation_ids are supporting
 source context and can be shared ONLY when distinct primary physical regions prove
 distinct components. A shared plan footprint is not two separately owned surfaces.
@@ -415,11 +698,26 @@ may be smaller than its worktop: prefer explicit outer-panel dimensions in the
 corresponding elevation notes over an underlying cabinet footprint assumption. They may support a worktop
 only when explicit source notes or visible worktop observations establish that worktop.
 Use a distinct native footprint for each surface of a stepped/compound worktop.
+Before reading dimensions, locate where each slab sits in the elevation.
+The worktop seats on top of the lower units. A separate board above those
+units with open space below is a different component. Coplanar worktop
+sections of different depths still use the worktop's own elevation height.
+Keep native IDs only if their contour is physically inside the reported
+panel region. Do not group parallel strips at different elevations as one
+thickness edge.
+Where a linked Top view shows the surface, return plan_source with that view_id
+and its own closed polygon in that full view's pixels. Trace the actual panel
+edges, including a rounded boundary if drawn. Read dashed hidden edges for a
+stacked shelf when they establish its separate footprint. The two footprints
+may overlap on the plan because their elevations differ. Keep the primary
+physical_source on the elevation when useful. Use null plan_source when the
+plan does not establish those edges or for a lighting run. Never report the
+entire cabinet footprint as a shelf outline.
 Read ALL linked views. Do not count alternative views twice or invent hidden parts.
 Cabinet interior shelf-count notes do not identify the visible floating shelf.
 For dimension_notes quote existing source_text with its source_ref, or copy a literal
 annotation VISIBLE in a supplied image. For image transcription use source_ref
-image:<view_id> and bbox_crop_1000 tightly around the TEXT, with its printed number
+image:<frame_id> and bbox_px tightly around the TEXT in that exact frame, with its printed number
 and unit. number/unit may retain the printed pair or be its exact unit conversion,
 for example quote46cm can be number46/unitcm or number460/unitmm. The physical
 value must exactly agree with the quoted measurement. Never invent OCR references.
@@ -430,7 +728,19 @@ at least two supplied normalized anchors in that SAME view establish that unit.
 Keep the exact bare quote and its text crop; never infer units from another view.
 Otherwise bare numbers without units must be left for calibrated geometric measurement.
 length is the long axis, width is physical depth, thickness is stock thickness.
-Do not confuse radius, depth and thickness. Use null bbox_crop_1000 for existing refs.
+Do not confuse radius, depth and thickness. Use null bbox_px for existing refs.
+Check short vertical dimensions at the two faces of each horizontal panel. For a
+bare thickness numeral use the exact caption crop and the native IDs of the panel
+edge in physical_source.candidate_ids. Select those IDs from elevation_panel_candidates.
+The caption may sit alongside the object in a dimension chain. Inspect any enlarged
+dimension tracks for small printed captions. Use the exact detail frame ID and its own
+pixel coordinates when citing its caption. Compare the tick ends to the actual upper
+and lower faces of the panel in the full view. Before returning
+a shelf or worktop, look for its own thickness at both faces, around the panel
+and in its leader callouts, even if length and depth are already complete.
+Never select the
+gap between stacked parts, an outline of the entire cabinet, or a reference line.
+Use an empty candidate_ids list when no native edge matches the physical surface.
 Different depth notes belong to separate surfaces. Never resolve them by averaging.
 No prices, new objects, default dimensions, unsupported seams or invented materials.
 Return JSON with at most """+str(MAX_COMPONENTS)+""" components, """+str(MAX_SURFACES)+""" surfaces per component,
@@ -450,7 +760,13 @@ Use linked-view context IDs to read ALL owned views, never as material quantity.
 Page-review observations are provisional. Reject/reinterpret a mislabeled shelf
 or worktop using the images; a whole shelving unit is not one shelf plane.
 Open shelves may be PARTS WITHIN A CARCASS, not independent wall-hung products.
-Keep their owning block/assembly; do not add wall fixings merely for being open.
+Set shelf_mounting to wall for independent wall-hung or floating shelves, to
+casework if the shelf bears on adjacent furniture, or unknown if unresolved.
+An independent horizontal board along a wall with open air beneath it is
+wall-mounted if no furniture is carrying it. Abutting a column or wall at
+one end does not establish support from casework.
+For a non-shelf component in the same schema branch, use unknown.
+An open shelf inside a carcass does not prove a wall fixing.
 Existing carcass_top/carcass_bottom parts are context: do not invent an additional
 worktop or shelf for the same visible panel unless a distinct extra part is shown
 or explicitly specified. Do not modify those existing carcass/front parts.
@@ -458,10 +774,10 @@ Do not infer a whole-view rectangle to be a panel. Keep source requirements and
 existing worktop_outline/worktop_cutouts intact for their established consumers.
 Do not create prices, labor, appliances for supply, or unrelated carcass/front edits.
 For dimension_notes, source_ref is an exact OCR ledger reference containing the
-verbatim quote, a supplied dimension anchor ID, or image:<view_id> for a note
+verbatim quote, a supplied dimension anchor ID, or image:<frame_id> for a note
 read from the pixels. Observation IDs are not dimension sources. If an OCR block
-does not contain the quoted depth/thickness text, use image:<view_id> and locate
-that printed text in bbox_crop_1000; do not cite a nearby OCR block or panel box.
+does not contain the quoted depth/thickness text, use image:<frame_id> and locate
+that printed text in bbox_px; do not cite a nearby OCR block or panel box.
 """
     existing_horizontal = {oid: [{"role": p["role"], "owner": scope.get("block_id", scope.get("id")),
         "dimensions": p.get("dimensions", {}), "instance_ref": p.get("instance_ref")}
@@ -470,11 +786,15 @@ that printed text in bbox_crop_1000; do not cite a nearby OCR block or panel box
         for oid,obj in (parts or {}).get("objects", {}).items() if oid in active}
     base_context={"source_text":ledger,"source_requirements":required,"observations":observed,
                   "normalized_dimension_anchors":anchors,"projections":analyze["islands"],
+                  "image_frames": {**full_frames, **detail_frames},
+                  "elevation_panel_candidates": elevations,
                   "existing_horizontal_parts": existing_horizontal}
     raw_attempts=[]
     def call(stage,context,validator):
         content=[payload(context)]
-        for vid in sorted({r["source"]["view_id"] for r in observed.values()}):content.extend(images[vid][:2])
+        for vid in view_ids:
+            content.extend(images[vid][:4] if elevations.get(vid) else images[vid][:2])
+        content.extend(detail_content)
         from agents.anthropic_adapter import strip_schema_for_claude
         response_schema=schema()
         for branch in response_schema["properties"]["components"]["items"]["anyOf"]:
@@ -484,14 +804,16 @@ that printed text in bbox_crop_1000; do not cite a nearby OCR block or panel box
                                       if r != "led_strip_run" or any(o["role"] == "lighting" for o in observed.values())]
             surface = fields["surfaces"]["items"]["properties"]
             surface["observation_ids"]["items"]["enum"] = sorted(observed)
-            surface["physical_source"]["properties"]["view_id"]["enum"] = sorted({r["source"]["view_id"] for r in observed.values()})
+            surface["physical_source"]["properties"]["view_id"]["enum"] = view_ids
         params=request(system,content,max_tokens=9000)
         params["output_config"]["format"]={"type":"json_schema","schema":strip_schema_for_claude(response_schema)}
         def validate(raw):
             raw_attempts.append(deepcopy(raw))
             return validator(raw)
         return invoke(stage,params,validate)
-    def issues(result):
+    detail_view_ids = {frame["view_id"] for frame in detail_frames.values()}
+
+    def issues(result, *, search_for_thickness=False):
         rows=list(result["audit"].get("rejected",()))
         present={(c["object_id"],c["role"]) for c in result["components"]}
         rows.extend({"reason":"required_physical_component_missing","object_id":oid,"role":role}
@@ -503,16 +825,24 @@ that printed text in bbox_crop_1000; do not cite a nearby OCR block or panel box
                 if any(not sizes.get(axis,{}).get("mm") for axis in axes):
                     rows.append({"reason":"component_dimensions_unresolved","object_id":c["object_id"],
                                  "role":c["role"],"surface_id":surface["id"]})
+                if (search_for_thickness and c["role"] in {"worktop", "fixed_open_shelf"}
+                        and "thickness" not in sizes
+                        and any(o["source"]["view_id"] in detail_view_ids for o in surface["observations"])):
+                    rows.append({"reason":"check_dimension_track_for_printed_thickness","object_id":c["object_id"],
+                                 "role":c["role"],"surface_id":surface["id"]})
         return rows
+    def bind_components(raw):
+        return bind(raw,observed,ledger,anchors,views,parts=parts,detail_frames=detail_frames)
+
     try:
-        result=call("manufacturing-source-components",base_context,lambda raw:bind(raw,observed,ledger,anchors,views,parts=parts))
+        result=call("manufacturing-source-components",base_context,bind_components)
         initial_raw=raw_attempts[-1]
     except (ValueError,RuntimeError,TimeoutError,APIError) as exc:
         result={"version":VERSION,"components":[],"audit":{"limit":MAX_COMPONENTS,"surface_limit":MAX_SURFACES,
             "observations":len(observed),"represented":0,"unassigned_observation_ids":sorted(observed),
             "status":"binding_failed","error":str(exc),"rejected":[{"reason":str(exc)}]}}
         initial_raw=raw_attempts[-1] if raw_attempts else {"components":[]}
-    initial_issues=issues(result)
+    initial_issues=issues(result,search_for_thickness=True)
     calls=0
     if initial_issues:
         # Protect each physical component, including several shelves with the
@@ -520,14 +850,14 @@ that printed text in bbox_crop_1000; do not cite a nearby OCR block or panel box
         accepted_ids={c["id"] for c in result["components"]}
         original_groups=initial_raw.get("components",()) if isinstance(initial_raw,dict) else ()
         def identity(raw_group):
-            item=bind({"components":[raw_group]},observed,ledger,anchors,views,parts=parts)
+            item=bind_components({"components":[raw_group]})
             return item["components"][0] if len(item["components"])==1 else None
         originals=[(deepcopy(c),identity(c)) for c in original_groups]
         preserved=[]
         for c,bound in originals:
             if not bound or bound["id"] not in accepted_ids:
                 continue
-            check=bind({"components":[c]},observed,ledger,anchors,views,parts=parts)
+            check=bind_components({"components":[c]})
             invalid_notes=[issue.get("supplied") for issue in check["audit"]["rejected"]]
             source_notes=[note for surface in c["surfaces"] for note in surface["dimension_notes"]]
             if any(note not in source_notes for note in invalid_notes):
@@ -540,32 +870,52 @@ that printed text in bbox_crop_1000; do not cite a nearby OCR block or panel box
                     for axis in (("length",) if bound["role"]=="led_strip_run" else ("length","width")))
                     for surface in clean_bound["surfaces"]):
                 preserved.append(cleaned)
-        protected_ids={identity(c)["id"] for c in preserved}
+        protected={component["id"]: component for component in map(identity,preserved)}
         def repaired(raw):
             if not isinstance(raw,dict) or not isinstance(raw.get("components"),list) or len(raw["components"])>MAX_COMPONENTS:
                 raise ValueError("Source component correction contract is invalid")
             replacement=[];replacement_bound=[]
+            thickness_additions={}
             for c in raw["components"]:
                 if not isinstance(c,dict) or c.get("object_id") not in active:
                     raise ValueError("Component correction has a foreign object")
                 if c in preserved:continue
                 bound=identity(c)
-                if bound and any(_same_physical_component(bound,identity(p)) for p in preserved):
+                if bound and bound["id"] in protected and bound["role"] == protected[bound["id"]]["role"]:
+                    original = {s["id"]: s["dimensions"] for s in protected[bound["id"]]["surfaces"]}
+                    for surface in bound["surfaces"]:
+                        dims = surface["dimensions"]
+                        prior = original[surface["id"]]
+                        if ("thickness" not in prior and "thickness" in dims
+                                and all(axis not in dims or dims[axis]["mm"] == dim["mm"]
+                                        for axis, dim in prior.items())):
+                            thickness_additions[surface["id"]] = dims["thickness"]
+                    continue
+                if bound and any(_same_physical_component(bound,p) for p in protected.values()):
                     raise ValueError("Component correction changed an independently measured component")
                 replacement.append(deepcopy(c))
                 if bound:replacement_bound.append(bound)
             replacement.extend(c for c,bound in originals if bound and bound["id"] in accepted_ids
-                and bound["id"] not in protected_ids
+                and bound["id"] not in protected
                 and not any(_same_physical_component(bound,new) for new in replacement_bound))
-            return bind({"components":[*preserved,*replacement]},observed,ledger,anchors,views,parts=parts)
+            corrected=bind_components({"components":[*preserved,*replacement]})
+            for component in corrected["components"]:
+                if component["id"] in protected:
+                    for surface in component["surfaces"]:
+                        if surface["id"] in thickness_additions:
+                            surface["dimensions"]["thickness"] = thickness_additions[surface["id"]]
+            return corrected
         correction={**base_context,"previous_components":initial_raw,"validation_issues":initial_issues,
             "protected_components":preserved,"corrective_call_limit":MAX_CORRECTIVE_CALLS,
             "instruction":"Single corrective pass. Reinspect the original linked images. Resolve physical ownership before dimensions. "
                 "Locate a tight physical_source region for every source-observed component. Use distinct elevation heights for stacked features. "
                 "Observation IDs are supporting context, not physical surface identities; sharing one cannot duplicate its material area. "
                 "Use the actual OCR paragraph containing each quote, or an image transcription with its text crop. "
-                "Bare printed dimension numbers must use the supplied normalized dimension anchor and its established unit. "
-                "Represent every required physical role. Keep protected components exactly unchanged or omit them; runtime retains them. "
+                "For a bare thickness number, use its normalized anchor or the literal caption, the established view unit "
+                "and the native edge IDs. Apply the same thickness search to shelves and worktops. "
+                "Represent every required physical role. Keep protected components exactly unchanged or omit them, "
+                "except to append a missing thickness note with its candidate_ids. If doing so, copy each protected surface's "
+                "original physical_source.view_id, bbox_px and existing length and depth notes exactly. "
                 "Return the same component schema, no new commercial objects, invented references, dimensions or prices."}
         calls=MAX_CORRECTIVE_CALLS
         try:
@@ -589,19 +939,91 @@ def _measure_surface(surface,oid,analyze,views,geometry):
         source=observation["source"];vid=source["view_id"];view=views[vid]
         projection=analyze["islands"][vid]
         calibration=corroborated_scale(view,geometry["objects"][oid]["printed_dimensions"])
-        if not calibration or projection not in {"Front elevation","Rear view","Top view"}:continue
+        if not calibration or projection not in EDGE_PROJECTIONS | {"Top view"}:continue
         scale,anchor=calibration;l,t,r,b=view["bbox_normalized"];a,c,d,e=source["bbox_normalized"]
         width=(d-a)/(r-l)*view["width"]*scale;depth=(e-c)/(b-t)*view["height"]*scale
         refs=[anchor["source_id"],surface["id"]]
-        if "length" not in sizes and width>0:
+        if projection in {"Front elevation","Rear view","Top view"} and "length" not in sizes and width>0:
             sizes["length"]={**dimension(round(width/5)*5,"scaled_projection",refs),"reason":"Calibrated observed extent, preliminary construction geometry."}
         if projection=="Top view" and "width" not in sizes and depth>0:
             sizes["width"]={**dimension(round(depth/5)*5,"scaled_projection",refs),"reason":"Calibrated native footprint depth, preliminary."}
+        if "thickness" not in sizes and projection in EDGE_PROJECTIONS:
+            anchors = geometry["objects"][oid]["printed_dimensions"].get(vid, ())
+            if len({anchor["source_id"] for anchor in anchors}) < 2:
+                continue
+            projected_view = {**view, "projection": projection}
+            edge = _native_edge(source.get("physical_source"), {vid: projected_view})
+            if edge:
+                measured = round(edge["height_px"] * scale, 1)
+                sizes["thickness"] = {
+                    **dimension(measured, "scaled_projection", refs),
+                    "reason": "Measured between both faces of the native panel in a calibrated elevation.",
+                    "native_edge_thickness_proof": edge,
+                }
     return sizes
 
 
+def _verified_plan_outline(surface, oid, sizes, views, geometry):
+    from use_cases.estimation_geometry_scale import corroborated_scale
+
+    options = [surface["plan_outline"]] if surface.get("plan_outline") else []
+    for observation in (*surface["observations"], *surface.get("supporting_observations", ())):
+        if observation["role"] != "native_footprint_candidate":
+            continue
+        source = observation["source"]
+        vid = source["view_id"]
+        candidate = next((c for c in views[vid].get("candidates", ()) if c["id"] == source["candidate_id"]), None)
+        if candidate and candidate.get("polygon"):
+            options.append({"view_id": vid, "polygon_px": candidate["polygon"],
+                            "geometry_basis": "model_traced_source_contour"})
+    known = sorted(sizes.get(k, {}).get("mm") or 0 for k in ("length", "width"))
+    if not all(known):
+        return None
+    for outline in options:
+        view = views[outline["view_id"]]
+        calibration = corroborated_scale(view, geometry["objects"][oid]["printed_dimensions"])
+        if not calibration:
+            continue
+        scale, anchor = calibration
+        extents = sorted((max(axis) - min(axis)) * scale for axis in zip(*outline["polygon_px"]))
+        if all(abs(a - b) <= max(12, .08 * b) for a, b in zip(extents, known)):
+            return {**outline, "scale_ref": anchor["source_id"]}
+    return None
+
+
+def _uses_existing_tabletop(component, scopes, views):
+    # Independently compiled tabletops already own specific native contours.
+    # A sourced worktop may use those contours as context but cannot create
+    # a second material quantity for the same physical plane.
+    existing = {ref for scope in scopes for row in scope["parts"] if row["role"] == "tabletop"
+                for dim in row["dimensions"].values() for ref in dim.get("refs", ())}
+    if not existing:
+        return False
+    for surface in component["surfaces"]:
+        matched = False
+        for observation in surface["observations"]:
+            source = observation["source"]
+            vid = source["view_id"]
+            physical = source.get("physical_source")
+            if not physical:
+                matched |= f'{vid}:{source.get("candidate_id")}' in existing
+                continue
+            view = views[vid]
+            l, t, r, b = physical["bbox_crop_1000"]
+            for candidate in view.get("candidates", ()):
+                if f'{vid}:{candidate["id"]}' not in existing:
+                    continue
+                x0, y0, x1, y1 = candidate["bbox"]
+                matched |= (l <= (x0 + x1) * 500 / view["width"] <= r
+                            and t <= (y0 + y1) * 500 / view["height"] <= b)
+        if not matched:
+            return False
+    return True
+
+
 def compile_components(parts,inventory,analyze,views,geometry,binding):
-    from use_cases.estimation_cb_geometry_parts import part,stock,dimension
+    from use_cases.estimation_cb_geometry_parts import dimension, is_explicit_solid_wood_note, part, stock
+    from use_cases.solid_wood import DEFAULT_BUTCHER_BLOCK_THICKNESS_MM, purchased_solid_panel
     for retained in binding["audit"].get("retained_existing_parts", ()):
         owners=list(dict.fromkeys(p["owner_id"] for p in retained["parts"]))
         for finding in inventory["objects"][retained["object_id"]]["source_review_findings"]:
@@ -614,6 +1036,8 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
         if any(p.get("instance_ref")==ident for s in scopes for p in s["parts"]):continue
         target=None
         if role=="worktop":
+            if _uses_existing_tabletop(component, scopes, views):
+                continue
             worktops=[s for s in obj["shared_parts"] if s.get("role")=="worktop"]
             represented=[p for s in worktops for p in s["parts"] if p["role"]=="shared_worktop" and (
                 (p.get("worktop_outline",{}).get("area_basis")=="gross_plan_outline" and p["worktop_outline"].get("surfaces"))
@@ -621,13 +1045,21 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
             if represented:continue
             if len(worktops)==1:target=worktops[0]
         measured=[_measure_surface(s,oid,analyze,views,geometry) for s in component["surfaces"]]
+        plan_outlines = [_verified_plan_outline(s, oid, dims, views, geometry)
+                         for s, dims in zip(component["surfaces"], measured)]
         sources=[o["source"] for s in component["surfaces"] for o in s["observations"]]
-        timber=any(r.get("polarity")=="required" and r.get("scope")!="unresolved"
-                   and r["kind"]=="material" and set(r.get("concepts",())) & {"material.butcher_block","material.solid_wood"}
-                   and (role=="worktop" and set(r["roles"]) & {"tabletop","shared_worktop"} or role in r["roles"])
-                   for r in analyze.get("understanding",{}).get(oid,{}).get("source_requirements",()))
+        stock_requirements=[r for r in analyze.get("understanding",{}).get(oid,{}).get("source_requirements",())
+                   if r.get("polarity")=="required" and r.get("scope")!="unresolved" and r["kind"]=="material"
+                   and (role=="worktop" and set(r["roles"]) & {"tabletop","shared_worktop"} or role in r["roles"])]
+        stock_concepts={concept for r in stock_requirements for concept in r.get("concepts",())}
+        purchased_panel = "material.butcher_block" in stock_concepts or any(
+            is_explicit_solid_wood_note(text) and purchased_solid_panel(text)
+            for req in stock_requirements for text in (req.get("quote", ""), req.get("value", ""))
+        )
+        provisional = (DEFAULT_BUTCHER_BLOCK_THICKNESS_MM if purchased_panel else
+                       30 if role == "worktop" or "material.solid_wood" in stock_concepts else 17)
         thicknesses=[s["thickness"] for s in measured if "thickness" in s]
-        thickness=deepcopy(thicknesses[0]) if thicknesses and len({t["mm"] for t in thicknesses})==1 else {**stock(30 if role=="worktop" or timber else 17),"policy":VERSION}
+        thickness=deepcopy(thicknesses[0]) if thicknesses and len({t["mm"] for t in thicknesses})==1 else {**stock(provisional),"policy":VERSION}
         if role=="worktop":
             resolved=all(all(d.get(k,{}).get("mm") for k in ("length","width")) for d in measured)
             length=dimension(sum(d["length"]["mm"] for d in measured) if resolved else None,"construction_assumption",[ident])
@@ -635,11 +1067,11 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
             row=part("shared_worktop",material="source-specified worktop stock",length=length,width=width,thickness=thickness)
             if resolved:
                 surfaces=[]
-                for s,d in zip(component["surfaces"],measured):
+                for s,d,outline in zip(component["surfaces"],measured,plan_outlines):
                     l,w=d["length"]["mm"],d["width"]["mm"]
                     surfaces.append({"id":s["id"],"material_role":"main_worktop","area_m2":round(l*w/1_000_000,6),
                         "polygon_mm":[[0,0],[l,0],[l,w],[0,w]],"coordinate_frame":"surface_local_mm",
-                        "dimensions":d,"observations":deepcopy(s["observations"])})
+                        "dimensions":d,"observations":deepcopy(s["observations"]), **(outline or {})})
                 row["worktop_outline"]={"area_basis":"gross_plan_outline","geometry_basis":VERSION,
                     "source_refs":[ident],"surfaces":surfaces,"kitchen_worktop":False}
         else:
@@ -651,8 +1083,12 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
                 for k in ("length","width"):sizes.setdefault(k,dimension(None,"unresolved",[ident]))
                 sizes["thickness"]=thickness
             row=part(role,material="LED strip standard output" if role=="led_strip_run" else "visible shelf panel stock",**sizes)
+            if role == "fixed_open_shelf" and plan_outlines[0]:
+                row["shelf_outline"] = {"outer": plan_outlines[0]}
         row.update(instance_ref=ident,inventory_item_id=target["id"] if target else ident,count_refs=[ident],
                    quantity_basis="one distinct source-observed component",source_component_binding=deepcopy(component),construction_policy=VERSION)
+        if role == "fixed_open_shelf" and component.get("shelf_mounting") in SHELF_MOUNTING_TYPES:
+            row["shelf_mounting"] = component["shelf_mounting"]
         if target is not None:
             scope_id=target["id"]
             removed=[p for p in target["parts"] if p["role"]=="shared_worktop"]

@@ -19,6 +19,10 @@ MAX_ROLES = 12
 KINDS = ("material", "finish", "decor", "quantity", "hardware", "operation", "dimension", "exclusion", "other")
 SCOPES = ("all_matching_parts", "all_cabinets", "located_feature", "unresolved")
 POLARITIES = ("required", "excluded", "alternative", "uncertain")
+HORIZONTAL_STOCK_ROLES = {"tabletop", "shared_worktop", "fixed_open_shelf"}
+DIRECT_THICKNESS_BASES = {"source_note_dimension", "printed_dimension", "ocr_material_note"}
+LIGHTING_TEXT = re.compile(r"תאור|lighting|light\s+(?:fitting|fixture)|освещ|подсвет|светиль|\bLED\b", re.I)
+LIGHTING_GROOVE = re.compile(r"חריץ|\bgroove\b|паз", re.I)
 ROLES = ("carcass_side", "carcass_top", "carcass_bottom", "carcass_back", "drawer_bay_divider",
          "drawer_box_side", "drawer_box_end", "drawer_box_bottom", "cabinet_shelf", "fixed_open_shelf", "pull_out_shelf",
          "door_front", "drawer_front", "lift_up_front", "fixed_panel", "closure_exterior_skin",
@@ -233,8 +237,7 @@ def apply_source_requirements(parts, analyze):
             # A requested attachment need not already exist before its carrier
             # can be identified. Keep every explicit physical carrier role.
             semantic = req["quote"] + " " + req["value"]
-            lighting = req["kind"] in {"operation", "hardware"} and bool(re.search(
-                r"תאור|lighting|light fitting|светиль", semantic, re.I))
+            lighting = req["kind"] in {"operation", "hardware"} and bool(LIGHTING_TEXT.search(semantic))
             carrier_roles = target_roles - {"led_strip_run"} if lighting else target_roles
             if lighting and carrier_roles:
                 matching = [(scope, p) for scope, p in matching if p["role"] in carrier_roles]
@@ -313,7 +316,11 @@ def apply_source_requirements(parts, analyze):
                                              "canonical_name_hint":handle_name}})
                 if (lighting and p["role"] not in {"light_fixture", "led_strip_run"}):
                     ref=p.get("instance_ref")
-                    if ref and not any(x["role"]=="light_fixture" and x.get("instance_ref")==ref for x in scope["parts"]):
+                    linear = p["role"] == "fixed_open_shelf" and bool(LIGHTING_GROOVE.search(semantic))
+                    if ref and linear:
+                        _apply_shelf_lighting(scope, p, req)
+                    elif ref and not any(x["role"] in {"light_fixture", "led_strip_run"}
+                                         and x.get("instance_ref")==ref for x in scope["parts"]):
                         scope["parts"].append({**part("light_fixture",req["quantity"] or 1,material="Integrated light fixture"),
                             "unit":"piece","instance_ref":ref,"count_refs":[ref,req["source_ref"]],
                             "quantity_basis":"source_evidence" if req["quantity"] else "construction_assumption",
@@ -341,6 +348,74 @@ def apply_source_requirements(parts, analyze):
                 state.setdefault("reason", "no_unique_matching_part")
             dispositions.append(state)
         obj["requirement_dispositions"] = dispositions
+        applied = {item["requirement_id"] for item in dispositions if item["status"] == "applied"}
+        for req in requirements:
+            if (req["id"] in applied and req["kind"] == "material" and req["polarity"] == "required"
+                    and req["scope"] == "located_feature" and set(req["roles"]) <= HORIZONTAL_STOCK_ROLES):
+                _share_horizontal_stock_thickness(req, scopes)
+
+
+def _apply_shelf_lighting(scope, shelf, req):
+    from use_cases.estimation_cb_geometry_parts import derived, part
+
+    ref = shelf["instance_ref"]
+    runs = [p for p in scope["parts"] if p["role"] == "led_strip_run"]
+    run = next((p for p in runs if p.get("instance_ref") == ref), None)
+    if run is None and len(runs) == 1 and sum(p["role"] == "fixed_open_shelf" for p in scope["parts"]) == 1:
+        run = runs[0]
+    if run is None and not runs:
+        run = {**part("led_strip_run", shelf["quantity"], material="LED strip"),
+               "unit": "run", "instance_ref": ref, "construction_policy": VERSION}
+        scope["parts"].append(run)
+    if run is None:
+        return
+    if not run["dimensions"].get("length", {}).get("mm"):
+        span = shelf["dimensions"].get("length", {"mm": None, "refs": []})
+        run["dimensions"]["length"] = derived("construction_assumption", [span], lambda mm: mm,
+            reason="Estimated one integrated lighting run along the owning shelf groove.")
+    run["count_refs"] = list(dict.fromkeys([*run.get("count_refs", ()), ref, req["source_ref"]]))
+    run["source_requirement_ids"] = list(dict.fromkeys([*run.get("source_requirement_ids", ()), req["id"]]))
+    scope["parts"][:] = [p for p in scope["parts"] if not (
+        p["role"] == "light_fixture" and p.get("instance_ref") == ref)]
+
+
+def _share_horizontal_stock_thickness(requirement, scopes):
+    """Use one scoped stock clause and one directly supported nominal thickness."""
+    from use_cases.solid_wood import PANEL_PROJECTION_TOLERANCE_MM
+
+    rows = [p for scope in scopes for p in scope["parts"]
+            if p["role"] in HORIZONTAL_STOCK_ROLES and requirement["id"] in p.get("source_requirement_ids", ())]
+    if len(rows) < 2:
+        return
+    entries = []
+    for row in rows:
+        surfaces = row.get("worktop_outline", {}).get("surfaces", ())
+        entries.append(row["dimensions"])
+        entries.extend(s["dimensions"] for s in surfaces if "dimensions" in s)
+    direct = [dims["thickness"] for dims in entries if dims.get("thickness", {}).get("mm")
+              and dims["thickness"].get("basis") in DIRECT_THICKNESS_BASES]
+    nominals = {d["mm"] for d in direct}
+    if len(nominals) != 1:
+        return
+    nominal, = nominals
+    refs = [requirement["source_ref"], *(ref for d in direct for ref in d.get("refs", ()))]
+    for dims in entries:
+        prior = dims.get("thickness", {})
+        basis, mm = prior.get("basis"), prior.get("mm")
+        if prior.get("shared_stock_requirement_id") == requirement["id"]:
+            continue
+        if mm and basis not in {"scaled_projection", "construction_assumption", "unresolved"}:
+            continue
+        measured = mm if basis == "scaled_projection" else None
+        if measured is not None and abs(measured - nominal) > PANEL_PROJECTION_TOLERANCE_MM:
+            continue
+        dims["thickness"] = {
+            "mm": nominal, "basis": "construction_assumption",
+            "refs": list(dict.fromkeys([*refs, *prior.get("refs", ())])),
+            "shared_stock_requirement_id": requirement["id"],
+            "reason": "Confirmed nominal thickness of the explicitly shared panel stock.",
+            **({"measured_mm": measured} if measured is not None else {}),
+        }
 
 
 def aggregate_unpriced_rows(rows):

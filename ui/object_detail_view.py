@@ -344,10 +344,11 @@ def material_preview_rows(data: dict[str, object]) -> list[dict[str, object]]:
 def front_panels_html(groups) -> str:
     controls = []
     for group in groups or ():
-        label = "Front panels"
+        label = "Visible panels"
         if len(groups) > 1:
             label += f" · {group.get('thickness_mm') or '—'} mm"
-        options = group["options"] if group.get("source_choice") else [
+        options = group["options"] if any(option["value"] == group.get("source_choice")
+                                          for option in group["options"]) else [
             {"value": "source", "label": group["source_name"]}, *group["options"],
         ]
         option_html = "".join(
@@ -396,7 +397,7 @@ def _material_groups_html(section, header):
     result = []
     for key, title in MATERIAL_GROUPS:
         rows = grouped[key]
-        if key == "fronts" and not rows:
+        if key in {"fronts", "plinth"} and not rows:
             continue
         controls = ""
         hidden = " hidden" if not rows and not controls else ""

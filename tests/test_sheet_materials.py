@@ -15,10 +15,62 @@ def test_front_and_body_have_independent_scopes_and_share_one_rounded_purchase()
     assert len(groups) == 2
     assert {g['front']: len(g['part_ids']) for g in groups} == {True: 3, False: 2}
     rows = sheet_rows(plan, _material_rows_from_plan(plan, object_id='one'), lines, 'one')
-    assert {r['material_usage'] for r in rows} == {'carcass · 2 pc', 'front panels · 3 pc'}
+    assert {r['material_usage'] for r in rows} == {'carcass · 2 pc', 'visible panels · 3 pc'}
     assert sum(r['purchase_quantity_value'] for r in rows) == 1
     assert sum(r['total'] for r in rows) == sum(r['total_cost'] for r in plan['lines'])
     assert plan == original
+
+
+def test_plinth_has_its_own_editor_and_does_not_move_other_parts_when_changed():
+    from ui.material_groups import material_group_rows
+
+    plan, lines, context = _patch_witness()
+    source = next(source for row in lines for source in row['raw_agent_json']['facts']['part_sources']
+                  if source['role'] == 'carcass_side')
+    source['role'] = 'plinth_visible_run'
+    groups = sheet_panel_controls(plan, lines, 'one')
+    plinth, = (group for group in groups if group['material_class'] == 'plinth_panels')
+    assert plinth['part_ids'] == [source['part_id']]
+    rows = sheet_rows(plan, _material_rows_from_plan(plan, object_id='one'), lines, 'one')
+    grouped = material_group_rows(rows)
+    assert len(grouped['plinth']) == len(grouped['fronts']) == len(grouped['panels']) == 1
+    assert sum(row['total'] for row in rows) == sum(line['total_cost'] for line in plan['lines'])
+    assert sum(row['purchase_quantity_value'] for row in rows) == 1
+    changed, facts, _ = patch_front_material_plan(
+        plan, object_id='one', source_lines=lines, choices={plinth['id']: 'veneered_mdf@18'},
+        contexts={'mdf_hdf': context}, sheet_groups=groups,
+    )
+    assert [part['part_id'] for part in facts[plinth['id']]['part_sources']] == plinth['part_ids']
+    assert [group for group in changed['sheet_panel_groups']['one'] if group['id'] != plinth['id']] == [
+        group for group in groups if group['id'] != plinth['id']
+    ]
+
+
+def test_plinth_with_matching_acrylic_joins_the_existing_decor_purchase():
+    plan, lines, context = _patch_witness()
+    catalogs = context['catalogs']
+    raw_mdf = next(p for p in catalogs['reference_positions'] if p['family_code'] == 'mdf_hdf')
+    acrylic = {**raw_mdf, 'reference_position_id': 'acrylic', 'canonical_name': 'MDF acrylic one-sided',
+               'specifications': {**raw_mdf['specifications'], 'surface': 'acrylic_one_sided'}}
+    catalogs['reference_positions'].append(acrylic)
+    side = next(p for row in lines for p in row['raw_agent_json']['facts']['part_sources']
+                if p['role'] == 'carcass_side')
+    side['role'] = 'plinth_visible_run'
+    groups = sheet_panel_controls(plan, lines, 'one')
+    front, = (g for g in groups if g['front'])
+    plinth, = (g for g in groups if g['material_class'] == 'plinth_panels')
+    front['finish_group'] = 'ivory'
+    catalog_by_family = {family: context for family in context['families']}
+    choices = available_choices(plinth, catalog_by_family)
+    assert [c['value'] for c in choices if c['value'].startswith('acrylic')] == ['acrylic_one_sided']
+    plan, _, _ = patch_front_material_plan(plan, object_id='one', source_lines=lines, sheet_groups=groups,
+        choices={front['id']: 'acrylic_one_sided@17'}, contexts=catalog_by_family)
+    groups = sheet_panel_controls(plan, lines, 'one')
+    plan, _, _ = patch_front_material_plan(plan, object_id='one', source_lines=lines, sheet_groups=groups,
+        choices={plinth['id']: 'acrylic_one_sided@17'}, contexts=catalog_by_family)
+    shared, = [line for line in plan['lines'] if 'acrylic' in line['selection_key']]
+    assert shared['selection_key'].endswith('|decor=ivory') and shared['purchase_quantity'] == 1
+    assert {a['part_id'] for a in shared['allocations']} == set(front['part_ids'] + plinth['part_ids'])
 
 
 def test_scope_replacement_keeps_all_part_geometry_and_other_scope_stock():

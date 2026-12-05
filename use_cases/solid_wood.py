@@ -14,6 +14,50 @@ VERSION = 'solid_wood_v1'
 FAMILY = 'timber_solid_wood_panel'
 PACE = Decimal('1.25')
 STOCK_THICKNESSES = (25, 32, 38, 50, 63, 75, 100)
+DEFAULT_BUTCHER_BLOCK_THICKNESS_MM = 40
+PANEL_PROJECTION_TOLERANCE_MM = 4
+_BUTCHER_BLOCK = re.compile(r"\bbutcher[ -]+block\b|בוצ[׳']?ר|бучер|бутчер", re.I)
+_LAMINATED_WOOD = re.compile(
+    r"\bedge[ -]+glued\b|\bfinger[ -]+jointed\b|\bglue[ -]+laminated\b|"
+    r"кле[её]н\w*\s+(?:мебельн\w*\s+)?щит|לאמי", re.I,
+)
+_WOOD_SUBSTANCE = re.compile(
+    r"\b(?:wood|timber|oak|ash|beech|maple|walnut|pine|birch)\b|"
+    r"дуб|массив|дерев|орех|сосн|ясен|бук|кл[её]н|עץ|אלון|אגוז|אורן", re.I,
+)
+_PANEL_THICKNESS_NOTE = re.compile(
+    r"(?:\bthickness\b|\bthk\b|толщин\w*|עובי)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*"
+    r"(mm|cm|мм|см|מ[״\"]?מ|ס[״\"]?מ)\b", re.I,
+)
+
+
+def purchased_solid_panel(text):
+    return bool(_BUTCHER_BLOCK.search(text) or (_LAMINATED_WOOD.search(text) and _WOOD_SUBSTANCE.search(text)))
+
+
+def purchased_panel_thickness(measurement, text, source_refs=()):
+    """Use the owned measurement or explicit material parameter before stock defaults."""
+    basis = str(measurement.get('basis') or '')
+    measured = positive(measurement.get('mm'))
+    if measured and basis != 'scaled_projection' and 'assumption' not in basis and 'default' not in basis:
+        return measurement
+    if match := _PANEL_THICKNESS_NOTE.search(text):
+        mm = float(match[1].replace(',', '.')) * (10 if match[2].casefold()[0] in 'cсס' else 1)
+        return {'mm': mm, 'basis': 'ocr_material_note', 'refs': list(source_refs), 'source_quote': match[0]}
+    if measured and measurement.get('shared_stock_requirement_id'):
+        return measurement
+    if basis == 'scaled_projection' and measured:
+        if purchased_solid_panel(text):
+            nearest = min((20, 30, 40), key=lambda nominal: abs(nominal - measured))
+            if abs(nearest - measured) <= PANEL_PROJECTION_TOLERANCE_MM:
+                return {**measurement, 'mm': nearest, 'basis': 'construction_assumption',
+                        'reason': 'Nominal stock thickness estimated from the native panel edge.',
+                        'measured_mm': float(measured)}
+        return measurement
+    if purchased_solid_panel(text):
+        return {'mm': DEFAULT_BUTCHER_BLOCK_THICKNESS_MM, 'basis': 'construction_assumption',
+                'refs': [], 'reason': 'Standard purchased solid wood panel thickness for estimating.'}
+    return measurement
 
 
 def positive(value):
@@ -46,7 +90,8 @@ def stock_recipe(source, material=None):
         return None
     length, width, thickness = values
     finished = bool(re.search(r'\b(?:prefinished|finished component|finished tabletop)\b|готов(?:ая|ую) столешниц|מצופה', text, re.I))
-    panel = finished or bool(re.search(r'\b(?:ready[ -]?panel|purchased[ -]?panel|glued[ -]?panel|edge[ -]?glued|butcher[ -]?block|lamella panel)\b|готов\w*\s+щит|покупн\w*\s+щит|לאמי|בוצ.?ר', text, re.I))
+    panel = (finished or purchased_solid_panel(text) or
+             bool(re.search(r'\b(?:ready[ -]?panel|purchased[ -]?panel|glued[ -]?panel|lamella panel)\b|готов\w*\s+щит|покупн\w*\s+щит', text, re.I)))
     stock_form = 'finished_component' if finished else 'ready_panel' if panel else 'boards'
     raw = positive(spec.get('rough_thickness_mm'))
     explicit = re.search(r'(?:dry\s+boards?|rough\s+(?:stock|boards?)|boards?|доск\w*|заготовк\w*)[^\n,;]{0,35}?(\d+(?:[.,]\d+)?)\s*(?:mm|мм)\b', text, re.I)
@@ -77,6 +122,9 @@ def stock_recipe(source, material=None):
             if re.search(pattern, text, re.I):
                 species = name
                 break
+    estimated_oak = stock_form == 'ready_panel' and not species and purchased_solid_panel(text)
+    if estimated_oak:
+        species = 'oak'
     grade = str(spec.get('grade') or '').strip().casefold()
     if not grade:
         grade = ('premium clear' if re.search(r'premium clear|clear grade|без сучков|чистосорт', text, re.I) else
@@ -92,7 +140,10 @@ def stock_recipe(source, material=None):
             'profile': bool(re.search(r'\bchamfer|edge[^.;]{0,12}radius|radius[^.;]{0,12}edge|\bR\s*\d+|רדיוס|מעוגל|עיגול|rounded|פאזה|фаск|скруглен\w*\s+кром', text, re.I)),
             'groove': bool(re.search(r'\bgroove\b|חריץ|паз', text, re.I)),
             'unsupported_geometry': source.get('shape') not in (None, '', 'rectangle', 'rectangular') or bool(source.get('worktop_cutouts') or source.get('has_internal_cutouts') or source.get('cutouts')),
-            'assumptions': ['Dry rough stock estimating recipe; purchased blank allowances included once.'] if stock_form == 'boards' else []}
+            'assumptions': (['Dry rough stock estimating recipe; purchased blank allowances included once.']
+                            if stock_form == 'boards' else
+                            ['Oak estimating default for a purchased solid wood panel with unspecified species.']
+                            if estimated_oak else [])}
 
 
 def collect_parts(plan, *, object_id=None, source_lines=()):
@@ -232,6 +283,11 @@ def reference_stock_context(material, specifications, positions):
                          if positive((position.get('specifications') or {}).get('thickness_mm',
                               (position.get('specifications') or {}).get('thickness'))) == thickness
                          and any(price.get('unit') not in {'m3', 'm³'} for price in position.get('prices', ()))]
+            positions = [
+                {**position, 'supply_formats': [fmt for fmt in position['supply_formats']
+                                               if fmt.get('purchase_unit') == 'sheet']}
+                if position.get('supply_formats') else position for position in positions
+            ]
         return dict(specifications), positions, None
     spec = dict(specifications)
     species = str(spec.get('species') or '').casefold()

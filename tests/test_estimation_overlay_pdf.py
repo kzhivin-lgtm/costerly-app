@@ -105,6 +105,45 @@ def test_complementary_views_in_one_pdf_per_layer():
             assert "2 of 2 blocks shown in this PDF." in page.get_text()
 
 
+@pytest.mark.parametrize("bound", [True, False])
+def test_top_surfaces_are_appended_only_to_block_and_keep_unbound_contours_honest(bound):
+    with pymupdf.open() as source:
+        for label in ("Cabinet elevation", "Owned plan", "Other object plan"):
+            source.new_page(width=220, height=100).insert_text((40, 40), label)
+        pdf = source.tobytes()
+    views = [{"view_id": f"view-00{page}", "object_id": "other" if page == 3 else "cabinet",
+              "page": page, "number": page, "bbox_normalized": [0, 0, 1, 1],
+              "width": 1100, "height": 500, "candidates": []} for page in (1, 2, 3)]
+    contour = [(100, 80), (680, 80), (680, 370), (100, 370)]
+    result = {"source_audit_sha256": "audit", "islands": {
+        "view-001": "Front elevation", "view-002": "Top view", "view-003": "Top view",
+    }, "objects": {"cabinet": {"front": {"faces": []}, "planner": {"blocks": [
+        {"id": "B01", "appearances": [], "envelopes": {"view-001": {"polygons_px": [contour]}}},
+    ]}}}}
+    surface = {"view_id": "view-002" if bound else "view-001", "polygon_px": contour, "polygon_mm": contour}
+    foreign = {"view_id": "view-003", "polygon_px": contour}
+    parts = {"source_audit_sha256": "audit", "objects": {"cabinet": {"parts": [
+        {"role": "shared_worktop", "worktop_outline": {"surfaces": [surface, foreign]}},
+        {"role": "fixed_open_shelf", "source_component_binding": {"surfaces": [{"observations": [{"source": {
+            "view_id": "view-001", "physical_source": {"bbox_crop_1000": [100, 100, 900, 400]},
+        }}]}]}},
+    ]}}}
+    before = {layer: data for _, layer, data in build_overlay_pdfs(pdf, result, views)}
+    after = {layer: data for _, layer, data in build_overlay_pdfs(pdf, result, views, parts_report=parts)}
+    with pymupdf.open(stream=after["front"], filetype="pdf") as front:
+        assert len(front) == 1
+        assert "Top Surfaces" not in front[0].get_text()
+    with (pymupdf.open(stream=after["block"], filetype="pdf") as block,
+          pymupdf.open(stream=before["block"], filetype="pdf") as original):
+        assert len(block) == 2
+        assert block[0].get_pixmap().samples == original[0].get_pixmap().samples
+        appendix = block[1]
+        text = appendix.get_text()
+        assert "Top Surfaces" in text and "Owned plan" in text and "Other object plan" not in text
+        assert "Shelf surfaces: 1" in text and f"Worktop surfaces: {1 if bound else 2}" in text
+        assert len([path for path in appendix.get_drawings() if path["width"] == 2]) == int(bound)
+
+
 def test_block_outline_removes_shared_edges_and_preserves_concavity():
     rectangles = [[(0, 0), (100, 0), (100, 30), (0, 30)],
                   [(0, 30), (30, 30), (30, 100), (0, 100)]]

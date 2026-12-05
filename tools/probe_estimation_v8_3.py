@@ -68,11 +68,16 @@ Do not infer solid wood from grain, colour or a species name. Choose "solid_wood
 if a drawing note explicitly specifies solid wood for that role. For "solid_wood" also
 return "source_ref" from material_notes and a verbatim "source_quote" naming the role
 and solid material. If a note specifies another material, omit that role here.
-Use the clearest coloured or axonometric view for finish, and the drawing annotations
-and measured elevations for geometry. Extend a finish to another visible panel when
-the rendering shows that it shares the same identified decor. Plain colour or hatch
-in isolation does not establish veneer. Report different surfaces separately even when
-they share a role. Use the same finish group only for corroborated matching decor.
+Use drawings and annotations to identify the surfaces that remain exposed after
+installation. A render, when present, is additional evidence. A common exterior
+finish also covers exposed fixed panels and cabinet ends unless a more specific
+note specifies a different finish. Do not extend it to panels hidden against a
+wall, another cabinet or inside the enclosure. Record only the observed
+surfaces here. A physical pair of casework sides can share stock downstream
+when one side is exposed, unless a specific finish is given for the other.
+Plain colour or hatch in isolation does not establish veneer. Report different
+surfaces separately even when they share a role. Use the same finish group for
+exterior surfaces covered by the same finish requirement or corroborated decor.
 Allowed roles: seat_cover (seat or base cover), drawer_front, door_front, lift_up_front,
 fixed_panel, frame_cap, frame_side, frame_backing, vertical_rib, tabletop,
 tabletop_underlayer (visible lower plate), carcass_side (visible exterior sides).
@@ -110,7 +115,11 @@ fronts on the other elevation. Identify the visual sign that supports movement.
 On an elevated row, a short wide closed panel can lift up, but a tall front
 cannot be identified as lift-up from its location. A stack of horizontal
 moving panels can be drawers. Distinguish an open shelf interior from a closed
-front and distinguish a vertical door from a side or an end filler. Use
+front and distinguish a vertical door from a side or an end filler. Check
+each bounded face for its own edge pull and opening strokes. Paired diagonal
+strokes can form a chevron on one leaf or an X over two neighboring leaves.
+Keep a narrow dimensioned closure separate from the full-width moving leaf
+next to it. Use
 unresolved_front when evidence conflicts. Return exactly one decision per
 supplied ID and no other contours. Use at most five words of visual evidence
 per decision. Identify a worktop separately when visible."""
@@ -565,7 +574,8 @@ def stack_and_profiles(views, projections, detection, front):
     return protected, corrections
 
 
-def review_elevations(invoke, views, frames, images, projections, front, protected, corrections, *, audit):
+def review_elevations(invoke, views, frames, images, projections, front, protected, corrections, *,
+                      audit, panel_tiles=None):
     candidates, content = [], []
     covered = {(row["view_id"], row["candidate_id"]) for row in corrections} | protected
     for vid in views:
@@ -584,6 +594,12 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
     for vid, view in views.items():
         if view["object_id"] in object_ids:
             content.extend(images[vid] if vid in candidate_views else images[vid][:2])
+    from tools.probe_estimation_v7_4_visual_front import image_block
+
+    for (vid, cid), tile in (panel_tiles or {}).items():
+        if (vid, cid) in keys:
+            content.extend([{"type": "text", "text": f"{vid}:{cid}: exact contour interior. "
+                             "Inspect this panel's own handle and opening strokes here."}, image_block(tile)])
     content.append(payload({"review_candidates": [
         {"id": f'{face["view_id"]}:{face["candidate_id"]}', "bbox_px": face["bbox_px"]}
         for face in candidates
@@ -787,6 +803,7 @@ def source_routes(pdf, views, projections):
 def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front, detection,
                           *, component_observations=None):
     from tools.probe_cb_block_boundaries import matched_frame_pairs
+    from tools.estimation_direct_label_review import render_panel_tiles
 
     projections = island_map["islands"]
     routes = source_routes(pdf, views, projections)
@@ -809,9 +826,23 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
             present.add(key)
     marked, labelled = {}, {}
     features, review = [], []
+    panel_tiles = {}
+    for vid, view in views.items():
+        if projections[vid] not in ELEVATION_PROJECTIONS:
+            continue
+        candidates = {row["candidate_id"] for row in front if row["view_id"] == vid
+                      and row["role"] in {"hinged_door", "lift_up", "unresolved_front"}
+                      and (vid, row["candidate_id"]) not in protected}
+        local = [contour for contour in view["candidates"] if contour["id"] in candidates]
+        if local and len(local) + len(panel_tiles) <= 24:
+            try:
+                tiles = render_panel_tiles(pdf[view["page"] - 1], {**view, "candidates": local})
+            except ValueError:
+                continue
+            panel_tiles.update({(vid, tile["id"]): tile["png"] for tile in tiles})
     with ThreadPoolExecutor(max_workers=3) as pool:
         reviews = pool.submit(review_elevations, invoke, views, frames, images, projections, front,
-                              protected, corrections, audit=audit)
+                              protected, corrections, audit=audit, panel_tiles=panel_tiles)
         calls = {}
         for vid, marks in routes.values():
             view = views[vid]
@@ -823,7 +854,6 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
             else:
                 # Native PDF access stays on the caller thread; the existing
                 # bounded model calls retain their per-view parallelism.
-                from tools.estimation_direct_label_review import render_panel_tiles
                 page = pdf[view["page"]-1]
                 captions = render_caption_image(page, view, leader_packet(view))
                 tiles = render_panel_tiles(page, view)
@@ -868,7 +898,7 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
         front_result["instance_counts"] = dict(counts)
         front_result["support_appearance_counts_by_view"] = dict(supports)
         if not obj["planner"]["blocks"]:
-            obj["planner"]["coverage_status"] = "unresolved_no_source_grounded_blocks"
+            obj["planner"].setdefault("coverage_status", "unresolved_no_source_grounded_blocks")
     return objects
 
 

@@ -1286,9 +1286,31 @@ await materialRowGeometry();
  assert.deepEqual(await sheetRows.locator('.object-detail-row-cost').allTextContents(),acknowledgedCosts);
  const restoredShares=await sheetRows.evaluateAll(rows=>rows.map(n=>JSON.parse(n.dataset.materialPreview)));
  assert.equal(restoredShares.reduce((sum,row)=>sum+row.total,0),sharedTotal);
+ const sharedGroups=await checkMaterialGroupTotals(shared.frame);
  await shared.page.screenshot({path:reportPath('shared-sheet-area-costs.png'),fullPage:true});
  report.sharedSheetCosts={positiveBodyAndFront:true,zeroPhysicalTopup:true,manualPreview:true,cancelRestores:true,total:sharedTotal};
  await shared.page.close();
+
+ const separate=await boot({shared_sheet_costs:true,separate_plinth:true},1280);
+ await separate.core.getByRole('button',{name:'Last Estimate',exact:true}).click();
+ await separate.core.getByRole('button',{name:/^continue to project$/i}).click();
+ await separate.core.getByRole('link',{name:/^(Done|Review)$/i}).first().click();
+ await expandMaterials(separate.core);
+ const plinth=separate.core.locator('[data-material-group-key="plinth"]');
+ const exterior=separate.core.locator('[data-material-group-key="fronts"]');
+ assert.equal(await plinth.locator('summary .object-detail-cost-title').textContent(),'Plinth');
+ assert.equal(await exterior.locator('summary .object-detail-cost-title').textContent(),'Visible panels');
+ for(const category of [plinth,exterior]){
+  if(!await category.evaluate(node=>node.open))await category.locator(':scope > summary').click();
+  await category.locator('[data-sheet-edit]').click();
+  await category.getByRole('combobox',{name:'Material',exact:true}).waitFor();
+  await category.locator('[data-sheet-editor-action="cancel"]').click();
+  assert.equal(await separate.core.getByRole('combobox',{name:'Material',exact:true}).count(),0);
+ }
+ const separateTotals=await checkMaterialGroupTotals(separate.frame);
+ assert.ok(Math.abs(separateTotals.grouped-sharedGroups.grouped)<0.000001,'Separate plinth keeps the shared purchase');
+ report.separatePlinth={independentEditors:true,sharedPurchaseTotal:sharedTotal};
+ await separate.page.close();
 
  writeFileSync(reportPath('calculation.json'),JSON.stringify(report,null,2));
 }catch(error){

@@ -20,6 +20,10 @@ _FRONT_STYLES = {
     "fixed_open_shelf": ("Open shelves", "#B45309"),
     "support_leg": ("Legs", "#007495"),
 }
+_SURFACE_STYLES = {
+    "worktop_surface": ("Worktop surfaces", "#B05A16"),
+    "shelf_surface": ("Shelf surfaces", "#167E75"),
+}
 
 
 def _polygon(points, view):
@@ -153,16 +157,16 @@ def _draw_ring(page, path, color, *, width, approximate=False, fill=False):
                        fill=color if fill else None, fill_opacity=.10 if fill else 0)
 
 
-def _front_legend(marks):
+def _front_legend(marks, *, styles=_FRONT_STYLES):
     counts = Counter(mark[3] for mark in marks)
-    rows = [(name, count, color) for role, (name, color) in _FRONT_STYLES.items() if (count := counts.pop(role, 0))]
+    rows = [(name, count, color) for role, (name, color) in styles.items() if (count := counts.pop(role, 0))]
     rows.extend((role.replace("_", " ").capitalize(), count, "#59636F") for role, count in sorted(counts.items()))
     return rows
 
 
-def _legend_rows(marks):
+def _legend_rows(marks, *, styles=_FRONT_STYLES):
     lines, offset = [], 0
-    for name, count, color in _front_legend(marks):
+    for name, count, color in _front_legend(marks, styles=styles):
         text = f"{name}  {count}"
         width = 46 + pymupdf.get_text_length(text, fontsize=12)
         if not lines or offset + width > 948:
@@ -209,7 +213,7 @@ def _draw_blocks(page, point, marks, source_segments, zoom):
 
 
 def _write_page(output, source, view, projection, marks, *, layer, title, crop_marks,
-                block_coverage, page_index, page_count):
+                block_coverage, page_index, page_count, notes=()):
     original = source[view["page"] - 1]
     original.remove_rotation()
     extent = _crop_extent(view, crop_marks)
@@ -222,10 +226,12 @@ def _write_page(output, source, view, projection, marks, *, layer, title, crop_m
     left = (1000 - extent.width * zoom) / 2
     canvas = pymupdf.Rect(left, 75, left + extent.width * zoom, 75 + extent.height * zoom)
     ink, muted = _rgb("#18263D"), _rgb("#536176")
-    legend = _legend_rows(marks) if layer == "front" else []
+    surfaces = layer == "top surfaces"
+    outline_only = layer == "front" or surfaces
+    legend = _legend_rows(marks, styles=_SURFACE_STYLES if surfaces else _FRONT_STYLES) if outline_only else []
     displayed_blocks, total_blocks = block_coverage
     partial_blocks = layer == "block" and bool(marks) and len(marks) < total_blocks
-    footer = 27 + (24 * len(legend) if marks else 28) + (24 if partial_blocks else 0)
+    footer = 27 + (24 * len(legend) if marks else 28) + (24 if partial_blocks else 0) + 21 * len(notes)
 
     def point(x, y):
         return pymupdf.Point(canvas.x0 + (x - extent.x0) * zoom, canvas.y0 + (y - extent.y0) * zoom)
@@ -247,7 +253,7 @@ def _write_page(output, source, view, projection, marks, *, layer, title, crop_m
                      label, fontname="hebo", fontsize=22, color=ink)
     page.draw_line((26, 64), (974, 64), color=_rgb("#DAE2EA"), width=1)
     page.show_pdf_page(canvas, source, view["page"] - 1, clip=clip)
-    if layer == "front":
+    if outline_only:
         for (ring,), color, approximate, _ in marks:
             _draw_ring(page, [point(*p) for p in ring], _rgb(color), width=2,
                        approximate=approximate, fill=True)
@@ -260,14 +266,87 @@ def _write_page(output, source, view, projection, marks, *, layer, title, crop_m
     else:
         segments = _source_lines(original, view) if marks and projection == "Axonometric view" else []
         _draw_blocks(page, point, marks, segments, zoom)
-    if not marks:
+    if not marks and not notes:
         page.insert_text((28, canvas.y1 + 28), "No localized elements on this view.", fontsize=12, color=muted)
     elif partial_blocks:
         message = f"{len(marks)} blocks on this view. {displayed_blocks} of {total_blocks} blocks shown in this PDF."
         page.insert_text((28, canvas.y1 + 28), message, fontsize=12, color=muted)
+    for index, note in enumerate(notes):
+        page.insert_text((28, canvas.y1 + 26 + 24 * len(legend) + 21 * index), note, fontsize=12, color=muted)
 
 
-def build_overlay_pdfs(pdf_bytes, result, views, *, project_name=""):
+def _surface_shape(surface, top_views, *, outline_view):
+    vid = surface.get("view_id", outline_view)
+    if vid in top_views:
+        if points := _polygon(surface.get("polygon_px"), top_views[vid]):
+            approximate = surface.get("geometry_basis") in {
+                "model_traced_source_contour", "native_periodic_hidden_boundary",
+            }
+            return vid, points, approximate
+    for observation in surface.get("observations", ()):
+        origin = observation.get("source") or {}
+        vid = origin.get("view_id")
+        if vid not in top_views:
+            continue
+        physical = origin.get("physical_source") or {}
+        if physical.get("view_id", vid) != vid:
+            continue
+        box = physical.get("bbox_crop_1000")
+        if (not isinstance(box, (list, tuple)) or len(box) != 4 or
+                not all(type(value) in (int, float) and 0 <= value <= 1000 for value in box)):
+            continue
+        view = top_views[vid]
+        scaled = [value * view[("width", "height")[axis % 2]] / 1000 for axis, value in enumerate(box)]
+        if points := _rectangle(scaled, view):
+            return vid, points, True
+    return None
+
+
+def append_top_surface_pages(output, source, views, projections, parts, *, title):
+    """Append only owned plan views and never plot a millimetre outline as source pixels."""
+    top_views = {vid: view for vid, view in views.items() if projections.get(vid) == "Top view"}
+    if not top_views:
+        return
+    by_view = {vid: [] for vid in top_views}
+    missing = Counter()
+    for part in parts:
+        role = part.get("role")
+        if role not in {"tabletop", "shared_worktop", "fixed_open_shelf"}:
+            continue
+        shelf = role == "fixed_open_shelf"
+        mark = "shelf_surface" if shelf else "worktop_surface"
+        outline = part.get("shelf_outline" if shelf else "worktop_outline") or {}
+        binding = part.get("source_component_binding") or {}
+        surfaces = outline.get("surfaces") or binding.get("surfaces") or [outline]
+        shapes = [_surface_shape(surface, top_views, outline_view=outline.get("view_id")) for surface in surfaces]
+        # A proven outer contour can describe a single surface. Never pass off
+        # a common outline as proof of each separately priced surface.
+        if len(shapes) == 1 and shapes[0] is None:
+            outer = outline.get("outer") or outline
+            shapes[0] = _surface_shape(outer, top_views, outline_view=outline.get("view_id"))
+        for shape in shapes:
+            if shape is None:
+                missing[mark] += 1
+                continue
+            vid, points, approximate = shape
+            by_view[vid].append(([points], _SURFACE_STYLES[mark][1], approximate, mark))
+    pages = [vid for vid in top_views if by_view[vid]]
+    if not pages and missing:
+        pages = list(top_views)
+    for index, vid in enumerate(pages, start=1):
+        marks = by_view[vid]
+        notes = []
+        if any(mark[2] for mark in marks):
+            notes.append("Dashed outlines indicate approximate source bounds.")
+        if missing and index == 1:
+            unresolved = ", ".join(f"{_SURFACE_STYLES[role][0]}: {count}" for role, count in sorted(missing.items()))
+            notes.append(f"No saved plan contour for: {unresolved}.")
+        _write_page(output, source, top_views[vid], projections[vid], marks,
+                    layer="top surfaces", title=title, crop_marks=marks,
+                    block_coverage=(0, 0), page_index=index, page_count=len(pages), notes=notes)
+
+
+def build_overlay_pdfs(pdf_bytes, result, views, *, project_name="", parts_report=None):
     """Yield one Front PDF and one Block PDF per object, with one source crop per page."""
     projections = result.get("islands", {})
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as source:
@@ -294,5 +373,9 @@ def build_overlay_pdfs(pdf_bytes, result, views, *, project_name=""):
                                     layer=layer, title=title, crop_marks=crop_marks,
                                     block_coverage=(len(displayed), total_blocks),
                                     page_index=index, page_count=len(selected))
+                    if (layer == "block" and parts_report and
+                            parts_report.get("source_audit_sha256") == result.get("source_audit_sha256")):
+                        parts = parts_report.get("objects", {}).get(object_id, {}).get("parts", ())
+                        append_top_surface_pages(output, source, owned, projections, parts, title=title)
                     output.set_metadata({"title": f"{title} | {layer.title()}"})
                     yield object_id, layer, output.tobytes(garbage=3, deflate=True)

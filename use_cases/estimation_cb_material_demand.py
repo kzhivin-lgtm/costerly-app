@@ -11,8 +11,8 @@ from use_cases.estimation_cb_geometry_parts import (
 )
 from use_cases.estimation_edge_banding import EDGE_FAMILY, EDGE_TAPE_NAMES, EDGE_TAPE_THICKNESS_MM, sheet_edge_run
 from use_cases.estimation_front_panels import (
-    FRONT_MATERIALS, FRONT_PART_ROLES, classify_front_materials, front_choices_by_part, front_material_groups, preserve_front_norms,
-    front_material_base,
+    FRONT_MATERIALS, FRONT_PART_ROLES, PLINTH_MATERIAL_ROLES, classify_front_materials,
+    front_choices_by_part, front_material_groups, preserve_front_norms, front_material_base, visible_detail,
 )
 from use_cases.estimation_glass_parts import GLASS_SET_NAME, GLASS_SET_REQUIREMENT, finished_glass_part, finished_glass_set
 from use_cases.estimation_mirror_parts import (
@@ -22,6 +22,7 @@ from use_cases.estimation_structural_bom import _CONSTRUCTION_MATERIAL_NAMES, _F
 from use_cases.material_engine_adapter import build_material_plan, material_plan_input_fingerprint, material_plan_snapshot, settle_material_purchases
 from use_cases.material_identity_resolution import normalize_material_phrase
 from use_cases.price_source_taxonomy import catalog_taxonomy_for_family, material_rule_for_text
+from use_cases.solid_wood import purchased_panel_thickness, stock_recipe
 
 
 _ROLES = {
@@ -51,6 +52,10 @@ _LED_DRIVER = "Constant-voltage LED driver"
 _LED_FAMILY = "hardware_electrical_component"
 _LED_PROFILE_STOCK_MM = 2000
 _LED_ESTIMATE_WATTS_PER_M = 6
+_SHELF_MOUNTING_KIT = "Floating shelf mounting kit"
+_SHELF_MOUNTING_FAMILY = "hardware_mounting_part"
+_SHELF_WALL_MOUNT = re.compile(r"wall[ -]mount|floating shelf|навесн|парящ|מדף (?:צף|מרחף)|תלוי", re.I)
+_SHELF_BUILT_IN = re.compile(r"rests? on|supported by|between cabinets|опира|между шкафами|בין ארונות", re.I)
 _ROLE_FAMILY_PREFERENCE = {
     "light_fixture": ("hardware_electrical_component",),
     **_FAMILY_PREFERENCE,
@@ -66,6 +71,79 @@ _WORKTOP_DEFAULT_FAMILY = "engineered_quartz_mineral_hybrid"
 _STONE_CUTOUT_FAMILIES = {"natural_stone_slab", _WORKTOP_DEFAULT_FAMILY, "sintered_ultra_compact_surface",
                           "porcelain_ceramic_slab", "solid_surface", "terrazzo_engineered_agglomerate"}
 _CYRILLIC_OCR_GLYPHS = str.maketrans("авекмнорстухф", "abekmhopcyyxf")
+_EXPOSURE_DEPENDENT_ROLES = {
+    "carcass_side", "carcass_top", "carcass_bottom", "carcass_back",
+    "frame_side", "frame_cap", "vertical_rib", "seat_cover",
+}
+_GENERAL_EXTERIOR_FINISH = re.compile(
+    r"גמר\s+הנגרות|גמר\s+(?:חיצוני|חזיתות)|"
+    r"\b(?:joinery|cabinetry|exterior)\s+finish\b|"
+    r"\b(?:all\s+)?(?:exterior|external|exposed|outward.facing)\s+(?:faces|surfaces|panels)\b|"
+    r"наружн\w*\s+(?:отделк|поверхност)", re.I
+)
+_ACRYLIC_FINISH = re.compile(r"אקריל|acrylic|акрил", re.I)
+_ACRYLIC_PAINT = re.compile(r"צבע\s+אקריל|\bacrylic\s+(?:paint|lacquer|varnish)\b|акрил\w*\s+(?:краск|лак)", re.I)
+_SPECIFIC_FINISH = re.compile(
+    r"אקריל|פורמייקה|פורניר|מלמין|\b(?:acrylic|veneer|formica|hpl|melamine|lacquer|enamel)\b|"
+    r"акрил|шпон|формик|меламин|эмаль|лакиров", re.I
+)
+_TWO_SIDED = re.compile(r"שני\s+צדדים|דו[־\s-]*צדד|\b(?:two|both|double)[ -]sid|двух?сторон|обе\s+сторон", re.I)
+
+
+def _finish_text(requirement):
+    return " ".join((requirement.get("quote", ""), requirement.get("value", "")))
+
+
+def _exterior_finish_request(source):
+    """One common, explicitly scoped finish may be inherited by exterior surfaces."""
+    requests = [
+        req for req in source.get("source_requirements", ())
+        if req.get("kind") == "finish" and req.get("scope") == "all_matching_parts"
+        and req.get("polarity") == "required" and _GENERAL_EXTERIOR_FINISH.search(_finish_text(req))
+    ]
+    return requests[0] if len(requests) == 1 else None
+
+
+def _recorded_exterior_surface(row):
+    return any(cue.get("finish") in {"plain", "wood_grain"} for cue in row.get("finish_surfaces", ()))
+
+
+def _exterior_side_pair(rows, exterior):
+    sides = [row for row in rows if row["role"] == "carcass_side"]
+    if sum(row.get("quantity") or 0 for row in sides) != 2:
+        return False
+    exterior_id = (exterior or {}).get("id")
+    return any(
+        _recorded_exterior_surface(row)
+        or (exterior_id and "carcass_side" in exterior.get("roles", ())
+            and any(req.get("id") == exterior_id for req in row.get("manufacturing_requirements", ())))
+        for row in sides if not row.get("source_exclusions")
+    )
+
+
+def _panel_finish_requests(row, exterior, exterior_surface):
+    direct = [req for req in row.get("manufacturing_requirements", ())
+              if req.get("kind") == "finish" and req.get("polarity") == "required"]
+    if exterior is None:
+        return direct
+    local = [req for req in direct if req.get("id") != exterior.get("id")
+             and not _GENERAL_EXTERIOR_FINISH.search(_finish_text(req))]
+    role = row["role"]
+    if role in PLINTH_MATERIAL_ROLES:
+        return local
+    # Text scoped to one part overrides the general clause. Colour and equivalence
+    # notes for the same set of parts qualify the common finish.
+    exterior_roles = set(exterior.get("roles", ()))
+    if any(
+        req.get("scope") == "located_feature"
+        or _SPECIFIC_FINISH.search(_finish_text(req))
+        or (req.get("roles") and set(req["roles"]) != exterior_roles)
+        for req in local
+    ):
+        return local
+    if exterior_surface:
+        return [exterior, *local]
+    return local
 
 
 def _positive(value):
@@ -318,7 +396,6 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
                           family_alias_context, *, kitchen, parts):
     outline = row.get("worktop_outline") or {}
     surfaces = outline.get("surfaces") or ()
-    thickness = row["dimensions"].get("thickness", {}).get("mm")
     count = row["quantity"]
     area_resolved = (outline.get("area_basis") == "gross_plan_outline" and bool(surfaces)
                      and all(_positive(surface.get("area_m2")) for surface in surfaces))
@@ -341,7 +418,12 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
         default_family = _WORKTOP_DEFAULT_FAMILY if main else _DEFAULT_PANEL_FAMILY
         default = kitchen and default_family in families and (not main or not stock_notes)
         family = stock_family if explicit else default_family if default else None
-        surface_thickness = _DEFAULT_PANEL_THICKNESS_MM if default and not main else thickness
+        measurements = {**row["dimensions"], **surface.get("dimensions", {})}
+        if explicit and family == "timber_solid_wood_panel":
+            measurements["thickness"] = purchased_panel_thickness(
+                measurements.get("thickness", {}), " ".join(stock_notes), stock_refs)
+        surface_thickness = (_DEFAULT_PANEL_THICKNESS_MM if default and not main
+                             else measurements.get("thickness", {}).get("mm"))
         if explicit:
             source_name = " / ".join(stock_notes)
         elif default:
@@ -358,8 +440,6 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
         physical_source = {**part_source, "part_id": part_id + ":" + surface["id"], "surface": surface, "evidence_refs": evidence,
                            "source_quantity": count, "scope_quantity": part_source["scope_quantity"]}
         if family == "timber_solid_wood_panel" and area_resolved:
-            from use_cases.solid_wood import stock_recipe
-            measurements = {**row["dimensions"], **surface.get("dimensions", {})}
             physical_source["measurements"] = measurements
             recipe = stock_recipe(physical_source, {"source_name": source_name, "specification": specification})
             if recipe:
@@ -367,6 +447,8 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
                 specification["thickness_mm"] = float(recipe["rough_thickness_mm"])
                 if recipe["species"]:
                     specification["species"] = recipe["species"]
+                if recipe["stock_form"] == "ready_panel" and recipe["species"]:
+                    source_name = f"{recipe['species'].title()} edge-glued solid wood panel"
         surface_families[surface["material_role"]] = family
         materials[part_id, surface["id"]] = {
             "requirement_id": f"cb-material-{len(materials) + 1:03d}",
@@ -386,7 +468,7 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
             material.update(quantity=None, unit=None)
             parts.append({"part_id": part_id + ":" + surface["id"], "assembly_id": part_source["scope_id"],
                 "component_role": row["role"], "material_requirement_id": material["requirement_id"],
-                "quantity": count * part_source["scope_quantity"],
+                "quantity": (count if count_resolved else 1) * part_source["scope_quantity"],
                 "length_mm": measurements["length"]["mm"], "width_mm": measurements["width"]["mm"],
                 "rotation_allowed": False, "cnc_rotation_allowed": False,
                 "basis": "worktop_outline", "evidence_refs": evidence,
@@ -425,6 +507,29 @@ def _worktop_cutout_requirements(row, part_source, object_quantity, materials, s
         }
 
 
+def _shelf_mounting_requirement(row, source, quantity, materials):
+    mounting = row.get("shelf_mounting")
+    if mounting in {"casework", "unknown"}:
+        return
+    requirements = [req for req in row.get("manufacturing_requirements", ()) if req.get("polarity") == "required"]
+    text = " ".join([str(row.get("material_hint") or ""), *map(_finish_text, requirements)])
+    independent_shelf = bool(row.get("source_component_binding") and not row.get("block_id"))
+    legacy_wall_shelf = _SHELF_WALL_MOUNT.search(text) or (independent_shelf and not _SHELF_BUILT_IN.search(text))
+    if mounting != "wall" and not legacy_wall_shelf:
+        return
+    key = ("shelf_mounting_kit",)
+    kit = materials.setdefault(key, {
+        "requirement_id": f"cb-material-{len(materials) + 1:03d}",
+        "source_name": _SHELF_MOUNTING_KIT, "identity_hint": _SHELF_MOUNTING_KIT,
+        "family": _SHELF_MOUNTING_FAMILY, "material_role": "shelf_mounting_kit",
+        "specification": {"model_series": _SHELF_MOUNTING_KIT.casefold()},
+        "basis": "construction_assumption", "evidence_refs": [], "quantity": 0, "unit": "set", "part_sources": [],
+    })
+    kit["quantity"] += quantity
+    kit["evidence_refs"] = list(dict.fromkeys([*kit["evidence_refs"], *source["evidence_refs"]]))
+    kit["part_sources"].append({**source, "quantity": quantity})
+
+
 def build_cb_material_demand(*, parts_report, input_row, allowed_material_families, catalog_names=(),
                              family_alias_context=None, mirror_offers=(), front_material_choices=None, catalogs=None):
     """Emit a requirement for every identified part, retaining provisional evidence."""
@@ -440,6 +545,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
     if parts_report.get("run_id", payload["run_id"]) != payload["run_id"]:
         raise ValueError("Parts Check must belong to the same run as the immutable object input")
     source = parts_report["objects"][object_id]
+    exterior_finish = _exterior_finish_request(source)
     scopes = _source_scopes(stage, source)
     if len(scopes) != len({key for key, _ in scopes}):
         raise ValueError("Block and shared part IDs must be unique within the object")
@@ -462,6 +568,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
         assumptions.extend(f"{scope_id}: {note}" for note in scope.get("review", ()))
         if not scope["parts"]:
             review_items.append({"part_id": scope_id, "reason": "construction_unresolved"})
+        exterior_side_pair = _exterior_side_pair(scope["parts"], exterior_finish)
         for index, row in enumerate(scope["parts"], start=1):
             source_part_count += 1
             part_id = f"{scope_id}:{row['role']}:{index:03d}"
@@ -499,6 +606,37 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                                                   for axis in ("length", "width"))
             source_family, material_spec, notes, material_refs = _source_material(
                 measurements, family_alias_context, row.get("material_note"))
+            if source_family == "timber_solid_wood_panel" and row["role"] in {"tabletop", "fixed_open_shelf"}:
+                measurements["thickness"] = purchased_panel_thickness(
+                    measurements.get("thickness", {}), " ".join(notes), material_refs)
+            observed = (row["role"] in _EXPOSURE_DEPENDENT_ROLES and row.get("quantity") == 1
+                        and _recorded_exterior_surface(row))
+            exterior_surface = not row.get("source_exclusions") and (
+                visible_detail(row) or observed or (row["role"] == "carcass_side" and exterior_side_pair)
+            )
+            if exterior_surface:
+                part_source["exterior_surface"] = True
+            finish_requests = _panel_finish_requests(row, exterior_finish, exterior_surface)
+            if exterior_finish is not None and exterior_finish in finish_requests:
+                part_source["exterior_finish"] = {
+                    "requirement_id": exterior_finish.get("id"),
+                    "source_ref": exterior_finish.get("source_ref"),
+                    "value": exterior_finish.get("value"),
+                }
+            acrylic = [req for req in finish_requests
+                       if _ACRYLIC_FINISH.search(_finish_text(req)) and not _ACRYLIC_PAINT.search(_finish_text(req))]
+            incompatible_note = bool(notes and re.search(
+                r"\b(?:hpl|formica|veneer|butcher)\b|פורמייקה|פורניר|בוצ[׳']|шпон|формик",
+                " ".join(notes), re.I,
+            ))
+            acrylic_mdf = bool(
+                acrylic and not incompatible_note and not unit
+                and (source_family == "mdf_hdf" or role in {
+                    "carcass_sheet", "internal_sheet", "backing_sheet", "visible_sheet", "worktop_sheet",
+                })
+                and (source_family is None or source_family == "mdf_hdf" and material_spec.get("board_type") != "hdf")
+                and "mdf_hdf" in allowed_material_families
+            )
             if material_refs and row.get("material_note"):
                 material_refs = tuple(dict.fromkeys([*material_refs, *measurements.get("thickness", {}).get("refs", ())]))
             preferences = (source_family,) if source_family else _ROLE_FAMILY_PREFERENCE.get(role, ())
@@ -518,10 +656,15 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                     }
             visual_stock = row.get("visual_stock", {})
             kitchen_face = kitchen and role == "visible_sheet"
-            visible_veneer = (not kitchen_face and not notes and not unit and visual_stock.get("surface") == "wood_grain"
+            visible_veneer = (not kitchen_face and row["role"] not in PLINTH_MATERIAL_ROLES
+                              and not notes and not unit and visual_stock.get("surface") == "wood_grain"
                               and visual_stock.get("material", VENEERED_MDF) == VENEERED_MDF
                               and "mdf_hdf" in allowed_material_families)
-            if visible_veneer:
+            if acrylic_mdf:
+                visible_veneer = False
+                default_backing = False
+                preferences = ("mdf_hdf",)
+            elif visible_veneer:
                 preferences = ("mdf_hdf",)
             family = next((f for f in preferences if f in allowed_material_families), None)
             identity_hint = None
@@ -594,14 +737,20 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             if visible_veneer:
                 name = "Veneered MDF"
                 spec.update(board_type="mdf", surface="veneer_two_sided")
-            finish_requests = [req for req in row.get("manufacturing_requirements", ())
-                               if req.get("kind") == "finish" and req.get("polarity") == "required"]
-            acrylic = [req for req in finish_requests if re.search(r"אקריל|acrylic|акрил", req["quote"] + " " + req["value"], re.I)]
-            if acrylic and family in {"plywood", "plywood_special", "mdf_hdf", "faced_mdf", "melamine_faced_particleboard"}:
-                # The facing constrains the existing board demand. It is not a
-                # transparent PMMA core, nor an extra lacquer material charge.
-                spec["surface"] = "acrylic_faced"
-                name = "Acrylic-faced " + name
+            if acrylic and not incompatible_note and family in {
+                "plywood", "plywood_special", "mdf_hdf", "faced_mdf", "melamine_faced_particleboard",
+            }:
+                if acrylic_mdf:
+                    sided = "two" if any(_TWO_SIDED.search(_finish_text(req)) for req in acrylic) else "one"
+                    spec.update(board_type="mdf", surface=f"acrylic_{sided}_sided")
+                    # A provisional part thickness may use the catalog's nominal stock.
+                    if "assumption" in str(thickness.get("basis", "")):
+                        spec.pop("thickness_mm", None)
+                    name = f"MDF acrylic {sided}-sided"
+                    identity_hint = None
+                else:
+                    spec["surface"] = "acrylic_faced"
+                    name = "Acrylic-faced " + name
                 material_refs = tuple(dict.fromkeys([*material_refs, *[req["source_ref"] for req in acrylic]]))
                 basis = "source_evidence"
             choice = (front_material_choices or {}).get(part_id)
@@ -626,7 +775,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 visible_veneer = front_material_base(choice) == "veneered_mdf"
                 basis = "user_selection"
                 fallback_reason = None
-            if default_panel and not choice:
+            if default_panel and not choice and not acrylic:
                 name = "Laminated plywood"
                 identity_hint = None
             if default_backing:
@@ -655,10 +804,11 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             if default_backing:
                 variant = "white"
             finish_group = visual_stock.get("finish_group") if visible_veneer else None
+            if acrylic_mdf and not choice:
+                finish_group = normalize_material_phrase(acrylic[0].get("quote") or acrylic[0]["value"])
             demand_role = "visible_sheet" if visible_veneer else role
             solid_recipe = None
             if family == 'timber_solid_wood_panel' and not unit:
-                from use_cases.solid_wood import stock_recipe
                 solid_recipe = stock_recipe({**part_source, 'measurements': measurements},
                                             {'source_name': name, 'specification': spec})
                 if solid_recipe:
@@ -667,6 +817,9 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                         spec['species'] = solid_recipe['species']
                     if solid_recipe['stock_form'] == 'boards':
                         name = f"{solid_recipe['species'] or 'Solid wood'} dry boards {spec['thickness_mm']:g} mm"
+                        identity_hint = None
+                    elif solid_recipe['stock_form'] == 'ready_panel' and solid_recipe['species']:
+                        name = f"{solid_recipe['species'].title()} edge-glued solid wood panel"
                         identity_hint = None
             key = (demand_role, family, name, basis, unit, tuple(sorted(spec.items())), fallback_reason,
                    variant, finish_group)
@@ -711,6 +864,10 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                                              "source_quantity": row["quantity"], "source_unit": row.get("unit"),
                                              "measurements": measurements,
                                              **({'solid_wood_recipe': solid_recipe} if solid_recipe else {})})
+            if row["role"] == "fixed_open_shelf" and (
+                row.get("shelf_mounting") == "wall" or _SHELF_MOUNTING_FAMILY in allowed_material_families
+            ):
+                _shelf_mounting_requirement(row, part_source, quantity, materials)
             if unit:
                 material["quantity"] += quantity * measurements["length"]["mm"] / 1000 if unit == "m" else quantity
             elif has_sheet_geometry:

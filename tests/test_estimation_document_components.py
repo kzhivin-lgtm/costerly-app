@@ -24,6 +24,95 @@ def test_image_literal_preserves_coordinates_quote_units_and_source_frame():
     assert row["dimensions"]["width"]["source_quote"]=="עומק 20 ס״מ"
 
 
+@pytest.mark.parametrize("box,expected", [
+    ([1800, 560, 2070, 630], [1800 / 2300 * 1000, 800, 900, 900]),
+    ([1800, 560, 2301, 630], None),
+    ([1800, 560, 2070, 701], None),
+])
+def test_literal_pixel_bounds_depend_on_both_dimensions_of_the_image(box, expected):
+    view = {**physical_views()["front"], "width": 2300, "height": 700}
+    caption = note()
+    del caption["bbox_crop_1000"]
+    caption["bbox_px"] = box
+    item = group([caption])
+    item["surfaces"][0]["physical_source"] = {"view_id": "front", "bbox_px": [400, 100, 2150, 200]}
+    result = bind({"components": [item]}, observed(), {"one": {}}, views={"front": view})
+    surface = result["components"][0]["surfaces"][0]
+    physical = surface["observations"][0]["source"]["physical_source"]
+    assert physical["bbox_crop_1000"][2] == pytest.approx(2150 / 2300 * 1000)
+    if expected is None:
+        assert "width" not in surface["dimensions"]
+        assert result["audit"]["rejected"][0]["reason"] == "unbound_component_dimension_note"
+    else:
+        source = surface["dimensions"]["width"]["literal_source"]
+        assert source["bbox_crop_1000"] == pytest.approx(expected)
+        assert source["frame_id"] == "front" and source["bbox_px"] == box
+
+
+@pytest.mark.parametrize("frame_id,use_tick_span", [("detail", False), ("detail", True), ("front", True)])
+def test_enlarged_caption_uses_its_crop_origin_and_scale_before_edge_binding(frame_id, use_tick_span):
+    caption = {"axis": "thickness", "source_ref": "image:detail", "quote": "3", "number": 3,
+               "unit": "cm", "bbox_px": [24, 215, 50, 250]}
+    if frame_id == "front":
+        caption.update(source_ref="image:front", bbox_px=[862, 207.5, 875, 225])
+    item = group([caption])
+    item["surfaces"][0]["physical_source"] = {
+        "view_id": "front", "candidate_ids": ["slab"], "bbox_px": [100, 195, 800, 225],
+    }
+    views = {"front": {**physical_views()["front"], "projection": "Front elevation",
+                       "candidates": [{"id": "slab", "bbox": [100, 210, 800, 225]},
+                                      {"id": "neighbor", "bbox": [100, 195, 800, 210]}]}}
+    anchors = {
+        key: {"source_id": key, "view_id": "front", "object_id": "one", "axis": axis,
+              "value_mm": mm, "bounds": span, "unit_basis": "cm"}
+        for key, axis, mm, span in [("span", "x", 1200, [100, 700]), ("height", "y", 600, [250, 550])]
+    }
+    frames = {"detail": {"view_id": "front", "width": 200, "height": 400,
+                         "crop_px": (850, 100, 950, 300), "view_size_px": (1000, 1000)}}
+    if use_tick_span:
+        frames["detail"]["vertical_span_px"] = (210, 225)
+        item["surfaces"][0]["physical_source"]["candidate_ids"].append("neighbor")
+    result = bind({"components": [item]}, observed(), {"one": {}}, anchors, views, detail_frames=frames)
+    depth = result["components"][0]["surfaces"][0]["dimensions"]["thickness"]
+    assert depth["mm"] == 30
+    assert depth["literal_source"]["bbox_crop_1000"] == [862, 207.5, 875, 225]
+    assert depth["native_edge_thickness_proof"]["candidate_ids"] == ["slab"]
+
+
+@pytest.mark.parametrize("quote,printed,unit,edge_height,caption_y,expected", [
+    ("1", 1, "cm", 5, 204, 10),
+    ("4", 4, "cm", 20, 204, 40),
+    ("5", 5, "cm", 25, 204, 50),
+    ("12", 12, "mm", 6, 204, 12),
+    ("30", 30, "mm", 15, 204, 30),
+    ("4 cm", 4, "cm", 20, 204, 40),
+    ("radius 4 cm", 4, "cm", 20, 204, None),
+    ("4", 4, "cm", 12, 204, None),
+    ("4", 4, "cm", 20, 600, None),
+])
+def test_bare_thickness_binds_only_to_a_calibrated_owned_edge(quote, printed, unit, edge_height, caption_y, expected):
+    item = group([note(axis="thickness", quote=quote, number=printed, unit=unit,
+                       bbox_crop_1000=[870, caption_y, 890, caption_y + 8])])
+    item["shelf_mounting"] = "wall"
+    item["surfaces"][0]["physical_source"] = {
+        "view_id": "front", "candidate_ids": ["slab"], "bbox_crop_1000": [100, 195, 800, 225],
+    }
+    view = {**physical_views()["front"], "projection": "Front elevation",
+            "candidates": [{"id": "slab", "bbox": [100, 200, 800, 200 + edge_height]}]}
+    anchors = {
+        key: {"source_id": key, "view_id": "front", "object_id": "one", "axis": axis,
+              "value_mm": mm, "bounds": span, "unit_basis": unit}
+        for key, axis, mm, span in [("span", "x", 1200, [100, 700]), ("height", "y", 600, [250, 550])]
+    }
+    result = bind({"components": [item]}, observed(), {"one": {}}, anchors, {"front": view})
+    component, = result["components"]
+    assert component["shelf_mounting"] == "wall"
+    dims = component["surfaces"][0]["dimensions"]
+    assert dims.get("thickness", {}).get("mm") == expected
+    if expected is not None:
+        assert dims["thickness"]["native_edge_thickness_proof"]["candidate_ids"] == ["slab"]
+
+
 @pytest.mark.parametrize("change",[
     {"number":30},{"quote":"20"},{"quote":"בוצ׳ר"},{"source_ref":"image:foreign"},
     {"bbox_crop_1000":[100,100,100,100]},{"bbox_crop_1000":[-1,0,10,10]},
@@ -70,6 +159,55 @@ def test_existing_dimensioned_worktop_is_protected_from_extra_source_recipe():
         {"objects":{"one":{"printed_dimensions":{"front":[]}}}},binding)
     assert parts["objects"]["one"]["shared_parts"][0]["parts"]==[existing]
     assert len(parts["objects"]["one"]["shared_parts"])==1
+
+
+def test_source_worktop_cannot_duplicate_the_native_top_of_a_supported_assembly():
+    views = physical_views()
+    views["front"].update(projection="Front elevation", candidates=[
+        {"id": "top", "bbox": [100, 400, 900, 420]},
+    ])
+    existing = {"role": "tabletop", "dimensions": {"thickness": {"mm": 42, "refs": ["front:top"]}}}
+    parts = {"objects": {"one": {"blocks": [{"parts": [existing]}], "shared_parts": []}}}
+    g = measured_group([95, 399, 905, 421])
+    g["role"] = "worktop"
+    result = bind({"components": [g]}, observed(), {"one": {}}, views=views)
+    compile_components(parts, {"objects": {"one": {"items": [], "source_review_findings": []}}},
+                       {"islands": {"front": "Front elevation"}}, views,
+                       {"objects": {"one": {"printed_dimensions": {}}}}, result)
+    assert parts["objects"]["one"]["blocks"][0]["parts"] == [existing]
+    assert not parts["objects"]["one"]["shared_parts"]
+
+
+def test_section_without_an_elevation_retains_observations_and_can_continue():
+    from tools.probe_estimation_v8_native_blocks import orthographic_blocks
+
+    face = {"view_id": "section", "candidate_id": "panel", "role": "fixed_surface"}
+    plan = orthographic_blocks(views={"section": {}}, projections={"section": "Section"},
+                               faces=[face], detection={})
+    assert plan["coverage_status"] == "unresolved_no_orthographic_elevation"
+    assert plan["non_grouped_front_observations"] == [face]
+    assert plan["blocks"] == plan["object_parts"] == []
+
+
+def test_top_polygon_is_kept_only_for_the_owned_calibrated_plan():
+    views = physical_views()
+    views["plan"] = {**views["front"], "view_id": "plan", "projection": "Top view"}
+    views["front"]["projection"] = "Front elevation"
+    g = measured_group([100, 400, 900, 420])
+    polygon = [[10, 10], [960, 10], [960, 110], [10, 110]]
+    g["surfaces"][0]["plan_source"] = {"view_id": "plan", "polygon_px": polygon}
+    binding = bind({"components": [g]}, observed(), {"one": {}}, views=views)
+    inv = {"objects": {"one": {"items": [], "source_review_findings": []}}}
+    parts = {"objects": {"one": {"blocks": [], "shared_parts": []}}}
+    analyze = {"islands": {"front": "Front elevation", "plan": "Top view"}}
+    anchor = {"axis": "x", "bounds": [10, 960], "source_id": "plan-1", "value_mm": 1900}
+    geo = {"objects": {"one": {"printed_dimensions": {"plan": [anchor]}}}}
+    compile_components(parts, inv, analyze, views, geo, binding)
+    shelf = parts["objects"]["one"]["shared_parts"][0]["parts"][0]
+    assert shelf["shelf_outline"]["outer"]["polygon_px"] == polygon
+    g["surfaces"][0]["plan_source"]["view_id"] = "front"
+    result = bind({"components": [g]}, observed(), {"one": {}}, views=views)
+    assert "plan_outline" not in result["components"][0]["surfaces"][0]
 
 
 
@@ -241,6 +379,24 @@ def test_failed_correction_does_not_erase_measured_sibling_or_retry_forever():
     r=resolver_case(invoke)
     assert len(calls)==2 and len(r["components"])==2
     assert r["audit"]["remaining_issues"] and r["audit"]["correction_error"]
+
+
+def test_correction_can_fill_thickness_without_changing_measured_length_or_width():
+    initial = measured_group([100, 100, 900, 120])
+    initial["surfaces"][0]["dimension_notes"].append(note(axis="thickness", quote="3", number=3))
+    corrected = deepcopy(initial)
+    corrected["surfaces"][0]["dimension_notes"] = [note(axis="thickness", quote="thickness 3 cm", number=3)]
+
+    def invoke(stage, request, validate):
+        return validate({"components": [corrected if stage.endswith("correction") else initial]})
+
+    result = resolver_case(invoke)
+    component, = result["components"]
+    dimensions = component["surfaces"][0]["dimensions"]
+    assert {axis: value["mm"] for axis, value in dimensions.items()} == {
+        "width": 200, "length": 1900, "thickness": 30,
+    }
+    assert not result["audit"]["remaining_issues"]
 
 
 def test_missing_observations_still_preserve_required_shelf_completeness():

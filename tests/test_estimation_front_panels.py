@@ -140,7 +140,7 @@ def test_selector_retains_six_original_choices_and_adds_laminated_plywood():
     rendered = front_panels_html(controls)
     assert rendered.count('<option ') == 7
     assert '<option value="laminated_plywood">Laminated Plywood</option>' in rendered
-    assert 'aria-label="Front panels"' in rendered
+    assert 'aria-label="Visible panels"' in rendered
     assert all(label in rendered for label in ("LDSP", "MDF Veneered", "MDF Raw", "Plywood"))
 
 

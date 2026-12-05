@@ -1251,6 +1251,9 @@ def _material_rows_from_plan(plan_snapshot: dict[str, Any], *, object_id: str) -
             prior_required /= set_size
             required_unit = "set"
         purchase_unit = _purchase_unit_display(line)
+        if purchase_kind == "piece" and ((fallback or {}).get("unit") == "set"
+                                         or specs.get("model_series") == "floating shelf mounting kit"):
+            purchase_unit = required_unit = "set"
         dimensions = line.get("purchasable_dimensions") or {}
         length = _number(dimensions.get("length_mm"), 0)
         width = _number(dimensions.get("width_mm"), 0)

@@ -136,6 +136,10 @@ def read_plans(_client, estimate_id):
   from use_cases.material_engine_adapter import settle_material_purchases
   from use_cases.estimation_sheet_materials import sheet_panel_controls
   shared, source, _ = _patch_witness()
+  if scenario().get('separate_plinth'):
+   side=next(part for row in source for part in row['raw_agent_json']['facts']['part_sources']
+             if part['role']=='carcass_side')
+   side['role']='plinth_visible_run'
   shared['sheet_panel_groups']={'one':sheet_panel_controls(shared,source,'one')}
   shared=settle_material_purchases(shared)
   shared=json.loads(json.dumps(shared).replace('"one"','"object-001"').replace('one:','object-001:'))
@@ -196,9 +200,10 @@ def front_plan(plan, choice, excluded=False):
     requirement_ids=sorted({a['material_requirement_id'] for a in line['allocations'] if a['object_id']=='object-001'}),
     part_sources=group.get('part_sources') or [{'part_id':'B01:door_front:001','role':'door_front','quantity':1,
       'measurements':{axis:{'mm':value} for axis,value in [('length',1000),('width',500),('thickness',thickness)]}}])
-   from use_cases.estimation_front_panels import FRONT_LABELS
+   from use_cases.estimation_front_panels import ACRYLIC_PANEL_CHOICES, FRONT_LABELS
    if not scenario().get('sheet_options_cold'):
-    group['options']=[{'value':key,'label':label,'thicknesses':[17,18,21,30]} for key,label in FRONT_LABELS.items()]
+    group['options']=[{'value':key,'label':label,'thicknesses':[17,18,21,30]}
+      for key,label in FRONT_LABELS.items() if key not in ACRYLIC_PANEL_CHOICES]
    plan['sheet_panel_groups']={'object-001':[group]}
    if excluded:
     from use_cases.material_engine_adapter import settle_material_purchases

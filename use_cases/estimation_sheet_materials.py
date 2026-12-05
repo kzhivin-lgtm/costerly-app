@@ -9,7 +9,9 @@ from hashlib import sha256
 import json
 from math import isfinite, ceil
 
-from use_cases.estimation_front_panels import FRONT_PART_ROLES, FRONT_MATERIALS, FRONT_LABELS
+from use_cases.estimation_front_panels import (
+    ACRYLIC_PANEL_CHOICES, FRONT_PART_ROLES, FRONT_MATERIALS, FRONT_LABELS, PLINTH_MATERIAL_ROLES, visible_detail,
+)
 from use_cases.material_engine import allocation_part_id, MaterialEngineError
 
 SHEET_FAMILIES = frozenset({'mdf_hdf', 'faced_mdf', 'particleboard',
@@ -25,8 +27,9 @@ def choice_parts(value):
 
 
 def stock_choice(family, spec):
-    if "acrylic" in str(spec.get("surface", "")):
-        return "source"
+    surface = str(spec.get("surface", ""))
+    if "acrylic" in surface:
+        return surface if family == "mdf_hdf" and surface in ACRYLIC_PANEL_CHOICES else "source"
     if family in {'particleboard', 'melamine_faced_particleboard'}:
         return 'ldsp'
     if family in {'plywood', 'plywood_special'}:
@@ -38,7 +41,7 @@ def stock_choice(family, spec):
 
 def part_purpose(role):
     if role in FRONT_PART_ROLES:
-        return 'front panels'
+        return 'visible panels'
     if role.startswith('carcass_') or role in {'fixed_panel', 'drawer_bay_divider'}:
         return 'carcass'
     if 'shelf' in role:
@@ -96,8 +99,14 @@ def _scope_allocation(allocation, group, object_id):
     return allocation.get('material_requirement_id') in group.get('requirement_ids', ())
 
 
+def _material_scope(source):
+    if source.get('role') in PLINTH_MATERIAL_ROLES:
+        return 'plinth_panels'
+    return 'front_panels' if visible_detail(source) else 'sheet_panels'
+
+
 def sheet_panel_controls(plan, lines, object_id):
-    """One material/purpose scope, always partitioning actual fronts."""
+    """Partition stock by editable purpose while keeping shared purchase quantities."""
     sources, facts = _sources(plan, lines, object_id)
     saved = (plan.get('sheet_panel_groups') or {}).get(object_id)
     if saved is not None:
@@ -105,6 +114,10 @@ def sheet_panel_controls(plan, lines, object_id):
         # Repricing may replace the basket before presentation is rebuilt.
         # A scope belongs to its known parts/requirements, never an old offer key.
         for group in groups:
+            purposes = {_material_scope(source) for source in group.get('part_sources', ())}
+            if len(purposes) == 1:
+                purpose, = purposes
+                group.update(material_class=purpose, front=purpose == 'front_panels')
             ids = {object_id + ':' + pid for pid in group['part_ids']}
             matches = [line for line in plan.get('lines', ()) if any(
                 _scope_allocation(a, group, object_id) for a in line['allocations'])]
@@ -123,8 +136,9 @@ def sheet_panel_controls(plan, lines, object_id):
         allocations = [a for a in line.get('allocations', ()) if a.get('object_id') == object_id]
         ids_by_allocation = [(a, _allocation_ids(a, object_id, sources, facts)) for a in allocations]
         all_ids = set().union(*(ids for _, ids in ids_by_allocation)) if allocations else set()
-        for front in (False, True):
-            ids = {key for key in all_ids if (sources[key].get('role') in FRONT_PART_ROLES) == front}
+        for purpose in ('sheet_panels', 'plinth_panels', 'front_panels'):
+            front = purpose == 'front_panels'
+            ids = {key for key in all_ids if _material_scope(sources[key]) == purpose}
             if not ids:
                 continue
             selected = [a for a, keys in ids_by_allocation if keys & ids]
@@ -148,19 +162,21 @@ def sheet_panel_controls(plan, lines, object_id):
                 'requirement_ids': sorted(exclusive), 'source_requirement_ids': sorted(requirements),
                 'source_requirement_id': first.get('requirement_id'),
                 'original_part_sources': first.get('part_sources', []),
+                'finish_group': first.get('finish_group'),
                 'front_requirement_id': group_id, 'mixed': exclusive != requirements,
                 'material_role': 'visible_sheet' if front else first.get('material_role') or 'carcass_sheet',
-                'material_class': 'front_panels' if front else 'sheet_panels',
+                'material_class': purpose,
                 'front': front, 'selection_key': line['selection_key']})
     return groups
 
 
 def group_usage(group, quantity=1):
-    purposes = list(dict.fromkeys(part_purpose(str(s.get('role') or 'panel')) for s in group['part_sources']))
+    purposes = 'visible panels' if group.get('front') else ', '.join(dict.fromkeys(
+        part_purpose(str(source.get('role') or 'panel')) for source in group['part_sources']))
     count = sum(float(s.get('source_quantity') or 0) * float(s.get('scope_quantity', 1))
                 if 'source_quantity' in s else float(s.get('quantity') or 0)
                 for s in group['part_sources']) * float(quantity)
-    return ', '.join(purposes) + ' · ' + f'{count:g}' + ' pc'
+    return purposes + ' · ' + f'{count:g}' + ' pc'
 
 
 def group_material(group, choice, *, object_quantity):
@@ -172,6 +188,8 @@ def group_material(group, choice, *, object_quantity):
     material, parts = front_group_material(group, base, object_quantity=object_quantity)
     material['material_role'] = group['material_role']
     material['material_class'] = group['material_class']
+    if base in ACRYLIC_PANEL_CHOICES and group.get('finish_group'):
+        material['finish_group'] = group['finish_group']
     if thickness is not None:
         material['specification'].pop('thickness', None)
         material['specification']['thickness_mm'] = thickness
@@ -191,6 +209,8 @@ def available_choices(group, contexts, *, rules=None):
         purpose = 'back' if all('back' in str(s.get('role','')) for s in group['part_sources']) else 'sheet'
         matching = [r for r in rules if r['source_family_code'] == group['family'] and r['purpose'] == purpose]
         keys = tuple(r['target_choice'] for r in matching)
+        if 'mdf' in keys and purpose == 'sheet':
+            keys += ACRYLIC_PANEL_CHOICES
     for key in dict.fromkeys([group.get('source_choice') or 'source', *keys]):
         from use_cases.estimation_front_panels import front_material_base
         family = group['family'] if key == 'source' or front_material_base(key) == front_material_base(group.get('source_choice')) else FRONT_MATERIALS[key][1]
@@ -205,7 +225,8 @@ def available_choices(group, contexts, *, rules=None):
         for thickness in sorted(candidates):
             if not 0 < thickness <= 100:
                 continue
-            rule = next((r for r in matching or () if r['target_choice'] == key), {})
+            rule_key = 'mdf' if key in ACRYLIC_PANEL_CHOICES else key
+            rule = next((r for r in matching or () if r['target_choice'] == rule_key), {})
             if float(group.get('thickness_mm') or 0) >= float(rule.get('structural_threshold_mm',12)) and thickness < float(rule.get('structural_minimum_mm',12)):
                 continue
             material, _ = group_material(group, f'{key}@{thickness:g}', object_quantity=1)

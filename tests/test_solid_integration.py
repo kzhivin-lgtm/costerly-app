@@ -139,6 +139,76 @@ def test_ready_butcher_panel_without_species_retains_priced_assumption_instead_o
     assert result['facts_by_object']['object-1']['materials'][0]['specification']['thickness_mm']==30
 
 
+def test_butcher_surfaces_and_floating_shelf_share_full_oak_stock_and_keep_mounting_separate():
+    context = solid_catalog()
+    context['families'].extend(['hardware_mounting_part', 'plywood'])
+    family = context['families'][0]
+    catalog = context['catalogs']
+    catalog['material_pricing_policies'][0]['pricing_key_attribute_codes'] = ['species']
+    catalog['reference_positions'] = [{
+        'reference_position_id': 'oak40', 'family_code': family,
+        'canonical_name': 'Oak edge-glued solid wood panel', 'specifications': {'species': 'oak', 'thickness': 40},
+        'prices': [{'model_price_id': 'oak40', 'price_typical': 590, 'unit': 'm2', 'currency': 'ILS',
+                    'status': 'active', 'price_scope': 'material_only', 'model_metadata': {'vat_included': True}}],
+        'supply_formats': [
+            {'supply_format_id': 'unit', 'purchase_unit': 'm2',
+             'purchasable_dimensions': {'length_mm': 1000, 'width_mm': 1000}},
+            {'supply_format_id': 'sheet', 'purchase_unit': 'sheet',
+             'purchasable_dimensions': {'length_mm': 2500, 'width_mm': 1000}},
+        ],
+    }]
+    layout = lambda length, width: {'length': {'mm': length}, 'width': {'mm': width},
+                                   'thickness': {'mm': 30, 'basis': 'construction_assumption'}}
+    note = {'basis': 'ocr_material_note', 'refs': ['front:note'], 'source_text': ["הפלטה העליונה והמדף: בוצ'ר"]}
+    surfaces = [
+        {'id': str(index), 'material_role': 'main_worktop', 'area_m2': length * width / 1_000_000,
+         'dimensions': layout(length, width)}
+        for index, (length, width) in enumerate([(1830, 360), (1050, 295)])
+    ]
+    worktop = _part('shared_worktop', quantity=1, material_note=note, dimensions=layout(2880, 360),
+        worktop_outline={'area_basis': 'gross_plan_outline', 'surfaces': surfaces})
+    shelf = _part('fixed_open_shelf', owner_id='shelf', quantity=1, material_note=note,
+                  dimensions=layout(1830, 220), source_component_binding={'id': 'shelf'})
+    supported = _part('fixed_open_shelf', owner_id='other', quantity=1, material_hint='Shelf rests on cabinets',
+                      source_component_binding={'id': 'other'})
+    report = {'stage': 'Parts Check', 'run_id': 'run-1',
+              'objects': {'object-1': {'parts': [worktop, shelf, supported, _part('cabinet_shelf', quantity=1)]}}}
+    result = calculate_cb_materials(parts_report=report, input_rows=[_input()], catalog_context=context)
+    plan = result['material_plan']
+    wood, = (line for line in plan['lines'] if line['selection_key'].startswith(family))
+    assert (wood['purchase_quantity'], wood['price_per_purchase_unit']) == (1, 1250)
+    assert wood['candidate_id'].endswith(':sheet')
+    assert {(a['length_mm'], a['width_mm']) for a in wood['allocations']} == {(1830, 360), (1050, 295), (1830, 220)}
+    demands = result['facts_by_object']['object-1']['materials']
+    assert all(m['specification']['thickness_mm'] == 40 for m in demands if m['family'] == family)
+    kit, = (m for m in demands if m.get('material_role') == 'shelf_mounting_kit')
+    assert (kit['quantity'], kit['unit'], kit['part_sources'][0]['owner_id']) == (1, 'set', 'shelf')
+    reserve, = (m['assumption_price'] for m in plan['assumption_fallbacks'] if m['material_requirement_id'] == kit['requirement_id'])
+    assert (reserve['amount'], reserve['unit'], reserve['basis_kind']) == (80, 'set', 'analogous_material')
+    from use_cases.estimation import _material_rows_from_plan
+    row, = (row for row in _material_rows_from_plan(plan, object_id='object-1')
+            if row['item'] == 'Floating shelf mounting kit')
+    assert (row['purchase_quantity_value'], row['purchase_unit'], row['total']) == (1, 'set', 80)
+
+
+@pytest.mark.parametrize("wording,expected_thickness,expected_species", [
+    ("Oak butcher block for worktop, thickness 4 cm", 40, "oak"),
+    ("Material: oak, finger-jointed; Thickness: 30 mm", 30, "oak"),
+    ("בוצ׳ר אגוז, עובי 3 ס״מ", 30, "walnut"),
+    ("Walnut edge-glued panel, THK 20 mm", 20, "walnut"),
+])
+def test_owned_material_notes_select_purchased_stock_from_specification(wording, expected_thickness, expected_species):
+    report = solid_parts()
+    row = report['objects']['object-1']['parts'][0]
+    row['material_note']['source_text'] = [wording]
+    row['dimensions']['thickness'] = {'mm': 30, 'basis': 'construction_assumption'}
+    material, = calculate_cb_materials(parts_report=report, input_rows=[_input()],
+        catalog_context=solid_catalog())['facts_by_object']['object-1']['materials']
+    recipe = material['part_sources'][0]['solid_wood_recipe']
+    assert recipe['stock_form'] == 'ready_panel'
+    assert (material['specification']['thickness_mm'], recipe['species']) == (expected_thickness, expected_species)
+
+
 @pytest.mark.parametrize('text',["Solid wood", "Finished tabletop, solid wood"])
 def test_raw_boards_and_finished_component_quote_protection_is_preserved(text):
     report=solid_parts();report['objects']['object-1']['parts'][0]['material_note']['source_text']=[text]

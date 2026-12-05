@@ -4,6 +4,19 @@ These extend existing model calls; they do not define prices, object identity,
 new model stages, or a parallel geometry/material pipeline.
 """
 
+THICKNESS_SEARCH = """
+THICKNESS SEARCH FOR EACH SHELF AND EACH WORKTOP SURFACE
+After identifying the physical panel, actively scan the short dimension lines
+around its two faces, both ends, and any leader or detail callout that points to
+that panel. Search near the panel and at the margin where its extension lines
+end, even when length and depth are already known. Prioritize the plausible
+numbers 10, 20, 30, 40 and 50 in millimetres, and 1, 2, 3, 4 and 5 where the
+view uses centimetres, including bare numerals in dimension chains.
+These are search cues. Verify the exact printed number, units and owner, and
+retain other supported thicknesses. A nearby radius, gap, shelf count, or
+carcass dimension does not establish the panel thickness.
+"""
+
 WORKTOP_INSTRUCTIONS = """
 CONDITIONAL BLOCK: WORKTOP / COUNTERTOP
 Apply only when the supplied Understanding, Front, inventory or source notes
@@ -36,11 +49,9 @@ wood appearance do not establish the substrate or an exact wood species.
 6. Search specifically for thickness in dimension lines, sections, edge details
 and notes, including graphical dimensions without the word thickness. Preserve
 the printed number, unit and evidence before exact millimetre normalization.
-20/30/40 mm are only contextual plausibility candidates for timber or wood-look
-worktops, never a replacement for source evidence. Stone/ceramic/metal can use
-other thicknesses. There is no universal 60 mm cap. Separate metal skin/slab
-thickness from total build-up or an apparent thickened edge. Never silently
-turn an unrelated 4 into 40 mm or label a default 30 mm as a measured fact.
+Use the shared shelf-and-worktop thickness search. Separate metal skin/slab
+thickness from total build-up or an apparent thickened edge. A stock default
+cannot serve as a measured dimension.
 7. Check for sinks, hobs/cooktops, integrated extractors, taps, dispensers,
 power modules, cable entries, ventilation and other SHOWN built-ins/openings.
 Bind each to its surface, purpose, count and known opening geometry. Appliance
@@ -108,7 +119,9 @@ wood-worktop thickness ranges to glass or metal shelves.
 rebates and between-block bearings/clamping, plus wall/column interfaces.
 Being supported by cabinets does not merge the shelf into them. Do not invent
 fixing type/count or structural capacity from a silhouette. Keep explicitly
-stated loads and support requirements as requirements.
+stated loads and support requirements as requirements. Distinguish an independent
+wall-hung shelf from a shelf borne by casework so the estimating recipe can
+assign one mounting kit per physical wall-hung shelf.
 7. Specifically search for recessed/surface lighting, linear LED strips/modules,
 spot lights or illuminated profiles. Inspect source text, symbols, groove lines,
 profile details, wiring and linked views. Common lighting is a SEARCH cue, not
@@ -139,4 +152,5 @@ Recognize composition and ownership first, then geometry/dimensions, then cost.
 
 
 def horizontal_instructions(*, worktop=True, shelf=True):
-    return (WORKTOP_INSTRUCTIONS if worktop else "") + (SHELF_INSTRUCTIONS if shelf else "")
+    return ((THICKNESS_SEARCH if worktop or shelf else "")
+            + (WORKTOP_INSTRUCTIONS if worktop else "") + (SHELF_INSTRUCTIONS if shelf else ""))

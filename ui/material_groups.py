@@ -11,7 +11,8 @@ import re
 from use_cases.price_source_taxonomy import catalog_taxonomy_for_family
 
 MATERIAL_GROUPS = (
-    ("fronts", "Front panels"),
+    ("fronts", "Visible panels"),
+    ("plinth", "Plinth"),
     ("panels", "Panels & timber"),
     ("metal", "Metal"),
     ("glass", "Glass & mirrors"),
@@ -106,6 +107,8 @@ def material_group_key(row: dict) -> str:
         return "finishes"
     if row.get("material_class") == "front_panels":
         return "fronts"
+    if row.get("material_class") == "plinth_panels":
+        return "plinth"
     family = str(row.get("material_family") or "").strip().casefold()
     canonical = catalog_taxonomy_for_family(family) or catalog_taxonomy_for_family(family.replace("_", " ")) or {}
     group = _FAMILY_GROUP.get(family) or _FAMILY_GROUP.get(canonical.get("family_code", ""))

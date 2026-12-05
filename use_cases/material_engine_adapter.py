@@ -759,7 +759,7 @@ def _assumption_candidate(
         purchase_kind, rationale_unit, dimensions = "linear_cut", "m", None
     elif material_family.startswith("hardware_") or normalized_unit in {"ea", "piece", "set", "pair"}:
         purchase_kind, rationale_unit, dimensions = "piece", (
-            "set" if material.get("purchase_package_quantity") == 2 else "piece"
+            "set" if normalized_unit == "set" or material.get("purchase_package_quantity") == 2 else "piece"
         ), None
     else:
         purchase_kind, rationale_unit, dimensions = "direct", "piece", None
@@ -769,16 +769,29 @@ def _assumption_candidate(
         material_family=material_family, object_id=object_id, requirement_id=requirement_id,
     )
     allowance = Decimal("30") if material_family == "hardware_handle" else _ASSUMPTION_ALLOWANCE_ILS
+    source_candidates = []
+    rationale = f"A fixed {allowance} ILS allowance was applied for {rationale_unit} ({reason_code})."
+    if (material_family == "hardware_mounting_part"
+            and (material.get("specification") or {}).get("model_series") == "floating shelf mounting kit"):
+        allowance = Decimal("80")
+        rationale = ("Budget one mounting allowance per shelf, rounded from four 19.50 ILS support equivalents. "
+                     "This is a pricing basis only. The installation specification must determine the hardware.")
+        source_candidates = [{
+            "supplier": "Topirzul", "item": "Concealed floating shelf support, larger variant",
+            "price_ils": 19.5,
+            "url": "https://topirzul.co.il/קטגוריה-ראשית-1/מוט-תומך-מדף-סמוי-צף-מרחף-.html",
+        }]
     assumption_price = validate_assumption_price_v1({
         "contract_version": ASSUMPTION_PRICE_V1,
         "material_requirement_id": requirement_id,
         "amount": float(allowance), "currency": "ILS", "unit": rationale_unit,
-        "confidence": 0, "basis_kind": "estimator_allowance",
+        "confidence": 35 if source_candidates else 0,
+        "basis_kind": "analogous_material" if source_candidates else "estimator_allowance",
         "rationale": [
             "No compatible Company Catalog or Israel Reference purchase candidate was available.",
-            f"A fixed {allowance} ILS allowance was applied for {rationale_unit} ({reason_code}).",
+            rationale,
         ],
-        "source_candidates": [],
+        "source_candidates": source_candidates,
     })
     candidate = MaterialSupplyCandidate(
         candidate_id=f"assumption:{object_id}:{requirement_id}:{purchase_kind}",
@@ -1365,6 +1378,7 @@ def israel_reference_supply_candidates(
     price_scope: str = "material_only",
     reference_position_id: str | None = None,
     as_of: date | None = None,
+    vat_percent: Decimal | None = None,
 ) -> tuple[str | None, tuple[MaterialSupplyCandidate, ...]]:
     """Return candidates from one exact Israel Reference position.
 
@@ -1418,6 +1432,8 @@ def israel_reference_supply_candidates(
                 continue
             unit = _canonical_unit(price.get("unit"))
             metadata = price.get("model_metadata") or {}
+            if vat_percent is not None:
+                typical = _ex_vat(typical, metadata, vat_percent)
             label_specs = {**dict(position.get("specifications") or {})}
             for key in ("rated_w_per_m", "voltage_v", "led_driver_watts", "colour_temperatures_k"):
                 if metadata.get(key) is not None:
@@ -1811,6 +1827,8 @@ def build_material_plan(
                 reasons.add("assumption_fallback")
                 continue
             reference_specs, reference_positions, solid_trace = reference_stock_context(material, specs, positions)
+            solid_recipes = [p['solid_wood_recipe'] for p in parts if p.get('solid_wood_recipe')]
+            ready_panel = bool(solid_recipes and solid_recipes[0]['stock_form'] == 'ready_panel')
             _reference_key, reference_candidates = israel_reference_supply_candidates(
                 material_family=cache_key[1],
                 specifications=reference_specs,
@@ -1818,6 +1836,7 @@ def build_material_plan(
                 material_pricing_policies=catalogs.get("material_pricing_policies") or (),
                 material_families=catalogs.get("material_families") or (),
                 price_scope=price_scope,
+                vat_percent=(_positive(vat_percent) or Decimal("0")) if ready_panel else None,
                 reference_position_id=(
                     str(default_trace.get("reference_position_id") or "")
                     if default_trace is not None else None
@@ -1872,6 +1891,14 @@ def build_material_plan(
             if package_quantity := material.get("purchase_package_quantity"):
                 compatible = tuple(candidate for candidate in compatible
                                    if candidate.purchase_kind == "piece" and candidate.package_quantity == package_quantity)
+            if (material.get("family") == "mdf_hdf" and specs.get("surface") in {"acrylic_one_sided", "acrylic_two_sided"}
+                    and (finish_group := material.get("finish_group"))):
+                # Generic sheet prices can price different finishes, but a sheet
+                # of one decor cannot be shared with cuts in another decor.
+                selection_key = f"{selection_key}|decor={finish_group}"
+                compatible = tuple(replace(candidate, selection_key=selection_key,
+                                           candidate_id=f"{candidate.candidate_id}:decor:{finish_group}")
+                                   for candidate in compatible)
             purchase_variant = material.get("purchase_variant")
             plywood_surface = str(specs.get("surface") or "") if material.get("family") == "plywood" else ""
             if plywood_surface:
@@ -1901,7 +1928,6 @@ def build_material_plan(
                 )
             solid_boards = (material.get('family') == 'timber_solid_wood_panel' and
                             any((p.get('solid_wood_recipe') or {}).get('stock_form') == 'boards' for p in parts))
-            solid_recipes = [p['solid_wood_recipe'] for p in parts if p.get('solid_wood_recipe')]
             if solid_recipes:
                 expected_thickness = _positive(specs.get('thickness_mm'))
                 compatible = tuple(c for c in compatible if c.authority != 'company' or
@@ -1910,6 +1936,14 @@ def build_material_plan(
                 if solid_recipes[0]['stock_form'] == 'finished_component':
                     compatible = tuple(c for c in compatible if c.authority == 'company' and
                         re.search(r'prefinished|finished component|finished tabletop|готов.*столешниц', c.display_name, re.I))
+                elif ready_panel:
+                    compatible = tuple(c for c in compatible if c.purchase_kind == 'sheet'
+                                       and _positive((c.label_specifications or {}).get('thickness_mm',
+                                                    (c.label_specifications or {}).get('thickness'))) == expected_thickness
+                                       and _sheet_candidate_fits_finished_parts(c, parts))
+                    stock_thickness = format(expected_thickness.normalize(), 'f') if expected_thickness else 'unknown'
+                    selection_key = f"{selection_key}|ready-panel-thickness={stock_thickness}"
+                    compatible = tuple(replace(c, selection_key=selection_key) for c in compatible)
             if solid_boards:
                 raw_thickness = _positive(specs.get('thickness_mm'))
                 compatible = tuple(c for c in compatible if c.purchase_kind == 'volume_direct'

@@ -5,6 +5,9 @@ from use_cases.material_normalization import MFC_DISPLAY_NAME
 FRONT_PART_ROLES = frozenset({
     "facade", "door_front", "drawer_front", "lift_up_front", "hinged_facade", "lift_up_facade",
 })
+PLINTH_MATERIAL_ROLES = frozenset({"plinth_front", "plinth_return", "plinth_visible_run"})
+VISIBLE_DETAIL_ROLES = FRONT_PART_ROLES | {"fixed_panel", "closure_exterior_skin"}
+ACRYLIC_PANEL_CHOICES = ("acrylic_one_sided", "acrylic_two_sided")
 FRONT_MATERIALS = {
     "ldsp": (MFC_DISPLAY_NAME, "melamine_faced_particleboard", {}),
     "veneered_mdf": ("MDF Veneered", "mdf_hdf", {"board_type": "mdf", "surface": "veneer_two_sided"}),
@@ -13,12 +16,27 @@ FRONT_MATERIALS = {
     "laminated_plywood": ("Laminated plywood", "plywood", {"surface": "laminated_two_sided"}),
     "veneered_mdf_oil": ("MDF Veneered", "mdf_hdf", {"board_type": "mdf", "surface": "veneer_two_sided"}),
     "plywood_oil": ("Plywood", "plywood", {"surface": "raw"}),
+    **{f"acrylic_{sides}_sided": (f"MDF acrylic {sides}-sided", "mdf_hdf",
+                                 {"board_type": "mdf", "surface": f"acrylic_{sides}_sided"})
+       for sides in ("one", "two")},
 }
 FRONT_LABELS = {
     "ldsp": MFC_DISPLAY_NAME, "veneered_mdf": "MDF Veneered · Lacquer",
     "veneered_mdf_oil": "MDF Veneered · Oil", "mdf": "MDF Raw · Enamel/Lacquer",
     "laminated_plywood": "Laminated Plywood", "plywood": "Plywood · Lacquer", "plywood_oil": "Plywood · Oil",
+    "acrylic_one_sided": "MDF acrylic one-sided", "acrylic_two_sided": "MDF acrylic two-sided",
 }
+
+
+def visible_detail(source):
+    role = source.get("role")
+    if role in PLINTH_MATERIAL_ROLES:
+        return False
+    if source.get("exterior_surface") or source.get("exterior_finish"):
+        return True
+    if role == "fixed_panel":
+        return bool(source.get("instance_ref") or source.get("finish_surfaces"))
+    return role in VISIBLE_DETAIL_ROLES
 
 
 def front_material_base(choice):
@@ -151,7 +169,8 @@ def front_panel_controls(plan, lines, object_id):
     choices = (plan.get("front_panel_choices") or {}).get(object_id, {})
     return [{**group, "choice": (choices.get(group["id"], "source") if choices.get(group["id"], "source") != "source"
                                 else group.get("source_choice") or "source"),
-             "options": [{"value": key, "label": label} for key, label in FRONT_LABELS.items()]}
+             "options": [{"value": key, "label": label} for key, label in FRONT_LABELS.items()
+                         if key not in ACRYLIC_PANEL_CHOICES]}
             for group in groups]
 
 
