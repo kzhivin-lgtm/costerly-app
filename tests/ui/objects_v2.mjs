@@ -547,6 +547,9 @@ try{
  await move(core.getByRole('link',{name:'Back to Project',exact:true}),'objects');
  await completedDownload.waitFor();
  assert.equal(await completedDownload.getAttribute('href'),currentV3,'Viewing a card without edits keeps the issued version');
+ await arch.fill('10');await arch.press('Tab');
+ assert.equal(await revokedDownload.getAttribute('href'),null,'Arch % invalidates the issued proposal like other commercial edits');
+ await arch.fill('0');await arch.press('Tab');
  await days.fill('17');await days.fill('16');await days.press('Tab');
  assert.equal(await revokedDownload.getAttribute('href'),null,'Reverting an edit still requires explicit confirmation');
  await set().click();await generate().waitFor();assert(await generate().isEnabled());

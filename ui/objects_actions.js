@@ -39,7 +39,7 @@
     }
     function invalidate(event) {
         const input = event.target.closest?.('.objects-pricing-price-input, .objects-pricing-quantity-input');
-        if (!input || input.closest('.objects-pricing-row')?.dataset.estimateId !== estimateId) return;
+        if (!input || input.closest('.objects-pricing-row, .objects-pricing-commercial-term')?.dataset.estimateId !== estimateId) return;
         dirty.set(estimateId, doc.querySelector('.objects-workflow-stages')?.dataset.confirmationId);
         revoke();
     }
