@@ -5,6 +5,12 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.22, тестовый выпуск5декабря2026
+
+3.17.4.25-.28. Sonnet5.5 medium/adaptive для существующих Sonnet-этапов Estimation; marked Haiku5.5 Front сохранён. Адресные коррекции, компактный Understanding, выноски/размеры/контуры полок и столешниц. Экспериментальный extra view-correspondence wire отключён. Материальные каталоги и Detection не менялись.
+
+[verified] Runtime `1092ffb0e5145e671f47687038c897feba232f5d`,2162Python/6subtests,3local navigation suites, clean exact-SHA2162Python/11browser/4shards [UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47536465978/job/145726596952);3exact-request replay и27C/I/A conservation checks. Protected publisher, Railway success `78b7630f-cdf0-4e2b-b50c-0f4bb5495b0f` с правильнымLaborV5.22 title; public Core/wrapper/version/reload/second-tab handoff passed. Свежая owner-проверка выявила разрыв фасада/плана furniture на2предмета в Detection; признание качества выпуска pending. [Протокол](LABOR_V5_22_IMPLEMENTATION_2026_12_05.md).
+
 ## Labor V5.21, опубликовано5декабря2026
 
 3.17.4.25-.28. Conditional worktop/shelf blocks, Hebrew reference573concepts/1473aliases, сохранение тонкой геометрии при отделении выносок, Front→source owner→Parts без потери признанных деталей. Adda8pull-out shelves/16rails с правильными владельцами,3/6drawer fronts и1/2mirrors. Furniture иLev2 role quantities сохранены.
