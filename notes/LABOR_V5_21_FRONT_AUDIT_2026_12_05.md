@@ -60,3 +60,45 @@ Fresh controls: furniture2carcasses/4drawers/4internal shelves/2worktop surfaces
 Artifacts: /Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.21/leader-recognition-acceptance.json; fresh folders adda-leaders-01/02, furniture-leaders-01, lev2-leaders-01; tests leader-final-unit-gate. Front PDF/PNG: /Users/qb/Documents/ChatGPT/Costerly/output/pdf/labor-v5.21-leaders-review/. Product renderer reused, review framing includes full owned source view to keep captions visible. Geometry provenance retained.
 
 Статус: local candidate; requested drawer/mirror checks pass, complete product/dimension/quote acceptance pending. Никакого push/deploy. По прямому требованию владельца сначала показать оверлеи. Candidate не объявлен новым принятым checkpoint.
+
+## Почему8полок становятся4, диагностировано после запроса владельца
+
+[verified] На сохранённых provider responses и native geometry без новых model calls восстановлены исходный plan из actual native-locator request, ground_native_shell_proposal, resolve_locator_contours и complete_native_assemblies. Итоговые members всех5блоков побайтово равны сохранённому результату. Выноски и Front сохраняют все8типизированных source IDs; потеря начинается при назначении block owner.
+
+Actual Locator context передаёт только block seeds(ящики/зеркала/backing) и исходные изображения; списка8типизированных pull_out_shelf с требованием disposition нет. Model proposal: C77/C83 заявлены в B01, C47 заявлен в B02, C63 вообще не заявлен. Центральные C34/C37/C64/C66 заявлены вB02. Поздняя проверка исходных facade seeds ниже уточняет, что даже принятые4полки привязаны к неверному корпусу; первоначальная оценка B01 как левого была ошибкой чтения ID, а не фактом.
+
+resolve_locator_contours в tools/probe_estimation_v8_native_blocks.py использует геометрическое правило horizontal strip: area/width<=.12*width. Это отношение эффективной высоты к ширине контура, НЕ PDF stroke width. C47/C77/C83 имеютratio.1092/.1096/.1047, объявляются тонкими caps и требуют контакта с ИСХОДНЫМИ seed faces не менее60%своей длины(85.78/85.45/91.44px). Контакт0, поэтому все3пропускаются. Эта ветка применяется к уже типизированным operating parts, хотя предназначена для свободных фиксированных полос. Последующее cap closure ищет только верх тела; эти полки не восстанавливаются. Центральные4имеютratio.1887-.1956, не входят в cap branch, принимаются по одиночной model claim даже с тем же контактом0. C63 не получает владельца, потому что не заявлен и не восстанавливается другим правилом.
+
+add_source_casework_parts в use_cases/estimation_display_parts.py берёт из Front только faces, чьи C IDs находятся в block.appearances. Поэтому на выходе4Parts, все центральные; левыеC47/C63/C77/C83 не попадают в материальные детали. Общей инварианты «каждый признанный physical Front target имеет ровно одного Part owner или явный unresolved disposition» здесь нет. Planner сохраняет исходныеunresolvedfindings, но это не создаёт отсутствующие Parts и не обеспечивает полноту сметы.
+
+Подтверждённая причина: нарушен контракт передачи типизированных экземпляров Front→Block owner→Parts. Включает неполный контекст Locator и cap heuristic, переопределяющий уже установленную роль. Это не повторная Detection, не округление и не потеря стоимости после создания детали.
+
+Предлагаемое следующее исправление, ещё не разрешено и не реализовано этим диагностическим запросом: передавать явный registry типизированных Front instances в owner assignment, не применять free-cap classification к доказанным operating parts, требовать owner/unresolved disposition для каждого экземпляра; Parts сохраняет identity и не принимает отсутствие owner за отсутствие детали. Не фиксировать владельца по имени файла, C ID или ожидаемому числу8. Полная Part/stock/quote проверка после этого нужна отдельно.
+
+Evidence: /Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.21/shelf-ownership-boundary.json. Владелец отменил оверлей четырёх полок, новый оверлей не создавался. Runtime и deployment не менялись.
+
+## Проверенный путь исправления handoff, 5 декабря
+
+[verified] По запросу «Найди, как это исправить» выполнен контролируемый offline Parts replay без изменения product code/model calls. Уточнена геометрия исходных locked facade seeds: B01 это центральная пара ящиков(x607..762), B02 правая угловая пара(x772..996), B03 левая пара(x166..461). Locator ошибочно относил центральные4pull-outs к B02, то есть проблема не только count8→4, но и неверная identity владельца. Это исправляет первоначальное ошибочное словесное чтение B01 как левого корпуса в предыдущем разделе.
+
+В отдельном prototype, не runtime, для каждого уже распознанного pull_out_shelf найдена уникальная совместимая projected frontage band по исходным drawer/door/lift seeds того же вида, а не по разросшемуся model hull. Не используются названия/хеш PDF, заданные C IDs или ожидаемое число. Все4центральные цели принадлежатB01, все4левыеB03. Проверка дублирующего owner-band создаёт неоднозначность, алгоритм не имеет права выбирать «первого» владельца. Этот x-span probe лишь доказывает путь ремонта; production требует совместимость плоскости/геометрии корпуса, при отсутствии уникальности сохраняет unresolved.
+
+Скорректированные только memberships переданы в существующие compile_geometry_parts/add_source_casework_parts с теми же source/geometry/catalog assumptions. Parts создал8полок вместо4, ни одна иная роль кроме соответствующих shelf slides не изменила количество; первый предмет полностью совпал. Новое распознавание или свежая правильность всех размеров этим не заявляется.
+
+Предлагаемая минимальная product-корректировка существующих функций, не новая параллельная registry:
+1. native_locator получает уже имеющийся obj.front.faces с ролью, source IDs и геометрией для всех известных физических targets и обязан дать owner/unresolved disposition каждому, сохраняя instance identity.
+2. resolve_locator_contours не применяет правила свободных fixed caps/plinth к типизированным operating parts. Claims проверяются по locked source frontage/плоскости/корпусным связям, несовместимая model claim не становится владельцем. При неоднозначности нет угадывания или удаления.
+3. Existing coverage/check_parts проверяет every recognized target→exactly one owner/part OR explicit unresolved disposition, без повторного спроса модели существует ли уже распознанная деталь. Отсутствие owner не равно физическому отсутствию.
+4. После внедрения: Parts quantities/identity/slides/demand conservation на Adda и controls furniture/Lev2, также multiple stacked owners/unowned/competing claims. Не ограничиваться проверкой числа8.
+
+Evidence: /Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.21/probe_typed_owner_handoff.py и typed-owner-handoff-probe.json. Это конкретное проверенное предложение; runtime owner mechanism не изменён, deploy не выполнялся, новые overlay отменены владельцем.
+
+## Реализация owner handoff разрешена и проверена для релиза
+
+Владелец прямо разрешил deployment combined5.21: shelves/worktops/annotations/Front repair. Исправлено в existing native_locator, resolve_locator_contours, complete_native_assemblies и Parts Check. Known front.faces идут в запрос как typed targets; отдельные model shell claims не могут забрать или превратить их в caps/plinth. Для нового owner нужны уникальная projected frontage band, совместимый наклон source plane и две native боковые границы, охватывающие seed/target в координатах этой плоскости. Это не raw bbox подбор; неоднозначный stack остаётся ownership_conflict, отсутствие proof сохраняет ownership_pending. Locked seeds не переносятся. Every Front target имеет owner/disposition, Parts Check отдельно сохраняет исходный physical coverage до проекции item-level статусов.
+
+[verified] Boundary fixtures сначала выявили, что удалённый изreserved typed cid оставался в старом plinth object; исправлена именно эта stale reference, пустая неподтверждённая plinth group удаляется. Новый регрессионный тест также доказывает, что готовый carcass не скрывает отсутствие recognized shelf. Итог2080Python/6subtests, все прежние проверки сохранены.
+
+Final owner-01: Adda first3drawers+1mirror, corner6drawers+2mirrors+8shelves/16rails, central4shelvesB01/left4B03, совпадают source-front и actual Parts owner IDs. Furniture2carcasses/4drawers/2worktop surfaces/1shelf1900×200/light fixture; restored depth200because image-only quote now cites the actual view rather than an unrelated OCR block. Lev2 all role quantities equal control. Every unchanged request reused exactly, changed Locator/binding requests got fresh responses; no Detection rerun. Financial matrix3PDF×C/I/A×initial/reopened/manual:27passed, no network or production writes. Full dimensional40mm/extraC21door/coating/route acceptance not claimed.
+
+Runtime changes are a release candidate until mandatory browser/exact-SHA gates and actual delivery pass. Owner deployment authorization supersedes the earlier preview-only stop.

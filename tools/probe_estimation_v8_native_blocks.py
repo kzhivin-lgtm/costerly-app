@@ -322,7 +322,7 @@ def attach_native_sides(plan, views, faces):
             })
 
 
-def resolve_locator_contours(plan, view, proposal):
+def resolve_locator_contours(plan, view, proposal, *, front_ids=frozenset()):
     """Reconcile locator proposals with continuous rails, seams and top rims."""
     contours = {row["id"]: row for row in view["candidates"]}
     vid = view["view_id"]
@@ -339,11 +339,16 @@ def resolve_locator_contours(plan, view, proposal):
 
     plinth = {ident for part in plan["object_parts"] if part["role"] == "plinth"
               and part.get("source_view_id") == vid for ident in part["contour_ids"]}
+    plinth.difference_update(front_ids)
     for ident in proposal["plinth"]:
+        if ident in front_ids:
+            continue
         thickness, length = strip(contours[ident])
         if length and thickness <= .12 * length:
             plinth.add(ident)
     for ident in sorted(contours):
+        if ident in front_ids:
+            continue
         if not plinth:
             break
         width, length = strip(contours[ident])
@@ -357,7 +362,7 @@ def resolve_locator_contours(plan, view, proposal):
     occupied = set().union(*base.values()) | plinth
     claims = defaultdict(set)
     for bid, ids in proposal["add"].items():
-        for ident in set(ids) - occupied:
+        for ident in set(ids) - occupied - set(front_ids):
             claims[ident].add(bid)
 
     # Source proposals that tie across assemblies need an actual shared edge.
@@ -389,7 +394,7 @@ def resolve_locator_contours(plan, view, proposal):
     bodies = {bid: [contours[ident]["bbox"] for ident in base[bid] | additions[bid]] for bid in base}
     occupied.update(set().union(*additions.values()))
     for ident, contour in contours.items():
-        if ident in occupied:
+        if ident in occupied or ident in front_ids:
             continue
         thickness, length = strip(contour)
         if not length or thickness > .12 * length:
@@ -412,7 +417,7 @@ def resolve_locator_contours(plan, view, proposal):
 
     # Close an omitted narrow end panel only when its strongest seam has one owner.
     for ident, contour in contours.items():
-        if ident in occupied:
+        if ident in occupied or ident in front_ids:
             continue
         left, top, right, bottom = contour["bbox"]
         if bottom - top < 2.5 * (right - left):

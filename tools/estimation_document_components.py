@@ -457,6 +457,11 @@ or explicitly specified. Do not modify those existing carcass/front parts.
 Do not infer a whole-view rectangle to be a panel. Keep source requirements and
 existing worktop_outline/worktop_cutouts intact for their established consumers.
 Do not create prices, labor, appliances for supply, or unrelated carcass/front edits.
+For dimension_notes, source_ref is an exact OCR ledger reference containing the
+verbatim quote, a supplied dimension anchor ID, or image:<view_id> for a note
+read from the pixels. Observation IDs are not dimension sources. If an OCR block
+does not contain the quoted depth/thickness text, use image:<view_id> and locate
+that printed text in bbox_crop_1000; do not cite a nearby OCR block or panel box.
 """
     existing_horizontal = {oid: [{"role": p["role"], "owner": scope.get("block_id", scope.get("id")),
         "dimensions": p.get("dimensions", {}), "instance_ref": p.get("instance_ref")}

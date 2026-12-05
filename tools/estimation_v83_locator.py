@@ -29,6 +29,11 @@ image. Never invent IDs or move a group to another view.
 Schema:
 {"objects":{"supplied object ID":{"add":{"supplied block ID":["Cxx"]},"plinth":["Cxx"],"unresolved":[]}}}
 Include each supplied block key exactly once, using empty arrays when needed.
+Known typed_fronts are already recognized physical instances. Preserve their
+roles and IDs. Assign every instance to its compatible supplied block or name
+its exact ID in unresolved with a reason. Do not call a known shelf a fixed cap
+or plinth because it is narrow in projection. A model claim cannot override the
+source front plane or silently remove an existing physical instance.
 Unresolved entries should name short specific visible regions and block ID.
 """
 RASTER_LOCATOR = """Locate the independent supported tabletop and its visible
@@ -43,7 +48,7 @@ Return JSON only:
 "top_region_id":"Rxx","leg_region_ids":["Rxx"]}}]}"""
 
 
-def ground_native_shell_proposal(plan, view, proposal):
+def ground_native_shell_proposal(plan, view, proposal, *, front_ids=frozenset()):
     """Anchor proposed fixed shells to their actual visible planes before resolving seams."""
     from tools.probe_cb_adda_ownership import contact
     from tools.probe_cb_block_boundaries import axis_overlap
@@ -53,8 +58,8 @@ def ground_native_shell_proposal(plan, view, proposal):
     blocks = {row["id"]: row for row in plan["blocks"]}
     base = {bid: set(block["appearances"][vid] + block.get("supporting_contours", []))
             for bid, block in blocks.items()}
-    plinth = set(resolve_locator_contours(plan, view, proposal)["plinth_ids"])
-    fixed = set().union(*base.values(), plinth)
+    plinth = set(resolve_locator_contours(plan, view, proposal, front_ids=front_ids)["plinth_ids"])
+    fixed = set().union(*base.values(), plinth, front_ids)
     proposed = {bid: set(ids) - fixed for bid, ids in proposal["add"].items()}
 
     def size(cid):
@@ -176,7 +181,9 @@ def native_locator(objects, views, images, frames, invoke, request, payload):
         prior[oid] = {"view_id": vid, "blocks": {
             block["id"]: {"role": block["basis"], "members": block["appearances"][vid],
                           "backing": block.get("supporting_contours", [])} for block in blocks
-        }, "plinth": [part.get("contour_ids", []) for part in plan["object_parts"] if part["role"] == "plinth"]}
+        }, "typed_fronts": [{key:face.get(key) for key in ("candidate_id", "role", "bbox_px", "source_ids")}
+                            for face in item["front"]["faces"] if face["view_id"] == vid],
+           "plinth": [part.get("contour_ids", []) for part in plan["object_parts"] if part["role"] == "plinth"]}
     if not prior:
         return
     content.append(payload(prior))
@@ -216,10 +223,24 @@ def native_locator(objects, views, images, frames, invoke, request, payload):
         plan = item["planner"]
         reading = result.get(oid, {"add": {bid: [] for bid in prior_reading["blocks"]},
                                    "plinth": [], "unresolved": [], "validation_gaps": list(prior_reading["blocks"])})
-        proposal = ground_native_shell_proposal(plan, views[vid], reading)
-        resolved = resolve_locator_contours(plan, views[vid], proposal)
-        front_ids = {row["candidate_id"] for row in item["front"]["faces"] if row["view_id"] == vid}
+        from use_cases.estimation_block_locator_v8 import typed_front_ownership, apply_typed_front_ownership
+        dispositions = typed_front_ownership(plan, views[vid], item["front"]["faces"])
+        front_ids = {row["candidate_id"] for row in dispositions}
+        shell_reading = deepcopy(reading)
+        shell_reading["add"] = {bid:[cid for cid in ids if cid not in front_ids]
+                                for bid,ids in shell_reading["add"].items()}
+        shell_reading["plinth"] = [cid for cid in shell_reading["plinth"] if cid not in front_ids]
+        proposal = ground_native_shell_proposal(plan, views[vid], shell_reading, front_ids=front_ids)
+        resolved = resolve_locator_contours(plan, views[vid], proposal, front_ids=front_ids)
+        resolved = apply_typed_front_ownership(plan, views[vid], dispositions, resolved)
         plan = complete_native_assemblies(plan, views[vid], front_ids=front_ids, **resolved)
+        plan["front_ownership"] = dispositions
+        assigned = {row["candidate_id"] for row in dispositions if row["status"] == "owned"}
+        plan["unresolved"] = [row for row in plan.get("unresolved", ())
+                              if not isinstance(row,dict) or row.get("candidate_id") not in assigned]
+        pending = {row["candidate_id"]:row for row in dispositions if row["status"] != "owned"}
+        for cid,row in pending.items():
+            plan["locator_issues"].append({**row,"reason":"typed_front_"+row["status"]})
         item["planner"] = close_display_envelopes(plan, vid)
         item["planner"]["locator_source_proposal"] = deepcopy(reading)
         item["planner"]["locator_grounding"] = deepcopy(proposal["grounding_review"])

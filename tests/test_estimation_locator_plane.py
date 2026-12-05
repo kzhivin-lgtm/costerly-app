@@ -35,3 +35,76 @@ def test_positive_native_side_contact_is_kept_even_outside_the_face_band():
     result = ground_native_shell_proposal(plan, view, proposal)
     assert "side" in result["add"]["return"]
     assert result["grounding_review"] == []
+
+
+def owner_fixture():
+    from use_cases.estimation_block_locator_v8 import typed_front_ownership
+    candidates=[];blocks=[];front=[]
+    for bid,x in [('left',0),('right',200)]:
+        seed=bid+'-drawer'
+        candidates.extend([face(seed,[x,180,x+100,200]),
+                           face(bid+'-side-a',[x-2,0,x+2,200]),face(bid+'-side-b',[x+98,0,x+102,200])])
+        blocks.append({'id':bid,'basis':'source_labelled_drawer_bank','members':[seed],
+                       'appearances':{'v':[seed]}})
+        front.append({'view_id':'v','candidate_id':seed,'role':'drawer'})
+    candidates.append(face('pull-out',[5,30,95,35]))
+    front.append({'view_id':'v','candidate_id':'pull-out','role':'pull_out_shelf'})
+    return {'view_id':'v','candidates':candidates},{'blocks':blocks,'object_parts':[]},front
+
+
+def test_typed_thin_shelf_cannot_be_dropped_as_a_cap_or_stolen_by_model_claim():
+    from use_cases.estimation_block_locator_v8 import typed_front_ownership,apply_typed_front_ownership,complete_native_assemblies
+    from tools.probe_estimation_v8_native_blocks import resolve_locator_contours
+    view,plan,front=owner_fixture();prior=deepcopy(plan)
+    dispositions=typed_front_ownership(plan,view,front)
+    shelf=next(r for r in dispositions if r['role']=='pull_out_shelf')
+    assert shelf['owner_id']=='left' and shelf['basis']=='source_front_plane'
+    assert all(shelf['proof']['left']['side_contours'])
+    ids={f['candidate_id'] for f in front}
+    proposal={'add':{'left':[],'right':['pull-out']},'plinth':['pull-out'],'unresolved':[]}
+    resolved=resolve_locator_contours(plan,view,proposal,front_ids=ids)
+    resolved=apply_typed_front_ownership(plan,view,dispositions,resolved)
+    result=complete_native_assemblies(plan,view,front_ids=ids,**resolved)
+    assert 'pull-out' in result['blocks'][0]['members']
+    assert 'pull-out' not in result['blocks'][1]['members']
+    assert not result['object_parts']
+    assert plan==prior
+
+
+def test_no_owner_is_guessed_when_body_sides_are_absent():
+    from use_cases.estimation_block_locator_v8 import typed_front_ownership
+    view,plan,front=owner_fixture();view['candidates']=[c for c in view['candidates'] if 'side' not in c['id']]
+    row=next(r for r in typed_front_ownership(plan,view,front) if r['role']=='pull_out_shelf')
+    assert row['owner_id'] is None and row['status']=='ownership_pending'
+
+
+def test_stacked_competing_seed_bands_remain_explicitly_ambiguous():
+    from use_cases.estimation_block_locator_v8 import typed_front_ownership
+    view,plan,front=owner_fixture()
+    view['candidates'].append(face('other-drawer',[0,150,100,170]))
+    plan['blocks'].append({'id':'stacked','basis':'source_labelled_drawer_bank','members':['other-drawer'],
+                           'appearances':{'v':['other-drawer']}})
+    front.append({'view_id':'v','candidate_id':'other-drawer','role':'drawer'})
+    row=next(r for r in typed_front_ownership(plan,view,front) if r['role']=='pull_out_shelf')
+    assert row['owner_id'] is None and row['status']=='ownership_conflict'
+    assert set(row['candidate_owner_ids'])=={'left','stacked'}
+
+
+def test_a_target_on_an_incompatible_projected_plane_is_not_assigned():
+    from use_cases.estimation_block_locator_v8 import typed_front_ownership
+    view,plan,front=owner_fixture()
+    target=next(c for c in view['candidates'] if c['id']=='pull-out')
+    target['polygon']=[(5,30),(95,75),(95,80),(5,35)]
+    target['bbox']=[5,30,95,80]
+    row=next(r for r in typed_front_ownership(plan,view,front) if r['role']=='pull_out_shelf')
+    assert row['owner_id'] is None
+
+
+def test_existing_typed_front_seed_is_never_removed_by_a_prior_plinth_guess():
+    from use_cases.estimation_block_locator_v8 import complete_native_assemblies
+    view,plan,front=owner_fixture();plan['object_parts']=[{'role':'plinth','source_view_id':'v','contour_ids':['left-drawer']}]
+    result=complete_native_assemblies(plan,view,additions={'left':[],'right':[]},plinth_ids=[],
+                                       front_ids={f['candidate_id'] for f in front})
+    assert 'left-drawer' in result['blocks'][0]['members']
+    assert not result['object_parts']
+    assert result['locator_issues']

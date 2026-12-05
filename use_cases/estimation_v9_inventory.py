@@ -438,6 +438,11 @@ def check_parts(analyze, inventory_with_parts, parts):
         result["direct_label_reviews"] = deepcopy(analyze["objects"][oid]["front"].get("direct_label_reviews", {}))
         result["locator_source_proposal"] = deepcopy(analyze["objects"][oid]["planner"].get("locator_source_proposal", {}))
         result["locator_grounding"] = deepcopy(analyze["objects"][oid]["planner"].get("locator_grounding", []))
+        result["front_ownership"] = deepcopy(analyze["objects"][oid]["planner"].get("front_ownership", []))
+        # Preserve actual Parts coverage before later item-level status projection.
+        # A represented carcass cannot stand in for a missing recognized shelf.
+        result["front_part_dispositions"] = deepcopy([row for row in result["components"]
+                                                       if row.get("source") == "front"])
         part_blocks = parts["objects"][oid]["blocks"]
         envelopes = {row["block_id"]: row["envelope"] for row in part_blocks if "envelope" in row}
         for block in result["blocks"]:
@@ -459,6 +464,10 @@ def check_parts(analyze, inventory_with_parts, parts):
                 component["status"] = statuses.pop() if len(statuses) == 1 else "pending_decomposition"
         issues = [{"item_id": scope["block_id"], "reason": "block_construction_pending"}
                   for scope in part_blocks if scope.get("construction_pending")]
+        issues.extend({"source_ref":row["id"], "role":row["role"],
+                       "reason":"front_part_"+row["status"], "scope_ids":row["scope_ids"]}
+                      for row in result["front_part_dispositions"]
+                      if row["status"] in {"ownership_pending", "ownership_conflict", "pending_decomposition"})
         issues.extend(row for row in analyze["objects"][oid]["front"].get("audit", ())
                       if row.get("reason") == "front_role_review_pending")
         issues.extend({"item_id": scope, "reason": "block_locator_review_pending"}

@@ -222,3 +222,16 @@ class TestEstimation9Inventory(unittest.TestCase):
         self.assertEqual(report["objects"]["o"]["inventory_issues"], [
             {"role": "drawer_front", "source_ref": "V1:C01", "reason": "duplicate_part_evidence"},
         ])
+
+
+    def test_represented_carcass_does_not_hide_missing_recognized_front_part(self):
+        obj = self.analyze["objects"]["o"]
+        obj["front"]["faces"] = [{"view_id":"V1", "candidate_id":"shelf", "role":"pull_out_shelf"}]
+        obj["planner"]["blocks"] = [{"id":"B1", "basis":"test", "appearances":{"V1":["shelf"]}}]
+        draft = build_object_inventory(self.analyze, self.views, page_count=2)
+        checked = check_inventory(draft,self.views,[{"page":p,"status":"reviewed","findings":[]} for p in (1,2)])
+        parts = {"source_audit_sha256":"test", "objects":{"o":{
+            "blocks":[{"block_id":"B1", "parts":[{"role":"carcass_side", "dimensions":{}}]}],"shared_parts":[]}}}
+        report = check_parts(self.analyze,reconcile_object_inventory(checked,parts),parts)["objects"]["o"]
+        self.assertIn({"source_ref":"V1:shelf", "role":"pull_out_shelf", "reason":"front_part_pending_decomposition", "scope_ids":["B1"]},report["inventory_issues"])
+        self.assertEqual(report["front_part_dispositions"][0]["status"],"pending_decomposition")
