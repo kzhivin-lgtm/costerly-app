@@ -266,6 +266,36 @@ def test_unmeasured_sheet_part_keeps_its_stock_with_measured_parts(role, family,
     assert issue["part_source"]["owner_id"] == "B01"
 
 
+@pytest.mark.parametrize("top_depth,bottom_depth,expected", [
+    (417, 417, 417), (519, 519, 519), (417, 422, None), (417, None, None),
+])
+def test_missing_internal_shelf_depth_follows_its_cabinet(top_depth, bottom_depth, expected):
+    top = _part("carcass_top")
+    top["dimensions"]["width"] = {"mm": top_depth, "refs": ["top-depth"]}
+    bottom = _part("carcass_bottom")
+    bottom["dimensions"]["width"] = {"mm": bottom_depth, "refs": ["bottom-depth"]}
+    shelf = _part("cabinet_shelf")
+    shelf["dimensions"]["width"] = {"mm": None, "basis": "unresolved", "refs": []}
+    other_cabinet = _part("cabinet_shelf", owner_id="N17")
+
+    result = _build([top, bottom, shelf, other_cabinet], {"plywood"})
+
+    local = [blank for blank in result["parts"] if blank["part_id"].startswith("B01:cabinet_shelf:")]
+    assert shelf["dimensions"]["width"]["mm"] is None
+    if expected is None:
+        assert not local
+        assert any(issue["role"] == "cabinet_shelf" and issue["reason"] == "dimensions_unresolved"
+                   for issue in result["review_items"])
+    else:
+        blank, = local
+        assert (blank["width_mm"], blank["quantity"]) == (expected, 2)
+        source, = [source for m in result["materials"] for source in m["part_sources"]
+                   if source["part_id"] == blank["part_id"]]
+        depth = source["measurements"]["width"]
+        assert depth["basis"] == "construction_assumption"
+        assert depth["refs"] == ["top-depth", "bottom-depth"]
+
+
 def test_pending_stock_is_explicitly_unpriced_and_quartz_cutout_stays_a_service():
     quartz = "engineered_quartz_mineral_hybrid"
     back = _part("carcass_back")
