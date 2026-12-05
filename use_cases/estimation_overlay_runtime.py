@@ -15,7 +15,7 @@ from use_cases.estimation_artifacts import _upload_immutable_artifact
 from use_cases.estimation_originals import ORIGINALS_BUCKET
 
 OPERATION = "estimation_overlay_pdf"
-VERSION = "estimation-v9.36-overlays"
+VERSION = "estimation-v9.37-overlays"
 _WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="estimation-overlay")
 _READS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="estimation-overlay-status")
 _READ_LOCK = RLock()
@@ -49,10 +49,12 @@ def _publish(directory, company_id, run_id, estimate_id, revision, file_name):
         output = source / "output"
         result = json.loads((output / "result.json").read_text())
         geometry = json.loads((output / "geometry" / "estimation-offline-all-islands-evidence.json").read_text())
+        parts_path = output / 'parts-check.json'
+        parts_report = json.loads(parts_path.read_text()) if parts_path.exists() else None
         rendering = perf_counter()
         for object_id, layer, data in build_overlay_pdfs((source / "source.pdf").read_bytes(), result,
                                                          geometry["documents"]["document"],
-                                                         project_name=Path(file_name).stem):
+                                                         project_name=Path(file_name).stem, parts_report=parts_report):
             render_seconds += perf_counter() - rendering
             try:
                 path = _prefix(company_id, run_id, estimate_id, revision, object_id) + f"{layer}.pdf"

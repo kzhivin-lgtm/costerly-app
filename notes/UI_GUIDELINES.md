@@ -3,6 +3,18 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor V5.22, test release approved5December2026
+
+Owner approved the disclosed Sonnet5.5 medium/adaptive experiment for testing
+physical part recognition/marking. Preserve explicit Haiku5.5 marked Front,
+Detection/OCR, names, manual state, financial/catalog behavior and issued history.
+Source-bound worktop/shelf overlays use saved Parts and native source evidence;
+full footprints belong to Top view and only proved slab edges to elevations.
+Scope Understanding by locked physical object while keeping all linked views.
+One target-only correction retains valid siblings. Do not request the unfinished
+extra view-correspondence wire field. Known composition gaps remain pending;
+publication is not a claim of complete recognition or correct material matching.
+
 ## Labor V5.18, owner approved4December2026
 
 Continue captures the current native object-name value into the prepared Project

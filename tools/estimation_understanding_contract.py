@@ -1,4 +1,5 @@
 """Exact object/view identity on the Understanding response boundary."""
+from copy import deepcopy
 from use_cases.estimation_requirements import requirement_schema
 
 
@@ -14,7 +15,7 @@ def _object(fields):
     return {"type":"object","properties":fields,"required":list(fields),"additionalProperties":False}
 
 
-def response_schema(views,objects,projections,roles,surface_limit,*,finishes):
+def response_schema(views,objects,projections,roles,surface_limit,*,finishes,source_refs=None):
     text={"type":"string"}
     nullable={"anyOf":[text,{"type":"null"}]}
     view={"type":"string","enum":sorted(views)}
@@ -37,4 +38,16 @@ def response_schema(views,objects,projections,roles,surface_limit,*,finishes):
     result=_object({"islands":_object({vid:{"type":"string","enum":sorted(projections)} for vid in views}),
                     "understanding":_object({oid:{"$ref":"#/$defs/object_understanding"} for oid in objects})})
     result["$defs"]={"object_understanding":_object(fields)}
+    if source_refs is not None:
+        result["$defs"] = {}
+        for index, oid in enumerate(objects):
+            owned = deepcopy(fields)
+            refs = sorted(source_refs.get(oid, ()))
+            if refs:
+                owned["source_requirements"]["items"]["properties"]["source_ref"]["enum"] = refs
+            else:
+                owned["source_requirements"]["maxItems"] = 0
+            definition = f"object_{index}"
+            result["$defs"][definition] = _object(owned)
+            result["properties"]["understanding"]["properties"][oid] = {"$ref": "#/$defs/" + definition}
     return result

@@ -16,6 +16,7 @@ DEFAULT_CLAUDE_MODEL_PRICING: dict[str, dict[str, str]] = {
     "claude-haiku-4-5-20251001": {"input": "1", "output": "5"},
     "claude-haiku-4-5": {"input": "1", "output": "5"},
     "claude-sonnet-4-6": {"input": "3", "output": "15"},
+    "claude-sonnet-5-5": {"input": "2", "output": "10"},
     "default": {"input": "1", "output": "5"},
 }
 
