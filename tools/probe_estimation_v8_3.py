@@ -898,7 +898,7 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
         front_result["instance_counts"] = dict(counts)
         front_result["support_appearance_counts_by_view"] = dict(supports)
         if not obj["planner"]["blocks"]:
-            obj["planner"].setdefault("coverage_status", "unresolved_no_source_grounded_blocks")
+            obj["planner"]["coverage_status"] = "unresolved_no_source_grounded_blocks"
     return objects
 
 

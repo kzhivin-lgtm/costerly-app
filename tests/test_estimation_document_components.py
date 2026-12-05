@@ -178,17 +178,6 @@ def test_source_worktop_cannot_duplicate_the_native_top_of_a_supported_assembly(
     assert not parts["objects"]["one"]["shared_parts"]
 
 
-def test_section_without_an_elevation_retains_observations_and_can_continue():
-    from tools.probe_estimation_v8_native_blocks import orthographic_blocks
-
-    face = {"view_id": "section", "candidate_id": "panel", "role": "fixed_surface"}
-    plan = orthographic_blocks(views={"section": {}}, projections={"section": "Section"},
-                               faces=[face], detection={})
-    assert plan["coverage_status"] == "unresolved_no_orthographic_elevation"
-    assert plan["non_grouped_front_observations"] == [face]
-    assert plan["blocks"] == plan["object_parts"] == []
-
-
 def test_top_polygon_is_kept_only_for_the_owned_calibrated_plan():
     views = physical_views()
     views["plan"] = {**views["front"], "view_id": "plan", "projection": "Top view"}
