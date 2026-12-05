@@ -1,6 +1,6 @@
 # Labor V5.21, conditional horizontal recognition and source annotations
 
-Status: release candidate; owner explicitly approved deployment of the combined work5December2026, after verification. Work3.17.4.25-.28, existing release5.21. Production remains V5.20 cc653d7698985d213c3d3eb19a1166d55d3ade98. Publication prohibited before required acceptance and exact-SHA release gate; no deployment in this iteration.
+Status: targeted Labor V5.21 technically verified and published5December2026, runtime `db1ec1ddb1e6212da819d87bfd114b98ed00f564`. Fresh owner acceptance and separate full geometry/quote completeness pending.
 
 ## Approved scope
 
@@ -27,6 +27,17 @@ Final Adda owner-01 proves3drawers/1mirror and6drawers/2mirrors/8pull-out shelve
 
 Fresh changed Native Locator/horizontal-binding requests, exact-match reuse for unchanged model calls. Full deterministic matrix:3PDF×Company/Israel/Assumption×initial/reopened/manual =27checks passed, with network/production writes forbidden. This verifies preservation of known costs, shared purchases and immutable issued output; unresolved source requirements stay explicit.
 
-The earlier shelf8→4and200mm→unknown gaps are closed by this candidate. Source40mm versus construction30mm, extraC21door, externalcoating/route questions remain outside this agreed release; complete expert dimensional/quote acceptance is not claimed. Required local browser and exact-SHA remote release checks are pending at this preparation record. Publication only through the protected publisher, then verify Railway/Core/wrapper build parity.
+The earlier shelf8→4and200mm→unknown gaps are closed by this candidate. Source40mm versus construction30mm, extraC21door, externalcoating/route questions remain outside this agreed release; complete expert dimensional/quote acceptance is not claimed. Required local browser and clean exact-SHA remote gate passed; protected publication and actual Railway/Core/wrapper parity passed, see receipt below.
 
 Evidence root: /Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.21; owner-01 folders, owner-full-cycle/receipt.json, release-owner-unit. Owner explicitly approved deployment after the diagnostic/overlay discussion; no repeated approval is required.
+
+
+## Labor V5.21, verified targeted release,5December2026
+
+[verified] Work3.17.4.25-.28 published after explicit owner approval: runtime/main `db1ec1ddb1e6212da819d87bfd114b98ed00f564`, build `labor-v5.21-b20261205131016-worktop-shelf-front-ownership`. English conditional worktop/shelf blocks, shelf handoff, enriched Hebrew reference573concepts/1473aliases, general source-annotation separation retaining thin boundaries, and existing Front→source owner→Parts correction. No PDF-specific counts, Detection regrouping, catalog or finance rewrite.
+
+[verified] Fresh changed native-locator/horizontal requests with exact-match reuse of unchanged requests: Adda3drawers/1mirror and6drawers/2mirrors/8pull-out shelves/16rails, correct centralB01/leftB03owners; furniture2carcasses/4drawers/2worktop surfaces/shelf1900×200/light fixture; Lev2 9carcasses/17doors/5drawers/3internalB02shelves. No role-quantity regression in furniture/Lev2. Full Company/Israel/Assumption matrix3PDF×3tiers×initial/reopened/manual=27checks passed, no network or production writes. Known costs preserved and compatible purchases shared once.
+
+[verified] Local2080Python/6subtests and all11browser suites (658.143s); clean exact-SHA remote2080Python/11browser/4shards (315.298s), trusted [UI release gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47513497523/job/145655353105). Official artifact15929847198, SHA256 `a728d73854300e64ce4eef366fc4ec69db9cd28727ce8292a9674c772b07ca65`, CRC/shard hashes/reaggregation passed. Protected strict main/no-bypass publisher passed. Railway ACTIVE `608c8a97-7fa6-4f16-a938-5adbc391f1a5`, title `Labor V5.21: worktops, shelves, annotation geometry and Front ownership`. Public Core/meta/executed wrapper/version.json agree, reload/blocked second tab/zero-Core-before-grant/handoff passed at2026-12-05T11:28:24.636Z. Technical rollback source remains V5.20 `cc653d7698985d213c3d3eb19a1166d55d3ade98`; unrelated local notes preserved.
+
+[unknown] Fresh owner acceptance and full expert geometry/quote completeness remain pending. Furniture source40mm versus construction30mm, extraC21door and external coating/route questions remain deferred. Closed shelf8→4 and shelfdepthunknown issues are not actionable duplicates. Evidence: `/Users/qb/Documents/ChatGPT/Costerly/.artifact-work/labor-v5.21`.

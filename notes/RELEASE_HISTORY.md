@@ -5,6 +5,12 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor V5.21, опубликовано5декабря2026
+
+3.17.4.25-.28. Conditional worktop/shelf blocks, Hebrew reference573concepts/1473aliases, сохранение тонкой геометрии при отделении выносок, Front→source owner→Parts без потери признанных деталей. Adda8pull-out shelves/16rails с правильными владельцами,3/6drawer fronts и1/2mirrors. Furniture иLev2 role quantities сохранены.
+
+[verified] Runtime `db1ec1ddb1e6212da819d87bfd114b98ed00f564`.2080Python/6subtests,11localbrowser,clean exact-SHA2080Python/11browser/4shards,[UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/47513497523/job/145655353105);27C/I/A conservation replays passed. Protected publisher, Railway ACTIVE `608c8a97-7fa6-4f16-a938-5adbc391f1a5`, titleLaborV5.21 и публичная Core/wrapper parity/reload/secondary-tab handoff passed. Owner acceptance и отдельные40mm/C21/coating ограничения pending. [Протокол](LABOR_V5_21_IMPLEMENTATION_2026_12_05.md).
+
 ## Labor V5.20, опубликовано4декабря2026
 
 3.17.4.25-.28, общий финансовый механизм. Идентичность физической детали сохраняется до строки сметы дляCompany Catalog/Israel Reference/Assumption. Совместимая source-proven закупка общая; сумма и количество сверяются, ручное изменение/reopen не расходится сProject/PDF/XLS.
