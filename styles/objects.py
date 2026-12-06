@@ -317,6 +317,7 @@ def apply_objects_css() -> None:
             min-height: 0;
             margin: 0;
             padding-top: 0;
+            font-weight: 400;
             white-space: nowrap;
         }
 

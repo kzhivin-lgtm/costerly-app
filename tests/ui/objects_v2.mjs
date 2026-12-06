@@ -290,8 +290,9 @@ try{
  const arch=core.getByRole('textbox',{name:'Arch %',exact:true});
  const archLabel=core.getByText('Arch %',{exact:true});
  const durationLabel=core.getByText('Estimated production time',{exact:true});
- const styleOf=label=>label.evaluate(node=>[getComputedStyle(node).fontSize,getComputedStyle(node).fontWeight]);
- assert.deepEqual(await styleOf(archLabel),await styleOf(durationLabel));
+ const labelSize=label=>label.evaluate(node=>getComputedStyle(node).fontSize);
+ assert.equal(await labelSize(archLabel),await labelSize(durationLabel));
+ assert.equal(await archLabel.evaluate(node=>getComputedStyle(node).fontWeight),'400');
  const archBox=await arch.boundingBox(),saleBox=await core.locator('.objects-pricing-sale-cell .objects-pricing-price-input').first().boundingBox();
  assert.ok(Math.abs(archBox.x-saleBox.x)<1,'Arch % aligns with the sale-price input');
  assert.ok(archBox.width>=100,'Arch % has room for editing');
