@@ -211,7 +211,7 @@ def _production_time_html(value, *, estimate_id, run_id, architectural_percent=N
         '<div class="objects-pricing-commercial-term" data-object-key="__project__" '
         'data-commercial-term="production_time_working_days" '
         f'data-estimate-id="{_estimate_key(estimate_id)}" data-run-id="{_run_key(run_id)}">'
-        + _sale_input_html(value, overridden=value is not None, currency=False, unit_suffix=' days',
+        + _sale_input_html(value, overridden=value is not None, currency=False, unit_suffix=' w.days',
                            label='Estimated production time')
         + '</div><div class="objects-pricing-commercial-term objects-pricing-arch-term" data-object-key="__project__" '
         'data-commercial-term="architectural_percent" '

@@ -188,7 +188,7 @@ def test_production_days_are_commercial_metadata_and_never_a_price():
     html=pricing_table_html(rows=[],project_costs=[{'object_key':'delivery','name':'Delivery'}],
                             summary={},estimate_id='e',run_id='r',production_time_working_days=15)
     assert html.index('Estimated production time') < html.index('>Delivery<')
-    assert '>15 days</div>' in html and 'preliminary estimate in working days<br>installation time not included' in html
+    assert '>15 w.days</div>' in html and 'preliminary estimate in working days<br>installation time not included' in html
     assert '₪15' not in html
 
 

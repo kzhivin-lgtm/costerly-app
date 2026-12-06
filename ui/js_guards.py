@@ -1962,7 +1962,7 @@ def install_objects_price_input_guard(
 
             function formatCommercialInput(row, value) {
                 if (row.dataset.commercialTerm === "architectural_percent") return `${value}%`;
-                if (row.dataset.commercialTerm === "production_time_working_days") return `${value} days`;
+                if (row.dataset.commercialTerm === "production_time_working_days") return `${value} w.days`;
                 return row.dataset.commercialTerm ? String(value) : formatMoney(value);
             }
 

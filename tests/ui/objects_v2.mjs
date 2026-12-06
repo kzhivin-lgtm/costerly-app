@@ -278,13 +278,13 @@ try{
  await production.fill('15');await production.press('Enter');assert.equal((await productionSaved).status(),204);
  assert.equal(JSON.parse(readFileSync(prices)).find(row=>row.object_key==='__project__').value,15);
  assert.deepEqual(await core.locator('[data-summary-field]').allTextContents(),financialBefore,'Production days never enter financial totals');
- assert.equal(await production.innerText(),'15 days');
+ assert.equal(await production.innerText(),'15 w.days');
  await production.click();assert.equal(await production.innerText(),'15');
  await production.evaluate(input=>{const data=new DataTransfer();data.setData('text/plain','12.5');input.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));});
  assert.equal(await production.innerText(),'15','Fractional day paste is rejected without silently concatenating digits');
  for(const [value,key] of [['0','Enter'],['1.5','Enter'],['-2','Tab'],['16','Escape']]){
   await production.fill(value);await production.press(key);
-  assert.equal(await production.innerText(),'15 days');
+  assert.equal(await production.innerText(),'15 w.days');
   assert.equal(JSON.parse(readFileSync(prices)).find(row=>row.field==='production_time_working_days').value,15);
  }
  const arch=core.getByRole('textbox',{name:'Arch %',exact:true});
@@ -359,7 +359,7 @@ try{
  await move(core.getByRole('link',{name:/^(Done|Review)$/i}),'object_detail');
  await move(core.getByRole('link',{name:'Back to Project',exact:true}),'objects');
  assert.equal((await core.locator('.objects-pricing-self-cost-cell').first().innerText()).replace(/[^0-9]/g,''),'1000','Commercial copies do not divide configured unit cost');
- assert.equal(await core.getByRole('textbox',{name:'Estimated production time',exact:true}).innerText(),'15 days');
+ assert.equal(await core.getByRole('textbox',{name:'Estimated production time',exact:true}).innerText(),'15 w.days');
  for(const [key,value] of [['delivery',123],['installation',321],['object-001',1750]]){
   const field=core.locator('.objects-pricing-row[data-object-key="'+key+'"] .objects-pricing-price-input');
   assert.equal((await field.innerText()).replace(/[^0-9]/g,''),String(value),key+' blur save survives Review/Back without Set Prices');
@@ -592,7 +592,7 @@ try{
  await memberCore.getByRole('button',{name:/continue to project/i}).click();await memberCore.locator('.objects-pricing-table').waitFor();await memberCore.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  assert.equal(await memberCore.locator('.objects-cycle-metrics,.objects-metrics-toggle').count(),0,'Technical metrics reuse existing platform-admin visibility');
  assert.equal((await memberCore.locator('h1 .workflow-title-text').textContent()).replace(/\s+/g,' '),'Project: A3');
- assert.equal(await memberCore.getByRole('textbox',{name:'Estimated production time',exact:true}).innerText(),'16 days','Reopening reads the newly saved production time');
+ assert.equal(await memberCore.getByRole('textbox',{name:'Estimated production time',exact:true}).innerText(),'16 w.days','Reopening reads the newly saved production time');
  await member.setViewportSize({width:390,height:1000});
  assert(await memberCore.getByRole('textbox',{name:'Estimated production time',exact:true}).isVisible());
  await member.close();report.nonAdminMetricsHidden=true;
