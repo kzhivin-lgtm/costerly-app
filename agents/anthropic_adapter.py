@@ -4041,6 +4041,10 @@ def detection_paired_view_caption_facts(visual_groups, source_facts, required_pa
             box = _detection_bbox(view.get("bbox"))
             if box is None:
                 break
+            # The envelope may include dimensions and captions above the drawn object.
+            core = _detection_bbox(view.get("core_bbox"))
+            if core is not None and _detection_bbox_contains(box, core):
+                box = core
             height = box["bottom_right_y"] - box["top_left_y"]
             above = [
                 (meaning, fact) for meaning, caption, fact in captions

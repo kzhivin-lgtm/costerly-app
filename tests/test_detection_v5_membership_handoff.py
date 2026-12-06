@@ -104,6 +104,12 @@ def test_registry_merges_a_sole_pair_with_positioned_complementary_captions():
     assert authored_facts[0]["source_fact_ids"] == ["SF00001", "SF00002"]
     edges, _ = compile_detection_v5_merge_edges([], authored_facts)
     assert [edge["relationship"] for edge in edges] == ["same_object_view"]
+    envelopes_include_captions = [
+        {**view, "core_bbox": view["bbox"], "bbox": {**view["bbox"], "top_left_y": 15}}
+        for view in views
+    ]
+    assert caption_facts(envelopes_include_captions[:2], facts) == caption_facts(views[:2], facts)
+    assert not caption_facts(envelopes_include_captions, facts)
     assert not caption_facts(views, facts)
     assert not caption_facts(views[:2], [facts[0], {**facts[1], "text": "פנים הארון"}])
     assert {"document.exterior_view", "document.interior_view"} <= {
