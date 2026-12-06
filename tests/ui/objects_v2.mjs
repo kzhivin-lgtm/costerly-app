@@ -359,7 +359,7 @@ try{
  await move(core.getByRole('link',{name:/^(Done|Review)$/i}),'object_detail');
  await move(core.getByRole('link',{name:'Back to Project',exact:true}),'objects');
  assert.equal((await core.locator('.objects-pricing-self-cost-cell').first().innerText()).replace(/[^0-9]/g,''),'1000','Commercial copies do not divide configured unit cost');
- assert.equal(await core.getByRole('textbox',{name:'Estimated production time',exact:true}).innerText(),'15');
+ assert.equal(await core.getByRole('textbox',{name:'Estimated production time',exact:true}).innerText(),'15 days');
  for(const [key,value] of [['delivery',123],['installation',321],['object-001',1750]]){
   const field=core.locator('.objects-pricing-row[data-object-key="'+key+'"] .objects-pricing-price-input');
   assert.equal((await field.innerText()).replace(/[^0-9]/g,''),String(value),key+' blur save survives Review/Back without Set Prices');
@@ -592,7 +592,7 @@ try{
  await memberCore.getByRole('button',{name:/continue to project/i}).click();await memberCore.locator('.objects-pricing-table').waitFor();await memberCore.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  assert.equal(await memberCore.locator('.objects-cycle-metrics,.objects-metrics-toggle').count(),0,'Technical metrics reuse existing platform-admin visibility');
  assert.equal((await memberCore.locator('h1 .workflow-title-text').textContent()).replace(/\s+/g,' '),'Project: A3');
- assert.equal(await memberCore.getByRole('textbox',{name:'Estimated production time',exact:true}).innerText(),'16','Reopening reads the newly saved production time');
+ assert.equal(await memberCore.getByRole('textbox',{name:'Estimated production time',exact:true}).innerText(),'16 days','Reopening reads the newly saved production time');
  await member.setViewportSize({width:390,height:1000});
  assert(await memberCore.getByRole('textbox',{name:'Estimated production time',exact:true}).isVisible());
  await member.close();report.nonAdminMetricsHidden=true;
