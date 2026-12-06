@@ -650,9 +650,10 @@ def _data_with_object_routes(
 
 def _cache_routed_objects_data(
     *, estimate_id: str | None, data: dict[str, object], data_error: str | None,
+    cache_warning: str | None = None,
 ) -> None:
     """Retain route-enriched terminal rows for a later File Review return."""
-    if not estimate_id or data_error:
+    if not estimate_id or data_error or cache_warning:
         return
     st.session_state.setdefault("objects_estimation_data_cache", {})[str(estimate_id)] = data
     st.session_state.setdefault("objects_estimation_cache_dirty", set()).discard(
@@ -1053,9 +1054,8 @@ def _render_live_objects_content(
     _consume_project_naming(run_id,company_id)
     future_before = st.session_state.get("estimation_batch_future")
     _consume_estimation_future()
-    if isinstance(future_before, Future) and not isinstance(
-        st.session_state.get("estimation_batch_future"), Future
-    ):
+    estimating = isinstance(st.session_state.get("estimation_batch_future"), Future)
+    if isinstance(future_before, Future) and not estimating:
         st.session_state.pop("objects_live_poll_estimate_id", None)
         # Stay inside the Objects fragment when the worker becomes terminal.
         # A full app rerun can replay a durable File Review route while the
@@ -1065,9 +1065,19 @@ def _render_live_objects_content(
     # The first fragment render stays on the already prepared seed rows so the
     # Objects transition is not delayed by an extra Supabase read. Timed
     # fragment reruns then replace the seed with persisted per-object results.
-    if not live or (naming_refresh and not isinstance(st.session_state.get("estimation_batch_future"), Future)):
+    if not live:
         st.session_state.pop("objects_live_poll_estimate_id", None)
         screen_state = initial_state
+    elif naming_refresh and not estimating:
+        st.session_state.pop("objects_live_poll_estimate_id", None)
+        # A completed worker invalidates Project data even when this fragment
+        # was also started to refresh names. Later name-only ticks reuse the
+        # refreshed result rather than returning to the first-paint rows.
+        if estimate_id in st.session_state.get("objects_estimation_cache_dirty", set()):
+            screen_state = _current_objects_state(estimate_id)
+        else:
+            cached = st.session_state.get("objects_estimation_data_cache", {}).get(estimate_id)
+            screen_state = ObjectsScreenState(data=cached) if cached is not None else initial_state
     elif st.session_state.get("objects_live_poll_estimate_id") != estimate_id:
         st.session_state.objects_live_poll_estimate_id = estimate_id
         screen_state = _current_objects_state(estimate_id)
@@ -1079,11 +1089,12 @@ def _render_live_objects_content(
         run_id=run_id,
         estimate_id=estimate_id,
     )
-    if not isinstance(st.session_state.get("estimation_batch_future"), Future):
+    if not estimating:
         _cache_routed_objects_data(
             estimate_id=estimate_id,
             data=routed_data,
             data_error=screen_state.data_error,
+            cache_warning=screen_state.cache_warning,
         )
     # Harvest before projecting readiness. Cancelling the interval after a
     # post-paint harvest would leave its last visible frame on Estimating.
@@ -1108,7 +1119,7 @@ def _render_live_objects_content(
         objects_workflow.stop_completed_preparation_refresh()
     elif (naming_refresh and not _project_naming_pending(run_id)
             and not _project_manual_names_pending(run_id)
-            and not isinstance(st.session_state.get("estimation_batch_future"), Future)
+            and not estimating and not screen_state.data_error and not screen_state.cache_warning
             and not _object_navigation_pending(routed_data, estimate_id)):
         objects_workflow.stop_completed_preparation_refresh()
 
@@ -1220,6 +1231,7 @@ def render_objects_screen(
             estimate_id=estimate_id,
             data=screen_state.data,
             data_error=screen_state.data_error,
+            cache_warning=screen_state.cache_warning,
         )
     if _final_approval_ready(screen_state.data):
         _load_existing_proposal_url(company_id=company_id, estimate_id=estimate_id, data=screen_state.data)
