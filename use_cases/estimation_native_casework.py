@@ -10,12 +10,15 @@ from use_cases.manufacturing_lexicon import lookup, normalize_hebrew
 _INTERNAL_SHELF = re.compile(r"\b(?:מדף פנימי|internal shelf|interior shelf|внутренняя полка)\b", re.I)
 
 
-def _named_views(inventory, views, matches):
+def _named_views(inventory, views, matches, *, include_evidence=False):
     observations = [*inventory.get("unassigned_source_findings", ()),
                     *(row for obj in inventory["objects"].values()
                       for row in obj.get("source_review_findings", ()))]
     return {row["source"]["view_id"] for row in observations
-            if row["source"].get("view_id") in views and matches(row["source"].get("source_text") or "")}
+            if row["source"].get("view_id") in views and (
+                matches(row["source"].get("source_text") or "")
+                or include_evidence and row["role"] in {"fixed_open_shelf", "cabinet_shelf"}
+                and matches(row["source"].get("evidence") or ""))}
 
 
 def _native_paths(pdf, view):
@@ -124,7 +127,8 @@ def _from_view(row, vid):
 
 def recover_interior_casework(parts, inventory, views, pdf):
     """Use drawn aperture edges and full-width shelf plates in an identified interior elevation."""
-    named = _named_views(inventory, views, lambda text: _INTERNAL_SHELF.search(normalize_hebrew(text)))
+    named = _named_views(inventory, views, lambda text: _INTERNAL_SHELF.search(normalize_hebrew(text)),
+                         include_evidence=True)
     by_object = {}
     for vid in sorted(named):
         view = views[vid]

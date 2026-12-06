@@ -92,16 +92,23 @@ def rectangle(ident,box):
     return {"id":ident,"bbox":box,"area":(r-l)*(b-t),"polygon":[[l,t],[r,t],[r,b],[l,b]]}
 
 
-def test_resolve_a_direct_front_span_even_when_depth_and_scale_are_unknown():
+@pytest.mark.parametrize("auxiliary_projection", [None, "Section"])
+def test_resolve_a_direct_front_span_even_when_depth_and_scale_are_unknown(auxiliary_projection):
     box = [100, 150, 450, 870]
     block = {"id": "A", "basis": "visible_front_band", "positions": [["door"]],
              "appearances": [{"view_id": "front", "bbox": box}]}
     view = {"view_id": "front", "page": 1, "width": 1000, "height": 1000,
             "candidates": [rectangle("door", box)]}
     readings = {}
-    supplement_casework_geometry({"blocks": [block]}, {"front": view}, {"front": "Front elevation"},
-                                 {"front": [anchor(1500, (150, 870), "y", "face-height")]}, readings,
-                                 requirements=[], shared_pages=set(), halo_inventory={}, read_halo=None,
+    views = {"front": view}
+    projections = {"front": "Front elevation"}
+    if auxiliary_projection:
+        views["auxiliary"] = {"view_id": "auxiliary", "page": 1}
+        projections["auxiliary"] = auxiliary_projection
+    supplement_casework_geometry({"blocks": [block]}, views, projections,
+                                 {"front": []}, readings,
+                                 requirements=[], shared_pages=set(), halo_inventory={"front": [{"label": "height"}]},
+                                 read_halo=lambda _, __: [anchor(1500, (150, 870), "y", "face-height")],
                                  span=span, bind_dimension=bind_dimension)
     assert readings["A"]["height"]["value_mm"] == 1500
     assert readings["A"]["width"]["value_mm"] is None

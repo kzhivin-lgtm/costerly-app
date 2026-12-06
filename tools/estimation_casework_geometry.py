@@ -531,7 +531,7 @@ def supplement_casework_geometry(plan, views, projections, printed, readings, *,
             and (depth := cabinet_specification_depth(requirements, {v["page"] for v in views.values()} - shared_pages))):
         updated["depth"] = depth
     if (len(plan["blocks"]) == 1 and projections[vid] == "Front elevation"
-            and not any(projections[key] in {"Top view", "Side view", "Section", "Axonometric view"} for key in views)
+            and not any(projections[key] in {"Top view", "Side view", "Axonometric view"} for key in views)
             and any(current.get(axis, {}).get("value_mm") is None for axis in ("width", "height"))):
         labels = halo_inventory.get(vid, ())
         if labels:
