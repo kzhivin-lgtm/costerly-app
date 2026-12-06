@@ -1522,7 +1522,7 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
         assert audit["empty_discovery_responses"][1]["attempt"] == "coverage_recovery"
 
 
-@pytest.mark.parametrize("kind", ["isometric_technical", "isometric_3d"])
+@pytest.mark.parametrize("kind", ["isometric_technical", "isometric_3d", "Technical Axonometric View"])
 @pytest.mark.parametrize("matched", [True, False])
 def test_isometric_membership_uses_primary_attachment_without_extra_requests(matched, kind):
     proposal = _visual_registry_payload({"visual_groups": [
@@ -1561,9 +1561,15 @@ def test_isometric_membership_uses_primary_attachment_without_extra_requests(mat
     assert policy["accepted_edge_count"] == int(matched)
     assert policy["attachment_view_kinds"] == {"view-001": "isometric_technical"}
 
-    assert usage["raw_usage"]["representation_kind_normalization_audit"] == ([{
-        "group_id": "iso", "page_number": 1, "from": "isometric_3d", "to": "isometric_technical",
-    }] if kind == "isometric_3d" else [])
+    expected_audit = []
+    if kind != "isometric_technical":
+        expected_audit.append({
+            "group_id": "iso", "page_number": 1, "from": kind, "to": "isometric_technical",
+        })
+    expected_audit.append({
+        "group_id": "front", "page_number": 1, "from": "orthographic_elevation", "to": "elevation",
+    })
+    assert usage["raw_usage"]["representation_kind_normalization_audit"] == expected_audit
 
 
 @pytest.mark.parametrize("kind", ["presentation_render", "isometric_technical"])
