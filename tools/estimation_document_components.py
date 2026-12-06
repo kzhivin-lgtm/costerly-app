@@ -908,6 +908,41 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
                     for surface in component["surfaces"]:
                         if surface["id"] in thickness_additions:
                             surface["dimensions"]["thickness"] = thickness_additions[surface["id"]]
+            # A retry may resolve missing evidence, but must preserve each
+            # already bound physical owner and its known geometry.
+            verified = corrected["components"]
+            claimed = set()
+            for original in result["components"]:
+                role_key = (original["object_id"], original["role"])
+                peers = [c for c in verified if (c["object_id"], c["role"]) == role_key]
+                original_count = sum(
+                    (c["object_id"], c["role"]) == role_key for c in result["components"]
+                )
+                matches = [c for c in peers if _same_physical_component(original, c)]
+                if len(peers) != original_count or len(matches) != 1 or matches[0]["id"] in claimed:
+                    raise ValueError("Component correction changed an established physical inventory")
+                match = matches[0]
+                claimed.add(match["id"])
+                if (len(match["surfaces"]) != len(original["surfaces"])
+                        or match.get("shelf_mounting") != original.get("shelf_mounting")):
+                    raise ValueError("Component correction changed established surfaces or mounting")
+                remaining_surfaces = list(match["surfaces"])
+                for before in original["surfaces"]:
+                    candidates = [
+                        after for after in remaining_surfaces if _same_physical_component(
+                            {**original, "surfaces": [before]}, {**match, "surfaces": [after]},
+                        )
+                    ]
+                    if len(candidates) != 1:
+                        raise ValueError("Component correction did not preserve an established surface")
+                    after = candidates[0]
+                    remaining_surfaces.remove(after)
+                    oid = original["object_id"]
+                    known = _measure_surface(before, oid, analyze, views, geometry)
+                    proposed = _measure_surface(after, oid, analyze, views, geometry)
+                    if any(proposed.get(axis, {}).get("mm") != value["mm"]
+                           for axis, value in known.items() if value.get("mm")):
+                        raise ValueError("Component correction changed an established dimension")
             return corrected
         correction={**base_context,"previous_components":initial_raw,"validation_issues":initial_issues,
             "protected_components":preserved,"corrective_call_limit":MAX_CORRECTIVE_CALLS,

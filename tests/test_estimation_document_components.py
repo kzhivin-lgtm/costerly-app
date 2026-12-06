@@ -375,6 +375,23 @@ def test_bounded_correction_keeps_each_measured_shelf_even_if_same_role():
     assert not r["audit"]["remaining_issues"]
 
 
+def test_correction_cannot_duplicate_an_unresolved_shelf_by_moving_its_region():
+    initial = physical_group("fixed_open_shelf", [100, 100, 900, 120])
+    initial["surfaces"][0]["dimension_notes"] = [note(axis="length", quote="190 cm", number=190)]
+    moved = measured_group([100, 300, 900, 320])
+
+    def invoke(stage, request, validate):
+        return validate({"components": [moved if stage.endswith("correction") else initial]})
+
+    result = resolver_case(invoke)
+    shelf, = result["components"]
+    surface, = shelf["surfaces"]
+    assert surface["dimensions"]["length"]["mm"] == 1900
+    assert "width" not in surface["dimensions"]
+    assert result["audit"]["remaining_issues"]
+    assert "physical inventory" in result["audit"]["correction_error"]
+
+
 def test_failed_correction_does_not_erase_measured_sibling_or_retry_forever():
     calls=[];good=measured_group([100,100,900,120]);other=physical_group("fixed_open_shelf",[100,300,900,320])
     def invoke(stage,request,validate):
