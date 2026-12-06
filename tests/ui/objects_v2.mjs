@@ -278,10 +278,20 @@ try{
  await production.fill('15');await production.press('Enter');assert.equal((await productionSaved).status(),204);
  assert.equal(JSON.parse(readFileSync(prices)).find(row=>row.object_key==='__project__').value,15);
  assert.deepEqual(await core.locator('[data-summary-field]').allTextContents(),financialBefore,'Production days never enter financial totals');
- assert.equal(await production.innerText(),'15');
+ assert.equal(await production.innerText(),'15 days');
+ await production.click();assert.equal(await production.innerText(),'15');
  await production.evaluate(input=>{const data=new DataTransfer();data.setData('text/plain','12.5');input.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));});
  assert.equal(await production.innerText(),'15','Fractional day paste is rejected without silently concatenating digits');
+ for(const [value,key] of [['0','Enter'],['1.5','Enter'],['-2','Tab'],['16','Escape']]){
+  await production.fill(value);await production.press(key);
+  assert.equal(await production.innerText(),'15 days');
+  assert.equal(JSON.parse(readFileSync(prices)).find(row=>row.field==='production_time_working_days').value,15);
+ }
  const arch=core.getByRole('textbox',{name:'Arch %',exact:true});
+ const archLabel=core.getByText('Arch %',{exact:true});
+ const durationLabel=core.getByText('Estimated production time',{exact:true});
+ const styleOf=label=>label.evaluate(node=>[getComputedStyle(node).fontSize,getComputedStyle(node).fontWeight]);
+ assert.deepEqual(await styleOf(archLabel),await styleOf(durationLabel));
  const archBox=await arch.boundingBox(),saleBox=await core.locator('.objects-pricing-sale-cell .objects-pricing-price-input').first().boundingBox();
  assert.ok(Math.abs(archBox.x-saleBox.x)<1,'Arch % aligns with the sale-price input');
  assert.ok(archBox.width>=100,'Arch % has room for editing');
@@ -292,6 +302,7 @@ try{
  const archSaved=page.waitForResponse(response=>response.url().includes('/rfq_estimate_pricing_overrides')&&response.request().method()==='POST'&&response.request().postDataJSON()?.field==='architectural_percent');
  await arch.fill('10');await arch.press('Enter');assert.equal((await archSaved).status(),204);
  assert.equal(await arch.innerText(),'10%');
+ assert.equal(await core.locator('.objects-pricing-arch-term .objects-pricing-suggestion').innerText(),'Optional');
  assert.notEqual(await objectSaleTotal.innerText(),baseObjectTotal);
  assert.notEqual(await installationPrice.innerText(),baseInstallation);
  await installationPrice.focus();assert.equal(await installationPrice.innerText(),baseInstallation.replace(/[^0-9]/g,''));

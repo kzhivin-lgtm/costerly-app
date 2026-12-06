@@ -58,14 +58,14 @@ def _input_money(value: object) -> str:
 
 
 def _sale_input_html(value: object, *, overridden: bool = False, currency: bool = True, label: str | None = None,
-                     disabled: bool = False, percent: bool = False, display_value=None) -> str:
+                     disabled: bool = False, unit_suffix: str = "", display_value=None) -> str:
     proposed = value if display_value is None else display_value
     if disabled:
         input_value = "—"
     elif currency:
         input_value = _input_money(proposed)
     else:
-        input_value = f'{int(value)}{"%" if percent else ""}' if value is not None else ''
+        input_value = f'{int(value)}{unit_suffix}' if value is not None else ''
     editable_attr = '' if input_value == "—" else ' contenteditable="true" tabindex="0"'
     disabled_attr = ' aria-disabled="true"' if input_value == "—" else ' aria-disabled="false"'
     overridden_attr = ' data-pricing-overridden="true"' if overridden else ''
@@ -211,15 +211,16 @@ def _production_time_html(value, *, estimate_id, run_id, architectural_percent=N
         '<div class="objects-pricing-commercial-term" data-object-key="__project__" '
         'data-commercial-term="production_time_working_days" '
         f'data-estimate-id="{_estimate_key(estimate_id)}" data-run-id="{_run_key(run_id)}">'
-        + _sale_input_html(value, overridden=value is not None, currency=False, label='Estimated production time')
+        + _sale_input_html(value, overridden=value is not None, currency=False, unit_suffix=' days',
+                           label='Estimated production time')
         + '</div><div class="objects-pricing-commercial-term objects-pricing-arch-term" data-object-key="__project__" '
         'data-commercial-term="architectural_percent" '
         f'data-estimate-id="{_estimate_key(estimate_id)}" data-run-id="{_run_key(run_id)}"'
         + ('' if architectural_percent_enabled else ' title="Design bureau commission is already included in Overhead"')
-        + '><span>Arch %</span>'
+        + '><span class="objects-pricing-name">Arch %</span>'
         + _sale_input_html(architectural_percent or 0, overridden=architectural_percent is not None,
-                           currency=False, percent=True, label='Arch %', disabled=not architectural_percent_enabled)
-        + '</div></div></div>'
+                           currency=False, unit_suffix='%', label='Arch %', disabled=not architectural_percent_enabled)
+        + '<div class="objects-pricing-suggestion">Optional</div></div></div></div>'
     )
 
 

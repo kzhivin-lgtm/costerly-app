@@ -1962,11 +1962,12 @@ def install_objects_price_input_guard(
 
             function formatCommercialInput(row, value) {
                 if (row.dataset.commercialTerm === "architectural_percent") return `${value}%`;
+                if (row.dataset.commercialTerm === "production_time_working_days") return `${value} days`;
                 return row.dataset.commercialTerm ? String(value) : formatMoney(value);
             }
 
             function hideProjectCostSuggestion(row) {
-                if (!isProjectCostRow(row)) return;
+                if (!isProjectCostRow(row) || row.dataset.commercialTerm) return;
                 const suggestion = row.querySelector(".objects-pricing-suggestion");
                 if (suggestion) suggestion.textContent = "";
             }
@@ -2337,8 +2338,9 @@ def install_objects_price_input_guard(
             function handleInput(event) {
                 const ctx = context(event);
                 if (!ctx || isDisabled(ctx.input)) return;
-                const digits = sanitizeActive(ctx.input);
                 ctx.input.dataset.editDirty = "true";
+                if (ctx.row.dataset.commercialTerm === "production_time_working_days") return;
+                const digits = sanitizeActive(ctx.input);
                 setManualSaleUnit(ctx.row, digits ? Number(digits) : 0);
                 updateLineTotal(ctx.row);
                 updateProjectPricing();
@@ -2370,6 +2372,11 @@ def install_objects_price_input_guard(
                 }
                 const ctx = context(event);
                 if (!ctx || isDisabled(ctx.input)) return;
+                const typedValue = saleInputValue(ctx.input);
+                if (ctx.row.dataset.commercialTerm === "production_time_working_days" &&
+                    typedValue && (!/^[0-9]+$/.test(typedValue) || !Number.isSafeInteger(Number(typedValue)) || Number(typedValue) < 1)) {
+                    restorePriceEdit(ctx);
+                }
                 if (!inputDigits(saleInputValue(ctx.input))) restorePriceEdit(ctx);
                 if (ctx.input.dataset.editDirty !== "true" && ctx.input.dataset.editStartDigits === "0"
                     && !saleInputValue(ctx.input)) setSaleInputValue(ctx.input, "0");

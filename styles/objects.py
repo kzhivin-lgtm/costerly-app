@@ -312,10 +312,11 @@ def apply_objects_css() -> None:
         .objects-pricing-arch-term > span {
             position: absolute;
             right: calc(100% + 8px);
-            bottom: 0;
+            top: calc(var(--objects-row-main-offset) + 6px);
             height: var(--button-height-md);
-            display: flex;
-            align-items: center;
+            min-height: 0;
+            margin: 0;
+            padding-top: 0;
             white-space: nowrap;
         }
 
