@@ -27,6 +27,7 @@ def choice_lines(choices, *, estimate_id, object_id, company_id):
         "estimate_id": estimate_id, "object_id": object_id, "company_id": company_id,
         "line_id": f"{object_id}__subcontracted_work__{key}", "section": "labor",
         "group_name": "Subcontracted work", "item_name": key, "source": SOURCE, "cost": 0,
+        "hours": None, "rate": None,
         "sort_order": 90001, "raw_agent_json": {"key": key, "value": value},
     } for key, value in choices.items()]
 
