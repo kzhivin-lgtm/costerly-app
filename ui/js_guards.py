@@ -3146,7 +3146,8 @@ def install_object_detail_input_guard(
             }
 
             function reconcileFrontMaterialRows(result) {
-                if (!result.material_rows_html) return;
+                // A supplier package may remove every remaining material row.
+                if (typeof result.material_rows_html !== "string") return;
                 const body = parentDoc.querySelector('.object-detail-materials-band > .object-detail-cost-body');
                 if (!body) return;
                 const key = row => {

@@ -282,6 +282,9 @@ try{
  await production.evaluate(input=>{const data=new DataTransfer();data.setData('text/plain','12.5');input.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));});
  assert.equal(await production.innerText(),'15','Fractional day paste is rejected without silently concatenating digits');
  const arch=core.getByRole('textbox',{name:'Arch %',exact:true});
+ const archBox=await arch.boundingBox(),saleBox=await core.locator('.objects-pricing-sale-cell .objects-pricing-price-input').first().boundingBox();
+ assert.ok(Math.abs(archBox.x-saleBox.x)<1,'Arch % aligns with the sale-price input');
+ assert.ok(archBox.width>=100,'Arch % has room for editing');
  const objectSaleTotal=core.locator('.objects-pricing-sale-total-cell').first();
  const installationPrice=core.locator('[data-object-key="installation"] .objects-pricing-price-input');
  const baseObjectTotal=await objectSaleTotal.innerText();
