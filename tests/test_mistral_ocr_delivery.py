@@ -1,0 +1,188 @@
+import asyncio
+import json
+from collections import Counter
+from threading import Event
+from time import perf_counter
+
+import httpx
+import pytest
+
+from agents import mistral_ocr_delivery as delivery
+
+
+@pytest.mark.parametrize(
+    ("pages", "expected"),
+    [
+        (1, (12, 14, 16)), (2, (12, 14, 16)), (3, (14, 16)), (6, (20, 22)),
+        (7, (22,)), (15, (38,)), (20, (48,)),
+    ],
+)
+def test_deadline_and_number_of_attempts_follow_page_count(pages, expected):
+    assert delivery.mistral_ocr_attempt_seconds(pages) == expected
+
+
+def ocr_response():
+    return httpx.Response(200, json={
+        "model": "mistral-ocr-4-1",
+        "pages": [{"index": 0, "markdown": "drawing"}],
+        "usage_info": {"pages_processed": 1},
+    })
+
+
+def install_mock(monkeypatch, handler):
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        delivery.httpx, "AsyncClient",
+        lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    monkeypatch.setattr(
+        delivery, "get_secret",
+        lambda name, default=None: "test-api-key" if name == "MISTRAL_API_KEY" else default,
+    )
+
+
+def test_success_on_second_attempt_reuses_completed_pages(monkeypatch):
+    calls = Counter()
+
+    async def request_handler(request):
+        document = json.loads(request.content)["document"]["image_url"]
+        calls[document] += 1
+        if document.endswith(",YmV0YQ==") and calls[document] == 1:
+            raise httpx.ReadTimeout("The read operation timed out")
+        return ocr_response()
+
+    install_mock(monkeypatch, request_handler)
+    with delivery.MistralOCRStage(2, 4) as stage:
+        stage.submit(0, "page-1.png", b"alpha", "evidence")
+        stage.submit(1, "page-2.png", b"beta", "evidence")
+        assert [index for index, _ in stage.collect()] == [0, 1]
+
+    audit = stage.delivery
+    assert sorted(calls.values()) == [1, 2]
+    assert audit["successful_attempt"] == 2
+    assert audit["recovered_pages"] == {2: 2}
+    assert audit["request_count"] == 3
+    assert [p["page_number"] for p in audit["attempts"][1]["pages"]] == [2]
+    serialized = json.dumps(audit)
+    assert "test-api-key" not in serialized and "data:image" not in serialized
+
+
+def test_third_attempt_distinguishes_timeouts_before_and_after_headers(monkeypatch):
+    class StalledBody(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'{"pages": ['
+            raise httpx.ReadTimeout("The read operation timed out")
+
+    calls = 0
+
+    async def request_handler(request):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.ReadTimeout("The read operation timed out")
+        if calls == 2:
+            return httpx.Response(200, headers={"x-request-id": "provider-id"}, stream=StalledBody())
+        return ocr_response()
+
+    install_mock(monkeypatch, request_handler)
+    with delivery.MistralOCRStage(1, 4) as stage:
+        stage.submit(0, "page.png", b"source", "evidence")
+        assert stage.collect()[0][1]["pages"]
+
+    assert stage.delivery["successful_attempt"] == 3
+    assert stage.delivery["recovered_pages"] == {1: 3}
+    first, second, third = (a["pages"][0] for a in stage.delivery["attempts"])
+    assert not first["response_headers_received"]
+    assert second["response_headers_received"] and second["response_bytes"] > 0
+    assert second["headers"]["x-request-id"] == "provider-id"
+    assert second["http_status"] == 200
+    assert third["outcome"] == "succeeded"
+    assert len({page["request_sha256"] for page in (first, second, third)}) == 1
+
+
+def test_deadline_actually_cancels_inflight_work_on_large_document(monkeypatch):
+    cancelled = asyncio.Event()
+
+    async def request_handler(request):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    install_mock(monkeypatch, request_handler)
+    monkeypatch.setattr(delivery, "mistral_ocr_attempt_seconds", lambda _pages: (0.1,))
+    started = perf_counter()
+    with delivery.MistralOCRStage(7, 4) as stage:
+        stage.submit(0, "page.png", b"source", "evidence")
+        with pytest.raises(delivery.MistralOCRDeliveryError) as error:
+            stage.collect()
+
+    assert cancelled.is_set()
+    assert perf_counter() - started < 2
+    assert error.value.delivery["attempt_count"] == 1
+    assert error.value.delivery["successful_attempt"] is None
+    assert error.value.delivery["missing_pages"] == [1]
+
+
+def test_http_authentication_failure_has_no_retry(monkeypatch):
+    install_mock(monkeypatch, lambda _request: httpx.Response(401))
+    with delivery.MistralOCRStage(1, 1) as stage:
+        stage.submit(0, "page.png", b"source", "evidence")
+        with pytest.raises(delivery.MistralOCRDeliveryError):
+            stage.collect()
+    assert stage.delivery["attempt_count"] == 1
+    assert stage.delivery["attempts"][0]["pages"][0]["http_status"] == 401
+
+
+def test_failed_delivery_survives_ocr_fallback(monkeypatch):
+    from use_cases.rfq_processing import _run_optional_ocr, _ocr_storage_usage
+
+    audit = {"outcome": "failed", "attempt_count": 3, "missing_pages": [1]}
+
+    def fail(**kwargs):
+        assert kwargs["bounded_delivery"]
+        assert kwargs["expected_page_count"] == 1
+        raise delivery.MistralOCRDeliveryError("Timed out", audit)
+
+    monkeypatch.setattr("use_cases.rfq_processing.run_mistral_document_evidence_ocr", fail)
+    stored, for_detection = _run_optional_ocr(
+        file_name="source.pdf", file_bytes=b"fixture", expected_page_count=1,
+    )
+    assert for_detection is None
+    persisted = _ocr_storage_usage(stored)["ocr_result"]["ocr_delivery"]
+    assert {key: persisted[key] for key in audit} == audit
+    assert persisted["source_bytes"] == len(b"fixture")
+    assert len(persisted["source_sha256"]) == 64
+
+
+def test_pdf_production_route_keeps_rendering_overlapped_and_reports_retry(monkeypatch):
+    from agents.ocr_rendering import run_mistral_document_evidence_ocr
+
+    request_started = Event()
+    calls = Counter()
+
+    async def request_handler(request):
+        page = json.loads(request.content)["document"]["image_url"]
+        calls[page] += 1
+        request_started.set()
+        if page.endswith(",YmV0YQ==") and calls[page] == 1:
+            raise httpx.ReadTimeout("The read operation timed out")
+        return ocr_response()
+
+    def page_streamer(*_args, **_kwargs):
+        yield 0, b"alpha"
+        assert request_started.wait(timeout=2), "OCR should start during rendering"
+        yield 1, b"beta"
+
+    install_mock(monkeypatch, request_handler)
+    package = run_mistral_document_evidence_ocr(
+        file_name="drawing.pdf", file_bytes=b"fixture",
+        page_streamer=page_streamer, bounded_delivery=True, expected_page_count=2,
+        native_page_inspector=lambda *_args, **_kwargs: {"sources": {"status": "succeeded"}},
+        native_embedding_preloader=lambda _regions: {},
+    )
+    assert [page["page_number"] for page in package["pages"]] == [1, 2]
+    assert package["transport"]["request_count"] == 3
+    assert package["usage"]["pages_processed"] == 2
+    assert package["ocr_delivery"]["successful_attempt"] == 2
+    assert package["ocr_delivery"]["recovered_pages"] == {2: 2}

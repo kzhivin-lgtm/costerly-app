@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -21,6 +22,7 @@ from agents.ocr_adapter import (
     warm_mistral_http_client_async,
 )
 from agents.ocr_contract import OCR_PROFILE_BASIC, OCR_PROFILE_EVIDENCE
+from agents.mistral_ocr_delivery import MistralOCRStage
 from agents.detection_visual_embedding import (
     maybe_preload_detection_native_xobject_encoder,
 )
@@ -461,6 +463,8 @@ def run_mistral_document_evidence_ocr(
     native_embedding_preloader: Callable[[list[dict[str, Any]]], dict[str, Any]] = (
         maybe_preload_detection_native_xobject_encoder
     ),
+    bounded_delivery: bool = False,
+    expected_page_count: int | None = None,
 ) -> dict[str, Any]:
     """Render and OCR PDF pages concurrently with an overlapping pipeline."""
     coordinate_ocr = CoordinateOCR()
@@ -468,11 +472,17 @@ def run_mistral_document_evidence_ocr(
         started = time.perf_counter()
         coordinate_ocr.submit(1, file_bytes)
         try:
-            package = page_ocr(
-                file_name=file_name,
-                file_bytes=file_bytes,
-                profile=OCR_PROFILE_EVIDENCE,
-            )
+            if bounded_delivery:
+                with MistralOCRStage(1, 1) as delivery:
+                    delivery.submit(0, file_name, file_bytes, OCR_PROFILE_EVIDENCE)
+                    (_, package), = delivery.collect()
+                package["ocr_delivery"] = delivery.delivery
+            else:
+                package = page_ocr(
+                    file_name=file_name,
+                    file_bytes=file_bytes,
+                    profile=OCR_PROFILE_EVIDENCE,
+                )
             labels, audit = coordinate_ocr.collect(package.get("pages") or [])
         except Exception:
             coordinate_ocr.cancel()
@@ -572,7 +582,8 @@ def run_mistral_document_evidence_ocr(
             assert native_executor is not None
             native_text_future = native_executor.submit(extract_native_text)
             native_graphic_future = native_executor.submit(extract_native_graphics)
-    warm_mistral_http_client_async()
+    if not bounded_delivery:
+        warm_mistral_http_client_async()
     render_started = time.perf_counter()
     # A page render can be much larger than its final OCR request. Measure it
     # while that one buffer is already live, rather than decoding several full
@@ -593,57 +604,67 @@ def run_mistral_document_evidence_ocr(
     rendered_page_sizes: dict[int, int] = {}
     warmup_wait_seconds = 0.0
     provider_started: float | None = None
+    delivery = None
     try:
         if use_pipeline:
-            stream = (page_streamer or iter_rendered_pdf_pages)(
-                file_bytes,
-                dpi=dpi,
-                render_workers=render_workers,
+            page_stream = (page_streamer or iter_rendered_pdf_pages)(
+                file_bytes, dpi=dpi, render_workers=render_workers,
             )
-            recognized = []
-            with ThreadPoolExecutor(max_workers=max(1, page_workers)) as executor:
-                ocr_futures = []
-                for page_index, page_bytes in stream:
-                    coordinate_ocr.submit(page_index + 1, page_bytes)
-                    if provider_started is None:
+            if bounded_delivery and expected_page_count is None:
+                # Preserve support for PDFs counted only by the fallback renderer.
+                page_stream = list(page_stream)
+                expected_page_count = len(page_stream)
+        else:
+            rendered_pages = renderer(file_bytes, dpi=dpi)
+            page_stream = enumerate(rendered_pages)
+            render_seconds = time.perf_counter() - render_started
+            if bounded_delivery:
+                expected_page_count = len(rendered_pages)
+            start_native_extraction_after_render()
+
+        with ExitStack() as resources:
+            if bounded_delivery:
+                if not expected_page_count:
+                    raise RuntimeError("PDF contains no renderable pages")
+                delivery = resources.enter_context(MistralOCRStage(expected_page_count, page_workers))
+            else:
+                executor = resources.enter_context(ThreadPoolExecutor(max_workers=max(1, page_workers)))
+
+            ocr_futures = []
+            for page_index, page_bytes in page_stream:
+                coordinate_ocr.submit(page_index + 1, page_bytes)
+                if provider_started is None:
+                    if not bounded_delivery:
                         warmup_wait_started = time.perf_counter()
                         wait_for_mistral_http_warmup()
                         warmup_wait_seconds = time.perf_counter() - warmup_wait_started
-                        provider_started = time.perf_counter()
-                    rendered_page_sizes[page_index] = len(page_bytes)
-                    rendered_page_measurements[page_index + 1] = (
-                        measure_rendered_page_visual_coverage(page_bytes)
+                    provider_started = time.perf_counter()
+                rendered_page_sizes[page_index] = len(page_bytes)
+                rendered_page_measurements[page_index + 1] = (
+                    measure_rendered_page_visual_coverage(page_bytes)
+                )
+                if delivery is not None:
+                    delivery.submit(
+                        page_index, f"{Path(file_name).stem}-page-{page_index + 1}.png",
+                        page_bytes, OCR_PROFILE_EVIDENCE,
                     )
+                else:
                     ocr_futures.append(executor.submit(recognize, (page_index, page_bytes)))
+            if use_pipeline:
                 render_seconds = time.perf_counter() - render_started
                 start_native_extraction_after_render()
-                for future in as_completed(ocr_futures):
-                    recognized.append(future.result())
             if not rendered_page_sizes:
                 raise RuntimeError("PDF contains no renderable pages")
-        else:
-            rendered_pages = renderer(file_bytes, dpi=dpi)
-            for page_number, page_bytes in enumerate(rendered_pages, start=1):
-                coordinate_ocr.submit(page_number, page_bytes)
-            render_seconds = time.perf_counter() - render_started
-            warmup_wait_started = time.perf_counter()
-            wait_for_mistral_http_warmup()
-            warmup_wait_seconds = time.perf_counter() - warmup_wait_started
-            provider_started = time.perf_counter()
-            worker_count = max(1, min(page_workers, len(rendered_pages)))
-            start_native_extraction_after_render()
-            with ThreadPoolExecutor(max_workers=worker_count) as executor:
-                recognized = list(executor.map(recognize, enumerate(rendered_pages)))
-            rendered_page_sizes = {
-                page_index: len(page_bytes)
-                for page_index, page_bytes in enumerate(rendered_pages)
-            }
-            rendered_page_measurements = {
-                page_index + 1: measure_rendered_page_visual_coverage(page_bytes)
-                for page_index, page_bytes in enumerate(rendered_pages)
-            }
+            recognized = (
+                delivery.collect() if delivery is not None
+                else [future.result() for future in as_completed(ocr_futures)]
+            )
     except Exception:
         coordinate_ocr.cancel()
+        if native_executor is not None:
+            native_executor.shutdown(wait=False, cancel_futures=True)
+        if native_inspection_executor is not None:
+            native_inspection_executor.shutdown(wait=False, cancel_futures=True)
         raise
     provider_wall_seconds = (
         time.perf_counter() - provider_started if provider_started is not None else 0.0
@@ -766,7 +787,7 @@ def run_mistral_document_evidence_ocr(
         },
         "transport": {
             "mode": "rendered_pages",
-            "request_count": len(rendered_page_sizes),
+            "request_count": delivery.delivery["request_count"] if delivery else len(rendered_page_sizes),
             "source_bytes": len(file_bytes),
         },
         "timings": {
@@ -822,6 +843,8 @@ def run_mistral_document_evidence_ocr(
             "rendered_page_responses": raw_page_responses,
         },
     }
+    if delivery is not None:
+        result["ocr_delivery"] = delivery.delivery
     result["evidence"] = build_ocr_evidence(
         pages,
         native_text_blocks=native_text_blocks,

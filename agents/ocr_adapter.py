@@ -18,6 +18,7 @@ from agents.ocr_contract import (
 
 
 DEFAULT_MISTRAL_OCR_MODEL = "mistral-ocr-4-1"
+MISTRAL_OCR_URL = "https://api.mistral.ai/v1/ocr"
 RETIRED_MISTRAL_OCR_MODELS = {"mistral-ocr-4-0"}
 OCR_CONTRACT_VERSION = "ocr_v8_native_coordinate_blocks"
 _HTTP_CLIENT: Any | None = None
@@ -632,6 +633,11 @@ def _raise_ocr_error(exc: Exception) -> None:
     raise RuntimeError(message) from exc
 
 
+def get_mistral_ocr_model(model: str | None = None) -> str:
+    selected = model or get_secret("MISTRAL_OCR_MODEL", DEFAULT_MISTRAL_OCR_MODEL)
+    return DEFAULT_MISTRAL_OCR_MODEL if selected in RETIRED_MISTRAL_OCR_MODELS else selected
+
+
 def run_mistral_ocr(
     *,
     file_name: str,
@@ -644,12 +650,7 @@ def run_mistral_ocr(
     if not file_bytes:
         raise ValueError("Mistral OCR requires uploaded file bytes.")
 
-    selected_model = model or get_secret(
-        "MISTRAL_OCR_MODEL",
-        DEFAULT_MISTRAL_OCR_MODEL,
-    )
-    if selected_model in RETIRED_MISTRAL_OCR_MODELS:
-        selected_model = DEFAULT_MISTRAL_OCR_MODEL
+    selected_model = get_mistral_ocr_model(model)
     api_key = get_secret("MISTRAL_API_KEY")
 
     if not api_key and http_client is None:
@@ -667,7 +668,7 @@ def run_mistral_ocr(
 
     try:
         response = http_client.post(
-            "https://api.mistral.ai/v1/ocr",
+            MISTRAL_OCR_URL,
             headers={
                 "Authorization": f"Bearer {api_key or 'test-key'}",
                 "Content-Type": "application/json",

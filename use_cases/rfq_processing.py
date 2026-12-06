@@ -6,6 +6,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from uuid import uuid4
 from copy import deepcopy
 from datetime import UTC, datetime
+from hashlib import sha256
 from typing import Any
 import json
 import math
@@ -50,6 +51,7 @@ from agents.ocr_rendering import (
     run_mistral_document_evidence_ocr,
 )
 from agents.ocr_adapter import DEFAULT_MISTRAL_OCR_MODEL
+from agents.mistral_ocr_delivery import MistralOCRDeliveryError
 from config import agent_cost_category, calculate_llm_cost_usd, calculate_ocr_page_cost_usd
 from db.repositories import (
     fetch_deferred_naming_status,
@@ -269,6 +271,7 @@ def _run_optional_ocr(
     *,
     file_name: str,
     file_bytes: bytes,
+    expected_page_count: int | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Return stored OCR diagnostics plus OCR evidence for Detection when available."""
     started_at = datetime.now(UTC).isoformat()
@@ -277,12 +280,21 @@ def _run_optional_ocr(
         package = run_mistral_document_evidence_ocr(
             file_name=file_name,
             file_bytes=file_bytes,
+            bounded_delivery=True,
+            expected_page_count=expected_page_count,
         )
     except Exception as exc:
         finished_at = datetime.now(UTC).isoformat()
         elapsed_seconds = round(time.perf_counter() - started, 3)
         error = str(exc)
         print(f"[OCR fallback] Detection will use the original file only: {error}")
+        delivery = None
+        if isinstance(exc, MistralOCRDeliveryError):
+            delivery = {
+                **exc.delivery,
+                "source_sha256": sha256(file_bytes).hexdigest(),
+                "source_bytes": len(file_bytes),
+            }
         return (
             {
                 "model": DEFAULT_MISTRAL_OCR_MODEL,
@@ -290,6 +302,7 @@ def _run_optional_ocr(
                 "profile": "evidence",
                 "status": "failed",
                 "error": error,
+                **({"ocr_delivery": delivery} if delivery is not None else {}),
                 "pages": [],
                 "evidence": {"text_blocks": [], "literal_items": []},
                 "usage": {},
@@ -764,6 +777,7 @@ def process_uploaded_rfq(
         ocr_package, detection_ocr_package = _run_optional_ocr(
             file_name=file_name,
             file_bytes=file_bytes,
+            expected_page_count=initial_page_count,
         )
     detection_context = build_detection_ocr_context(detection_ocr_package)
     if page_images:
