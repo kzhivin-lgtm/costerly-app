@@ -85,6 +85,19 @@ def test_one_exposed_carcass_side_assigns_the_same_stock_to_the_grouped_pair():
     assert (material["family"], material["specification"]["surface"]) == ("mdf_hdf", "acrylic_one_sided")
 
 
+def test_general_acrylic_finish_cannot_spread_to_carcass_interior():
+    finish = {**_finish("גימור הארון אקרילי"), "roles": ["door_front", "carcass_side", "carcass_top", "carcass_bottom"]}
+    rows = [_part("door_front", quantity=1), _part("carcass_side", manufacturing_requirements=[finish])]
+    rows += [_part(role, quantity=1, manufacturing_requirements=[finish], finish_surfaces=[{"finish": "plain"}])
+             for role in ("carcass_top", "carcass_bottom", "carcass_divider", "cabinet_shelf")]
+    facts = _build(rows, {"mdf_hdf", "plywood"}, requirements=[finish])
+    material_by_role = {p["role"]: m["family"] for m in facts["materials"] for p in m["part_sources"]}
+    assert material_by_role == {
+        "door_front": "mdf_hdf", "carcass_side": "mdf_hdf", "carcass_top": "plywood",
+        "carcass_bottom": "plywood", "carcass_divider": "plywood", "cabinet_shelf": "plywood",
+    }
+
+
 def test_side_pair_finish_does_not_spread_to_an_enclosed_neighbour():
     general = _finish("Cabinetry finish: light acrylic")
     rows = [

@@ -23,6 +23,7 @@ HORIZONTAL_STOCK_ROLES = {"tabletop", "shared_worktop", "fixed_open_shelf"}
 DIRECT_THICKNESS_BASES = {"source_note_dimension", "printed_dimension", "ocr_material_note"}
 LIGHTING_TEXT = re.compile(r"תאור|lighting|light\s+(?:fitting|fixture)|освещ|подсвет|светиль|\bLED\b", re.I)
 LIGHTING_GROOVE = re.compile(r"חריץ|\bgroove\b|паз", re.I)
+GENERAL_OPENING_NOTE = re.compile(r"אופן\s+פתיחה|\bopening\s+method\b|способ\s+открывания", re.I)
 ROLES = ("carcass_side", "carcass_top", "carcass_bottom", "carcass_back", "drawer_bay_divider",
          "drawer_box_side", "drawer_box_end", "drawer_box_bottom", "cabinet_shelf", "fixed_open_shelf", "pull_out_shelf",
          "door_front", "drawer_front", "lift_up_front", "fixed_panel", "closure_exterior_skin",
@@ -257,12 +258,19 @@ def apply_source_requirements(parts, analyze):
                          else frozenset({r}) for r in carrier_roles}
             unique_targets=bool(role_groups) and all(
                 sum(p["role"] in group for _,p in matching)==1 for group in role_groups)
+            shared_handle_note = (
+                req["kind"] == "hardware" and "hardware.edge_handle" in req.get("concepts", ())
+                and GENERAL_OPENING_NOTE.search(req["quote"]) and bool(matching)
+                and all(p["role"] == "door_front" for _, p in matching)
+                and len({scope.get("block_id") for scope, _ in matching}) == 1
+            )
             if (req["scope"] == "unresolved" or req["polarity"] in {"alternative", "uncertain"}
-                    or (req["scope"] == "located_feature" and not unique_targets)):
+                    or (req["scope"] == "located_feature" and not (unique_targets or shared_handle_note))):
                 state["reason"] = "scope_or_alternative_requires_adjudication"
                 dispositions.append(state);continue
             if req["scope"] == "located_feature":
-                state["scope_basis"]="unique_matching_physical_part_per_explicit_role"
+                state["scope_basis"] = ("opening_method_on_one_cabinet" if shared_handle_note
+                                        else "unique_matching_physical_part_per_explicit_role")
             # Explicit per-cabinet shelf count targets construction blocks, never
             # each door leaf. Existing visual shelves in that block count once.
             if (req["kind"] == "quantity" and req["scope"] == "all_cabinets" and

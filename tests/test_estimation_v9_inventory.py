@@ -53,6 +53,26 @@ class TestEstimation9Inventory(unittest.TestCase):
         self.assertIsNone(lighting["quantity"])
         self.assertEqual([len(item["source_refs"]) for item in (plinth, lighting)], [2, 2])
 
+    def test_native_hook_recovery_requires_a_named_row(self):
+        import pymupdf
+        from use_cases.estimation_native_casework import recover_named_coat_hooks
+
+        with pymupdf.open() as pdf:
+            page = pdf.new_page(width=200, height=300)
+            for x in (65, 80, 95):
+                page.draw_circle((x, 110), 4)
+                page.draw_circle((x, 110), 1.5)
+            views = {view["view_id"]: view for view in self.views[:1]}
+            recover_named_coat_hooks(self.draft, views, pdf)
+            self.assertEqual(self.draft["objects"]["o"]["items"], [])
+            finding = source(1, None, role="other_component", scope="block_member", stage="front")
+            finding["source"].update(view_id="V1", source_text="וו תלייה למעילים")
+            apply_source_findings(self.draft, views.values(), [finding])
+            recover_named_coat_hooks(self.draft, views, pdf)
+            recover_named_coat_hooks(self.draft, views, pdf)
+            self.assertEqual([(item["role"], item["quantity"]) for item in self.draft["objects"]["o"]["items"]],
+                             [("coat_hook", 1)] * 3)
+
     def test_distinct_native_plan_runs_allow_two_worktops(self):
         view = self.views[1]
         view.update(width=100, height=100, candidates=[

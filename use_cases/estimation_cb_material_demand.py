@@ -26,7 +26,7 @@ from use_cases.solid_wood import purchased_panel_thickness, stock_recipe
 
 
 _ROLES = {
-    **dict.fromkeys(("carcass_side", "carcass_top", "carcass_bottom", "drawer_bay_divider"), "carcass_sheet"),
+    **dict.fromkeys(("carcass_side", "carcass_top", "carcass_bottom", "drawer_bay_divider", "carcass_divider"), "carcass_sheet"),
     **dict.fromkeys(("carcass_back", "drawer_box_bottom"), "backing_sheet"),
     **dict.fromkeys(("drawer_box_side", "drawer_box_end", "cabinet_shelf", "fixed_open_shelf", "pull_out_shelf",
                     "mirror_mounting_panel"), "internal_sheet"),
@@ -70,15 +70,17 @@ _STONE_CUTOUT_FAMILIES = {"natural_stone_slab", _WORKTOP_DEFAULT_FAMILY, "sinter
                           "porcelain_ceramic_slab", "solid_surface", "terrazzo_engineered_agglomerate"}
 _CYRILLIC_OCR_GLYPHS = str.maketrans("авекмнорстухф", "abekmhopcyyxf")
 _EXPOSURE_DEPENDENT_ROLES = {
-    "carcass_side", "carcass_top", "carcass_bottom", "carcass_back",
+    "carcass_side",
     "frame_side", "frame_cap", "vertical_rib", "seat_cover",
 }
 _GENERAL_EXTERIOR_FINISH = re.compile(
-    r"גמר\s+הנגרות|גמר\s+(?:חיצוני|חזיתות)|"
+    r"גמר\s+הנגרות|גמר\s+(?:חיצוני|חזיתות)|גימור\s+הארון|"
     r"\b(?:joinery|cabinetry|exterior)\s+finish\b|"
     r"\b(?:all\s+)?(?:exterior|external|exposed|outward.facing)\s+(?:faces|surfaces|panels)\b|"
     r"наружн\w*\s+(?:отделк|поверхност)", re.I
 )
+_INTERNAL_CARCASS_ROLES = {"carcass_top", "carcass_bottom", "carcass_back", "carcass_divider",
+                           "drawer_bay_divider", "cabinet_shelf", "drawer_box_side", "drawer_box_end"}
 _ACRYLIC_FINISH = re.compile(r"אקריל|acrylic|акрил", re.I)
 _ACRYLIC_PAINT = re.compile(r"צבע\s+אקריל|\bacrylic\s+(?:paint|lacquer|varnish)\b|акрил\w*\s+(?:краск|лак)", re.I)
 _SPECIFIC_FINISH = re.compile(
@@ -122,6 +124,9 @@ def _exterior_side_pair(rows, exterior):
 def _panel_finish_requests(row, exterior, exterior_surface):
     direct = [req for req in row.get("manufacturing_requirements", ())
               if req.get("kind") == "finish" and req.get("polarity") == "required"]
+    if row["role"] in _INTERNAL_CARCASS_ROLES:
+        return [req for req in direct if req.get("scope") == "located_feature"
+                or set(req.get("roles", ())) == {row["role"]} and not _GENERAL_EXTERIOR_FINISH.search(_finish_text(req))]
     if exterior is None:
         return direct
     local = [req for req in direct if req.get("id") != exterior.get("id")
@@ -600,7 +605,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                     measurements.get("thickness", {}), " ".join(notes), material_refs)
             observed = (row["role"] in _EXPOSURE_DEPENDENT_ROLES and row.get("quantity") == 1
                         and _recorded_exterior_surface(row))
-            exterior_surface = not row.get("source_exclusions") and (
+            exterior_surface = row["role"] not in _INTERNAL_CARCASS_ROLES and not row.get("source_exclusions") and (
                 visible_detail(row) or observed or (row["role"] == "carcass_side" and exterior_side_pair)
             )
             if exterior_surface:
@@ -661,6 +666,10 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 family, identity_hint = _LED_FAMILY, _STANDARD_LED_STRIP
             elif row["role"] == "light_fixture" and _LED_FAMILY in allowed_material_families:
                 family, identity_hint = _LED_FAMILY, "Integrated light fixture"
+            elif role == "hinge" and row.get("instance_ref") and not notes and any(
+                    peer["role"] == "door_front" and peer.get("instance_ref") == row["instance_ref"]
+                    for peer in scope["parts"]):
+                identity_hint = "Standard concealed hinge, 110 degree, full overlay"
             elif not role and source_family and (row.get("material_note") or {}).get("canonical_name_hint"):
                 identity_hint = row["material_note"]["canonical_name_hint"]
             elif not role and not source_family:

@@ -164,6 +164,6 @@ def calculate_sheet_processing(report, layout, plan, *, object_id, machinery, pa
         "helper_minutes": helper, "unplaced": missing, "geometry_review": geometry_review,
         "minutes": prep + sum(saw.values()) + sum(drill.values()) + edging["minutes"],
     }
-    if cnc_status != "in_house" and saw_status == "in_house" and not (missing or geometry_review or result["issues"]):
+    if cnc_status != "in_house" and saw_status == "in_house" and volume["blanks"] and not geometry_review:
         result["in_house_route"] = "panel_saw"
     return result

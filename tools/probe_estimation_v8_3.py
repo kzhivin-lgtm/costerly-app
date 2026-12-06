@@ -1003,6 +1003,11 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
         with pymupdf.open(args.pdf) as pdf:
             page_reviews = review_original_sheets(pdf, invoke, provider_request, payload, image_block)
         inventory = check_inventory(inventory, views.values(), page_reviews)
+        if not args.parts_profile:
+            from use_cases.estimation_native_casework import recover_named_coat_hooks
+
+            with pymupdf.open(args.pdf) as pdf:
+                recover_named_coat_hooks(inventory, views, pdf)
         _write_inventory_check(args.output, inventory, page_reviews)
     (args.output / "object-inventory.json").write_text(json.dumps(inventory, ensure_ascii=False, indent=2) + "\n")
     report_estimation_stage(on_stage, "inventory_ready")
@@ -1073,11 +1078,13 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                 else:
                     from use_cases.estimation_display_parts import add_source_casework_parts, add_source_display_glass_parts
                     from use_cases.estimation_door_hardware import add_push_latches
+                    from use_cases.estimation_native_casework import recover_interior_casework
 
                     with pymupdf.open(args.pdf) as pdf:
                         add_source_casework_parts(parts, inventory, result, measurements,
                                                   input_rows=source.get("inputs", ()), detection=detection,
                                                   views=views, pdf=pdf)
+                        recover_interior_casework(parts, inventory, views, pdf)
                     add_source_display_glass_parts(parts, inventory, result)
                     from use_cases.estimation_requirements import apply_source_requirements
                     apply_source_requirements(parts, result)
