@@ -8,7 +8,7 @@ from screens import company_profile as profile
 
 @pytest.fixture
 def ui(monkeypatch):
-    labels, loading = [], []
+    labels, loading, cleared = [], [], []
     state = {}
     monkeypatch.setattr(profile.st, 'session_state', state)
     monkeypatch.setattr(profile.st, 'columns', lambda count, **kw: [nullcontext() for _ in range(count)])
@@ -18,11 +18,14 @@ def ui(monkeypatch):
     monkeypatch.setattr(profile, '_render_price_lists_loading', lambda: loading.append(True))
     class Group:
         def __init__(self, label, **kw):
-            self.open = state.get(kw['key'], False); labels.append((label, kw))
+            self.key = kw['key']
+            self.open = state.get(self.key, False); labels.append((label, kw))
         def __enter__(self): return self
         def __exit__(self, *a): pass
+        def empty(self):
+            cleared.append(self.key)
     monkeypatch.setattr(profile.st, 'expander', Group)
-    return SimpleNamespace(labels=labels, loading=loading, state=state,
+    return SimpleNamespace(labels=labels, loading=loading, cleared=cleared, state=state,
                            access=SimpleNamespace(company_id='company', user_id='owner'))
 
 
@@ -43,6 +46,7 @@ def test_closed_large_catalog_does_not_construct_row_widgets(ui, monkeypatch):
     monkeypatch.setattr(profile, '_render_price_catalog_grid_header', expensive)
     profile._render_price_catalog(ui.access, rows, [])
     assert len(ui.labels) == 1
+    assert ui.cleared == ['price_group_company_owner_Wood']
 
 
 def test_ready_catalog_does_not_wait_for_other_projection_futures(ui, monkeypatch):

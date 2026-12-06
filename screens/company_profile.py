@@ -3179,10 +3179,14 @@ def _render_price_catalog(access: CompanyAccess, catalog: list[dict], sources: l
         owns_action = any((str(r.get("source_id") or ""), str(r.get("source_row_id") or "")) in actions for r in rows)
         if group.open or owns_action:
             opened.append((department_name, group, rows))
+        else:
+            # Replace the row block explicitly. A following timer fragment can
+            # interrupt Streamlit's cleanup of widgets omitted by this rerun.
+            group.empty()
     # Headers keep their visual order; fill the last requested section first.
     priority = st.session_state.get(_price_group_priority_key(access))
     for _department_name, group, rows in sorted(opened, key=lambda item: item[0] != priority):
-        with group:
+        with group.container():
             _render_price_catalog_grid_header("Material")
             for row in rows:
                 source_id = str(row.get("source_id") or "")
