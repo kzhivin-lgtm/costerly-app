@@ -1,9 +1,9 @@
 # Ивритский справочник производства и отделки
 
-Версия `manufacturing_he_v1`. 458 понятий, 1070 вариантов написания.
+Версия `manufacturing_he_v1`. 575 понятий, 1479 вариантов написания.
 Авторитетный источник: [JSON](../data/manufacturing_he_v1.json). Этот документ генерируется командой
 `python tools/render_manufacturing_reference.py`, правки терминов вносятся в JSON.
-SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a5289c634ff4c`.
+SHA256 источника: `10dce1d88b8387c93df0391a077b595b2285a6b2ee4017b35dae6ff05e803fb0`.
 
 Это курируемая начальная база, без независимой отраслевой приёмки каждого термина.
 Справочник помогает читать документы. Он не является закрытым списком допустимых слов,
@@ -94,7 +94,7 @@ SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a
 | קוורץ, משטח קוורץ, אבן קיסר | engineered quartz surface | `material.quartz_surface` |
 | גרניט פורצלן, לוח פורצלן, פורצלן | porcelain slab | `material.porcelain_slab` |
 | אבן סינטטית, אבן מסונטרת, דקטון | sintered surface | `material.sintered_stone` |
-| קוריאן, משטח אקרילי, סוליד סרפס | solid surface | `material.solid_surface` |
+| קוריאן, משטח אקרילי, סוליד סרפס, משטח סוליד סרפייס | solid surface | `material.solid_surface` |
 | טרצו, טראצו | terrazzo | `material.terrazzo` |
 | בטון, בטון אדריכלי | concrete | `material.concrete` |
 | מיקרוצמנט, מיקרוטופינג | microcement | `material.microcement` |
@@ -118,6 +118,8 @@ SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a
 | דבק PUR, פיור | reactive hot melt adhesive | `material.pur_edge_glue` |
 | דבק הרכבה, סופר שבע, MS פולימר | construction adhesive | `material.construction_adhesive` |
 | EPS, קלקר, פוליסטירן מוקצף | expanded polystyrene insulation | `material.eps` |
+| משטח פורצלן, גרניט פורצלן, משטח קרמי | sintered / ceramic surface | `material.sintered_surface` |
+| חיפוי מתכת, חיפוי נירוסטה, ציפוי מתכת | metal cladding | `material.metal_cladding` |
 
 ## Породы древесины
 
@@ -199,7 +201,7 @@ SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a
 | מדף, מדפים, מדפים פנימיים | shelf | `part.shelf` |
 | מדף קבוע, מדפים קבועים | fixed shelf | `part.fixed_shelf` |
 | מדף מתכוונן, מדפים מתכווננים | adjustable shelf | `part.adjustable_shelf` |
-| מדף נשלף, מדפים נשלפים | pull out shelf | `part.pullout_shelf` |
+| מדף נשלף, מדפים נשלפים, sliding shelf, pullout shelf | pull out shelf | `part.pullout_shelf` |
 | חזית, חזיתות, פרונט, פרונטים | front panel | `part.front` |
 | דלת, דלתות, כנף, כנפיים | door leaf | `part.door` |
 | מגירה, מגירות, מגרה, מגרות | drawer | `part.drawer` |
@@ -221,6 +223,10 @@ SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a
 | משענת יד, ידית כיסא | armrest | `part.armrest` |
 | משענת גב | backrest | `part.backrest` |
 | כרית, כריות | cushion | `part.cushion` |
+| הגבהה אחורית, פס הגבהה, סף אחורי | worktop upstand | `part.worktop_upstand` |
+| רגל ממשטח, דופן ממשטח, דופן יורדת, מפל צדדי | vertical worktop return | `part.worktop_return` |
+| מדף בין ארונות, מדף בין יחידות, מדפים בין ארונות | open shelf between blocks | `part.inter_block_shelf` |
+| מדף חלול, מדף קופסה, מדף מעובה | hollow / built-up shelf | `part.hollow_shelf` |
 
 ## Изделия и сборки
 
@@ -291,9 +297,9 @@ SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a
 | גלגל, גלגלים, גלגלי ריהוט | caster | `hardware.caster` |
 | אטם, אטמים, פס אטימה | gasket | `hardware.gasket` |
 | מברשת אטימה, פס מברשת | brush seal | `hardware.seal_brush` |
-| מעבר כבלים, רוזטה לכבלים | cable grommet | `hardware.cable_grommet` |
-| גריל אוורור, רשת אוורור | ventilation grille | `hardware.vent_grille` |
-| פס לד, סרט לד, LED, תאורה מובנית | LED strip | `hardware.led_strip` |
+| מעבר כבלים, רוזטה לכבלים, פתח כבלים, מכסה מעבר כבלים | cable grommet | `hardware.cable_grommet` |
+| גריל אוורור, רשת אוורור, רשת איוורור, סבכת אוורור, פתח אוורור, פתחי אוורור | ventilation grille | `hardware.vent_grille` |
+| פס לד, סרט לד | LED strip | `hardware.led_strip` |
 | פרופיל תאורה, פרופיל לד | LED profile | `hardware.led_profile` |
 | דיפיוזר, כיסוי חלבי לפרופיל | diffuser | `hardware.diffuser` |
 | דרייבר, ספק כוח, שנאי לד | LED driver | `hardware.led_driver` |
@@ -349,7 +355,7 @@ SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a
 | הובלה, משלוח, שינוע | transport | `operation.transport` |
 | אריזה, אריזות | packing | `operation.packing` |
 | לקיחת שבלונה, תבנית, שבלונה | templating | `operation.templating` |
-| מדידה, מדידות, מדידת שטח | site measurement | `operation.measurement` |
+| מדידה, מדידות, מדידת שטח, מידות בשטח, למדוד בשטח, מדידה בשטח, לפי מדידה, לפי מידות בשטח | site measurement | `operation.measurement` |
 | ריפוד, עבודת רפד | upholstery | `operation.upholstery` |
 | תפירה, תפירות | sewing | `operation.sewing` |
 | קפיטונאז', כפתור ריפוד | tufting | `operation.tufting` |
@@ -362,6 +368,13 @@ SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a
 | זנב סנונית | dovetail joint | `operation.dovetail` |
 | חיבור אצבעות, פינגר ג'וינט | finger joint | `operation.finger_joint` |
 | תפר ריתוך, ריתוך רציף | weld seam | `operation.weld_seam` |
+| חריץ לכבל, תעלה לכבל, תעלת חיווט, חריץ לחיווט | cable groove / channel | `operation.cable_groove` |
+| חריץ לתאורה, חריץ עבור גוף, חריץ לפרופיל, מגרעת לפרופיל | lighting groove | `operation.lighting_groove` |
+| פתח לכיור, חיתוך לכיור, חור לכיור | sink cutout | `operation.sink_cutout` |
+| פתח לכיריים, חיתוך לכיריים, פתח לכירים | hob cutout | `operation.hob_cutout` |
+| חור לברז, קדח לברז, קידוח לברז | tap hole | `operation.tap_hole` |
+| מגרעת להתקנה שטוחה, חריטה לקו אפס, מדרגה לכיור | flush-mount rebate | `operation.flush_rebate` |
+| עיבוי קנט, קנט מעובה, עיבוי שפה | edge thickening | `operation.edge_thickening` |
 
 ## Размеры, единицы и количество
 
@@ -432,6 +445,8 @@ SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a
 | לפי תכנית, לפי תוכנית, עפ״י תכנית | according to plan | `qualifier.according_plan` |
 | טיפוסי, חוזר, פרט טיפוסי | typical repeated detail | `qualifier.typical` |
 | מידות לא מצוינות, יחידות לא מצוינות | units unspecified | `qualifier.unit_unknown` |
+| דו צדדי, דו-צדדי, משני הצדדים, שני צדדים | both sides / two-sided | `qualifier.both_sides` |
+| חד צדדי, חד-צדדי, צד אחד | single side | `qualifier.single_side` |
 
 ## Чертежи и документы
 
@@ -439,8 +454,10 @@ SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a
 |---|---|---|
 | תכנית, תוכנית, מבט על | plan view | `document.plan` |
 | חזית, מבט חזית | elevation view | `document.elevation` |
-| חתך, חתכים | section | `document.section` |
-| פרט, פרטים | detail | `document.detail` |
+| מבט חוץ, מבט חיצוני, outside view | exterior view | `document.exterior_view` |
+| מבט פנים, מבט פנימי, inside view | interior view | `document.interior_view` |
+| חתך, חתכים, חתך א א | section | `document.section` |
+| פרט, פרטים, פרט חיבור, פרט ביצוע | detail | `document.detail` |
 | איזומטריה, מבט איזומטרי, אקסונומטריה | isometric view | `document.isometric` |
 | הדמיה, הדמיות | render | `document.render` |
 | מפרט, מפרט טכני, הערות נגרות | specification | `document.specification` |
@@ -448,6 +465,14 @@ SHA256 источника: `d6c5be7fc3eced28cb2965dd2ce8079e17c88b697e549c212d8a
 | מהדורה, עדכון, רביזיה | revision | `document.revision` |
 | לביצוע, תכנית לביצוע | for execution | `document.approved_execution` |
 | לעיון, למכרז, לא לביצוע | drawing issue status | `document.drawing_only` |
+| דוגמה, דוגמא, דוגמת חומר, דוגמית | material sample | `document.sample` |
+| מניפת צבעים, דוגמת גוון, דוגמת צבע | colour / finish swatch | `document.swatch` |
+| לאישור דוגמה, אישור דוגמא, דוגמה לאישור, לאישור המזמין | sample approval | `document.sample_approval` |
+| לוודא מידות, בדיקת מידות, אימות מידות, יש לוודא באתר | verify dimensions | `document.verify_dimensions` |
+| מצב קיים, מידות קיימות, תכנית עדות, תוכנית עדות | as-built condition | `document.as_built` |
+| שבלונה, שבלונה בשטח, תבנית חיתוך | fabrication template | `document.template` |
+| תכנית ייצור, תוכנית ייצור, שרטוט ייצור, תכניות עבודה, תוכניות עבודה | shop drawing | `document.shop_drawing` |
+| מקרא, סימנים מוסכמים | drawing legend | `document.legend` |
 
 ## Бренды и названия серий
 

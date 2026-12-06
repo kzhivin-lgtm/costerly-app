@@ -7,6 +7,7 @@ import unicodedata
 
 VERSION = "manufacturing_he_v1"
 MAX_CONTEXT_TERMS = 64
+_HEBREW_LETTER = re.compile(r"[\u05d0-\u05ea\u05ef-\u05f2]")
 
 def normalize_hebrew(text):
     text = unicodedata.normalize("NFKC", str(text)).casefold()
@@ -44,12 +45,31 @@ def lookup(text):
                             "matched": max(hits, key=len)})
     return sorted(matches, key=lambda r: (-len(r["matched"]), r["id"]))
 
-def relevant_context(text):
-    matches = lookup(text)
+@lru_cache(maxsize=1)
+def _view_caption_aliases():
+    return {
+        normalize_hebrew(alias): row["english"]
+        for row in reference()["terms"]
+        if row["id"] in {"document.exterior_view", "document.interior_view"}
+        for alias in [row["english"], *row["hebrew"]]
+    }
+
+
+def lookup_view_caption(text):
+    """Match a whole drawing caption, preserving ordinary interior/exterior prose."""
+    return _view_caption_aliases().get(normalize_hebrew(text))
+
+
+def relevant_context(text, *, categories=None, hebrew_only=False):
+    has_hebrew = bool(_HEBREW_LETTER.search(unicodedata.normalize("NFKC", str(text))))
+    if hebrew_only and not has_hebrew:
+        return None
+    matches = [row for row in lookup(text) if categories is None or row["category"] in categories]
     ref = reference()
-    categories = {row["category"] for row in matches[:MAX_CONTEXT_TERMS]}
+    matched_categories = {row["category"] for row in matches[:MAX_CONTEXT_TERMS]}
     return {"version": VERSION, "revision": ref.get("revision", VERSION),
-            "taxonomy": {k:v for k,v in ref.get("taxonomy", {}).items() if k in categories},
+            **({"source_language": "hebrew"} if has_hebrew else {}),
+            "taxonomy": {k:v for k,v in ref.get("taxonomy", {}).items() if k in matched_categories},
             "terms": matches[:MAX_CONTEXT_TERMS],
             "audit": {"matched": len(matches), "supplied": min(len(matches), MAX_CONTEXT_TERMS),
                       "limit": MAX_CONTEXT_TERMS, "omitted_reference_only": max(0, len(matches)-MAX_CONTEXT_TERMS)},

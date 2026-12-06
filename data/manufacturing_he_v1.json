@@ -4691,6 +4691,32 @@
       "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
     },
     {
+      "id": "document.exterior_view",
+      "category": "document",
+      "hebrew": [
+        "מבט חוץ",
+        "מבט חיצוני",
+        "outside view"
+      ],
+      "english": "exterior view",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "An authored exterior depiction label. Use it with the drawing it captions. A complementary interior caption on the same sheet can support one object."
+    },
+    {
+      "id": "document.interior_view",
+      "category": "document",
+      "hebrew": [
+        "מבט פנים",
+        "מבט פנימי",
+        "inside view"
+      ],
+      "english": "interior view",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "An authored interior depiction label. Use it with the drawing it captions. A complementary exterior caption on the same sheet can support one object."
+    },
+    {
       "id": "document.section",
       "category": "document",
       "hebrew": [
@@ -7239,7 +7265,7 @@
       "rule": "Reference aid only. Preserve the physical owner, source scope, units and uncertainty. Presence of a term does not authorize supply, fabrication or installation."
     }
   ],
-  "revision": "2026-12-05-worktop-shelf-equipment-context",
+  "revision": "2026-12-06-interior-exterior-view-captions",
   "taxonomy": {
     "material": "substrate, purchased stock and composition; not inferred from appearance",
     "finish": "facing, decor and finish; distinct from substrate",
@@ -7252,7 +7278,7 @@
     "space": "room/building context; does not select material or fabrication scope",
     "function": "intended use; no automatic appliance or material addition",
     "scope": "fabricate/supply/fit/existing/by-others/alternative; resolve per source clause",
-    "document": "drawing issue, sample approval, site dimensions and measurement evidence",
+    "document": "drawing views and captions, issue, sample approval, site dimensions and measurement evidence",
     "dimension": "units and quantity notation; short unit abbreviations require a measurement",
     "qualifier": "negation, universality, exceptions, positions and alternatives remain contextual"
   }

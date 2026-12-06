@@ -72,6 +72,11 @@ Owner review3December adds isolated Done persistence checks to the same Calculat
 
 # Persistent UI release contract
 
+Labor 6.4 adds Python coverage for Hebrew view captions and pixel evidence in
+the existing Detection Membership path. Shared horizontal spans support
+elevation and plan comparison. The protected document routes and all browser
+suites remain covered by the existing release gate.
+
 Labor 6.3 extends the existing Project, Calculation and Profile suites. Check
 Enter and Escape, grouped minimums, base versus displayed quote prices,
 Done/Cancel and retry on the sheet route, retained draft hours and manual

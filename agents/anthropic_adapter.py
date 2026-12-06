@@ -24,6 +24,7 @@ from typing import Any, Callable, NamedTuple
 import anthropic
 
 from agents.detection_dimension_chains import PageDimensionSpans, build_dimension_chain_matches
+from agents.detection_pixel_outlines import measure_view_outlines, same_page_outline_context
 from agents.multilingual_evidence import multilingual_fallback_signal
 
 from config import CLAUDE_HAIKU_MODEL, agent_cost_category, calculate_llm_cost_usd
@@ -4006,6 +4007,65 @@ def format_detection_v5_membership_handoff(
     ])
 
 
+def detection_paired_view_caption_facts(visual_groups, source_facts, required_pairs):
+    """Build authored Membership evidence for a sole exterior/interior pair."""
+    from use_cases.manufacturing_lexicon import lookup_view_caption
+
+    technical_by_page: dict[int, list[dict[str, Any]]] = {}
+    for group in visual_groups:
+        if group.get("evidence_class") == "object_evidence" and not requires_technical_attachment(
+            group.get("representation_kind")
+        ):
+            technical_by_page.setdefault(group["page_number"], []).append(group)
+
+    pairs = {frozenset(pair) for pair in required_pairs}
+    eligible_pages = {
+        page_number: views for page_number, views in technical_by_page.items()
+        if len(views) == 2 and frozenset(view["group_id"] for view in views) in pairs
+    }
+    captions_by_page = {}
+    for fact in source_facts:
+        page_number = fact.get("page_number")
+        if page_number not in eligible_pages or not fact.get("fact_id"):
+            continue
+        meaning = lookup_view_caption(fact.get("text") or "")
+        caption = _detection_bbox(fact.get("bbox"))
+        if meaning and caption:
+            captions_by_page.setdefault(page_number, []).append((meaning, caption, fact))
+
+    evidence = []
+    for page_number, captions in sorted(captions_by_page.items()):
+        assigned = []
+        for view in eligible_pages[page_number]:
+            box = _detection_bbox(view.get("bbox"))
+            if box is None:
+                break
+            height = box["bottom_right_y"] - box["top_left_y"]
+            above = [
+                (meaning, fact) for meaning, caption, fact in captions
+                if box["top_left_x"] <= (caption["top_left_x"] + caption["bottom_right_x"]) / 2 <= box["bottom_right_x"]
+                and -height * 0.10 <= box["top_left_y"] - caption["bottom_right_y"] <= height * 0.25
+            ]
+            if len(above) != 1:
+                break
+            meaning, fact = above[0]
+            assigned.append((view["group_id"], meaning, fact))
+        if {meaning for _, meaning, _ in assigned} == {"interior view", "exterior view"}:
+            witnesses = "; ".join(
+                f'{view_id} {meaning} [{fact["fact_id"]}] {json.dumps(fact["text"], ensure_ascii=False)}'
+                for view_id, meaning, fact in assigned
+            )
+            evidence.append({
+                "group_id_a": assigned[0][0],
+                "group_id_b": assigned[1][0],
+                "evidence_type": "explicit_document_relation",
+                "strength": "direct",
+                "observation": f"Page {page_number}: the sole technical pair has complementary author captions. {witnesses}.",
+                "source_fact_ids": [fact["fact_id"] for _, _, fact in assigned],
+            })
+    return evidence
+
+
 def format_detection_v5_review_handoff(
     *,
     visual_groups: list[dict[str, Any]],
@@ -4013,11 +4073,24 @@ def format_detection_v5_review_handoff(
     draft_hypotheses: object,
     required_same_page_pairs: list[tuple[str, str]],
     include_same_page_queue: bool = True,
+    include_hebrew_reference: bool = True,
 ) -> str:
     """Give Review locked Views, drafts and its mandatory same-page queue."""
+    from use_cases.manufacturing_lexicon import relevant_context
+
     lines = [format_detection_v5_membership_handoff(
         visual_groups=visual_groups, source_facts=source_facts,
     )]
+    hebrew_reference = relevant_context(
+        "\n".join(str(fact.get("text") or "") for fact in source_facts),
+        categories={"document", "assembly", "part"},
+        hebrew_only=True,
+    ) if include_hebrew_reference else None
+    if hebrew_reference is not None:
+        lines.extend([
+            "HEBREW DRAWING REFERENCE (interpret the source wording, preserve quoted evidence and view ownership)",
+            json.dumps(hebrew_reference, ensure_ascii=False, separators=(",", ":")),
+        ])
     proposal_lines: list[str] = []
     if isinstance(draft_hypotheses, list):
         for index, hypothesis in enumerate(draft_hypotheses, start=1):
@@ -8907,8 +8980,10 @@ def infer_detection_v5_bare_dimension_unit(
 
 def build_detection_v5_dimension_fingerprints(
     view_evidence_packages: list[dict[str, Any]], *, document_unit: str,
+    pixel_outlines: dict[str, tuple[int, int]] | None = None,
+    pixel_horizontal_spans: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
-    """Create V5 occurrence fingerprints without chains or inferred W/D/H."""
+    """Keep printed occurrences and measured page-pixel outlines in each View fingerprint."""
     conversion = {"mm": Decimal("1"), "cm": Decimal("10"), "m": Decimal("1000")}
     bbox_keys = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
     fingerprints: list[dict[str, Any]] = []
@@ -8962,7 +9037,13 @@ def build_detection_v5_dimension_fingerprints(
         for index, occurrence in enumerate(occurrences, start=1):
             occurrence["occurrence_id"] = f"{package['visual_group_id']}-D{index:03d}"
             occurrence.pop("centre")
-        fingerprints.append({"group_id": str(package["visual_group_id"]), "occurrences": occurrences, "excluded": excluded})
+        group_id = str(package["visual_group_id"])
+        fingerprint = {"group_id": group_id, "occurrences": occurrences, "excluded": excluded}
+        if pixel_outlines and group_id in pixel_outlines:
+            fingerprint["pixel_outline_px"] = list(pixel_outlines[group_id])
+        if pixel_horizontal_spans and group_id in pixel_horizontal_spans:
+            fingerprint["pixel_horizontal_span_px"] = pixel_horizontal_spans[group_id]
+        fingerprints.append(fingerprint)
     return fingerprints
 
 
@@ -11781,6 +11862,13 @@ def run_anthropic_detection_visual_registry_agent(
             view_crops=membership_crops,
             page_context_images=review_page_context_images,
         )
+    standard_membership_evidence = document_category in {"ordinary_object_set", "assembly_set"} and not (
+        split_membership or v635_ada_pair_local_membership_active
+        or v69_criteria_reconciliation_active or v714_conflict_membership_active
+    )
+    pixel_outlines, pixel_horizontal_spans = measure_view_outlines(
+        review_groups, required_same_page_pairs, membership_crops, membership_crop_audit,
+    ) if standard_membership_evidence else ({}, {})
     if review_aliases:
         review_groups = [dict(row, group_id=review_aliases.get(row["group_id"], row["group_id"])) for row in review_groups]
     review_source_facts = [
@@ -11791,7 +11879,17 @@ def run_anthropic_detection_visual_registry_agent(
         visual_groups=review_groups, source_facts=review_source_facts,
         draft_hypotheses=[], required_same_page_pairs=required_same_page_pairs,
         include_same_page_queue=not split_membership,
+        include_hebrew_reference=standard_membership_evidence,
     )
+    if standard_membership_evidence:
+        outline_context = same_page_outline_context(
+            review_groups, required_same_page_pairs, pixel_outlines, pixel_horizontal_spans,
+        )
+        if outline_context:
+            review_handoff += "\n" + "\n".join([
+                "DRAWN OUTLINE SIZES (optional support for same-scale views; matching sizes alone do not establish identity):",
+                *outline_context,
+            ])
     review_prompt_with_membership_contract = review_prompt
     if v637_ada_covered_pair_local_membership_active:
         review_prompt_with_membership_contract += (
@@ -12854,6 +12952,14 @@ def run_anthropic_detection_visual_registry_agent(
         payload["dimension_inventory"] = build_detection_v5_dimension_fingerprints(
             view_evidence_packages,
             document_unit=effective_dimension_unit,
+            pixel_outlines={
+                group_id_mapping[group_id]: outline
+                for group_id, outline in pixel_outlines.items() if group_id in group_id_mapping
+            },
+            pixel_horizontal_spans={
+                group_id_mapping[group_id]: width
+                for group_id, width in pixel_horizontal_spans.items() if group_id in group_id_mapping
+            },
         )
         dimension_inventory_audit = payload["dimension_inventory"]
         dimension_inventory_valid = True
@@ -12905,6 +13011,13 @@ def run_anthropic_detection_visual_registry_agent(
                     for fact_id in package["source_fact_ids"]
                 },
             ))
+        if standard_membership_evidence:
+            for fact in detection_paired_view_caption_facts(raw_groups, source_facts, required_same_page_pairs):
+                semantic_facts.append({
+                    **fact,
+                    "group_id_a": group_id_mapping[fact["group_id_a"]],
+                    "group_id_b": group_id_mapping[fact["group_id_b"]],
+                })
         accepted_semantic_facts, semantic_ledger_audit = compile_semantic_facts(
             semantic_facts, visual_groups=semantic_validation_groups,
             source_facts=semantic_source_facts,
@@ -13022,6 +13135,11 @@ def run_anthropic_detection_visual_registry_agent(
                 accepted_semantic_facts,
                 visual_groups=visual_map["visual_groups"], group_bboxes=group_bboxes,
                 allow_short_fingerprint_attachment=document_category == "ordinary_object_set",
+                pixel_outline_matches={
+                    (row["group_id_a"], row["group_id_b"]): row["pixel_outline"]
+                    for row in dimension_graph_audit["dimension_similarity_candidates"]
+                    if row.get("pixel_outline", {}).get("match")
+                } if standard_membership_evidence else None,
             )
             positive_relation_edges.extend(presentation_render_edges)
         accepted_merge_edges = [

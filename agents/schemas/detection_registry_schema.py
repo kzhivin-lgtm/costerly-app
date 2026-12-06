@@ -2,7 +2,7 @@ from __future__ import annotations
 import copy
 import math
 import re
-from collections import deque
+from collections import Counter, deque
 from decimal import Decimal, InvalidOperation
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
@@ -2591,6 +2591,7 @@ def compile_detection_v5_merge_edges(
     allow_batch_confirmation: bool = True,
     dimension_anchor_pairs: set[tuple[str, str]] | None = None,
     allow_short_fingerprint_attachment: bool = False,
+    pixel_outline_matches: dict[tuple[str, str], dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Merge from a minimal semantic proof forest plus deterministic Dimensions."""
     by_pair: dict[tuple[str, str], dict[str, Any]] = {}
@@ -2640,6 +2641,9 @@ def compile_detection_v5_merge_edges(
         tuple(sorted(pair)): reason
         for pair, reason in (merge_blocked_pairs or {}).items()
     }
+    pixel_matches_by_view = Counter(
+        view for pair in (pixel_outline_matches or {}) for view in pair
+    )
 
     for pair in sorted(candidate_pairs, key=candidate_key):
         row = by_pair.get(pair, {"dimension_score": 0.0, "semantic_facts": [], "dimension_facts": []})
@@ -2666,6 +2670,12 @@ def compile_detection_v5_merge_edges(
             "direct_shared_structure", "visual_dimension_similarity",
         }))
         semantic_proof = len(kinds) >= 2 and identity_fact
+        pixel_outline = (pixel_outline_matches or {}).get(pair)
+        pixel_corroboration = bool(
+            pixel_outline
+            and all(pixel_matches_by_view[view] == 1 for view in pair)
+            and kinds.intersection({"matching_topology", "direct_shared_structure"})
+        )
         dimension_anchor = False
         if dimension_anchor_pairs and pair in dimension_anchor_pairs:
             left_page = int(groups_by_id.get(pair[0], {}).get("page_number") or 0)
@@ -2679,6 +2689,7 @@ def compile_detection_v5_merge_edges(
             direct_label
             or dimension_anchor
             or semantic_proof
+            or pixel_corroboration
             or (row["dimension_score"] >= 85 and bool(kinds))
             or (edge_score >= 100 and identity_fact)
         )
@@ -2704,6 +2715,7 @@ def compile_detection_v5_merge_edges(
             "evidence_facts": facts,
             "commercial_inseparability": (
                 "V5 independently verified dimension anchor" if merge and dimension_anchor
+                else "V5 structural witness corroborated by measured pixel outline" if merge and pixel_corroboration
                 else "V5 deterministic merge policy"
             ),
             "dimension_similarity_score": row["dimension_score"],
@@ -2714,6 +2726,7 @@ def compile_detection_v5_merge_edges(
             "dimension_similarity_score": row["dimension_score"],
             "edge_score": edge_score, "merge": merge,
             **({"dimension_anchor": True} if merge and dimension_anchor else {}),
+            **({"pixel_outline": pixel_outline, "pixel_corroboration": pixel_corroboration} if pixel_outline else {}),
             **({"merge_blocked": blocked_pairs[pair]} if pair in blocked_pairs else {}),
         })
         if merge:
@@ -2939,6 +2952,13 @@ def compile_detection_v5_dimension_graph(
     pair.  Without it, it performs the bounded proto-region discovery that
     creates Q.
     """
+    from agents.detection_pixel_outlines import (
+        comparable_horizontal_spans,
+        comparable_outlines,
+        compare_horizontal_spans,
+        compare_outline_sizes,
+    )
+
     groups_by_id = {
         str(group.get("group_id") or ""): group
         for group in visual_groups if isinstance(group, dict)
@@ -2947,6 +2967,15 @@ def compile_detection_v5_dimension_graph(
     occurrences = {
         str(row.get("group_id") or ""): [item for item in row.get("occurrences") or [] if item.get("value_mm") is not None]
         for row in fingerprints if str(row.get("group_id") or "") in group_ids
+    }
+    pixel_outlines = {
+        row["group_id"]: size for row in fingerprints
+        if isinstance(size := row.get("pixel_outline_px"), (list, tuple)) and len(size) == 2
+        and all(type(axis) is int and axis > 0 for axis in size)
+    }
+    pixel_horizontal_spans = {
+        row["group_id"]: width for row in fingerprints
+        if type(width := row.get("pixel_horizontal_span_px")) is int and width > 0
     }
     frequency: dict[Decimal, int] = {}
     for values in occurrences.values():
@@ -3177,6 +3206,18 @@ def compile_detection_v5_dimension_graph(
             "cycle": cycle, "dimension_similarity_score": score,
             "features": feature_rows,
         }
+        if left_id in pixel_outlines and right_id in pixel_outlines and comparable_outlines(
+            groups_by_id[left_id], groups_by_id[right_id],
+        ):
+            candidate["pixel_outline"] = compare_outline_sizes(
+                pixel_outlines[left_id], pixel_outlines[right_id],
+            )
+        if left_id in pixel_horizontal_spans and right_id in pixel_horizontal_spans and comparable_horizontal_spans(
+            groups_by_id[left_id], groups_by_id[right_id],
+        ):
+            candidate["pixel_horizontal_span"] = compare_horizontal_spans(
+                pixel_horizontal_spans[left_id], pixel_horizontal_spans[right_id],
+            )
         for fact in facts:
             if "dimension_chain" in fact:
                 candidate["dimension_chain_match"] = {
