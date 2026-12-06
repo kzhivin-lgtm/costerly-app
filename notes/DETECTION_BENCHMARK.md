@@ -1,5 +1,15 @@
 # Detection Agent benchmark
 
+## Labor 7.1, Furniture 1 и 2, 7 декабря 2026
+
+[verified] Два живых прогона Furniture 1 и пять Furniture 2 дали по одному
+предмету. Среди них четыре полных расчёта и три запуска только Detection.
+У всех семи по одному запросу Mistral, HTTP 200 с первой попытки.
+Длительность попыток 0,399–5,259 секунды. Серия измеряет сохранённые живые
+прогоны этих файлов. В ней не было тайм-аута для оценки эффективности повтора.
+[Чекпоинт и таблица прогонов](LABOR_V7_1_PRODUCTION_CHECKPOINT_2026_12_07.md).
+
+
 ## V2.6 explicit pair fields, published 2026-11-19
 
 Runtime fce5ffae, same Detection code as validated ef7c2b5d. Restore two
