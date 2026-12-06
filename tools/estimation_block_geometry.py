@@ -10,6 +10,7 @@ from pathlib import Path
 import pymupdf
 
 from tools.estimation_casework_geometry import resolve_casework_group, supplement_casework_geometry
+from tools.estimation_native_islands import NATIVE_CROP_EDGE_MARGIN_PX
 from tools.estimation_orthographic_geometry import resolve_orthographic_group
 from tools.probe_cb_block_boundaries import rectangular
 
@@ -247,8 +248,15 @@ def normalized(view, axis, coordinates):
 
 
 def span(view, axis, coordinates, first, last, contours):
-    low, high = normalized(view, axis, coordinates)
-    if low >= high or not 0 <= low < high <= 1000:
+    size = view["width" if axis == "x" else "height"]
+    start, end = coordinates
+    # Native vector extraction retains the narrow margin of the rounded crop.
+    # Bring those endpoints into the visible frame before matching dimensions.
+    margin = view.get("edge_margin_px", {}).get(axis, NATIVE_CROP_EDGE_MARGIN_PX)
+    if not -margin <= start < end <= size + margin:
+        raise ValueError("boundary pair must lie in its source Island")
+    low, high = normalized(view, axis, (max(0, start), min(size, end)))
+    if not 0 <= low < high <= 1000:
         raise ValueError("boundary pair must lie in its source Island")
     return {"view_id": view["view_id"], "page": view["page"], "axis": axis, "bounds_1000": [low, high],
             "from": first, "to": last, "contour_ids": list(dict.fromkeys(contours))}
