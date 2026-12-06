@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from itertools import combinations
+import re
 
 from tools.estimation_orthographic_geometry import overlap
 from tools.probe_cb_block_boundaries import connected_views, envelope, rectangular
@@ -436,3 +437,124 @@ def resolve_casework_group(plan, front, views, projections, printed, observation
             result = straight_casework(roles, owned_projections, printed, measure_one, front["instance_counts"])
     unknown = {"value_mm": None, "method": "unresolved", "reason": "No separately bound physical boundary pair"}
     return {bid: {**dict.fromkeys(("width", "depth", "height"), unknown), **values} for bid, values in result.items()}
+
+
+_DEPTH_UNITS = {"mm": 1, "cm": 10, "m": 1000, "мм": 1, "см": 10, "м": 1000,
+                "ממ": 1, "סמ": 10, "מ": 1000}
+_LENGTH = re.compile(r"(?<![\w.,])(?P<value>\d+(?:[.,]\d+)?)\s*"
+                     r"(?P<unit>mm|cm|m|мм|см|м|ממ|סמ|מ)(?!\w)", re.I)
+_CABINET_DEPTH = re.compile(
+    r"\b(?:(?:wardrobe|closet|cabinet|carcass)\s+(?:(?:overall|external|total)\s+)?depth"
+    r"|depth\s+of\s+(?:the\s+)?(?:wardrobe|closet|cabinet|carcass)"
+    r"|עומק\s+(?:(?:חיצוני|כולל)\s+של\s+)?(?:גוף\s+)?ה?ארו(?:ן|נות)"
+    r"|глубина\s+(?:шкаф\w*|корпус\w*))\b", re.I,
+)
+
+
+def cabinet_specification_depth(requirements, pages):
+    """Bind an explicit text depth to one cabinet on an unambiguous source page."""
+    from use_cases.manufacturing_lexicon import lookup
+
+    candidates = []
+    for requirement in requirements:
+        if requirement["kind"] != "dimension" or requirement["polarity"] != "required":
+            continue
+        quote, ref = requirement["quote"], requirement["source_ref"]
+        page = re.search(r":p(\d+):", ref)
+        if not page or int(page[1]) not in pages:
+            continue
+        normalized = re.sub(r"['\"׳״]", "", quote)
+        measure = only(list(_LENGTH.finditer(normalized)))
+        if measure is None or len(re.findall(r"\d+(?:[.,]\d+)?", normalized)) != 1:
+            continue
+        if not _CABINET_DEPTH.search(re.sub(r"[:=]", " ", normalized[:measure.start()])):
+            continue
+        if re.search(r"\b(?:maximum|minimum|up to|at least|не более|не менее|עד)\b|[<>≤≥]", normalized, re.I):
+            continue
+        value = float(measure["value"].replace(",", ".")) * _DEPTH_UNITS[measure["unit"].casefold()]
+        if not 0 < value <= 10000:
+            continue
+        concepts = {row["id"] for row in lookup(quote)}
+        faces = "part.door" in concepts or bool(re.search(r"\b(?:fronts?|facades?|фасад\w*|двер\w*)\b", quote, re.I))
+        includes_fronts = faces and ("qualifier.including" in concepts or bool(
+            re.search(r"\b(?:incl\.?|with|включая|вместе с)\b", quote, re.I)))
+        candidates.append((value, includes_fronts, ref, quote))
+    if not candidates or len({(value, included) for value, included, _, _ in candidates}) != 1:
+        return None
+    value, included, _, _ = candidates[0]
+    return {"value_mm": value, "method": "source_note_dimension", "includes_fronts": included,
+            "sources": [{"source_id": ref, "label": quote} for _, _, ref, quote in candidates]}
+
+
+def _front_carcass_bounds(view, appearance):
+    """Look for bands directly bordering the locked facade envelope."""
+    left, top, right, bottom = appearance["bbox"]
+    width, height = right - left, bottom - top
+    upper = []
+    sides = [[], []]
+    for contour in view["candidates"]:
+        if not rectangular(contour):
+            continue
+        x0, y0, x1, y1 = contour["bbox"]
+        if (abs(y1 - top) <= 3 and 0 < y1 - y0 <= .09 * height
+                and abs(x0 - left) <= 3 and abs(x1 - right) <= 3):
+            upper.append((y0, contour["id"]))
+        if y0 <= top + 3 and y1 >= bottom - 3 and 0 < x1 - x0 <= .06 * width:
+            if abs(x1 - left) <= 3:
+                sides[0].append((x0, contour["id"]))
+            if abs(x0 - right) <= 3:
+                sides[1].append((x1, contour["id"]))
+    left_border, right_border = map(only, sides)
+    top_border = only(upper)
+    return ((left_border[0] if left_border else left, top_border[0] if top_border else top,
+             right_border[0] if right_border else right, bottom),
+            [border[1] for border in (left_border, top_border, right_border) if border])
+
+
+def supplement_casework_geometry(plan, views, projections, printed, readings, *, requirements, shared_pages,
+                                 halo_inventory, read_halo, span, bind_dimension):
+    """Supplement a single locked cabinet while keeping proved measurements."""
+    from use_cases.estimation_cb_geometry_parts import CASEWORK_BASES
+    from use_cases.estimation_geometry_scale import corroborated_scale
+
+    cabinet = only([block for block in plan["blocks"] if block["basis"] in CASEWORK_BASES])
+    if not cabinet or cabinet["basis"] == "assumed_width_split":
+        return
+    appearance = only(cabinet["appearances"])
+    if not appearance:
+        return
+    vid = appearance["view_id"]
+    view = views[vid]
+    current = readings.get(cabinet["id"], {})
+    updated = {}
+    if (current.get("depth", {}).get("value_mm") is None
+            and (depth := cabinet_specification_depth(requirements, {v["page"] for v in views.values()} - shared_pages))):
+        updated["depth"] = depth
+    if (len(plan["blocks"]) == 1 and projections[vid] == "Front elevation"
+            and not any(projections[key] in {"Top view", "Side view", "Section", "Axonometric view"} for key in views)
+            and any(current.get(axis, {}).get("value_mm") is None for axis in ("width", "height"))):
+        labels = halo_inventory.get(vid, ())
+        if labels:
+            spans = printed[vid]
+            used_ids = {row["source_id"] for row in spans}
+            printed[vid] = [*spans, *(row for row in read_halo(view, labels) if row["source_id"] not in used_ids)]
+        values = printed[vid]
+        distinct_spans = {(row["axis"], tuple(row["bounds"])) for row in values}
+        calibration = corroborated_scale(view, printed) if len(distinct_spans) >= 2 else None
+        box, refs = _front_carcass_bounds(view, appearance)
+        face_ids = [face for slot in cabinet["positions"] for face in slot]
+        for index, (axis, name) in enumerate((("x", "width"), ("y", "height"))):
+            if current.get(name, {}).get("value_mm") is not None:
+                continue
+            ends = box[index::2]
+            boundary = span(view, axis, ends, "first cabinet shell edge", "opposite cabinet shell edge", [*face_ids, *refs])
+            value = bind_dimension(boundary, printed)
+            if value["value_mm"] is not None:
+                updated[name] = value
+            elif calibration:
+                scale, source = calibration
+                updated[name] = {**boundary, "value_mm": round((ends[1] - ends[0]) * scale / 5) * 5,
+                                 "method": "scaled_projection", "sources": [source]}
+    if updated:
+        unknown = {"value_mm": None, "method": "unresolved"}
+        readings[cabinet["id"]] = {**dict.fromkeys(("width", "depth", "height"), unknown), **current, **updated}

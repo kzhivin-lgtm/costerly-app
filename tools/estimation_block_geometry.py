@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pymupdf
 
-from tools.estimation_casework_geometry import resolve_casework_group
+from tools.estimation_casework_geometry import resolve_casework_group, supplement_casework_geometry
 from tools.estimation_orthographic_geometry import resolve_orthographic_group
 from tools.probe_cb_block_boundaries import rectangular
 
@@ -120,7 +120,7 @@ def tick_spans(segments, frame_size):
                                "notation": "architectural_ticks"}
 
 
-def printed_spans(page, view, inventory, *, fragmented=False):
+def printed_spans(page, view, inventory, *, fragmented=False, dimension_halo=False):
     """Bind OCR labels to dimension paths, including separated same-style strokes."""
     left, top, right, bottom = view["bbox_normalized"]
     clip = pymupdf.Rect(left * page.rect.width, top * page.rect.height,
@@ -128,6 +128,14 @@ def printed_spans(page, view, inventory, *, fragmented=False):
     zoom = 1100 / clip.width
     origin = (clip * zoom).irect
     width, height = view["width"], view["height"]
+    margin = 15 if fragmented else 0
+    limits = [(-margin, 1000 + margin)] * 2
+    if dimension_halo and inventory:
+        # Include the separately attributed label and its nearby dimension line
+        # in the drawing search without moving the view's geometric origin.
+        limits = [(min(-margin, *(r["normalized_bbox"][f"top_left_{axis}"] * 1000 - 15 for r in inventory)),
+                   max(1000 + margin, *(r["normalized_bbox"][f"bottom_right_{axis}"] * 1000 + 15 for r in inventory)))
+                  for axis in "xy"]
 
     def project(point):
         point = point * page.rotation_matrix
@@ -146,8 +154,8 @@ def printed_spans(page, view, inventory, *, fragmented=False):
                 continue
             projected = list(map(project, points))
             local.extend((a, b) for a, b in zip(projected, projected[1:]) if
-                         all((-15 if fragmented else 0) <= coordinate <= (1015 if fragmented else 1000)
-                             for coordinate in (*a, *b)))
+                         all(limits[i % 2][0] <= coordinate <= limits[i % 2][1]
+                             for i, coordinate in enumerate((*a, *b))))
         if fragmented:
             width_pt = path["width"] or 0
             if path["color"] and max(path["color"]) - min(path["color"]) < .02 and width_pt >= 0:
@@ -597,6 +605,17 @@ def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_
                     obj["planner"], obj["front"], views, analyze["islands"], printed, source_object["accepted_observations"],
                     span=span, bind_dimension=bind_dimension,
                 )
+            supplement_casework_geometry(
+                obj["planner"], views, analyze["islands"], printed, readings,
+                requirements=analyze.get("understanding", {}).get(oid, {}).get("source_requirements", ()),
+                shared_pages={island["page_number"] for other_id, other in objects.items() if other_id != oid
+                              for island in other["islands"]},
+                halo_inventory=source_object.get("coordinate_dimension_halo_inventory", {}),
+                read_halo=lambda view, labels: validated_view_spans(view, printed_spans(
+                    pdf[view["page"] - 1], view, labels, fragmented=True, dimension_halo=True,
+                ))[0],
+                span=span, bind_dimension=bind_dimension,
+            )
             unknown = {"value_mm": None, "method": "unresolved"}
             results[oid] = {"blocks": [
                 {"block_id": block["id"], "basis": block["basis"],

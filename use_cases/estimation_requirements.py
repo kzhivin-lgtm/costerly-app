@@ -227,6 +227,13 @@ def apply_source_requirements(parts, analyze):
         for req in requirements:
             state = {"requirement_id": req["id"], "source_ref": req["source_ref"],
                      "kind": req["kind"], "status": "unresolved", "targets": []}
+            bound_depths = [scope["block_id"] for scope in obj["blocks"]
+                            if (depth := scope.get("envelope", {}).get("depth", {})).get("basis") == "source_note_dimension"
+                            and req["source_ref"] in depth.get("refs", ())] if req["kind"] == "dimension" else []
+            if bound_depths:
+                state.update(status="applied", targets=bound_depths, scope_basis="cabinet_envelope_depth")
+                dispositions.append(state)
+                continue
             target_roles = set(req["roles"])
             if "tabletop" in target_roles:
                 target_roles.add("shared_worktop")

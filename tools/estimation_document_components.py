@@ -615,6 +615,8 @@ def _dimension_detail_frames(views, images, anchors, view_ids):
                                   group[-1] + 48, max(s[1] for s in spans) + 48, None))
             for index, (x0, y0, x1, y1, span) in enumerate(crops, 1):
                 crop = (max(0, floor(x0)), max(0, floor(y0)), min(width, ceil(x1)), min(height, ceil(y1)))
+                if crop[0] >= crop[2] or crop[1] >= crop[3]:
+                    continue  # A bound dimension can lie outside the rendered view.
                 detail = clean.crop(crop)
                 factor = min(4 if span else 2, 1100 / max(detail.size))
                 if factor > 1:
@@ -1021,8 +1023,79 @@ def _uses_existing_tabletop(component, scopes, views):
     return True
 
 
+_INTERIOR_SHELF = re.compile(r"\b(?:מדף פנים|מדף פנימי|מדפים פנימיים|(?:internal|interior|inside) shelf|"
+                             r"внутренн\w* полк\w*)\b", re.I)
+
+
+def _interior_shelf_views(components):
+    views = set()
+    for component in components:
+        if component["role"] != "fixed_open_shelf":
+            continue
+        for surface in component["surfaces"]:
+            for observation in (*surface["observations"], *surface.get("supporting_observations", ())):
+                source = observation["source"]
+                if _INTERIOR_SHELF.search(normalize_hebrew(source.get("source_text") or "")):
+                    views.add((component["object_id"], source["view_id"]))
+    return views
+
+
+def _inside_cabinet_shelf(component, obj, analyze, views, geometry, interior_views):
+    from use_cases.estimation_cb_geometry_parts import derived, dimension, direct_span
+    from use_cases.estimation_geometry_scale import corroborated_scale
+
+    oid = component["object_id"]
+    cabinets = [scope for scope in obj["blocks"] if any(part["role"] == "carcass_side" for part in scope["parts"])]
+    if len(cabinets) != 1 or len(component["surfaces"]) != 1:
+        return None
+    cabinet, = cabinets
+    plan = next(block for block in analyze["objects"][oid]["planner"]["blocks"] if block["id"] == cabinet["block_id"])
+    fronts = {appearance["view_id"] for appearance in plan["appearances"]} if isinstance(plan["appearances"], list) else set()
+    if not fronts:
+        return None
+    surface, = component["surfaces"]
+    explicitly_internal = any(_INTERIOR_SHELF.search(normalize_hebrew(observation["source"].get("source_text") or ""))
+                              for observation in (*surface["observations"], *surface.get("supporting_observations", ())))
+    if not explicitly_internal and component.get("shelf_mounting") != "casework":
+        return None
+    edges = []
+    for observation in surface["observations"]:
+        source = observation["source"]
+        vid = source["view_id"]
+        if (oid, vid) not in interior_views or vid in fronts:
+            continue
+        projected_view = {**views[vid], "projection": analyze["islands"][vid]}
+        if edge := _native_edge(source.get("physical_source"), {vid: projected_view}):
+            edges.append(edge)
+    if len(edges) != 1:
+        return None
+    edge, = edges
+    vid = edge["view_id"]
+    view = views[vid]
+    printed = geometry["objects"][oid]["printed_dimensions"]
+    boxes = [row["bbox"] for row in view["candidates"] if row["id"] in edge["candidate_ids"]]
+    bounds = (min(box[0] for box in boxes), max(box[2] for box in boxes))
+    length = direct_span(view, printed, "x", bounds, edge["candidate_ids"])
+    if length is None and (calibration := corroborated_scale(view, printed)):
+        scale, anchor = calibration
+        length = dimension(round((bounds[1] - bounds[0]) * scale / 5) * 5, "scaled_projection",
+                           [surface["id"], anchor["source_id"]])
+    if length is None:
+        length = dimension(None, "unresolved", [surface["id"]])
+    panels = {row["role"]: row["dimensions"] for row in cabinet["parts"]}
+    top = panels.get("carcass_top", {}).get("width")
+    bottom = panels.get("carcass_bottom", {}).get("width")
+    backing = panels.get("carcass_back", {}).get("thickness")
+    depth = dimension(None, "unresolved", [surface["id"]])
+    if top and bottom and backing and top["mm"] == bottom["mm"]:
+        depth = derived("construction_assumption", [top, bottom, backing], lambda t, _, b: t - b,
+                        reason="Use the matched cabinet depth inside the backing.")
+    return cabinet, length, depth
+
+
 def compile_components(parts,inventory,analyze,views,geometry,binding):
     from use_cases.estimation_cb_geometry_parts import dimension, is_explicit_solid_wood_note, part, stock
+    from use_cases.estimation_requirements import DIRECT_THICKNESS_BASES
     from use_cases.solid_wood import DEFAULT_BUTCHER_BLOCK_THICKNESS_MM, purchased_solid_panel
     for retained in binding["audit"].get("retained_existing_parts", ()):
         owners=list(dict.fromkeys(p["owner_id"] for p in retained["parts"]))
@@ -1030,10 +1103,13 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
             if finding["source"] in retained["sources"]:
                 finding.update(status="assigned",candidate_owner_ids=owners,
                     disposition="existing_typed_shelf_preserved",evidence_role="supporting_context")
+    interior_views = _interior_shelf_views(binding["components"])
     for component in binding["components"]:
         oid,role,ident=component["object_id"],component["role"],component["id"]
         obj=parts["objects"][oid];scopes=[*obj["blocks"],*obj["shared_parts"]]
         if any(p.get("instance_ref")==ident for s in scopes for p in s["parts"]):continue
+        internal = (_inside_cabinet_shelf(component, obj, analyze, views, geometry, interior_views)
+                    if role == "fixed_open_shelf" and interior_views else None)
         target=None
         if role=="worktop":
             if _uses_existing_tabletop(component, scopes, views):
@@ -1078,18 +1154,34 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
             if len(measured) != MAX_SHELF_SURFACES:
                 raise ValueError("Accepted shelf/light cannot be transferred: one physical surface is required")
             sizes=measured[0]
-            if role=="led_strip_run":sizes={k:v for k,v in sizes.items() if k=="length"}
+            if internal:
+                cabinet, length, depth = internal
+                if thickness["basis"] not in DIRECT_THICKNESS_BASES:
+                    side_stock = next(p["dimensions"]["thickness"] for p in cabinet["parts"] if p["role"] == "carcass_side")
+                    thickness = {**side_stock, "reason": "Use the owning cabinet's stock for an unspecified internal shelf."}
+                sizes = {"length": length, "width": depth, "thickness": thickness}
+                role = "cabinet_shelf"
+            elif role=="led_strip_run":sizes={k:v for k,v in sizes.items() if k=="length"}
             else:
                 for k in ("length","width"):sizes.setdefault(k,dimension(None,"unresolved",[ident]))
                 sizes["thickness"]=thickness
-            row=part(role,material="LED strip standard output" if role=="led_strip_run" else "visible shelf panel stock",**sizes)
+            material = {"led_strip_run": "LED strip standard output", "cabinet_shelf": "carcass sheet stock"}
+            row=part(role,material=material.get(role, "visible shelf panel stock"),**sizes)
             if role == "fixed_open_shelf" and plan_outlines[0]:
                 row["shelf_outline"] = {"outer": plan_outlines[0]}
         row.update(instance_ref=ident,inventory_item_id=target["id"] if target else ident,count_refs=[ident],
                    quantity_basis="one distinct source-observed component",source_component_binding=deepcopy(component),construction_policy=VERSION)
         if role == "fixed_open_shelf" and component.get("shelf_mounting") in SHELF_MOUNTING_TYPES:
             row["shelf_mounting"] = component["shelf_mounting"]
-        if target is not None:
+        if internal:
+            cabinet, _, _ = internal
+            scope_id = cabinet["block_id"]
+            row["block_id"] = scope_id
+            cabinet["parts"].append(row)
+            item = next(item for item in inventory["objects"][oid]["items"] if item["id"] == scope_id)
+            item["children"].append({"id": ident, "kind": "element", "role": role,
+                                     "quantity": 1, "source_refs": deepcopy(sources), "children": []})
+        elif target is not None:
             scope_id=target["id"]
             removed=[p for p in target["parts"] if p["role"]=="shared_worktop"]
             cutouts = {c["id"]: deepcopy(c) for p in removed for c in p.get("worktop_cutouts", ())}
@@ -1120,7 +1212,9 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
     for oid,roles in binding["audit"].get("required_roles_by_object",{}).items():
         if "fixed_open_shelf" not in roles:continue
         obj=parts["objects"][oid]
-        if any(p["role"]=="fixed_open_shelf" for scope in [*obj["blocks"],*obj["shared_parts"]] for p in scope["parts"]):continue
+        if any(p["role"] == "fixed_open_shelf" or (p["role"] == "cabinet_shelf" and p.get("source_component_binding"))
+               for scope in [*obj["blocks"],*obj["shared_parts"]] for p in scope["parts"]):
+            continue
         ident="source-component-pending-"+sha256((oid+":fixed_open_shelf").encode()).hexdigest()[:20]
         unknown=dimension(None,"unresolved",[ident])
         row=part("fixed_open_shelf",material="visible shelf panel stock",length=deepcopy(unknown),width=deepcopy(unknown),thickness=deepcopy(unknown))

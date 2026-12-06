@@ -1,7 +1,8 @@
 from copy import deepcopy
 import pytest
 import pymupdf
-from tools.estimation_block_geometry import printed_spans, tick_spans
+from tools.estimation_block_geometry import bind_dimension, printed_spans, span, tick_spans
+from tools.estimation_casework_geometry import cabinet_specification_depth, supplement_casework_geometry
 from tools.estimation_orthographic_geometry import calibrated_owned_routes, depth_geometry
 from use_cases.estimation_geometry_scale import corroborated_scale
 
@@ -30,6 +31,51 @@ def test_ticks_without_baseline_cannot_create_a_dimension():
     assert list(tick_spans([((98,502),(102,498)),((898,502),(902,498))],(1000,1000))) == []
 
 
+def depth_requirement(quote, ref="ocr:record:p1:b0001"):
+    return {"kind": "dimension", "polarity": "required", "quote": quote, "source_ref": ref}
+
+
+@pytest.mark.parametrize(("quote", "depth", "included"), [
+    ('עומק הארון 27,5 ס"מ כולל דלתות', 275, True),
+    ("Wardrobe depth 0.42 m including fronts", 420, True),
+    ("Cabinet depth 360 mm", 360, False),
+    ("Глубина шкафа 31 см, включая фасады", 310, True),
+])
+def test_depth_from_owned_specification_retains_unit_scope_and_citation(quote, depth, included):
+    row = depth_requirement(quote)
+    result = cabinet_specification_depth([row], {1})
+    assert result == {"value_mm": depth, "method": "source_note_dimension", "includes_fronts": included,
+                      "sources": [{"source_id": row["source_ref"], "label": quote}]}
+
+
+def test_conflicting_or_unowned_depth_leaves_the_axis_unresolved():
+    direct = depth_requirement("Cabinet depth 380 mm")
+    assert cabinet_specification_depth([direct], {2}) is None
+    assert cabinet_specification_depth([direct, depth_requirement("Cabinet depth 420 mm")], {1}) is None
+    assert cabinet_specification_depth([depth_requirement("Cabinet depth 380–420 mm")], {1}) is None
+    assert cabinet_specification_depth([depth_requirement("Cabinet depth 380")], {1}) is None
+    assert cabinet_specification_depth([depth_requirement("Cabinet shelf depth 380 mm")], {1}) is None
+    assert cabinet_specification_depth([depth_requirement('עומק מדף בארון 38 ס"מ')], {1}) is None
+
+
+def test_front_geometry_uses_halo_dimension_without_expanding_the_locked_view():
+    doc = pymupdf.open()
+    page = doc.new_page(width=120, height=100)
+    page.draw_line((108, 10), (108, 90), color=(0, 0, 0), width=.1)
+    for y in (10, 90):
+        page.draw_line((107, y + 1), (109, y - 1), color=(0, 0, 0), width=.1)
+    view = {"bbox_normalized": [0, 0, 100 / 120, 1], "width": 1100, "height": 1100, "view_id": "front", "page": 1}
+    label = {"value_mm": 800, "original_text": "80", "normalized_bbox": {
+        "top_left_x": 1.06, "top_left_y": .48, "bottom_right_x": 1.10, "bottom_right_y": .52,
+    }, "label_axis": "y", "occurrence_id": "source:80", "source_refs": ["ocr:1"], "unit_basis": "cm"}
+    assert printed_spans(page, view, [label], fragmented=True) == []
+    found, = printed_spans(page, view, [label], fragmented=True, dimension_halo=True)
+    assert found["bounds"] == pytest.approx([100, 900], abs=1)
+    assert found["across"] == pytest.approx(1080, abs=1)
+    assert found["source_id"] == "source:80"
+    doc.close()
+
+
 def anchor(value,bounds=(0,1000),axis="x",ident="source:1"):
     return {"axis":axis,"bounds":list(bounds),"value_mm":value,"source_id":ident}
 
@@ -44,6 +90,22 @@ def test_corroboration_rejects_one_bad_label_and_keeps_physical_aspect():
 def rectangle(ident,box):
     l,t,r,b=box
     return {"id":ident,"bbox":box,"area":(r-l)*(b-t),"polygon":[[l,t],[r,t],[r,b],[l,b]]}
+
+
+def test_resolve_a_direct_front_span_even_when_depth_and_scale_are_unknown():
+    box = [100, 150, 450, 870]
+    block = {"id": "A", "basis": "visible_front_band", "positions": [["door"]],
+             "appearances": [{"view_id": "front", "bbox": box}]}
+    view = {"view_id": "front", "page": 1, "width": 1000, "height": 1000,
+            "candidates": [rectangle("door", box)]}
+    readings = {}
+    supplement_casework_geometry({"blocks": [block]}, {"front": view}, {"front": "Front elevation"},
+                                 {"front": [anchor(1500, (150, 870), "y", "face-height")]}, readings,
+                                 requirements=[], shared_pages=set(), halo_inventory={}, read_halo=None,
+                                 span=span, bind_dimension=bind_dimension)
+    assert readings["A"]["height"]["value_mm"] == 1500
+    assert readings["A"]["width"]["value_mm"] is None
+    assert readings["A"]["depth"]["value_mm"] is None
 
 
 def scene():

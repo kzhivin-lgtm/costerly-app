@@ -14,7 +14,7 @@ def digest(value):
     return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def _coordinate_measurements(audit, islands, event_id):
+def _coordinate_measurements(audit, islands, event_id, *, halo=False):
     coordinate_audit = audit.get("coordinate_dimension_audit") or {}
     if coordinate_audit.get("bbox_frame") != "ocr_page_pixels":
         return {}
@@ -32,6 +32,20 @@ def _coordinate_measurements(audit, islands, event_id):
             continue
         facts = {fact["fact_id"]: fact for fact in coordinate_audit.get("view_readings", {}).get(vid, [])
                  if fact.get("fact_id") and fact.get("page_number") == island["page_number"]}
+        frame = crop
+        if halo and facts:
+            from agents.anthropic_adapter import build_detection_view_evidence_packages
+
+            package, = build_detection_view_evidence_packages(
+                visual_groups=[{"group_id": vid, "page_number": island["page_number"],
+                                "evidence_class": "object_evidence"}],
+                group_bboxes={vid: crop}, source_facts=list(facts.values()),
+            )
+            frame = package["bbox"]
+            if frame == crop:
+                continue
+        frame_width = frame["bottom_right_x"] - frame["top_left_x"]
+        frame_height = frame["bottom_right_y"] - frame["top_left_y"]
         readings = []
         for occurrence in group.get("occurrences") or []:
             refs = occurrence.get("source_fact_ids") or []
@@ -49,20 +63,28 @@ def _coordinate_measurements(audit, islands, event_id):
                 continue
             if not occurrence.get("occurrence_id") or occurrence.get("unit_basis") not in {"mm", "cm", "m"}:
                 continue
-            # Verify that the saved crop-relative position belongs to the frozen View.
+            # The audit may have expanded its numeric evidence frame while
+            # leaving the locked Registry View unchanged.
             source_box = facts[refs[0]].get("bbox") or {}
             if not all(isinstance(source_box.get(key), (int, float)) for key in _BOX_KEYS):
                 continue
             if not occurrence.get("original_text") or facts[refs[0]].get("text") != occurrence["original_text"]:
                 continue
             if any(abs((source_box[key] - origin) / size - bbox[key]) > .025
-                   for key, origin, size in zip(_BOX_KEYS, (crop["top_left_x"], crop["top_left_y"]) * 2,
-                                                (width, height) * 2, strict=True)):
+                   for key, origin, size in zip(_BOX_KEYS, (frame["top_left_x"], frame["top_left_y"]) * 2,
+                                                (frame_width, frame_height) * 2, strict=True)):
                 continue
-            readings.append({**deepcopy(occurrence),
-                             "label_axis": "x" if (x1 - x0) * width >= (y1 - y0) * height else "y",
+            reading = {**deepcopy(occurrence),
+                             "label_axis": "x" if (x1 - x0) * frame_width >= (y1 - y0) * frame_height else "y",
                              "source_refs": [f"detection:{event_id}:{ref}" for ref in refs],
-                             "render_basis": "coordinate_ocr_audit"})
+                             "render_basis": "coordinate_ocr_audit"}
+            if halo:
+                reading["normalized_bbox"] = {
+                    key: (source_box[key] - origin) / size
+                    for key, origin, size in zip(_BOX_KEYS, (crop["top_left_x"], crop["top_left_y"]) * 2,
+                                                 (width, height) * 2, strict=True)
+                }
+            readings.append(reading)
         if readings:
             inventory[vid] = readings
     return inventory
@@ -234,6 +256,9 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
                 coordinate_inventory = _coordinate_measurements(audit, obj["islands"], event["id"])
                 if coordinate_inventory:
                     obj["coordinate_dimension_inventory"] = coordinate_inventory
+                halo_inventory = _coordinate_measurements(audit, obj["islands"], event["id"], halo=True)
+                if halo_inventory:
+                    obj["coordinate_dimension_halo_inventory"] = halo_inventory
             obj["dimension_inventory"] = inventory
             obj["dimension_correspondences"] = [
                 dict(group_id_a=edge["group_id_a"], group_id_b=edge["group_id_b"],

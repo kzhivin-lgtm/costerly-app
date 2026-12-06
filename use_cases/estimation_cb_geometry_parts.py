@@ -722,6 +722,9 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
     sheet = stock_notes.get("carcass") or stock(_CARCASS_STOCK_MM)
     back_t = stock_notes.get("backing") or stock(STANDARD_BACKING_THICKNESS_MM)
     face_t = stock_notes.get("facade") or sheet
+    if measurements["depth"].get("includes_fronts"):
+        depth = derived("construction_assumption", [depth, face_t], lambda overall, face: overall - face,
+                        reason="The specified overall depth includes the fronts. Allow their stock thickness.")
     inside_w = derived("construction_assumption", [width, sheet], lambda w, t: w - 2 * t,
                        reason="Horizontal panels and backing fit between the two sides.")
     inside_h = derived("construction_assumption", [height, sheet], lambda h, t: h - 2 * t,
