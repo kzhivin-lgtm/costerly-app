@@ -260,11 +260,14 @@ try{
  await move(feedback,'Profile','account');await tab(feedback,'Pricing Cost');
  assert.equal(await feedback.core.locator('.st-key-company_profile_feedback_bridge').evaluate(n=>getComputedStyle(n.closest('[data-testid="stLayoutWrapper"]')||n).display),'none','Feedback bridge must not insert a visible layout slot');
  const delivery=feedback.core.locator('.company-pricing-input[data-field="delivery_percent"]');
- const deliveryMinimum=feedback.core.getByRole('textbox',{name:'Minimum delivery',exact:true});
- const installationMinimum=feedback.core.getByRole('textbox',{name:'Minimum installation',exact:true});
+ const deliveryMinimum=feedback.core.getByRole('textbox',{name:'Delivery minimum',exact:true});
+ const installationMinimum=feedback.core.getByRole('textbox',{name:'Installation minimum',exact:true});
  await delivery.fill('9');await delivery.press('Tab');
- await deliveryMinimum.fill('450.50');await deliveryMinimum.press('Tab');
- await installationMinimum.fill('1200');await installationMinimum.press('Tab');
+ await deliveryMinimum.fill('450.50');await deliveryMinimum.press('Enter');
+ assert.equal(await deliveryMinimum.innerText(),'₪450.5');
+ assert.equal(await deliveryMinimum.evaluate(node=>document.activeElement===node),false);
+ await installationMinimum.fill('1200');await installationMinimum.press('Enter');
+ assert.equal(await installationMinimum.innerText(),'₪1\u202f200');
  const feedbackSave=feedback.core.locator('[data-company-settings-save="pricing"]');
  await feedbackSave.click();
  await feedback.core.getByRole('button',{name:'Saving…',exact:true}).waitFor();

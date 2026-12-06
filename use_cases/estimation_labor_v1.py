@@ -606,7 +606,9 @@ def labor_work_metrics(state, *, quantity=1, overrides=None):
 
 def coating_pay_metrics(audit, *, quantity=1, overrides=None):
     from use_cases.part_coating import HOURLY_RATE
-    if 'part-coating' in (overrides or {}):
+    batches = (audit or {}).get("batches") or []
+    external_only = bool(batches) and all(batch.get("route") in {"not_in_house", "subcontractor"} for batch in batches)
+    if not external_only and 'part-coating' in (overrides or {}):
         return labor_pay_metrics(Decimal(str(overrides['part-coating'])) * Decimal(str(quantity)), hourly_rate=HOURLY_RATE)
     if audit is None:
         return labor_pay_metrics(0, hourly_rate=HOURLY_RATE)

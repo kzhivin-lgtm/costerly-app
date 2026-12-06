@@ -213,7 +213,7 @@ def _draw_blocks(page, point, marks, source_segments, zoom):
 
 
 def _write_page(output, source, view, projection, marks, *, layer, title, crop_marks,
-                block_coverage, page_index, page_count, notes=()):
+                block_coverage, page_index, page_count, notes=(), surface_styles=None):
     original = source[view["page"] - 1]
     original.remove_rotation()
     extent = _crop_extent(view, crop_marks)
@@ -228,7 +228,7 @@ def _write_page(output, source, view, projection, marks, *, layer, title, crop_m
     ink, muted = _rgb("#18263D"), _rgb("#536176")
     surfaces = layer == "top surfaces"
     outline_only = layer == "front" or surfaces
-    legend = _legend_rows(marks, styles=_SURFACE_STYLES if surfaces else _FRONT_STYLES) if outline_only else []
+    legend = _legend_rows(marks, styles=(surface_styles or _SURFACE_STYLES) if surfaces else _FRONT_STYLES) if outline_only else []
     displayed_blocks, total_blocks = block_coverage
     partial_blocks = layer == "block" and bool(marks) and len(marks) < total_blocks
     footer = 27 + (24 * len(legend) if marks else 28) + (24 if partial_blocks else 0) + 21 * len(notes)
@@ -302,19 +302,23 @@ def _surface_shape(surface, top_views, *, outline_view):
     return None
 
 
-def append_top_surface_pages(output, source, views, projections, parts, *, title):
+def append_top_surface_pages(output, source, views, projections, parts, *, title, blocks=(), anchors=None):
     """Append only owned plan views and never plot a millimetre outline as source pixels."""
     top_views = {vid: view for vid, view in views.items() if projections.get(vid) == "Top view"}
     if not top_views:
         return
     by_view = {vid: [] for vid in top_views}
-    missing = Counter()
-    for part in parts:
+    missing, labels = Counter(), Counter()
+    styles = {}
+    block_colors = {block["id"]: _COLORS[index % len(_COLORS)] for index, block in enumerate(blocks)}
+    targets, evidence = [], []
+    for part_index, part in enumerate(parts):
         role = part.get("role")
         if role not in {"tabletop", "shared_worktop", "fixed_open_shelf"}:
             continue
         shelf = role == "fixed_open_shelf"
         mark = "shelf_surface" if shelf else "worktop_surface"
+        owner = part.get("block_id") or part.get("owner_id") or part.get("instance_ref") or f"surface-part-{part_index}"
         outline = part.get("shelf_outline" if shelf else "worktop_outline") or {}
         binding = part.get("source_component_binding") or {}
         surfaces = outline.get("surfaces") or binding.get("surfaces") or [outline]
@@ -324,12 +328,34 @@ def append_top_surface_pages(output, source, views, projections, parts, *, title
         if len(shapes) == 1 and shapes[0] is None:
             outer = outline.get("outer") or outline
             shapes[0] = _surface_shape(outer, top_views, outline_view=outline.get("view_id"))
-        for shape in shapes:
+        for index, (surface, shape) in enumerate(zip(surfaces, shapes, strict=True)):
+            key = (part_index, index)
+            evidence.append((key, owner, mark, shape))
             if shape is None:
-                missing[mark] += 1
-                continue
-            vid, points, approximate = shape
-            by_view[vid].append(([points], _SURFACE_STYLES[mark][1], approximate, mark))
+                dims = surface.get("dimensions") or (part.get("dimensions") if len(shapes) == 1 else None)
+                if dims:
+                    targets.append((key, shelf, dims))
+    recovered = {}
+    if anchors and targets:
+        from use_cases.estimation_surface_contours import recover_contours
+        recovered = recover_contours(source, top_views, anchors, targets)
+    occupied = {(shape[0], tuple(map(tuple, shape[1]))) for _, _, _, shape in evidence if shape}
+    for key, owner, mark, bound in evidence:
+        shape = bound or recovered.get(key)
+        if shape is None or (not bound and (shape[0], tuple(map(tuple, shape[1]))) in occupied):
+            missing[mark] += 1
+            continue
+        if owner not in styles:
+            name = _SURFACE_STYLES[mark][0]
+            labels[name] += 1
+            if owner in block_colors:
+                name = f"{name} / {owner}"
+            elif labels[name] > 1:
+                name = f"{name} {labels[name]}"
+            color = block_colors.get(owner) or _COLORS[(len(block_colors) + len(styles)) % len(_COLORS)]
+            styles[owner] = (name, color)
+        vid, points, approximate = shape
+        by_view[vid].append(([points], styles[owner][1], approximate, owner))
     pages = [vid for vid in top_views if by_view[vid]]
     if not pages and missing:
         pages = list(top_views)
@@ -342,11 +368,11 @@ def append_top_surface_pages(output, source, views, projections, parts, *, title
             unresolved = ", ".join(f"{_SURFACE_STYLES[role][0]}: {count}" for role, count in sorted(missing.items()))
             notes.append(f"No saved plan contour for: {unresolved}.")
         _write_page(output, source, top_views[vid], projections[vid], marks,
-                    layer="top surfaces", title=title, crop_marks=marks,
-                    block_coverage=(0, 0), page_index=index, page_count=len(pages), notes=notes)
+                    layer="top surfaces", title=title, crop_marks=(),
+                    block_coverage=(0, 0), page_index=index, page_count=len(pages), notes=notes, surface_styles=styles)
 
 
-def build_overlay_pdfs(pdf_bytes, result, views, *, project_name="", parts_report=None):
+def build_overlay_pdfs(pdf_bytes, result, views, *, project_name="", parts_report=None, measurements=None):
     """Yield one Front PDF and one Block PDF per object, with one source crop per page."""
     projections = result.get("islands", {})
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as source:
@@ -376,6 +402,10 @@ def build_overlay_pdfs(pdf_bytes, result, views, *, project_name="", parts_repor
                     if (layer == "block" and parts_report and
                             parts_report.get("source_audit_sha256") == result.get("source_audit_sha256")):
                         parts = parts_report.get("objects", {}).get(object_id, {}).get("parts", ())
-                        append_top_surface_pages(output, source, owned, projections, parts, title=title)
+                        anchors = {}
+                        if measurements and measurements.get("source_audit_sha256") == result.get("source_audit_sha256"):
+                            anchors = measurements.get("objects", {}).get(object_id, {}).get("printed_dimensions", {})
+                        append_top_surface_pages(output, source, owned, projections, parts, title=title,
+                                                 blocks=obj["planner"]["blocks"], anchors=anchors)
                     output.set_metadata({"title": f"{title} | {layer.title()}"})
                     yield object_id, layer, output.tobytes(garbage=3, deflate=True)

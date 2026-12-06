@@ -561,8 +561,9 @@ def solid_wood_detail_rows(audit):
 
 def coating_detail_rows(audit):
     rows = [{"row_key": row['row_key'], "text":
-             f'{row["finish"]} · {row["area"]} · {row["norm"]} · {row["rate"]}'
-             + (' · Batch preparation included' if batch.get('batch_m2') else '')}
+             f'{row["finish"]} · {row["area"]}' +
+             ('' if batch.get('route') in {'not_in_house', 'subcontractor'} else
+              f' · {row["norm"]} · {row["rate"]}' + (' · Batch preparation included' if batch.get('batch_m2') else ''))}
             for row, batch in zip(coating_table_section(audit)['rows'], (audit or {}).get('batches', []))]
     rows += [{'row_key': f"solid-finish:{op['operation']}",
               'text': f"{op['label']} · Included in finish recipe"}

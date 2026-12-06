@@ -213,10 +213,12 @@ def _render_object_detail(
     )
     material_rows = next((section["rows"] for section in data["sections"] if section["key"] == "material"), [])
     amounts = [row.get("total", row.get("cost")) for row in material_rows]
+    services = data.get("subcontracted_work") or {}
+    amounts.extend(item["amount"] for item in services.values())
     render_labor_v1(company_id=company_id, run_id=context.run_id, estimate_id=context.estimate_id,
                     object_id=context.object_id, elements=data.get("elements"), overlay_revision=data.get("overlay_revision"),
                     quantity=data.get('cost_quantity', data.get('quantity', 1)), overrides=data.get('labor_hours_overrides'),
-                    coating=data.get('part_coating'),
+                    coating=data.get('part_coating'), services=services,
                     material_cost=sum(float(value) for value in amounts if value is not None),
                     material_partial=any(value is None for value in amounts))
     st.markdown(
@@ -374,6 +376,7 @@ def _material_editor(context: ObjectDetailContext) -> None:
                 {'key': 'solid-wood', 'rows_html': object_detail_view.work_detail_rows_html(
                     object_detail_view.solid_wood_detail_rows(data.get('solid_wood')))}],
             labor=data.get("labor"),
+            subcontracted_work=data.get("subcontracted_work", {}),
             additional_catalog=next((s.get("additional_catalog") for s in data.get("sections", ()) if s.get("key")=="material"),None),
             cost_policy=data.get("cost_policy"),
         )
@@ -384,14 +387,22 @@ def _material_editor(context: ObjectDetailContext) -> None:
                           if identity[2:] == (context.estimate_id, context.object_id)), None)
             if state and state.get("status") == "ready":
                 result["sheet_processing_html"] = _route_content_html(state["result"], work=labor_work_metrics(
-                    state, quantity=data.get("cost_quantity", data.get("quantity", 1)), overrides=data.get("labor_hours_overrides")))
+                    state, quantity=data.get("cost_quantity", data.get("quantity", 1)), overrides=data.get("labor_hours_overrides")),
+                    service=result["subcontracted_work"].get("sheet-processing"))
                 result["sheet_processing_route"] = state["result"].get("selected_route")
+        if any(edit.get("field") == "part_coating_route" for edit in edits):
+            from screens.estimation_labor_v1 import _coating_row
+            from use_cases.estimation_labor_v1 import labor_pay_metrics
+            audit = data.get("part_coating")
+            result["coating_route_html"] = _coating_row(audit, labor_pay_metrics(
+                result["labor_block_hours"].get("part-coating"), hourly_rate=100),
+                service=result["subcontracted_work"].get("part-coating"))
         if (data.get("overhead") or {}).get("status") == "ready":
             result["overhead_html"] = object_detail_view.overhead_section_html({
                 **data["overhead"], "run_id": context.run_id, "estimate_id": context.estimate_id,
                 "object_id": context.object_id,
             })
-        if any(edit.get("field") in {"front_material", "sheet_material", "material_excluded", "additional_material", "sheet_processing_route"} or str(edit.get("lineId", "")).startswith(("__sheet_scope__:", "__purchase_scope__:")) for edit in edits):
+        if any(edit.get("field") in {"front_material", "sheet_material", "material_excluded", "additional_material", "sheet_processing_route", "part_coating_route"} or str(edit.get("lineId", "")).startswith(("__sheet_scope__:", "__purchase_scope__:")) for edit in edits):
             section = data["sections"][0]
             result["material_rows_html"] = object_detail_view.material_rows_html(section["rows"])
             result["front_panels"] = section.get("front_panels", [])

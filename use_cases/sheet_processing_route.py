@@ -19,10 +19,10 @@ def procurement(result, plan, object_id):
                             if m.get("material_role") == "edge_banding" and not m["requirement_id"].startswith("additional-material-"))
     total = sum(row["bundle_ex_vat"] or 0 for row in external["materials"])
     total += external["machining_ex_vat"] + edge["supplier_ex_vat"]
-    partial = bool(external["unpriced_sheets"] or edge["supplier_unpriced_metres"]
-                   or result["issues"] or result["unplaced_blanks"])
+    layout_partial = bool(result["issues"] or result["unplaced_blanks"])
+    partial = bool(external["unpriced_sheets"] or edge["supplier_unpriced_metres"] or layout_partial)
     return {"route": "subcontractor", "requirements": sorted(requirements),
-            "amount": round(total, 2), "partial": partial,
+            "amount": round(total, 2), "partial": partial, "layout_partial": layout_partial,
             "stock": deepcopy(external["materials"]), "tape_included": edge["supplier_includes_tape"]}
 
 

@@ -88,7 +88,7 @@ _pay_metrics = labor_pay_metrics
 _sheet_pay_metrics = sheet_pay_metrics
 
 
-def _cost_band(title, body, metrics=None, *, key, open_by_default=False, editable=True, fixed_leaf=False, aggregate=False, cost_quantity=1, explicit_keys=(), detail_key=None, coating=None, has_details=None, edit_key=None, hidden=False, solid=None):
+def _cost_band(title, body, metrics=None, *, key, open_by_default=False, editable=True, fixed_leaf=False, aggregate=False, cost_quantity=1, explicit_keys=(), detail_key=None, coating=None, has_details=None, edit_key=None, hidden=False, solid=None, subcontract=None):
     is_row = key != 'labor'
 
     def metric(label, value, column, *, total=False):
@@ -110,11 +110,15 @@ def _cost_band(title, body, metrics=None, *, key, open_by_default=False, editabl
         return f'<div class="{cell} {css}" data-labor-column="{column}">{content}</div>'
 
     value = metrics or {}
-    fields = metric('Hours', format_labor_hours(value['hours']) if metrics else None, 'hours')
+    supplier_only = subcontract is not None and is_row and not value.get('hours')
+    fields = metric('Hours', format_labor_hours(value['hours']) if metrics and not supplier_only else None, 'hours')
     fields += '<div class="object-detail-labor-money-pair">'
-    fields += metric('Labor<br>Pay', _money(value.get('pay')), 'pay')
-    fields += metric('Taxes &amp;<br>Social +25%', _money(value.get('taxes')), 'taxes') + '</div>'
-    fields += metric('Total', _money(value.get('total')), 'total', total=True)
+    fields += metric('Labor<br>Pay', _money(None if supplier_only else value.get('pay')), 'pay')
+    fields += metric('Taxes &amp;<br>Social +25%', _money(None if supplier_only else value.get('taxes')), 'taxes') + '</div>'
+    displayed = value.get('total')
+    if subcontract is not None:
+        displayed = Decimal(str(displayed or 0)) + Decimal(str(subcontract))
+    fields += metric('Total', _money(displayed), 'total', total=True)
     classes = 'object-detail-work-row' if is_row else 'object-detail-table object-detail-cost-band object-detail-labor-table'
     cell = 'object-detail-table-cell' if is_row else 'object-detail-table-head'
     row = 'object-detail-table-row' if is_row else 'object-detail-table-head-row'
@@ -136,7 +140,7 @@ def _cost_band(title, body, metrics=None, *, key, open_by_default=False, editabl
             + (f'{format_labor_hours(value["hours"])} h' if metrics else '—')
             + '</span></div>'
             '<div class="object-detail-table-head object-detail-cost-total" data-labor-column="total">'
-            f'<span class="object-detail-cost-value">{_money(value.get("total"))}</span></div></summary>'
+            f'<span class="object-detail-cost-value">{_money(displayed)}</span></div></summary>'
             f'<div class="{body_class}">'
             '<div class="object-detail-table-head-row object-detail-cost-summary object-detail-cost-column-headings">'
             f'<div class="object-detail-table-head"></div>{fields}</div>{body}</div></details>'
@@ -281,14 +285,45 @@ def _cnc_route_html(result, work):
     return body
 
 
-def _route_content_html(result, work=None):
-    selected = result.get("selected_route", "in_house" if result.get("in_house_route", "cnc") else "subcontractor")
-    controls = '<div class="object-detail-sheet-route" data-sheet-route-saved="' + selected + '" role="radiogroup" aria-label="Sheet Processing route">'
+def _route_controls(operation, selected, in_house_available):
+    is_sheet = operation == "sheet-processing"
+    name = "Sheet Processing" if is_sheet else "Part Coating"
+    saved = f' data-sheet-route-saved="{selected}"' if is_sheet else ''
+    radios = []
     for value, label in (("in_house", "In-house"), ("subcontractor", "Subcontractor")):
-        checked = ''  # Native state is initialized by the existing guard; React must not control checked.
-        disabled = ' disabled data-route-unavailable="true"' if value == "in_house" and result.get("in_house_route", "cnc") is None else ''
-        controls += (f'<label><input type="radio" name="sheet-processing-route" data-sheet-processing-route value="{value}"{checked}{disabled}> {label}</label> ')
-    controls += '</div>'
+        disabled = ' disabled data-route-unavailable="true"' if value == "in_house" and not in_house_available else ''
+        radios.append(f'<label><input type="radio" name="{operation}-route" data-sheet-processing-route '
+                      f'value="{value}"{disabled}> {label}</label> ')
+    return (f'<div class="object-detail-sheet-route" data-work-route="{operation}" data-route-saved="{selected}"{saved}'
+            f' role="radiogroup" aria-label="{name} route">{"".join(radios)}'
+            '<span data-work-route-actions hidden><button type="button" data-work-route-done>Done</button> '
+            '<button type="button" data-work-route-cancel>Cancel</button></span></div>')
+
+
+def _subcontracted_row(key, service):
+    if not service:
+        return ''
+    value = service["amount"]
+    original = '' if value is None else f' data-original-value="{value}"'
+    return (
+        '<div class="object-detail-table-row object-detail-cost-summary object-detail-subcontracted-row">'
+        '<div class="object-detail-table-cell object-detail-cost-title">Subcontractor</div>'
+        '<div class="object-detail-table-cell" data-labor-column="hours">—</div>'
+        '<div class="object-detail-labor-money-pair"><div class="object-detail-table-cell">—</div>'
+        '<div class="object-detail-table-cell">—</div></div>'
+        '<div class="object-detail-table-cell object-detail-cost-total" data-labor-column="total">'
+        '<div class="object-detail-material-input" data-quantity-decimals="2">'
+        '<div class="object-detail-cell-input object-detail-cell-input--money" role="textbox" '
+        'tabindex="0" inputmode="decimal" contenteditable="true" '
+        f'aria-label="{escape(service["label"])} subcontractor total before VAT" '
+        f'data-field="subcontractor_total" data-line-id="{key}"{original}>{display_money(value, cents=True)}</div>'
+        '</div></div></div>'
+    )
+
+
+def _route_content_html(result, work=None, service=None):
+    selected = result.get("selected_route", "in_house" if result.get("in_house_route", "cnc") else "subcontractor")
+    controls = _route_controls("sheet-processing", selected, result.get("in_house_route", "cnc") is not None)
     if selected == "in_house":
         if result.get("in_house_route", "cnc") == "panel_saw":
             body = _panel_saw_breakdown(result["panel_saw"], tape_stock=result["edge_banding"]["tape_stock_ex_vat"],
@@ -299,7 +334,6 @@ def _route_content_html(result, work=None):
                 work = labor_work_metrics({"status":"ready", "result":result})
             body = _cnc_route_html(result, work)
     else:
-        receipt = result.get("procurement") or {}
         external, edge = result["subcontractor"], result["edge_banding"]
         rows = ([("Stock and cutting", external["bundle_ex_vat"])] if external["materials"] else [])
         if external["machining_ex_vat"]:
@@ -308,21 +342,20 @@ def _route_content_html(result, work=None):
             rows.append(("Edge banding", edge["supplier_ex_vat"]))
         body = '<div class="object-detail-table object-detail-cnc-breakdown object-detail-sheet-supplier"><table><tbody>' + ''.join(
             f'<tr><td>{label}</td><td>{_money(amount)}</td></tr>' for label, amount in rows) + '</tbody></table>'
-        if receipt and rows:
-            body += '<p class="object-detail-cnc-caption">Estimated cost ' + _estimate(receipt["amount"], not receipt["partial"]) + '</p>'
         body += '</div>'
-    return '<div data-sheet-processing-content>' + controls + body + '</div>'
+    return '<div data-sheet-processing-content>' + controls + _subcontracted_row("sheet-processing", service) + body + '</div>'
 
 
-def _comparison_html(result, *, elements_html='', metrics=None, work=None):
+def _comparison_html(result, *, elements_html='', metrics=None, work=None, service=None):
     physical = result["work"]
     count = f"{_sheets(physical.get('sheet_count', 0))} sheets, {physical['blank_count']} parts"
-    body = _route_content_html(result, work=work)
+    body = _route_content_html(result, work=work, service=service)
     if not physical["blank_count"] and not result["issues"]:
         body = '<p class="object-detail-cnc-caption">No sheet processing for this object.</p>' + body
     metric = metrics if metrics is not None else _sheet_pay_metrics(result)
     html = _cost_band('Sheet Processing', '<span class="object-detail-cnc-count">' + count + '</span>' + body + '<div class="object-detail-cnc-elements">' + elements_html + '</div>',
-                      metric, key='sheet-processing', editable=bool(result.get('in_house_route') == 'panel_saw' and result.get('selected_route') != 'subcontractor'), aggregate=result.get('in_house_route', 'cnc') == 'cnc')
+                      metric, key='sheet-processing', editable=bool(result.get('in_house_route') == 'panel_saw' and result.get('selected_route') != 'subcontractor'),
+                      aggregate=result.get('in_house_route', 'cnc') == 'cnc', subcontract=(service or {}).get("amount"))
     if result.get('selected_route') == 'subcontractor':
         html = html.replace('data-cost-band="sheet-processing"', 'data-cost-band="sheet-processing" data-sheet-external-hours="' + str(metric['hours'] if metric else 0) + '"', 1)
     return html
@@ -349,12 +382,16 @@ def _preparation_html(state, *, quantity=1, overrides=None):
     return _cost_band('Preparation and Packing', body, total, key='preparation-packing', editable=False, aggregate=True)
 
 
-def _labor_html(state, *, elements=None, overlay_revision=None, object_id=None, quantity=1, overrides=None):
+def _labor_html(state, *, elements=None, overlay_revision=None, object_id=None, quantity=1, overrides=None, services=None):
+    services = services or {}
+    sheet_service = services.get("sheet-processing")
+    sheet_cost = (sheet_service or {}).get("amount")
+    supplier_total = sum(Decimal(str(item["amount"])) for item in services.values() if item["amount"] is not None)
     work = labor_work_metrics(state, quantity=quantity, overrides=overrides)
     sheet_metrics, assembly_metrics, total = (work[key] for key in ('sheet-processing', 'block-assembly', 'labor'))
     elements_html = detail_elements_html(elements, revision=overlay_revision, object_id=object_id)
     if state['status'] == 'ready':
-        sheet = _comparison_html(state['result'], elements_html=elements_html, metrics=sheet_metrics, work=work)
+        sheet = _comparison_html(state['result'], elements_html=elements_html, metrics=sheet_metrics, work=work, service=sheet_service)
     else:
         messages = {
             'preparing': 'Preparing Sheet Processing…', 'running': 'Waiting for Parts Check.',
@@ -393,13 +430,9 @@ def _labor_html(state, *, elements=None, overlay_revision=None, object_id=None, 
         from ui.object_detail_view import solid_wood_detail_rows
         sheet += _cost_band('Solid Wood', work_details_html(solid_wood_detail_rows(solid), key='solid-wood'),
                             work['solid-wood'], key='solid-wood', solid=solid)
-    coating = state.get('coating')
-    coating_hidden = coating is not None and not (
-        coating.get('parts') or coating.get('batches') or coating.get('partial') or coating.get('issues')
-        or float(coating.get('hours') or 0) > 0 or float((work['part-coating'] or {}).get('total') or 0) > 0)
     body = (
-        _cost_band('Part Production', sheet, work['part-production'], key='part-production', editable=False, aggregate=True)
-        + _cost_band('Part Coating', _coating_html(state.get('coating')), work['part-coating'], key='part-coating', coating=state.get('coating'), has_details=bool((state.get('coating') or {}).get('batches')), hidden=coating_hidden)
+        _cost_band('Part Production', sheet, work['part-production'], key='part-production', editable=False, aggregate=True, subcontract=sheet_cost)
+        + _coating_row(state.get('coating'), work['part-coating'], services.get("part-coating"))
         + _cost_band('Assembly', block_assembly + hardware_html + additional, work['assembly-stage'],
                      key='assembly-stage', editable=False, aggregate=True)
         + _preparation_html(state, quantity=quantity, overrides=overrides)
@@ -407,7 +440,27 @@ def _labor_html(state, *, elements=None, overlay_revision=None, object_id=None, 
                      hidden='additional-work' not in (overrides or {}))
         + '<button type="button" class="object-detail-extra-placeholder" data-add-work>Add Work</button>'
     )
-    return '<div class="object-detail-labor-band">' + _cost_band('Labor', body, total, key='labor', cost_quantity=quantity, explicit_keys=(overrides or {}).keys()) + '</div>'
+    body += ('<div class="object-detail-work-cost-split" data-work-cost-split' + ('' if services else ' hidden') + '>'
+             'In-house <span data-own-work-cost>' + _money((total or {}).get("total")) + '</span> · '
+             'Subcontractors <span data-external-work-cost>' + display_money(supplier_total if services else None, cents=True) + '</span></div>')
+    return '<div class="object-detail-labor-band">' + _cost_band(
+        'Labor', body, total, key='labor', cost_quantity=quantity, explicit_keys=(overrides or {}).keys(),
+        subcontract=supplier_total if services else None) + '</div>'
+
+
+def _coating_row(audit, metrics, service=None):
+    batches = (audit or {}).get("batches") or []
+    body = _coating_html(audit)
+    if batches:
+        selected = audit.get("route_choice") or ("subcontractor" if service else "in_house")
+        own_available = audit.get("booth_availability") == "in_house" or all(batch["finish"] == "oil" for batch in batches)
+        body = (_route_controls("part-coating", selected, own_available)
+                + _subcontracted_row("part-coating", service) + body)
+    hidden = audit is not None and not (audit.get('parts') or batches or audit.get('partial') or audit.get('issues')
+                                       or float((metrics or {}).get('total') or 0) > 0)
+    return _cost_band('Part Coating', body, metrics, key='part-coating', coating=audit,
+                      editable=not service or bool((metrics or {}).get("hours")),
+                      has_details=bool(batches), hidden=hidden, subcontract=(service or {}).get("amount"))
 
 
 def _coating_html(audit):
@@ -449,7 +502,7 @@ def _load_overhead_context(client, company_id, *, parallel_reads=False):
 
 @st.fragment(parallel=True)
 def render_labor_v1(*, company_id, run_id, estimate_id, object_id, elements=None, overlay_revision=None,
-                    quantity=1, overrides=None, material_cost=0, material_partial=False, coating=None):
+                    quantity=1, overrides=None, material_cost=0, material_partial=False, coating=None, services=None):
     identity = company_id, run_id, estimate_id, object_id
     cache = st.session_state.setdefault("labor_v1_comparisons", {})
     view = st.empty()
@@ -474,7 +527,7 @@ def render_labor_v1(*, company_id, run_id, estimate_id, object_id, elements=None
     # Labor is visible before the separate company read. Loading Overhead must
     # not replace its input nodes or wait in the Materials/navigation path.
     view.markdown(_labor_html(state, elements=elements, overlay_revision=overlay_revision,
-                             object_id=object_id, quantity=quantity, overrides=overrides), unsafe_allow_html=True)
+                             object_id=object_id, quantity=quantity, overrides=overrides, services=services), unsafe_allow_html=True)
     if "overhead_context" not in state:
         try:
             state["overhead_context"] = _load_overhead_context(get_supabase_client(), company_id)

@@ -65,7 +65,7 @@ def _material_effects(source, finish):
     return multiplier, [name for name, _ in effects]
 
 
-def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, machinery=None):
+def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, machinery=None, route_choice=None):
     """Return a reproducible recipe audit, with unknown geometry kept unknown."""
     groups = front_panel_controls(plan, source_lines, object_id)
     groups += [group for group in (plan.get('sheet_panel_groups') or {}).get(object_id, ()) if not group.get('front')]
@@ -190,7 +190,8 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
         if not area:
             continue
         recipe = RECIPES[finish]
-        route = 'hand_application' if finish == 'oil' else 'in_house' if availability == 'in_house' else availability or 'unknown'
+        route = ('subcontractor' if route_choice == 'subcontractor' else
+                 'hand_application' if finish == 'oil' else availability or 'unknown')
         hours = coating_hours(area, recipe) if route in {'hand_application', 'in_house'} else None
         unknown_material = any(row['finish'] == finish and row['material_multiplier'] is None for row in rows)
         outsourced = route in {'not_in_house', 'subcontractor'} and not unknown_material
@@ -204,10 +205,12 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
     audit = {'version': VERSION, 'parts': rows, 'batches': batches, 'issues': issues, 'material_issues': material_issues,
              'area_m2': float(sum(areas.values())), 'hourly_rate': str(HOURLY_RATE),
              'consumables_rate': str(CONSUMABLES_RATE), 'booth_availability': availability}
+    if route_choice:
+        audit['route_choice'] = route_choice
     if preparation_operations:
         audit['preparation_operations'] = preparation_operations
         audit['solid_wood_version'] = 'solid_wood_finish_v1'
-    audit['partial'] = bool(issues or any(b['hours'] is None and 'subcontractor_allowance' not in b for b in batches))
+    audit['partial'] = bool(issues or any(b['route'] == 'unknown' for b in batches))
     audit['hours'] = (str(sum((Decimal(b['hours']) for b in batches if b['hours'] is not None), Decimal(0)))
                       if not audit['partial'] else None)
     audit['basis_sha256'] = hashlib.sha256(json.dumps(audit, sort_keys=True).encode()).hexdigest()
@@ -218,15 +221,16 @@ def coating_material_rows(audit):
     rows = []
     own_area = Decimal(0)
     for batch in audit['batches']:
-        outsourced = 'subcontractor_allowance' in batch
+        outsourced = batch['route'] in {'not_in_house', 'subcontractor'}
         area = batch['area_m2']
-        amount = batch['subcontractor_allowance'] if outsourced else batch['material_cost']
+        amount = batch.get('subcontractor_allowance') if outsourced else batch['material_cost']
         rows.append({'item': f"{batch['label']} (subcontractor)" if outsourced else batch['label'],
                      'material_family': 'subcontractor_service' if outsourced else 'wood_coatings', 'price_source': 'A',
                      'is_coating': True, 'coating_recipe': True, 'coating_service': outsourced,
                      'required_material_value': area, 'required_material_unit': 'm²',
                      'purchase_unit': 'm²', 'purchase_quantity_value': area,
-                     'purchase_unit_cost': round(amount / area, 4) if outsourced else batch['effective_material_rate'],
+                     'purchase_unit_cost': (round(amount / area, 4) if amount is not None else None)
+                     if outsourced else batch['effective_material_rate'],
                      'total': amount})
         if not outsourced:
             own_area += Decimal(str(area))

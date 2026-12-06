@@ -55,6 +55,7 @@ from use_cases.machinery import load_sheet_processing_machinery
 from use_cases.overhead_engine import estimate_object_overhead, with_production_capacity
 from observability.runtime import LABOR_BUILD_VERSION
 from use_cases.part_coating import calculate_part_coating, coating_material_rows
+from use_cases.subcontracted_work import COATING_ROUTE, SERVICE_FIELDS, choices_from_lines, choice_lines, split_costs, validate_amount
 
 
 _FULL_COST_SOURCE = "object_costs_v3_1"
@@ -94,16 +95,19 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
         str(obj["object_id"]), obj.get("quantity")), 1) or 1
     overrides = overrides_from_lines(lines)
     plan = context["plan"]
-    saved = next((row.get("raw_agent_json") for row in lines.to_dict("records")
+    line_records = lines.to_dict("records")
+    subcontract_choices = choices_from_lines(line_records)
+    saved = next((row.get("raw_agent_json") for row in line_records
                   if row.get("source") == _FULL_COST_SOURCE), None)
     coating_machinery = context['machinery']
     if context.get('preserve_labor') and isinstance(saved, dict):
         coating_machinery = {'availability': {'finish_wet_spray_booth':
                             (saved.get('part_coating') or {}).get('booth_availability')}}
-    if _number(overrides.get('part-coating'), 0) > 0:
+    if (_number(overrides.get('part-coating'), 0) > 0
+            and not (coating_machinery.get('availability') or {}).get('finish_wet_spray_booth')):
         coating_machinery = {'availability': {'finish_wet_spray_booth': 'in_house'}}
-    coating = calculate_part_coating(plan, object_id=str(obj['object_id']),
-                                    source_lines=lines.to_dict('records'), machinery=coating_machinery)
+    coating = calculate_part_coating(plan, object_id=str(obj['object_id']), source_lines=line_records,
+                                    machinery=coating_machinery, route_choice=subcontract_choices.get(COATING_ROUTE))
     # The purchase table is authoritative, including shared-stock allocation,
     # glass/mirror packages and policy rows. Do not substitute legacy line costs.
     projected = _object_detail_material_rows(plan, lines, str(obj["object_id"]), apply_route=False, coating=coating)
@@ -124,12 +128,16 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     if procurement:
         from use_cases.sheet_processing_route import material_rows
         projected = material_rows(projected, procurement)
+    projected, subcontracted = split_costs(projected, subcontract_choices)
+    subcontract_total = round(sum(item["amount"] for item in subcontracted.values() if item["amount"] is not None), 2)
     planned = bool(_material_rows_from_plan(plan, object_id=str(obj["object_id"]))
                    or (plan.get("parts_check") or {}).get(str(obj["object_id"])))
     amounts = [row.get("total", row.get("cost")) for row in projected]
-    if planned or (plan.get("material_row_exclusions") or {}).get(str(obj["object_id"])):
+    if planned or subcontracted or (plan.get("material_row_exclusions") or {}).get(str(obj["object_id"])):
         material_batch = round(sum(_number(value, 0) for value in amounts), 2)
-    material_partial = bool(external_route and (not procurement or procurement.get("partial"))) or any(value is None or (isinstance(value, float) and not isfinite(value)) for value in amounts)
+    material_partial = bool(external_route and (not procurement or procurement.get("layout_partial", False))) or any(
+        item["amount"] is None for item in subcontracted.values()
+    ) or any(value is None or (isinstance(value, float) and not isfinite(value)) for value in amounts)
     checked = (plan.get("parts_check") or {}).get(str(obj["object_id"])) or {}
     material_partial |= bool(checked.get("unpriced_requirements") or checked.get("has_unresolved_demands"))
     from use_cases.solid_wood import calculate_solid_wood
@@ -150,7 +158,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     cost_settings = {key: value for key, value in context["settings"].items()
                      if key not in {"delivery_minimum", "installation_minimum"}}
     basis = hashlib.sha256(json.dumps({"cost_basis": "priced_configuration_v1", "labor_basis": labor_basis,
-        "coating_basis": coating['basis_sha256'], "materials": material_batch,
+        "coating_basis": coating['basis_sha256'], "materials": material_batch, "subcontracted_work": subcontracted,
                                            "materials_partial": material_partial, "settings": cost_settings, "monthly": context["monthly"],
         **({"additional_work_hours_per_item": overrides["additional-work"]} if "additional-work" in overrides else {})
     }, sort_keys=True, default=str).encode()).hexdigest()
@@ -188,16 +196,16 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
         estimate_id=estimate_id, object_id=str(obj["object_id"]), company_id=str(obj["company_id"]),
         settings=context["settings"], overhead_monthly=context["monthly"],
         labor_hours=labor["hours"] if labor else None, labor_cost=labor["total"] if labor else None,
-        material_cost=material_batch, partial=material_partial or bool(labor and labor["partial"]),
+        material_cost=material_batch + subcontract_total, partial=material_partial or bool(labor and labor["partial"]),
     )
     labor_batch = float(labor["total"]) if labor else 0
     overhead_batch = overhead["cost"] if overhead["cost"] is not None else 0
-    net = round(material_batch + labor_batch + overhead_batch, 2)
+    net = round(material_batch + labor_batch + overhead_batch + subcontract_total, 2)
     vat = round(net * _number(context["settings"].get("vat_percent"), 18) / 100, 2)
     partial = material_partial or not labor or labor["partial"] or overhead["status"] != "ready"
     summary = {"version": _FULL_COST_SOURCE, "build": LABOR_BUILD_VERSION,
                "basis_sha256": basis, "labor_basis_sha256": labor_basis, "quantity": quantity,
-               "materials_batch": material_batch, "summary_materials": projected,
+               "materials_batch": material_batch, "summary_materials": projected, "subcontracted_work": subcontracted,
                "sheet_processing_choice": route_choice, "sheet_procurement": procurement, "labor": labor, "overhead": overhead,
                "quantity_basis": "per_priced_configuration",
                "partial": bool(partial), "self_cost_ex_vat": net, "vat_amount": vat,
@@ -831,8 +839,21 @@ def _detail_batch_net(snapshot):
     if not isinstance(snapshot, dict) or "materials_batch" not in snapshot:
         return None
     return round(_number(snapshot.get("materials_batch"), 0)
+                 + sum(_number(item.get('amount'), 0) for item in (snapshot.get("subcontracted_work") or {}).values())
                  + _number((snapshot.get("labor") or {}).get("total"), 0)
                  + _number((snapshot.get("overhead") or {}).get("cost"), 0), 2)
+
+
+def _display_cost_projection(snapshot):
+    """Display saved supplier fees with work, including older estimates."""
+    if "subcontracted_work" in snapshot or "summary_materials" not in snapshot:
+        return snapshot
+    materials, services = split_costs(snapshot["summary_materials"], {})
+    if not services:
+        return snapshot
+    removed = sum(item["amount"] or 0 for item in services.values())
+    return {**snapshot, "summary_materials": materials, "subcontracted_work": services,
+            "materials_batch": round(_number(snapshot.get("materials_batch"), 0) - removed, 2)}
 
 
 def load_object_detail_data(
@@ -910,8 +931,12 @@ def load_object_detail_data(
     if not refresh_costs:
         saved_cost = next((row.get("raw_agent_json") or {} for row in lines_df.to_dict("records")
                            if row.get("source") == _FULL_COST_SOURCE), {})
+        saved_cost = _display_cost_projection(saved_cost)
         object_row.update({key: saved_cost[key] for key in
                            ("version", "partial", "part_coating", "solid_wood") if key in saved_cost})
+        if "subcontracted_work" in saved_cost:
+            object_row.update({key: saved_cost[key] for key in ("summary_materials", "materials_batch",
+                "subcontracted_work", "sheet_procurement", "labor", "overhead") if key in saved_cost})
     if refresh_costs and _upgrade_live_sheet_costs(client, estimate_id=estimate_id,
             company_id=object_row.get("company_id"), plan=material_plan):
         objects_df = fetch_rfq_object_estimates(client, estimate_id)
@@ -963,7 +988,8 @@ def load_object_detail_data(
                 }
             )
 
-    material_rows = ([dict(row) for row in object_row["summary_materials"]] if object_row.get("sheet_procurement") is not None and "summary_materials" in object_row else
+    material_rows = ([dict(row) for row in object_row["summary_materials"]] if "summary_materials" in object_row and
+                     ("subcontracted_work" in object_row or object_row.get("sheet_procurement") is not None) else
                      _object_detail_material_rows(_with_saved_led_catalog_specs(client, material_plan), lines_df, object_id))
     from use_cases.sheet_editor_catalog import attach_sheet_options
     material_rows = attach_sheet_options(material_rows, catalog_future.result() if catalog_future and catalog_future.done() and not catalog_future.exception() else None)
@@ -1022,6 +1048,7 @@ def load_object_detail_data(
         ],
         "labor_hours_overrides": overrides_from_lines(lines_df),
         "part_coating": object_row.get('part_coating'),
+        "subcontracted_work": object_row.get("subcontracted_work", {}),
         "self_cost": {
             "title": f"{object_row.get('object_name') or 'Object'} self cost (SC)",
             "vat_percent": vat_percent,
@@ -1053,11 +1080,13 @@ def load_object_detail_material_receipt(
 def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
     """Project an acknowledged write result without a second database read."""
     object_id = str(obj["object_id"])
-    cost_snapshot = cost_snapshot or next((row.get("raw_agent_json") or {} for row in lines.to_dict("records")
-                          if row.get("source") == _FULL_COST_SOURCE), {})
+    cost_snapshot = _display_cost_projection(cost_snapshot or next((
+        row.get("raw_agent_json") or {} for row in lines.to_dict("records")
+        if row.get("source") == _FULL_COST_SOURCE), {}))
     from use_cases.sheet_editor_catalog import attach_sheet_options, warm_sheet_editor_catalog
     catalog_future=warm_sheet_editor_catalog(get_supabase_client(), str(obj["company_id"]))
-    rows = attach_sheet_options(([dict(row) for row in cost_snapshot["summary_materials"]] if cost_snapshot.get("sheet_procurement") is not None and "summary_materials" in cost_snapshot else
+    rows = attach_sheet_options(([dict(row) for row in cost_snapshot["summary_materials"]] if "summary_materials" in cost_snapshot and
+                                 ("subcontracted_work" in cost_snapshot or cost_snapshot.get("sheet_procurement") is not None) else
                                  _object_detail_material_rows(plan, lines, object_id)),
         catalog_future.result() if catalog_future and catalog_future.done() and not catalog_future.exception() else None)
     return {
@@ -1070,6 +1099,7 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
         "cost_quantity": _number((plan.get("object_quantities") or {}).get(object_id), _number(obj.get("quantity"), 1)),
         "labor": cost_snapshot.get("labor"), "overhead": cost_snapshot.get("overhead"),
         "part_coating": cost_snapshot.get('part_coating'),
+        "subcontracted_work": cost_snapshot.get("subcontracted_work", {}),
         'solid_wood': cost_snapshot.get('solid_wood'),
         "labor_hours_overrides": overrides_from_lines(lines),
         "labor_block_hours": {**{key: value["hours"] for key, value in cost_snapshot.get("labor_blocks", {}).items() if value},
@@ -1939,6 +1969,7 @@ def save_object_detail_material_edits(
         if line.get("selection_key") and any(a.get("object_id") == object_id for a in line.get("allocations", ()))
     }
     purchases, norm_rows, labor_hours, front_choices = {}, {}, {}, {}
+    subcontract_choices = {}
     auto_purchase = set()
     original_quantity = _number(obj.get("quantity"), 1) or 1
     current_quantity = original_quantity
@@ -1964,6 +1995,24 @@ def save_object_detail_material_edits(
             if line_id not in BLOCKS:
                 raise ValueError("This labor block is no longer available.")
             labor_hours[line_id] = validate_hours(edit.get("value"))
+            continue
+        if field == "subcontractor_total":
+            if preview or line_id not in SERVICE_FIELDS:
+                raise ValueError("This subcontracted operation is no longer available.")
+            subcontract_choices[line_id] = validate_amount(edit.get("value"))
+            continue
+        if field == "part_coating_route":
+            from use_cases.sheet_processing_route import validate_route
+            if preview or line_id != COATING_ROUTE:
+                raise ValueError("Invalid coating route change.")
+            route = validate_route(edit.get("value"))
+            if route == "in_house":
+                machinery = load_sheet_processing_machinery(client, company_id)
+                current = calculate_part_coating(plan, object_id=object_id, machinery=machinery)
+                if current.get("booth_availability") != "in_house" and any(
+                        batch["finish"] != "oil" for batch in current["batches"]):
+                    raise ValueError("In-house spray coating is unavailable. Check Machinery settings.")
+            subcontract_choices[COATING_ROUTE] = route
             continue
         if field == "sheet_processing_route":
             from use_cases.sheet_processing_route import validate_route
@@ -2109,6 +2158,10 @@ def save_object_detail_material_edits(
 
     labor_quantity = object_quantity if object_quantity is not None else _number(
         (plan.get("object_quantities") or {}).get(object_id), current_quantity)
+    labor_edits = override_lines(labor_hours, estimate_id=estimate_id, object_id=object_id,
+                                 company_id=company_id, quantity=labor_quantity)
+    labor_edits.extend(choice_lines(subcontract_choices, estimate_id=estimate_id,
+                                    object_id=object_id, company_id=company_id))
     if preview:
         if (not front_choices and not sheet_choices) or norm_rows or purchases or object_quantity is not None or labor_hours:
             raise ValueError("Only front panel material choices can be previewed.")
@@ -2120,11 +2173,8 @@ def save_object_detail_material_edits(
             **({'sheet_edits': sheet_choices} if sheet_choices else {}),
         )
     if not norm_rows and not purchases and object_quantity is None and not front_choices and not sheet_choices:
-        upsert_rfq_estimate_lines(client, lines=override_lines(
-            labor_hours, estimate_id=estimate_id, object_id=object_id,
-            company_id=company_id, quantity=labor_quantity,
-        ))
-        if labor_hours:
+        upsert_rfq_estimate_lines(client, lines=labor_edits)
+        if labor_edits:
             _recalculate_object_estimate_totals(client, estimate_id=estimate_id, object_id=object_id,
                                                 object_row=obj, plan_snapshot=plan, approved=False)
         receipt = Future()
@@ -2134,10 +2184,7 @@ def save_object_detail_material_edits(
         raise ValueError("The saved material plan is not available yet. Try again when it is ready.")
     if object_quantity is not None and company_auth_enabled():
         assert_run_owned(client, str(obj["run_id"]), company_id)
-    upsert_rfq_estimate_lines(client, lines=override_lines(
-        labor_hours, estimate_id=estimate_id, object_id=object_id,
-        company_id=company_id, quantity=labor_quantity,
-    ))
+    upsert_rfq_estimate_lines(client, lines=labor_edits)
     from use_cases.estimation_runtime import queue_material_plan_recalculation
 
     return queue_material_plan_recalculation(
@@ -2184,6 +2231,7 @@ def front_material_preview_receipt(*, estimate_id, object_id, plan):
                       "total": summary["self_cost_total"], "partial": summary["partial"]},
         "labor": summary.get("labor"), "overhead": summary.get("overhead"),
         "part_coating": summary.get('part_coating'),
+        "subcontracted_work": summary.get("subcontracted_work", {}),
         'solid_wood': summary.get('solid_wood'),
         "labor_hours_overrides": overrides_from_lines(lines),
         "labor_block_hours": {**{key: value["hours"] for key, value in summary["labor_blocks"].items() if value},

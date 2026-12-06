@@ -621,6 +621,17 @@ def apply_object_detail_css() -> None:
         .object-detail-work-row[data-labor-aggregate="true"] > .object-detail-work-body { padding: 0; }
         .object-detail-work-row[data-labor-aggregate="true"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 20px; }
         .object-detail-work-row[data-labor-aggregate="true"][open] > summary [data-labor-column] > * { visibility: hidden; }
+        .object-detail-work-cost-split {
+            padding: 12px 7px;
+            text-align: right;
+            font-family: var(--font-mono);
+        }
+        .object-detail-subcontracted-row .object-detail-cell-input {
+            width: 100%;
+            min-width: 0;
+            white-space: nowrap;
+            overflow: hidden;
+        }
         .object-detail-labor-table [data-labor-column] { justify-content: center; align-self: stretch; }
         .object-detail-labor-money-pair [data-labor-column] > span { transform: translateX(var(--labor-column-offset, 0px)); }
         .object-detail-labor-table .object-detail-cost-summary:not(.object-detail-band-summary) [data-labor-column="total"] { grid-column: 6; }

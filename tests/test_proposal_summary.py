@@ -45,6 +45,20 @@ def test_shared_stock_and_saved_hours_are_exported_once_not_commercial_copies():
     assert source == original
 
 
+def test_outsourced_sheet_package_is_reconciled_as_work_once():
+    source = saved_snapshot()
+    first, second = (row["raw_agent_json"] for row in source["calculation"]["lines"])
+    first.update(materials_batch=0, sheet_procurement={"requirements": ["panel"]},
+                 subcontracted_work={"sheet-processing": {"label": "Sheet Processing", "amount": 170}})
+    second["summary_materials"] = [{"item": "Plywood", "purchase_quantity_line_id": "panel",
+        "total": 50, "purchase_quantity_value": 1, "purchase_unit": "sheet", "purchase_unit_cost": 50}]
+    materials, labor = summary_rows(source)
+    assert [(row["name"], row["total"]) for row in materials] == [("Plywood", 50)]
+    service = next(row for row in labor if row["name"].endswith("Subcontractor"))
+    assert service == {"name": "Sheet Processing · Subcontractor", "hours": None, "taxes": None, "total": 170}
+    assert sum(row["total"] for row in labor) == 295
+
+
 def test_different_supplier_or_stock_specification_does_not_merge():
     source = saved_snapshot()
     second = deepcopy(source["calculation"]["material_plan"]["plan_payload"]["lines"][0])

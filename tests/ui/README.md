@@ -72,6 +72,12 @@ Owner review3December adds isolated Done persistence checks to the same Calculat
 
 # Persistent UI release contract
 
+Labor 6.3 extends the existing Project, Calculation and Profile suites. Check
+Enter and Escape, grouped minimums, base versus displayed quote prices,
+Done/Cancel and retry on the sheet route, retained draft hours and manual
+supplier totals. The Python gate checks isolated supplier accounting and
+source-evidenced Top Surfaces. All existing suites and gate rules apply.
+
 Owner approved30November: GitHub runs the same full Python selection and three
 isolated browser groups in parallel. The required UI release gate keeps its name
 and trusted app, requires all upstream jobs to succeed and strictly aggregates

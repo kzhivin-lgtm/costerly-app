@@ -41,6 +41,11 @@ def test_supplier_replaces_only_included_stock_and_tape_without_payroll_on_fee()
     # Saved in-house overrides survive but cannot re-add supplier's staff.
     work=labor_work_metrics({"status":"ready","result":result},overrides={"sheet-processing":"999","cnc-operator":"999"})
     assert work["sheet-processing"]["hours"]==0
+    from use_cases.subcontracted_work import split_costs
+    kept, fees = split_costs(external, {"sheet-processing": 310.45})
+    assert sum(x["total"] for x in kept) == 250
+    assert fees["sheet-processing"] == {"label": "Sheet Processing", "amount": 310.45, "manual": True}
+    assert split_costs(rows, {"sheet-processing": 310.45}) == (before, {})
 
 
 def test_external_preparation_stays_our_paid_work_and_missing_quote_stays_partial():

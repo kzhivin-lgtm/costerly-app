@@ -58,8 +58,14 @@ def _input_money(value: object) -> str:
 
 
 def _sale_input_html(value: object, *, overridden: bool = False, currency: bool = True, label: str | None = None,
-                     disabled: bool = False) -> str:
-    input_value = "—" if disabled else (_input_money(value) if currency else (str(int(value)) if value is not None else ''))
+                     disabled: bool = False, percent: bool = False, display_value=None) -> str:
+    proposed = value if display_value is None else display_value
+    if disabled:
+        input_value = "—"
+    elif currency:
+        input_value = _input_money(proposed)
+    else:
+        input_value = f'{int(value)}{"%" if percent else ""}' if value is not None else ''
     editable_attr = '' if input_value == "—" else ' contenteditable="true" tabindex="0"'
     disabled_attr = ' aria-disabled="true"' if input_value == "—" else ' aria-disabled="false"'
     overridden_attr = ' data-pricing-overridden="true"' if overridden else ''
@@ -130,7 +136,7 @@ def _row_html(
         review_html = _review_action_html(row, estimate_id=estimate_id, run_id=run_id)
     else:
         review_html = ""
-    sale_total_html = _money(row.get("sale_price_total")) if show_sale_total else ""
+    sale_total_html = _money(row.get("quote_sale_total", row.get("sale_price_total"))) if show_sale_total else ""
     self_cost_html = _self_cost_unit_html(row)
     object_key = _escape(_object_key(row))
     estimate_key = _estimate_key(estimate_id)
@@ -185,7 +191,7 @@ def _project_cost_row_html(
         f'{_row_materials_html(row.get("materials"))}'
         '</div>'
         '<div class="objects-pricing-project-cost-cell">'
-        f'{_sale_input_html(row.get("sale_price_unit"), overridden=bool(row.get("sale_price_overridden")))}'
+        f'{_sale_input_html(row.get("sale_price_unit"), overridden=bool(row.get("sale_price_overridden")), display_value=row.get("quote_sale_unit"))}'
         f'<div class="objects-pricing-suggestion">{_suggestion(row.get("suggestion"))}</div>'
         '</div>'
         '</div>'
@@ -212,7 +218,7 @@ def _production_time_html(value, *, estimate_id, run_id, architectural_percent=N
         + ('' if architectural_percent_enabled else ' title="Design bureau commission is already included in Overhead"')
         + '><span>Arch %</span>'
         + _sale_input_html(architectural_percent or 0, overridden=architectural_percent is not None,
-                           currency=False, label='Arch %', disabled=not architectural_percent_enabled)
+                           currency=False, percent=True, label='Arch %', disabled=not architectural_percent_enabled)
         + '</div></div></div>'
     )
 
@@ -473,15 +479,20 @@ def _pricing_table_html(
     architectural_percent_enabled: bool = True,
 ) -> str:
     """Build the complete Objects Estimation pricing table HTML."""
+    from use_cases.project_commercial_terms import proposal_price_rows
+
+    quote_rows, quote_services = proposal_price_rows({"rows": rows, "project_costs": project_costs, "summary": summary})
     object_rows = _rows_html(
-        rows,
+        [{**row, "quote_sale_total": quote.get("sale_price_total")}
+         for row, quote in zip(rows, quote_rows, strict=True)],
         with_review=True,
         show_sale_total=True,
         estimate_id=estimate_id,
         run_id=run_id,
     )
     project_cost_rows = _rows_html(
-        project_costs,
+        [{**row, "quote_sale_unit": quote.get("sale_price_unit")}
+         for row, quote in zip(project_costs, quote_services, strict=True)],
         with_review=False,
         show_sale_total=False,
         estimate_id=estimate_id,

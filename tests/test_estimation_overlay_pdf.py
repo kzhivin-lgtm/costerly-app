@@ -153,6 +153,20 @@ def test_block_outline_removes_shared_edges_and_preserves_concavity():
     assert all(x < 40 or y < 40 for x, y in ring)
 
 
+def test_hidden_top_surface_requires_matching_separation_and_witnessed_end():
+    from use_cases.estimation_surface_contours import _hidden_shelf_footprints
+
+    def line(a, b):
+        return a, b, .24, (0., 0., 0.), 0
+
+    strokes = [line((x, y), (x + 10, y)) for y in (40, 60, 85) for x in range(20, 120, 15)]
+    end = line((20, 40), (20, 60))
+    assert list(_hidden_shelf_footprints(strokes, 3, (300, 60))) == []
+    assert list(_hidden_shelf_footprints(strokes + [end], 3, (300, 60))) == [
+        [(20, 40), (120, 40), (120, 60), (20, 60)],
+    ]
+
+
 def test_cuboid_uses_visible_source_ridges_and_keeps_both_seam_strokes():
     ring = [(0, 30), (30, 10), (130, 15), (130, 130), (31, 152), (0, 135)]
     junction = (31, 45)

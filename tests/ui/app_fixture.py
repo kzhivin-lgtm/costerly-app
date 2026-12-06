@@ -349,7 +349,8 @@ def save_hours(_client, *, lines):
   saved={row['line_id']:row for row in json.loads(derived_path.read_text())} if derived_path.exists() else {}
   saved.update({row['line_id']:row for row in lines});derived_path.write_text(json.dumps(list(saved.values())))
   return
- assert all(row['source']=='labor_hours_override' and row['company_id']==company_id for row in lines)
+ assert all(row['source'] in {'labor_hours_override','subcontracted_work_override'}
+            and row['company_id']==company_id for row in lines)
  if scenario().get('hours_write_failure'):raise RuntimeError('controlled hours write failure')
  saved={row['line_id']:row for row in json.loads(hours_path.read_text())} if hours_path.exists() else {}
  saved.update({row['line_id']:row for row in lines})

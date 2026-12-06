@@ -99,7 +99,16 @@ def summary_rows(snapshot):
              for row in snapshot.get("rows") or []}
     lines = calculation.get("lines") or []
     material_rows, work_rows = [], OrderedDict()
-    purchases = _project_material_purchase_rows(plan, include_metadata=True)
+    # A sheet supplier can replace only some of the plan's allocated stock.
+    # The frozen, per-object purchase projection already reconciles these
+    # exclusions and shared quantities for the final costing.
+    supplier_supplied_stock = any(
+        line.get("source") == "object_costs_v3_1"
+        and isinstance(audit := line.get("raw_agent_json"), dict)
+        and "subcontracted_work" in audit and audit.get("sheet_procurement")
+        for line in lines
+    )
+    purchases = [] if supplier_supplied_stock else _project_material_purchase_rows(plan, include_metadata=True)
     expected_materials, expected_labor = [], []
     for row in purchases:
         ids = set(row.get("object_ids") or []) & names.keys()
@@ -125,14 +134,20 @@ def summary_rows(snapshot):
             raise ValueError(f"The saved cost breakdown for {name} is unavailable")
         expected_materials.append(saved.get("materials_batch"))
         expected_labor.append((saved.get("labor") or {}).get("total"))
+        for key, service in (saved.get("subcontracted_work") or {}).items():
+            group = work_rows.setdefault(f"subcontractor:{key}", {
+                "name": f'{service["label"]} · Subcontractor', "hours": [None], "taxes": [None], "total": [],
+            })
+            group["total"].append(service["amount"])
+            expected_labor.append(service["amount"])
         projected = saved.get("summary_materials")
         if projected is None:
             projected = _object_detail_material_rows(plan, pd.DataFrame(object_lines), oid)
         for row in projected:
             # Normal priced purchases and finished sets are already above.
-            if row.get("purchase_quantity_line_id") or (
+            if not supplier_supplied_stock and (row.get("purchase_quantity_line_id") or (
                 row.get("pieces_per_set") is not None and row.get("total") is not None
-            ):
+            )):
                 continue
             if not row.get("locked") and not row.get("coating_recipe") and any(
                 oid in (purchase.get("object_ids") or [])
@@ -143,6 +158,8 @@ def summary_rows(snapshot):
             quantity = row.get("purchase_quantity_value", row.get("required_material_value", row.get("qty")))
             unit = row.get("purchase_quantity_unit") or row.get("required_material_unit") or row.get("unit")
             unit_cost = row.get("purchase_unit_cost", row.get("unit_cost"))
+            if supplier_supplied_stock and row.get("purchase_quantity_line_id") and not quantity and not total:
+                continue
             if row.get("policy_basis") == "coating_area":
                 unit, unit_cost = "m²", row.get("policy_rate")
             if row.get("locked") and not quantity:

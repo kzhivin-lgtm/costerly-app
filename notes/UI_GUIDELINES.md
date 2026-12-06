@@ -11,6 +11,24 @@ may differ in the rollback runtime. V5.22changes remain historical and must
 not be silently retained during this control. Preserve company/issued data,
 unrelated local changes and the existing protected publication gate.
 
+## Labor 6.3, approved 6 December 2026
+
+Money and percentage fields keep their existing persistence paths. Enter completes
+the current edit, Escape and empty exit restore the focus-entry value, and a
+valid explicit zero remains editable. Show currency/percent and narrow grouped
+digits outside editing. Profile minimums occupy the next row, and Project
+displays the same allocated architectural surcharge as the quote. Edit base
+prices and service overrides using the existing Project flow.
+
+Sheet Processing and Part Coating keep independent supplier choices. Done
+submits the selected route through the existing isolated save; Cancel restores
+the previous selection. Pending and rejected changes retain unrelated drafts.
+Labor shows supplier fees separately from employee hours and payroll load.
+Supplier Total edits are amounts before VAT and use Object Details Save.
+Package inclusions are removed from separate stock purchasing once. Preserve
+time-based Overhead, commercial copies, saved proposals and source-bound PDFs.
+Top Surfaces keeps distinct owner colors and leaves ambiguous outlines unmarked.
+
 ## Historical Labor V5.22, test release approved5December2026
 
 Owner approved the disclosed Sonnet5.5 medium/adaptive experiment for testing

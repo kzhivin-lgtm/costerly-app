@@ -300,12 +300,24 @@ def apply_objects_css() -> None:
         }
 
         .objects-pricing-row--project-cost .objects-pricing-project-terms {
-            flex-direction: row;
-            align-items: flex-start;
-            gap: 18px;
+            display: contents;
         }
-        .objects-pricing-arch-term { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-        .objects-pricing-row--project-cost .objects-pricing-arch-term .objects-pricing-price-input { width: 56px; }
+        .objects-pricing-project-terms .objects-pricing-commercial-term {
+            grid-column: 2 / 4;
+            justify-self: start;
+            position: relative;
+            padding-top: calc(var(--objects-row-main-offset) + 6px);
+        }
+        .objects-pricing-project-terms .objects-pricing-arch-term { grid-column: 4 / 6; }
+        .objects-pricing-arch-term > span {
+            position: absolute;
+            right: calc(100% + 8px);
+            bottom: 0;
+            height: var(--button-height-md);
+            display: flex;
+            align-items: center;
+            white-space: nowrap;
+        }
 
         .objects-pricing-row--project-cost {
             /* Prevent native click-to-caret from choosing the nearby editing
@@ -315,7 +327,7 @@ def apply_objects_css() -> None:
         }
 
         .objects-pricing-row--project-cost .objects-pricing-suggestion {
-            width: 162px;
+            width: 122px;
             text-align: center;
         }
 
