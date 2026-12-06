@@ -6,6 +6,13 @@ Estimation 9.4 Parts Check uses the accepted File Review PDF handoff and
 publishes a private report from Objects. Work 3.17.4.6 and verification
 are recorded in [Estimation 9 Parts Check from Upload](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md).
 
+The accepted Labor 6.3 baseline is recorded in the
+[production checkpoint](LABOR_V6_3_PRODUCTION_CHECKPOINT_2026_12_06.md).
+Supplier work choices and prices are stored through Object Details and costed
+by `use_cases/subcontracted_work.py` and `use_cases/estimation.py`.
+Owner-bound top contours are rendered by `use_cases/estimation_overlay_pdf.py`
+using calibrated native geometry from `use_cases/estimation_surface_contours.py`.
+
 ## Private security inspection
 
 Owner-requested initial V3.11 security inspection completed28November2026.
