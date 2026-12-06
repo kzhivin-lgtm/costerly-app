@@ -547,12 +547,7 @@ def supplement_casework_geometry(plan, views, projections, printed, readings, *,
             if current.get(name, {}).get("value_mm") is not None:
                 continue
             ends = box[index::2]
-            try:
-                boundary = span(view, axis, ends, "first cabinet shell edge", "opposite cabinet shell edge",
-                                [*face_ids, *refs])
-            except ValueError as exc:
-                updated[name] = {"value_mm": None, "method": "unresolved", "reason": str(exc)}
-                continue
+            boundary = span(view, axis, ends, "first cabinet shell edge", "opposite cabinet shell edge", [*face_ids, *refs])
             value = bind_dimension(boundary, printed)
             if value["value_mm"] is not None:
                 updated[name] = value

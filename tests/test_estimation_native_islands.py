@@ -6,12 +6,12 @@ import pytest
 from tools.estimation_native_islands import extract_islands
 
 
-def _extract(pdf_path, output, bbox=None):
+def _extract(pdf_path, output):
     island = {
         "island_id": "front", "page_number": 1,
         "coordinate_frame_pixels": [1000, 1000],
-        "bbox": bbox or {"top_left_x": 0, "top_left_y": 0,
-                         "bottom_right_x": 1000, "bottom_right_y": 1000},
+        "bbox": {"top_left_x": 0, "top_left_y": 0,
+                 "bottom_right_x": 1000, "bottom_right_y": 1000},
     }
     extract_islands(pdf_path, {"objects": [{"object_id": "cabinet", "islands": [island]}]}, output, "drawing")
     packet = json.loads((output / "estimation-offline-all-islands-evidence.json").read_text())
@@ -58,19 +58,3 @@ def test_closed_geometry_still_requires_black_strokes_and_minimum_area(tmp_path)
     view = _extract(source, tmp_path / "geometry")
     assert len(view["candidates"]) == 1
     assert view["candidates"][0]["bbox"] == pytest.approx([110, 110, 330, 550])
-
-
-@pytest.mark.parametrize(("left", "expected"), [(98, 2), (100, 2), (101, 2), (102, 2), (103, 1)])
-def test_native_outline_respects_source_pixel_margin_in_upscaled_island(tmp_path, left, expected):
-    source = tmp_path / "panels.pdf"
-    with pymupdf.open() as document:
-        page = document.new_page(width=400, height=400)
-        page.draw_rect(pymupdf.Rect(40, 40, 80, 200), color=(0, 0, 0), width=.24)
-        page.draw_rect(pymupdf.Rect(90, 40, 130, 200), color=(0, 0, 0), width=.24)
-        document.save(source)
-
-    bbox = {"top_left_x": left, "top_left_y": 0, "bottom_right_x": 500, "bottom_right_y": 600}
-    view = _extract(source, tmp_path / "geometry", bbox)
-    assert view["bbox_normalized"] == [left / 1000, 0, .5, .6]
-    assert view["edge_margin_px"]["x"] >= 5
-    assert len(view["candidates"]) == expected

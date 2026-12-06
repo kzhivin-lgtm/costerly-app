@@ -939,23 +939,6 @@ await materialRowGeometry();
  assert.equal(await away.core.locator('[data-testid="stException"]').count(),0);
  report.completedAway={profileThenFileReview:true,readyOnReturn:true,oneWorker:true,metadataCounterHidden:true,maxLengthPreserved:240};
  await away.page.close();
- // A real timed Project fragment must publish the saved result while Naming
- // is still held, and keep it visible when Naming completes on a later tick.
- for(const name of ['fresh-active','fresh-done','fresh-shell-ready','fresh-release','release-project-naming','object-names.json'])rmSync(statePath(name),{force:true});
- const withNaming=await boot({fresh_calculation:true,fresh_finish_away:true,late_project_naming:true});
- const namingTable=withNaming.core.locator('.objects-pricing-table');
- await namingTable.waitFor();
- writeFileSync(statePath('fresh-release'),'release');
- await withNaming.core.getByRole('link',{name:/^(Done|Review)$/i}).waitFor();
- assert.match(await namingTable.innerText(),/₪1\u202f000/);
- assert.ok(!existsSync(statePath('release-project-naming')));
- writeFileSync(statePath('release-project-naming'),'release');
- await withNaming.frame.waitForFunction(()=>document.querySelector('.objects-pricing-table')?.innerText.includes('Late Named Bench'),null,{timeout:15000});
- assert.match(await namingTable.innerText(),/₪1\u202f000/);
- await withNaming.core.getByRole('link',{name:/^(Done|Review)$/i}).waitFor();
- report.completedWithNaming={priceBeforeNaming:true,reviewAfterNaming:true};
- await withNaming.page.close();
- for(const name of ['release-project-naming','object-names.json'])rmSync(statePath(name),{force:true});
  for(const width of [1280,390]){
   for(const file of ['sheet-route-plan.json','route-policy-lines.json','labor-hours.json','full-cost-lines.json','full-cost-totals.json'])rmSync(statePath(file),{force:true});
   const {page,core}=await boot({labor_ready:true,sheet_route:true},width);

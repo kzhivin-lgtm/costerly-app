@@ -3,14 +3,10 @@
 
 from collections import defaultdict
 from hashlib import sha256
-from math import atan2, ceil, dist
+from math import atan2, dist
 import json
 
 import pymupdf as pdf
-
-
-NATIVE_CROP_EDGE_MARGIN_PX = 2
-DETECTION_CROP_EDGE_MARGIN_PX = 2
 
 
 def delta(a,b):
@@ -200,19 +196,10 @@ def x_marks(lines, candidates):
     return result
 
 
-def extraction(page, paths, r, detection_frame):
+def extraction(page, paths, r):
     clip=pdf.Rect(r[0]*page.rect.width,r[1]*page.rect.height,r[2]*page.rect.width,r[3]*page.rect.height)
     zoom=1100/clip.width
     pix=page.get_pixmap(matrix=pdf.Matrix(zoom,zoom),clip=clip,alpha=False)
-    # A Detection pixel covers more than one pixel in an upscaled crop.
-    # Keep the small source-frame margin for native outlines without moving
-    # the image, the locked Island, or any annotation coordinates.
-    margin_x, margin_y = (
-        max(NATIVE_CROP_EDGE_MARGIN_PX, ceil(DETECTION_CROP_EDGE_MARGIN_PX * extent * zoom / frame_size))
-        for extent, frame_size in zip((page.rect.width, page.rect.height), detection_frame, strict=True)
-    )
-    pad_x, pad_y = margin_x / zoom, margin_y / zoom
-    native_clip = clip + (-pad_x, -pad_y, pad_x, pad_y)
     def point(raw):
         p=raw*page.rotation_matrix
         return p.x*zoom-pix.x,p.y*zoom-pix.y
@@ -220,7 +207,7 @@ def extraction(page, paths, r, detection_frame):
     for p in paths:
         if p['type'] not in ('s','fs'):
             continue
-        if not (p['rect']*page.rotation_matrix+(-.1,-.1,.1,.1)).intersects(native_clip):
+        if not (p['rect']*page.rotation_matrix+(-.1,-.1,.1,.1)).intersects(clip):
             continue
         for k,*pts in p['items']:
             if k=='l':pairs=[pts[:2]]
@@ -231,11 +218,10 @@ def extraction(page, paths, r, detection_frame):
             else:continue
             for a,b in pairs:
                 a,b=point(a),point(b)
-                if (a == b or max(a[0], b[0]) < -margin_x or min(a[0], b[0]) > pix.width + margin_x
-                        or max(a[1], b[1]) < -margin_y or min(a[1], b[1]) > pix.height + margin_y):
+                if a==b or max(a[0],b[0])<-2 or min(a[0],b[0])>pix.width+2 or max(a[1],b[1])<-2 or min(a[1],b[1])>pix.height+2:
                     continue
                 v.append((a,b,p['width'] or 0,p['color'],p['seqno']))
-    return pix, v, {"x": margin_x, "y": margin_y}
+    return pix, v
 
 
 def extract_islands(source_pdf, detection, geometry, key):
@@ -257,7 +243,7 @@ def extract_islands(source_pdf, detection, geometry, key):
             page = document[page_number - 1]
             if page_number not in paths_by_page:
                 paths_by_page[page_number] = page.get_drawings()
-            pixels, lines, edge_margin_px = extraction(page, paths_by_page[page_number], crop, frame)
+            pixels, lines = extraction(page, paths_by_page[page_number], crop)
             number = len(views) + 1
             pixels.save(crop_dir / f"{key}-{number:02}.png")
             # CAD pen weight is presentation, including zero-width hairlines.
@@ -267,10 +253,8 @@ def extract_islands(source_pdf, detection, geometry, key):
             annotations, excluded = annotation_geometry(lines, text_regions=text_regions, terminals=terminals)
             segments = [(a, b) for i, (a, b, _width, color, _) in enumerate(lines)
                         if color == (0., 0., 0.) and i not in excluded]
-            margin_x, margin_y = edge_margin_px["x"], edge_margin_px["y"]
             faces = [(area, polygon) for area, polygon in planar_faces(segments, .75) if area >= 500
-                     and all(-margin_x <= x <= pixels.width + margin_x and -margin_y <= y <= pixels.height + margin_y
-                             for x, y in polygon)]
+                     and all(-2 <= x <= pixels.width + 2 and -2 <= y <= pixels.height + 2 for x, y in polygon)]
             faces.sort(key=lambda row: (bounds(row[1])[1], bounds(row[1])[0], row[0]))
             candidates = [{"id": f"C{i:02}", "area": round(area, 1), "polygon": polygon, "bbox": bounds(polygon)}
                           for i, (area, polygon) in enumerate(faces, 1)]
@@ -287,7 +271,6 @@ def extract_islands(source_pdf, detection, geometry, key):
             views.append({"view_id": island["island_id"], "object_id": object_id,
                           "bbox_normalized": crop, "coordinate_frame_pixels": frame, "page": page_number,
                           "number": number, "width": pixels.width, "height": pixels.height,
-                          "edge_margin_px": edge_margin_px,
                           "candidates": candidates, "arrows": leaders, "x_marks": x_marks(lines, candidates),
                           "annotation_geometry":annotations,
                           "annotation_audit":{"version":"source_annotation_topology_v1",

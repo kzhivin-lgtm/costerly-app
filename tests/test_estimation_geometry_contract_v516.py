@@ -92,45 +92,6 @@ def rectangle(ident,box):
     return {"id":ident,"bbox":box,"area":(r-l)*(b-t),"polygon":[[l,t],[r,t],[r,b],[l,b]]}
 
 
-@pytest.mark.parametrize(("axis", "ends", "expected"), [
-    ("x", [-0.1, 700], [0, 700]),
-    ("x", [-2, 1002], [0, 1000]),
-    ("x", [2, 700], [2, 700]),
-    ("y", [80, 802], [100, 1000]),
-])
-def test_span_normalizes_endpoints_within_native_crop_margin(axis, ends, expected):
-    view = {"view_id": "front", "page": 1, "width": 1000, "height": 800}
-    measured = span(view, axis, ends, "first edge", "last edge", ["frame"])
-    assert measured["bounds_1000"] == expected
-    assert measured["contour_ids"] == ["frame"]
-
-
-@pytest.mark.parametrize("ends", [[-2.1, 700], [1, 1002.1], [100, 50], [-0.1, 0], [1000, 1001]])
-def test_span_rejects_outside_margin_or_empty_visible_intervals(ends):
-    view = {"view_id": "front", "page": 1, "width": 1000, "height": 800}
-    with pytest.raises(ValueError, match="boundary pair must lie in its source Island"):
-        span(view, "x", ends, "first edge", "last edge", ["frame"])
-
-
-def test_rejected_optional_width_keeps_verified_height_and_specified_depth():
-    box = [10, 150, 450, 870]
-    block = {"id": "A", "basis": "visible_front_band", "positions": [["door"]],
-             "appearances": [{"view_id": "front", "bbox": box}]}
-    view = {"view_id": "front", "page": 1, "width": 1000, "height": 1000,
-            "candidates": [rectangle("door", box), rectangle("side", [-3, 150, 10, 870])]}
-    readings = {}
-    supplement_casework_geometry(
-        {"blocks": [block]}, {"front": view}, {"front": "Front elevation"},
-        {"front": [anchor(1500, (150, 870), "y", "height")]}, readings,
-        requirements=[depth_requirement("Wardrobe depth 500 mm")], shared_pages=set(),
-        halo_inventory={}, read_halo=lambda *_: [], span=span, bind_dimension=bind_dimension,
-    )
-    assert readings["A"]["width"]["method"] == "unresolved"
-    assert readings["A"]["width"]["value_mm"] is None
-    assert readings["A"]["height"]["value_mm"] == 1500
-    assert readings["A"]["depth"]["value_mm"] == 500
-
-
 @pytest.mark.parametrize("auxiliary_projection", [None, "Section"])
 def test_resolve_a_direct_front_span_even_when_depth_and_scale_are_unknown(auxiliary_projection):
     box = [100, 150, 450, 870]
