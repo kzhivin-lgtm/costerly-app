@@ -194,7 +194,7 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
                "detection": detection}
     hints = {
         (obj["object_id"], island["island_id"]): DETECTION_PROJECTION_HINTS.get(island.get("detection_view_kind"))
-        for obj in detection["objects"] for island in obj.get("islands", ())
+        for obj in detection.get("objects", ()) for island in obj.get("islands", ())
     }
     from use_cases.estimation_requirements import source_ledger, context_for_sources, bind_understanding, requirement_prompt
     ledger = source_ledger(inputs, by_object)
