@@ -390,13 +390,15 @@ def _material_editor(context: ObjectDetailContext) -> None:
                     state, quantity=data.get("cost_quantity", data.get("quantity", 1)), overrides=data.get("labor_hours_overrides")),
                     service=result["subcontracted_work"].get("sheet-processing"))
                 result["sheet_processing_route"] = state["result"].get("selected_route")
-        if any(edit.get("field") == "part_coating_route" for edit in edits):
-            from screens.estimation_labor_v1 import _coating_row
+        audit = data.get("part_coating")
+        if audit is not None:
+            from screens.estimation_labor_v1 import _coating_row, coating_controls_html
             from use_cases.estimation_labor_v1 import labor_pay_metrics
-            audit = data.get("part_coating")
+            service = result["subcontracted_work"].get("part-coating")
+            result["coating_controls_html"] = coating_controls_html(audit, service)
             result["coating_route_html"] = _coating_row(audit, labor_pay_metrics(
                 result["labor_block_hours"].get("part-coating"), hourly_rate=100),
-                service=result["subcontracted_work"].get("part-coating"))
+                service=service)
         if (data.get("overhead") or {}).get("status") == "ready":
             result["overhead_html"] = object_detail_view.overhead_section_html({
                 **data["overhead"], "run_id": context.run_id, "estimate_id": context.estimate_id,

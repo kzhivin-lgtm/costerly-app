@@ -934,7 +934,7 @@ def load_object_detail_data(
         saved_cost = _display_cost_projection(saved_cost)
         object_row.update({key: saved_cost[key] for key in
                            ("version", "partial", "part_coating", "solid_wood") if key in saved_cost})
-        if "subcontracted_work" in saved_cost:
+        if saved_cost.get("subcontracted_work"):
             object_row.update({key: saved_cost[key] for key in ("summary_materials", "materials_batch",
                 "subcontracted_work", "sheet_procurement", "labor", "overhead") if key in saved_cost})
     if refresh_costs and _upgrade_live_sheet_costs(client, estimate_id=estimate_id,
@@ -989,7 +989,7 @@ def load_object_detail_data(
             )
 
     material_rows = ([dict(row) for row in object_row["summary_materials"]] if "summary_materials" in object_row and
-                     ("subcontracted_work" in object_row or object_row.get("sheet_procurement") is not None) else
+                     (object_row.get("subcontracted_work") or object_row.get("sheet_procurement") is not None) else
                      _object_detail_material_rows(_with_saved_led_catalog_specs(client, material_plan), lines_df, object_id))
     from use_cases.sheet_editor_catalog import attach_sheet_options
     material_rows = attach_sheet_options(material_rows, catalog_future.result() if catalog_future and catalog_future.done() and not catalog_future.exception() else None)
@@ -1086,7 +1086,7 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
     from use_cases.sheet_editor_catalog import attach_sheet_options, warm_sheet_editor_catalog
     catalog_future=warm_sheet_editor_catalog(get_supabase_client(), str(obj["company_id"]))
     rows = attach_sheet_options(([dict(row) for row in cost_snapshot["summary_materials"]] if "summary_materials" in cost_snapshot and
-                                 ("subcontracted_work" in cost_snapshot or cost_snapshot.get("sheet_procurement") is not None) else
+                                 (cost_snapshot.get("subcontracted_work") or cost_snapshot.get("sheet_procurement") is not None) else
                                  _object_detail_material_rows(plan, lines, object_id)),
         catalog_future.result() if catalog_future and catalog_future.done() and not catalog_future.exception() else None)
     return {

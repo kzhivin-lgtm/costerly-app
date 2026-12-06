@@ -3257,14 +3257,22 @@ def install_object_detail_input_guard(
                 }
                 if (result.coating_route_html) {
                     const currentCoating = parentDoc.querySelector('[data-cost-band="part-coating"]');
-                    if (currentCoating) {
+                    const hadFee = !!currentCoating?.querySelector('[data-field="subcontractor_total"]');
+                    const hasFee = !!result.subcontracted_work?.['part-coating'];
+                    if (currentCoating && (hadFee !== hasFee || submitted.some(edit => edit.field === 'part_coating_route'))) {
                         const template = parentDoc.createElement('template');
                         template.innerHTML = result.coating_route_html;
                         const replacement = template.content.firstElementChild;
                         if (currentCoating.open) replacement.open = true;
                         const restoreRouteFocus = currentCoating.contains(parentDoc.activeElement);
                         currentCoating.replaceWith(replacement);
-                        if (restoreRouteFocus) replacement.querySelector('input[value="' + replacement.querySelector('[data-work-route]').dataset.routeSaved + '"]')?.focus({preventScroll:true});
+                        const saved = replacement.querySelector('[data-work-route]')?.dataset.routeSaved;
+                        if (restoreRouteFocus && saved) replacement.querySelector(`input[value="${CSS.escape(saved)}"]`)?.focus({preventScroll:true});
+                    } else if (currentCoating) {
+                        const controls = currentCoating.querySelector('[data-coating-controls]');
+                        const hasRoute = Boolean(controls?.querySelector('[data-work-route]'));
+                        if (controls && hasRoute !== Boolean(result.coating_controls_html))
+                            controls.innerHTML = result.coating_controls_html;
                     }
                 }
                 for (const input of parentDoc.querySelectorAll('[data-field="subcontractor_total"]')) {

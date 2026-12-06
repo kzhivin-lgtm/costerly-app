@@ -448,14 +448,19 @@ def _labor_html(state, *, elements=None, overlay_revision=None, object_id=None, 
         subcontract=supplier_total if services else None) + '</div>'
 
 
+def coating_controls_html(audit, service):
+    batches = (audit or {}).get("batches") or []
+    if not batches:
+        return ''
+    selected = audit.get("route_choice") or ("subcontractor" if service else "in_house")
+    own_available = audit.get("booth_availability") == "in_house" or all(batch["finish"] == "oil" for batch in batches)
+    return (_route_controls("part-coating", selected, own_available)
+            + _subcontracted_row("part-coating", service))
+
+
 def _coating_row(audit, metrics, service=None):
     batches = (audit or {}).get("batches") or []
-    body = _coating_html(audit)
-    if batches:
-        selected = audit.get("route_choice") or ("subcontractor" if service else "in_house")
-        own_available = audit.get("booth_availability") == "in_house" or all(batch["finish"] == "oil" for batch in batches)
-        body = (_route_controls("part-coating", selected, own_available)
-                + _subcontracted_row("part-coating", service) + body)
+    body = f'<div data-coating-controls>{coating_controls_html(audit, service)}</div>' + _coating_html(audit)
     hidden = audit is not None and not (audit.get('parts') or batches or audit.get('partial') or audit.get('issues')
                                        or float((metrics or {}).get('total') or 0) > 0)
     return _cost_band('Part Coating', body, metrics, key='part-coating', coating=audit,

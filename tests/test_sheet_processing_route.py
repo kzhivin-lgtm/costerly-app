@@ -132,8 +132,9 @@ def test_edit_receipt_uses_acknowledged_material_costs_without_recalculating_old
     summary={'sheet_procurement':{'route':'subcontractor'},'summary_materials':[row],'materials_batch':269,'labor':{'total':0},'overhead':{'cost':0},
              'version':'object_costs_v3_1','self_cost_ex_vat':269,'vat_amount':48.42,'self_cost_total':317.42}
     receipt=estimation._project_detail_receipt({'object_id':'one','company_id':'c','quantity':1},pd.DataFrame([]),{},summary)
-    assert receipt['sections'][0]['rows']==[row]
-    assert receipt['self_cost']['excl_vat']==sum(r['total'] for r in receipt['sections'][0]['rows'])
+    assert receipt['sections'][0]['rows']==[]
+    assert receipt['subcontracted_work']['sheet-processing']['amount']==269
+    assert receipt['self_cost']['excl_vat']==receipt['subcontracted_work']['sheet-processing']['amount']
     from ui.material_groups import material_group_key
     assert material_group_key(row)=='panels'
 

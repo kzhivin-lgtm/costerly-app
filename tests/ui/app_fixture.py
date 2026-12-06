@@ -499,7 +499,8 @@ def save_materials(**kwargs):
    edit={**edit,'field':'front_material','lineId':'__front_panels__:fixture-front'}
   translated.append(edit)
  kwargs={**kwargs,'edits':translated}
- if kwargs['edits'] and all(edit['field']=='labor_hours' for edit in kwargs['edits']):
+ if kwargs['edits'] and all(edit['field'] in {'labor_hours','part_coating_route','subcontractor_total'} for edit in kwargs['edits']):
+  if scenario().get('coating'):estimation.load_sheet_processing_machinery=labor.load_sheet_processing_machinery
   return estimation.save_object_detail_material_edits(**kwargs)
  front_edits=[edit for edit in kwargs['edits'] if edit['field']=='front_material']
  assert len(kwargs['edits'])==1 or (scenario().get('coating') and len(front_edits)==1
