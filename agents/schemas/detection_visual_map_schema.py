@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+import unicodedata
 from typing import Any
 
 VISUAL_EVIDENCE_CLASSES = {
@@ -51,29 +53,100 @@ class DetectionVisualMapSchemaError(ValueError):
     pass
 
 
-def normalize_detection_representation_kinds(result: Any) -> tuple[Any, list[dict[str, Any]]]:
-    """Normalize the observed provider spelling at Discovery ingress only.
+# Provider labels are open text. Only these values are used by geometry and
+# membership rules. Keep projection direction and drawing purpose distinct.
+_VIEW_KIND_ALIASES = {
+    "plan_view": ("plan", "top", "top_view", "top_plan", "view_from_above", "technical_plan",
+                  "plan_drawing", "orthographic_plan", "plan_projection", "view_in_plan",
+                  "вид_сверху", "מבט_על", "תכנית_מבט_על"),
+    "bottom_view": ("underside", "underside_view", "bottom_plan", "view_from_below", "вид_снизу"),
+    "architectural_plan": (),
+    "floor_plan": ("architectural_floor_plan", "floor_layout", "level_plan",
+                   "whole_floor_plan", "план_этажа", "תכנית_קומה", "תוכנית_קומה"),
+    "ceiling_plan": ("reflected_ceiling_plan", "rcp", "план_потолка"),
+    "location_plan": ("site_plan", "key_plan", "location_map", "ситуационный_план"),
+    "elevation": ("orthographic_elevation", "elevation_view", "technical_elevation",
+                  "elevation_drawing", "vertical_view", "фасад", "חזית"),
+    "front_elevation": ("front", "front_view", "front_elevation_view", "frontal_elevation", "вид_спереди"),
+    "rear_elevation": ("rear", "rear_view", "back_view", "back_elevation", "вид_сзади"),
+    "side_elevation": ("side", "side_view", "end_elevation", "end_view", "lateral_elevation", "вид_сбоку"),
+    "left_elevation": ("left_view", "left_side_elevation", "вид_слева"),
+    "right_elevation": ("right_view", "right_side_elevation", "вид_справа"),
+    "interior_view": ("inside_view", "internal_view", "вид_изнутри", "מבט_פנים"),
+    "exterior_view": ("outside_view", "external_view", "вид_снаружи", "מבט_חוץ"),
+    "section": ("section_view", "cross_section", "longitudinal_section", "cutaway_view",
+                "sectional_view", "section_drawing", "разрез", "сечение", "חתך"),
+    "detail": ("detail_view", "detail_drawing", "enlarged_detail", "connection_detail",
+               "construction_detail", "детальный_вид", "узел", "פרט"),
+    "isometric_technical": (
+        "isometric", "isometry", "isometric_view", "isometric_3d", "technical_isometric",
+        "technical_isometric_view", "isometric_projection",
+        "isometric_technical_perspective", "axonometric", "axonometry", "axonometric_view",
+        "axonometric_projection", "technical_axonometric",
+        "technical_axonometric_view", "axonometric_technical", "изометрия",
+        "аксонометрия", "איזומטריה", "אקסונומטריה",
+    ),
+    # A construction line drawing can supply full membership evidence. Its
+    # axonometric or isometric projection does not turn it into a 3D attachment.
+    "technical_3d_line_drawing": ("axonometric_line_drawing", "isometric_line_drawing",
+                                 "axonometric_drawing", "isometric_drawing"),
+    "assembly_view": ("technical_assembly", "assembly_drawing"),
+    "technical_drawing": (),
+    "perspective_view": ("perspective", "technical_perspective", "перспектива"),
+    "3d_view": ("3d", "three_dimensional_view", "трёхмерный_вид"),
+    "exploded_view": ("exploded", "exploded_diagram", "exploded_isometric", "assembly_exploded_view"),
+    "presentation_render": ("render", "rendering", "3d_render", "presentation_rendering",
+                            "isometric_render", "photorealistic_render", "photo", "photograph",
+                            "render_view", "rendered_view", "visualization", "visualisation",
+                            "рендер", "фоторендер", "визуализация", "הדמיה", "הדמייה"),
+    "title_block": ("drawing_title_block", "title_panel", "sheet_title_block", "штамп", "כותרת_גיליון"),
+    "text_notes": ("notes", "text", "text_block", "document_text", "text_specification",
+                   "specification_text", "specification_notes", "general_notes", "примечания", "מפרט"),
+    "schedule": ("tabular_schedule", "door_schedule", "finish_schedule", "hardware_schedule", "ведомость"),
+    "table": ("specification_table", "material_table", "dimension_table"),
+    "legend": ("drawing_legend", "symbol_legend", "условные_обозначения"),
+    "title_page": ("cover_page",),
+    "material_sample": ("finish_sample", "material_swatch"),
+    "sheet_index": ("sheet_list", "drawing_index"),
+    "diagram": ("schematic", "schematic_view"),
+    "native_pdf_graphic_placement": (),
+    "continuous_consolidated_depiction": (),
+    "unknown": ("unclassified", "unspecified", "other", "unrecognized"),
+}
 
-    Technical isometrics retain their established attachment-only semantics.
-    Unknown kinds and malformed rows are left for the existing validators.
-    The input remains intact, and the audit preserves every original spelling.
-    """
+_VIEW_KIND_BY_TOKEN = {
+    token: canonical
+    for canonical, aliases in _VIEW_KIND_ALIASES.items()
+    for token in (canonical, *aliases)
+}
+
+
+def normalize_detection_view_kind(value: str) -> str:
+    """Resolve known spelling variants without inferring an ambiguous projection."""
+    token = unicodedata.normalize("NFKC", value).strip().casefold()
+    token = re.sub(r"[\s_‐‑‒–—-]+", "_", token)
+    return _VIEW_KIND_BY_TOKEN.get(token, "unknown")
+
+
+def normalize_detection_representation_kinds(result: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Normalize provider labels while preserving group IDs and an audit of changes."""
     if not isinstance(result, dict) or not isinstance(result.get("visual_groups"), list):
         return result, []
-    groups = result["visual_groups"]
-    audit = [
-        {"group_id": group.get("group_id"), "page_number": group.get("page_number"),
-         "from": "isometric_3d", "to": "isometric_technical"}
-        for group in groups
-        if isinstance(group, dict) and group.get("representation_kind") == "isometric_3d"
-    ]
-    if not audit:
-        return result, []
-    return {**result, "visual_groups": [
-        {**group, "representation_kind": "isometric_technical"}
-        if isinstance(group, dict) and group.get("representation_kind") == "isometric_3d"
-        else group for group in groups
-    ]}, audit
+    groups, audit = [], []
+    for group in result["visual_groups"]:
+        raw = group.get("representation_kind") if isinstance(group, dict) else None
+        if isinstance(raw, str) and raw.strip():
+            kind = normalize_detection_view_kind(raw)
+            if kind != raw:
+                audit.append({
+                    "group_id": group.get("group_id"),
+                    "page_number": group.get("page_number"),
+                    "from": raw,
+                    "to": kind,
+                })
+                group = {**group, "representation_kind": kind}
+        groups.append(group)
+    return ({**result, "visual_groups": groups} if audit else result), audit
 
 
 def normalize_detection_visual_map_group_ids(result: dict[str, Any]) -> dict[str, Any]:

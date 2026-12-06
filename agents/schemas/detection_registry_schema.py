@@ -7,6 +7,8 @@ from decimal import Decimal, InvalidOperation
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
+from agents.schemas.detection_visual_map_schema import normalize_detection_view_kind
+
 if TYPE_CHECKING:
     from agents.detection_dimension_chains import DimensionChainMatch
 
@@ -66,7 +68,7 @@ ATTACHMENT_ONLY_REPRESENTATION_KINDS = frozenset({
 
 def requires_technical_attachment(representation_kind: object) -> bool:
     """Retain the View class while sharing render attachment behavior."""
-    return str(representation_kind or "").strip().lower() in ATTACHMENT_ONLY_REPRESENTATION_KINDS
+    return normalize_detection_view_kind(str(representation_kind or "")) in ATTACHMENT_ONLY_REPRESENTATION_KINDS
 
 
 def project_attachment_only_hypotheses(

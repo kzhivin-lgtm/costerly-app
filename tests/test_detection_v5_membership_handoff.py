@@ -1,5 +1,6 @@
 from io import BytesIO
 
+import pytest
 from PIL import Image, ImageDraw
 
 from agents.anthropic_adapter import (
@@ -9,6 +10,7 @@ from agents.anthropic_adapter import (
     format_detection_v5_review_handoff,
 )
 from agents.detection_pixel_outlines import (
+    comparable_horizontal_spans,
     measure_view_outlines,
     rectangular_outline_size,
     same_page_outline_context,
@@ -183,10 +185,11 @@ def test_hebrew_ocr_automatically_gets_the_shared_reference_in_both_stages():
     assert "document.interior_view" in {row["id"] for row in reference["terms"]}
 
 
-def test_elevation_and_plan_share_a_horizontal_span_without_a_two_axis_match():
+@pytest.mark.parametrize("plan_kind", ["plan_view", "plan", "Technical Plan", "מבט על"])
+def test_elevation_and_plan_share_a_horizontal_span_without_a_two_axis_match(plan_kind):
     groups = [
         {"group_id": "elevation", "page_number": 1, "representation_kind": "elevation"},
-        {"group_id": "plan", "page_number": 1, "representation_kind": "plan_view"},
+        {"group_id": "plan", "page_number": 1, "representation_kind": plan_kind},
     ]
     bbox = {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 280, "bottom_right_y": 340}
     crops, frames, packages = [], [], []
@@ -215,3 +218,13 @@ def test_elevation_and_plan_share_a_horizontal_span_without_a_two_axis_match():
     assert candidate["pixel_horizontal_span"] == {"left_px": 215, "right_px": 215, "match": True}
     assert "pixel_outline" not in candidate
     assert not edges
+
+
+@pytest.mark.parametrize("kind", ["floor_plan", "architectural floor plan", "bottom_view", "location_plan"])
+def test_other_plan_like_views_do_not_compare_width_to_elevation(kind):
+    groups = [
+        {"group_id": "elevation", "page_number": 1, "representation_kind": "elevation"},
+        {"group_id": "plan", "page_number": 1, "representation_kind": kind},
+    ]
+    assert not comparable_horizontal_spans(*groups)
+    assert not same_page_outline_context(groups, [("elevation", "plan")], {}, {"elevation": 500, "plan": 500})

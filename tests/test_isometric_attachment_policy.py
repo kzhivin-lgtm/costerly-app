@@ -12,6 +12,7 @@ from agents.anthropic_adapter import (
 )
 from agents.schemas.detection_registry_schema import (
     partition_detection_presentation_render_components, project_attachment_only_hypotheses,
+    requires_technical_attachment,
 )
 
 
@@ -126,17 +127,42 @@ def test_isometric_explicit_endpoint_cannot_bridge_technical_hypotheses():
     assert projected[0]["evidence"] == [{"group_id_a": "a", "group_id_b": "b"}]
 
 
-def test_provider_kind_normalization_preserves_input_ids_and_unknown_values():
+def test_provider_kind_normalization_preserves_ids_and_audits_original_spelling():
     from agents.schemas.detection_visual_map_schema import normalize_detection_representation_kinds
-    payload = {"visual_groups": [group("iso", "isometric_3d"), group("front", "orthographic_elevation"),
-                                 group("unknown", "unrecognized"), None], "classifications": []}
+
+    variants = {
+        "isometric_3d": "isometric_technical",
+        "Technical Axonometric View": "isometric_technical",
+        "axonometric_line_drawing": "technical_3d_line_drawing",
+        "Isometric Line Drawing": "technical_3d_line_drawing",
+        "orthographic_elevation": "elevation",
+        "FRONT-VIEW": "front_elevation",
+        "plan": "plan_view",
+        "מבט על": "plan_view",
+        "вид сверху": "plan_view",
+        "Architectural Floor Plan": "floor_plan",
+        "section view": "section",
+        "Exploded diagram": "exploded_view",
+        "Photorealistic render": "presentation_render",
+        "Unclassified fabrication view": "unknown",
+    }
+    payload = {
+        "visual_groups": [group(f"g-{n}", kind) for n, kind in enumerate(variants)] + [None],
+        "classifications": [],
+    }
     before = deepcopy(payload)
     normalized, audit = normalize_detection_representation_kinds(payload)
     assert payload == before
-    assert [g["group_id"] for g in normalized["visual_groups"] if g] == ["iso", "front", "unknown"]
-    assert normalized["visual_groups"][0]["representation_kind"] == "isometric_technical"
-    assert normalized["visual_groups"][2:] == before["visual_groups"][2:]
-    assert audit == [{"group_id": "iso", "page_number": 1, "from": "isometric_3d", "to": "isometric_technical"}]
+    normalized_groups = normalized["visual_groups"][:-1]
+    assert normalized["visual_groups"][-1] is None
+    assert [g["group_id"] for g in normalized_groups] == [g["group_id"] for g in before["visual_groups"][:-1]]
+    assert [g["representation_kind"] for g in normalized_groups] == list(variants.values())
+    assert [(row["from"], row["to"]) for row in audit] == list(variants.items())
     assert normalize_detection_representation_kinds(normalized) == (normalized, [])
     for malformed in [None, [], {}, {"visual_groups": "wrong"}]:
         assert normalize_detection_representation_kinds(malformed) == (malformed, [])
+
+
+@pytest.mark.parametrize("kind", ["axonometric_line_drawing", "isometric_line_drawing", "technical_3d_line_drawing"])
+def test_technical_line_drawing_can_keep_its_existing_membership(kind):
+    assert not requires_technical_attachment(kind)

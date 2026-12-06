@@ -108,6 +108,7 @@ from agents.schemas.detection_visual_map_schema import (
     DETECTION_VISUAL_MAP_JSON_SCHEMA,
     normalize_detection_visual_map_group_ids,
     normalize_detection_representation_kinds,
+    normalize_detection_view_kind,
     validate_detection_visual_map,
 )
 from agents.schemas.detection_schema import (
@@ -7633,7 +7634,7 @@ def consolidate_detection_v5_source_degraded_continuity_groups(
                 " ".join(str(member.get("visual_description") or "").split())
                 for member in members
             ),
-            "representation_kind": "continuous consolidated depiction",
+            "representation_kind": "continuous_consolidated_depiction",
             "source_group_ids": member_ids,
             "continuity_observation": observations_by_canonical[canonical_group_id],
         })
@@ -9369,8 +9370,9 @@ def _prepare_detection_v5_source_degraded_visual_inventory(
     raw_page_coverage: object,
     page_count: int,
     page_frames: dict[int, dict[str, int]],
+    kind_audit: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
-    """Validate and canonically ID a neutral source-degraded Island map."""
+    """Validate and normalize a neutral source-degraded Island map."""
     page_coverage = validate_detection_v5_discovery_page_coverage(
         raw_page_coverage,
         visual_groups=raw_visual_groups,
@@ -9381,9 +9383,14 @@ def _prepare_detection_v5_source_degraded_visual_inventory(
     _validate_source_degraded_visual_geometry(
         raw_visual_groups, page_frames=page_frames,
     )
+    normalized, changes = normalize_detection_representation_kinds({
+        "visual_groups": raw_visual_groups,
+    })
+    if kind_audit is not None:
+        kind_audit.extend(changes)
     visual_map = validate_detection_visual_map(
         normalize_detection_visual_map_group_ids(
-            _visual_map_from_registry_groups(raw_visual_groups),
+            _visual_map_from_registry_groups(normalized["visual_groups"]),
         ),
         require_evidence_class=False,
     )
@@ -9884,6 +9891,7 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
     inventory_response: Any = None
     inventory_payload: Any = None
     inventory_summary: dict[str, Any]
+    source_degraded_kind_audit: list[dict[str, Any]] = []
     from agents.detection_geometry_guard import DiscoveryGeometryGuard
     geometry_guard = DiscoveryGeometryGuard(_normalize_registry_group_bboxes, _normalize_registry_group_core_bboxes)
     geometry_provider_calls = []
@@ -9956,6 +9964,7 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
                     raw_page_coverage=inventory_payload["page_coverage"],
                     page_count=len(page_images),
                     page_frames=page_frames,
+                    kind_audit=source_degraded_kind_audit,
                 )
             )
         except (json.JSONDecodeError, KeyError, ValueError, RuntimeError, TimeoutError,
@@ -10235,6 +10244,7 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
         "source_capability": source_capability,
         "page_frame_audit": page_frame_audit,
         "neutral_island_map": inventory_summary,
+        "representation_kind_normalization_audit": source_degraded_kind_audit,
         "discovery_geometry": geometry_guard.audit,
         "geometry_provider_calls": geometry_provider_calls,
         "pairwise_audit": audit_summary,
@@ -11707,6 +11717,10 @@ def run_anthropic_detection_visual_registry_agent(
                 targets=v75_conflict_targets,
                 decisions=v75_conflict_decisions,
             )
+            proposal_discovery_payload, kind_audit = normalize_detection_representation_kinds(
+                proposal_discovery_payload,
+            )
+            representation_kind_normalization_audit.extend(kind_audit)
             v75_conflict_resolver_audit.update(resolver_audit)
             v75_conflict_resolver_audit["decisions"] = applied_audit
         except Exception as exc:
@@ -11733,7 +11747,7 @@ def run_anthropic_detection_visual_registry_agent(
         for groups in (proposal_for_review["visual_groups"], proposal_discovery_payload["visual_groups"]):
             for group in groups:
                 if correction := role_corrections.get(group["group_id"]):
-                    group["representation_kind"] = correction["role"]
+                    group["representation_kind"] = normalize_detection_view_kind(correction["role"])
     (
         v714_required_conflict_pairs,
         v714_conflict_membership_audit,

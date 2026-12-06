@@ -3,7 +3,13 @@
 from io import BytesIO
 from itertools import combinations
 
-OUTLINE_PROJECTIONS = frozenset({"elevation", "plan_view", "section", "section_view"})
+from agents.schemas.detection_visual_map_schema import normalize_detection_view_kind
+
+_WIDTH_ELEVATIONS = {"elevation", "front_elevation", "rear_elevation"}
+OUTLINE_PROJECTIONS = frozenset({
+    *_WIDTH_ELEVATIONS, "side_elevation", "left_elevation", "right_elevation",
+    "plan_view", "section",
+})
 
 
 def _line_boxes(mask, *, minimum_span, horizontal):
@@ -130,17 +136,24 @@ def measure_view_outlines(visual_groups, required_pairs, crops, crop_audit):
 
 
 def comparable_outlines(left: dict, right: dict) -> bool:
+    left_kind, right_kind = (
+        normalize_detection_view_kind(str(view.get("representation_kind") or ""))
+        for view in (left, right)
+    )
     return bool(
         left.get("page_number") and left["page_number"] == right.get("page_number")
-        and left.get("representation_kind") == right.get("representation_kind")
-        and left.get("representation_kind") in OUTLINE_PROJECTIONS
+        and left_kind == right_kind and left_kind in OUTLINE_PROJECTIONS
     )
 
 
 def comparable_horizontal_spans(left: dict, right: dict) -> bool:
+    kinds = {
+        normalize_detection_view_kind(str(view.get("representation_kind") or ""))
+        for view in (left, right)
+    }
     return bool(
         left.get("page_number") and left["page_number"] == right.get("page_number")
-        and {left.get("representation_kind"), right.get("representation_kind")} == {"elevation", "plan_view"}
+        and "plan_view" in kinds and kinds & _WIDTH_ELEVATIONS
     )
 
 
