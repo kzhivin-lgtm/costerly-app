@@ -126,6 +126,7 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
         raise ValueError("duplicate Detection island")
     # Preserve raw proposal aliases appearing inside verbatim observations.
     aliases = {}
+    view_kinds = {}
     for group in (audit.get("registry_decision_audit") or {}).get("visual_groups", []):
         matches = [p for p in packages if p["page_number"] == group["page_number"] and p["bbox"] == group["bbox"]]
         if published_partition and not matches:
@@ -133,6 +134,9 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
         if len(matches) != 1:
             raise ValueError("ambiguous Detection alias mapping")
         aliases[group["group_id"]] = matches[0]["visual_group_id"]
+        kind = group.get("representation_kind")
+        if isinstance(kind, str) and kind:
+            view_kinds[matches[0]["visual_group_id"]] = kind
     objects, owned = [], set()
     packages_by_id = {p["visual_group_id"]: p for p in packages}
     frames = {f["page_number"]: f for f in audit.get("v5_9_coordinate_frame_audit", [])}
@@ -150,6 +154,8 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
             owned.add(sid)
             island = dict(island_id=sid, local_view_id=local["view_id"],
                           page_number=local["page_number"], bbox=deepcopy(local["bbox"]))
+            if sid in view_kinds:
+                island["detection_view_kind"] = view_kinds[sid]
             frame = frames.get(local["page_number"])
             if frame and (frame.get("source") == "mistral_page_dimensions" or published_partition):
                 dims = frame["fusion_dimensions"]

@@ -35,12 +35,26 @@ AXONOMETRIC = "Axonometric view"
 PROJECTIONS = ELEVATION_PROJECTIONS | {
     AXONOMETRIC, "Top view", "Section", "Detail", "Render", "Room plan", "Other"
 }
+# Only Detection types with a specific, corresponding Estimation projection.
+DETECTION_PROJECTION_HINTS = {
+    "front_elevation": "Front elevation",
+    "rear_elevation": "Rear view",
+    "side_elevation": "Side view",
+    "left_elevation": "Side view",
+    "right_elevation": "Side view",
+    "plan_view": "Top view",
+    "section": "Section",
+    "detail": "Detail",
+    "isometric_technical": AXONOMETRIC,
+}
 ISLAND_MAP = """Classify every supplied drawing crop by projection. Axonometric
 shows multiple axes in a pictorial view. A top view shows the object from above.
 A front elevation displays the operating faces of a cabinet wing. A rear or
 side view may display the exterior, or another working elevation of the same
 object. Section requires evidence of a cut. Use one supplied exact projection
-per Island. Based on all Islands of an object, name the object in up to three
+per Island. Reuse the frozen Detection membership. Its detection_view_kind is
+a source hint for the projection; refine it only where the drawing warrants.
+Use Other when a projection cannot be established. Based on all Islands of an object, name the object in up to three
 words, describe its arrangement briefly, and list a few construction or finish
 characteristics. Keep visible evidence separate from uncertainty. Use
 Detection's normalized values only if clearly relevant to the named feature.
@@ -66,7 +80,7 @@ Treat a clear wood-grain pattern on a sheet or panel as veneer and choose veneer
 as the estimating substrate when the drawing does not specify a different material.
 Do not infer solid wood from grain, colour or a species name. Choose "solid_wood" only
 if a drawing note explicitly specifies solid wood for that role. For "solid_wood" also
-return "source_ref" from material_notes and a verbatim "source_quote" naming the role
+return "source_ref" from manufacturing_sources.source_text and a verbatim "source_quote" naming the role
 and solid material. If a note specifies another material, omit that role here.
 Use drawings and annotations to identify the surfaces that remain exposed after
 installation. A render, when present, is additional evidence. A common exterior
@@ -178,28 +192,47 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
         by_object.setdefault(view["object_id"], []).append(vid)
     context = {"objects": by_object, "projections": sorted(PROJECTIONS),
                "detection": detection}
+    hints = {
+        (obj["object_id"], island["island_id"]): DETECTION_PROJECTION_HINTS.get(island.get("detection_view_kind"))
+        for obj in detection["objects"] for island in obj.get("islands", ())
+    }
     from use_cases.estimation_requirements import source_ledger, context_for_sources, bind_understanding, requirement_prompt
     ledger = source_ledger(inputs, by_object)
     context["manufacturing_sources"] = context_for_sources(ledger)
     notes = {oid: {ref: text.splitlines() for ref, text in blocks.items()} for oid, blocks in ledger.items()}
-    if include_worktop_cutouts:
-        from use_cases.estimation_cb_geometry_parts import (
-            SOLID_WOOD, VENEERED_MDF, VISIBLE_GRAIN_ROLES, is_explicit_solid_wood_note,
-        )
-        context["material_notes"] = notes
+    from use_cases.estimation_cb_geometry_parts import (
+        SOLID_WOOD, VENEERED_MDF, VISIBLE_GRAIN_ROLES, is_explicit_solid_wood_note,
+    )
     content = [payload(context)]
     for vid in images:
         content.extend(images[vid][:2])
 
     def bind(raw):
         from tools.estimation_understanding_contract import canonical_projection
-        raw["islands"] = {vid: canonical_projection(projection, PROJECTIONS)
-                          for vid, projection in raw["islands"].items()}
-        if (raw["islands"].keys() != views.keys() or
-                not set(raw["islands"].values()) <= PROJECTIONS or
-                raw["understanding"].keys() != by_object.keys()):
-            raise ValueError("Island Map must classify each input Island and object")
-        bind_understanding(raw["understanding"], ledger)
+        supplied_projections = raw["islands"]
+        supplied_understanding = raw["understanding"]
+        if (not isinstance(supplied_projections, dict) or not isinstance(supplied_understanding, dict)
+                or supplied_projections.keys() - views.keys() or supplied_understanding.keys() - by_object.keys()):
+            raise ValueError("Island Map contains invalid or foreign object or view identities")
+        projections = {}
+        issues = {}
+        for vid, view in views.items():
+            try:
+                projections[vid] = canonical_projection(supplied_projections.get(vid), PROJECTIONS)
+            except (ValueError, TypeError):
+                projections[vid] = hints.get((view["object_id"], vid)) or "Other"
+            if projections[vid] == "Other":
+                issues.setdefault(view["object_id"], []).append({
+                    "reason": "projection_unresolved", "view_id": vid,
+                })
+        for oid in by_object:
+            if not isinstance(supplied_understanding.get(oid), dict):
+                supplied_understanding[oid] = {"name": "", "description": "", "characteristics": []}
+                issues.setdefault(oid, []).append({"reason": "object_understanding_unresolved"})
+        raw["islands"] = projections
+        if issues:
+            raw["understanding_issues"] = issues
+        bind_understanding(supplied_understanding, ledger)
         if include_worktop_cutouts:
             for oid, understanding in raw["understanding"].items():
                 if "finish_surfaces" in understanding:
@@ -238,11 +271,10 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
     if include_worktop_cutouts:
         from tools.estimation_horizontal_instructions import horizontal_instructions
         system += horizontal_instructions()
-    system += requirement_prompt()
+    system += requirement_prompt(include_schema=False)
     max_tokens = min(5000 + 3000 * len(by_object), 24000) if include_worktop_cutouts else 5000
     from agents.anthropic_adapter import strip_schema_for_claude
     from tools.estimation_understanding_contract import response_schema
-    from use_cases.estimation_cb_geometry_parts import VISIBLE_GRAIN_ROLES
     request = provider_request(system, content, max_tokens=max_tokens)
     request["output_config"]["format"] = {"type":"json_schema", "schema":strip_schema_for_claude(
         response_schema(views, by_object, PROJECTIONS, VISIBLE_GRAIN_ROLES, MAX_FINISH_SURFACES,
@@ -342,15 +374,15 @@ def run_initial(geometry, key, source, output, *, resume=False, request_provider
     with ThreadPoolExecutor(max_workers=3) as pool:
         map_call = pool.submit(classify_islands, invoke, views, images, source["detection_context"],
                                include_worktop_cutouts=component_pdf is not None, inputs=source.get("inputs", ()))
-        if any(not any(view["arrows"] and oblique_evidence(view)
-                       for view in views.values() if view["object_id"] == oid)
-               for oid in {view["object_id"] for view in views.values()}):
-            front_call = pool.submit(invoke, "front", request, lambda raw: bind_source_front(raw, frames))
-        else:
-            front_call = None
+        front_objects = {view["object_id"] for view in views.values()} - {
+            view["object_id"] for view in views.values() if view["arrows"] and oblique_evidence(view)
+        }
+        front_call = (pool.submit(invoke, "front", request, lambda raw: bind_source_front(raw, frames))
+                      if front_objects else None)
         component_call = None
+        page_review_calls = []
         if component_pdf is not None:
-            from tools.estimation_v9_source_review import read_front_components
+            from tools.estimation_v9_source_review import read_front_components, submit_original_sheet_reviews
 
             captions = {}
             with pymupdf.open(component_pdf) as pdf:
@@ -363,8 +395,23 @@ def run_initial(geometry, key, source, output, *, resume=False, request_provider
                         captions[vid] = caption, leaders
             component_call = pool.submit(read_front_components, invoke, views, images, provider_request, payload,
                                          captions=captions, image_block=image_block)
-        island_map = map_call.result()
-        front = front_call.result()["faces"] if front_call else []
+            with pymupdf.open(component_pdf) as pdf:
+                page_review_calls = submit_original_sheet_reviews(
+                    pdf, invoke, provider_request, payload, image_block, executor=pool,
+                )
+        try:
+            island_map = map_call.result()
+        except Exception:
+            for future in page_review_calls:
+                future.cancel()
+            raise
+        try:
+            front = front_call.result()["faces"] if front_call else []
+        except (RuntimeError, ValueError):
+            front = []
+            issues = island_map.setdefault("understanding_issues", {})
+            for oid in sorted(front_objects):
+                issues.setdefault(oid, []).append({"reason": "front_proposal_unavailable"})
         observations, review = None, None
         if component_call:
             try:
@@ -373,7 +420,8 @@ def run_initial(geometry, key, source, output, *, resume=False, request_provider
             except (RuntimeError, ValueError) as exc:
                 observations = []
                 review = {"status": "review_failed", "error": str(exc)}
-    return views, frames, images, invoke, island_map, front, source_hash, observations, review
+        page_reviews = [future.result() for future in page_review_calls]
+    return views, frames, images, invoke, island_map, front, source_hash, observations, review, page_reviews
 
 
 EXPLICIT_FRONT = """Read the actual printed callouts and their leaders on this
@@ -959,7 +1007,6 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
     v9 = version == "9"
     saved_dimensions = args.saved_dimension_inventory if v9 else None
     if v9:
-        from tools.estimation_v9_source_review import review_original_sheets
         from use_cases.estimation_shelf_recovery import recover_fixed_shelves
         from use_cases.estimation_v9_inventory import (
             add_inventory_geometry, apply_source_findings, bind_native_components, check_inventory, check_parts,
@@ -975,7 +1022,8 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
     if packet["source_sha256"][args.key] != sha256(args.pdf.read_bytes()).hexdigest():
         raise ValueError("Geometry packet belongs to a different PDF")
     report_estimation_stage(on_stage, "geometry_ready")
-    views, frames, images, invoke, island_map, front, source_hash, component_observations, front_review = run_initial(
+    (views, frames, images, invoke, island_map, front, source_hash,
+     component_observations, front_review, page_reviews) = run_initial(
         geometry, args.key, {"detection_context": detection, "inputs": source.get("inputs", ())},
         args.output, resume=args.resume,
         request_provider=request_provider, component_pdf=args.pdf if v9 else None)
@@ -1000,8 +1048,6 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
         apply_source_findings(inventory, views.values(), front_findings)
         (args.output / "object-inventory-draft.json").write_text(
             json.dumps(inventory, ensure_ascii=False, indent=2) + "\n")
-        with pymupdf.open(args.pdf) as pdf:
-            page_reviews = review_original_sheets(pdf, invoke, provider_request, payload, image_block)
         inventory = check_inventory(inventory, views.values(), page_reviews)
         if not args.parts_profile:
             from use_cases.estimation_native_casework import recover_named_coat_hooks

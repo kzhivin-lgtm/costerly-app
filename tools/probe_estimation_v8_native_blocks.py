@@ -14,6 +14,8 @@ from tools.probe_cb_block_boundaries import (
 
 def orthographic_blocks(*, views, projections, faces, detection, frame_pairs=None, extensions=None):
     elevations = sorted(vid for vid, role in projections.items() if role in ELEVATION_PROJECTIONS)
+    if not elevations:
+        return {"elevation_ids": [], "blocks": [], "object_parts": []}
     report = build_report(views, faces, detection, elevations)
     obj, = [row for row in detection["objects"] if row["object_id"] == report["object_id"]]
     options = set()

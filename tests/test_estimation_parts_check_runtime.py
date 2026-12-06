@@ -15,7 +15,7 @@ def test_real_pipeline_emits_only_completed_stage_boundaries(monkeypatch, tmp_pa
     from argparse import Namespace
     import pymupdf
     from tools import probe_estimation_v8_3 as pipeline, estimation_block_geometry as geometry
-    from tools import estimation_geometry_parts as parts_engine, estimation_v9_source_review as review
+    from tools import estimation_geometry_parts as parts_engine
     from use_cases import estimation_v9_inventory as inventory, estimation_object_inventory as objects
     from use_cases import estimation_lighting_ownership as lighting
     from use_cases import estimation_display_parts as display, estimation_door_hardware as hardware
@@ -37,7 +37,7 @@ def test_real_pipeline_emits_only_completed_stage_boundaries(monkeypatch, tmp_pa
         if fail_understanding:
             raise ValueError("understanding failed")
         events.append("understanding")
-        return {}, {}, {}, None, {"islands": [], "understanding": {}}, {}, "hash", {}, {}
+        return {}, {}, {}, None, {"islands": [], "understanding": {}}, {}, "hash", {}, {}, []
     monkeypatch.setattr(pipeline, "run_initial", initial)
     monkeypatch.setattr(pipeline, "find_front_and_blocks", lambda *_, **kw: {})
     monkeypatch.setattr(pipeline, "native_locator", lambda *_: None)
@@ -47,7 +47,6 @@ def test_real_pipeline_emits_only_completed_stage_boundaries(monkeypatch, tmp_pa
     monkeypatch.setattr(objects, "reconcile_object_inventory", lambda *_: {})
     monkeypatch.setattr(inventory, "bind_native_components", lambda *_: None)
     monkeypatch.setattr(inventory, "apply_source_findings", lambda *_: None)
-    monkeypatch.setattr(review, "review_original_sheets", lambda *_: [])
     monkeypatch.setattr(inventory, "check_inventory", lambda *_: events.append("inventory") or {"objects": {}})
     monkeypatch.setattr(pipeline, "_write_inventory_check", lambda *_: None)
     monkeypatch.setattr(geometry, "run_block_geometry", lambda *_, **kw: events.append("blocks") or {"objects": {}})
@@ -256,3 +255,35 @@ def test_parts_check_status_survives_usage_write_failure(monkeypatch, pipeline_f
         assert json.loads(upload["payload"])["sheet_layout"] == {
             "version": "cnc_sheet_layout_v1", "estimate_id": "estimate",
         }
+
+
+def test_independent_page_review_can_finish_while_island_map_is_running(monkeypatch, tmp_path):
+    import json
+    from threading import Event
+
+    import pymupdf
+
+    from tools import probe_estimation_v8_3 as pipeline
+
+    source_pdf = tmp_path / "source.pdf"
+    with pymupdf.open() as document:
+        document.new_page()
+        document.save(source_pdf)
+    packet = tmp_path / "estimation-offline-all-islands-evidence.json"
+    packet.write_text(json.dumps({"documents": {"doc": []}}))
+    monkeypatch.setattr(pipeline, "prepare", lambda *_args, **_kwargs: ({}, {}, "source"))
+    monkeypatch.setattr(pipeline, "island_content", lambda *_args: {})
+    page_reviewed = Event()
+
+    def invoke(stage, _request, validate):
+        if stage == "island-map":
+            assert page_reviewed.wait(3), "independent page review waited on Island Map"
+            return validate({"islands": {}, "understanding": {}})
+        assert stage == "v9-inventory-page-001"
+        result = validate({"findings": []})
+        page_reviewed.set()
+        return result
+
+    outcome = pipeline.run_initial(tmp_path, "doc", {"detection_context": {"objects": []}}, tmp_path,
+                                   request_provider=invoke, component_pdf=source_pdf)
+    assert outcome[-1] == [{"page": 1, "status": "reviewed", "findings": []}]

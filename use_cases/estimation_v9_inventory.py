@@ -471,8 +471,11 @@ def check_parts(analyze, inventory_with_parts, parts):
                 component["scope_ids"] = scope_ids
                 statuses = {scopes[scope_id]["parts_status"] for scope_id in scope_ids}
                 component["status"] = statuses.pop() if len(statuses) == 1 else "pending_decomposition"
-        issues = [{"item_id": scope["block_id"], "reason": "block_construction_pending"}
-                  for scope in part_blocks if scope.get("construction_pending")]
+        issues = list(analyze.get("understanding_issues", {}).get(oid, ()))
+        if (inventory_with_parts.get("front_component_review") or {}).get("status") == "review_failed":
+            issues.append({"reason": "front_component_review_unavailable"})
+        issues.extend({"item_id": scope["block_id"], "reason": "block_construction_pending"}
+                      for scope in part_blocks if scope.get("construction_pending"))
         issues.extend({"source_ref":row["id"], "role":row["role"],
                        "reason":"front_part_"+row["status"], "scope_ids":row["scope_ids"]}
                       for row in result["front_part_dispositions"]

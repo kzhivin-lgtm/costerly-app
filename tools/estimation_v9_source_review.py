@@ -178,8 +178,8 @@ annotation_id unless you can read the matching indexed caption."""
     return invoke("v9-front-components", params, bind)
 
 
-def review_original_sheets(document, invoke, request, payload, image_block):
-    """Run an independent pass on full pages. A failed page stays explicitly open."""
+def submit_original_sheet_reviews(document, invoke, request, payload, image_block, *, executor):
+    """Queue independent page reviews without adding another provider pool."""
     def review(number, content):
         def bind(raw):
             return bind_findings(raw, page=number, roles=COMPONENT_ROLES, stage="inventory_check")
@@ -192,12 +192,18 @@ def review_original_sheets(document, invoke, request, payload, image_block):
             return {"page": number, "status": "review_failed", "error": str(exc), "findings": []}
         return {"page": number, "status": "reviewed", "findings": findings}
 
+    futures = []
+    for number, page in enumerate(document, 1):
+        scale = min(3, 2200 / max(page.rect.width, page.rect.height))
+        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+        content = [payload({"page": number, "allowed_roles": sorted(COMPONENT_ROLES)}),
+                   image_block(pixmap.tobytes("png"))]
+        futures.append(executor.submit(review, number, content))
+    return futures
+
+
+def review_original_sheets(document, invoke, request, payload, image_block):
+    """Run an independent pass on full pages. A failed page stays explicitly open."""
     with ThreadPoolExecutor(max_workers=3) as pool:
-        futures = []
-        for number, page in enumerate(document, 1):
-            scale = min(3, 2200 / max(page.rect.width, page.rect.height))
-            pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
-            content = [payload({"page": number, "allowed_roles": sorted(COMPONENT_ROLES)}),
-                       image_block(pixmap.tobytes("png"))]
-            futures.append(pool.submit(review, number, content))
+        futures = submit_original_sheet_reviews(document, invoke, request, payload, image_block, executor=pool)
         return [future.result() for future in futures]

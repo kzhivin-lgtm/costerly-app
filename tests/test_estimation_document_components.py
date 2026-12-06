@@ -608,3 +608,45 @@ def test_provisional_fixed_role_cannot_override_an_explicit_sliding_shelf_note()
     obs['a']['source']['evidence']='A fixed shelf, not a sliding shelf'
     obs['a']['source']['source_text']='Неподвижная полка'
     assert len(bind({'components':[physical_group('fixed_open_shelf',[100,100,900,120])]},obs,{'one':{}},views=physical_views())['components'])==1
+
+
+def test_correction_only_requests_images_of_affected_objects(monkeypatch):
+    from tools import estimation_document_components as components
+
+    first = physical_group("fixed_open_shelf", [100, 100, 900, 120])
+    corrected = measured_group([100, 100, 900, 120])
+    sibling = measured_group([100, 100, 900, 120])
+    sibling["object_id"] = "two"
+    for surface in sibling["surfaces"]:
+        surface["observation_ids"] = ["sibling"]
+        surface["physical_source"]["view_id"] = "sibling-view"
+        for measurement in surface["dimension_notes"]:
+            measurement["source_ref"] = "image:sibling-view"
+
+    observations = observed()
+    observations["sibling"] = {
+        **deepcopy(observations["a"]), "id": "sibling", "object_id": "two",
+        "source": {**observations["a"]["source"], "view_id": "sibling-view"},
+    }
+    monkeypatch.setattr(components, "candidates", lambda *_: observations)
+    views = physical_views()
+    views["sibling-view"] = {**views["front"], "view_id": "sibling-view", "object_id": "two"}
+    analyze = {"understanding": {"one": {}, "two": {}},
+               "islands": {"front": "Front elevation", "sibling-view": "Front elevation"}}
+    inventory = {"objects": {"one": {}, "two": {}}}
+    geometry = {"objects": {"one": {"printed_dimensions": {}}, "two": {"printed_dimensions": {}}}}
+
+    def invoke(stage, request, validate):
+        if not stage.endswith("correction"):
+            return validate({"components": [first, sibling]})
+        context = request["content"][0]
+        assert list(context["observations"]) == ["a"]
+        assert list(context["image_frames"]) == ["front"]
+        assert set(context["source_text"]) == {"one"}
+        return validate({"components": [corrected]})
+
+    result = components.resolve(invoke, [], analyze, inventory, views, {"front": [], "sibling-view": []},
+                                geometry, lambda _s, content, **_kw: {"output_config": {}, "content": content},
+                                lambda context: context)
+    assert {row["object_id"] for row in result["components"]} == {"one", "two"}
+    assert not result["audit"]["remaining_issues"]

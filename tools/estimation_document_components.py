@@ -418,12 +418,13 @@ def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None, detail_fram
         raise ValueError("Source component contract limit exceeded")
     valid,rejected=[],[]
     for group in raw["components"]:
+        owner = group.get("object_id") if isinstance(group, dict) else None
         try:
             result=_bind_strict({"components":[group]},observed,ledger,anchors,views,detail_frames)
             valid.extend(result["components"])
-            rejected.extend(result["audit"]["rejected"])
+            rejected.extend({**issue, "object_id": owner} for issue in result["audit"]["rejected"])
         except ValueError as exc:
-            rejected.append({"reason":str(exc),"supplied":deepcopy(group)})
+            rejected.append({"reason":str(exc),"supplied":deepcopy(group),"object_id":owner})
     ids=[{o["id"] for surface in group["surfaces"] for o in surface["observations"]} for group in valid]
     conflicting={i for i,first in enumerate(ids) for j,second in enumerate(ids) if i!=j and first&second}
     # Closely overlapping primary regions cannot prove two different sheet
@@ -552,7 +553,7 @@ def _dimension_detail_frames(views, images, anchors, view_ids):
     """Show small captions on native vertical dimension tracks at a readable scale."""
     from tools.probe_estimation_v7_4_visual_front import image_block
 
-    frames, content = {}, []
+    frames, content = {}, {}
     for vid in view_ids:
         view, blocks = views[vid], images.get(vid, ())
         if view["projection"] not in EDGE_PROJECTIONS or len(blocks) < 2:
@@ -627,7 +628,7 @@ def _dimension_detail_frames(views, images, anchors, view_ids):
                 frames[frame_id] = {"view_id": vid, "width": detail.width, "height": detail.height,
                                     "crop_px": crop, "view_size_px": clean.size,
                                     **({"vertical_span_px": span} if span else {})}
-                content.extend([{"type": "text", "text": f"{frame_id}: enlarged dimension track from {vid}, "
+                content.setdefault(vid, []).extend([{"type": "text", "text": f"{frame_id}: enlarged dimension track from {vid}, "
                                 f"width {detail.width}, height {detail.height} pixels. Caption evidence only."
                                 + (" Read the numeral between the two close ticks." if span else "")},
                                 image_block(data.getvalue())])
@@ -788,27 +789,41 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
         for scope in [*obj.get("blocks", ()), *obj.get("shared_parts", ())]
         for p in scope["parts"] if p["role"] in {"carcass_top", "carcass_bottom", "cabinet_shelf", "fixed_open_shelf", "pull_out_shelf", "shared_worktop"}]
         for oid,obj in (parts or {}).get("objects", {}).items() if oid in active}
-    base_context={"source_text":ledger,"source_requirements":required,"observations":observed,
-                  "normalized_dimension_anchors":anchors,"projections":analyze["islands"],
-                  "image_frames": {**full_frames, **detail_frames},
-                  "elevation_panel_candidates": elevations,
-                  "existing_horizontal_parts": existing_horizontal}
     raw_attempts=[]
-    def call(stage,context,validator):
-        content=[payload(context)]
-        for vid in view_ids:
+    def call(stage, extra_context, validator, *, scope):
+        scoped_views = [vid for vid in view_ids if views[vid]["object_id"] in scope]
+        scoped_observations = {key: row for key, row in observed.items() if row["object_id"] in scope}
+        scoped_anchors = {key: row for key, row in anchors.items() if row["object_id"] in scope}
+        full_scope = scope == active
+        context = {
+            "source_text": ledger if full_scope else {oid: notes for oid, notes in ledger.items() if oid in scope},
+            "source_requirements": required if full_scope else {oid: rows for oid, rows in required.items() if oid in scope},
+            "observations": scoped_observations,
+            "normalized_dimension_anchors": anchors if full_scope else scoped_anchors,
+            "projections": analyze["islands"] if full_scope else {vid: kind for vid, kind in analyze["islands"].items()
+                            if views[vid]["object_id"] in scope},
+            "image_frames": {key: frame for key, frame in {**full_frames, **detail_frames}.items()
+                             if frame["view_id"] in scoped_views},
+            "elevation_panel_candidates": {vid: panels for vid, panels in elevations.items()
+                                           if views[vid]["object_id"] in scope},
+            "existing_horizontal_parts": {oid: rows for oid, rows in existing_horizontal.items() if oid in scope},
+            **extra_context,
+        }
+        content = [payload(context)]
+        for vid in scoped_views:
             content.extend(images[vid][:4] if elevations.get(vid) else images[vid][:2])
-        content.extend(detail_content)
+        for vid in scoped_views:
+            content.extend(detail_content.get(vid, ()))
         from agents.anthropic_adapter import strip_schema_for_claude
         response_schema=schema()
         for branch in response_schema["properties"]["components"]["items"]["anyOf"]:
             fields = branch["properties"]
-            fields["object_id"]["enum"] = sorted(active)
+            fields["object_id"]["enum"] = sorted(scope)
             fields["role"]["enum"] = [r for r in fields["role"]["enum"]
-                                      if r != "led_strip_run" or any(o["role"] == "lighting" for o in observed.values())]
+                                      if r != "led_strip_run" or any(o["role"] == "lighting" for o in scoped_observations.values())]
             surface = fields["surfaces"]["items"]["properties"]
-            surface["observation_ids"]["items"]["enum"] = sorted(observed)
-            surface["physical_source"]["properties"]["view_id"]["enum"] = view_ids
+            surface["observation_ids"]["items"]["enum"] = sorted(scoped_observations)
+            surface["physical_source"]["properties"]["view_id"]["enum"] = scoped_views
         params=request(system,content,max_tokens=9000)
         params["output_config"]["format"]={"type":"json_schema","schema":strip_schema_for_claude(response_schema)}
         def validate(raw):
@@ -839,7 +854,7 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
         return bind(raw,observed,ledger,anchors,views,parts=parts,detail_frames=detail_frames)
 
     try:
-        result=call("manufacturing-source-components",base_context,bind_components)
+        result=call("manufacturing-source-components", {}, bind_components, scope=active)
         initial_raw=raw_attempts[-1]
     except (ValueError,RuntimeError,TimeoutError,APIError) as exc:
         result={"version":VERSION,"components":[],"audit":{"limit":MAX_COMPONENTS,"surface_limit":MAX_SURFACES,
@@ -851,6 +866,8 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
     if initial_issues:
         # Protect each physical component, including several shelves with the
         # same role. Role alone is not a physical identity.
+        owners = {issue.get("object_id") for issue in initial_issues}
+        correction_scope = owners if owners <= active and owners else active
         accepted_ids={c["id"] for c in result["components"]}
         original_groups=initial_raw.get("components",()) if isinstance(initial_raw,dict) else ()
         def identity(raw_group):
@@ -881,7 +898,7 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
             replacement=[];replacement_bound=[]
             thickness_additions={}
             for c in raw["components"]:
-                if not isinstance(c,dict) or c.get("object_id") not in active:
+                if not isinstance(c,dict) or c.get("object_id") not in correction_scope:
                     raise ValueError("Component correction has a foreign object")
                 if c in preserved:continue
                 bound=identity(c)
@@ -944,21 +961,25 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
                            for axis, value in known.items() if value.get("mm")):
                         raise ValueError("Component correction changed an established dimension")
             return corrected
-        correction={**base_context,"previous_components":initial_raw,"validation_issues":initial_issues,
-            "protected_components":preserved,"corrective_call_limit":MAX_CORRECTIVE_CALLS,
+        correction={
+            "previous_components":{"components":[c for c, bound in originals if isinstance(c, dict)
+                                                   and c.get("object_id") in correction_scope
+                                                   and (not bound or bound["id"] not in protected)]},
+            "validation_issues":initial_issues,
+            "protected_components":[c for c in preserved if c["object_id"] in correction_scope],"corrective_call_limit":MAX_CORRECTIVE_CALLS,
             "instruction":"Single corrective pass. Reinspect the original linked images. Resolve physical ownership before dimensions. "
                 "Locate a tight physical_source region for every source-observed component. Use distinct elevation heights for stacked features. "
                 "Observation IDs are supporting context, not physical surface identities; sharing one cannot duplicate its material area. "
                 "Use the actual OCR paragraph containing each quote, or an image transcription with its text crop. "
                 "For a bare thickness number, use its normalized anchor or the literal caption, the established view unit "
                 "and the native edge IDs. Apply the same thickness search to shelves and worktops. "
-                "Represent every required physical role. Keep protected components exactly unchanged or omit them, "
+                "Return only changed or missing evidence for the validation issues. Omit unchanged components "
                 "except to append a missing thickness note with its candidate_ids. If doing so, copy each protected surface's "
                 "original physical_source.view_id, bbox_px and existing length and depth notes exactly. "
                 "Return the same component schema, no new commercial objects, invented references, dimensions or prices."}
         calls=MAX_CORRECTIVE_CALLS
         try:
-            result=call("manufacturing-source-components-correction",correction,repaired)
+            result=call("manufacturing-source-components-correction",correction,repaired,scope=correction_scope)
         except (ValueError,RuntimeError,TimeoutError,APIError) as exc:
             result["audit"]["correction_error"]=str(exc)
     remaining=issues(result)

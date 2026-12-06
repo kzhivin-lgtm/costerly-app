@@ -68,6 +68,38 @@ def test_unsafe_source_expansion_is_not_applied(mode):
     assert not g.audit[0]['source_repairs'] and g.corrective_calls==0
 
 
+
+@pytest.mark.parametrize(("kind", "overflow", "recovered"), [
+    ("presentation_render", 1, True),
+    ("table", 2, True),
+    ("presentation_render", 3, False),
+    ("elevation", 1, False),
+])
+def test_bounded_context_envelope_preserves_core(kind, overflow, recovered):
+    p = payload(bad=False)
+    p["visual_groups"][0].update(representation_kind=kind, core_bbox=box(110, 110, 300 + overflow, 290))
+    g = guard()
+    if not recovered:
+        with pytest.raises(DiscoveryGeometryError):
+            g.reconcile(p, candidates=[], frames=FRAMES, phase="test")
+        return
+    result = g.reconcile(p, candidates=[], frames=FRAMES, phase="test")
+    repaired_view = result["visual_groups"][0]
+    assert repaired_view["bbox"]["bottom_right_x"] == 300 + overflow
+    assert repaired_view["core_bbox"] == p["visual_groups"][0]["core_bbox"]
+    assert result["classifications"] == p["classifications"]
+    assert g.corrective_calls == 0
+
+
+def test_bounded_context_envelope_does_not_claim_neighbour():
+    p = payload(bad=False)
+    p["visual_groups"][0].update(representation_kind="table", core_bbox=box(110, 110, 302, 290))
+    neighbour = box(301, 105, 330, 295)
+    p["visual_groups"].append({"group_id": "next", "page_number": 1, "bbox": neighbour, "core_bbox": neighbour})
+    with pytest.raises(DiscoveryGeometryError):
+        guard().reconcile(p, candidates=[], frames=FRAMES, phase="test")
+
+
 def repaired(p,issues,schema):
     assert schema['properties']['repairs']['maxItems']==len(issues)
     return {'repairs':[{'group_id':i['group_id'],'bbox':box(),'core_bbox':box(110,110,290,280)} for i in issues]}

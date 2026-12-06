@@ -8,6 +8,8 @@ from copy import deepcopy
 
 VERSION = "labor_v5_17_discovery_geometry_v1"
 MAX_CORRECTIVE_CALLS = 1
+CONTEXT_ENVELOPE_MARGIN_PX = 2
+CONTEXT_ENVELOPE_KINDS = frozenset({"presentation_render", "table"})
 BOX_KEYS = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
 
 
@@ -129,14 +131,30 @@ class DiscoveryGeometryGuard:
                        for other in groups):
                     continue
                 supported.append(source)
-            if len(supported) != 1:
+            if len(supported) == 1:
+                source = supported[0]
+                envelope = source["bbox"]
+                evidence = {"reason": "unique_source_envelope_preserves_physical_core",
+                            "source_candidate_id": source["candidate_region_id"]}
+            elif not supported and group.get("representation_kind") in CONTEXT_ENVELOPE_KINDS:
+                envelope = {key: (min if key.startswith("top_left") else max)(box[key], core[key])
+                            for key in BOX_KEYS}
+                if not on_page(envelope, frame) or any(
+                    abs(envelope[key] - box[key]) > CONTEXT_ENVELOPE_MARGIN_PX for key in BOX_KEYS
+                ):
+                    continue
+                if any(other is not group and other.get("page_number") == page
+                       and valid_box(other.get("core_bbox")) and overlaps(envelope, other["core_bbox"])
+                       and not overlaps(box, other["core_bbox"]) for other in groups):
+                    continue
+                evidence = {"reason": "bounded_context_envelope_preserves_core",
+                            "margin_px": CONTEXT_ENVELOPE_MARGIN_PX}
+            else:
                 continue
-            source, original = supported[0], deepcopy(box)
-            group["bbox"] = deepcopy(source["bbox"])
-            repairs.append({"group_id": group["group_id"], "page_number": page,
-                            "reason": "unique_source_envelope_preserves_physical_core",
-                            "source_candidate_id": source["candidate_region_id"], "original_bbox": original,
-                            "original_core_bbox": deepcopy(core), "canonical_bbox": deepcopy(group["bbox"])})
+            group["bbox"] = deepcopy(envelope)
+            repairs.append({"group_id": group["group_id"], "page_number": page, **evidence,
+                            "original_bbox": deepcopy(box), "original_core_bbox": deepcopy(core),
+                            "canonical_bbox": deepcopy(envelope)})
         return repairs
 
     def reconcile(self, payload, *, candidates, frames, phase, correct=None):
