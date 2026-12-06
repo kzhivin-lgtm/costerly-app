@@ -65,6 +65,55 @@ class TestEstimation9Inventory(unittest.TestCase):
         self.assertEqual([item["role"] for item in self.draft["objects"]["o"]["items"]],
                          ["worktop", "worktop"])
 
+    def test_coat_hooks_are_counted_once_from_individual_observations(self):
+        first = [.20, .20, .21, .21]
+        findings = [
+            source(1, first, role="coat_hook", scope="block_member", stage="front"),
+            source(1, first, role="coat_hook", scope="block_member"),
+            source(1, [.22, .20, .23, .21], role="coat_hook", scope="block_member"),
+            source(2, first, role="coat_hook", scope="block_member"),
+            source(1, None, role="coat_hook", scope="unclear"),
+        ]
+        apply_source_findings(self.draft, self.views, findings)
+        obj = self.draft["objects"]["o"]
+        self.assertEqual([(item["role"], item["quantity"]) for item in obj["items"]],
+                         [("coat_hook", 1), ("coat_hook", 1)])
+        self.assertEqual(obj["source_review_findings"][-1]["status"], "identity_pending")
+        self.assertEqual(self.draft["unassigned_source_findings"][0]["status"], "view_ownership_pending")
+
+        from use_cases.estimation_cb_material_demand import calculate_cb_materials
+        from use_cases.estimation_display_parts import add_source_casework_parts
+
+        parts = {"stage": "CB Parts", "source_audit_sha256": "test", "objects": {"o": {
+            "blocks": [], "shared_parts": [],
+        }}}
+        include_standalone_parts_scopes(parts, self.draft)
+        add_source_casework_parts(parts, self.draft, self.analyze, {"objects": {"o": {"blocks": []}}})
+        family = "hardware_storage_system"
+        catalog = {"company_id": "workshop", "families": [family], "catalogs": {
+            "material_families": [{"family_id": family, "family_code": family, "active": True}],
+            "material_pricing_policies": [{"family_id": family, "pricing_key_attribute_codes": [],
+                                           "purchase_format_policy": "not_required", "active": True}],
+            "reference_positions": [
+                {"reference_position_id": ident, "family_code": family, "canonical_name": name,
+                 "specifications": specs, "prices": [{"model_price_id": ident, "status": "active",
+                    "currency": "ILS", "price_scope": "retail_package", "unit": "ea", "price_typical": price}]}
+                for ident, name, specs, price in (
+                    ("coat-hook", "Coat hook", {"model_series": "coat hook"}, 15),
+                    ("rail", "Wardrobe rail", {}, 10),
+                )
+            ],
+        }}
+        input_row = {"input_id": "input-1", "input_payload": {
+            "company_id": "workshop", "run_id": "run-1", "object": {"object_id": "o", "quantity": 1},
+        }}
+        inventory_with_parts = reconcile_object_inventory(self.draft, parts)
+        report = check_parts(self.analyze, inventory_with_parts, parts)
+        result = calculate_cb_materials(parts_report=report, input_rows=[input_row], catalog_context=catalog)
+        line, = result["material_plan"]["lines"]
+        self.assertEqual((line["display_name"], line["authority"], line["purchase_quantity"], line["total_cost"]),
+                         ("Coat hook", "israel_reference", 2, 30))
+
     def test_two_native_glass_boxes_stay_inside_their_block(self):
         view = self.views[0]
         view.update(width=100, height=100, candidates=[

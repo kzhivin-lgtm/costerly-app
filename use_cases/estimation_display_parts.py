@@ -354,6 +354,10 @@ def _apply_stock(row, inherited, local, *, role):
 def _standalone_source_parts(item, callouts, *, readings, views, printed, facade_thickness):
     from tools.estimation_casework_part_geometry import casework_closure_spans, casework_plinth_spans
 
+    if item["role"] == "coat_hook":
+        return [{**part("coat_hook", item["quantity"], material="Coat hook"),
+                 "unit": "piece", "inventory_item_id": item["id"], "instance_ref": item["id"],
+                 "quantity_basis": "source_evidence"}]
     if item["role"] == "plinth" and item.get("quantity") == 1:
         if views and (runs := casework_plinth_spans(readings, views, printed)):
             return [{**part("plinth_visible_run", material="plinth stock", length=length,

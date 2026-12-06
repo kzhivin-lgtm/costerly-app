@@ -10,7 +10,7 @@ from use_cases.estimation_cb_parts_coverage import audit_cb_parts_coverage
 COMPONENT_ROLES = frozenset({
     "mirror", "lighting", "plinth", "worktop", "fixed_open_shelf", "glazed_zone", "glass_box",
     "window_closure", "fixed_panel", "support_leg", "hinged_door", "lift_up",
-    "drawer", "pull_out_shelf", "other_component",
+    "drawer", "pull_out_shelf", "coat_hook", "other_component",
 })
 STANDALONE_ROLES = frozenset({"lighting", "plinth", "worktop", "mirror", "window_closure"})
 LED_TEMPERATURE = re.compile(
@@ -306,6 +306,14 @@ def _place_finding(obj, finding, known, views, contours):
             owner_ids, status, disposition = [ident], "assigned", "added_to_inventory"
     elif role == "glass_box":
         status = "ownership_pending"
+    elif role == "coat_hook" and not any(ref is None or ref.get("view_id") != source["view_id"]
+                                         for _, _, ref in related):
+        ident = "coat-hook:" + sha256(repr((source["view_id"], source["bbox_normalized"])).encode()).hexdigest()[:12]
+        item = _component(ident, role, source, quantity=1)
+        item["unit"] = "piece"
+        obj["items"].append(item)
+        related.append((item, [ident], source))
+        owner_ids, status, disposition = [ident], "assigned", "added_to_inventory"
     elif related and not (role == "worktop" and finding["scope"] == "standalone"
                           and _separate_worktop(source, related, views, contours)):
         status = "identity_pending"
@@ -414,8 +422,9 @@ def include_standalone_parts_scopes(parts, inventory):
         existing = {scope["id"] for scope in scopes}
         for item in obj["items"]:
             if item["kind"] == "element" and item["id"] not in existing:
-                scope = {"id": item["id"], "role": item["role"], "parts": [],
-                         "review": ["Standalone decomposition requires source geometry and construction."]}
+                scope = {"id": item["id"], "role": item["role"], "parts": [], "review": []}
+                if item["role"] != "coat_hook":
+                    scope["review"] = ["Standalone decomposition requires source geometry and construction."]
                 if item["role"] == "lighting":
                     scope["colour_temperature_readings"] = lighting_temperature_readings(item)
                 scopes.append(scope)

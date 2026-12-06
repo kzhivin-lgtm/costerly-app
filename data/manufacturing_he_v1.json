@@ -2724,6 +2724,20 @@
       "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
     },
     {
+      "id": "hardware.coat_hook",
+      "category": "hardware",
+      "hebrew": [
+        "וו תלייה למעילים",
+        "וו תליה למעילים",
+        "וו לבגדים",
+        "ווים למעילים"
+      ],
+      "english": "coat hook",
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "An individually mounted hook for clothing. Distinguish from rails, cable hardware and light fixtures. Preserve the evidence for each separate hook."
+    },
+    {
       "id": "hardware.edge_handle",
       "category": "hardware",
       "hebrew": [

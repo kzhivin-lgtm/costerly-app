@@ -21,6 +21,10 @@ For lighting with a legible printed callout, copy its text verbatim into
 source_text, including the number as printed. Keep distinct targets separate.
 Use callout_bbox for the text position in the same coordinate frame.
 Use source_text null when the callout is absent, illegible or cannot be tied to the target.
+Use coat_hook for an individual identified hook for clothes, including hooks shown
+on the inside of a cabinet. Use one tight box per distinct visible hook.
+An unlabeled circle, a hanging rail, or a cable hook is insufficient.
+An explicit hook note without individually locatable hooks stays unresolved.
 Use standalone only when the drawing shows a distinct element outside
 an assembly or one continuous feature shared by assemblies. A mirror or
 light within the physical Block is a block member. If scope is uncertain, use

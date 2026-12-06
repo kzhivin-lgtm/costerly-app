@@ -77,6 +77,9 @@ def product_system_for_text(
 # separate Material Jobs lane.  English and Hebrew aliases resolve to exactly
 # the same canonical category/family.
 MATERIAL_RULES: tuple[TaxonomyRule, ...] = (
+    TaxonomyRule("Hardware", "coat hook", (
+        "coat hook", "clothes hook", "wardrobe coat hook", "וו תלייה למעילים", "וו תליה למעילים", "וו לבגדים",
+    )),
     # Wood, furniture fittings first so a metal hinge never becomes Metal.
     # A push-to-open catch is a closure, never a hinge. Keep it before the
     # broad hinge rule because supplier wording can mention a hinge-compatible
@@ -331,6 +334,7 @@ _CATALOG_FAMILY_PROJECTIONS: dict[str, tuple[str, str, str | None]] = {
     "paint": ("paint_lacquer_stain", "material", "coating"),
     "coating material": ("filler_hardener_thinner", "material", "coating"),
     "hinge": ("hardware_hinge", "hardware", None),
+    "coat hook": ("hardware_storage_system", "hardware", None),
     "drawer slide": ("hardware_drawer_slide", "hardware", None),
     "drawer system": ("hardware_drawer_system", "hardware", None),
     "door closure": ("hardware_lock_latch", "hardware", None),

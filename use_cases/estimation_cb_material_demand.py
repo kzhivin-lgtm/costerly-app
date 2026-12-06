@@ -704,6 +704,8 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             quantity = ceil(count * multiplier * object_quantity)
             unit = unit or (None if has_sheet_geometry or (pending_sheet and not fallback_reason) else "piece")
             spec = dict(material_spec)
+            if row["role"] == "coat_hook":
+                spec["model_series"] = "coat hook"
             default_panel=(family==_DEFAULT_PANEL_FAMILY and not notes and not source_family
                            and role in {"carcass_sheet","internal_sheet","visible_sheet","worktop_substrate"}
                            and not default_backing and not visible_veneer)

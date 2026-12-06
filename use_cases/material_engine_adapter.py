@@ -1405,13 +1405,19 @@ def israel_reference_supply_candidates(
         family_code = str(position.get("family_code") or "")
         if family_code not in policies:
             continue
+        position_specs = dict(position.get("specifications") or {})
+        if family_code == "hardware_storage_system":
+            requested_hook = (specifications or {}).get("model_series") == "coat hook"
+            catalog_hook = position_specs.get("model_series") == "coat hook"
+            if requested_hook != catalog_hook:
+                continue
         position_key = material_pricing_selection_key(
             material_family=family_code,
-            specifications=dict(position.get("specifications") or {}),
+            specifications=position_specs,
             pricing_policies=policies,
         )
         if position_key != selection_key or not _plywood_surface_compatible(
-                material_family, specifications or {}, position.get("specifications") or {}, position.get("canonical_name")):
+                material_family, specifications or {}, position_specs, position.get("canonical_name")):
             continue
         position_id = str(position.get("reference_position_id") or "").strip()
         if not position_id:

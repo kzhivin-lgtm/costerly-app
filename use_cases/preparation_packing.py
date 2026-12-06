@@ -35,6 +35,8 @@ def packing_units(source):
     block_ids = {block["id"] for block in source.get("blocks", ())}
     parts = defaultdict(list)
     for part in source.get("parts", ()):
+        if part.get("role") == "coat_hook":
+            continue  # Small fittings travel with the object's hardware.
         parts[part.get("block_id") or part.get("owner_id")].append(part)
     for block in source.get("blocks", ()):
         envelope = block.get("envelope") or {}
