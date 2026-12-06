@@ -199,6 +199,22 @@ def test_top_polygon_is_kept_only_for_the_owned_calibrated_plan():
     assert "plan_outline" not in result["components"][0]["surfaces"][0]
 
 
+@pytest.mark.parametrize("label,role", [("מדף פנימי", "cabinet_shelf"), ("Floating shelf", "fixed_open_shelf")])
+def test_shelf_type_does_not_depend_on_having_all_dimensions(label, role):
+    obs = observed()
+    obs["a"]["source"]["source_text"] = label
+    views = physical_views()
+    binding = bind({"components": [measured_group([100, 400, 900, 420])]}, obs, {"one": {}}, views=views)
+    inventory = {"objects": {"one": {"items": [], "source_review_findings": []}}}
+    parts = {"objects": {"one": {"blocks": [], "shared_parts": []}}}
+    compile_components(parts, inventory, {"islands": {"front": "Front elevation"}}, views,
+                       {"objects": {"one": {"printed_dimensions": {}}}}, binding)
+    shelf, = parts["objects"]["one"]["shared_parts"][0]["parts"]
+    assert shelf["role"] == role
+    if role == "cabinet_shelf":
+        assert all(shelf["dimensions"][axis]["mm"] is None for axis in ("length", "width"))
+
+
 
 def test_front_note_can_bind_a_plan_surface_of_the_same_object():
     obs=observed();obs['p']={"id":"p","object_id":"one","role":"native_footprint_candidate", "source":{"view_id":"plan","bbox_normalized":[0,0,1,1],"page":1}}

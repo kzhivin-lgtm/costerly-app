@@ -762,6 +762,8 @@ Use linked-view context IDs to read ALL owned views, never as material quantity.
 Page-review observations are provisional. Reject/reinterpret a mislabeled shelf
 or worktop using the images; a whole shelving unit is not one shelf plane.
 Open shelves may be PARTS WITHIN A CARCASS, not independent wall-hung products.
+When the drawing proves a shelf is inside its cabinet, use casework even when a
+dimension is missing. A shelf inside its cabinet is never wall-mounted stock.
 Set shelf_mounting to wall for independent wall-hung or floating shelves, to
 casework if the shelf bears on adjacent furniture, or unknown if unresolved.
 An independent horizontal board along a wall with open air beneath it is
@@ -1027,6 +1029,11 @@ _INTERIOR_SHELF = re.compile(r"\b(?:מדף פנים|מדף פנימי|מדפים
                              r"внутренн\w* полк\w*)\b", re.I)
 
 
+def _explicitly_internal_shelf(surface):
+    return any(_INTERIOR_SHELF.search(normalize_hebrew(row["source"].get("source_text") or ""))
+               for row in (*surface["observations"], *surface.get("supporting_observations", ())))
+
+
 def _interior_shelf_views(components):
     views = set()
     for component in components:
@@ -1040,7 +1047,7 @@ def _interior_shelf_views(components):
     return views
 
 
-def _inside_cabinet_shelf(component, obj, analyze, views, geometry, interior_views):
+def _inside_cabinet_shelf(component, obj, analyze, views, geometry, interior_views, explicitly_internal):
     from use_cases.estimation_cb_geometry_parts import derived, dimension, direct_span
     from use_cases.estimation_geometry_scale import corroborated_scale
 
@@ -1049,13 +1056,12 @@ def _inside_cabinet_shelf(component, obj, analyze, views, geometry, interior_vie
     if len(cabinets) != 1 or len(component["surfaces"]) != 1:
         return None
     cabinet, = cabinets
-    plan = next(block for block in analyze["objects"][oid]["planner"]["blocks"] if block["id"] == cabinet["block_id"])
-    fronts = {appearance["view_id"] for appearance in plan["appearances"]} if isinstance(plan["appearances"], list) else set()
-    if not fronts:
+    plans = analyze.get("objects", {}).get(oid, {}).get("planner", {}).get("blocks", ())
+    appearances = next((block["appearances"] for block in plans if block["id"] == cabinet["block_id"]), ())
+    fronts = {appearance["view_id"] for appearance in appearances} if isinstance(appearances, list) else set(appearances)
+    if not fronts and not explicitly_internal:
         return None
     surface, = component["surfaces"]
-    explicitly_internal = any(_INTERIOR_SHELF.search(normalize_hebrew(observation["source"].get("source_text") or ""))
-                              for observation in (*surface["observations"], *surface.get("supporting_observations", ())))
     if not explicitly_internal and component.get("shelf_mounting") != "casework":
         return None
     edges = []
@@ -1067,21 +1073,21 @@ def _inside_cabinet_shelf(component, obj, analyze, views, geometry, interior_vie
         projected_view = {**views[vid], "projection": analyze["islands"][vid]}
         if edge := _native_edge(source.get("physical_source"), {vid: projected_view}):
             edges.append(edge)
-    if len(edges) != 1:
+    if len(edges) != 1 and not explicitly_internal:
         return None
-    edge, = edges
-    vid = edge["view_id"]
-    view = views[vid]
-    printed = geometry["objects"][oid]["printed_dimensions"]
-    boxes = [row["bbox"] for row in view["candidates"] if row["id"] in edge["candidate_ids"]]
-    bounds = (min(box[0] for box in boxes), max(box[2] for box in boxes))
-    length = direct_span(view, printed, "x", bounds, edge["candidate_ids"])
-    if length is None and (calibration := corroborated_scale(view, printed)):
-        scale, anchor = calibration
-        length = dimension(round((bounds[1] - bounds[0]) * scale / 5) * 5, "scaled_projection",
-                           [surface["id"], anchor["source_id"]])
-    if length is None:
-        length = dimension(None, "unresolved", [surface["id"]])
+    length = dimension(None, "unresolved", [surface["id"]])
+    if len(edges) == 1:
+        edge, = edges
+        view = views[edge["view_id"]]
+        printed = geometry["objects"][oid]["printed_dimensions"]
+        boxes = [row["bbox"] for row in view["candidates"] if row["id"] in edge["candidate_ids"]]
+        bounds = (min(box[0] for box in boxes), max(box[2] for box in boxes))
+        if measured := direct_span(view, printed, "x", bounds, edge["candidate_ids"]):
+            length = measured
+        elif calibration := corroborated_scale(view, printed):
+            scale, anchor = calibration
+            length = dimension(round((bounds[1] - bounds[0]) * scale / 5) * 5, "scaled_projection",
+                               [surface["id"], anchor["source_id"]])
     panels = {row["role"]: row["dimensions"] for row in cabinet["parts"]}
     top = panels.get("carcass_top", {}).get("width")
     bottom = panels.get("carcass_bottom", {}).get("width")
@@ -1108,7 +1114,9 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
         oid,role,ident=component["object_id"],component["role"],component["id"]
         obj=parts["objects"][oid];scopes=[*obj["blocks"],*obj["shared_parts"]]
         if any(p.get("instance_ref")==ident for s in scopes for p in s["parts"]):continue
-        internal = (_inside_cabinet_shelf(component, obj, analyze, views, geometry, interior_views)
+        explicitly_internal = role == "fixed_open_shelf" and any(
+            _explicitly_internal_shelf(surface) for surface in component["surfaces"])
+        internal = (_inside_cabinet_shelf(component, obj, analyze, views, geometry, interior_views, explicitly_internal)
                     if role == "fixed_open_shelf" and interior_views else None)
         target=None
         if role=="worktop":
@@ -1161,6 +1169,10 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
                     thickness = {**side_stock, "reason": "Use the owning cabinet's stock for an unspecified internal shelf."}
                 sizes = {"length": length, "width": depth, "thickness": thickness}
                 role = "cabinet_shelf"
+            elif explicitly_internal:
+                role = "cabinet_shelf"
+                sizes = {axis: dimension(None, "unresolved", [ident]) for axis in ("length", "width")}
+                sizes["thickness"] = thickness
             elif role=="led_strip_run":sizes={k:v for k,v in sizes.items() if k=="length"}
             else:
                 for k in ("length","width"):sizes.setdefault(k,dimension(None,"unresolved",[ident]))
