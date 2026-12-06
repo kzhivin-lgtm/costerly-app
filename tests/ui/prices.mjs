@@ -1,6 +1,6 @@
 import {statePath,reportPath,chromeOptions} from './support.mjs';
 import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {readFileSync,writeFileSync,rmSync,appendFileSync,existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright';
 const server=createServer((req,res)=>{
@@ -15,6 +15,20 @@ try{
   rmSync(statePath('auth-expired'),{force:true});rmSync(statePath('profile-db.json'),{force:true});
   writeFileSync(statePath('scenario.json'),JSON.stringify({prices_catalog_size:300,prices_projection_delays:{catalog:3,sources:20,review:20,material_jobs:20}}));
   page=await browser.newPage({viewport:{width:1280,height:900}});page.setDefaultTimeout(10000);
+  const trace = (event, fields={}) => appendFileSync(reportPath('metal-browser.jsonl'),
+    JSON.stringify({event, ms:Date.now(), ...fields})+'\n');
+  page.on('console', message => {
+    const text=message.text();
+    if(text.startsWith('METAL_TRACE '))trace('native', JSON.parse(text.slice(12)));
+  });
+  await page.addInitScript(() => {
+    for(const type of ['click','toggle'])document.addEventListener(type, event => {
+      const details = event.target?.closest?.('details');
+      if(details?.querySelector(':scope > summary')?.textContent.includes('Metal')){
+        console.log('METAL_TRACE '+JSON.stringify({type,open:details.open,epoch:Date.now(),width:innerWidth}));
+      }
+    }, true);
+  });
   await page.goto('http://127.0.0.1:8796/');
   core=page.frameLocator('#costerly-app-frame');
   await page.locator('iframe.is-ready').waitFor();
@@ -63,4 +77,8 @@ try{
 }catch(error){
  if(page&&core){writeFileSync(reportPath('prices-failure-dom.txt'),await core.locator('body').innerText());writeFileSync(reportPath('prices-failure-classes.txt'),JSON.stringify(await core.locator('[class*=\"st-key-\"]').evaluateAll(nodes=>nodes.map(n=>n.className))));await page.screenshot({path:reportPath('prices-failure.png')});}
  throw error;
-}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+ }finally{
+ for(const file of [statePath('metal-server.jsonl'), reportPath('metal-browser.jsonl')]){
+  if(existsSync(file))console.log(readFileSync(file,'utf8'));
+ }
+ await browser.close();await new Promise(resolve=>server.close(resolve));}

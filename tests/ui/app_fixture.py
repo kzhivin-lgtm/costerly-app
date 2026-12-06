@@ -92,6 +92,41 @@ status_path = (STATE / 'auth-expired')
 journal = (STATE / 'browser-journal')
 def record(payload):
  with journal.open('a') as stream: stream.write(payload + chr(10))
+if fixture_config.get("prices_catalog_size"):
+ from functools import wraps
+ from time import time
+ from streamlit.runtime.app_session import AppSession
+
+ def metal_trace(event, **fields):
+  payload = json.dumps({"event": event, "ms": round(time() * 1000), **fields})
+  with (STATE / "metal-server.jsonl").open("a") as trace:
+   trace.write(payload + "\n")
+
+ original_rerun_request = AppSession._handle_rerun_script_request
+ if not hasattr(original_rerun_request, "_metal_trace"):
+  @wraps(original_rerun_request)
+  def traced_rerun_request(session, client_state=None):
+   if client_state is not None:
+    for widget in client_state.widget_states.widgets:
+     if "price_group_" in widget.id and widget.id.endswith("_Metal"):
+      kind = widget.WhichOneof("value")
+      metal_trace("server-received", widget=widget.id, kind=kind,
+                  value=getattr(widget, kind) if kind else None,
+                  fragment=client_state.fragment_id)
+   return original_rerun_request(session, client_state)
+  traced_rerun_request._metal_trace = True
+  AppSession._handle_rerun_script_request = traced_rerun_request
+
+ original_price_toggle = company_profile._price_group_changed
+ if not hasattr(original_price_toggle, "_metal_trace"):
+  @wraps(original_price_toggle)
+  def traced_price_toggle(key, priority_key, name):
+   if name == "Metal":
+    metal_trace("native-callback", widget=key, opened=st.session_state.get(key))
+   return original_price_toggle(key, priority_key, name)
+  traced_price_toggle._metal_trace = True
+  company_profile._price_group_changed = traced_price_toggle
+
 def no_estimation(**kwargs):
  record('ERROR tried to estimate')
  raise AssertionError('Parts Check must not be launched during restore')
