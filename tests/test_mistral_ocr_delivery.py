@@ -51,6 +51,7 @@ def test_success_on_second_attempt_reuses_completed_pages(monkeypatch):
     assert audit["successful_attempt"] == 2
     assert audit["recovered_pages"] == {2: 2}
     assert audit["request_count"] == 3
+    assert [attempt["page_timeout_seconds"] for attempt in audit["attempts"]] == [20, 14]
     assert [p["page_number"] for p in audit["attempts"][1]["pages"]] == [2]
     serialized = json.dumps(audit)
     assert "test-api-key" not in serialized and "data:image" not in serialized
@@ -100,6 +101,7 @@ def test_single_retry_distinguishes_timeouts_before_and_after_headers(monkeypatc
     assert stage.delivery["successful_attempt"] is None
     assert stage.delivery["missing_pages"] == [1]
     first, second = (a["pages"][0] for a in stage.delivery["attempts"])
+    assert (first["timeout_seconds"], second["timeout_seconds"]) == (12, 14)
     assert not first["response_headers_received"]
     assert second["response_headers_received"] and second["response_bytes"] > 0
     assert second["headers"]["x-request-id"] == "provider-id"
@@ -260,7 +262,7 @@ def test_annotated_page_profile_keeps_successful_pages_and_raw_source_indices(mo
     assert package["usage"]["pages_processed"] == 1
     assert package["raw_response"]["source_page_indices"] == [1]
     assert package["ocr_delivery"]["missing_pages"] == [1]
-    assert package["ocr_delivery"]["planned_attempt_seconds"] == [12, 14]
+    assert package["ocr_delivery"]["planned_attempt_seconds"] == [20, 14]
 
 
 def test_page_delivery_journal_precedes_detection_even_when_detection_fails(monkeypatch):

@@ -26,7 +26,9 @@ from agents.ocr_adapter import (
 from agents.ocr_contract import build_mistral_ocr_request
 
 
-PAGE_ATTEMPT_SECONDS = (12, 14)
+_SINGLE_PAGE_FIRST_ATTEMPT_SECONDS = 12
+_MULTIPAGE_FIRST_ATTEMPT_SECONDS = 20
+_PAGE_RETRY_SECONDS = 14
 _RETRYABLE_HTTP_STATUSES = {408, 500, 502, 503, 504}
 
 _TRANSPORT_PHASES = {
@@ -74,7 +76,13 @@ class MistralOCRStage:
         if page_count < 1:
             raise ValueError("OCR delivery requires at least one page")
         self.page_count = page_count
-        self.budgets = (single_attempt_seconds,) if single_attempt_seconds is not None else PAGE_ATTEMPT_SECONDS
+        if single_attempt_seconds is not None:
+            self.budgets = (single_attempt_seconds,)
+        else:
+            first_attempt_seconds = (
+                _MULTIPAGE_FIRST_ATTEMPT_SECONDS if page_count > 1 else _SINGLE_PAGE_FIRST_ATTEMPT_SECONDS
+            )
+            self.budgets = (first_attempt_seconds, _PAGE_RETRY_SECONDS)
         self.workers = max(1, min(workers, page_count))
         self._loop = asyncio.new_event_loop()
         self._thread = Thread(target=self._loop.run_forever, name="mistral-ocr", daemon=True)
