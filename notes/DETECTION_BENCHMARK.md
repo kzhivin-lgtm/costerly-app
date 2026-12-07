@@ -1,5 +1,16 @@
 # Detection Agent benchmark
 
+## Labor 7.1.7, accepted HSL baseline, 8 December 2026
+
+[verified] Production `26d2cb34` returned 13 objects on Floor 06 and 9
+on Floor 07. All 26 pages returned OCR on the first attempt, with no
+timeouts or retries. Floor 06 had 60 registered islands and 54 attached.
+Floor 07 had 38 and 33 respectively. Floor 07 P08 returned HTTP 200
+at 17.152 s on the same payload that timed out twice on 7.1.6, and its
+four views are attached to N70 Kitchen. Per-page manual counts, the
+remaining omissions on Floor 06 and the Naming discrepancies are
+recorded in the [accepted baseline](LABOR_V7_1_7_PRODUCTION_CHECKPOINT_2026_12_08.md).
+
 ## Labor 7.1.6, HSL Floors 06 and 07, 7 December 2026
 
 [verified] Production `c360e51e` gave 13 and 9 objects, one per working sheet.

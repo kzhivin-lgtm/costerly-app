@@ -6,6 +6,15 @@ Estimation 9.4 Parts Check uses the accepted File Review PDF handoff and
 publishes a private report from Objects. Work 3.17.4.6 and verification
 are recorded in [Estimation 9 Parts Check from Upload](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md).
 
+## Labor 7.1.7 Detection checkpoint
+
+The [accepted HSL baseline](LABOR_V7_1_7_PRODUCTION_CHECKPOINT_2026_12_08.md) records the protected runtime,
+per-page evidence and rollback. The page dispatch deadline is selected
+in `agents/mistral_ocr_delivery.py`. The published multipage first
+attempt is 20 seconds, the one-page first attempt is 12 seconds and the
+retry is 14 seconds. Use the archived Registry outputs and object
+anchors when verifying the Detection to Estimation handoff.
+
 ## Labor 7.1.6 Detection checkpoint
 
 The accepted HSL object counts and known per-page gaps are recorded in the
