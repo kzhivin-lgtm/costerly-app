@@ -1699,26 +1699,29 @@ def _canonical_detection_v5_source_fact_ids(
     *,
     known_source_ids: set[str],
 ) -> tuple[list[str], list[dict[str, str]]]:
-    """Canonicalize only a known source ID wrapped once for display.
-
-    The membership handoff renders OCR IDs as ``[SF00001]`` for readability.
-    A Registry response may repeat that wrapper. Accept it only when the
-    unwrapped token is already a known source ID; never guess or rewrite an
-    otherwise unknown citation.
-    """
+    """Resolve only mechanical variants of an already registered source."""
     canonical_ids: list[str] = []
     normalizations: list[dict[str, str]] = []
     for cited_id in cited_ids:
         canonical_id = cited_id
-        match = _V5_BRACKETED_SOURCE_FACT_ID_RE.fullmatch(cited_id)
-        if cited_id not in known_source_ids and match:
-            unwrapped = match.group(1)
-            if unwrapped in known_source_ids:
-                canonical_id = unwrapped
+        if cited_id not in known_source_ids:
+            match = _V5_BRACKETED_SOURCE_FACT_ID_RE.fullmatch(cited_id)
+            if match and match.group(1) in known_source_ids:
+                canonical_id = match.group(1)
+                reason = "known_source_id_display_wrapper"
+            else:
+                # A visual View ID is a separate token. The runtime generates
+                # the actual provenance key and recognizes old reversed spellings.
+                identifier = cited_id.removesuffix(":registry_view")
+                visual_source = f"registry_view:{identifier}"
+                if visual_source in known_source_ids:
+                    canonical_id = visual_source
+                    reason = "known_view_id_to_registry_source"
+            if canonical_id != cited_id:
                 normalizations.append({
                     "original_source_fact_id": cited_id,
                     "canonical_source_fact_id": canonical_id,
-                    "reason": "known_source_id_display_wrapper",
+                    "reason": reason,
                 })
         canonical_ids.append(canonical_id)
     return sorted(set(canonical_ids)), normalizations

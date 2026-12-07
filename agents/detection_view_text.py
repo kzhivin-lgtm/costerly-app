@@ -6,13 +6,6 @@ import json
 import re
 from collections import Counter, defaultdict
 
-from agents.mistral_ocr_delivery import MistralOCRStage
-from agents.ocr_contract import OCR_PROFILE_VIEW
-
-VIEW_OCR_ATTEMPT_SECONDS = 12
-VIEW_OCR_REQUEST_LIMIT = 24
-VIEW_OCR_WORKERS = 6
-VIEW_OCR_CROP_SIDE = 2000
 MEMBERSHIP_TEXT_LIMIT = 16_000
 ANNOTATION_REVIEW_LIMIT = 24
 
@@ -63,7 +56,7 @@ def annotation_regions(groups, page_facts):
         facts = [
             fact for fact in page_facts
             if fact["page_number"] == group["page_number"]
-            and fact.get("kind") == "text"
+            and fact.get("kind") in {"text", "literal:text", "literal:other"}
             and (fact_box := _box(fact.get("bbox")))
             and _centre_inside(fact_box, box)
             and _overlap_fraction(fact_box, box) >= 0.5
@@ -134,211 +127,127 @@ def _uncovered_text_regions(groups, annotations, page_facts):
     return rows
 
 
-def views_requiring_ocr(groups, annotations, ocr_package, page_facts):
-    """Use reliable page text if available, and revisit OCR's opaque graphics."""
-    missing_annotations = {
-        row["annotation_id"] for row in annotations
-        if not row["administrative"] and not row["source_facts"]
-    }
-    pages = {page["page_number"]: page for page in (ocr_package or {}).get("pages", ())}
-    facts_by_page = defaultdict(list)
-    for fact in page_facts:
-        facts_by_page[fact["page_number"]].append(fact)
-    queued = defaultdict(list)
-    for group in groups:
-        box = _box(group.get("core_bbox")) or _box(group.get("bbox"))
-        if not box:
-            continue
-        is_annotation = group["group_id"] in missing_annotations
-        if not is_annotation and group.get("evidence_class") != "object_evidence":
-            continue
-        if not is_annotation and group.get("representation_kind") in {
-            "presentation_render", "render", "photo", "photograph",
-        }:
-            continue
-        page_number = group["page_number"]
-        images = pages.get(page_number, {}).get("images") or []
-        opaque = any((image_box := _box(image)) and _overlap_fraction(box, image_box) >= .2 for image in images)
-        local_text = any(
-            (fact_box := _box(fact.get("bbox"))) and _centre_inside(fact_box, box)
-            and any(char.isalpha() for char in fact["text"])
-            for fact in facts_by_page[page_number]
-        )
-        local_dimension = any(
-            (fact_box := _box(fact.get("bbox"))) and _centre_inside(fact_box, box)
-            and (fact.get("kind") == "literal:dimension" or re.fullmatch(r"\s*\d+[.,]?\d*\s*", fact["text"]))
-            for fact in facts_by_page[page_number]
-        )
-        if is_annotation or opaque or not (local_text and local_dimension):
-            # The existing technical-crop builder also handles annotation geometry.
-            queued[page_number].append({**group, "evidence_class": "object_evidence"})
-    return [
-        items[index] for index in range(max(map(len, queued.values()), default=0))
-        for _, items in sorted(queued.items()) if index < len(items)
-    ]
-
-
-def _to_source_bbox(box, crop, frame, width, height):
-    bounds = _box(box)
-    if not bounds or not all(
-        0 <= point <= limit for point, limit in zip(bounds, (width, height, width, height), strict=True)
-    ):
-        return {}
-    left, top, right, bottom = (crop["crop_bbox"][key] for key in _KEYS)
-    scaled = {
-        key: round((offset + pixel * span / size) / scale)
-        for key, offset, pixel, span, size, scale in zip(
-            _KEYS, (left, top) * 2, bounds, (right - left, bottom - top) * 2,
-            (width, height) * 2, (frame["scale_x"], frame["scale_y"]) * 2, strict=True,
-        )
-    }
-    return scaled if _box(scaled) else {}
-
-
-def _response_items(package, crop, frame, view_bbox, page_facts):
-    dimensions = package["pages"][0].get("dimensions") or crop["crop_dimensions"]
-    width = dimensions.get("width") or crop["crop_dimensions"]["width"]
-    height = dimensions.get("height") or crop["crop_dimensions"]["height"]
-    # OCR normalization has already projected each nested image annotation
-    # into its crop page. Map those OCR page pixels back to the drawing.
-    annotation_items = package["evidence"].get("literal_items") or []
-    native_blocks = [
-        item for item in package["evidence"]["text_blocks"]
-        if item.get("block_type") not in {"table", "header", "footer"}
-    ]
-    results = []
-    existing = defaultdict(list)
-    for fact in page_facts:
-        existing[" ".join(fact["text"].split()).casefold()].append(_box(fact.get("bbox")))
-    owner_box = _box(view_bbox)
-    readings = [*annotation_items, *native_blocks]
-    for item in readings:
-        text = str(item.get("text") or "").strip()
-        if not text:
-            continue
-        bbox = (
-            {} if item.get("coordinate_basis") == "source_image_bbox_legacy"
-            else _to_source_bbox(item.get("bbox"), crop, frame, width, height)
-        )
-        bounds = _box(bbox)
-        key = " ".join(text.split()).casefold()
-        if any(
-            (not bounds and not known)
-            or (bounds and known and (_centre_inside(bounds, known) or _centre_inside(known, bounds)))
-            for known in existing[key]
-        ):
-            continue
-        existing[key].append(bounds)
-        category = item.get("category") or (
-            "dimension" if re.fullmatch(r"[-+]?\d+[.,]?\d*(?:\s*(?:mm|cm|m|[″′]|מ״מ|ס״מ))?", text, re.I)
-            else "text"
-        )
-        results.append({
-            "page_number": crop["page_number"],
-            "visual_group_id": crop["group_id"],
-            "text": text,
-            "category": "dimension" if category == "dimension" else "text",
-            "bbox": bbox,
-            "source": "mistral_view_ocr",
-            "coordinate_basis": "drawing_page_pixels" if bbox else "view_only",
-            "location_in_crop": (
-                "inside_view" if _centre_inside(bounds, owner_box) else "crop_margin"
-            ) if bounds and owner_box else "unlocalized",
-        })
-    return results
-
-
-def read_view_text(*, groups, annotations, page_facts, ocr_package, page_images, frames, crop_builder):
-    queued = views_requiring_ocr(groups, annotations, ocr_package, page_facts)
-    crops, crop_audit = crop_builder(
-        page_images=page_images, visual_groups=queued[:VIEW_OCR_REQUEST_LIMIT], coordinate_frames=frames,
-        max_side=VIEW_OCR_CROP_SIDE,
-    ) if queued else ([], [])
-    audit = {
-        "candidate_count": len(queued),
-        "request_limit": VIEW_OCR_REQUEST_LIMIT,
-        "deadline_seconds": VIEW_OCR_ATTEMPT_SECONDS,
-        "status_by_region": {
-            group["group_id"]: "deferred_request_limit" for group in queued[VIEW_OCR_REQUEST_LIMIT:]
+def plain_ocr_routing_package(package):
+    """Preserve established routing inputs while adding optional OCR evidence."""
+    if not package or package.get("profile") != "annotated_page_evidence":
+        return package
+    evidence = package.get("evidence") or {}
+    return {
+        **package,
+        "evidence": {
+            **evidence,
+            "literal_items": [item for item in evidence.get("literal_items", ()) if not item.get("source_image_id")],
+            "declared_dimension_literals": [
+                item for item in evidence.get("declared_dimension_literals", ())
+                if item.get("source_kind") != "image_annotation"
+            ],
         },
     }
-    status = audit["status_by_region"]
-    status.update({item["group_id"]: "crop_unavailable" for item in crop_audit if "reason" in item and "group_id" in item})
-    if not crops:
-        return [], audit
-    try:
-        with MistralOCRStage(len(crops), VIEW_OCR_WORKERS, single_attempt_seconds=VIEW_OCR_ATTEMPT_SECONDS) as delivery:
-            for index, crop in enumerate(crops):
-                delivery.submit(index, "drawing-view.jpg", crop["bytes"], OCR_PROFILE_VIEW)
-            packages = delivery.collect(allow_partial=True)
-    except (RuntimeError, OSError) as exc:
-        status.update({crop["group_id"]: type(exc).__name__ for crop in crops})
-        return [], audit
-    audit["delivery"] = delivery.delivery
-    by_group = {item["group_id"]: item for item in crop_audit if "crop_bbox" in item}
-    geometry = {group["group_id"]: group["bbox"] for group in queued}
-    facts_by_page = defaultdict(list)
+
+
+def classify_page_readings(groups, annotations, page_facts):
+    """Preserve each source; classify location separately from source identity."""
+    by_page = defaultdict(list)
+    annotation_by_fact = defaultdict(list)
+    for group in groups:
+        if group.get("evidence_class") == "object_evidence" and (bbox := _box(group.get("bbox"))):
+            by_page[group["page_number"]].append((group["group_id"], bbox))
+    for annotation in annotations:
+        for fact in annotation["source_facts"]:
+            annotation_by_fact[fact["fact_id"]].append(annotation["annotation_id"])
+    readings = []
     for fact in page_facts:
-        facts_by_page[fact["page_number"]].append(fact)
-    status.update({crop["group_id"]: "ocr_unavailable" for crop in crops})
-    records = []
-    for index, package in packages:
-        crop = crops[index]
-        view_id, page = crop["group_id"], crop["page_number"]
-        try:
-            readings = _response_items(
-                package, by_group[view_id], frames[page], geometry[view_id], facts_by_page[page],
-            )
-        except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
-            status[view_id] = "invalid_coordinate_frame_or_response"
-            continue
-        records.extend(readings)
-        status[view_id] = {
-            "status": "read" if readings else "no_new_readings",
-            "readings": len(readings),
-            "provider_usage": package.get("usage", {}),
-        }
-    return records, audit
-
-
-def attach_view_text_ids(readings, annotations, preceding_fact_count):
-    annotations_by_id = {item["annotation_id"]: item for item in annotations}
-    for index, reading in enumerate(readings, preceding_fact_count + 1):
-        reading["fact_id"] = f"SF{index:05d}"
-        reading["kind"] = f'literal:{reading["category"]}'
-        if annotation := annotations_by_id.get(reading["visual_group_id"]):
-            reading["annotation"] = True
-            annotation["source_facts"].append(reading)
-
-
-def format_supplemental_membership(view_facts, annotations, *, aliases=None):
-    aliases = aliases or {}
-    lines = []
-    for fact in view_facts:
-        if fact.get("annotation"):
-            continue
-        text = json.dumps(" ".join(fact["text"].split())[:160], ensure_ascii=False)
-        view = aliases.get(fact["visual_group_id"], fact["visual_group_id"])
-        lines.append(f'{view} [{fact["fact_id"]}] {fact["category"]} {text}')
-    annotation_lines = []
-    for annotation in annotations[:ANNOTATION_REVIEW_LIMIT]:
-        text = " ".join(fact["text"] for fact in annotation["source_facts"]) or annotation["description"]
-        annotation_lines.append(
-            f'{annotation["annotation_id"]} P{annotation["page_number"]} '
-            f'{_box(annotation["bbox"])} {json.dumps(" ".join(text.split())[:480], ensure_ascii=False)}'
+        bbox = _box(fact.get("bbox"))
+        candidates = [
+            gid for gid, view_bbox in by_page[fact["page_number"]]
+            if bbox and _centre_inside(bbox, view_bbox)
+        ]
+        annotation_ids = annotation_by_fact[fact["fact_id"]]
+        owner = candidates[0] if len(candidates) == 1 and not annotation_ids else None
+        scope = (
+            "sheet_annotation" if annotation_ids else "inside_view" if owner
+            else "overlaps_views" if candidates else "outside_views" if bbox else "unlocalized"
         )
+        readings.append({
+            **fact,
+            "visual_group_id": owner,
+            "location": scope,
+            "annotation_ids": annotation_ids,
+        })
+    return readings
+
+
+def summarize_page_annotation_receipts(package):
+    """Expose page placement and coverage without copying the already saved raw response."""
+    page_rows = []
+    for page in (package or {}).get("pages", ()):
+        images = []
+        for image in page.get("images") or ():
+            raw = image.get("image_annotation")
+            try:
+                decoded = json.loads(raw) if isinstance(raw, str) else raw
+            except ValueError:
+                decoded = None
+            items = decoded.get("literal_items") if isinstance(decoded, dict) else None
+            count = (
+                len(items) if isinstance(items, list)
+                else int(bool(decoded.get("text"))) if isinstance(decoded, dict)
+                else 0
+            )
+            state = (
+                "missing_annotation" if raw is None else "invalid_annotation" if decoded is None
+                else "returned_readings" if count else "empty_annotation"
+            )
+            images.append({"image_id": image.get("id"), "state": state, "returned_count": count})
+        page_rows.append({"page_number": page["page_number"], "images": images})
+    delivery = (package or {}).get("ocr_delivery") or {}
+    return {
+        "profile": (package or {}).get("profile"),
+        "missing_pages": delivery.get("missing_pages", []),
+        "pages": page_rows,
+    }
+
+
+def format_supplemental_membership(page_readings, annotations, *, aliases=None, shown_fact_ids=None):
+    aliases = aliases or {}
+    shown = shown_fact_ids if shown_fact_ids is not None else set()
+    remaining = MEMBERSHIP_TEXT_LIMIT
     result = []
-    if annotation_lines:
-        result.extend(["SHEET ANNOTATIONS (context and ownership only):", *annotation_lines])
-    remaining = max(0, MEMBERSHIP_TEXT_LIMIT - sum(len(line) + 1 for line in result))
-    if lines:
-        result.append("VIEW OCR (literal readings; each ID belongs to its named View):")
-        for line in lines:
-            if len(line) + 1 > remaining:
-                result.append("Additional readings are retained in the source record.")
+
+    def append(line, fact_id=None):
+        nonlocal remaining
+        width = len(line) + 1
+        if width > remaining:
+            return False
+        result.append(line)
+        remaining -= width
+        if fact_id is not None:
+            shown.add(fact_id)
+        return True
+
+    if annotations:
+        append("SHEET ANNOTATIONS (context and ownership only):")
+    for annotation in annotations[:ANNOTATION_REVIEW_LIMIT]:
+        if not append(f'{annotation["annotation_id"]} P{annotation["page_number"]} {_box(annotation["bbox"])}'):
+            break
+        for item in annotation["source_facts"]:
+            source_id = item["fact_id"]
+            if source_id in shown:
+                continue
+            quoted = json.dumps(" ".join(item["text"].split())[:160], ensure_ascii=False)
+            if not append(f'  [{source_id}] {quoted}', source_id):
                 break
-            result.append(line)
-            remaining -= len(line) + 1
+    pending = [fact for fact in page_readings if not fact["annotation_ids"] and fact["fact_id"] not in shown]
+    if pending:
+        append("PAGE OCR (literal readings inside and outside Views):")
+    for fact in pending:
+        text = json.dumps(" ".join(fact["text"].split())[:160], ensure_ascii=False)
+        view_id = fact["visual_group_id"]
+        scope = aliases.get(view_id, view_id) if view_id else f'P{fact["page_number"]}'
+        source_id = fact["fact_id"]
+        if not append(f'{scope} [{source_id}] {fact["kind"]} {text}', source_id):
+            result.append("Additional readings are retained in the source record.")
+            break
     return "\n".join(result)
 
 

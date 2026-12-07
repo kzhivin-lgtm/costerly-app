@@ -206,3 +206,28 @@ def test_pdf_production_route_keeps_rendering_overlapped_and_reports_retry(monke
     assert package["usage"]["pages_processed"] == 2
     assert package["ocr_delivery"]["successful_attempt"] == 2
     assert package["ocr_delivery"]["recovered_pages"] == {2: 2}
+
+
+def test_annotated_page_profile_keeps_successful_pages_and_raw_source_indices(monkeypatch):
+    from agents.ocr_rendering import run_mistral_document_evidence_ocr
+
+    async def request_handler(request):
+        payload = json.loads(request.content)
+        assert payload["include_blocks"] and "bbox_annotation_format" in payload
+        if payload["document"]["image_url"].endswith(",YWxwaGE="):
+            raise httpx.ReadTimeout("Timeout before headers")
+        return ocr_response()
+
+    install_mock(monkeypatch, request_handler)
+    package = run_mistral_document_evidence_ocr(
+        file_name="drawing.pdf", file_bytes=b"fixture",
+        page_streamer=lambda *_args, **_kw: iter([(0, b"alpha"), (1, b"beta")]),
+        bounded_delivery=True, expected_page_count=2, annotate_page_images=True,
+        native_page_inspector=lambda *_args, **_kw: {"sources": {"status": "succeeded"}},
+        native_embedding_preloader=lambda _regions: {},
+    )
+    assert [page["page_number"] for page in package["pages"]] == [2]
+    assert package["usage"]["pages_processed"] == 1
+    assert package["raw_response"]["source_page_indices"] == [1]
+    assert package["ocr_delivery"]["missing_pages"] == [1]
+    assert package["ocr_delivery"]["planned_attempt_seconds"] == [12, 14, 16]

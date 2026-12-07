@@ -21,7 +21,7 @@ from agents.anthropic_adapter import (
     run_anthropic_detection_visual_registry_agent,
 )
 from agents.detection_source_capability import assess_detection_source_capability
-from agents.detection_view_text import bind_sheet_annotations
+from agents.detection_view_text import bind_sheet_annotations, plain_ocr_routing_package
 from config import CLAUDE_HAIKU_MODEL
 from agents.detection_document_classifier import (
     DEFAULT_CLAUDE_DETECTION_BOUNDARY_MODEL,
@@ -942,13 +942,14 @@ def run_detection_agent(
         registry_images = [file_bytes]
     if not registry_images:
         raise ValueError("Detection registry requires rendered PDF pages.")
+    routing_ocr = plain_ocr_routing_package(ocr_package)
     source_capability = assess_detection_source_capability(
-        source_facts=build_detection_page_evidence_inventory(ocr_package),
+        source_facts=build_detection_page_evidence_inventory(routing_ocr),
         page_count=len(registry_images),
         page_dimensions=_source_dimensions_by_page(ocr_package),
     )
     route = classify_detection_document(
-        ocr_package=ocr_package,
+        ocr_package=routing_ocr,
         source_capability=source_capability,
         base_model=str(base_model),
         boundary_model=str(boundary_model),
@@ -1136,7 +1137,7 @@ def run_detection_agent(
                 from agents.detection_ordinary_membership import run_ordinary_haiku_membership
 
                 _visual_map, registry, visual_registry_usage = run_ordinary_haiku_membership(
-                    partial(run_registry, read_dimension_spans=native_dimension_span_reader(file_bytes), view_ocr_cache={}), file_bytes=file_bytes, ocr_package=ocr_package, stage_callback=stage_callback,
+                    partial(run_registry, read_dimension_spans=native_dimension_span_reader(file_bytes)), file_bytes=file_bytes, ocr_package=ocr_package, stage_callback=stage_callback,
                 )
             else:
                 _visual_map, registry, visual_registry_usage = run_registry(stage_callback=stage_callback)

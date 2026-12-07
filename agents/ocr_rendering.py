@@ -21,8 +21,8 @@ from agents.ocr_adapter import (
     wait_for_mistral_http_warmup,
     warm_mistral_http_client_async,
 )
-from agents.ocr_contract import OCR_PROFILE_BASIC, OCR_PROFILE_EVIDENCE
-from agents.mistral_ocr_delivery import MistralOCRStage
+from agents.ocr_contract import OCR_PROFILE_ANNOTATED_PAGE, OCR_PROFILE_BASIC, OCR_PROFILE_EVIDENCE
+from agents.mistral_ocr_delivery import MistralOCRDeliveryError, MistralOCRStage
 from agents.detection_visual_embedding import (
     maybe_preload_detection_native_xobject_encoder,
 )
@@ -465,8 +465,10 @@ def run_mistral_document_evidence_ocr(
     ),
     bounded_delivery: bool = False,
     expected_page_count: int | None = None,
+    annotate_page_images: bool = False,
 ) -> dict[str, Any]:
     """Render and OCR PDF pages concurrently with an overlapping pipeline."""
+    profile = OCR_PROFILE_ANNOTATED_PAGE if annotate_page_images else OCR_PROFILE_EVIDENCE
     coordinate_ocr = CoordinateOCR()
     if Path(file_name).suffix.lower() != ".pdf":
         started = time.perf_counter()
@@ -474,14 +476,14 @@ def run_mistral_document_evidence_ocr(
         try:
             if bounded_delivery:
                 with MistralOCRStage(1, 1) as delivery:
-                    delivery.submit(0, file_name, file_bytes, OCR_PROFILE_EVIDENCE)
+                    delivery.submit(0, file_name, file_bytes, profile)
                     (_, package), = delivery.collect()
                 package["ocr_delivery"] = delivery.delivery
             else:
                 package = page_ocr(
                     file_name=file_name,
                     file_bytes=file_bytes,
-                    profile=OCR_PROFILE_EVIDENCE,
+                    profile=profile,
                 )
             labels, audit = coordinate_ocr.collect(package.get("pages") or [])
         except Exception:
@@ -596,7 +598,7 @@ def run_mistral_document_evidence_ocr(
         package = page_ocr(
             file_name=f"{Path(file_name).stem}-page-{page_index + 1}.png",
             file_bytes=page_bytes,
-            profile=OCR_PROFILE_EVIDENCE,
+            profile=profile,
         )
         return page_index, package
 
@@ -646,7 +648,7 @@ def run_mistral_document_evidence_ocr(
                 if delivery is not None:
                     delivery.submit(
                         page_index, f"{Path(file_name).stem}-page-{page_index + 1}.png",
-                        page_bytes, OCR_PROFILE_EVIDENCE,
+                        page_bytes, profile,
                     )
                 else:
                     ocr_futures.append(executor.submit(recognize, (page_index, page_bytes)))
@@ -656,9 +658,11 @@ def run_mistral_document_evidence_ocr(
             if not rendered_page_sizes:
                 raise RuntimeError("PDF contains no renderable pages")
             recognized = (
-                delivery.collect() if delivery is not None
+                delivery.collect(allow_partial=annotate_page_images) if delivery is not None
                 else [future.result() for future in as_completed(ocr_futures)]
             )
+            if delivery is not None and not recognized and delivery.delivery["missing_pages"]:
+                raise MistralOCRDeliveryError("No OCR page returned", delivery.delivery)
     except Exception:
         coordinate_ocr.cancel()
         if native_executor is not None:
@@ -769,7 +773,7 @@ def run_mistral_document_evidence_ocr(
         "coordinate_ocr": coordinate_audit,
         "provider": "mistral",
         "model": model,
-        "profile": OCR_PROFILE_EVIDENCE,
+        "profile": profile,
         "file_name": file_name,
         "file_sha256": hashlib.sha256(file_bytes).hexdigest(),
         "mime_type": "application/pdf",
@@ -841,6 +845,7 @@ def run_mistral_document_evidence_ocr(
         },
         "raw_response": {
             "rendered_page_responses": raw_page_responses,
+            "source_page_indices": [page_index for page_index, _ in recognized],
         },
     }
     if delivery is not None:

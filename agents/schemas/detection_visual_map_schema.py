@@ -114,6 +114,8 @@ _VIEW_KIND_ALIASES = {
     "unknown": ("unclassified", "unspecified", "other", "unrecognized"),
 }
 
+DETECTION_VIEW_KINDS = tuple(sorted(_VIEW_KIND_ALIASES))
+
 _VIEW_KIND_BY_TOKEN = {
     token: canonical
     for canonical, aliases in _VIEW_KIND_ALIASES.items()

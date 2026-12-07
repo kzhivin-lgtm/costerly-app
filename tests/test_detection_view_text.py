@@ -3,13 +3,14 @@ import json
 from agents.detection_ordinary_membership import primary_request
 from agents.detection_view_text import (
     ANNOTATION_MEMBERSHIP_INSTRUCTION,
-    _response_items,
     annotation_regions,
     bind_sheet_annotations,
-    views_requiring_ocr,
+    classify_page_readings,
+    format_supplemental_membership,
+    summarize_page_annotation_receipts,
 )
 from agents.ocr_adapter import build_ocr_evidence
-from agents.ocr_contract import OCR_PROFILE_VIEW, build_mistral_ocr_request
+from agents.ocr_contract import OCR_PROFILE_ANNOTATED_PAGE, build_mistral_ocr_request
 from use_cases.estimation_evidence import EvidenceArtifact, build_estimation_input
 from use_cases.estimation_requirements import source_ledger
 
@@ -27,57 +28,58 @@ def group(identifier, bbox, kind="section", evidence_class="object_evidence"):
                 representation_kind=kind, bbox=bbox)
 
 
-def test_whole_crop_ocr_is_opt_in_and_does_not_change_page_request():
+def test_page_ocr_adds_annotations_without_suppressing_outside_text():
     arguments = dict(model="mistral", document_url="data:image/jpeg;base64,abc")
     baseline = build_mistral_ocr_request(**arguments)
-    crop = build_mistral_ocr_request(**arguments, profile=OCR_PROFILE_VIEW)
+    annotated = build_mistral_ocr_request(**arguments, profile=OCR_PROFILE_ANNOTATED_PAGE)
     assert "bbox_annotation_format" not in baseline
-    assert "document_annotation_format" not in baseline
-    assert "literal_items" in crop["bbox_annotation_format"]["json_schema"]["schema"]["properties"]
-    assert crop["document"]["type"] == "image_url"
-    assert {k for k, v in baseline.items() if crop[k] != v} == {"extract_header", "extract_footer"}
+    assert "literal_items" in annotated["bbox_annotation_format"]["json_schema"]["schema"]["properties"]
+    assert {key: annotated[key] for key in baseline} == baseline
 
 
-def test_view_ocr_coordinates_use_original_page_frame_and_preserve_repeated_marks():
+def test_page_ocr_preserves_annotations_and_ordinary_text_in_one_coordinate_frame():
     readings = [
         {"text": "מדף פנימי", "category": "text", "bbox_1000": dict(x1=100, y1=150, x2=300, y2=250)},
         {"text": "30 mm", "category": "dimension", "bbox_1000": dict(x1=400, y1=300, x2=500, y2=400)},
         {"text": "30 mm", "category": "dimension", "bbox_1000": dict(x1=400, y1=600, x2=500, y2=700)},
-        {"text": "22", "category": "dimension", "bbox_1000": dict(x1=1000, y1=0, x2=2000, y2=20)},
     ]
     pages = [{
         "page_number": 1, "dimensions": {"width": 800, "height": 600},
-        "images": [{"id": "drawing", **box(0, 0, 800, 600),
-                    "image_annotation": json.dumps({"literal_items": readings}, ensure_ascii=False)}],
+        "blocks": [{"type": "text", "content": "Top view", **box(10, 20, 70, 35)}],
+        "images": [
+            {"id": "drawing", **box(0, 100, 800, 600),
+             "image_annotation": json.dumps({"literal_items": readings}, ensure_ascii=False)},
+            {"id": "missing"},
+            {"id": "empty", "image_annotation": '{"literal_items":[]}'},
+            {"id": "invalid", "image_annotation": "bad"},
+        ],
     }]
-    package = {"pages": pages, "evidence": build_ocr_evidence(pages)}
-    crop = {"group_id": "view-a", "page_number": 1, "crop_bbox": box(200, 400, 1000, 1000),
-            "crop_dimensions": {"width": 400, "height": 300}}
-    items = _response_items(package, crop, {"scale_x": 2, "scale_y": 2}, box(100, 200, 500, 500), [])
-    assert [item["text"] for item in items] == ["מדף פנימי", "30 mm", "30 mm", "22"]
-    assert [item["bbox"] for item in items] == [
-        box(140, 245, 220, 275), box(260, 290, 300, 320), box(260, 380, 300, 410), {},
+    from agents.anthropic_adapter import build_detection_page_evidence_inventory
+
+    evidence = build_ocr_evidence(pages)
+    facts = build_detection_page_evidence_inventory({"evidence": evidence})
+    items = classify_page_readings([group("view-a", box(30, 100, 750, 590))], [], facts)
+    assert [item["text"] for item in items] == ["Top view", "מדף פנימי", "30 mm", "30 mm"]
+    assert [item["bbox"] for item in items[1:]] == [
+        box(80, 175, 240, 225), box(320, 250, 400, 300), box(320, 400, 400, 450),
     ]
-    assert items[-1]["coordinate_basis"] == "view_only"
+    assert [item["location"] for item in items] == ["outside_views", "inside_view", "inside_view", "inside_view"]
+    handoff = format_supplemental_membership(items, [], aliases={"view-a": "V7-001"})
+    assert 'P1 [SF00001] text "Top view"' in handoff
+    assert 'V7-001 [SF00002] literal:text "מדף פנימי"' in handoff
+    receipts = summarize_page_annotation_receipts({"pages": pages})
+    assert [x["state"] for x in receipts["pages"][0]["images"]] == [
+        "returned_readings", "missing_annotation", "empty_annotation", "invalid_annotation",
+    ]
 
 
-def test_local_ocr_preserves_all_readings_and_labels_in_crop_margin():
-    entries = [{"text": str(i), "category": "dimension"} for i in range(180)]
-    entries.append({"text": "margin note", "bbox": box(1, 1, 9, 9), "category": "text"})
-    crop = {"group_id": "v", "page_number": 1, "crop_bbox": box(0, 0, 100, 100),
-            "crop_dimensions": {"width": 100, "height": 100}}
-    package = {"pages": [{}], "evidence": {"text_blocks": [], "literal_items": entries}}
-    items = _response_items(package, crop, {"scale_x": 1, "scale_y": 1}, box(10, 10, 90, 90), [])
-    assert len(items) == len(entries)
-    assert items[-1]["location_in_crop"] == "crop_margin"
-
-
-def test_ocr_revisits_opaque_technical_view_without_resending_good_neighbor_or_render():
-    views = [group("a", box(0, 0, 100, 100)), group("b", box(140, 0, 240, 100)),
-             group("photo", box(300, 0, 400, 100), "presentation_render")]
-    ocr = {"pages": [{"page_number": 1, "images": [box(0, 0, 100, 100), box(300, 0, 400, 100)]}]}
-    sources = [fact("note", "Drawer", box(145, 10, 180, 30)), fact("dim", "27", box(200, 40, 215, 60))]
-    assert [x["group_id"] for x in views_requiring_ocr(views, [], ocr, sources)] == ["a"]
+def test_page_reading_caps_only_the_prompt():
+    readings = [fact(str(i), f"Mark {i} " + "evidence " * 100, box(120, 45, 135, 60)) for i in range(180)]
+    rows = classify_page_readings([group("v", box(10, 10, 90, 90))], [], readings)
+    handoff = format_supplemental_membership(rows, [])
+    assert len(rows) == len(readings)
+    assert all(row["location"] == "outside_views" for row in rows)
+    assert "Additional readings are retained" in handoff
 
 
 def test_annotation_scope_is_independent_of_membership_and_survives_estimation_handoff():
@@ -132,3 +134,46 @@ def test_ordinary_runtime_keeps_annotation_instruction_and_removes_sample_citati
     assert ANNOTATION_MEMBERSHIP_INSTRUCTION in prepared["system"][0]["text"]
     assert "SF00202" not in prepared["system"][0]["text"]
     assert 'SF00007="note"' in prepared["messages"][0]["content"][0]["text"]
+
+
+def test_old_view_ocr_receipt_keeps_source_ordinals_in_new_registry():
+    from agents.anthropic_adapter import build_detection_page_evidence_inventory
+
+    package = {"evidence": {
+        "text_blocks": [fact("before", "Original caption", box(10, 10, 80, 20))],
+        "drawing_text": {"view_ocr": [{
+            "fact_id": "SF00002", "kind": "literal:text", "text": "Older note",
+            "page_number": 1, "bbox": box(25, 50, 80, 60), "source": "mistral_view_ocr",
+        }]},
+    }}
+    assert [(row["fact_id"], row["text"]) for row in build_detection_page_evidence_inventory(package)] == [
+        ("SF00001", "Original caption"), ("SF00002", "Older note"),
+    ]
+
+
+def test_membership_uses_code_issued_view_ids_and_derives_visual_strength():
+    from agents.anthropic_adapter import derive_membership_visual_strength, restore_detection_membership_view_ids
+    from agents.schemas.detection_registry_schema import compile_detection_v5_semantic_facts
+
+    proposal = {"object_hypotheses": [{"group_ids": ["V7-001", "V7-002"], "evidence": [{
+        "evidence_type": "matching_topology", "strength": "single_object_sheet",
+        "observation": "Both projections show a cabinet with a recessed pair of doors at the left end.",
+        "source_fact_ids": ["V7-001:registry_view", "V7-002"],
+    }]}]}
+    normalized = restore_detection_membership_view_ids(proposal, {"left": "V7-001", "right": "V7-002"})
+    assert derive_membership_visual_strength(normalized)[0]["to"] == "standard"
+    hypothesis = normalized["object_hypotheses"][0]
+    visual_fact = {
+        **hypothesis["evidence"][0],
+        "group_id_a": hypothesis["group_ids"][0],
+        "group_id_b": hypothesis["group_ids"][1],
+    }
+    groups = [group("left", box(0, 0, 100, 100)), group("right", box(200, 0, 300, 100))]
+    sources = [{"fact_id": "registry_view:left"}, {"fact_id": "registry_view:right"}]
+    accepted, audit = compile_detection_v5_semantic_facts([visual_fact], visual_groups=groups, source_facts=sources)
+    assert accepted[0]["source_fact_ids"] == ["registry_view:left", "registry_view:right"]
+    assert audit["source_id_normalizations"][0]["original_source_fact_id"] == "right"
+    wrong_case = {**visual_fact, "source_fact_ids": ["registry_view:left", "V7-999:registry_view"]}
+    rejected, audit = compile_detection_v5_semantic_facts([wrong_case], visual_groups=groups, source_facts=sources)
+    assert not rejected
+    assert audit["rejected"][0]["reason"] == "unknown_source_fact"

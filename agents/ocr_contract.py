@@ -3,10 +3,12 @@ from __future__ import annotations
 OCR_PROFILE_BASIC = "basic"
 OCR_PROFILE_EVIDENCE = "evidence"
 OCR_PROFILE_VIEW = "view_literals"
+OCR_PROFILE_ANNOTATED_PAGE = "annotated_page_evidence"
 OCR_PROFILES = {
     OCR_PROFILE_BASIC,
     OCR_PROFILE_EVIDENCE,
     OCR_PROFILE_VIEW,
+    OCR_PROFILE_ANNOTATED_PAGE,
 }
 
 def build_mistral_ocr_request(
@@ -33,17 +35,16 @@ def build_mistral_ocr_request(
         "extract_footer": True,
         "include_blocks": True,
         "include_image_base64": False,
-        # Native OCR blocks contain both content and page-pixel bbox.  They are
-        # the coordinate contract consumed by Fusion.  A custom per-item bbox
-        # annotation caused P04/P08 provider timeouts on HSL and is excluded.
+        # Preserve ordinary page blocks, even when image annotations are also requested.
         "confidence_scores_granularity": "block",
     }
     if profile == OCR_PROFILE_VIEW:
         payload["extract_header"] = False
         payload["extract_footer"] = False
+    if profile in {OCR_PROFILE_VIEW, OCR_PROFILE_ANNOTATED_PAGE}:
         instruction = (
-            "Transcribe readable printed notes, labels and individual dimension values "
-            "from this drawing image, including inside its outlines. Preserve the original "
+            "Transcribe every readable printed note, label and dimension value in this "
+            "image, including marks inside objects and in its margins. Preserve the original "
             "script, punctuation and printed units. Omit illegible marks. Do not translate, "
             "infer values or complete illegible text. Use one entry per label, note line "
             "or dimension mark, in reading order."

@@ -230,6 +230,11 @@ def improve_local_crops(request, pdf_bytes, ocr, usage, page_number):
         if row.get("page_number") == page_number and row.get("source_bbox")
     }
     blocks = request["messages"][0]["content"]
+    audit_by_id.update({
+        label: audit_by_id[raw_id]
+        for raw_id, label in usage.get("membership_view_labels", {}).items()
+        if raw_id in audit_by_id
+    })
     images_by_id = {
         match[1]: image
         for label, image in zip(blocks[:-1:2], blocks[1:-1:2], strict=True)
@@ -408,6 +413,11 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     if multilingual.get("language_signal", {}).get("eligible"):
         return primary
     views, queue = inventory_of(request)
+    canonical_ids.update({
+        label: canonical_ids[raw_id]
+        for raw_id, label in audit(primary).get("membership_view_labels", {}).items()
+        if raw_id in canonical_ids
+    })
     original_text = next(block for block in membership.content if block.type == "text")
     payload = json.loads(original_text.text)
 

@@ -282,6 +282,7 @@ def _run_optional_ocr(
             file_bytes=file_bytes,
             bounded_delivery=True,
             expected_page_count=expected_page_count,
+            annotate_page_images=True,
         )
     except Exception as exc:
         finished_at = datetime.now(UTC).isoformat()

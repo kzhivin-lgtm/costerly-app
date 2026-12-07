@@ -122,10 +122,9 @@ def build_estimation_input(
         for item_index, item in enumerate(evidence.get(kind) or [], start=1):
             if not isinstance(item, Mapping) or item.get("page_number") not in pages:
                 continue
-            if kind == "text_blocks":
-                owners = annotation_ids_by_source.get(text_key(item))
-                if owners is not None and object_id not in owners:
-                    continue
+            owners = annotation_ids_by_source.get(text_key(item))
+            if owners is not None and object_id not in owners:
+                continue
             page_number = int(item["page_number"])
             items.append({
                 **dict(item),

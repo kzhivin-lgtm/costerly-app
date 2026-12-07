@@ -22,8 +22,9 @@ One distinctive configuration visibly present in both is enough. Omit
 render-only hypotheses. Follow any dedicated render decision field supplied
 for this route.
 
-For a visual observation cite the supplied registry_view source for each
-endpoint and for any third structural witness. Use printed OCR IDs only
-when the cited text itself supports the connection. Copy exact IDs visible
-in the input. Drop display brackets and any following description. Never guess or substitute an ID.
+For a visual observation list the exact View IDs for both endpoints and
+for any third structural witness. The runtime forms the visual source
+reference from the View ID and assigns its standard evidence strength.
+Use printed OCR IDs only when the cited text itself supports the connection.
+Copy the exact ID without display brackets or following text. Never guess or substitute an ID.
 Use at most three source IDs per evidence row.
