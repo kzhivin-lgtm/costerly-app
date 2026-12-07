@@ -13158,6 +13158,11 @@ def run_anthropic_detection_visual_registry_agent(
                     for row in dimension_graph_audit["dimension_similarity_candidates"]
                     if row.get("pixel_outline", {}).get("match")
                 } if standard_membership_evidence else None,
+                pixel_horizontal_span_matches={
+                    (row["group_id_a"], row["group_id_b"]): row["pixel_horizontal_span"]
+                    for row in dimension_graph_audit["dimension_similarity_candidates"]
+                    if row.get("pixel_horizontal_span", {}).get("match")
+                } if standard_membership_evidence else None,
             )
             positive_relation_edges.extend(presentation_render_edges)
         accepted_merge_edges = [

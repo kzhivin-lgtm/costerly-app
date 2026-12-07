@@ -224,6 +224,39 @@ def test_elevation_and_plan_share_a_horizontal_span_without_a_two_axis_match(pla
     assert candidate["pixel_horizontal_span"] == {"left_px": 215, "right_px": 215, "match": True}
     assert "pixel_outline" not in candidate
     assert not edges
+    width = {pair: candidate["pixel_horizontal_span"]}
+    topology = {"group_id_a": pair[0], "group_id_b": pair[1], "evidence_type": "matching_topology",
+                "strength": "standard", "source_fact_ids": [], "observation": "Both show the same offset divider."}
+    assert not compile_detection_v5_merge_edges(edges, [], visual_groups=groups,
+                                                pixel_horizontal_span_matches=width)[0]
+    merged, audit = compile_detection_v5_merge_edges(edges, [topology], visual_groups=groups,
+                                                      pixel_horizontal_span_matches=width)
+    assert merged[0]["relationship"] == "same_object_view"
+    assert merged[0]["pixel_horizontal_span"] == candidate["pixel_horizontal_span"]
+    assert audit["edges"][0]["pixel_horizontal_corroboration"] is True
+
+
+def test_horizontal_span_requires_one_partner_with_matching_topology_on_the_same_sheet():
+    groups = [
+        {"group_id": "A", "page_number": 1, "representation_kind": "elevation"},
+        {"group_id": "B", "page_number": 1, "representation_kind": "plan_view"},
+        {"group_id": "C", "page_number": 1, "representation_kind": "plan_view"},
+    ]
+    pair = ("A", "B")
+    span = {"left_px": 602, "right_px": 607, "match": True}
+    topology = {"group_id_a": pair[0], "group_id_b": pair[1], "evidence_type": "matching_topology",
+                "strength": "standard", "source_fact_ids": [], "observation": "Both show the same offset divider."}
+    case_inputs = (
+        (groups, {pair: span, ("A", "C"): span}, topology, {}),
+        (groups, {pair: {**span, "match": False}}, topology, {}),
+        ([groups[0], {**groups[1], "page_number": 2}], {pair: span}, topology, {}),
+        (groups, {pair: span}, {**topology, "evidence_type": "unique_geometry"}, {}),
+        (groups, {pair: span}, topology, {pair: "contradictory_geometry"}),
+    )
+    for views, widths, fact, blocked in case_inputs:
+        edges, _ = compile_detection_v5_merge_edges([], [fact], visual_groups=views,
+            pixel_horizontal_span_matches=widths, merge_blocked_pairs=blocked)
+        assert edges[0]["relationship"] == "supporting_relation"
 
 
 @pytest.mark.parametrize("kind", ["floor_plan", "architectural floor plan", "bottom_view", "location_plan"])
