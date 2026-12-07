@@ -1,6 +1,10 @@
 import json
 
-from agents.detection_ordinary_membership import improve_local_crops, primary_request
+from agents.detection_ordinary_membership import (
+    improve_local_crops,
+    normalize_local_membership_hypotheses,
+    primary_request,
+)
 from agents.detection_view_text import (
     ANNOTATION_MEMBERSHIP_INSTRUCTION,
     annotation_regions,
@@ -11,6 +15,7 @@ from agents.detection_view_text import (
 )
 from agents.ocr_adapter import build_ocr_evidence
 from agents.ocr_contract import OCR_PROFILE_ANNOTATED_PAGE, build_mistral_ocr_request
+from agents.schemas.detection_registry_schema import compile_detection_v5_semantic_facts
 from use_cases.estimation_evidence import EvidenceArtifact, build_estimation_input
 from use_cases.estimation_requirements import source_ledger
 
@@ -29,6 +34,33 @@ def test_review_on_page_without_ocr_keeps_original_crops(monkeypatch):
     monkeypatch.setattr("agents.detection_ordinary_membership.render_detection_pdf_view_crops", unexpected_render)
     improve_local_crops(request, b"original PDF", ocr, {}, 2)
     assert request["messages"][0]["content"][0]["source"]["data"] == "existing-crop"
+
+
+def test_local_membership_resolves_view_references_before_validation():
+    aliases = {"discovery-a": "V7-001", "discovery-b": "V7-002"}
+    hypothesis = {
+        "group_ids": ["V7-001", "V7-002"],
+        "evidence": [{
+            "evidence_type": "matching_topology", "strength": "standard",
+            "observation": "Both drawings show a notched tall end panel and four doors beneath the counter.",
+            "source_fact_ids": ["registry_view:V7-001", "V7-002:registry_view"],
+        }],
+    }
+    marked = {"V7-001"}
+    repaired, = normalize_local_membership_hypotheses([hypothesis], marked, aliases)
+    assert repaired["group_ids"] == ["discovery-a", "discovery-b"]
+    sources = [{"fact_id": f"registry_view:{view}"} for view in aliases]
+    groups = [{"group_id": view, "evidence_class": "object_evidence"} for view in ("view-001", "view-002")]
+    pair = {"group_id_a": "view-001", "group_id_b": "view-002"}
+    accepted, ledger = compile_detection_v5_semantic_facts(
+        [{**pair, **repaired["evidence"][0]}], visual_groups=groups, source_facts=sources,
+    )
+    assert ledger["rejected"] == []
+    assert accepted[0]["source_fact_ids"] == ["registry_view:discovery-a", "registry_view:discovery-b"]
+    assert normalize_local_membership_hypotheses([hypothesis], {"V7-003"}, aliases) == []
+
+    hypothesis["evidence"][0]["source_fact_ids"][1] = "registry_view:V7-999"
+    assert normalize_local_membership_hypotheses([hypothesis], marked, aliases) == []
 
 
 def fact(identifier, text, bbox):

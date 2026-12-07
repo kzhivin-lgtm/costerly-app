@@ -222,6 +222,19 @@ def candidate_hypotheses(payload, pages, views, queue):
     return hypotheses
 
 
+def normalize_local_membership_hypotheses(hypotheses, marked, aliases):
+    """Resolve request labels before checking proof from both endpoint views."""
+    grounded = []
+    for hypothesis in hypotheses:
+        if not marked.intersection(hypothesis["group_ids"]):
+            continue
+        restored = adapter.restore_detection_membership_view_ids(hypothesis, aliases)
+        required_sources = {f"registry_view:{group}" for group in restored["group_ids"]}
+        if required_sources <= set(restored["evidence"][0]["source_fact_ids"]):
+            grounded.append(restored)
+    return grounded
+
+
 def improve_local_crops(request, pdf_bytes, ocr, usage, page_number):
     """Render the same fixed crop boxes at a higher local review resolution."""
     frame = next((page.get("dimensions") for page in ocr["pages"] if page["page_number"] == page_number), None)
@@ -415,9 +428,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     if multilingual.get("language_signal", {}).get("eligible"):
         return primary
     views, queue = inventory_of(request)
+    review_aliases = audit(primary).get("membership_view_labels", {})
     canonical_ids.update({
         label: canonical_ids[raw_id]
-        for raw_id, label in audit(primary).get("membership_view_labels", {}).items()
+        for raw_id, label in review_aliases.items()
         if raw_id in canonical_ids
     })
     original_text = next(block for block in membership.content if block.type == "text")
@@ -490,11 +504,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             data = json.loads(adapter.extract_text_from_claude_response(response))
             hypotheses = candidate_hypotheses(data, pages if marked else pages & missing, views, queue)
             if marked:
-                return [
-                    h for h in hypotheses if marked.intersection(h["group_ids"])
-                    and {f"registry_view:{group}" for group in h["group_ids"]}
-                    <= set(h["evidence"][0]["source_fact_ids"])
-                ]
+                return normalize_local_membership_hypotheses(hypotheses, marked, review_aliases)
             return hypotheses
         except (RuntimeError, ValueError, KeyError) as exc:
             with lock:
