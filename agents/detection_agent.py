@@ -21,6 +21,7 @@ from agents.anthropic_adapter import (
     run_anthropic_detection_visual_registry_agent,
 )
 from agents.detection_source_capability import assess_detection_source_capability
+from agents.detection_view_text import bind_sheet_annotations
 from config import CLAUDE_HAIKU_MODEL
 from agents.detection_document_classifier import (
     DEFAULT_CLAUDE_DETECTION_BOUNDARY_MODEL,
@@ -1135,7 +1136,7 @@ def run_detection_agent(
                 from agents.detection_ordinary_membership import run_ordinary_haiku_membership
 
                 _visual_map, registry, visual_registry_usage = run_ordinary_haiku_membership(
-                    partial(run_registry, read_dimension_spans=native_dimension_span_reader(file_bytes)), file_bytes=file_bytes, ocr_package=ocr_package, stage_callback=stage_callback,
+                    partial(run_registry, read_dimension_spans=native_dimension_span_reader(file_bytes), view_ocr_cache={}), file_bytes=file_bytes, ocr_package=ocr_package, stage_callback=stage_callback,
                 )
             else:
                 _visual_map, registry, visual_registry_usage = run_registry(stage_callback=stage_callback)
@@ -1167,6 +1168,21 @@ def run_detection_agent(
         )
     if isinstance(visual_registry_usage, dict):
         raw_registry_usage["v6_26_assembly_set_compiler"] = assembly_set_audit
+        drawing_text = raw_registry_usage.get("drawing_text")
+        if drawing_text:
+            owned_views = {
+                view_id: item["object_id"]
+                for item in registry["objects"] for view_id in item["visual_group_ids"]
+            }
+            view_ocr = drawing_text["view_ocr"]
+            for reading in view_ocr:
+                if owner := owned_views.get(reading["visual_group_id"]):
+                    reading["object_ids"] = [owner]
+            if assembly_set_audit.get("applied"):
+                drawing_text["annotation_bindings"] = bind_sheet_annotations(
+                    drawing_text["annotation_regions"], drawing_text["annotation_proposals"],
+                    registry, _visual_map["visual_groups"],
+                )
         visual_registry_usage["raw_usage"] = raw_registry_usage
     quantity_review_required_object_ids = {
         str(item.get("object_id") or "")

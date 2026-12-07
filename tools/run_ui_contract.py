@@ -41,7 +41,7 @@ UNIT_TESTS = [
     "tests/test_overhead_restore.py",
     "tests/test_isometric_attachment_policy.py",
     "tests/test_detection_explicit_pairs.py",
-    "tests/test_detection_v5_membership_handoff.py",
+    "tests/test_detection_v5_membership_handoff.py", "tests/test_detection_view_text.py",
     "tests/test_estimation_native_islands.py", "tests/test_estimation_annotation_geometry.py", "tests/test_estimation_arrow_contacts.py", "tests/test_estimation_direct_label_review.py",
     "tests/test_parts_diagnostic_trace.py",
     "tests/test_estimation_front_structure.py", "tests/test_estimation_object_inventory.py",

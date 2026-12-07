@@ -103,11 +103,29 @@ def build_estimation_input(
         raise ValueError("object evidence must contain at least one physical page reference")
     pages = tuple(ref["page_number"] for ref in page_refs)
     evidence = dict(ocr_package.get("evidence") or {})
+    drawing_text = evidence.get("drawing_text") or {}
+    annotation_ids_by_source: dict[tuple, set[str]] = {}
+
+    def text_key(item):
+        bbox = item.get("bbox") or {}
+        return (
+            item["page_number"], item.get("text"),
+            tuple(bbox.get(key) for key in ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")),
+        )
+
+    for annotation in drawing_text.get("annotation_bindings", ()):
+        for fact in annotation["source_facts"]:
+            annotation_ids_by_source.setdefault(text_key(fact), set()).update(annotation["object_ids"])
+
     def cited_ocr_items(kind: str, ref_prefix: str) -> list[dict[str, Any]]:
         items = []
         for item_index, item in enumerate(evidence.get(kind) or [], start=1):
             if not isinstance(item, Mapping) or item.get("page_number") not in pages:
                 continue
+            if kind == "text_blocks":
+                owners = annotation_ids_by_source.get(text_key(item))
+                if owners is not None and object_id not in owners:
+                    continue
             page_number = int(item["page_number"])
             items.append({
                 **dict(item),
@@ -117,6 +135,25 @@ def build_estimation_input(
 
     blocks = cited_ocr_items("text_blocks", "b")
     literal_items = cited_ocr_items("literal_items", "l")
+    view_readings = [
+        reading for reading in drawing_text.get("view_ocr", ())
+        if not reading.get("annotation") and object_id in reading.get("object_ids", ())
+        and reading["page_number"] in pages
+    ]
+    attached_notes = [
+        annotation for annotation in drawing_text.get("annotation_bindings", ())
+        if object_id in annotation["object_ids"] and annotation["page_number"] in pages
+    ]
+    recovered_notes = [
+        fact for annotation in attached_notes for fact in annotation["source_facts"]
+        if fact.get("annotation")
+    ]
+    for reading in [*view_readings, *recovered_notes]:
+        literal_items.append({
+            **reading,
+            "block_ref": f'ocr:{ocr_event_id}:p{reading["page_number"]}:view-{reading["fact_id"]}',
+            "source_fact_id": reading["fact_id"],
+        })
     # Estimation needs the source capabilities that Detection already observed
     # in order to distinguish a vector-drawing dimension route from a raster
     # visual-only route.  These are evidence descriptors, not object facts.
@@ -163,6 +200,7 @@ def build_estimation_input(
             "ocr_literal_items": literal_items,
             "artifacts": list(artifacts),
             "geometry_context": geometry_context,
+            **({"sheet_annotations": attached_notes} if attached_notes else {}),
         },
         "versions": {key: str(value) for key, value in versions.items()},
     }

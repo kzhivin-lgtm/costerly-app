@@ -117,6 +117,10 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
                 raise ValueError("ambiguous OCR source-fact mapping")
             if matches:
                 source_fact_mapping[fact["fact_id"]] = matches[0]
+    for row in inputs:
+        for item in row["input_payload"].get("evidence", {}).get("ocr_literal_items", ()):
+            if item.get("source_fact_id") and item.get("block_ref"):
+                source_fact_mapping[item["source_fact_id"]] = item["block_ref"]
     packages = audit.get("view_evidence_packages") or []
     hypotheses = ((audit.get("semantic_ledger_audit") or {}).get("object_hypotheses") or {}).get("accepted") or []
     if not packages or (not hypotheses and not published_partition):

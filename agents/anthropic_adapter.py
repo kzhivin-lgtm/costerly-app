@@ -26,6 +26,16 @@ import anthropic
 from agents.detection_dimension_chains import PageDimensionSpans, build_dimension_chain_matches
 from agents.detection_pixel_outlines import measure_view_outlines, same_page_outline_context
 from agents.multilingual_evidence import multilingual_fallback_signal
+from agents.detection_view_text import (
+    ANNOTATION_MEMBERSHIP_INSTRUCTION,
+    ANNOTATION_REVIEW_LIMIT,
+    annotation_regions,
+    annotation_review_schema,
+    attach_view_text_ids,
+    bind_sheet_annotations,
+    format_supplemental_membership,
+    read_view_text,
+)
 
 from config import CLAUDE_HAIKU_MODEL, agent_cost_category, calculate_llm_cost_usd
 from agents.prompt_loader import (
@@ -3227,6 +3237,19 @@ def build_detection_v5_membership_view_crops(
     max_side: int = DETECTION_V5_MEMBERSHIP_CROP_MAX_SIDE,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Crop fixed Object Views for the membership-only Registry input."""
+    return _build_detection_view_crops(
+        page_images=page_images, visual_groups=visual_groups,
+        coordinate_frames=coordinate_frames, max_side=max_side,
+    )
+
+
+def _build_detection_view_crops(
+    *,
+    page_images: list[bytes],
+    visual_groups: list[dict[str, Any]],
+    coordinate_frames: dict[int, dict[str, Any]] | None,
+    max_side: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     try:
         from PIL import Image
     except ImportError:
@@ -10311,6 +10334,29 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
         "output_tokens": audit["output_tokens"],
         "total_cost_usd": usage["total_cost_usd"],
     })
+    recovered_groups = [
+        *({**group, "evidence_class": "object_evidence"} for group in compiled["assembly_groups"]),
+        *({**group, "evidence_class": "document_context"} for group in compiled["document_context_groups"]),
+    ]
+    # The degraded route's authored boxes use the actual rendered page frame.
+    # Its admission already established that a page OCR frame is unreliable.
+    crop_frames = {
+        page: {"scale_x": 1, "scale_y": 1, "fusion_dimensions": frame, "review_dimensions": frame}
+        for page, frame in page_frames.items()
+    }
+    annotations = annotation_regions(recovered_groups, [])
+    readings, ocr_delivery = read_view_text(
+        groups=recovered_groups, annotations=annotations, page_facts=[], ocr_package=None,
+        page_images=page_images, frames=crop_frames, crop_builder=_build_detection_view_crops,
+    )
+    attach_view_text_ids(readings, annotations, len(source_facts))
+    usage["raw_usage"]["drawing_text"] = {
+        "view_ocr": readings, "ocr_delivery": ocr_delivery,
+        "annotation_regions": annotations, "annotation_proposals": [],
+        "annotation_bindings": bind_sheet_annotations(
+            annotations, [], compiled["registry"], compiled["assembly_groups"],
+        ),
+    }
     return {
         "route": registry_route,
         "visual_groups": compiled["assembly_groups"],
@@ -10552,6 +10598,7 @@ def run_anthropic_detection_visual_registry_agent(
     stage_callback: Callable[..., None] | None = None,
     review_hooks: DetectionRegistryHooks | None = None,
     read_dimension_spans: Callable[[int], PageDimensionSpans | None] | None = None,
+    view_ocr_cache: dict[str, tuple] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Run Island discovery, then the route-scoped bounded membership review."""
     hooks = (
@@ -11741,6 +11788,20 @@ def run_anthropic_detection_visual_registry_agent(
         page_images=page_images, visual_groups=proposal_for_review["visual_groups"],
         coordinate_frames=review_coordinate_frames,
     )
+    sheet_annotations = annotation_regions(proposal_for_review["visual_groups"], source_facts)
+    ocr_cache_key = json.dumps(proposal_for_review["visual_groups"], sort_keys=True)
+    cached_ocr = view_ocr_cache.get(ocr_cache_key) if view_ocr_cache is not None else None
+    if cached_ocr is not None:
+        view_readings, view_text_audit = copy.deepcopy(cached_ocr)
+    else:
+        view_readings, view_text_audit = read_view_text(
+            groups=proposal_for_review["visual_groups"], annotations=sheet_annotations,
+            page_facts=source_facts, ocr_package=ocr_package, page_images=page_images,
+            frames=review_coordinate_frames, crop_builder=_build_detection_view_crops,
+        )
+        if view_ocr_cache is not None:
+            view_ocr_cache[ocr_cache_key] = copy.deepcopy((view_readings, view_text_audit))
+    attach_view_text_ids(view_readings, sheet_annotations, len(source_facts))
     role_corrections, role_review_audit = {}, []
     if hooks.verify_render_roles:
         role_corrections, role_review_audit = review_detection_presentation_roles(
@@ -11908,6 +11969,11 @@ def run_anthropic_detection_visual_registry_agent(
                 "DRAWN OUTLINE SIZES (optional support for same-scale views; matching sizes alone do not establish identity):",
                 *outline_context,
             ])
+    supplemental_handoff = format_supplemental_membership(
+        view_readings, sheet_annotations, aliases=review_aliases,
+    )
+    if supplemental_handoff:
+        review_handoff += "\n" + supplemental_handoff
     review_prompt_with_membership_contract = review_prompt
     if v637_ada_covered_pair_local_membership_active:
         review_prompt_with_membership_contract += (
@@ -12006,6 +12072,9 @@ def run_anthropic_detection_visual_registry_agent(
         review_prompt_with_membership_contract += DETECTION_V848_GLOBAL_PAIR_PROOF_PROMPT
     if v637_ada_covered_pair_local_membership_active:
         review_prompt_with_membership_contract += DETECTION_EXPLICIT_PAIR_MEMBERSHIP_PROMPT
+    annotation_ids = [item["annotation_id"] for item in sheet_annotations[:ANNOTATION_REVIEW_LIMIT]]
+    if annotation_ids and not v69_criteria_reconciliation_active:
+        review_prompt_with_membership_contract += "\n\n" + ANNOTATION_MEMBERSHIP_INSTRUCTION
     review_crops = [dict(row, group_id=review_aliases[row["group_id"]]) for row in membership_crops] if review_aliases else membership_crops
     review_content = build_detection_v5_membership_content_blocks(
         user_text=review_handoff, view_crops=review_crops,
@@ -12017,6 +12086,9 @@ def run_anthropic_detection_visual_registry_agent(
         else DETECTION_V5_MEMBERSHIP_MAX_TOKENS
     )
     membership_review_schema = copy.deepcopy(DETECTION_V5_MEMBERSHIP_JSON_SCHEMA)
+    if annotation_ids and not v69_criteria_reconciliation_active:
+        membership_review_schema["properties"]["annotation_assignments"] = annotation_review_schema(annotation_ids)
+        membership_review_schema["required"].append("annotation_assignments")
     if technical_membership:
         membership_review_schema["required"].remove("presentation_render_decisions")
         del membership_review_schema["properties"]["presentation_render_decisions"]
@@ -12211,6 +12283,17 @@ def run_anthropic_detection_visual_registry_agent(
             review_attempts, start=1,
         )
     ]
+    # An annotation response can be absent or malformed without invalidating the
+    # independent object-partition response. Every annotation is still audited.
+    annotation_proposals = (
+        review_raw_payload.pop("annotation_assignments", [])
+        if isinstance(review_raw_payload, dict) else []
+    )
+    if not isinstance(annotation_proposals, list):
+        annotation_proposals = []
+    annotation_proposals = annotation_proposals[:ANNOTATION_REVIEW_LIMIT]
+    if review_aliases:
+        annotation_proposals = restore_detection_membership_view_ids(annotation_proposals, review_aliases)
     valid_technical_payload = not technical_membership or (
         isinstance(review_raw_payload, dict) and set(review_raw_payload) == {"object_hypotheses"}
     )
@@ -12689,6 +12772,7 @@ def run_anthropic_detection_visual_registry_agent(
             normalized_registry_visual_sources.append(normalized_source)
         semantic_source_facts = [
             *source_facts,
+            *(fact for fact in view_readings if not fact.get("annotation")),
             *(
                 normalized_registry_visual_sources
                 if v635_ada_pair_local_membership_active
@@ -13472,6 +13556,24 @@ def run_anthropic_detection_visual_registry_agent(
             f"Detection visual-registry response failed validation: {exc}",
             usage_event=failure_usage,
         ) from exc
+    for reading in view_readings:
+        raw_view = reading["visual_group_id"]
+        reading["visual_group_id"] = group_id_mapping.get(raw_view, raw_view)
+    for proposal in annotation_proposals:
+        if isinstance(proposal, dict) and isinstance(proposal.get("view_ids"), list):
+            proposal["view_ids"] = [
+                group_id_mapping.get(view, view) if isinstance(view, str) else view
+                for view in proposal["view_ids"]
+            ]
+    diagnostics["drawing_text"] = {
+        "view_ocr": view_readings,
+        "ocr_delivery": view_text_audit,
+        "annotation_regions": sheet_annotations,
+        "annotation_proposals": annotation_proposals,
+        "annotation_bindings": bind_sheet_annotations(
+            sheet_annotations, annotation_proposals, registry, visual_map["visual_groups"],
+        ),
+    }
     diagnostics["v7_14_conflict_membership"] = {
         **copy.deepcopy(v714_conflict_membership_audit),
         "active": v714_conflict_membership_active,

@@ -833,6 +833,7 @@ def process_uploaded_rfq(
     naming_future = None
     document_identity_future = None
     locked_objects = None
+    original_object_ids = [item["object_id"] for item in detection_result["detected_objects"]]
     if detection_naming_split_enabled() and detection_result["detected_objects"]:
         ensure_unique_object_ids(detection_result["detected_objects"])
         ensure_provisional_object_names(detection_result["detected_objects"])
@@ -851,6 +852,20 @@ def process_uploaded_rfq(
             naming_source_objects,
             ocr_package,
         )
+    object_id_mapping = dict(zip(
+        original_object_ids, (item["object_id"] for item in detection_result["detected_objects"]), strict=True,
+    ))
+    for usage_event in usage_events:
+        drawing_text = (usage_event.get("raw_usage") or {}).get("drawing_text")
+        if drawing_text:
+            ocr_package.setdefault("evidence", {})["drawing_text"] = {
+                key: [
+                    {**record, "object_ids": [object_id_mapping[oid] for oid in record.get("object_ids", ())
+                                             if oid in object_id_mapping]}
+                    for record in drawing_text[key]
+                ]
+                for key in ("view_ocr", "annotation_bindings")
+            }
     run_id = detection_result["rfq_run"]["run_id"]
 
     _persist_detection_audit_before_file_review(

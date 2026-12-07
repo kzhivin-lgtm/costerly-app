@@ -85,9 +85,9 @@ class _PageResult:
 class MistralOCRStage:
     """Keep page OCR concurrent with rendering, with a cancellable round deadline."""
 
-    def __init__(self, page_count: int, workers: int):
+    def __init__(self, page_count: int, workers: int, *, single_attempt_seconds: int | None = None):
         self.page_count = page_count
-        self.budgets = mistral_ocr_attempt_seconds(page_count)
+        self.budgets = (single_attempt_seconds,) if single_attempt_seconds else mistral_ocr_attempt_seconds(page_count)
         self.workers = max(1, min(workers, page_count))
         self._loop = asyncio.new_event_loop()
         self._thread = Thread(target=self._loop.run_forever, name="mistral-ocr", daemon=True)
@@ -257,7 +257,7 @@ class MistralOCRStage:
         finally:
             audit["elapsed_seconds"] = elapsed()
 
-    def collect(self) -> list[tuple[int, dict[str, Any]]]:
+    def collect(self, *, allow_partial: bool = False) -> list[tuple[int, dict[str, Any]]]:
         """Keep completed pages and retry only pages with transient timeouts."""
         recognized: dict[int, dict[str, Any]] = {}
         terminal: dict[int, _PageResult] = {}
@@ -314,7 +314,7 @@ class MistralOCRStage:
             "request_count": sum(page["request_dispatched"] for row in attempts for page in row["pages"]),
             "attempts": attempts,
         }
-        if missing:
+        if missing and not allow_partial:
             first_failure = terminal[missing[0] - 1]
             raise MistralOCRDeliveryError(first_failure.audit["error"], self.delivery)
         return sorted(recognized.items())

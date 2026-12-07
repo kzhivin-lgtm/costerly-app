@@ -67,6 +67,26 @@ def test_success_on_second_attempt_reuses_completed_pages(monkeypatch):
     assert "test-api-key" not in serialized and "data:image" not in serialized
 
 
+def test_optional_drawing_crop_keeps_completed_sibling_without_retry(monkeypatch):
+    async def request_handler(request):
+        payload = json.loads(request.content)
+        assert "bbox_annotation_format" in payload
+        if payload["document"]["image_url"].endswith(",YmV0YQ=="):
+            raise httpx.ReadTimeout("The read operation timed out")
+        return ocr_response()
+
+    install_mock(monkeypatch, request_handler)
+    with delivery.MistralOCRStage(2, 2, single_attempt_seconds=1) as stage:
+        stage.submit(0, "view.jpg", b"alpha", "view_literals")
+        stage.submit(1, "view.jpg", b"beta", "view_literals")
+        assert [index for index, _ in stage.collect(allow_partial=True)] == [0]
+
+    assert stage.delivery["attempt_count"] == 1
+    assert stage.delivery["completed_pages"] == [1]
+    assert stage.delivery["missing_pages"] == [2]
+    assert stage.delivery["request_count"] == 2
+
+
 def test_third_attempt_distinguishes_timeouts_before_and_after_headers(monkeypatch):
     class StalledBody(httpx.AsyncByteStream):
         async def __aiter__(self):

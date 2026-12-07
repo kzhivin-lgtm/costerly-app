@@ -13,6 +13,8 @@ from threading import Lock
 from agents import anthropic_adapter as adapter
 from agents.detection_dimension_anchors import dimension_anchors
 from agents.detection_page_images import render_detection_pdf_view_crops
+from agents.detection_view_text import ANNOTATION_MEMBERSHIP_INSTRUCTION
+from agents.prompt_loader import load_detection_v5_review_prompt
 from config import CLAUDE_HAIKU_MODEL
 
 
@@ -26,11 +28,18 @@ ROLE_RULE = (
     "when small or dimensioned. A crop's boundary by itself cannot create a new depiction. "
     "Keep each visual_witness to one sentence of at most 150 characters.\n\n"
 )
-PRIMARY_RULE = """You review the membership of fixed Views in technical fabrication drawings. Find which Views show the same physical fabricated object.
-Work through every page from start to finish. Compare every pair in the required same-page queue using identifier, topology, geometry, dimensions, and construction. Then check supported cross-page relations. Use the full page to locate every View and its individual crop to verify the fact. Return a complete set of supported multi-View object_hypotheses across the whole document. Continue after finding the first match.
-A group must be supported by object-specific visual evidence. Use distinctive shared geometry or component layout that can be named and checked, or a direct author cross-reference. Different products can share materials, generic cabinet layouts, standard profiles, a room, a sheet, or a project title. Those alone are not evidence of identity. Preserve independent objects. Do not change the fixed View IDs, roles, or geometry.
-Report each concrete supporting visual fact. If a view match has one specific visual fact, report it. The runtime independently corroborates proposed relationships with source dimensions and other evidence. Prefer two independent facts when visible. Never invent a second fact. For matching_topology, unique_geometry, and direct_shared_structure use strength standard. Cite only the bare source token before the equals sign. For visual details cite registry_view:<ID> for the supported Views. Cite at most three source IDs per fact. When the pixels independently show both a distinctive construction layout and distinctive measured geometry, give one matching_topology row and one unique_geometry row. A repeated dimension without visible correspondence is insufficient. The two observations must describe different concrete facts, and neither is mandatory when it is not visible. For each page, start with the first supported pair and continue checking every remaining View. Include every additional View supported by the same object-specific witness. Return complete non-overlapping groups, and finish the rest of the Views on that page after finding a pair. Keep distinct objects separate. A hypothesis may use several complementary facts only when each claim applies to every member it describes. Use direct_shared_structure only with a visible containing View or third fixed View showing the two parts physically joined, and provide the structural_witness fields.
-Do not emit singleton hypotheses. For every K=presentation_render View, return exactly one row in presentation_render_decisions, even when the candidate technical View is on another page. Use attach only for one non-render View with exactly matching_topology or unique_geometry and a concrete configuration visible in both images. Use no_match when no such proof exists and unresolved only when pixels prevent comparison. For no_match or unresolved, set technical_group_id to an empty string and evidence_type to none. Render membership comes only from this decision list. Colour, finish, room context, proximity, material and approximate proportions are never proof. If no View is marked K=presentation_render, return an empty decision array. Return JSON only."""
+PRIMARY_RULE = """Compare every queued pair using identifiers, topology,
+geometry, dimensions and construction. Check supported cross-page relations.
+For matching_topology, unique_geometry and direct_shared_structure use
+strength standard. A distinctive visual fact can be corroborated by
+independent runtime measurements. Record the strongest facts you can see.
+
+Return one presentation_render_decisions row for each attachment-only View.
+Use attach with matching_topology or unique_geometry and a visible shared
+configuration. Use no_match when the configuration is absent and unresolved
+when the images prevent comparison. For either, provide a blank technical
+View ID and evidence_type none. Keep these Views out of technical hypotheses.
+"""
 PAIR_RULE = (
     "Review every fabrication sheet in order. The fixed Views and all required pairs are in the inventory. "
     "For each pair compare identifiers, topology, geometry, dimensions and construction. "
@@ -95,7 +104,7 @@ def primary_request(request):
     prepared["messages"][0]["content"] = [
         block for pair in image_pairs for block in pair
     ] + [{"type": "text", "text": inventory}]
-    prompt = PRIMARY_RULE
+    prompt = load_detection_v5_review_prompt() + "\n\n" + PRIMARY_RULE
     local_renders = same_sheet_render_ids(prepared)
     if local_renders:
         prompt += (
@@ -105,6 +114,8 @@ def primary_request(request):
             + ". Apply the render rule above only to the remaining render IDs."
         )
     schema = prepared["output_config"]["format"]["schema"]
+    if "annotation_assignments" in schema["properties"]:
+        prompt += "\n\n" + ANNOTATION_MEMBERSHIP_INSTRUCTION
     if "conflict_pair_decisions" in schema["properties"]:
         marker = "V7.14 TARGETED CONFLICT-ADMISSION MEMBERSHIP MATRIX:"
         existing = "\n".join(block["text"] for block in request["system"])
@@ -112,6 +123,7 @@ def primary_request(request):
         if not separator:
             raise ValueError("Conflict decision schema is missing its required matrix.")
         matrix, _, _ = remaining.partition("V7.11 PRESENTATION RENDER DECISIONS:")
+        matrix, _, _ = matrix.partition(ANNOTATION_MEMBERSHIP_INSTRUCTION)
         prompt += "\n\n" + marker + matrix.rstrip()
     prepared["system"] = [{"type": "text", "text": prompt}]
     return prepared
