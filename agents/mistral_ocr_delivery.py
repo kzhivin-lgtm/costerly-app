@@ -26,9 +26,8 @@ from agents.ocr_adapter import (
 from agents.ocr_contract import build_mistral_ocr_request
 
 
-RETRY_BUDGET_SECONDS = 45
-MAX_ATTEMPTS = 3
-RETRY_RESERVE_SECONDS = 2
+PAGE_ATTEMPT_SECONDS = (12, 14)
+_RETRYABLE_HTTP_STATUSES = {408, 500, 502, 503, 504}
 
 _TRANSPORT_PHASES = {
     "connect_tcp": "tcp_connect",
@@ -45,20 +44,6 @@ _DIAGNOSTIC_HEADERS = (
     "x-ratelimit-reset-req-minute", "x-envoy-upstream-service-time",
     "content-length", "content-encoding",
 )
-
-
-def mistral_ocr_attempt_seconds(page_count: int) -> tuple[int, ...]:
-    """Budget the document's first round and any retries within the old limit."""
-    if page_count < 1:
-        raise ValueError("OCR deadline requires at least one page")
-    first = max(12, 2 * page_count + 8)
-    budgets = [first]
-    for attempt in range(1, MAX_ATTEMPTS):
-        next_budget = first + RETRY_RESERVE_SECONDS * attempt
-        if sum(budgets) + next_budget > RETRY_BUDGET_SECONDS:
-            break
-        budgets.append(next_budget)
-    return tuple(budgets)
 
 
 class MistralOCRDeliveryError(RuntimeError):
@@ -83,11 +68,13 @@ class _PageResult:
 
 
 class MistralOCRStage:
-    """Keep page OCR concurrent with rendering, with a cancellable round deadline."""
+    """Keep page OCR concurrent with rendering and bound each request independently."""
 
-    def __init__(self, page_count: int, workers: int, *, single_attempt_seconds: int | None = None):
+    def __init__(self, page_count: int, workers: int, *, single_attempt_seconds: float | None = None):
+        if page_count < 1:
+            raise ValueError("OCR delivery requires at least one page")
         self.page_count = page_count
-        self.budgets = (single_attempt_seconds,) if single_attempt_seconds else mistral_ocr_attempt_seconds(page_count)
+        self.budgets = (single_attempt_seconds,) if single_attempt_seconds is not None else PAGE_ATTEMPT_SECONDS
         self.workers = max(1, min(workers, page_count))
         self._loop = asyncio.new_event_loop()
         self._thread = Thread(target=self._loop.run_forever, name="mistral-ocr", daemon=True)
@@ -134,29 +121,28 @@ class MistralOCRStage:
         if self._client is not None:
             await self._client.aclose()
         self._client = httpx.AsyncClient(
-            timeout=None,  # The shared document deadline below bounds every HTTP phase.
+            timeout=None,  # Each page attempt has one budget across all HTTP phases.
             limits=httpx.Limits(max_connections=self.workers, max_keepalive_connections=self.workers),
         )
         self._slots = asyncio.Semaphore(self.workers)
 
     def submit(self, index: int, name: str, data: bytes, profile: str) -> None:
+        queued_at = perf_counter()
         if self._round_started is None:
-            self._round_started = perf_counter()
+            self._round_started = queued_at
         page = _OCRPage(index, name, data, profile)
         if len(self.budgets) > 1:
             self._retry_input[index] = page
         self._submitted[index] = self._launch(
-            self._read_page(page, self._round_started + self.budgets[0], 1),
+            self._read_page(page, queued_at, self.budgets[0], 1),
         )
 
-    async def _read_page(self, page: _OCRPage, deadline: float, attempt: int) -> _PageResult:
-        started = perf_counter()
-        started_at = datetime.now(UTC).isoformat()
+    async def _read_page(self, page: _OCRPage, queued_at: float, timeout_seconds: float, attempt: int) -> _PageResult:
         audit: dict[str, Any] = {
             "page_number": page.index + 1,
             "attempt": attempt,
-            "started_at": started_at,
-            "deadline_seconds_remaining": round(max(0, deadline - started), 3),
+            "started_at": datetime.now(UTC).isoformat(),
+            "timeout_seconds": timeout_seconds,
             "host": "api.mistral.ai",
             "model": self._model,
             "page_bytes": len(page.data),
@@ -166,9 +152,10 @@ class MistralOCRStage:
             "response_headers_received": False,
             "response_bytes": 0,
         }
+        request_started: float | None = None
 
         def elapsed() -> float:
-            return round(perf_counter() - started, 3)
+            return round(perf_counter() - queued_at, 3)
 
         async def trace(name: str, _info: dict) -> None:
             protocol, _, state = name.rpartition(".")
@@ -180,26 +167,24 @@ class MistralOCRStage:
         try:
             if not self._api_key:
                 raise RuntimeError("MISTRAL_API_KEY is missing. Add it to Streamlit secrets.")
-            if started >= deadline:
-                raise TimeoutError("Mistral OCR deadline expired before page dispatch")
-            async with asyncio.timeout(deadline - perf_counter()):
-                async with self._slots:
-                    audit["worker_acquired_seconds"] = elapsed()
-                    audit["phase"] = "request_encoding"
-                    encoded = base64.standard_b64encode(page.data).decode("ascii")
-                    document_url = f"data:{_mime_type(page.name)};base64,{encoded}"
-                    request = self._client.build_request(
-                        "POST", MISTRAL_OCR_URL,
-                        headers={"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"},
-                        json=build_mistral_ocr_request(
-                            model=self._model, document_url=document_url, profile=page.profile,
-                        ),
-                        extensions={"trace": trace},
-                    )
-                    audit["request_bytes"] = len(request.content)
-                    audit["request_sha256"] = sha256(request.content).hexdigest()
-                    if perf_counter() >= deadline:
-                        raise TimeoutError("Mistral OCR deadline expired before HTTP request")
+            async with self._slots:
+                audit["worker_acquired_seconds"] = elapsed()
+                audit["phase"] = "request_encoding"
+                encoded = base64.standard_b64encode(page.data).decode("ascii")
+                document_url = f"data:{_mime_type(page.name)};base64,{encoded}"
+                request = self._client.build_request(
+                    "POST", MISTRAL_OCR_URL,
+                    headers={"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"},
+                    json=build_mistral_ocr_request(
+                        model=self._model, document_url=document_url, profile=page.profile,
+                    ),
+                    extensions={"trace": trace},
+                )
+                audit["request_bytes"] = len(request.content)
+                audit["request_sha256"] = sha256(request.content).hexdigest()
+                audit["request_started_at"] = datetime.now(UTC).isoformat()
+                request_started = perf_counter()
+                async with asyncio.timeout(timeout_seconds):
                     audit["phase"] = "waiting_for_connection"
                     audit["request_dispatched"] = True
                     response = await self._client.send(request, stream=True)
@@ -228,8 +213,8 @@ class MistralOCRStage:
             package = normalize_mistral_ocr_response(
                 json.loads(body),
                 file_name=page.name, file_bytes=page.data, model=self._model,
-                elapsed_seconds=perf_counter() - started, profile=page.profile,
-                started_at=started_at, finished_at=datetime.now(UTC).isoformat(),
+                elapsed_seconds=elapsed(), profile=page.profile,
+                started_at=audit["request_started_at"], finished_at=datetime.now(UTC).isoformat(),
             )
             if not package["pages"]:
                 raise ValueError("Mistral OCR returned no pages")
@@ -248,17 +233,24 @@ class MistralOCRStage:
             else:
                 audit["error"] = f"Mistral OCR failed during {audit['phase']} ({type(exc).__name__})"
             audit["outcome"] = "timeout" if timeout else "failed"
-            audit["retryable"] = timeout
-            return _PageResult(None, audit, timeout)
+            retryable = (
+                timeout
+                or isinstance(exc, (httpx.NetworkError, httpx.RemoteProtocolError))
+                or audit.get("http_status") in _RETRYABLE_HTTP_STATUSES
+            )
+            audit["retryable"] = retryable
+            return _PageResult(None, audit, retryable)
         else:
             audit["outcome"] = "succeeded"
             audit["pages_processed"] = package.get("usage", {}).get("pages_processed")
             return _PageResult(package, audit)
         finally:
             audit["elapsed_seconds"] = elapsed()
+            if request_started is not None:
+                audit["request_elapsed_seconds"] = round(perf_counter() - request_started, 3)
 
     def collect(self, *, allow_partial: bool = False) -> list[tuple[int, dict[str, Any]]]:
-        """Keep completed pages and retry only pages with transient timeouts."""
+        """Keep completed pages and retry only pages with transient failures."""
         recognized: dict[int, dict[str, Any]] = {}
         terminal: dict[int, _PageResult] = {}
         attempts: list[dict[str, Any]] = []
@@ -281,32 +273,27 @@ class MistralOCRStage:
                     retry_indices.append(index)
             attempts.append({
                 "attempt": attempt,
-                "deadline_seconds": budget,
+                "page_timeout_seconds": budget,
                 "elapsed_seconds": round(perf_counter() - round_started, 3),
                 "pages": page_audits,
             })
             if not retry_indices or attempt == len(self.budgets):
                 break
-            # A permanent failure already prevents this document from getting
-            # a complete OCR package. Extra attempts cannot recover that page.
-            if any(not result.package and not result.retryable for result in terminal.values()):
-                break
             self._launch(self._replace_client()).result()
             round_started = perf_counter()
-            deadline = round_started + self.budgets[attempt]
             self._submitted = {
-                index: self._launch(self._read_page(self._retry_input[index], deadline, attempt + 1))
+                index: self._launch(self._read_page(self._retry_input[index], round_started, self.budgets[attempt], attempt + 1))
                 for index in retry_indices
             }
         missing = [index + 1 for index, result in terminal.items() if result.package is None]
         self._retry_input.clear()
         self._submitted.clear()
         self.delivery = {
-            "policy": "rfq_mistral_deadline_v1",
+            "policy": "rfq_mistral_page_deadline_v2",
             "page_count": self.page_count,
             "planned_attempt_seconds": list(self.budgets),
             "attempt_count": len(attempts),
-            "outcome": "failed" if missing else "recovered" if recovered else "succeeded",
+            "outcome": ("partial" if recognized else "failed") if missing else "recovered" if recovered else "succeeded",
             "successful_attempt": len(attempts) if attempts and not missing else None,
             "recovered_pages": recovered,
             "missing_pages": missing,

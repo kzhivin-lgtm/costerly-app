@@ -10,17 +10,6 @@ import pytest
 from agents import mistral_ocr_delivery as delivery
 
 
-@pytest.mark.parametrize(
-    ("pages", "expected"),
-    [
-        (1, (12, 14, 16)), (2, (12, 14, 16)), (3, (14, 16)), (6, (20, 22)),
-        (7, (22,)), (15, (38,)), (20, (48,)),
-    ],
-)
-def test_deadline_and_number_of_attempts_follow_page_count(pages, expected):
-    assert delivery.mistral_ocr_attempt_seconds(pages) == expected
-
-
 def ocr_response():
     return httpx.Response(200, json={
         "model": "mistral-ocr-4-1",
@@ -87,7 +76,7 @@ def test_optional_drawing_crop_keeps_completed_sibling_without_retry(monkeypatch
     assert stage.delivery["request_count"] == 2
 
 
-def test_third_attempt_distinguishes_timeouts_before_and_after_headers(monkeypatch):
+def test_single_retry_distinguishes_timeouts_before_and_after_headers(monkeypatch):
     class StalledBody(httpx.AsyncByteStream):
         async def __aiter__(self):
             yield b'{"pages": ['
@@ -100,24 +89,23 @@ def test_third_attempt_distinguishes_timeouts_before_and_after_headers(monkeypat
         calls += 1
         if calls == 1:
             raise httpx.ReadTimeout("The read operation timed out")
-        if calls == 2:
-            return httpx.Response(200, headers={"x-request-id": "provider-id"}, stream=StalledBody())
-        return ocr_response()
+        return httpx.Response(200, headers={"x-request-id": "provider-id"}, stream=StalledBody())
 
     install_mock(monkeypatch, request_handler)
     with delivery.MistralOCRStage(1, 4) as stage:
         stage.submit(0, "page.png", b"source", "evidence")
-        assert stage.collect()[0][1]["pages"]
+        assert stage.collect(allow_partial=True) == []
 
-    assert stage.delivery["successful_attempt"] == 3
-    assert stage.delivery["recovered_pages"] == {1: 3}
-    first, second, third = (a["pages"][0] for a in stage.delivery["attempts"])
+    assert calls == 2
+    assert stage.delivery["successful_attempt"] is None
+    assert stage.delivery["missing_pages"] == [1]
+    first, second = (a["pages"][0] for a in stage.delivery["attempts"])
     assert not first["response_headers_received"]
     assert second["response_headers_received"] and second["response_bytes"] > 0
     assert second["headers"]["x-request-id"] == "provider-id"
     assert second["http_status"] == 200
-    assert third["outcome"] == "succeeded"
-    assert len({page["request_sha256"] for page in (first, second, third)}) == 1
+    assert second["outcome"] == "timeout"
+    assert first["request_sha256"] == second["request_sha256"]
 
 
 def test_deadline_actually_cancels_inflight_work_on_large_document(monkeypatch):
@@ -130,9 +118,8 @@ def test_deadline_actually_cancels_inflight_work_on_large_document(monkeypatch):
             cancelled.set()
 
     install_mock(monkeypatch, request_handler)
-    monkeypatch.setattr(delivery, "mistral_ocr_attempt_seconds", lambda _pages: (0.1,))
     started = perf_counter()
-    with delivery.MistralOCRStage(7, 4) as stage:
+    with delivery.MistralOCRStage(7, 4, single_attempt_seconds=0.1) as stage:
         stage.submit(0, "page.png", b"source", "evidence")
         with pytest.raises(delivery.MistralOCRDeliveryError) as error:
             stage.collect()
@@ -142,6 +129,49 @@ def test_deadline_actually_cancels_inflight_work_on_large_document(monkeypatch):
     assert error.value.delivery["attempt_count"] == 1
     assert error.value.delivery["successful_attempt"] is None
     assert error.value.delivery["missing_pages"] == [1]
+
+
+def test_queued_page_gets_full_timeout_after_waiting_for_slot(monkeypatch):
+    async def request_handler(request):
+        document = json.loads(request.content)["document"]["image_url"]
+        if document.endswith(",YWxwaGE="):
+            await asyncio.Event().wait()
+        return ocr_response()
+
+    install_mock(monkeypatch, request_handler)
+    with delivery.MistralOCRStage(2, 1, single_attempt_seconds=0.1) as stage:
+        stage.submit(0, "page-1.png", b"alpha", "evidence")
+        stage.submit(1, "page-2.png", b"beta", "evidence")
+        assert [index for index, _ in stage.collect(allow_partial=True)] == [1]
+
+    stalled, queued = stage.delivery["attempts"][0]["pages"]
+    assert stalled["outcome"] == "timeout"
+    assert queued["worker_acquired_seconds"] >= 0.05
+    assert queued["timeout_seconds"] == 0.1
+    assert queued["request_dispatched"] and queued["response_headers_received"]
+
+
+def test_permanent_page_failure_does_not_cancel_sibling_retry(monkeypatch):
+    calls = Counter()
+
+    async def request_handler(request):
+        image = json.loads(request.content)["document"]["image_url"]
+        calls[image] += 1
+        if image.endswith(",YWxwaGE="):
+            return httpx.Response(400)
+        if calls[image] == 1:
+            raise httpx.ConnectError("Connection closed")
+        return ocr_response()
+
+    install_mock(monkeypatch, request_handler)
+    with delivery.MistralOCRStage(2, 4) as stage:
+        stage.submit(0, "page-1.png", b"alpha", "evidence")
+        stage.submit(1, "page-2.png", b"beta", "evidence")
+        assert [index for index, _ in stage.collect(allow_partial=True)] == [1]
+
+    assert sorted(calls.values()) == [1, 2]
+    assert stage.delivery["outcome"] == "partial"
+    assert stage.delivery["recovered_pages"] == {2: 2}
 
 
 def test_http_authentication_failure_has_no_retry(monkeypatch):
@@ -230,4 +260,54 @@ def test_annotated_page_profile_keeps_successful_pages_and_raw_source_indices(mo
     assert package["usage"]["pages_processed"] == 1
     assert package["raw_response"]["source_page_indices"] == [1]
     assert package["ocr_delivery"]["missing_pages"] == [1]
-    assert package["ocr_delivery"]["planned_attempt_seconds"] == [12, 14, 16]
+    assert package["ocr_delivery"]["planned_attempt_seconds"] == [12, 14]
+
+
+def test_page_delivery_journal_precedes_detection_even_when_detection_fails(monkeypatch):
+    from observability import runtime
+    from use_cases import rfq_processing
+
+    package = {
+        "pages": [{"page_number": 2}],
+        "ocr_delivery": {
+            "outcome": "partial", "completed_pages": [2], "missing_pages": [1],
+            "attempts": [{"attempt": 1, "pages": [{
+                "page_number": 1, "outcome": "timeout", "request_dispatched": True,
+                "phases": {"request_body": {"complete": 0.4}},
+                "response_headers_received": False, "raw_response": "private document text",
+            }]}],
+        },
+    }
+    events = []
+    progress = []
+    trace = runtime.RuntimeTrace(
+        trace_id="trace", session_id=None, run_id="run", screen="processing", started_at=perf_counter(),
+    )
+
+    def fail_detection(**kwargs):
+        event, = events
+        assert event["event_name"] == "server.ocr_delivery"
+        assert event["run_id"] == trace.run_id
+        journal = event["metadata"]
+        assert journal["page_count"] == 2 and journal["ocr_page_count"] == 1
+        assert journal["completed_pages"] == [2] and journal["missing_pages"] == [1]
+        assert journal["attempts"][0]["pages"][0]["phases"] == {"request_body": {"complete": 0.4}}
+        assert "private document text" not in json.dumps(event)
+        assert progress[-1] == ("Fusion and route started", 2)
+        assert kwargs["file_bytes"] == b"original PDF"
+        assert kwargs["ocr_package"] is package
+        raise RuntimeError("fixture Detection failure")
+
+    monkeypatch.setattr(runtime, "_enqueue", events.append)
+    monkeypatch.setattr(rfq_processing, "get_supabase_client", lambda: object())
+    monkeypatch.setattr(rfq_processing, "record_rfq_upload", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(rfq_processing, "persist_estimation_original", lambda **_kwargs: None)
+    monkeypatch.setattr(rfq_processing, "should_use_detection_page_images", lambda **_kwargs: False)
+    monkeypatch.setattr(rfq_processing, "_initial_pdf_page_count", lambda **_kwargs: 2)
+    monkeypatch.setattr(rfq_processing, "_run_optional_ocr", lambda **_kwargs: (package, package))
+    monkeypatch.setattr(rfq_processing, "run_detection_agent", fail_detection)
+    with pytest.raises(RuntimeError, match="fixture Detection failure"):
+        rfq_processing.process_uploaded_rfq(
+            file_name="drawing.pdf", file_bytes=b"original PDF", company_id="fixture", runtime_trace=trace,
+            progress_callback=lambda label, count, _metadata: progress.append((label, count)),
+        )

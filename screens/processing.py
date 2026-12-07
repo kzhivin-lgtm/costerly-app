@@ -206,6 +206,7 @@ def render_processing_screen(company_id: str, *, trace=None) -> None:
                 company_id=company_id,
                 user_id=st.session_state.get("auth_user_id"),
                 progress_callback=update_phase,
+                runtime_trace=trace,
             )
 
             history: list[dict] | None = None

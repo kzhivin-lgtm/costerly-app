@@ -1,6 +1,6 @@
 import json
 
-from agents.detection_ordinary_membership import primary_request
+from agents.detection_ordinary_membership import improve_local_crops, primary_request
 from agents.detection_view_text import (
     ANNOTATION_MEMBERSHIP_INSTRUCTION,
     annotation_regions,
@@ -17,6 +17,18 @@ from use_cases.estimation_requirements import source_ledger
 
 def box(x1, y1, x2, y2):
     return dict(top_left_x=x1, top_left_y=y1, bottom_right_x=x2, bottom_right_y=y2)
+
+
+def test_review_on_page_without_ocr_keeps_original_crops(monkeypatch):
+    request = {"messages": [{"content": [{"type": "image", "source": {"data": "existing-crop"}}]}]}
+    ocr = {"pages": [{"page_number": 1, "dimensions": {"width": 100, "height": 100}}]}
+
+    def unexpected_render(*_args, **_kwargs):
+        raise AssertionError("This page has no OCR frame to re-render from")
+
+    monkeypatch.setattr("agents.detection_ordinary_membership.render_detection_pdf_view_crops", unexpected_render)
+    improve_local_crops(request, b"original PDF", ocr, {}, 2)
+    assert request["messages"][0]["content"][0]["source"]["data"] == "existing-crop"
 
 
 def fact(identifier, text, bbox):

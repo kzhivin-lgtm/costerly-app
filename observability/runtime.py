@@ -20,7 +20,7 @@ logger.setLevel(logging.INFO)
 
 OBSERVABILITY_SCHEMA_VERSION = "runtime_v1"
 DEFAULT_BUILD_VERSION = "3.2.3"
-LABOR_BUILD_VERSION = "labor-v7.1.4-b20261207190545-page-ocr-registry"
+LABOR_BUILD_VERSION = "labor-v7.1.5-b20261207195800-page-ocr-delivery"
 _QUEUE: queue.Queue[dict[str, object]] = queue.Queue(maxsize=1000)
 _SINK_LOCK = threading.Lock()
 _SINK_URL: str | None = None
@@ -71,6 +71,39 @@ def _safe_metadata(metadata: Mapping[str, object] | None) -> dict[str, object]:
         else:
             safe[key] = str(value)[:300]
     return safe
+
+
+def _ocr_delivery_metadata(delivery: Mapping[str, Any]) -> dict[str, object]:
+    """Keep transport evidence in the early journal without storing the document or response text."""
+    page_fields = (
+        "page_number", "attempt", "outcome", "phase", "error_type", "retryable", "started_at",
+        "worker_acquired_seconds", "request_started_at", "timeout_seconds", "elapsed_seconds",
+        "request_elapsed_seconds", "request_dispatched", "response_headers_received",
+        "response_headers_seconds", "first_body_bytes_seconds", "response_body_seconds",
+        "http_status", "response_bytes", "request_sha256",
+    )
+    attempts = []
+    for attempt in delivery.get("attempts", []):
+        pages = []
+        for page in attempt["pages"]:
+            headers = page.get("headers", {})
+            pages.append({
+                **_safe_metadata({key: page[key] for key in page_fields if key in page}),
+                "phases": {key: _safe_metadata(value) for key, value in page.get("phases", {}).items()},
+                "provider_request_id": next((headers[key] for key in (
+                    "x-request-id", "request-id", "x-mistral-request-id",
+                ) if key in headers), None),
+            })
+        attempts.append({
+            **_safe_metadata({key: value for key, value in attempt.items() if key != "pages"}),
+            "pages": pages,
+        })
+    return {
+        **_safe_metadata({key: delivery.get(key) for key in ("policy", "outcome", "request_count", "attempt_count")}),
+        "completed_pages": delivery.get("completed_pages", []),
+        "missing_pages": delivery.get("missing_pages", []),
+        "attempts": attempts,
+    }
 
 
 def _start_worker_locked() -> None:
@@ -208,7 +241,11 @@ class RuntimeTrace:
         status: str = "ok",
         duration_ms: float | None = None,
         metadata: Mapping[str, object] | None = None,
+        ocr_delivery: Mapping[str, Any] | None = None,
     ) -> None:
+        safe_metadata = _safe_metadata(metadata)
+        if ocr_delivery is not None:
+            safe_metadata.update(_ocr_delivery_metadata(ocr_delivery))
         event: dict[str, object] = {
             "occurred_at": datetime.now(UTC).isoformat(),
             "schema_version": OBSERVABILITY_SCHEMA_VERSION,
@@ -222,7 +259,7 @@ class RuntimeTrace:
             "status": _safe_name(status, "unknown"),
             "elapsed_ms": round((time.perf_counter() - self.started_at) * 1000, 3),
             "duration_ms": None,
-            "metadata": _safe_metadata(metadata),
+            "metadata": safe_metadata,
         }
         if duration_ms is not None:
             rounded_duration = round(max(0.0, float(duration_ms)), 3)

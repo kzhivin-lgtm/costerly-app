@@ -224,7 +224,9 @@ def candidate_hypotheses(payload, pages, views, queue):
 
 def improve_local_crops(request, pdf_bytes, ocr, usage, page_number):
     """Render the same fixed crop boxes at a higher local review resolution."""
-    frame = next(page["dimensions"] for page in ocr["pages"] if page["page_number"] == page_number)
+    frame = next((page.get("dimensions") for page in ocr["pages"] if page["page_number"] == page_number), None)
+    if not frame:
+        return  # Use the original review crops for a page without OCR dimensions.
     audit_by_id = {
         row["group_id"]: row["source_bbox"] for row in usage["v5_9_review_crop_audit"]
         if row.get("page_number") == page_number and row.get("source_bbox")

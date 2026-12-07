@@ -12,8 +12,12 @@ import json
 import math
 import re
 import time
+from typing import TYPE_CHECKING
 
 import pandas as pd
+
+if TYPE_CHECKING:
+    from observability.runtime import RuntimeTrace
 
 from agents.anthropic_adapter import (
     DetectionVisualRegistryValidationError,
@@ -660,6 +664,7 @@ def process_uploaded_rfq(
     company_id: str,
     user_id: str | None = None,
     progress_callback: Callable[..., None] | None = None,
+    runtime_trace: RuntimeTrace | None = None,
 ) -> dict:
     """Run RFQ detection once and persist the validated result to Supabase."""
     cycle_started_at = datetime.now(UTC).isoformat()
@@ -780,12 +785,23 @@ def process_uploaded_rfq(
             file_bytes=file_bytes,
             expected_page_count=initial_page_count,
         )
+        if runtime_trace is not None:
+            runtime_trace.event(
+                "server.ocr_delivery",
+                status="error" if detection_ocr_package is None else "ok",
+                duration_ms=1000 * float(ocr_package.get("processing_seconds") or 0),
+                metadata={
+                    "page_count": initial_page_count or (ocr_package.get("ocr_delivery") or {}).get("page_count"),
+                    "ocr_page_count": len(ocr_package.get("pages") or []),
+                },
+                ocr_delivery=ocr_package.get("ocr_delivery"),
+            )
     detection_context = build_detection_ocr_context(detection_ocr_package)
     if page_images:
         page_count = len(page_images)
     else:
         pages = ocr_package.get("pages")
-        page_count = len(pages) if isinstance(pages, list) and pages else initial_page_count
+        page_count = initial_page_count or (len(pages) if isinstance(pages, list) and pages else None)
     emit_progress("Fusion and route started", page_count)
     detection_started = time.perf_counter()
     try:
