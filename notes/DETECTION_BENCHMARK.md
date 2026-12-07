@@ -1,5 +1,18 @@
 # Detection Agent benchmark
 
+## Labor 7.1.6, HSL Floors 06 and 07, 7 December 2026
+
+[verified] Production `c360e51e` gave 13 and 9 objects, one per working sheet.
+Floor 06 had 66 registered islands, 59 included, OCR 15/15. The comparable
+7.1.5 run had 22 objects with splits on sheets 4, 13 and 14. Floor 07 had 34
+registered islands, 30 included, OCR 9/11, four recovered with a retry.
+P08 is a whole-page fallback with four technical views in the drawing.
+P11 has three attached views and a separate annotation. Both runs completed
+without invoking the local Membership recheck. The normalization repair was
+verified offline with saved HSL IDs and Furniture replay. Treat the published
+partition and coverage gaps as the baseline for future comparisons.
+[Checkpoint and cases](LABOR_V7_1_6_PRODUCTION_CHECKPOINT_2026_12_07.md).
+
 ## V2.6 explicit pair fields, published 2026-11-19
 
 Runtime fce5ffae, same Detection code as validated ef7c2b5d. Restore two

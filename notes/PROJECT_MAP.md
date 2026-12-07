@@ -6,6 +6,17 @@ Estimation 9.4 Parts Check uses the accepted File Review PDF handoff and
 publishes a private report from Objects. Work 3.17.4.6 and verification
 are recorded in [Estimation 9 Parts Check from Upload](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md).
 
+## Labor 7.1.6 Detection checkpoint
+
+The accepted HSL object counts and known per-page gaps are recorded in the
+[Labor 7.1.6 checkpoint](LABOR_V7_1_6_PRODUCTION_CHECKPOINT_2026_12_07.md). The production entry point is
+`use_cases/rfq_processing.py`. Page OCR delivery and timing are in
+`agents/mistral_ocr_delivery.py`. Local Membership uses the existing
+view-reference normalizer in `agents/detection_ordinary_membership.py`.
+The archived run inputs, Registry outputs and overlays are kept in the
+private checkpoint directory. The [release history](RELEASE_HISTORY.md)
+records the published runtime, and [ToDo](TODO.md) tracks follow-ups.
+
 ## Private security inspection
 
 Owner-requested initial V3.11 security inspection completed28November2026.
