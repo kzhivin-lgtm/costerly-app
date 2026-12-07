@@ -198,6 +198,7 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
     }
     from use_cases.estimation_requirements import source_ledger, context_for_sources, bind_understanding, requirement_prompt
     ledger = source_ledger(inputs, by_object)
+    source_aliases = {obj["object_id"]: obj.get("source_fact_mapping", {}) for obj in detection.get("objects", ())}
     context["manufacturing_sources"] = context_for_sources(ledger)
     notes = {oid: {ref: text.splitlines() for ref, text in blocks.items()} for oid, blocks in ledger.items()}
     from use_cases.estimation_cb_geometry_parts import (
@@ -232,7 +233,7 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
         raw["islands"] = projections
         if issues:
             raw["understanding_issues"] = issues
-        bind_understanding(supplied_understanding, ledger)
+        bind_understanding(supplied_understanding, ledger, source_aliases=source_aliases)
         if include_worktop_cutouts:
             for oid, understanding in raw["understanding"].items():
                 if "finish_surfaces" in understanding:

@@ -72,3 +72,45 @@ def test_missing_elevation_does_not_abort_native_planning_for_its_object():
                                  faces=[], detection={"objects": []})
 
     assert result == {"elevation_ids": [], "blocks": [], "object_parts": []}
+
+
+def test_island_map_normalizes_only_known_source_refs_in_the_object_ledger():
+    from tools.estimation_casework_geometry import cabinet_specification_depth
+    from tools.probe_estimation_v8_3 import classify_islands
+
+    depth_note = "Cabinet depth 20 cm including doors"
+    wood_note = "Door fronts: solid oak, 20 mm."
+    depth_ref, wood_ref = "ocr:page:p1:b01", "ocr:page:p1:b02"
+    foreign_ref = "ocr:page:p1:b03"
+    views = {"front": {"object_id": "one"}, "side": {"object_id": "two"}}
+    detection = {"objects": [{"object_id": "one", "islands": [], "source_fact_mapping": {
+        "SF00001": depth_ref, "SF00002": wood_ref, "SF00003": foreign_ref,
+    }}]}
+    notes_by_object = {"one": [(depth_ref, depth_note), (wood_ref, wood_note)],
+                       "two": [(foreign_ref, "Cabinet depth 50 cm")]}
+    inputs = [{"input_payload": {"object": {"object_id": oid}, "evidence": {"ocr_blocks": [
+        {"block_ref": ref, "text": text} for ref, text in notes
+    ]}}} for oid, notes in notes_by_object.items()]
+    dimension = {"kind": "dimension", "scope": "all_cabinets", "polarity": "required",
+                 "roles": ["carcass_side"], "source_ref": "SF00001", "quote": depth_note,
+                 "value": "200 mm", "quantity": None, "thickness_mm": None}
+
+    def invoke(stage, request, bind):
+        return bind({"islands": {"front": "Front elevation", "side": "Side view"}, "understanding": {
+            "one": {
+                "source_requirements": [dimension, {**dimension, "source_ref": depth_ref},
+                    {**dimension, "source_ref": "SF00003", "quote": "Cabinet depth 50 cm"},
+                    {**dimension, "quote": "Cabinet depth 90 cm"}],
+                "wood_grain": [{"role": "door_front", "view_id": "front", "material": "solid_wood",
+                                "source_ref": "SF00002", "source_quote": wood_note}],
+            },
+            "two": {"source_requirements": []},
+        }})
+
+    result = classify_islands(invoke, views, {}, detection, include_worktop_cutouts=True, inputs=inputs)
+    obj = result["understanding"]["one"]
+    requirement, = obj["source_requirements"]
+    assert requirement["source_ref"] == depth_ref
+    assert cabinet_specification_depth([requirement], {1})["value_mm"] == 200
+    assert len(obj["requirement_audit"]["rejected"]) == 2
+    assert obj["wood_grain"][0]["solid_wood_note"]["ref"] == wood_ref

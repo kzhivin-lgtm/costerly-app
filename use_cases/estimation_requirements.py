@@ -197,9 +197,24 @@ def bind_requirements(raw, evidence):
         rows.append(row)
     return rows
 
-def bind_understanding(understanding, ledger):
+def _normalize_source_refs(obj, evidence, aliases):
+    for field in ("source_requirements", "finish_surfaces", "wood_grain"):
+        rows = obj.get(field)
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            ref = row.get("source_ref") if isinstance(row, dict) else None
+            if not isinstance(ref, str) or ref in evidence:
+                continue
+            canonical_ref = aliases.get(ref)
+            if canonical_ref in evidence:
+                row["source_ref"] = canonical_ref
+
+
+def bind_understanding(understanding, ledger, *, source_aliases=None):
     for oid, obj in understanding.items():
         evidence = ledger.get(oid, {})
+        _normalize_source_refs(obj, evidence, (source_aliases or {}).get(oid, {}))
         supplied = "source_requirements" in obj
         supplied_rows = obj.get("source_requirements", [])
         rejected, rows = [], []
