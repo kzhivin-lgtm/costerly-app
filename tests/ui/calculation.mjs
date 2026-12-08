@@ -930,7 +930,58 @@ async function panelSawRouteChecks(){
  report.panelSawRoute={siblingAxes:true,noStaleHours:true,restoredInHouse:true};
 }
 
+async function inputInitializationChecks(){
+ for(const width of [1280,390]){
+  for(const file of ['front-choice','full-cost-totals.json','full-cost-lines.json','labor-hours.json','object-approvals.json'])rmSync(statePath(file),{force:true});
+  writeFileSync(statePath('front-choice'),'veneered_mdf');
+  const {page,core}=await boot({labor_ready:true,coating:true,front_panels:true},width);
+  await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
+  await core.getByRole('button',{name:/^continue to project$/i}).click();
+  await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
+  await core.locator('[data-cost-band="labor"] > summary').click();
+  const hours=core.getByRole('textbox',{name:'Part Coating hours',exact:true});
+  await hours.fill('0');await hours.press('Tab');
+  await core.getByRole('button',{name:'Save Changes',exact:true}).click();
+  await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
+  await core.getByRole('link',{name:'Back to Project',exact:true}).click();
+  await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
+  await core.locator('[data-cost-band="labor"] > summary').click();
+  assert.equal(await hours.innerText(),'0.0');
+  await expandMaterials(core);
+  for(const input of [hours,core.locator('[data-field="unit_price"]').first()]){
+   const shape=()=>input.evaluate(n=>{
+    const wrap=n.closest('.object-detail-material-input'),s=getComputedStyle(wrap),r=wrap.getBoundingClientRect();
+    return {width:r.width,height:r.height,border:s.border,borderRadius:s.borderRadius,shadow:s.boxShadow,background:s.backgroundColor};
+   });
+   await input.fill('0');await input.press('Tab');await input.focus();
+   assert.equal(await input.innerText(),'');
+   const empty=await shape();
+   for(const value of ['0','88','0']){
+    await input.fill(value);await input.press('Tab');
+    assert.equal(Number((await input.innerText()).replace(/[^0-9.]/g,'')),Number(value));
+    await checkInputAxes(core);
+    await input.focus();
+    if(value==='0')assert.equal(await input.innerText(),'');
+    assert.deepEqual(await shape(),empty,'Focus outline and box match for empty/0/88');
+    if(value==='0'){
+     const line=await input.evaluate(n=>{
+      const s=getComputedStyle(n),number=k=>parseFloat(s[k])||0;
+      return {height:n.getBoundingClientRect().height-number('paddingTop')-number('paddingBottom')-number('borderTopWidth')-number('borderBottomWidth'),line:number('lineHeight')};
+     });
+     assert.ok(Math.abs(line.height-line.line)<2,JSON.stringify(line));
+    }
+   }
+   const key=await input.getAttribute('data-field');
+   await input.screenshot({path:reportPath(`empty-zero-${key}-${width}.png`),caret:'initial'});
+  }
+  await page.close();
+ }
+ for(const file of ['front-choice','full-cost-totals.json','full-cost-lines.json','labor-hours.json','object-approvals.json'])rmSync(statePath(file),{force:true});
+ report.inputInitialization={widths:[1280,390],fields:['labor_hours','unit_price'],sequence:[0,88,0],sameOutline:true};
+}
+
 try{
+await inputInitializationChecks();
 await panelSawRouteChecks();
 await unitPriceChecks();
 await additionsChecks();

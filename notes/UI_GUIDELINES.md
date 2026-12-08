@@ -13,6 +13,9 @@ Keep sibling Sheet Processing/Panel Saw/Elements title axes. Solid Wood requires
 owned parts or explicit manual work, unresolved geometry remains distinct from absence.
 Visible panels subtitle names the selected material, including manual-area allocations.
 Empty numeric editors retain a centered native caret and unchanged empty/zero semantics.
+Preserve the existing border, focus ring, radius, padding and outer size for
+empty/0/88, including after reopening a saved0. Required and bare editors keep
+their own existing padding; the empty line box fits inside that same height.
 Only File Review Project Name, Partner and Client restore left alignment with the
 existing16px padding, including Hebrew. Other input axes remain centered.
 Project actions/stages use Save prices then Save project; confirmed current prices

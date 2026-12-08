@@ -1,7 +1,9 @@
 Labor7.4.1 extends the existing gate with the float Profile wage post-write
 receipt regression, concrete front-material labels after manual area changes,
 initial route selection before any input event, existing Material pending screen
-for route Done, and the empty hours caret line box. File Review metadata alone
+for route Done, and the empty hours caret line box. A saved/reopened Part Coating0
+and shared Unit Price are checked through0/88/0 at1280/390px, with exact equal
+outer size, border, radius and focus ring; existing quantity constraints remain. File Review metadata alone
 uses the owner-approved left alignment, original padding and centering elsewhere.
 Objects issuance tests retain generation/error/retry/immutable download assertions
 under Save prices / Save project naming. No suite or deadline is removed.
