@@ -141,6 +141,7 @@ def test_overhead_uses_the_same_current_labor_metrics_and_saved_hours_overrides(
     assert 'data-overhead-percent="5' in html
     assert 'data-overhead-monthly="—"' not in html
     assert 'data-overhead-percent="—"' not in html
+    assert 'data-overhead-cost="100.0"' in html
 
 
 def test_unavailable_overhead_does_not_render_fabricated_zeroes():

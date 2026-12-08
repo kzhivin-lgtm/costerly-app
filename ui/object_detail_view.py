@@ -504,6 +504,7 @@ def _table_html(section: dict[str, object], *, collapse_title: str | None = None
             overhead_attrs = (
                 f' data-overhead-monthly="{html.escape(str(row.get("monthly_amount", "")), quote=True)}"'
                 f' data-overhead-percent="{html.escape(str(row.get("reserve_percent", "")), quote=True)}"'
+                f' data-overhead-cost="{html.escape(str(row.get("cost", "")), quote=True)}"'
                 if section_key == "overhead" else ""
             )
             body_parts.append(
