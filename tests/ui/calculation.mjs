@@ -768,6 +768,17 @@ async function detailSaveChecks(){
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByRole('link',{name:'Review',exact:true}).waitFor();
   report['approvalReopen'+width]={greenApproved:true,noDuplicateWrite:true,changedSaveReturnsReview:true};
+  await core.getByRole('link',{name:'Review',exact:true}).click();
+  await core.getByRole('link',{name:'APPROVE',exact:true}).click();
+  await core.getByRole('link',{name:'Done',exact:true}).click();
+  await approved.waitFor();
+  // The common navigation bridge must also honor disabled links before the
+  // Object-specific edit guard has installed. No later editing needs that guard.
+  const acceptedCount=(readFileSync(journal,'utf8').match(/approve object/g)||[]).length;
+  await frame.evaluate(()=>window.__costerlyObjectDetailInputGuardCleanup?.());
+  await approved.evaluate(n=>n.click());
+  assert.equal(await core.locator('.object-detail-title--name').count(),1);
+  assert.equal((readFileSync(journal,'utf8').match(/approve object/g)||[]).length,acceptedCount);
   await page.close();
  }
  for(const name of ['front-choice','object-quantities.json','full-cost-totals.json','full-cost-lines.json','labor-hours.json','object-approvals.json'])rmSync(statePath(name),{force:true});

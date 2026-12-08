@@ -1672,3 +1672,7 @@ including its pricing settings, manual sale prices and service minimums. Use
 the actual material-plan write timestamp, never a fabricated one. Missing or
 dirty cache data retains the existing canonical recovery path. This changes no
 ownership, error/retry, isolated Done, approval or issued-history contract.
+
+The existing common navigation handler honors aria-disabled on an ordinary click,
+including APPROVED before the Object-specific guard has installed. Modified-link
+opening retains its existing read-only route. This adds no new handler or timer.

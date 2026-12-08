@@ -1364,6 +1364,11 @@ def signal_app_ready_to_embed(
                         );
                         if (!control || control.disabled || event.defaultPrevented ||
                             event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                        if (control.getAttribute('aria-disabled') === 'true') {
+                            event.preventDefault();
+                            event.stopImmediatePropagation();
+                            return;
+                        }
                         const transition = transitionName(control);
                         if (!transition) return;
                         const workflow = currentWorkflow();
