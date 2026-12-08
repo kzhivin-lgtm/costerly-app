@@ -341,15 +341,7 @@ def _route_content_html(result, work=None, service=None):
                 work = labor_work_metrics({"status":"ready", "result":result})
             body = _cnc_route_html(result, work)
     else:
-        external, edge = result["subcontractor"], result["edge_banding"]
-        rows = ([("Stock and cutting", external["bundle_ex_vat"])] if external["materials"] else [])
-        if external["machining_ex_vat"]:
-            rows.append(("Drilling", external["machining_ex_vat"]))
-        if edge["metres"]:
-            rows.append(("Edge banding", edge["supplier_ex_vat"]))
-        body = '<div class="object-detail-table object-detail-cnc-breakdown object-detail-sheet-supplier"><table><tbody>' + ''.join(
-            f'<tr><td>{label}</td><td>{_money(amount)}</td></tr>' for label, amount in rows) + '</tbody></table>'
-        body += '</div>'
+        body = ''
     return '<div data-sheet-processing-content>' + controls + _subcontracted_row("sheet-processing", service) + body + '</div>'
 
 
@@ -399,7 +391,8 @@ def _labor_html(state, *, elements=None, overlay_revision=None, object_id=None, 
     services = services or {}
     sheet_service = services.get("sheet-processing")
     sheet_cost = (sheet_service or {}).get("amount")
-    supplier_total = sum(Decimal(str(item["amount"])) for item in services.values() if item["amount"] is not None)
+    supplier_total = (sum(Decimal(str(item["amount"])) for item in services.values())
+                      if services and all(item['amount'] is not None for item in services.values()) else None)
     work = labor_work_metrics(state, quantity=quantity, overrides=overrides)
     sheet_metrics, assembly_metrics, total = (work[key] for key in ('sheet-processing', 'block-assembly', 'labor'))
     elements_html = detail_elements_html(elements, revision=overlay_revision, object_id=object_id, include_controls=False)

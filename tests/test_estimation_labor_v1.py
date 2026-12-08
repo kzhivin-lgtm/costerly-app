@@ -269,7 +269,9 @@ class LaborV1Test(TestCase):
         result['selected_route']='subcontractor'
         external_html=_comparison_html(result)
         self.assertIn('data-sheet-route-saved="subcontractor"', external_html)
-        self.assertIn('₪125', external_html)
+        self.assertNotIn('Stock and cutting', external_html)
+        self.assertNotIn('object-detail-sheet-supplier', external_html)
+        self.assertEqual(result['edge_banding']['supplier_ex_vat'], 125)
         self.assertNotIn('data-labor-detail="cnc"', external_html)
 
     def test_unpriced_assumption_sheet_keeps_its_workload_and_needs_a_stock_price(self):

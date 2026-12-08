@@ -96,7 +96,7 @@ try{
  assert.equal(await core.locator('.objects-cycle-metrics').isVisible(),true);
  assert.equal(readFileSync(statePath('browser-journal'),'utf8'),metricDefaultJournal,'Opening Dashboard has no read/write/rerun');
 
- const set=()=>core.getByRole('button',{name:'Save prices',exact:true});
+ const set=()=>core.getByRole('button',{name:'Save Prices',exact:true});
  const generate=()=>core.getByRole('button',{name:'SAVE PROJECT',exact:true});
  assert(await set().isDisabled());assert(await generate().isDisabled());
  assert.equal(await core.getByRole('button',{name:'Parts Check',exact:true}).count(),0);
@@ -287,11 +287,12 @@ try{
   assert.equal(await production.innerText(),'15 w.days');
   assert.equal(JSON.parse(readFileSync(prices)).find(row=>row.field==='production_time_working_days').value,15);
  }
- const arch=core.getByRole('textbox',{name:'Arch %',exact:true});
- const archLabel=core.getByText('Arch %',{exact:true});
+ const arch=core.getByRole('textbox',{name:'arch %',exact:true});
+ const archLabel=core.getByText('arch %',{exact:true});
  const durationLabel=core.getByText('Estimated production time',{exact:true});
  const labelSize=label=>label.evaluate(node=>getComputedStyle(node).fontSize);
- assert.equal(await labelSize(archLabel),await labelSize(durationLabel));
+ assert.equal(await labelSize(archLabel),'18px');
+ assert.equal(await labelSize(durationLabel),'22px');
  assert.equal(await archLabel.evaluate(node=>getComputedStyle(node).fontWeight),'400');
  const archBox=await arch.boundingBox(),saleBox=await core.locator('.objects-pricing-sale-cell .objects-pricing-price-input').first().boundingBox();
  assert.ok(Math.abs(archBox.x-saleBox.x)<1,'Arch % aligns with the sale-price input');
@@ -501,8 +502,8 @@ try{
  writeFileSync(statePath('proposal-delay'),'0.8');
  const firstDownloadPromise=page.waitForEvent('download',{timeout:10000});
  await generate().click();
- await core.getByRole('button',{name:'SAVING…',exact:true}).waitFor({timeout:500});
- assert(await core.getByRole('button',{name:'SAVING…',exact:true}).isDisabled());
+ await core.getByRole('button',{name:'SAVING PROJECT…',exact:true}).waitFor({timeout:500});
+ assert(await core.getByRole('button',{name:'SAVING PROJECT…',exact:true}).isDisabled());
  const firstDownload=await firstDownloadPromise;
  rmSync(statePath('proposal-delay'));
  assert.equal(await firstDownload.failure(),null);

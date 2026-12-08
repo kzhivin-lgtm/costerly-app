@@ -1,3 +1,9 @@
+Labor7.1.10 retains every suite/deadline and adds the mixed-sheet numeric Save
+regression, supplier package ownership, focus without the empty dash/currency,
+and the owner-approved text axes for Block Assembly, route controls and Overhead.
+Project uses arch18px/400 with Optional gap5px. Save Prices and Saving Project
+assertions follow the approved wording; download controls remain unchanged.
+
 Labor7.4.1 extends the existing gate with the float Profile wage post-write
 receipt regression, concrete front-material labels after manual area changes,
 initial route selection before any input event, existing Material pending screen

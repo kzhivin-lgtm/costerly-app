@@ -58,7 +58,7 @@
         button.disabled = true;
         button.setAttribute('aria-busy', 'true');
         const label = button.querySelector('p');
-        if (label) label.textContent = 'SAVING…';
+        if (label) label.textContent = 'SAVING PROJECT…';
     }
     doc.addEventListener('click', proposalPending);
 

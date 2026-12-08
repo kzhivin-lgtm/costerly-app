@@ -88,9 +88,11 @@ def front_group_material(group, choice, *, object_quantity):
     return material, parts
 
 
-def patch_front_material_plan(previous, *, object_id, source_lines, choices, contexts, sheet_groups=None, edge_context=None):
+def patch_front_material_plan(previous, *, object_id, source_lines, choices, contexts, sheet_groups=None, edge_context=None,
+                              norm_group_ids=()):
     """Reprice selected fronts plus only the stock baskets they leave or join."""
     snapshot = deepcopy(previous)
+    cost_baseline = deepcopy(previous['lines']) if norm_group_ids else previous['lines']
     groups = sheet_groups if sheet_groups is not None else front_panel_controls(previous, source_lines, object_id)
     if sheet_groups is None:
         validate_front_choices(groups, choices)
@@ -114,6 +116,43 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
                 raise ValueError('The saved front source geometry is not available.')
             group['part_sources'] = list(sources.values())
         choice = choices.get(group['id'])
+        if group['id'] in norm_group_ids and group.get('mixed') and (choice is None or choice == group.get('choice')):
+            # A physical requirement may cover both visible and body panels.
+            # Give this edited scope the same independent ownership used by a
+            # material replacement, keeping its saved offer and geometry.
+            from use_cases.estimation_sheet_materials import group_material, _scope_allocation
+            material, _ = group_material(group, group.get('choice') or 'source', object_quantity=quantity)
+            requirement = material['requirement_id']
+            costs = {(row['object_id'], row['material_requirement_id']): Decimal(str(row['cost_ex_vat']))
+                     for row in snapshot['object_material_costs']}
+            for line in snapshot['lines']:
+                selected = [a for a in line['allocations'] if _scope_allocation(a, group, object_id)]
+                if not selected:
+                    continue
+                for owner, value in _line_costs(line).items():
+                    costs[owner] = costs.get(owner, Decimal(0)) - value
+                    changed_owners.add(owner)
+                for allocation in selected:
+                    allocation['material_requirement_id'] = requirement
+                baseline = next(row for row in cost_baseline if row['selection_key'] == line['selection_key'])
+                for allocation in baseline['allocations']:
+                    if _scope_allocation(allocation, group, object_id):
+                        allocation['material_requirement_id'] = requirement
+                for owner, value in _line_costs(line).items():
+                    costs[owner] = costs.get(owner, Decimal(0)) + value
+                    changed_owners.add(owner)
+            snapshot['object_material_costs'] = [
+                {'object_id': oid, 'material_requirement_id': req, 'cost_ex_vat': float(value)}
+                for (oid, req), value in costs.items()]
+            for key, original in facts_by_id.items():
+                original = updated_materials.get(key, original)
+                if any(source['part_id'] in part_ids for source in original.get('part_sources', ())):
+                    updated_materials[key] = {**original, 'part_sources': [source for source in original['part_sources']
+                                                                         if source['part_id'] not in part_ids]}
+            updated_materials[requirement] = material
+            group.update(requirement_ids=[requirement], front_requirement_id=requirement, mixed=False)
+            stored_groups.append(group)
+            continue
         if choice is None or choice == group.get('choice'):
             stored_groups.append(group)
             continue
@@ -216,6 +255,7 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
             # Effective source facts must follow the same part ownership as the
             # purchase patch. Old plywood facts must not keep coating an LDSP part.
             for requirement, original in facts_by_id.items():
+                original = updated_materials.get(requirement, original)
                 original_parts = original.get('part_sources', ())
                 if any(source['part_id'] in part_ids for source in original_parts):
                     updated_materials[requirement] = {**original, 'part_sources': [
@@ -275,8 +315,8 @@ def patch_front_material_plan(previous, *, object_id, source_lines, choices, con
         else:
             by_key[key] = line
     costs = {(row['object_id'], row['material_requirement_id']): Decimal(str(row['cost_ex_vat']))
-             for row in previous['object_material_costs']}
-    for line in previous['lines']:
+             for row in snapshot['object_material_costs']}
+    for line in cost_baseline:
         if line['selection_key'] in changed_keys:
             for owner, value in _line_costs(line).items():
                 costs[owner] = costs.get(owner, Decimal(0)) - value

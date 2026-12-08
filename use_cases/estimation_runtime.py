@@ -561,6 +561,8 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
         snapshot, changed_materials, owners = patch_front_material_plan(
             snapshot, object_id=oid, source_lines=lines, choices=selected, contexts=contexts,
             edge_context=lambda: build_front_material_context(client, company_id, "edge_banding"),
+            norm_group_ids={group for (owner, group), edit in (sheet_edits or {}).items()
+                            if owner == oid and edit.get('isolate_norm')},
             **({"sheet_groups": groups} if sheet_edits else {}),
         )
         affected.update(owners)

@@ -217,9 +217,9 @@ def _production_time_html(value, *, estimate_id, run_id, architectural_percent=N
         'data-commercial-term="architectural_percent" '
         f'data-estimate-id="{_estimate_key(estimate_id)}" data-run-id="{_run_key(run_id)}"'
         + ('' if architectural_percent_enabled else ' title="Design bureau commission is already included in Overhead"')
-        + '><span class="objects-pricing-name">Arch %</span>'
+        + '><span class="objects-pricing-name">arch %</span>'
         + _sale_input_html(architectural_percent or 0, overridden=architectural_percent is not None,
-                           currency=False, unit_suffix='%', label='Arch %', disabled=not architectural_percent_enabled)
+                           currency=False, unit_suffix='%', label='arch %', disabled=not architectural_percent_enabled)
         + '<div class="objects-pricing-suggestion">Optional</div></div></div></div>'
     )
 

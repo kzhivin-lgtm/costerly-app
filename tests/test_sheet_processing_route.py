@@ -64,6 +64,21 @@ def test_external_preparation_stays_our_paid_work_and_missing_quote_stays_partia
     assert material_rows([],receipt)[-1]["total"] is None
 
 
+def test_supplier_includes_a_mixed_visible_scope_without_removing_other_purchases():
+    rows = [
+        {'item':'Visible panels','sheet_scope':{'requirement_ids':[],
+            'source_requirement_ids':['shared-board']},'total':100},
+        {'item':'LED','requirement_ids':['led'],'total':30},
+        {'item':'Hardware','requirement_ids':['hinge'],'total':20},
+    ]
+    before = deepcopy(rows)
+    result = material_rows(rows, {'route':'subcontractor','requirements':['shared-board'],
+                                 'amount':400,'partial':False})
+    assert [r['item'] for r in result] == ['LED','Hardware','Subcontractor sheet processing']
+    assert sum(r['total'] for r in result) == 450
+    assert rows == before
+
+
 @pytest.mark.parametrize("value",[None,"CNC","other","",1,True])
 def test_invalid_routes_are_rejected(value):
     with pytest.raises(ValueError):validate_route(value)

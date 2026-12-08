@@ -647,6 +647,73 @@ def test_unchanged_unit_price_does_not_queue_a_save(monkeypatch):
     assert not any(isinstance(call,dict) for call in calls)
 
 
+def test_mixed_sheet_area_price_purchase_and_hours_save_only_the_selected_scope(monkeypatch):
+    import pandas as pd
+    from use_cases import estimation, estimation_runtime as runtime
+    from db import repositories
+    plan, source, calls, writes = _stub_edit_endpoint(monkeypatch)
+    # One original requirement contains both a visible and a body side.
+    body = next(row['raw_agent_json']['facts'] for row in source
+                if len(row['raw_agent_json']['facts']['part_sources']) > 1)
+    body['part_sources'][0].update(role='carcass_side', exterior_surface=False, exterior_finish=None)
+    groups = sheet_panel_controls(plan, source, 'one')
+    group = next(g for g in groups if g['mixed'] and g['front'])
+    stock = group['selection_key']
+    before = deepcopy(plan)
+    estimation.save_object_detail_material_edits(estimate_id='estimate', object_id='one', edits=[
+        {'field':'required_material','lineId':'__sheet_scope__:'+group['id'],'value':2},
+        {'field':'purchase_quantity','lineId':'__sheet_scope__:'+group['id'],'value':2},
+        {'field':'unit_price','lineId':'__material_price__:'+stock,'value':500},
+        {'field':'labor_hours','lineId':'part-coating','value':10},
+    ])
+    request = calls[-1]
+    assert request['sheet_edits'][('one', group['id'])]['isolate_norm'] is True
+    assert writes and request['norm_edits'][('one', group['front_requirement_id'])]['quantity_per_item'] == 2
+    saved_lines = []
+    monkeypatch.setattr(runtime, 'fetch_rfq_estimate_material_plan', lambda *a: pd.DataFrame([{'plan_payload':plan}]))
+    monkeypatch.setattr(runtime, 'fetch_rfq_object_estimates', lambda *a: pd.DataFrame([{'object_id':'one','quantity':1}]))
+    monkeypatch.setattr(repositories, 'fetch_rfq_estimate_lines_for_object', lambda *a, **k: pd.DataFrame(source))
+    monkeypatch.setattr(runtime, 'upsert_rfq_estimate_lines', lambda *a, **k: saved_lines.extend(k['lines']))
+    for name in ('upsert_rfq_estimate_material_norm_overrides', 'upsert_rfq_estimate_material_purchase_overrides',
+                 'delete_rfq_estimate_material_purchase_overrides', 'upsert_rfq_estimate_material_plan'):
+        monkeypatch.setattr(runtime, name, lambda *a, **k: None)
+    monkeypatch.setattr(estimation, 'apply_material_plan_allocations', lambda *a, **k: {})
+    def forbidden(*a, **k):
+        raise AssertionError('A numeric save must not rebuild Parts or read the material catalog')
+    monkeypatch.setattr(runtime, 'build_front_material_context', forbidden, raising=False)
+    result = runtime._recalculate_front_panel_materials(None, estimate_id='estimate', run_id='run', company_id='company',
+        choices={}, quantity_edits={}, norm_edits=request['norm_edits'], purchase_edits=request['purchase_edits'],
+        sheet_edits=request['sheet_edits'])
+    assert plan == before
+    source_by_req = {r['raw_agent_json']['facts']['requirement_id']:r for r in source}
+    source_by_req.update({r['raw_agent_json']['facts']['requirement_id']:r for r in saved_lines})
+    rows = sheet_rows(result, _material_rows_from_plan(result,object_id='one'), list(source_by_req.values()), 'one')
+    selected = next(row for row in rows if row.get('sheet_scope',{}).get('id') == group['id'])
+    assert selected['required_material_value'] == 2
+    assert selected['purchase_quantity_value'] == 2
+    untouched = {a['demand_id']:a for line in before['lines'] for a in line['allocations']
+                 if a['demand_id'].split(':',1)[-1] not in group['part_ids']}
+    after = {a['demand_id']:a for line in result['lines'] for a in line['allocations']}
+    assert all(after[key] == allocation for key, allocation in untouched.items())
+    assert sum(row['total'] for row in rows) == sum(line['total_cost'] for line in result['lines'])
+
+
+def test_two_mixed_scope_norms_keep_disjoint_sources_and_conserve_saved_costs():
+    plan, source, _ = _patch_witness()
+    fact = next(r['raw_agent_json']['facts'] for r in source if len(r['raw_agent_json']['facts']['part_sources']) > 1)
+    fact['part_sources'][0].update(role='carcass_side', exterior_surface=False, exterior_finish=None)
+    groups = sheet_panel_controls(plan, source, 'one')
+    mixed = [g for g in groups if g['mixed']]
+    assert len(mixed) == 2
+    result, facts, _ = patch_front_material_plan(plan, object_id='one', source_lines=source,
+        choices={}, contexts={}, sheet_groups=groups, norm_group_ids={g['id'] for g in mixed})
+    ids = [p['part_id'] for f in facts.values() for p in f.get('part_sources', ())]
+    assert len(ids) == len(set(ids))
+    assert set(ids) == {p['part_id'] for g in mixed for p in g['part_sources']}
+    assert sum(r['cost_ex_vat'] for r in result['object_material_costs']) == sum(r['total_cost'] for r in result['lines'])
+    assert [r['purchase_quantity'] for r in result['lines']] == [r['purchase_quantity'] for r in plan['lines']]
+
+
 def test_coating_material_unit_price_uses_the_same_estimate_override_without_changing_recipe():
     import pandas as pd
     from use_cases.estimation import _object_detail_material_rows

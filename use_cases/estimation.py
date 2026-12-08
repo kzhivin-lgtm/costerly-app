@@ -830,7 +830,7 @@ def _objects_project_pricing(
         if service in sale_price_overrides:
             return ""
         if minimum and auto == minimum:
-            return f"suggested: minimum ₪{_format_number(minimum)}"
+            return f"min {_format_number(minimum)}"
         return f"suggested: {_format_number(percent)}% of objects subtotal"
 
     delivery_suggested = suggested(delivery_percent, delivery_minimum)
@@ -2230,6 +2230,15 @@ def save_object_detail_material_edits(
             wanted = set(group['requirement_ids'])
             norms = {key: val for key, val in _material_norms_from_plan(plan).items()
                      if key[0] == object_id and key[1] in wanted}
+            if group.get('mixed'):
+                from use_cases.estimation_sheet_materials import _scope_allocation
+                scoped = {**plan, 'lines': [{**line, 'allocations': [a for a in line['allocations']
+                          if _scope_allocation(a, group, object_id)]} for line in plan['lines']]}
+                total = sum(qty for unit, qty in _material_norms_from_plan(scoped).values())
+                if total > 0:
+                    norms = {(object_id, group['front_requirement_id']): ('m²', total)}
+                    if object_quantity is not None or abs(amount - total) >= 1e-8:
+                        sheet_choices.setdefault((object_id, group['id']), {})['isolate_norm'] = True
             affected_keys = {group['selection_key']}
         elif line_id.startswith("__material_selection__:"):
             key = line_id.removeprefix("__material_selection__:")

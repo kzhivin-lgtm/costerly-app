@@ -767,6 +767,7 @@ def apply_object_detail_css() -> None:
         .object-detail-work-row[data-labor-detail="cnc"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 56px; }
         .object-detail-cnc-breakdown > .object-detail-disclosure-summary { padding: 0 44px; }
         [data-field="labor_hours"]:empty::before { content: attr(data-placeholder); font-weight: 400; }
+        [data-field="labor_hours"]:empty:focus::before { content: none; }
 
         .object-detail-work-body > .object-detail-elements-section { margin-bottom: 12px; }
         .object-detail-work-body > .object-detail-element-group { border-top: 0; }
@@ -833,7 +834,7 @@ def apply_object_detail_css() -> None:
         }
         .object-detail-overhead-band .object-detail-group-title { grid-column: 1; padding-left: 20px; }
         .object-detail-overhead-band .object-detail-group-total:last-child { grid-column: 4; }
-        .object-detail-overhead-band .object-detail-group > .object-detail-table-row > :first-child { padding-left: 31px; }
+        .object-detail-overhead-band .object-detail-group > .object-detail-table-row > :first-child { padding-left: 50px; }
 
         .object-detail-group-title,
         :is(.object-detail-work-row, .object-detail-material-group) > :is(summary, .object-detail-leaf-summary) .object-detail-cost-title,
@@ -1442,6 +1443,21 @@ def apply_object_detail_css() -> None:
         .object-detail-sheet-action[data-options-pending]::after { content:'';position:absolute;width:14px;height:14px;border:2px solid #C9E1F1;border-top-color:#6CB8E3;border-radius:50%;animation:object-detail-options-spin .8s linear infinite; }
         @keyframes object-detail-options-spin { to { transform:rotate(360deg); } }
         .object-detail-sheet-editor { padding:12px; display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:rgba(128,73,198,.045);border-bottom:1px solid rgba(42,31,44,.12); }
+        .object-detail-sheet-route.object-detail-sheet-editor { padding-left:calc(var(--object-detail-work-indent) + 30px); }
+        .object-detail-subcontracted-row > .object-detail-cost-title { padding-left:calc(var(--object-detail-work-indent) + 30px); }
+        .object-detail-subcontracted-row > .object-detail-cost-title::before { content:none; }
+        [data-cost-band="assembly"] > .object-detail-work-body > .object-detail-assembly-table {
+            margin-left:calc(var(--object-detail-work-indent) + 30px);
+            width:calc(100% - var(--object-detail-work-indent) - 30px);
+        }
+        @media (max-width: 640px) {
+            .object-detail-sheet-route.object-detail-sheet-editor,
+            .object-detail-subcontracted-row > .object-detail-cost-title { padding-left:calc(var(--object-detail-work-indent) + 32px); }
+            [data-cost-band="assembly"] > .object-detail-work-body > .object-detail-assembly-table {
+                margin-left:calc(var(--object-detail-work-indent) + 32px);
+                width:calc(100% - var(--object-detail-work-indent) - 32px);
+            }
+        }
         .object-detail-sheet-select { display:inline-grid;position:relative;max-width:100%;min-width:0; }
         .object-detail-sheet-select-size { grid-area:1/1;visibility:hidden;white-space:nowrap;font:400 13px/1.24 var(--font-sans);padding:7px 26px; }
         .object-detail-sheet-editor select { grid-area:1/1;appearance:none;min-width:0;width:100%;color:inherit;background:white;border:1px solid rgba(42,31,44,.18);border-radius:6px;padding:7px 25px;min-height:34px;font:400 13px/1.24 var(--font-sans); }

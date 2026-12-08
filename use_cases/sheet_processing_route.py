@@ -33,7 +33,7 @@ def material_rows(rows, receipt):
     kept = []
     for row in rows:
         scope = row.get("sheet_scope") or row.get("purchase_scope") or {}
-        refs = set(row.get("requirement_ids") or scope.get("requirement_ids") or ())
+        refs = set(row.get("requirement_ids") or scope.get("requirement_ids") or scope.get("source_requirement_ids") or ())
         if not refs:
             line = row.get("required_material_line_id", "")
             if line.startswith("__material_requirement__:"):

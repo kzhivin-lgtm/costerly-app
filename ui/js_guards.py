@@ -2179,7 +2179,7 @@ def install_objects_price_input_guard(
                         setSaleInputValue(input, formatMoney(deliveryDefault));
                         const suggestion = deliveryRow.querySelector(".objects-pricing-suggestion");
                         if (suggestion) suggestion.textContent = deliveryMinimum && deliveryDefault === deliveryMinimum
-                            ? `suggested: minimum ${formatMoney(deliveryMinimum)}` : `suggested: ${deliveryPercent}% of object prices`;
+                            ? `min ${formatMoney(deliveryMinimum).replace('₪', '')}` : `suggested: ${deliveryPercent}% of object prices`;
                     }
                 }
                 if (installationRow && !Number.isFinite(prices.installation)) {
@@ -2189,7 +2189,7 @@ def install_objects_price_input_guard(
                         setSaleInputValue(input, formatMoney(installationDefault));
                         const suggestion = installationRow.querySelector(".objects-pricing-suggestion");
                         if (suggestion) suggestion.textContent = installationMinimum && installationDefault === installationMinimum
-                            ? `suggested: minimum ${formatMoney(installationMinimum)}` : `suggested: ${installationPercent}% of object prices`;
+                            ? `min ${formatMoney(installationMinimum).replace('₪', '')}` : `suggested: ${installationPercent}% of object prices`;
                     }
                 }
 
@@ -2587,7 +2587,7 @@ def install_object_detail_input_guard(
                     }
                     const objectName=parentDoc.querySelector('.object-detail-title .object-detail-object-name')?.textContent?.trim()||'';
                     const displayName=objectName.replace(/\b[a-z]/g,c=>c.toUpperCase());
-                    changing.querySelector('.costerly-workflow-status').textContent = activeSave?.approveAfterSave ? `Approving: ${displayName}` : activeSave?.operation === 'adding_material' ? 'Adding Material…' : activeSave?.operation === 'adding_work' ? 'Adding Work…' : activeSave?.operation === 'sheet-route' ? 'Changing route…' : 'Changing material…';
+                    changing.querySelector('.costerly-workflow-status').textContent = activeSave?.approveAfterSave ? `Approving: ${displayName}` : activeSave?.operation === 'adding_material' ? 'Adding Material…' : activeSave?.operation === 'adding_work' ? 'Adding Work…' : activeSave?.operation === 'sheet-route' ? (activeSave.edits.some(edit => edit.value === 'subcontractor') ? 'Switching to Subcontractor…' : 'Switching to In-house…') : 'Changing material…';
                     const waitingLabel = changing.querySelector('.costerly-workflow-status');
                     if (!activeSave?.approveAfterSave && waitingLabel.textContent.endsWith('…')) {
                         waitingLabel.textContent = waitingLabel.textContent.slice(0, -1);
@@ -2901,6 +2901,8 @@ def install_object_detail_input_guard(
                     return input?.dataset.field === 'subcontractor_unit_price' ? value * Number(input.parentElement.dataset.coatingArea || 0) : value;
                 };
                 const external = fee('sheet-processing') + fee('part-coating');
+                const externalUnknown = feeInputs.some(input => !input.hasAttribute('data-original-value')
+                    && !draft.has(editKey(contextFor(input))));
                 const feeForRow = row => fee(row.dataset.costBand === 'part-production' ? 'sheet-processing' : row.dataset.costBand);
                 const round = value => Math.round(value * 100) / 100;
                 const companyHourlyRate = Number(labor.dataset.laborHourlyRate || 50);
@@ -3004,7 +3006,7 @@ def install_object_detail_input_guard(
                 if (split) {
                     split.hidden = !feeInputs.length;
                     split.querySelector('[data-own-work-cost]').textContent = formatMoney(total.qualified ? total.total : Number(labor.dataset.laborBaseTotal || 0));
-                    split.querySelector('[data-external-work-cost]').textContent = supplierMoney(external);
+                    split.querySelector('[data-external-work-cost]').textContent = externalUnknown ? '—' : supplierMoney(external);
                 }
                 if (!total.qualified) {
                     labor.dataset.laborTotalHours = labor.dataset.laborBaseHours || '';
@@ -3708,7 +3710,7 @@ def install_object_detail_input_guard(
                     const exact = pending?.value ?? ctx.input.dataset.materialPreviewValue ?? ctx.input.dataset.originalValue;
                     if (exact != null && ctx.input.getAttribute("aria-invalid") !== "true") {
                         const editable = ["unit_price","subcontractor_unit_price","subcontractor_total"].includes(ctx.field) ? cleanMoney(supplierMoney(exact)) : quantityText(exact, ctx.input);
-                        if (editable !== materialValue(ctx.input) || ctx.field === 'subcontractor_total') setEditableValue(ctx.input, editable);
+                        if (editable !== editableValue(ctx.input)) setEditableValue(ctx.input, editable);
                     }
                     if (['labor_hours','subcontractor_total'].includes(ctx.field) && exact == null && editableValue(ctx.input) === '—') setEditableValue(ctx.input, '');
                     ctx.input.dataset.editStartValue = materialValue(ctx.input);
@@ -3909,7 +3911,7 @@ def install_object_detail_input_guard(
                     + '<div class="object-detail-discard-actions">'
                     + '<button type="button" class="object-detail-discard-action" data-discard-stay>Stay</button>'
                     + '<button type="button" class="object-detail-discard-action object-detail-discard-action--leave" '
-                    + 'data-discard-leave>Leave without saving</button>'
+                    + 'data-discard-leave>Leave Without Saving</button>'
                     + '</div></div>'
                 );
                 modal.querySelector("[data-discard-stay]").addEventListener("click", () => modal.remove());

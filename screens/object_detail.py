@@ -416,7 +416,10 @@ def _material_editor(context: ObjectDetailContext) -> None:
             "receipt": round((perf_counter() - published) * 1000),
         }
     except ValueError as exc:
+        report_runtime_failure("object_detail.save." + phase, exc, estimate_id=context.estimate_id,
+                               object_id=context.object_id, rfq_run_id=context.run_id)
         result["error"] = str(exc)
+        result["error_phase"] = phase
     except Exception as exc:
         _LOG.exception("Could not save material edits for estimate %s at %s", context.estimate_id, phase)
         report_runtime_failure("object_detail.save." + phase, exc, estimate_id=context.estimate_id,

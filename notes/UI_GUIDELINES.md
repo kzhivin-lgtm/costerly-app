@@ -1696,3 +1696,21 @@ ownership, error/retry, isolated Done, approval or issued-history contract.
 The existing common navigation handler honors aria-disabled on an ordinary click,
 including APPROVED before the Object-specific guard has installed. Modified-link
 opening retains its existing read-only route. This adds no new handler or timer.
+
+
+### Labor7.1.10, approved8December2026
+
+Reuse the existing fields and focus styling. Empty labor-hours editing hides its
+placeholder while focused; currency editing shows the numeric value without₪.
+Do not change border, ring, radius, row height or centering. arch % is lowercase,
+18px/400 in the existing sans font; Optional uses5px gap. Route radio controls
+and supplier row start on the Panel Saw text axis, Block Assembly's table on its
+header text axis, and Overhead child rows on the parent text axis. Other detail
+rows retain their accepted arrow-axis placement. Minimum captions use min600
+(with a space before the amount in rendered UI); percentage captions keep
+suggested and the existing formula. Button/status copy: Save Prices, Leave
+Without Saving, Switching to Subcontractor…/Switching to In-house…,
+Saving Project…. Supplier breakdown is not rendered; its existing calculations
+remain. Unknown supplier amounts display—, never0. Do not hide confirmed but
+unresolved coating/solid-wood work as if absent. Both download areas stay as-is
+following the owner's explicit cancellation of their rearrangement.

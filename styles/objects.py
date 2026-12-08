@@ -318,8 +318,10 @@ def apply_objects_css() -> None:
             margin: 0;
             padding-top: 0;
             font-weight: 400;
+            font-size: 18px;
             white-space: nowrap;
         }
+        .objects-pricing-arch-term .objects-pricing-suggestion { margin-top: 5px; }
 
         .objects-pricing-row--project-cost {
             /* Prevent native click-to-caret from choosing the nearby editing

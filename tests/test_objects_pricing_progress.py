@@ -166,6 +166,7 @@ def test_project_pricing_minima_and_quote_only_architectural_split():
     ]
     costs, base = _objects_project_pricing(rows, delivery_minimum=500, installation_minimum=900)
     assert [row["sale_price_unit"] for row in costs] == [500, 900]
+    assert [row['suggestion'] for row in costs] == ['min 500', 'min 900']
     assert base["total"] == 5192
     costs, summary = _objects_project_pricing(rows, delivery_minimum=500, installation_minimum=900, architectural_percent=10)
     assert summary["total"] == 5711.2

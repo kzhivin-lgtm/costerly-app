@@ -789,11 +789,11 @@ def _complete_final_approval(*, company_id: str, run_id: str, estimate_id: str) 
     try:
         basis = st.session_state.get("objects_set_price_basis", {}).get(estimate_id)
         if not basis:
-            raise ValueError("Select Save prices before saving the project")
+            raise ValueError("Select Save Prices before saving the project")
         confirmed = st.session_state.get('objects_confirmed_proposal_data', {}).get(estimate_id)
         current = st.session_state.get('objects_estimation_data_cache', {}).get(estimate_id)
         if not confirmed or not current or pricing_signature(current) != basis:
-            raise ValueError("Prices changed. Select Save prices again")
+            raise ValueError("Prices changed. Select Save Prices again")
         result = final_approval(
             company_id=company_id,
             run_id=run_id,
@@ -917,7 +917,7 @@ def _render_objects_actions(
     )
 
     col_set.button(
-        "Save prices", key="objects_set_prices", type="secondary",
+        "Save Prices", key="objects_set_prices", type="secondary",
         use_container_width=True, disabled=not ready,
         on_click=_set_objects_prices, kwargs={"estimate_id": str(estimate_id or "")},
     )

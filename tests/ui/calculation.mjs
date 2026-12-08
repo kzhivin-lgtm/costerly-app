@@ -68,6 +68,10 @@ async function checkAllDetailRows(core,width,requireAssemblyDetails=false){
   const axis=detail=>{
    const title=detail.querySelector(':scope > summary .object-detail-cost-title,:scope > summary .object-detail-disclosure-title');
    const s=getComputedStyle(title),p=getComputedStyle(title,'::before');
+   if(detail.dataset.costBand==='assembly'){
+    const text=[...title.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());
+    const range=document.createRange();range.selectNodeContents(text);return range.getBoundingClientRect().left;
+   }
    return title.getBoundingClientRect().left+parseFloat(s.paddingLeft)+parseFloat(p.width)/2;
   };
   const result=[];
@@ -735,7 +739,7 @@ async function detailSaveChecks(){
   await core.getByRole('button',{name:'Stay',exact:true}).click();
   assert.equal(await (await openFrontEditor(core)).inputValue(),'plywood');
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
-  await core.getByRole('button',{name:'Leave without saving',exact:true}).click();
+  await core.getByRole('button',{name:'Leave Without Saving',exact:true}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
   await expandMaterials(core);
   assert.equal(await (await openFrontEditor(core)).inputValue(),'mdf');
@@ -910,6 +914,11 @@ async function panelSawRouteChecks(){
   });
   assert.ok(axes.every(x=>Math.abs(x-axes[0])<1),JSON.stringify(axes));
   const routes=core.getByRole('radiogroup',{name:'Sheet Processing route'});
+  const routeAxis=await routes.evaluate(n=>n.querySelector('label').getBoundingClientRect().left);
+  const sawAxis=await saw.locator('.object-detail-cost-title').evaluate(n=>{
+   const r=document.createRange();r.selectNodeContents([...n.childNodes].find(c=>c.nodeType===Node.TEXT_NODE&&c.textContent.trim()));return r.getBoundingClientRect().left;
+  });
+  assert.ok(Math.abs(routeAxis-sawAxis)<1,JSON.stringify({width,routeAxis,sawAxis}));
   assert.equal(await routes.getByRole('radio',{name:'In-house',exact:true}).isChecked(),true);
   const sawHours=await saw.getByRole('textbox').innerText();
   for(const selected of ['Subcontractor','In-house']){
@@ -956,11 +965,14 @@ async function inputInitializationChecks(){
    await input.fill('0');await input.press('Tab');await input.focus();
    assert.equal(await input.innerText(),'');
    const empty=await shape();
+   if(await input.getAttribute('data-field')==='labor_hours')
+    assert.equal(await input.evaluate(n=>getComputedStyle(n,'::before').content),'none','Empty focus hides the dash beneath the caret');
    for(const value of ['0','88','0']){
     await input.fill(value);await input.press('Tab');
     assert.equal(Number((await input.innerText()).replace(/[^0-9.]/g,'')),Number(value));
     await checkInputAxes(core);
     await input.focus();
+    if(await input.getAttribute('data-field')==='unit_price')assert.ok(!(await input.innerText()).includes('₪'),'Money focus shows only the editable number');
     if(value==='0')assert.equal(await input.innerText(),'');
     assert.deepEqual(await shape(),empty,'Focus outline and box match for empty/0/88');
     if(value==='0'){
@@ -1104,7 +1116,7 @@ await materialRowGeometry();
   await routes.getByRole('radio',{name:'Subcontractor',exact:true}).check();
   await routes.getByRole('button',{name:'Done',exact:true}).click();
   await core.locator('.object-detail-material-changing').waitFor();
-  assert.match(await core.locator('.object-detail-material-changing').innerText(),/Changing route/);
+  assert.match(await core.locator('.object-detail-material-changing').innerText(),/Switching to Subcontractor/);
   assert.equal(await routes.getByRole('radio',{name:'In-house',exact:true}).isDisabled(),true);
   await core.locator('[data-sheet-route-saved="subcontractor"]').waitFor();
   await core.locator('.object-detail-material-changing').waitFor({state:'hidden'});
@@ -1307,8 +1319,9 @@ await materialRowGeometry();
    await overhead.locator('details').first().evaluate(node=>{node.open=true;});
    await overhead.locator('details.object-detail-group').first().evaluate(node=>{node.open=true;});
    const overheadAxis=await overhead.locator('details.object-detail-group').first().evaluate(group=>{
-    const title=group.querySelector(':scope > summary .object-detail-group-title'),s=getComputedStyle(title),p=getComputedStyle(title,'::before');
-    const axis=title.getBoundingClientRect().left+parseFloat(s.paddingLeft)+parseFloat(p.width)/2;
+    const title=group.querySelector(':scope > summary .object-detail-group-title');
+    const text=[...title.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());
+    const range=document.createRange();range.selectNodeContents(text);const axis=range.getBoundingClientRect().left;
     return [...group.querySelectorAll(':scope > .object-detail-table-row > :first-child')].map(n=>n.getBoundingClientRect().left+parseFloat(getComputedStyle(n).paddingLeft)-axis);
    });
    assert.ok(overheadAxis.every(x=>Math.abs(x)<1),JSON.stringify(overheadAxis));
