@@ -1376,6 +1376,7 @@ def apply_object_detail_css() -> None:
             }
             :is(.object-detail-work-row, .object-detail-material-group) > .object-detail-cost-summary .object-detail-cost-title { gap: 2px; padding-inline: 6px; }
             .object-detail-work-row[data-labor-aggregate="true"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 12px; }
+            .object-detail-work-row[data-cost-band="part-production"] > .object-detail-work-body > .object-detail-cnc-elements .object-detail-elements > summary { padding-left: 12px; }
             .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title,
             .object-detail-work-row[data-cost-band="sheet-processing"] > .object-detail-work-body > [data-sheet-processing-content] > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 20px; }
             .object-detail-work-row[data-labor-detail="cnc"] > .object-detail-work-body > .object-detail-work-row > :is(summary, .object-detail-leaf-summary) > .object-detail-cost-title { padding-left: 28px; }

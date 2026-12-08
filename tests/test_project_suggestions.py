@@ -76,10 +76,13 @@ def test_project_features_follow_visible_panels_lighting_and_owned_solid_wood():
             {'object_id':'one','part_id':'physical:door_front:0','area_mm2':1000000}]},
         {'selection_key':'timber_solid_wood_panel|thickness=40','allocations':[
             {'object_id':'one','part_id':'physical:worktop:0'}]},
+        {'selection_key':'assumption:shelf:timber_solid_wood_panel:sheet','label_specifications':{'thickness_mm':30},'allocations':[
+            {'object_id':'one','part_id':'physical:loose_shelf:0'}]},
         {'selection_key':'hardware_electrical_component','display_name':'LED strip','allocations':[{'object_id':'one','part_id':'opaque-led'}]},
         {'selection_key':'timber_solid_wood_panel|thickness=60','allocations':[{'object_id':'other','part_id':'physical:worktop:1'}]},
     ]}
     caption = _object_visible_materials(plan,{},'one')
     assert 'Visible panels' in caption and '40 mm solid wood worktop' in caption and 'LED' in caption
+    assert '30 mm solid wood shelf' in caption
     assert '60 mm' not in caption
     assert _object_visible_materials({'lines':[]},{},'one') == ''

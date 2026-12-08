@@ -452,6 +452,7 @@ def _object_visible_materials(plan: dict[str, Any], checked: dict[str, Any], obj
             continue
         family, *keys = str(line.get("selection_key") or "").split("|")
         attrs = dict(key.split("=", 1) for key in keys if "=" in key)
+        stock_family = family.split(':')[2] if family.startswith('assumption:') and len(family.split(':')) > 2 else family
         if family == "mirror":
             roles.add("mirror")
         if family == "hardware_electrical_component" and str(line.get("display_name") or "").lower().startswith("led strip"):
@@ -462,8 +463,8 @@ def _object_visible_materials(plan: dict[str, Any], checked: dict[str, Any], obj
             role = parts[-2] if len(parts) >= 3 else ''
             if role:
                 roles.add(role)
-            if family == 'timber_solid_wood_panel':
-                thickness = attrs.get('thickness')
+            if stock_family == 'timber_solid_wood_panel':
+                thickness = attrs.get('thickness') or (line.get('label_specifications') or {}).get('thickness_mm')
                 dimension = f'{_format_number(float(thickness))} mm ' if thickness and _number(thickness, 0) > 0 else ''
                 kind = 'worktop' if 'worktop' in role else 'shelf' if 'shelf' in role else 'panel'
                 timber_features.add(f'{dimension}solid wood {kind}')
