@@ -8,6 +8,8 @@ OCR number as a global object dimension.
 
 from __future__ import annotations
 
+from use_cases.cycle_facts.contracts import SUPPORTED_INPUT_CONTRACTS
+
 from collections import defaultdict
 from math import hypot
 import re
@@ -152,7 +154,7 @@ def build_dimension_graph(*, input_row: Mapping[str, Any]) -> dict[str, Any]:
     line pairs, axes and construction remain unresolved here.
     """
     payload = input_row.get("input_payload") or {}
-    if payload.get("contract_version") != "estimation_input_v4":
+    if payload.get("contract_version") not in SUPPORTED_INPUT_CONTRACTS:
         raise ValueError("dimension graph requires estimation_input_v4")
     views = _views(payload)
     numbers = _dimension_numbers(payload)

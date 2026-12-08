@@ -9,6 +9,7 @@ import json
 import pymupdf as pdf
 
 
+EDGE_TOLERANCE = 3
 NATIVE_CROP_EDGE_MARGIN_PX = 2
 DETECTION_CROP_EDGE_MARGIN_PX = 2
 
@@ -305,3 +306,269 @@ def extract_islands(source_pdf, detection, geometry, key):
         "model_calls": 0, "source_sha256": {key: sha256(source_pdf.read_bytes()).hexdigest()},
         "snap_tolerance_px": .75, "min_contour_area_px2": 500, "documents": {key: views},
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+# The same source-line reader serves both pipelines and compatibility imports.
+import pymupdf
+from itertools import combinations
+
+def arrow_tips(segments, frame_size=None):
+    """Find opposed sloping legs that meet at a dimension arrow tip."""
+    incident = defaultdict(list)
+    for a, b in segments:
+        dx, dy = (b[i] - a[i] for i in (0, 1))
+        if min(abs(dx), abs(dy)) < .15 or max(abs(dx), abs(dy)) > 45:
+            continue
+        incident[a].append((dx, dy))
+        incident[b].append((-dx, -dy))
+    tips = set()
+    for point, vectors in incident.items():
+        for a, b in combinations(vectors, 2):
+            axis = int(abs(a[1]) > abs(a[0]))
+            other = 1 - axis
+            aspect = frame_size[other] / frame_size[axis] if frame_size else 1
+            if (a[axis] * b[axis] > 0 and a[other] * b[other] < 0
+                    and abs(a[axis] - b[axis]) <= .2 * abs(a[axis])
+                    and .025 <= abs(a[other] / a[axis]) * aspect <= .45
+                    and .025 <= abs(b[other] / b[axis]) * aspect <= .45):
+                tips.add((axis, point))
+    return tips
+
+
+
+def path_spans(segments, tips):
+    grouped = defaultdict(set)
+    for axis, point in tips:
+        grouped[axis, round(point[1 - axis], 1)].add(point[axis])
+    for (axis, across), positions in grouped.items():
+        positions = sorted(positions)
+        for start, end in zip(positions, positions[1:]):
+            if end - start < 4:
+                continue
+            line = [(min(a[axis], b[axis]), max(a[axis], b[axis])) for a, b in segments
+                    if abs(a[1 - axis] - across) <= 1 and abs(b[1 - axis] - across) <= 1]
+            if not any(lo <= start + 1 and hi >= end - 1 for lo, hi in line):
+                continue
+            span = {"axis": "xy"[axis], "bounds": [start, end], "across": across}
+            if end - start <= 35:
+                # Short dimensions can have both arrows and the caption outside
+                # the measured span. Use the continuous dimension line to find the caption.
+                lo, hi = start, end
+                for _ in range(len(line)):
+                    connected = [(a, b) for a, b in line if a <= hi + 1 and b >= lo - 1]
+                    extended = min(a for a, _ in connected), max(b for _, b in connected)
+                    if extended == (lo, hi):
+                        break
+                    lo, hi = extended
+                if lo < start - 3 and hi > end + 3:
+                    span["caption_bounds"] = [lo, hi]
+            yield span
+
+
+
+def tick_spans(segments, frame_size):
+    """Architectural diagonal ticks intersect a dimension baseline at its ends.
+
+    Work in the crop's physical aspect, independently of PDF pen weight. A tick
+    pair alone is insufficient: it must share a continuous axial baseline, then
+    printed_spans still requires a nearby source-bound numeric label.
+    """
+    diagonals = []
+    for a, b in segments:
+        dx, dy = (b[i] - a[i] for i in (0, 1))
+        px, py = abs(dx)*frame_size[0]/1000, abs(dy)*frame_size[1]/1000
+        if px >= 1 and py >= 1 and .25 <= px/py <= 4 and max(abs(dx), abs(dy)) <= 45:
+            diagonals.append((a, b))
+    incident = defaultdict(list)
+    for a, b in diagonals:
+        incident[a].append((b[0]-a[0], b[1]-a[1]))
+        incident[b].append((a[0]-b[0], a[1]-b[1]))
+    # CAD exporters may split the slash at the baseline intersection.
+    centres = [point for point, vectors in incident.items() if any(
+        a[0]*b[0] < 0 and a[1]*b[1] < 0 and
+        abs(a[0]*b[1]-a[1]*b[0]) <= .15 * ((a[0]**2+a[1]**2)*(b[0]**2+b[1]**2))**.5
+        for a, b in combinations(vectors, 2))]
+    found = set()
+    for axis in (0, 1):
+        other = 1-axis
+        baselines = [(a, b) for a, b in segments if abs(a[other]-b[other]) <= .3 and abs(a[axis]-b[axis]) >= 4]
+        for a, b in baselines:
+            across = (a[other]+b[other])/2
+            low, high = sorted((a[axis], b[axis]))
+            positions = [round(p[axis], 2) for p in centres
+                         if abs(p[other]-across) <= EDGE_TOLERANCE and low-EDGE_TOLERANCE <= p[axis] <= high+EDGE_TOLERANCE]
+            for c, d in diagonals:
+                # Require a real crossing, not an unrelated line near an end.
+                t = (across-c[other])/(d[other]-c[other])
+                if not .08 <= t <= .92:
+                    continue
+                x = c[axis]+t*(d[axis]-c[axis])
+                if low-EDGE_TOLERANCE <= x <= high+EDGE_TOLERANCE:
+                    positions.append(round(x, 2))
+            positions = sorted(set(positions))
+            for start, end in zip(positions, positions[1:]):
+                if end-start >= 4:
+                    key = (axis, start, end, round(across, 2))
+                    if key not in found:
+                        found.add(key)
+                        yield {"axis": "xy"[axis], "bounds": [start,end], "across": across,
+                               "notation": "architectural_ticks"}
+
+
+
+def printed_spans(page, view, inventory, *, fragmented=False, dimension_halo=False):
+    """Bind OCR labels to dimension paths, including separated same-style strokes."""
+    left, top, right, bottom = view["bbox_normalized"]
+    clip = pymupdf.Rect(left * page.rect.width, top * page.rect.height,
+                       right * page.rect.width, bottom * page.rect.height)
+    zoom = 1100 / clip.width
+    origin = (clip * zoom).irect
+    width, height = view["width"], view["height"]
+    margin = 15 if fragmented else 0
+    limits = [(-margin, 1000 + margin)] * 2
+    if dimension_halo and inventory:
+        # Include the separately attributed label and its nearby dimension line
+        # in the drawing search without moving the view's geometric origin.
+        limits = [(min(-margin, *(r["normalized_bbox"][f"top_left_{axis}"] * 1000 - 15 for r in inventory)),
+                   max(1000 + margin, *(r["normalized_bbox"][f"bottom_right_{axis}"] * 1000 + 15 for r in inventory)))
+                  for axis in "xy"]
+
+    def project(point):
+        point = point * page.rotation_matrix
+        return (round((point.x * zoom - origin.x0) * 1000 / width, 3),
+                round((point.y * zoom - origin.y0) * 1000 / height, 3))
+
+    spans = []
+    styled = defaultdict(list)
+    for path in page.get_drawings():
+        local = []
+        for kind, *points in path["items"]:
+            if kind == "re":
+                rect = points[0]
+                points = (rect.tl, rect.tr, rect.br, rect.bl, rect.tl)
+            elif kind != "l":
+                continue
+            projected = list(map(project, points))
+            local.extend((a, b) for a, b in zip(projected, projected[1:]) if
+                         all(limits[i % 2][0] <= coordinate <= limits[i % 2][1]
+                             for i, coordinate in enumerate((*a, *b))))
+        if fragmented:
+            width_pt = path["width"] or 0
+            if path["color"] and max(path["color"]) - min(path["color"]) < .02 and width_pt >= 0:
+                styled[(path["color"], round(width_pt, 2))].extend((line, path["seqno"]) for line in local)
+        else:
+            spans.extend({**span, "native_path_id": path["seqno"]} for span in path_spans(local, arrow_tips(local)))
+    for paths in styled.values():
+        lines = [line for line, _ in paths]
+        for dimension in [*path_spans(lines, arrow_tips(lines, (width, height))),
+                          *tick_spans(lines, (width, height))]:
+            axis = "xy".index(dimension["axis"])
+            across = dimension["across"]
+            low, high = dimension["bounds"]
+            witnesses = sorted({pid for (a, b), pid in paths
+                                if any(abs(point[1-axis] - across) <= 1 and
+                                       min(abs(point[axis] - edge) for edge in (low, high)) <= 1 for point in (a, b))})
+            spans.append({**dimension, "native_path_ids": witnesses})
+
+    proposed = defaultdict(list)
+    for occurrence in inventory:
+        if occurrence.get("value_mm") is None or not occurrence.get("normalized_bbox"):
+            continue
+        box = occurrence["normalized_bbox"]
+        center = [(box["top_left_" + axis] + box["bottom_right_" + axis]) * 500 for axis in "xy"]
+        choices = []
+        for span in spans:
+            if occurrence.get("label_axis", span["axis"]) != span["axis"]:
+                continue
+            axis = "xy".index(span["axis"])
+            low, high = span["bounds"]
+            caption_low, caption_high = span.get("caption_bounds", (low, high))
+            extended_caption = (not low <= center[axis] <= high
+                                and caption_low <= center[axis] <= caption_high)
+            if extended_caption:
+                low, high = caption_low, caption_high
+            gap = max(low - center[axis], center[axis] - high, 0)
+            across = abs(center[1 - axis] - span["across"])
+            if across <= (58 if fragmented or extended_caption else 90) and gap <= (45 if fragmented else 155):
+                score = across + 1.8 * gap + .15 * abs(center[axis] - (low + high) / 2)
+                choices.append((score, span))
+        if choices:
+            score, span = min(choices, key=lambda item: item[0])
+            proposed[(span["axis"], tuple(span["bounds"]), span["across"])].append((score, {
+                **span, "view_id": view["view_id"], "page": view["page"],
+                "label": occurrence["original_text"], "value_mm": float(occurrence["value_mm"]),
+                "source_id": occurrence["occurrence_id"], "source_refs": occurrence["source_refs"],
+                "unit_basis": occurrence["unit_basis"],
+                **({"render_basis": occurrence["render_basis"]} if occurrence.get("render_basis") else {}),
+            }))
+    resolved = []
+    for options in proposed.values():
+        score, closest = min(options, key=lambda item: item[0])
+        if len({row["value_mm"] for distance, row in options if distance <= score + 2}) == 1:
+            resolved.append(closest)
+    return resolved
+
+
+
+def calibrated_source_spans(page, view, ordinary, supplemental, validate, *, local=False):
+    """Retain established spans; admit fragmented labels only on their physical scale.
+
+    Supplementary source IDs are local to their OCR lane. New geometric spans
+    get code-issued identities, so a coincident D003 cannot overwrite another.
+    """
+    primary = printed_spans(page, view, ordinary, fragmented=local)
+    supplement = printed_spans(page, view, supplemental, fragmented=True) if supplemental else []
+    # Only identical source/geometry can be treated as the same reading.
+    merged = list(primary)
+    for row in supplement:
+        if not any(row.get('source_refs') == old.get('source_refs') and row['axis'] == old['axis']
+                   and row['bounds'] == old['bounds'] for old in merged):
+            merged.append(row)
+    base, rejected = validate(view, merged)
+    if local:
+        return base, rejected
+    candidates = printed_spans(page, view, ordinary, fragmented=True)
+    if not candidates:
+        return base, rejected
+    calibration = corroborated_scale(view, {view['view_id']:base})
+    if not base:
+        candidates, failures = validate(view, candidates)
+        rejected.extend(failures)
+    elif not calibration:
+        return base, rejected
+    for row in candidates:
+        pixels = (row['bounds'][1]-row['bounds'][0])*view['width' if row['axis']=='x' else 'height']/1000
+        if calibration and (pixels <= 0 or abs(row['value_mm']/pixels/calibration[0]-1) > .045):
+            rejected.append({**row,'reason':'source_dimension_conflicts_with_established_scale'})
+            continue
+        if any(row['axis']==old['axis'] and row['bounds']==old['bounds'] and row['value_mm']==old['value_mm'] for old in base):
+            continue
+        identity = [view['view_id'], row['source_refs'], row['axis'], row['bounds']]
+        row = {**row, 'source_aliases':[row['source_id']], 'evidence_extension':True,
+               'source_id':'bound-dimension-'+sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()[:24]}
+        base.append(row)
+    return base, rejected
+
+
+def corroborated_scale(view, printed):
+    anchors = {}
+    for row in printed.get(view["view_id"], ()):
+        size = view["width" if row["axis"] == "x" else "height"]
+        span = (row["bounds"][1]-row["bounds"][0])*size/1000
+        if span <= 0 or row.get("value_mm", 0) <= 0:
+            continue
+        key = (row["axis"], tuple(row["bounds"]), row["value_mm"])
+        anchors.setdefault(key, (row["value_mm"]/span, span, row))
+    rows = list(anchors.values())
+    if not rows:
+        return None
+    clusters = [[r for r in rows if abs(r[0]/seed[0]-1) < .045] for seed in rows]
+    clusters.sort(key=lambda rs: (len(rs), sum(r[1] for r in rs)), reverse=True)
+    best = clusters[0]
+    if len(best) < ceil(.7*len(rows)):
+        return None
+    # A split into equally supported conflicting scales is not a calibration.
+    if any(len(other) == len(best) and not set(id(r) for r in other) & set(id(r) for r in best) for other in clusters[1:]):
+        return None
+    scale, _, source = max(best, key=lambda r: r[1])
+    return scale, source

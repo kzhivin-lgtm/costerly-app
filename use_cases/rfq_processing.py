@@ -885,6 +885,21 @@ def process_uploaded_rfq(
             }
     run_id = detection_result["rfq_run"]["run_id"]
 
+    # Build source memory for this cycle only, after the server issues its run ID.
+    from hashlib import sha256
+    from use_cases.cycle_facts.registry import build_registry, snapshot_digest
+    for source_event in reversed(usage_events):
+        source_audit = source_event.get("raw_usage") or {}
+        if source_event.get("operation") == "rfq_detection_visual_registry" and source_audit.get("view_evidence_packages"):
+            cycle_facts = build_registry(company_id=company_id, run_id=run_id,
+                                         source_sha256=sha256(file_bytes).hexdigest(), audit=source_audit)
+            ocr_package.setdefault("evidence", {})["cycle_facts"] = cycle_facts
+            source_audit["cycle_facts_manifest"] = {"contract_version": cycle_facts["contract_version"],
+                                                     "sha256": snapshot_digest(cycle_facts),
+                                                     "source_count": len(cycle_facts["observations"]),
+                                                     "measurement_count": len(cycle_facts["measurements"])}
+            break
+
     _persist_detection_audit_before_file_review(
         client=client,
         usage_events=usage_events,

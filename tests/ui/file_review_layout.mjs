@@ -13,6 +13,8 @@ export async function checkFileReviewLayout(core, frame, width) {
   for(const name of ['Project name','Partner','Client','QTY']) await core.getByRole('textbox',{name,exact:true}).waitFor();
   await core.locator('.file-review-timing-row').waitFor();
   for(const name of ['Project name','Partner','Client'])assert.equal(await core.getByRole('textbox',{name,exact:true}).getAttribute('autocomplete'),'off');
+  assert.equal(await core.getByRole('textbox',{name:'Object name',exact:true}).first().evaluate(n=>getComputedStyle(n).textAlign),'left');
+  assert.equal(await core.getByRole('textbox',{name:'QTY',exact:true}).first().evaluate(n=>getComputedStyle(n).textAlign),'center');
   await checkBrandAlignment(core,'file_review');
   const geometry=await frame.evaluate(async()=>{
     await document.fonts.ready;

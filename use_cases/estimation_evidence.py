@@ -89,6 +89,7 @@ def build_estimation_input(
     ocr_package: Mapping[str, Any],
     evidence_artifacts: Sequence[EvidenceArtifact],
     versions: Mapping[str, str],
+    cycle_facts_ref: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Freeze only approved object facts and their already-derived evidence."""
 
@@ -175,11 +176,16 @@ def build_estimation_input(
         ],
         "rendering": dict(ocr_package.get("rendering") or {}),
     }
+    cycle_scope = {}
+    snapshot = evidence.get("cycle_facts")
+    if snapshot is not None:
+        from use_cases.cycle_facts.registry import source_scope
+        cycle_scope = source_scope(snapshot, [*blocks, *literal_items])
     artifacts = _artifact_payload(evidence_artifacts, pages)
     if not artifacts:
         raise ValueError("at least one full source-page artifact is required")
     return {
-        "contract_version": ESTIMATION_INPUT_CONTRACT_VERSION,
+        "contract_version": "estimation_input_v5_cycle_facts" if cycle_facts_ref else ESTIMATION_INPUT_CONTRACT_VERSION,
         "run_id": run_id,
         "company_id": company_id,
         "document": {
@@ -200,6 +206,7 @@ def build_estimation_input(
             "ocr_literal_items": literal_items,
             "artifacts": list(artifacts),
             "geometry_context": geometry_context,
+            **({"cycle_facts_ref": dict(cycle_facts_ref), "cycle_facts_scope": cycle_scope} if cycle_facts_ref else {}),
             **({"sheet_annotations": attached_notes} if attached_notes else {}),
         },
         "versions": {key: str(value) for key, value in versions.items()},

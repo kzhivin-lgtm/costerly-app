@@ -1,0 +1,237 @@
+from copy import deepcopy
+from hashlib import sha256
+import json
+
+import pytest
+
+from use_cases.cycle_facts.registry import (
+    build_registry, can_refine_dimension, measurement_anchors, object_measurements,
+    proof_digest, record_calculation, source_scope, text_measurements, validate_scope,
+)
+from use_cases.cycle_facts.storage import load_registry, publish_registry
+from tools.estimation_document_components import _note_dimensions
+
+HASH = sha256(b'original').hexdigest()
+BOX = dict(top_left_x=10, top_left_y=20, bottom_right_x=40, bottom_right_y=30)
+
+
+def source(ident='SF00001', text='111'):
+    return dict(fact_id=ident, text=text, page_number=1, bbox=BOX, kind='literal:text', source='ocr')
+
+
+def audit():
+    return dict(view_evidence_packages=[dict(visual_group_id='view', source_facts=[source(), source('SF00002', 'עומק 46 ס"מ')])],
+                dimension_inventory=[dict(group_id='view', occurrences=[dict(occurrence_id='view-D003', value_mm='1110',
+                    original_text='111', unit_basis='cm', source_fact_ids=['SF00001'], normalized_bbox=BOX)])])
+
+
+def snapshot(data=None, run='run'):
+    return build_registry(company_id='company', run_id=run, source_sha256=HASH, audit=data or audit())
+
+
+@pytest.mark.parametrize('text,kind,mm', [
+    ('עומק 46 ס"מ', 'depth', 460), ('Глубина 0,46 м', 'depth', 460),
+    ('Thickness 17 mm', 'thickness', 17), ('Radius 20 cm', 'radius', 200),
+    ('Height 2.3 m', 'height', 2300), ('רוחב 111 סמ', 'width', 1110),
+])
+def test_shared_semantic_units_keep_literal_and_exact_physical_value(text, kind, mm):
+    record, = text_measurements(text)
+    assert (record['property'], record['value_mm'], record['original_text']) == (kind, mm, text)
+
+
+@pytest.mark.parametrize('text', ['עומק 46 ס"ח', 'Cabinet depth 380–420 mm', 'Maximum depth 420 mm', 'Depth 46'])
+def test_bad_units_and_ranges_survive_without_becoming_exact_dimensions(text):
+    row, = text_measurements(text)
+    assert row['value_mm'] is None and row['original_text'] == text
+
+
+def test_measurement_survives_unbound_and_registry_does_not_reuse_another_cycle():
+    first = snapshot(); second = snapshot(run='other')
+    assert len(first['observations']) == 2
+    assert any(r['value_mm'] == 1110 and r['status'] == 'unbound' for r in first['measurements'])
+    assert {r['id'] for r in first['measurements']}.isdisjoint(r['id'] for r in second['measurements'])
+    with pytest.raises(ValueError, match='another company, run'):
+        validate_scope(first, company_id='company', run_id='other', source_sha256=HASH)
+
+
+def test_local_dimension_alias_collisions_do_not_overwrite_measurements():
+    data = audit()
+    data['coordinate_dimension_audit'] = dict(view_readings={'view':[source('COCR01', '60')]}, view_fingerprints=[
+        dict(group_id='view', occurrences=[dict(occurrence_id='view-D003', value_mm=600, original_text='60',
+             unit_basis='cm', source_fact_ids=['COCR01'])])])
+    rows = [r for r in snapshot(data)['measurements'] if 'view-D003' in r['aliases']]
+    assert sorted(r['value_mm'] for r in rows) == [600, 1110]
+    assert len({r['id'] for r in rows}) == 2
+
+
+def test_unknown_and_conflicting_sources_are_retained_but_not_promoted():
+    data=audit();data['dimension_inventory'][0]['occurrences'][0]['source_fact_ids']=['invented']
+    row=next(r for r in snapshot(data)['measurements'] if r.get('lane'))
+    assert row['status']=='source_unresolved' and row['reason']['references']==['invented']
+    data=audit();data['drawing_text']={'page_readings':[source(text='120')]}
+    result=snapshot(data)
+    assert result['issues'][0]['code']=='conflicting_source_identity'
+    assert next(r for r in result['measurements'] if r.get('lane'))['status']=='source_unresolved'
+
+
+def test_scope_aliases_require_the_same_page_text_and_bbox():
+    record={**source(), 'block_ref':'ocr:current:p1:l001'}
+    assert source_scope(snapshot(), [record]) == {'SF00001':'ocr:current:p1:l001'}
+    record['bbox']={**BOX,'top_left_x':11}
+    assert source_scope(snapshot(), [record]) == {}
+
+
+def records():
+    return object_measurements(snapshot(), dict(object_id='owner', islands=[{'island_id':'view'}],
+        source_fact_mapping={'SF00001':'ocr:number', 'SF00002':'ocr:depth'}))
+
+
+def test_registry_scopes_observations_to_owned_views_and_provenance():
+    assert len(records())==2
+    assert object_measurements(snapshot(),dict(object_id='other',islands=[{'island_id':'other'}],source_fact_mapping={}))==[]
+
+
+def test_existing_normalized_unbound_value_does_not_need_ocr_unit_reinterpretation():
+    anchors=measurement_anchors(records())
+    notes=[dict(axis='length',source_ref='ocr:number',quote='111',number=1110,unit='mm')]
+    values, rejected = _note_dimensions(notes,'owner',set(),{'observation':dict(object_id='owner',source={'view_id':'view'})},
+                                       {'owner':{'ocr:number':'111'}}, anchors)
+    assert values['length']['mm']==1110 and rejected==[]
+    assert values['length']['normalized_dimension_anchor']['binding']=='unbound'
+    notes[0]['source_ref']='invented'
+    assert _note_dimensions(notes,'owner',set(),{'observation':dict(object_id='owner',source={'view_id':'view'})},
+                            {'owner':{'ocr:number':'111'}},anchors)[0]=={}
+
+
+def test_radius_cannot_be_promoted_to_depth_by_a_valid_reference():
+    rec=records()[0];rec.update(property='radius',original_text='Radius 20 cm',value_mm=200)
+    anchors=measurement_anchors([rec]);ref=next(iter(anchors))
+    values,rejected=_note_dimensions([dict(axis='width',source_ref=ref,quote='Radius 20 cm',number=200,unit='mm')],
+        'owner',set(),{'observation':dict(object_id='owner',source={'view_id':'view'})},{'owner':{}},anchors)
+    assert values=={} and rejected[0]['reason']=='dimension_property_does_not_measure_axis'
+
+
+@pytest.mark.parametrize('basis,allowed',[('scaled_projection',True),('construction_assumption',True),('printed_dimension',False),('source_note_dimension',False)])
+def test_precedence_improves_provisional_values_and_preserves_direct_dimensions(basis,allowed):
+    assert can_refine_dimension(dict(mm=1100,basis=basis),dict(mm=1110,basis='source_note_dimension',refs=['source'])) is allowed
+    assert not can_refine_dimension(dict(mm=1100,basis=basis),dict(mm=1110,basis='scaled_projection',refs=['source']))
+
+
+class Storage:
+    def __init__(self):self.payloads={};self.downloads=[];self.uploads=[]
+    def from_(self,bucket):return self
+    def upload(self,path,payload,file_options):self.payloads[path]=payload;self.uploads.append(path)
+    def download(self,path):self.downloads.append(path);return self.payloads[path]
+
+
+class Client:
+    def __init__(self):self.storage=Storage()
+
+
+def test_registry_storage_roundtrip_is_content_addressed_and_tenant_run_scoped():
+    client=Client();original=snapshot();ref=publish_registry(client=client,snapshot=original)
+    assert load_registry(client=client,reference=ref,company_id='company',run_id='run',source_sha256=HASH)==original
+    for field,value in [('company_id','other'),('run_id','other'),('source_sha256','0'*64)]:
+        params=dict(company_id='company',run_id='run',source_sha256=HASH);params[field]=value
+        with pytest.raises(ValueError):load_registry(client=client,reference=ref,**params)
+    assert len(client.storage.downloads)==1
+    client.storage.payloads[client.storage.uploads[0]]=b'{}'
+    with pytest.raises(ValueError,match='changed after publication'):
+        load_registry(client=client,reference=ref,company_id='company',run_id='run',source_sha256=HASH)
+
+
+def test_calculation_appends_provenance_without_rewriting_original_readings():
+    original=snapshot();frozen=deepcopy(original)
+    parts={'objects':{'owner':{'blocks':[],'shared_parts':[{'id':'top','parts':[dict(role='shared_worktop',dimensions={
+        'width':dict(mm=460,basis='source_note_dimension',refs=['image-literal'],source_quote='עומק 46 ס"מ',
+                     literal_source=dict(view_id='view',bbox_px=[10,20,40,30]))})]}]}}}
+    result=record_calculation(original,parts)
+    assert original==frozen and result['revision']==2
+    assert result['observations'][:2]==original['observations']
+    assert result['applications'][0]['value_mm']==460
+    added=next(r for r in result['measurements'] if r.get('object_id')=='owner' and r['value_mm']==460)
+    assert added['status']=='applied' and result['applications'][0]['measurement_ids']==[added['id']]
+
+
+def test_evidence_digest_survives_jsonb_numeric_roundtrip_but_detects_real_changes():
+    before=audit();after=deepcopy(before)
+    after['view_evidence_packages'][0]['source_facts'][0]['bbox']['top_left_x']=10.0
+    assert proof_digest(before)==proof_digest(after)
+    after['view_evidence_packages'][0]['source_facts'][0]['bbox']['top_left_x']=10.1
+    assert proof_digest(before)!=proof_digest(after)
+
+
+def test_conflicting_semantic_source_is_never_promoted_as_an_exact_measurement():
+    data=audit();data['drawing_text']={'page_readings':[source('SF00002','עומק 50 ס"מ')]}
+    result=snapshot(data)
+    assert any(row['status']=='conflict' and row['value_mm']==500 for row in result['measurements'])
+    assert not object_measurements(result,dict(object_id='owner',islands=[{'island_id':'view'}],
+                                             source_fact_mapping={'SF00002':'ocr:depth'}))
+
+
+def test_handoff_publishes_one_snapshot_and_estimation_uses_the_same_values(monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    from use_cases import estimation_handoff as handoff
+    from use_cases.estimation_originals import describe_estimation_original
+    from use_cases.estimation_detection_context_v7 import build_context
+    buffer=BytesIO();Image.new('RGB',(100,100),'white').save(buffer,'PNG');image=buffer.getvalue()
+    original=describe_estimation_original(company_id='company',file_name='source.png',file_bytes=image)
+    data=audit()
+    data['view_evidence_packages'][0].update(page_number=1,bbox=BOX)
+    data['dimension_inventory_valid']=True
+    data['v5_9_coordinate_frame_audit']=[dict(page_number=1,source='mistral_page_dimensions',
+                                           fusion_dimensions=dict(width=100,height=100))]
+    # A second independent object shares the file snapshot, not membership.
+    other_box={**BOX,'top_left_x':50,'bottom_right_x':90}
+    data['view_evidence_packages'].append(dict(visual_group_id='other',page_number=1,bbox=other_box,source_facts=[]))
+    facts=build_registry(company_id='company',run_id='run',source_sha256=original.content_sha256,audit=data)
+    rows=[]
+    monkeypatch.setattr(handoff,'next_estimation_object_input_revision',lambda *a,**k:1)
+    def insert(client,**kw):
+        rows.append({'input_id':f'input-{len(rows)}','original_content_sha256':original.content_sha256,**kw})
+        return rows[-1]['input_id']
+    monkeypatch.setattr(handoff,'insert_estimation_object_input',insert)
+    client=Client()
+    package=dict(contract_version='ocr_v2',pages=[dict(page_number=1,dimensions=dict(width=100,height=100))],
+                 evidence=dict(text_blocks=[source(),source('SF00002','עומק 46 ס"מ')],cycle_facts=facts))
+    objects=[dict(object_id=oid,object_name=oid,quantity=1,evidence_page_refs=[dict(page_number=1,regions=[box])])
+             for oid,box in [('owner',BOX),('second',other_box)]]
+    result=handoff.persist_estimation_inputs(client=client,run=dict(company_id='company',run_id='run',file_name='source.png'),
+        objects=objects,ignored_object_ids=set(),file_name='source.png',file_bytes=image,ocr_event_id='event',
+        ocr_package=package,original=original,versions={})
+    assert len(result['created_inputs'])==2 and not result['skipped']
+    assert len([p for p in client.storage.uploads if '/cycle-facts/' in p])==1
+    reference=rows[0]['input_payload']['evidence']['cycle_facts_ref']
+    assert all(r['input_payload']['contract_version']=='estimation_input_v5_cycle_facts'
+               and r['input_payload']['evidence']['cycle_facts_ref']==reference for r in rows)
+    loaded=load_registry(client=client,reference=reference,company_id='company',run_id='run',source_sha256=original.content_sha256)
+    event=dict(id='detection',company_id='company',run_id='run',raw_usage=data)
+    context=build_context(inputs=rows,event=event,include_measurements=True,published_partition=True,registry_snapshot=loaded)
+    assert context['cycle_facts']==facts
+    assert facts['coordinate_frames']==data['v5_9_coordinate_frame_audit']
+    assert facts['views'][0]['bbox']==BOX
+    values=object_measurements(context['cycle_facts'],context['objects'][0])
+    assert sorted(v['value_mm'] for v in values)==[460,1110]
+    assert not object_measurements(context['cycle_facts'],context['objects'][1])
+    changed=deepcopy(event);changed['raw_usage']['dimension_inventory'][0]['occurrences'][0]['value_mm']='999'
+    with pytest.raises(ValueError,match='approved Detection evidence'):
+        build_context(inputs=rows,event=changed,include_measurements=True,published_partition=True,registry_snapshot=loaded)
+
+
+def test_fragmented_spans_use_established_scale_and_do_not_overwrite_local_aliases(monkeypatch):
+    from use_cases.cycle_facts import geometry
+    def span(ident,mm,end,ref):
+        return dict(source_id=ident,value_mm=mm,axis='x',bounds=[0,end],source_refs=[ref],view_id='view')
+    base=[span('D003',1000,500,'coordinate:one'),span('D004',800,400,'coordinate:two')]
+    extra=span('D003',1110,555,'ocr:111')
+    bad=span('D005',600,600,'ocr:wrong')
+    def printed(page,view,rows,fragmented=False):
+        return deepcopy(base if rows=='coordinate' else [extra,bad] if fragmented else [])
+    monkeypatch.setattr(geometry,'printed_spans',printed)
+    result,rejected=geometry.calibrated_source_spans(None,dict(view_id='view',width=1000,height=1000),
+                                                    'ordinary','coordinate',lambda v,r:(r,[]))
+    assert result[:2]==base and len(result)==3
+    assert result[2]['value_mm']==1110 and result[2]['source_id']!='D003'
+    assert result[2]['source_aliases']==['D003'] and result[2]['evidence_extension']
+    assert rejected[0]['value_mm']==600

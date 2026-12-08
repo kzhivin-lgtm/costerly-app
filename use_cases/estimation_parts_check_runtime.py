@@ -102,6 +102,8 @@ def _request_provider(company_id, run_id, estimate_id, file_name, usage_events):
             return validate(_json_object(extract_text_from_claude_response(response)))
         except (KeyError, TypeError, ValueError) as exc:
             event["raw_usage"]["validation_error"] = type(exc).__name__
+            event["raw_usage"]["validation_reason"] = str(exc)[:2000]
+            event["raw_usage"]["validation_stage"] = stage
             raise PartsCheckRequestError(stage, "invalid_response") from exc
 
     return invoke
@@ -226,8 +228,23 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                 record_cost(0.0)
             return cached
         detection = _source_event(client, company_id, run_id)
+        registry = None
+        references = [row["input_payload"].get("evidence", {}).get("cycle_facts_ref") for row in inputs]
+        if any(references):
+            stage = "load_cycle_facts"
+            if not all(references) or any(ref != references[0] for ref in references):
+                raise ValueError("Estimation inputs disagree on their cycle facts snapshot")
+            from use_cases.cycle_facts.storage import load_registry
+            evidence_run = references[0]["run_id"]
+            if evidence_run != run_id and detection.get("restored_evidence_run_id") != evidence_run:
+                raise ValueError("Cycle facts belong to another processing run")
+            registry = load_registry(client=client, reference=references[0], company_id=company_id,
+                                     run_id=evidence_run, source_sha256=original_sha256)
+            if evidence_run != run_id:
+                registry = {**registry, "run_id": run_id, "restored_from_run": evidence_run}
         context = build_context(inputs=inputs, event=detection, ocr_package=ocr_package,
-                                include_measurements=True, published_partition=True)
+                                include_measurements=True, published_partition=True,
+                                **({"registry_snapshot": registry} if registry is not None else {}))
         details["detection_event_id"] = detection["id"]
         stage = "run_parts_check"
         from tools.probe_estimation_v9 import run_parts_check
@@ -253,6 +270,11 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                 report_runtime_failure("parts_check.sheet_layout", exc, rfq_run_id=run_id, estimate_id=estimate_id)
                 _LOG.exception("Could not prepare the CNC layout for estimate %s", estimate_id)
         stage = "publish_parts_check"
+        if (facts := report.get("cycle_facts")) is not None:
+            from use_cases.cycle_facts.registry import validate_scope
+            validate_scope(facts, company_id=company_id, run_id=run_id, source_sha256=original_sha256)
+        # Persist the enriched revision atomically with the existing report.
+        # An extra upload after model work must not become a new retry boundary.
         digest = _store_report(client, report=report, company_id=company_id, run_id=run_id, estimate_id=estimate_id)
         details.update(report_sha256=digest, source_coverage=report["source_coverage"],
                        part_rows=sum(len(obj["parts"]) for obj in report["objects"].values()))

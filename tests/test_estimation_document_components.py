@@ -403,6 +403,40 @@ def test_failed_correction_does_not_erase_measured_sibling_or_retry_forever():
     assert r["audit"]["remaining_issues"] and r["audit"]["correction_error"]
 
 
+def test_foreign_correction_row_does_not_erase_valid_independent_repair():
+    calls=[];good=measured_group([100,100,900,120]);other=physical_group("fixed_open_shelf",[100,300,900,320])
+    def invoke(stage,request,validate):
+        calls.append(stage)
+        if len(calls)==1:return validate({"components":[good,other]})
+        foreign={**measured_group([100,700,900,720]),"object_id":"foreign"}
+        return validate({"components":[foreign,measured_group([100,300,900,320])]})
+    result=resolver_case(invoke)
+    assert len(calls)==2 and len(result['components'])==2
+    assert all(c['object_id']=='one' for c in result['components'])
+    assert all(c['surfaces'][0]['dimensions']['width']['mm']==200 for c in result['components'])
+    assert result['audit']['remaining_issues']==[dict(code='correction_component_rejected',
+        reason='Component correction has a foreign object')]
+    assert any(r['code']=='correction_component_rejected' for r in result['audit']['rejected'])
+
+
+def test_rejected_worktop_change_preserves_independent_shelf_repair():
+    shelf=physical_group('fixed_open_shelf',[100,100,900,120])
+    worktop=physical_group('worktop',[100,500,900,520])
+    for component in (shelf,worktop):
+        component['surfaces'][0]['dimension_notes']=[note(axis='length',quote='190 cm',number=190)]
+    changed=deepcopy(worktop)
+    changed['surfaces'][0]['dimension_notes']=[note(axis='length',quote='180 cm',number=180),note()]
+    def invoke(stage,request,validate):
+        return validate({'components':[measured_group([100,100,900,120]),changed]
+                         if stage.endswith('correction') else [shelf,worktop]})
+    result=resolver_case(invoke)
+    by_role={c['role']:c for c in result['components']}
+    assert by_role['fixed_open_shelf']['surfaces'][0]['dimensions']['width']['mm']==200
+    top=by_role['worktop']['surfaces'][0]['dimensions']
+    assert top['length']['mm']==1900 and 'width' not in top
+    assert any(r.get('code')=='correction_group_rejected' for r in result['audit']['rejected'])
+
+
 def test_correction_can_fill_thickness_without_changing_measured_length_or_width():
     initial = measured_group([100, 100, 900, 120])
     initial["surfaces"][0]["dimension_notes"].append(note(axis="thickness", quote="3", number=3))

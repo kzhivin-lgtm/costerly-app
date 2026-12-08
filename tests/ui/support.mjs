@@ -17,7 +17,7 @@ export async function checkInputAxes(core){
  )].flatMap(node=>{
   const box=node.getBoundingClientRect(),style=getComputedStyle(node);
   if(box.width<12||box.height<10||style.visibility==='hidden')return [];
-  const result={field:node.getAttribute('aria-label')||node.dataset.field||node.name||node.className,align:style.textAlign,metadata:!!node.closest('[class*="st-key-file_review_metadata_row_"]')};
+  const result={field:node.getAttribute('aria-label')||node.dataset.field||node.name||node.className,align:style.textAlign,metadata:!!node.closest('[class*="st-key-file_review_metadata_row_"]'),reviewName:node.getAttribute('aria-label')==='Object name'&&!!node.closest('[class*="st-key-file_review_object_main_"]')};
   if(node.isContentEditable&&node.textContent.trim()){
    const range=document.createRange();range.selectNodeContents(node);const text=range.getBoundingClientRect();
    result.x=Math.abs(text.x+text.width/2-box.x-box.width/2);
@@ -29,7 +29,7 @@ export async function checkInputAxes(core){
   return [result];
  }));
  for(const field of audit){
-  assert.equal(field.align,field.metadata?'left':'center',JSON.stringify(field));
+  assert.equal(field.align,field.metadata||field.reviewName?'left':'center',JSON.stringify(field));
   if(field.x!=null)assert.ok(field.x<1&&field.y<2,JSON.stringify(field));
   if(field.paddingX!=null)assert.ok(field.paddingX<1&&field.paddingY<1,JSON.stringify(field));
  }

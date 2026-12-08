@@ -153,7 +153,29 @@ def normalize_source_fields(obj, evidence, aliases, fields):
             ref = row.get("source_ref") if isinstance(row, dict) else None
             if not isinstance(ref, str) or ref in evidence:
                 continue
-            canonical_ref = aliases.get(ref)
+            canonical_ref = resolve_reference(ref, evidence, aliases)
             if canonical_ref in evidence:
                 row["source_ref"] = canonical_ref
 
+
+
+def resolve_reference(raw_ref, known_ids, aliases=None):
+    """Resolve a code-issued token in the caller's scope, never a fuzzy ID guess."""
+    if raw_ref in known_ids:
+        return raw_ref
+    candidate = (aliases or {}).get(raw_ref)
+    if candidate in known_ids:
+        return candidate
+    canonical, _ = _canonical_detection_v5_source_fact_ids([raw_ref], known_source_ids=set(known_ids))
+    return canonical[0] if len(canonical) == 1 and canonical[0] in known_ids else None
+
+
+def resolve_measurement_reference(ref, quote, physical_mm, object_id, anchors):
+    key = ref.removeprefix('dimension:')
+    direct = anchors.get(key)
+    if direct and direct.get('object_id') == object_id and direct.get('label') == quote and direct.get('value_mm') == physical_mm:
+        return direct
+    matches = {(a.get('view_id'), tuple(a.get('source_refs', ())), a.get('property')): a for a in anchors.values()
+               if a.get('object_id') == object_id and ref in a.get('aliases', ())
+               and a.get('label') == quote and a.get('value_mm') == physical_mm}
+    return next(iter(matches.values())) if len(matches) == 1 else None

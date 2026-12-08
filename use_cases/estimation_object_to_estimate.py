@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from use_cases.cycle_facts.contracts import SUPPORTED_INPUT_CONTRACTS
+
 from typing import Any, Mapping, Sequence
 
 from use_cases.estimation_object_to_estimate_contract import (
@@ -121,7 +123,7 @@ def build_object_to_estimate_brief(
     builder is deterministic and never turns a missing claim into a cited fact.
     """
     payload = input_row.get("input_payload") or {}
-    if not isinstance(payload, Mapping) or payload.get("contract_version") != "estimation_input_v4":
+    if not isinstance(payload, Mapping) or payload.get("contract_version") not in SUPPORTED_INPUT_CONTRACTS:
         raise ValueError("object-to-estimate requires an immutable estimation_input_v4 input")
     object_payload = payload.get("object") or {}
     allowed_refs = _allowed_refs(payload)

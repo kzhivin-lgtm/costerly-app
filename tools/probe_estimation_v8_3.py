@@ -191,7 +191,7 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
     for vid, view in views.items():
         by_object.setdefault(view["object_id"], []).append(vid)
     context = {"objects": by_object, "projections": sorted(PROJECTIONS),
-               "detection": detection}
+               "detection": {k: v for k, v in detection.items() if k != "cycle_facts"}}
     hints = {
         (obj["object_id"], island["island_id"]): DETECTION_PROJECTION_HINTS.get(island.get("detection_view_kind"))
         for obj in detection.get("objects", ()) for island in obj.get("islands", ())
@@ -1112,8 +1112,12 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
             if v9:
                 if not args.parts_profile:
                     from tools.estimation_document_components import resolve, compile_components
+                    from use_cases.cycle_facts.registry import object_measurements
                     component_binding = resolve(invoke, source.get("inputs", ()), result, inventory,
-                                                views, images, measurements, provider_request, payload, parts=parts)
+                                                views, images, measurements, provider_request, payload, parts=parts,
+                                                source_measurements=[record for obj in detection["objects"]
+                                                    for record in object_measurements(
+                                                        detection.get('cycle_facts', {}), obj)])
                     compile_components(parts, inventory, result, views, measurements, component_binding)
                     (args.output / "manufacturing-source-components-bound.json").write_text(
                         json.dumps(component_binding, ensure_ascii=False, indent=2) + "\n")
@@ -1159,6 +1163,10 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
             (args.output / "object-inventory-parts.json").write_text(
                 json.dumps(inventory_with_parts, ensure_ascii=False, indent=2) + "\n")
             check_filename = "parts-check.json" if v9 else "cb-parts-coverage.json"
+            if v9 and detection.get("cycle_facts"):
+                from use_cases.cycle_facts.registry import record_calculation
+                coverage["cycle_facts"] = record_calculation(detection["cycle_facts"], parts)
+                (args.output / "cycle-facts.json").write_text(json.dumps(coverage["cycle_facts"], ensure_ascii=False, indent=2) + "\n")
             (args.output / parts_filename).write_text(json.dumps(parts, ensure_ascii=False, indent=2) + "\n")
             (args.output / check_filename).write_text(json.dumps(coverage, ensure_ascii=False, indent=2) + "\n")
             report_estimation_stage(on_stage, "parts_ready")

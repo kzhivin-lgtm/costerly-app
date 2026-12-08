@@ -38,6 +38,14 @@ def persist_estimation_inputs(
     estimable = [item for item in objects if str(item.get("object_id") or "") not in ignored_object_ids]
     pages = _render_pages(file_name, file_bytes) if estimable else []
     created, created_inputs, skipped = [], [], {}
+    snapshot = (ocr_package.get("evidence") or {}).get("cycle_facts")
+    registry_ref = None
+    if snapshot is not None and estimable:
+        from use_cases.cycle_facts.registry import validate_scope
+        from use_cases.cycle_facts.storage import publish_registry
+        validate_scope(snapshot, company_id=str(run["company_id"]), run_id=str(run["run_id"]),
+                       source_sha256=original.content_sha256)
+        registry_ref = publish_registry(client=client, snapshot=snapshot)
     for item in estimable:
         object_id = str(item.get("object_id") or "")
         selected_pages = _object_pages(item)
@@ -52,6 +60,7 @@ def persist_estimation_inputs(
         payload = build_estimation_input(
             run=run, detected_object=item, ocr_event_id=ocr_event_id,
             ocr_package=ocr_package, evidence_artifacts=artifacts, versions=versions,
+            **({"cycle_facts_ref": registry_ref} if registry_ref else {}),
         )
         labels = {int(ref["page_number"]): str(ref.get("source_label") or ref["page_number"])
                   for ref in item.get("evidence_page_refs") or [] if isinstance(ref, Mapping)}

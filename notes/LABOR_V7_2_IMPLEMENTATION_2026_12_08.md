@@ -43,3 +43,69 @@ object-inventory.json and manufacturing-source-components-bound.json are byte
 identical. The existing correction rejection is intentionally still reproduced.
 No paid calls. Diagnostic outputs:/private/tmp/labor72-stage-a-{baseline,current}-c89d76.
 This is extraction equivalence, not whole-cycle acceptance or a published checkpoint.
+
+
+## Stage B implementation and verification,9December2026
+
+One shared cycle_facts_v1 snapshot, created after Detection has the code-issued
+run ID. It retains raw SF/COCR observations, frames/view bounds/unit context,
+normalized measurements, semantic claims and unknown/conflict dispositions.
+Typed measurement IDs include the run and OCR lane. Legacy D003 aliases cannot
+overwrite another reading. Existing reference normalization and owned citation
+guards remain authoritative. Unknown IDs are not guessed.
+
+Fresh File Review handoff publishes one content-addressed private JSON artifact
+for the run. Each immutable estimation_input_v5_cycle_facts references that same
+artifact and carries only its OCR mapping. Runtime downloads once, verifies
+company/run/original hash/content digest/Detection proof and uses the same values.
+Old v4 inputs remain supported. Explicit restoration of saved history retains
+its existing cited parent provenance; a new upload never consults prior facts.
+No cross-run cache, SQL migration, extra model request, timer or polling added.
+
+Accepted Calculation evidence appends applications and image readings to a new
+revision. It records referenced measurement IDs, original quotes and image frames.
+The enriched revision is saved atomically inside the existing Parts Check report,
+not a second required post-model upload that could create a new paid retry.
+No original observations or issued historical reports are rewritten.
+
+Fragmented architectural ticks use the established corroborated source scale.
+Original enlarged frame IDs/crops stay stable; added spans carry separate code
+IDs and do not renumber those images. A blind fragmented-mode replacement was
+not adopted. A provisional scaled value may yield to validated direct evidence,
+but known direct dimensions, physical inventory/surfaces and mounting stay guarded.
+Correction failure restores its whole object/role group, preserving independent
+valid groups and retaining the failure reason. Partial results remain partial.
+
+Protected UI unchanged apart from the already-authorized Detected Objects name
+alignment. It reuses the existing File Review metadata CSS exception; QTY stays
+centered and original padding, height, border and focus ring are untouched.
+Browser assertions cover both fields. Local initial probes exposed global CSS
+specificity overriding the exception; the actual selector was corrected.
+
+Verification so far:121 focused tests passed; full local Python contract2278
+passed plus6subtests (23.58s). New tests cover published multi-object handoff,
+immutable hash/scope/tamper checks, JSONB numeric roundtrip, no promotion of
+conflicts, normalized1110/semantic460 reuse, radius/depth separation, local alias
+collision, scale-gated ticks and independent corrective groups. Full local
+browser gate and exact-SHA remote release gate still pending at this record.
+The earlier full local attempt stopped before UI startup because sandbox denied
+localhost, not because a product test failed. Three old shadow-handoff tests
+fail identically on protected34317 and this branch: they still expect cropped
+pre-full-page behavior. They were not weakened or counted as passing.
+
+Offline saved-response replays, network sockets blocked:
+- Furniture1 latestc89d76:7 calls,55 rows, both worktops1900x460x40 and1110x360x40,
+  shelf1900x200x40, Source Components bound. Three other inventory findings remain.
+- Morningc51a22:7 calls,55 rows, lengths/depths retained, unverified worktop
+  thickness remains unknown. Not a fully accepted product result.
+- Old goode800ee:7 calls,55 rows, dimensions match frozen34317 replay.
+- Old bad6df11a:7 calls,55 rows, shelf depth200 restored independently while
+  incompatible worktop correction remains rejected. No invented completion.
+- Furniture2 f105:6 calls,26 rows, envelope1615x2300x200 retained.
+One preliminary plinth value improves1081 to1080mm against the added source
+scale. This is a Stage B geometry change, not extraction byte-equivalence.
+Replays use old saved answers on changed requests. They validate processing and
+protection, not fresh model compliance or complete estimation quality. Paid
+fresh runs and owner acceptance remain separate. Evidence directories:
+/private/tmp/labor72-final-replay-*, /private/tmp/labor72-final2-replay-* and
+/private/tmp/labor72-frozen-replay-*.

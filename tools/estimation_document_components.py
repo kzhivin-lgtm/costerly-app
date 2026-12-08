@@ -243,7 +243,10 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
         box=_normalized_source_box(note, detail or (views or {}).get(vid)) if vid in source_views else None
         image=bool(valid and box)
         existing=(valid and ref in ledger[oid] and quote in ledger[oid][ref])
-        anchor=anchors.get(ref.removeprefix("dimension:")) if valid else None
+        from use_cases.cycle_facts.references import resolve_measurement_reference
+        anchor = resolve_measurement_reference(ref, quote, value*LENGTH_FACTORS[unit], oid, anchors) if valid else None
+        if anchor and anchor.get("property", "unknown") not in {"unknown", axis, "depth" if axis == "width" else axis}:
+            rejected.append({"reason":"dimension_property_does_not_measure_axis","supplied":deepcopy(note)});continue
         bound_anchor=(anchor and anchor["object_id"]==oid and anchor["view_id"] in source_views
                       and quote==anchor["label"] and value*LENGTH_FACTORS[unit]==anchor["value_mm"])
         if not (image or existing or bound_anchor):
@@ -252,7 +255,7 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
         units={"mm":r"(?<!\w)(?:mm|ממ)(?!\w)","cm":r"(?<!\w)(?:cm|סמ)(?!\w)","m":r"(?<!\w)(?:m|metres?|meters?|מטר|מטרים)(?!\w)"}
         numbers=[float(n.replace(',','.')) for n in re.findall(r"\d+(?:[.,]\d+)?",quote)]
         unit_anchors=[a for a in anchors.values() if a.get("object_id")==oid and a.get("view_id")==vid
-                      and a.get("unit_basis") in {"mm","cm","m"} and a.get("value_mm",0)>0]
+                      and a.get("unit_basis") in {"mm","cm","m"} and a.get("binding") != "unbound" and a.get("value_mm",0)>0]
         calibrated_unit=(image and len({a["source_id"] for a in unit_anchors})>=2
                          and {a["unit_basis"] for a in unit_anchors}=={unit})
         factors=LENGTH_FACTORS
@@ -294,7 +297,7 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
                 rejected.append({"reason": "thickness_label_missing_or_edge_unverified", "supplied": deepcopy(note)})
                 continue
         if bound_anchor and axis == "thickness":
-            if native_edge and native_edge["view_id"] == anchor["view_id"] and anchor["axis"] == "y":
+            if native_edge and native_edge["view_id"] == anchor["view_id"] and anchor.get("axis") == "y":
                 span = anchor["bounds"]
                 edge_span = native_edge["edge_y"]
                 tolerance = 2000 / views[native_edge["view_id"]]["height"]
@@ -636,7 +639,7 @@ def _dimension_detail_frames(views, images, anchors, view_ids):
     return frames, content
 
 
-def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,payload, *, parts=None):
+def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,payload, *, parts=None, source_measurements=()):
     views = {vid: {**view, "projection": analyze.get("islands", {}).get(vid)} for vid,view in views.items()}
     ledger=source_ledger(input_rows,inventory["objects"])
     required={oid:u.get("source_requirements",[]) for oid,u in analyze.get("understanding",{}).items()}
@@ -665,8 +668,10 @@ def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,pa
         return {"version":VERSION,"components":[],"audit":audit}
     anchors={r["source_id"]:{**r,"object_id":oid} for oid,obj in geometry["objects"].items()
              for rows in obj["printed_dimensions"].values() for r in rows}
+    from use_cases.cycle_facts.registry import measurement_anchors
+    anchors.update(measurement_anchors(source_measurements))
     view_ids = sorted({row["source"]["view_id"] for row in observed.values()})
-    detail_frames, detail_content = _dimension_detail_frames(views, images, anchors, view_ids)
+    detail_frames, detail_content = _dimension_detail_frames(views, images, {k: a for k, a in anchors.items() if a.get("binding") != "unbound" and not a.get("evidence_extension")}, view_ids)
     full_frames = {vid: {"view_id": vid, "width": views[vid]["width"], "height": views[vid]["height"]}
                    for vid in view_ids if views[vid].get("width") and views[vid].get("height")}
     elevations = {
@@ -727,6 +732,9 @@ for example quote46cm can be number46/unitcm or number460/unitmm. The physical
 value must exactly agree with the quoted measurement. Never invent OCR references.
 An already normalized printed dimension may use source_ref dimension:<source_id>
 from normalized_dimension_anchors, its exact label, printed number and established unit.
+Records marked binding=unbound retain normalized source values even when no PDF dimension
+line was found. Use their exact measurement: ID when the source actually measures your
+owned surface. Their presence alone does not prove ownership. Radius/diameter are not depth.
 A bare printed number transcribed from an image may use the common unit ONLY when
 at least two supplied normalized anchors in that SAME view establish that unit.
 Keep the exact bare quote and its text crop; never infer units from another view.
@@ -896,11 +904,13 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
         def repaired(raw):
             if not isinstance(raw,dict) or not isinstance(raw.get("components"),list) or len(raw["components"])>MAX_COMPONENTS:
                 raise ValueError("Source component correction contract is invalid")
-            replacement=[];replacement_bound=[]
+            replacement=[];replacement_bound=[];correction_rejections=[]
             thickness_additions={}
             for c in raw["components"]:
                 if not isinstance(c,dict) or c.get("object_id") not in correction_scope:
-                    raise ValueError("Component correction has a foreign object")
+                    correction_rejections.append(dict(code="correction_component_rejected",
+                        reason="Component correction has a foreign object"))
+                    continue
                 if c in preserved:continue
                 bound=identity(c)
                 if bound and bound["id"] in protected and bound["role"] == protected[bound["id"]]["role"]:
@@ -914,13 +924,18 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
                             thickness_additions[surface["id"]] = dims["thickness"]
                     continue
                 if bound and any(_same_physical_component(bound,p) for p in protected.values()):
-                    raise ValueError("Component correction changed an independently measured component")
+                    correction_rejections.append(dict(code="correction_component_rejected", object_id=bound["object_id"],
+                        role=bound["role"], reason="Component correction changed an independently measured component"))
+                    continue
                 replacement.append(deepcopy(c))
                 if bound:replacement_bound.append(bound)
             replacement.extend(c for c,bound in originals if bound and bound["id"] in accepted_ids
                 and bound["id"] not in protected
                 and not any(_same_physical_component(bound,new) for new in replacement_bound))
             corrected=bind_components({"components":[*preserved,*replacement]})
+            if correction_rejections:
+                corrected["audit"]["rejected"].extend(correction_rejections)
+                corrected["audit"]["correction_error"] = correction_rejections[0]["reason"]
             for component in corrected["components"]:
                 if component["id"] in protected:
                     for surface in component["surfaces"]:
@@ -929,38 +944,51 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
             # A retry may resolve missing evidence, but must preserve each
             # already bound physical owner and its known geometry.
             verified = corrected["components"]
-            claimed = set()
-            for original in result["components"]:
-                role_key = (original["object_id"], original["role"])
-                peers = [c for c in verified if (c["object_id"], c["role"]) == role_key]
-                original_count = sum(
-                    (c["object_id"], c["role"]) == role_key for c in result["components"]
-                )
-                matches = [c for c in peers if _same_physical_component(original, c)]
-                if len(peers) != original_count or len(matches) != 1 or matches[0]["id"] in claimed:
-                    raise ValueError("Component correction changed an established physical inventory")
-                match = matches[0]
-                claimed.add(match["id"])
-                if (len(match["surfaces"]) != len(original["surfaces"])
-                        or match.get("shelf_mounting") != original.get("shelf_mounting")):
-                    raise ValueError("Component correction changed established surfaces or mounting")
-                remaining_surfaces = list(match["surfaces"])
-                for before in original["surfaces"]:
-                    candidates = [
-                        after for after in remaining_surfaces if _same_physical_component(
-                            {**original, "surfaces": [before]}, {**match, "surfaces": [after]},
+            groups = sorted({(c["object_id"], c["role"]) for c in result["components"]})
+            for role_key in groups:
+                original_group = [c for c in result["components"] if (c["object_id"], c["role"]) == role_key]
+                claimed = set()
+                try:
+                    for original in original_group:
+                        peers = [c for c in verified if (c["object_id"], c["role"]) == role_key]
+                        original_count = sum(
+                            (c["object_id"], c["role"]) == role_key for c in result["components"]
                         )
-                    ]
-                    if len(candidates) != 1:
-                        raise ValueError("Component correction did not preserve an established surface")
-                    after = candidates[0]
-                    remaining_surfaces.remove(after)
-                    oid = original["object_id"]
-                    known = _measure_surface(before, oid, analyze, views, geometry)
-                    proposed = _measure_surface(after, oid, analyze, views, geometry)
-                    if any(proposed.get(axis, {}).get("mm") != value["mm"]
-                           for axis, value in known.items() if value.get("mm")):
-                        raise ValueError("Component correction changed an established dimension")
+                        matches = [c for c in peers if _same_physical_component(original, c)]
+                        if len(peers) != original_count or len(matches) != 1 or matches[0]["id"] in claimed:
+                            raise ValueError("Component correction changed an established physical inventory")
+                        match = matches[0]
+                        claimed.add(match["id"])
+                        if (len(match["surfaces"]) != len(original["surfaces"])
+                                or match.get("shelf_mounting") != original.get("shelf_mounting")):
+                            raise ValueError("Component correction changed established surfaces or mounting")
+                        remaining_surfaces = list(match["surfaces"])
+                        for before in original["surfaces"]:
+                            candidates = [
+                                after for after in remaining_surfaces if _same_physical_component(
+                                    {**original, "surfaces": [before]}, {**match, "surfaces": [after]},
+                                )
+                            ]
+                            if len(candidates) != 1:
+                                raise ValueError("Component correction did not preserve an established surface")
+                            after = candidates[0]
+                            remaining_surfaces.remove(after)
+                            oid = original["object_id"]
+                            known = _measure_surface(before, oid, analyze, views, geometry)
+                            proposed = _measure_surface(after, oid, analyze, views, geometry)
+                            from use_cases.cycle_facts.registry import can_refine_dimension
+                            if any(not can_refine_dimension(value, proposed.get(axis, {}))
+                                   for axis, value in known.items() if value.get("mm")):
+                                raise ValueError("Component correction changed an established dimension")
+                except ValueError as exc:
+                    # A worktop's surfaces remain one unit. Other physical groups
+                    # retain their independently validated improvements.
+                    verified[:] = [c for c in verified if (c["object_id"], c["role"]) != role_key]
+                    verified.extend(deepcopy(original_group))
+                    corrected["audit"].setdefault("rejected", []).append({
+                        "reason": str(exc), "object_id": role_key[0], "role": role_key[1],
+                        "code": "correction_group_rejected"})
+                    corrected["audit"]["correction_error"] = str(exc)
             return corrected
         correction={
             "previous_components":{"components":[c for c, bound in originals if isinstance(c, dict)

@@ -90,7 +90,7 @@ def _coordinate_measurements(audit, islands, event_id, *, halo=False):
     return inventory
 
 
-def build_context(*, inputs, event, ocr_package=None, include_measurements=False, published_partition=False):
+def build_context(*, inputs, event, ocr_package=None, include_measurements=False, published_partition=False, registry_snapshot=None):
     """Support the saved hypothesis-review route; fail explicitly on other routes.
 
     Membership is taken from frozen input regions and matched exactly to the
@@ -105,12 +105,16 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
         raise ValueError("Detection event belongs to another run/company")
     audit = event["raw_usage"]
     source_fact_mapping = {}
+    for row in inputs:
+        source_fact_mapping.update(row["input_payload"].get("evidence", {}).get("cycle_facts_scope", {}))
     if ocr_package is not None:
         from agents.anthropic_adapter import build_detection_page_evidence_inventory
         source_items = {x["block_ref"]: x for row in inputs for container in ("evidence", "document_context")
                         for kind in ("ocr_blocks", "ocr_literal_items")
                         for x in row["input_payload"].get(container, {}).get(kind, []) if x.get("block_ref")}
         for fact in build_detection_page_evidence_inventory(ocr_package):
+            if fact["fact_id"] in source_fact_mapping:
+                continue  # The frozen registry already bound this code-issued source.
             matches = [ref for ref,x in source_items.items() if x.get("page_number") == fact["page_number"]
                        and x.get("text") == fact["text"] and x.get("bbox") == fact["bbox"]]
             if len(matches) > 1:
@@ -236,8 +240,12 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
             for row in inventory:
                 kept = []
                 for measurement in row.get("occurrences", []):
-                    mid = measurement["occurrence_id"]
-                    if mid in seen_measurements:
+                    mid = measurement.get("occurrence_id")
+                    if not mid or mid in seen_measurements:
+                        if published_partition:
+                            result.setdefault("measurement_issues", []).append({
+                                "code": "missing_or_duplicate_measurement_alias", "source": deepcopy(measurement)})
+                            continue  # The source remains available through the registry.
                         raise ValueError("duplicate Detection measurement")
                     seen_measurements.add(mid)
                     try:
@@ -277,4 +285,16 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
                 if {edge.get("group_id_a"), edge.get("group_id_b")} <= members
                 and any(f.get("evidence_type") in {"dimension_equality", "dimension_transform", "visual_dimension_similarity"}
                         for f in edge.get("evidence_facts", []))]
+    source_hashes = {row.get("original_content_sha256") for row in inputs}
+    if len(source_hashes) == 1 and (source_hash := next(iter(source_hashes))) and len(source_hash) == 64:
+        from use_cases.cycle_facts.registry import build_registry, validate_scope
+        registry = registry_snapshot or build_registry(company_id=next(iter(companies)), run_id=event["run_id"],
+                                                       source_sha256=source_hash, audit=audit)
+        validate_scope(registry, company_id=next(iter(companies)), run_id=event["run_id"], source_sha256=source_hash)
+        from use_cases.cycle_facts.registry import proof_digest
+        if registry.get("detection_proof_sha256") != proof_digest(audit):
+            raise ValueError("Cycle facts do not match the approved Detection evidence")
+        result["cycle_facts"] = registry
+    elif registry_snapshot is not None:
+        raise ValueError("Registry input has no unique original identity")
     return result
