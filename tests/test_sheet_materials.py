@@ -680,7 +680,8 @@ def test_mixed_sheet_area_price_purchase_and_hours_save_only_the_selected_scope(
     monkeypatch.setattr(estimation, 'apply_material_plan_allocations', lambda *a, **k: {})
     def forbidden(*a, **k):
         raise AssertionError('A numeric save must not rebuild Parts or read the material catalog')
-    monkeypatch.setattr(runtime, 'build_front_material_context', forbidden, raising=False)
+    monkeypatch.setattr('use_cases.estimation_material_context.build_front_material_context', forbidden)
+    monkeypatch.setattr('use_cases.sheet_editor_catalog.load_sheet_editor_catalog', forbidden)
     result = runtime._recalculate_front_panel_materials(None, estimate_id='estimate', run_id='run', company_id='company',
         choices={}, quantity_edits={}, norm_edits=request['norm_edits'], purchase_edits=request['purchase_edits'],
         sheet_edits=request['sheet_edits'])

@@ -52,3 +52,17 @@ browser groups and clean exact-SHA GitHub gate are pending at candidate creation
 Release may only use tools/promote_ui_release.py after the trusted UI release
 gate succeeds. Verify Railway title and Core/wrapper/version parity after deploy.
 Owner live Save/Approve and complete supplier quote remain separately pending.
+
+
+## Candidate validation8December2026
+
+First candidate066fc25ea57a849498be9d98a401cb023a732595: local Calculation
+4suites passed306.407s. Clean GitHub run48117695509 Python, Navigation and
+Calculation passed. Profile installed Chromium for almost12minutes, passed
+profile_save90.133s and was cancelled in screen_recovery at the15minute job
+limit17:38:57UTC. Release gate147670600749 correctly failed. This is not a
+passing release. Both connector and existing Git credentials returned403 for
+job rerun. Next candidate corrects the numeric-save test guard to patch the
+actual owning catalog functions and triggers a fresh full gate by normal push;
+no product runtime, timeout or release guard changes. The independent saved-data
+replay also passes with those catalog functions forbidden. Production unchanged.
