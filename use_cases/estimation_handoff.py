@@ -73,5 +73,6 @@ def persist_estimation_inputs(
             artifacts=[{"page_number": evidence.page_number, "source_label": labels.get(evidence.page_number, str(evidence.page_number)), "artifact_kind": "page", "storage_ref": evidence.storage_ref} for evidence in artifacts],
         )
         created.append(input_id)
-        created_inputs.append({"input_id": input_id, "object_id": object_id, "object_input_revision": revision, "input_payload": payload})
+        created_inputs.append({"input_id": input_id, "object_id": object_id, "object_input_revision": revision,
+                               "original_content_sha256": original.content_sha256, "input_payload": payload})
     return {"created_input_ids": created, "created_inputs": created_inputs, "skipped": skipped}

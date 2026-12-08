@@ -101,6 +101,9 @@ def test_shadow_handoff_persists_preview_input_and_artifact():
         "input_id": "input-1",
         "object_id": "object-1",
         "object_input_revision": 1,
+        "original_content_sha256": describe_estimation_original(
+            company_id="company-1", file_name="drawing.png", file_bytes=source
+        ).content_sha256,
         "input_payload": client.rows["rfq_estimation_object_inputs"]["input_payload"],
     }]
     assert client.uploads[0][0].endswith(".webp")

@@ -25,6 +25,12 @@ version/reload/automatic tab handoff verified22:41UTC8декабря.
 inventory findings и полная пользовательская приёмка остаются открытыми.
 Платные прогоны и cross-run fact reuse не запускались.
 [Протокол](LABOR_V7_2_IMPLEMENTATION_2026_12_08.md).
+**Fresh acceptance9декабря failed:** новыйFurniture1 не дошёл до модели. При
+передачеlivecreated_inputs потерян original_content_sha256; зарегистрированный
+реестр и его hash целы. Ошибка воспроизведена без платных вызовов. Узкий fix и
+тест реального handoff предложены, ещё не опубликованы. Технический gate выше
+не доказывает корректность свежего цикла.
+
 
 ## Labor 7.1.10, опубликован8декабря2026
 

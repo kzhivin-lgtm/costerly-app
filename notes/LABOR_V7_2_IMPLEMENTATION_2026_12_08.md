@@ -1,6 +1,6 @@
 # Labor 7.2: Cycle Facts Registry and Estimation Handoff
 
-Status: published and technically verified9December2026 (Asia/Jerusalem). Fresh model-output and owner acceptance pending. Work3.17.4.43, same block.
+Status: published; fresh-run integration failed9December2026 (Asia/Jerusalem). Root cause reproduced; narrow repair proposed, not implemented. Work3.17.4.43, same block.
 Branch: codex/labor-v7-2-cycle-facts. Historical codex/labor-v7-2 is preserved at6b388f4b (image-cap experiment), not reused. Protected production:34317d4b/Labor7.1.10.
 Existing notes/release records and tests/ui/node_modules link are preserved.
 
@@ -178,3 +178,59 @@ calls, DB migration, catalog/financial edits, cross-run fact reuse, proposal
 regeneration or production test calculations were performed. Existing accepted
 UI and calculations remain protected. Next: owner-authorized fresh Furniture1
 run against the agreed benchmark, followed by focused unresolved findings.
+
+
+## Fresh owner run,9December2026: integration failed
+
+Outcome: misses the fresh-cycle acceptance criterion. This invalidates fresh
+handoff readiness, not the recorded Stage A equivalence or offline geometry
+results. Runtime remains24bab0a0; no repair/deploy/model run was performed during
+this read-only investigation.
+
+Source Furniture1 is byte-identical to the agreed benchmark (SHA14114e33885e8b378d0a95a46d3ec92d172f74fb5d3454c2c24c58922afac07e).
+Run run_080815ff16414f34b514bef8d8712d68, Company080. Detection00:49local,
+Parts Check failed00:56:58local9December. Actual7.2 runtime event reports
+parts_check.load_cycle_facts / ValueError, followed by estimation.parts_check.
+No Parts Check provider requests exist, request_cost_usd0; object statusfailed,
+costsNULL, estimate lines0. It cannot be compared as a completed estimate.
+
+Registry persistence and loading pass: content digest7a885122a58dab20b51db45202989b8e1993f34edc0345402d6b617f672563ca,
+110observations,62measurements,0registry issues,3views. Download through the
+actual Supabase SDK passes company/run/source/hash checks. Persisted Detection
+proof digest equals the snapshot.1110mm remains present/unbound. Six semantic
+depth captions contain OCR unitס"ח and remain unit_unresolved, including46/36/20.
+This is not proof that future model interpretation will resolve those depths.
+
+Confirmed earliest cause: persist_estimation_inputs writes original_content_sha256
+to the database but omits it from its returned created_inputs list. The live
+worker passes that shortened list to build_context, which requires the same
+source identity before accepting registry_snapshot. It throws:
+Registry input has no unique original identity.
+
+Offline experiment uses real fresh OCR, objects and PDF, calls actual handoff
+with memory-only storage/repository writes, then passes its actual created_inputs
+to the actual context builder. It reproduces the exact ValueError. Changing
+only the missing hash field to the already-persisted original.content_sha256
+makes this boundary pass, returning1object/110observations/62measurements. No
+model invocation or production write. This confirms the metadata transfer bug;
+it does not establish complete model/financial accuracy after the repair.
+
+Why tests missed it: test_cycle_facts.py constructed the context from fake DB
+insert rows (which included the hash), rather than result['created_inputs'].
+Saved-response replays also load full database rows.2279tests and the11browser
+fixtures therefore did not cover the first live handoff shape. This was an
+integration verification gap in the7.2 implementation.
+
+Proposed next repair within3.17.4.43, no architecture replacement: return the
+already-known original hash in the live handoff, retain strict scope/hash
+validation, and make the integration test consume the real created_inputs return
+value. Revalidate this fresh saved input and existing benchmarks without model
+calls before a patch release. Fresh Parts/model acceptance still follows that
+repair, using this run's saved Detection if the existing retry path supports it.
+Do not create a new upload merely to re-run OCR/Detection.
+
+Evidence:/private/tmp/labor72-fresh-audit-20261209/{cycle.json,registry.json,
+real-handoff-experiment.json,reproduce_handoff.py,runtime-boundary-checks.json,
+outcome.json}. Earlier exploratory runtime-event read used a nonexistent
+created_at column; the corrected occurred_at query succeeded and supplies the
+actual runtime-build/stage evidence. No inference relies on that failed read.

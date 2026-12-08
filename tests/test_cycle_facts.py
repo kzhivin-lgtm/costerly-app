@@ -216,7 +216,11 @@ def test_handoff_publishes_one_snapshot_and_estimation_uses_the_same_values(monk
                and r['input_payload']['evidence']['cycle_facts_ref']==reference for r in rows)
     loaded=load_registry(client=client,reference=reference,company_id='company',run_id='run',source_sha256=original.content_sha256)
     event=dict(id='detection',company_id='company',run_id='run',raw_usage=data)
-    context=build_context(inputs=rows,event=event,include_measurements=True,published_partition=True,registry_snapshot=loaded)
+    # First launch consumes the handoff return directly, without a DB reload
+    # or test-side enrichment. Persisted insert rows are not this contract.
+    live_inputs=result['created_inputs']
+    context=build_context(inputs=live_inputs,event=event,include_measurements=True,published_partition=True,registry_snapshot=loaded)
+    assert all(r['original_content_sha256']==original.content_sha256 for r in live_inputs)
     assert context['cycle_facts']==facts
     assert facts['coordinate_frames']==data['v5_9_coordinate_frame_audit']
     assert facts['views'][0]['bbox']==BOX
@@ -225,7 +229,40 @@ def test_handoff_publishes_one_snapshot_and_estimation_uses_the_same_values(monk
     assert not object_measurements(context['cycle_facts'],context['objects'][1])
     changed=deepcopy(event);changed['raw_usage']['dimension_inventory'][0]['occurrences'][0]['value_mm']='999'
     with pytest.raises(ValueError,match='approved Detection evidence'):
-        build_context(inputs=rows,event=changed,include_measurements=True,published_partition=True,registry_snapshot=loaded)
+        build_context(inputs=live_inputs,event=changed,include_measurements=True,published_partition=True,registry_snapshot=loaded)
+    for supplied_hash, error in [(None,'no unique original identity'),('0'*64,'another company, run or original')]:
+        invalid=deepcopy(live_inputs)
+        for item in invalid:
+            if supplied_hash is None:item.pop('original_content_sha256')
+            else:item['original_content_sha256']=supplied_hash
+        with pytest.raises(ValueError,match=error):
+            build_context(inputs=invalid,event=event,include_measurements=True,published_partition=True,registry_snapshot=loaded)
+
+    # Exercise the real first-run worker and its real registry/context/storage
+    # boundaries. Only DB access and the model-backed computation are replaced.
+    from use_cases import estimation_parts_check_runtime as runtime
+    from tools import probe_estimation_v9 as pipeline
+    calls=[];events=[]
+    def forbidden(*a,**kw):raise AssertionError('No cached report or model call is allowed on this first launch')
+    monkeypatch.setattr(runtime,'_reports',lambda *a:[])
+    monkeypatch.setattr(runtime,'_source_event',lambda *a:event)
+    monkeypatch.setattr(runtime,'_read_report_payload',forbidden)
+    monkeypatch.setattr(runtime,'_request_provider',lambda *a:forbidden)
+    monkeypatch.setattr(runtime,'insert_agent_usage_event',lambda client,event:events.append(event))
+    monkeypatch.setattr(runtime,'insert_agent_usage_events',lambda client,events:None)
+    def computation(**kw):
+        assert kw['inputs'] is live_inputs
+        assert kw['detection_context']['cycle_facts']==facts
+        assert kw['pdf'].read_bytes().startswith(b'%PDF')
+        calls.append(kw)
+        return dict(stage='Parts Check',objects={r['object_id']:{'parts':[]}for r in live_inputs},
+                    source_coverage='reviewed',cycle_facts=kw['detection_context']['cycle_facts'])
+    monkeypatch.setattr(pipeline,'run_parts_check',computation)
+    report=runtime.run_parts_check_for_estimate(client=client,estimate_id='first-estimate',company_id='company',
+        run_id='run',file_name='source.png',file_bytes=image,inputs=live_inputs,ocr_package=package)
+    assert len(calls)==1 and report['source_pdf_sha256']==original.content_sha256
+    assert events[-1]['status']=='succeeded' and events[-1]['raw_usage']['request_cost_usd']==0
+    assert any('/parts-check/first-estimate/' in path for path in client.storage.uploads)
 
 
 def test_fragmented_spans_use_established_scale_and_do_not_overwrite_local_aliases(monkeypatch):
