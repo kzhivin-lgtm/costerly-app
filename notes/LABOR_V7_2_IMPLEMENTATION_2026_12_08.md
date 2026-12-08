@@ -1,6 +1,6 @@
 # Labor 7.2: Cycle Facts Registry and Estimation Handoff
 
-Status: active implementation, owner-authorized. Work3.17.4.43, same block.
+Status: published and technically verified9December2026 (Asia/Jerusalem). Fresh model-output and owner acceptance pending. Work3.17.4.43, same block.
 Branch: codex/labor-v7-2-cycle-facts. Historical codex/labor-v7-2 is preserved at6b388f4b (image-cap experiment), not reused. Protected production:34317d4b/Labor7.1.10.
 Existing notes/release records and tests/ui/node_modules link are preserved.
 
@@ -146,3 +146,35 @@ the live image MIME restriction, so the earlier wrong-bucket implementation
 cannot silently pass again. Current storage config evidence is retained under
 /private/tmp/labor72-release/storage-configuration.json. Final local Calculation
 passed253.450s after the initialization wait; other10browser suites remain valid.
+
+
+## Published result,9December2026 (22:41UTC8December)
+
+Runtime24bab0a07e66ab77f496ee868b3217e6f3adc7fe, commit title
+Labor 7.2: Shared Cycle Facts with Compatible Persistence.
+Build labor-v7.2-b20261208220124-cycle-facts. Full exact-SHA GitHub gate:
+https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48176596696/job/147872165598
+2279Python,6subtests,11browser suites,4clean shards,355.483s. Official artifact
+16224298412, SHA2568f99dca1cedde814cc6266b0592daab06b00952909804708586ff5355a8b25f6:
+191-file CRC,4shard hashes and independent reaggregation verified. The strict
+non-bypass main ruleset and trusted exact-SHA gate were verified by the existing
+publisher; no direct unchecked main push. Previous candidate10a03d0d passed its
+gate but was superseded before publication by the DB/MIME compatibility fixes.
+
+Railway GitHub deployment8393494746 reports success22:38:56UTC for runtime SHA.
+The deployment source commit has the required Labor7.2 prefix and description;
+direct Railway dashboard title was not independently inspected.
+Public Chrome22:41:07UTC: Core marker, wrapper meta, executed wrapper message
+and version.json all report the expected7.2 build. Reload passed; secondary tab
+has0buttons and0Core requests until automatic handoff, which passed.
+Evidence:/private/tmp/labor72-release/{verified-gate.json,verified-public.json,
+local-browser-completion.json,storage-configuration.json,official-artifact/}.
+
+Implementation and technical publication are verified. This is not acceptance
+of the entire Estimation cycle. Latest archived Furniture1 corrects the three
+agreed surfaces; its3other inventory findings remain. Fresh model compliance,
+full benchmark accuracy and owner acceptance remain pending. No paid model
+calls, DB migration, catalog/financial edits, cross-run fact reuse, proposal
+regeneration or production test calculations were performed. Existing accepted
+UI and calculations remain protected. Next: owner-authorized fresh Furniture1
+run against the agreed benchmark, followed by focused unresolved findings.

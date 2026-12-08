@@ -5,7 +5,28 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
-## Labor 7.1.10, кандидат8декабря2026
+## Labor 7.2, опубликован9декабря2026
+
+3.17.4.43. Общий реестр фактов одного цикла: code-issued source IDs, единицы,
+геометрия и owned quote binding вынесены из прежних реализаций. Stage A
+проверен против34317:7запросов и6выходных файлов совпали. Stage B сохраняет
+нормализованные и непривязанные измерения, семантические глубины, исходные
+кадры/цитаты/конфликты; PDF-засечки1110 привязываются по подтверждённому масштабу.
+Уточнение scaled→direct не стирает независимые корректные группы. Сохранены
+конвертinputv4 и существующие private storage ограничения, SQL migration0.
+Detected Objects names слева через существующее оформление File Review.
+
+Runtime24bab0a0, buildlabor-v7.2-b20261208220124-cycle-facts.
+[Полный exact-SHA gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48176596696/job/147872165598):2279Python/6subtests/11browser/4clean shards.
+Официальный артефакт, protected publisher, Railway success иpublicCore/wrapper/
+version/reload/automatic tab handoff verified22:41UTC8декабря.
+На сохранённом Furniture1 исправлены обе столешницы/полка, Furniture2 все26строк
+совпадают по роли/количеству/размерам. Это не fresh model acceptance:3других
+inventory findings и полная пользовательская приёмка остаются открытыми.
+Платные прогоны и cross-run fact reuse не запускались.
+[Протокол](LABOR_V7_2_IMPLEMENTATION_2026_12_08.md).
+
+## Labor 7.1.10, опубликован8декабря2026
 
 Продолжение3.17.4.6/.11/.12/.32/.35/.36/.39/.40/.41/.42. Прямо разрешены
 реализация и публикация после принятия эскиза `arch %`. Runtime commit title:
@@ -17,7 +38,9 @@
 операционная детализация подрядчика. Применены согласованные текстовые оси,
 focus без placeholder/₪, min captions, Save Prices/Leave Without Saving/
 Switching to Subcontractor/Saving Project и принятый arch18px.
-Публикация и live verification пока pending. Полный supplier quote для
+[verified] Runtime `34317d4b`, [full exact-SHA gate2249Python/11browser/4shards](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48121472255/job/147678334142),
+protected publisher и Railway success. Core/wrapper/version/reload/tab handoff
+совпали17:55UTC. Живая owner acceptance Save/Approve pending. Полный supplier quote для
 неразрешённой геометрии остаётся unknown; Estimation отдельный следующий этап.
 [Протокол выпуска](LABOR_V7_1_10_RELEASE_2026_12_08.md).
 
