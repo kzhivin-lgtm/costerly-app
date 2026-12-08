@@ -119,8 +119,11 @@ def test_precedence_improves_provisional_values_and_preserves_direct_dimensions(
 
 class Storage:
     def __init__(self):self.payloads={};self.downloads=[];self.uploads=[]
-    def from_(self,bucket):return self
-    def upload(self,path,payload,file_options):self.payloads[path]=payload;self.uploads.append(path)
+    def from_(self,bucket):self.bucket=bucket;return self
+    def upload(self,path,payload,file_options):
+        if self.bucket=='rfq-estimation-evidence':
+            assert file_options['content-type'] in {'image/webp','image/png','image/jpeg'}
+        self.payloads[path]=payload;self.uploads.append(path)
     def download(self,path):self.downloads.append(path);return self.payloads[path]
 
 
@@ -130,6 +133,7 @@ class Client:
 
 def test_registry_storage_roundtrip_is_content_addressed_and_tenant_run_scoped():
     client=Client();original=snapshot();ref=publish_registry(client=client,snapshot=original)
+    assert ref['storage_ref'].startswith('storage://rfq-estimation-originals/')
     assert load_registry(client=client,reference=ref,company_id='company',run_id='run',source_sha256=HASH)==original
     for field,value in [('company_id','other'),('run_id','other'),('source_sha256','0'*64)]:
         params=dict(company_id='company',run_id='run',source_sha256=HASH);params[field]=value
@@ -203,7 +207,12 @@ def test_handoff_publishes_one_snapshot_and_estimation_uses_the_same_values(monk
     assert len(result['created_inputs'])==2 and not result['skipped']
     assert len([p for p in client.storage.uploads if '/cycle-facts/' in p])==1
     reference=rows[0]['input_payload']['evidence']['cycle_facts_ref']
-    assert all(r['input_payload']['contract_version']=='estimation_input_v5_cycle_facts'
+    from pathlib import Path
+    import re
+    schema=(Path(__file__).parents[1]/'db/sql/2026_10_16_detection_v4_object_evidence.sql').read_text()
+    allowed=re.findall(r"'estimation_input_v\d+'",schema)
+    assert all("'"+r['input_payload']['contract_version']+"'" in allowed for r in rows)
+    assert all(r['input_payload']['contract_version']=='estimation_input_v4'
                and r['input_payload']['evidence']['cycle_facts_ref']==reference for r in rows)
     loaded=load_registry(client=client,reference=reference,company_id='company',run_id='run',source_sha256=original.content_sha256)
     event=dict(id='detection',company_id='company',run_id='run',raw_usage=data)

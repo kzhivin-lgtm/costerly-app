@@ -8,8 +8,6 @@ topologies rather than a catalogue of products.
 
 from __future__ import annotations
 
-from use_cases.cycle_facts.contracts import SUPPORTED_INPUT_CONTRACTS
-
 import json
 from typing import Any, Mapping, Sequence
 
@@ -502,7 +500,7 @@ def build_structural_assembly_bom(
     assumptions in the returned facts, never source claims.
     """
     payload = input_row.get("input_payload") or {}
-    if payload.get("contract_version") not in SUPPORTED_INPUT_CONTRACTS:
+    if payload.get("contract_version") != "estimation_input_v4":
         raise ValueError("structural BOM requires estimation_input_v4")
     if dimension_graph.get("contract_version") != "estimation_dimension_graph_v1":
         raise ValueError("structural BOM requires Dimension Graph")

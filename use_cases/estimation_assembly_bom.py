@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from use_cases.cycle_facts.contracts import SUPPORTED_INPUT_CONTRACTS
-
 import json
 from typing import Any, Mapping, Sequence
 
@@ -63,7 +61,7 @@ def build_assembly_bom(*, input_row: Mapping[str, Any], dimension_graph: Mapping
     a naked number into an object axis.
     """
     payload = input_row.get("input_payload") or {}
-    if payload.get("contract_version") not in SUPPORTED_INPUT_CONTRACTS:
+    if payload.get("contract_version") != "estimation_input_v4":
         raise ValueError("assembly BOM requires estimation_input_v4")
     if dimension_graph.get("contract_version") != "estimation_dimension_graph_v1":
         raise ValueError("assembly BOM requires the immutable Dimension Graph")

@@ -54,11 +54,11 @@ Typed measurement IDs include the run and OCR lane. Legacy D003 aliases cannot
 overwrite another reading. Existing reference normalization and owned citation
 guards remain authoritative. Unknown IDs are not guessed.
 
-Fresh File Review handoff publishes one content-addressed private JSON artifact
-for the run. Each immutable estimation_input_v5_cycle_facts references that same
+Fresh File Review handoff publishes one content-addressed private JSON artifact in rfq-estimation-originals
+for the run. Each immutable estimation_input_v4 (optional cycle_facts_ref) references that same
 artifact and carries only its OCR mapping. Runtime downloads once, verifies
 company/run/original hash/content digest/Detection proof and uses the same values.
-Old v4 inputs remain supported. Explicit restoration of saved history retains
+The existing v4 contract stays unchanged, with optional additive evidence metadata. Explicit restoration of saved history retains
 its existing cited parent provenance; a new upload never consults prior facts.
 No cross-run cache, SQL migration, extra model request, timer or polling added.
 
@@ -127,3 +127,22 @@ publishes data-route-initialized. The revised test waits for that exact in_house
 initialization and then retains the original strict checked-state assertion.
 No sleeps, relaxed timeout, skipped contract or product route change. A new
 complete exact-SHA remote gate is required. Prior candidate is not publishable.
+
+
+Prepublication schema compatibility check: repository SQL2026_10_16 only permits
+estimation_input_v2/v3/v4. The unshipped v5 envelope experiment is withdrawn,
+including its five parallel compatibility exceptions. Keep existing v4 and add
+an optional cycle_facts_ref carrying the independently versioned cycle_facts_v1.
+No SQL migration required. The real handoff test now checks its emitted value
+against the DB constraint, not only a fake repository insert. This invalidates
+v5 readiness claims in previous candidate notes; none was published. Reverify
+full Python and exact-SHA remote gate on the corrected candidate.
+
+Live read-only storage metadata also confirmed the image evidence bucket only
+allows image/webp/jpeg/png. Registry JSON now follows the already-working Parts
+report path in private rfq-estimation-originals (public=false, unrestricted MIME,
+500MiB limit). No bucket-policy change or migration. The storage fake enforces
+the live image MIME restriction, so the earlier wrong-bucket implementation
+cannot silently pass again. Current storage config evidence is retained under
+/private/tmp/labor72-release/storage-configuration.json. Final local Calculation
+passed253.450s after the initialization wait; other10browser suites remain valid.

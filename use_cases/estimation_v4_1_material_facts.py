@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from use_cases.cycle_facts.contracts import SUPPORTED_INPUT_CONTRACTS
-
 from datetime import UTC, datetime
 from typing import Any, Callable, Mapping, Sequence
 
@@ -35,7 +33,7 @@ def replay_estimation_v4_1_material_facts_input(
     if row is None:
         raise ValueError("estimation input was not found")
     payload = row.get("input_payload")
-    if not isinstance(payload, Mapping) or payload.get("contract_version") not in SUPPORTED_INPUT_CONTRACTS:
+    if not isinstance(payload, Mapping) or payload.get("contract_version") != "estimation_input_v4":
         raise ValueError("replay requires an immutable estimation_input_v4 package")
     company_id = str(payload.get("company_id") or "")
     if not company_id:

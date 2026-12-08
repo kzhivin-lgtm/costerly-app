@@ -185,7 +185,7 @@ def build_estimation_input(
     if not artifacts:
         raise ValueError("at least one full source-page artifact is required")
     return {
-        "contract_version": "estimation_input_v5_cycle_facts" if cycle_facts_ref else ESTIMATION_INPUT_CONTRACT_VERSION,
+        "contract_version": ESTIMATION_INPUT_CONTRACT_VERSION,
         "run_id": run_id,
         "company_id": company_id,
         "document": {
