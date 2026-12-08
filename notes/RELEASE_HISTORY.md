@@ -5,6 +5,24 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor 7.2.1, опубликован9декабря2026
+
+3.17.4.43, прямо разрешённое исправление первого запуска. Вcreated_inputs
+передаётся original_content_sha256 из того жеStoredOriginal, который записанвDB.
+Валидаторы source/company/run/proof/hash неизменены. Тест теперь использует
+непосредственный результат реального handoff иреальныйPartsCheckworker без
+DBreload/cache; missing/wronghash по-прежнемуотклоняются. Детерминированный
+путь проверен и на сохранённом неуспешном Furniture1 (110наблюдений/62измерения),
+модельнаяграницаstubbed. ПолнаяточностьEstimation этимнеподтверждена.
+
+Runtime90df4b79, buildlabor-v7.2.1-b20261208232417-handoff-source-hash.
+[Clean exact-SHA gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48186643710/job/147908203561):2279Python/6subtests/11browser/4shards,495.864s.
+Полныйlocalgate757.792s, officialartifact/hashes/CRC/reaggregation,
+protectedpublisher/Railway success/publicCore+wrapper+version/reload/tabhandoff
+verified23:41UTC8декабря. SQL/catalog/financialwrites/modelcalls0.
+Следующаяпроверка: полныйFurniture1; старыйfailedrun не перезапускался.
+[Протокол7.2.1](LABOR_V7_2_1_RELEASE_2026_12_09.md).
+
 ## Labor 7.2, опубликован9декабря2026
 
 3.17.4.43. Общий реестр фактов одного цикла: code-issued source IDs, единицы,
@@ -28,7 +46,7 @@ inventory findings и полная пользовательская приёмк
 **Fresh acceptance9декабря failed:** новыйFurniture1 не дошёл до модели. При
 передачеlivecreated_inputs потерян original_content_sha256; зарегистрированный
 реестр и его hash целы. Ошибка воспроизведена без платных вызовов. Узкий fix и
-тест реального handoff предложены, ещё не опубликованы. Технический gate выше
+тест реального handoff опубликованы в7.2.1, см. запись выше. Технический gate выше
 не доказывает корректность свежего цикла.
 
 

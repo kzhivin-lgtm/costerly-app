@@ -1,6 +1,6 @@
 # Labor 7.2: Cycle Facts Registry and Estimation Handoff
 
-Status: published; fresh-run integration failed9December2026 (Asia/Jerusalem). Root cause reproduced; narrow repair proposed, not implemented. Work3.17.4.43, same block.
+Status: published; fresh-run integration failed9December2026 (Asia/Jerusalem). Root cause reproduced and repaired in publishedLabor7.2.1. Full fresh model acceptance remains pending. Work3.17.4.43, same block.
 Branch: codex/labor-v7-2-cycle-facts. Historical codex/labor-v7-2 is preserved at6b388f4b (image-cap experiment), not reused. Protected production:34317d4b/Labor7.1.10.
 Existing notes/release records and tests/ui/node_modules link are preserved.
 
@@ -234,3 +234,10 @@ real-handoff-experiment.json,reproduce_handoff.py,runtime-boundary-checks.json,
 outcome.json}. Earlier exploratory runtime-event read used a nonexistent
 created_at column; the corrected occurred_at query succeeded and supplies the
 actual runtime-build/stage evidence. No inference relies on that failed read.
+
+
+9December update: owner-authorized Labor7.2.1 restores the missing original hash
+in actual handoff return, with strict validators unchanged. Real first-launch
+regression, negative hash checks, full local/clean remote gate and public rollout
+passed. Runtime90df4b79. See LABOR_V7_2_1_RELEASE_2026_12_09.md. The earlier failed
+run is preserved; no full model rerun or new quality claim is implied.

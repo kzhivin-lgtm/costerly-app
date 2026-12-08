@@ -1,7 +1,9 @@
 # Labor 7.2.1: First-launch handoff source identity
 
-Status: active, owner explicitly authorized repair, real first-launch handoff
-verification and deployment9December2026. Work3.17.4.43 continues, no new block.
+Status: published and technically verified9December2026. First-launch hash
+repair accepted by deterministic regression checks; fresh model-output and owner
+acceptance of full Estimation remain pending. Owner explicitly authorized repair,
+real first-launch handoff verification and deployment. Work3.17.4.43 continues, no new block.
 Branch codex/labor-v7-2-1-handoff-hash. Protected runtime24bab0a0/Labor7.2.
 Prior7.1.10 release-note changes and node_modules link remain untouched.
 Build labor-v7.2.1-b20261208232417-handoff-source-hash.
@@ -53,3 +55,35 @@ Publish only through tools/promote_ui_release.py after trusted gate success
 and current non-bypass main ruleset validation. Then verify Railway and actual
 public Core/wrapper/version/reload/secondary-tab handoff. Pending at candidate
 creation. Do not equate this deterministic repair with full model acceptance.
+
+
+## Published verification,9December2026 (23:41UTC8December)
+
+Runtime90df4b79e3d587d1ab238e9628336db3787803df, deployment source title
+Labor 7.2.1: Preserve Source Hash on First Estimation Launch.
+Buildlabor-v7.2.1-b20261208232417-handoff-source-hash.
+Full local gate passed2279Python/6subtests/11browser,757.792s. Clean exact-SHA
+GitHub gate passed the same complete set in4shards,495.864s:
+https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48186643710/job/147908203561
+Official artifact16230690534, SHA256499db9d2305dcb795455a3400521ae3aca049285ae6dfa12e35246f4d872ee49:
+191-file CRC, all4shard report hashes and independent reaggregation passed.
+Protected publisher verified the trusted gate and strict non-bypass main ruleset
+and promoted this exact SHA. No unchecked main push.
+
+Railway deployment8394715531 reports success23:38:40UTC for this SHA. Its source
+commit has the correct Labor7.2.1 title; direct dashboard title was not separately
+inspected. Actual public Chrome23:41:11UTC: Core marker, wrapper meta, executed
+wrapper message and version.json all equal the expected7.2.1 build. Reload,
+secondary tab (0buttons/0Core requests before grant), automatic handoff passed.
+Evidence:/private/tmp/labor721-release/{verified-gate.json,verified-public.json,
+deployment-final-status.json,official-artifact/}; local complete report:
+/private/tmp/labor721-local-gate/gate-report.json.
+
+The specific missing-hash regression is repaired and its real first-launch path
+is tested using the immediate actual handoff return, not reloaded DB rows.
+Validation implementations are byte-unchanged from24bab0a0, and absent/wrong
+hash tests still reject. The saved owner's failed run was not rewritten or
+restarted. No paid model call or production financial write. The model boundary
+was deliberately replaced in deterministic integration verification; full fresh
+Estimation accuracy, OCR unit ambiguities and the3prior inventory findings
+remain separate acceptance work. Next: repeat Furniture1's complete calculation.
