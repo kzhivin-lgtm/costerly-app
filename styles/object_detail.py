@@ -1035,6 +1035,12 @@ def apply_object_detail_css() -> None:
             grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
         }
 
+        /* An empty editing host needs a line box for the native caret. */
+        .object-detail-material-input--required .object-detail-cell-input:empty {
+            display: block;
+            line-height: 32px;
+        }
+
         .object-detail-material-input--required > .object-detail-material-input-unit {
             grid-column: 3;
             justify-self: start;

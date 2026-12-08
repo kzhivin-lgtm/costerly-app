@@ -387,7 +387,12 @@ object_detail._overlay_links = lambda *a, **kw: None
 labor.get_supabase_client = Client
 labor.load_parts_check = lambda **_: {'status':'ready', 'payload':parts}
 labor.fetch_rfq_estimate_material_plan = read_plans
-labor.load_sheet_processing_machinery = lambda *_: {'availability':{'finish_wet_spray_booth':'in_house'}} if scenario().get('coating') else {}
+def fixture_machinery(*_):
+ availability = {}
+ if scenario().get('coating'):availability['finish_wet_spray_booth']='in_house'
+ if scenario().get('panel_saw'):availability.update(wood_cnc_router='not_in_house',wood_panel_saw='in_house')
+ return {'availability':availability} if availability else {}
+labor.load_sheet_processing_machinery = fixture_machinery
 import db.repositories as fixture_repositories
 fixture_repositories.fetch_company_production_labor_rate = lambda *_: scenario().get('labor_hourly_rate',50)
 _original_labor_loader = getattr(labor,'_ui_fixture_original_labor_loader',labor.load_object_labor)
@@ -428,7 +433,7 @@ labor._load_overhead_context=read_overhead
 def full_cost_context(client,obj,plan,settings=None,**kwargs):
  inputs=read_overhead(client,obj['company_id'],delay=False)
  return {**inputs,'plan':plan,'labor_hourly_rate':scenario().get('labor_hourly_rate',50),'parts':{'status':'ready','payload':parts},
-  'machinery':{'availability':{'finish_wet_spray_booth':'in_house'}} if scenario().get('coating') else {},**kwargs}
+  'machinery':fixture_machinery(),**kwargs}
 estimation._full_cost_context=full_cost_context
 
 def fixture_addition_catalog():

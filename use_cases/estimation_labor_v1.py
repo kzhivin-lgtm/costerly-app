@@ -473,6 +473,7 @@ def labor_pay_metrics(hours, *, partial=False, hourly_rate=DISPLAY_HOURLY_RATE):
     if hours is None:
         return None
     hours = Decimal(str(hours))
+    hourly_rate = Decimal(str(hourly_rate))
     pay = (hours * hourly_rate).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
     taxes = (pay * DISPLAY_PAYROLL_SHARE).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
     return {'hours': hours, 'pay': pay, 'taxes': taxes, 'total': pay + taxes, 'partial': partial}

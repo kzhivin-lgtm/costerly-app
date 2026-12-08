@@ -227,6 +227,16 @@ def test_coating_visibility_retains_real_finishes_mixed_parts_and_positive_overr
         assert not hidden()
 
 
+def test_solid_wood_row_requires_owned_parts_or_explicit_work():
+    state = labor_state()
+    state['solid_wood'] = {'parts': [], 'operations': [], 'hours': '0', 'partial': True}
+    assert 'data-cost-band="solid-wood"' not in _labor_html(state)
+    state['solid_wood']['parts'] = [{'part_id': 'worktop', 'recipe': None, 'quantity': '1'}]
+    assert 'data-cost-band="solid-wood"' in _labor_html(state)
+    state['solid_wood']['parts'] = []
+    assert 'data-cost-band="solid-wood"' in _labor_html(state, overrides={'solid-wood': '2'})
+
+
 def test_price_only_reuses_saved_work_and_recalculates_only_dependent_reserves(monkeypatch):
     from use_cases import estimation
     from use_cases.part_coating import calculate_part_coating

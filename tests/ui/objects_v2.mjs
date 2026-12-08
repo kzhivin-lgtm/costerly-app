@@ -96,8 +96,8 @@ try{
  assert.equal(await core.locator('.objects-cycle-metrics').isVisible(),true);
  assert.equal(readFileSync(statePath('browser-journal'),'utf8'),metricDefaultJournal,'Opening Dashboard has no read/write/rerun');
 
- const set=()=>core.getByRole('button',{name:'Set Prices',exact:true});
- const generate=()=>core.getByRole('button',{name:'GENERATE PROPOSAL',exact:true});
+ const set=()=>core.getByRole('button',{name:'Save prices',exact:true});
+ const generate=()=>core.getByRole('button',{name:'SAVE PROJECT',exact:true});
  assert(await set().isDisabled());assert(await generate().isDisabled());
  assert.equal(await core.getByRole('button',{name:'Parts Check',exact:true}).count(),0);
  await frame.evaluate(()=>document.fonts.ready);
@@ -142,7 +142,7 @@ try{
  assert(geometry.stageColors.every(color=>color===geometry.stageColors[0]),JSON.stringify(geometry.stageColors));
  assert(!/subtotal/i.test(await core.locator('body').innerText()));
  assert(!(await core.locator('[title]').evaluateAll(nodes=>nodes.map(node=>node.title).join(' '))).match(/subtotal/i));
- assert.deepEqual(await core.locator('.objects-workflow-stages strong').allTextContents(),['Review Objects','Set Prices','Generate Proposal']);
+ assert.deepEqual(await core.locator('.objects-workflow-stages strong').allTextContents(),['Review Objects','Save prices','Save project']);
  assert.equal(await core.locator('.objects-workflow-stages [data-stage="2"] small, .objects-workflow-stages [data-stage="3"] small').count(),0);
  assert(await core.getByRole('button',{name:'Download Summary',exact:true}).isDisabled());
  assert(await core.getByRole('button',{name:'Download Proposal',exact:true}).isDisabled());
@@ -363,7 +363,7 @@ try{
  assert.equal(await core.getByRole('textbox',{name:'Estimated production time',exact:true}).innerText(),'15 w.days');
  for(const [key,value] of [['delivery',123],['installation',321],['object-001',1750]]){
   const field=core.locator('.objects-pricing-row[data-object-key="'+key+'"] .objects-pricing-price-input');
-  assert.equal((await field.innerText()).replace(/[^0-9]/g,''),String(value),key+' blur save survives Review/Back without Set Prices');
+  assert.equal((await field.innerText()).replace(/[^0-9]/g,''),String(value),key+' blur save survives Review/Back without Save prices');
  }
  const service=key=>core.locator('.objects-pricing-row[data-object-key="'+key+'"] .objects-pricing-price-input');
  async function waitPrice(key,value){
@@ -479,7 +479,7 @@ try{
   return set&&done&&getComputedStyle(set).backgroundColor===getComputedStyle(done).backgroundColor;
  });
  const confirmedColor=await set().evaluate(n=>getComputedStyle(n).backgroundColor);
- assert.equal(confirmedColor,await core.locator('.objects-pricing-review-button--done').evaluate(n=>getComputedStyle(n).backgroundColor),'Confirmed Set Prices reuses Done green');
+ assert.equal(confirmedColor,await core.locator('.objects-pricing-review-button--done').evaluate(n=>getComputedStyle(n).backgroundColor),'Confirmed Save prices reuses Done green');
  const checks=await core.locator('.objects-workflow-stages [data-state="complete"] .objects-stage-marker').evaluateAll(ns=>ns.map(n=>{
   const c=getComputedStyle(n,'::before');return{width:c.width,height:c.height,right:c.borderRightWidth,bottom:c.borderBottomWidth};
  }));
@@ -501,8 +501,8 @@ try{
  writeFileSync(statePath('proposal-delay'),'0.8');
  const firstDownloadPromise=page.waitForEvent('download',{timeout:10000});
  await generate().click();
- await core.getByRole('button',{name:'GENERATING…',exact:true}).waitFor({timeout:500});
- assert(await core.getByRole('button',{name:'GENERATING…',exact:true}).isDisabled());
+ await core.getByRole('button',{name:'SAVING…',exact:true}).waitFor({timeout:500});
+ assert(await core.getByRole('button',{name:'SAVING…',exact:true}).isDisabled());
  const firstDownload=await firstDownloadPromise;
  rmSync(statePath('proposal-delay'));
  assert.equal(await firstDownload.failure(),null);
@@ -514,7 +514,7 @@ try{
  await completedDownload.waitFor({timeout:1000});
  assert.equal(await generate().count(),0,'Successful Generate becomes Download');
  await frame.waitForFunction(expected=>getComputedStyle(document.querySelector('.st-key-objects_set_prices button')).backgroundColor===expected,unconfirmedColor,{timeout:1000});
- assert.equal(await set().evaluate(n=>getComputedStyle(n).backgroundColor),unconfirmedColor,'After success Set Prices returns to its ordinary appearance');
+ assert.equal(await set().evaluate(n=>getComputedStyle(n).backgroundColor),unconfirmedColor,'After success Save prices returns to its ordinary appearance');
  await page.mouse.move(0,0);
  await frame.waitForFunction(()=>getComputedStyle(document.querySelector('.st-key-final_approval_approved a')).color==='rgb(47, 141, 72)',{},{timeout:1000});
  assert.equal(await completedDownload.evaluate(n=>getComputedStyle(n).color),'rgb(47, 141, 72)','Completed Download uses accepted green');
@@ -549,7 +549,7 @@ try{
  const revokedDownload=core.locator('.st-key-final_approval_approved a');
  assert.equal(await revokedDownload.getAttribute('href'),null,'An input edit immediately revokes the issued action');
  assert.equal(await revokedDownload.getAttribute('aria-disabled'),'true');
- assert.equal(await revokedDownload.innerText(),'GENERATE PROPOSAL');
+ assert.equal(await revokedDownload.innerText(),'SAVE PROJECT');
  assert.equal(await core.locator('.objects-pricing-downloads .objects-document-button:has(.objects-document-icon--pdf)').getAttribute('href'),null,'The secondary old PDF is also inactive');
  assert.equal(await core.locator('.objects-pricing-downloads .objects-document-button:has(.objects-document-icon--excel)').getAttribute('href'),null,'Summary is revoked by the same edit');
  await set().click();await generate().waitFor();assert(await generate().isEnabled());
@@ -721,7 +721,7 @@ try{
  await core.getByRole('button',{name:/continue to project/i}).click();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  assert.equal(await core.locator('.objects-pricing-name').first().innerText(),'Renamed Reception');
- assert(await generate().isDisabled(),'A name change also requires Set Prices');
+ assert(await generate().isDisabled(),'A name change also requires Save prices');
  await set().click();
  await frame.waitForFunction(()=>document.querySelector('.objects-workflow-stages [data-stage="3"]')?.dataset.state==='current');
  assert(await generate().isEnabled());

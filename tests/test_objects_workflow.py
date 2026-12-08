@@ -213,7 +213,7 @@ def test_generate_consumes_confirmed_values_without_another_saved_data_read(monk
     saved['rows'][0]['sale_price_unit']=999
     objects._complete_final_approval(company_id='c',run_id='r',estimate_id='e')
     assert len(captured)==1
-    assert 'Set prices again' in session.final_approval_error
+    assert 'Save prices again' in session.final_approval_error
 
 
 def test_document_relevant_changes_invalidate_price_confirmation():

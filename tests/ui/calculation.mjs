@@ -894,7 +894,44 @@ async function solidWoodChecks(){
  }
  report.solidWood={viewports:[1280,390],batchPreview:true,manualSaveReopen:true};
 }
+async function panelSawRouteChecks(){
+ for(const width of [1280,390]){
+  for(const file of ['sheet-route-plan.json','route-policy-lines.json','labor-hours.json','full-cost-lines.json','full-cost-totals.json'])rmSync(statePath(file),{force:true});
+  const {page,core}=await boot({labor_ready:true,sheet_route:true,panel_saw:true,route_delay:.3,labor_hourly_rate:125.0},width);
+  await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
+  await core.getByRole('button',{name:/^continue to project$/i}).click();
+  await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
+  for(const key of ['labor','part-production','sheet-processing'])await core.locator(`[data-cost-band="${key}"] > summary`).click();
+  const saw=core.locator('[data-cost-band="panel-saw"]');await saw.waitFor();
+  const axes=await core.locator('[data-cost-band="part-production"]').evaluate(root=>{
+   const start=n=>n.getBoundingClientRect().x+parseFloat(getComputedStyle(n).paddingLeft);
+   return ['[data-cost-band="sheet-processing"] > summary .object-detail-cost-title',
+    '[data-cost-band="panel-saw"] .object-detail-cost-title','.object-detail-cnc-elements .object-detail-elements > summary'].map(s=>start(root.querySelector(s)));
+  });
+  assert.ok(axes.every(x=>Math.abs(x-axes[0])<1),JSON.stringify(axes));
+  const routes=core.getByRole('radiogroup',{name:'Sheet Processing route'});
+  assert.equal(await routes.getByRole('radio',{name:'In-house',exact:true}).isChecked(),true);
+  const sawHours=await saw.getByRole('textbox').innerText();
+  for(const selected of ['Subcontractor','In-house']){
+   await routes.getByRole('radio',{name:selected,exact:true}).check();
+   await routes.getByRole('button',{name:'Done',exact:true}).click();
+   await core.locator('.object-detail-material-changing').waitFor();
+   await core.locator('.object-detail-material-changing').waitFor({state:'hidden'});
+   assert.equal(await saw.count(),selected==='In-house'?1:0);
+   assert.equal(await routes.getByRole('radio',{name:selected,exact:true}).isChecked(),true);
+   const stored=JSON.parse(readFileSync(statePath('full-cost-lines.json'))).find(l=>l.source==='object_costs_v3_1').raw_agent_json;
+   const hours=Number(await core.locator('[data-cost-band="labor"]').getAttribute('data-labor-total-hours'));
+   assert.ok(Math.abs(hours-Number(stored.labor.hours))<.00001,JSON.stringify({selected,hours,saved:stored.labor.hours}));
+   if(selected==='In-house')assert.equal(await saw.getByRole('textbox').innerText(),sawHours);
+  }
+  await page.close();
+ }
+ for(const file of ['sheet-route-plan.json','route-policy-lines.json','labor-hours.json','full-cost-lines.json','full-cost-totals.json'])rmSync(statePath(file),{force:true});
+ report.panelSawRoute={siblingAxes:true,noStaleHours:true,restoredInHouse:true};
+}
+
 try{
+await panelSawRouteChecks();
 await unitPriceChecks();
 await additionsChecks();
 await solidWoodChecks();
@@ -996,7 +1033,7 @@ await materialRowGeometry();
  await away.page.close();
  for(const width of [1280,390]){
   for(const file of ['sheet-route-plan.json','route-policy-lines.json','labor-hours.json','full-cost-lines.json','full-cost-totals.json'])rmSync(statePath(file),{force:true});
-  const {page,core}=await boot({labor_ready:true,sheet_route:true},width);
+  const {page,core}=await boot({labor_ready:true,sheet_route:true,route_delay:.7},width);
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
   await core.getByRole('button',{name:/^continue to project$/i}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
@@ -1004,10 +1041,10 @@ await materialRowGeometry();
    const band=core.locator(`[data-cost-band="${key}"]`);
    if(!await band.evaluate(n=>n.open))await band.locator(':scope > summary .object-detail-cost-title').click();
   }
-  const packing=core.getByRole('textbox',{name:'Packing hours',exact:true});
-  await packing.fill('2.3');await packing.press('Enter');
   const routes=core.getByRole('radiogroup',{name:'Sheet Processing route'});
   assert.equal(await routes.getByRole('radio',{name:'In-house',exact:true}).isChecked(),true);
+  const packing=core.getByRole('textbox',{name:'Packing hours',exact:true});
+  await packing.fill('2.3');await packing.press('Enter');
   const stockBefore=await core.locator('[data-material-preview]').count();
   await routes.getByRole('radio',{name:'Subcontractor',exact:true}).check();
   assert.equal(existsSync(statePath('sheet-route-plan.json')),false);
@@ -1015,7 +1052,11 @@ await materialRowGeometry();
   assert.equal(await routes.getByRole('radio',{name:'In-house',exact:true}).isChecked(),true);
   await routes.getByRole('radio',{name:'Subcontractor',exact:true}).check();
   await routes.getByRole('button',{name:'Done',exact:true}).click();
+  await core.locator('.object-detail-material-changing').waitFor();
+  assert.match(await core.locator('.object-detail-material-changing').innerText(),/Changing route/);
+  assert.equal(await routes.getByRole('radio',{name:'In-house',exact:true}).isDisabled(),true);
   await core.locator('[data-sheet-route-saved="subcontractor"]').waitFor();
+  await core.locator('.object-detail-material-changing').waitFor({state:'hidden'});
   assert.equal(await packing.innerText(),'2.3');
   assert.equal(await core.locator('[data-cost-band="sheet-processing"]').getAttribute('data-sheet-external-hours')!==null,true);
   assert.ok(existsSync(statePath('sheet-route-plan.json')));
@@ -1069,6 +1110,12 @@ await materialRowGeometry();
   const zero=core.getByRole('textbox',{name:'Additional Assembly hours',exact:true});
   await core.locator('[data-cost-band="assembly-stage"] > summary').click();
   await zero.focus();assert.equal(await zero.innerText(),'');
+  const caretLine=await zero.evaluate(n=>({height:n.getBoundingClientRect().height,
+   line:parseFloat(getComputedStyle(n).lineHeight),display:getComputedStyle(n).display,
+   selection:n.ownerDocument.getSelection().anchorNode===n}));
+  assert.equal(caretLine.display,'block');assert.equal(caretLine.selection,true);
+  assert.ok(Math.abs(caretLine.height-caretLine.line)<2,JSON.stringify(caretLine));
+  await zero.screenshot({path:reportPath('empty-hours-caret-'+width+'.png')});
   await zero.press('Tab');assert.equal(await zero.innerText(),'0.0');
   assert.equal(await core.getByRole('button',{name:'Save Changes',exact:true}).isDisabled(),true,'Focus and untouched blur do not create a material draft');
   await core.locator('[data-cost-band="assembly-stage"] > summary').click();

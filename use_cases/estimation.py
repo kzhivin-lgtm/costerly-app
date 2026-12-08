@@ -445,6 +445,9 @@ def _object_visible_materials(plan: dict[str, Any], checked: dict[str, Any], obj
     """Summarize one facade material and the visible features of this object."""
     roles = {part.get("component_role") for part in checked.get("parts", ())}
     front_area: dict[str, float] = {}
+    front_groups = (plan.get('front_panel_groups') or {}).get(object_id) or ()
+    front_requirements = {group['id'] for group in front_groups}
+    front_parts = {pid for group in front_groups for pid in group.get('part_ids', ())}
     timber_features = set()
     for line in plan.get("lines") or ():
         allocations = [a for a in line.get("allocations") or () if a.get("object_id") == object_id]
@@ -459,7 +462,8 @@ def _object_visible_materials(plan: dict[str, Any], checked: dict[str, Any], obj
             roles.add("led_strip_run")
         for allocation in allocations:
             from use_cases.material_engine import allocation_part_id
-            parts = str(allocation_part_id(allocation) or "").rsplit(":", 2)
+            part_id = str(allocation_part_id(allocation) or "")
+            parts = part_id.rsplit(":", 2)
             role = parts[-2] if len(parts) >= 3 else ''
             if role:
                 roles.add(role)
@@ -468,11 +472,12 @@ def _object_visible_materials(plan: dict[str, Any], checked: dict[str, Any], obj
                 dimension = f'{_format_number(float(thickness))} mm ' if thickness and _number(thickness, 0) > 0 else ''
                 kind = 'worktop' if 'worktop' in role else 'shelf' if 'shelf' in role else 'panel'
                 timber_features.add(f'{dimension}solid wood {kind}')
-            if role in _FRONT_PART_ROLES and family and not family.startswith("assumption:"):
+            if (role in _FRONT_PART_ROLES or part_id in front_parts
+                    or allocation.get('material_requirement_id') in front_requirements) and family:
                 entity = _ASSUMPTION_MATERIAL_DISPLAY_NAMES.get(family) or source_family_for_catalog_family(family)
                 if family == "mdf_hdf" and attrs.get("board_type") in {"mdf", "hdf"}:
                     entity = attrs["board_type"]
-                label = canonical_material_display_name(entity, {"thickness_mm": attrs.get("thickness")})
+                label = line.get('display_name') or canonical_material_display_name(entity, {"thickness_mm": attrs.get("thickness")})
                 front_area[label] = front_area.get(label, 0) + _number(allocation.get("area_mm2"), 0)
     labels = []
     if front_area:

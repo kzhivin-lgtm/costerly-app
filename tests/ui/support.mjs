@@ -17,7 +17,7 @@ export async function checkInputAxes(core){
  )].flatMap(node=>{
   const box=node.getBoundingClientRect(),style=getComputedStyle(node);
   if(box.width<12||box.height<10||style.visibility==='hidden')return [];
-  const result={field:node.getAttribute('aria-label')||node.dataset.field||node.name||node.className,align:style.textAlign};
+  const result={field:node.getAttribute('aria-label')||node.dataset.field||node.name||node.className,align:style.textAlign,metadata:!!node.closest('[class*="st-key-file_review_metadata_row_"]')};
   if(node.isContentEditable&&node.textContent.trim()){
    const range=document.createRange();range.selectNodeContents(node);const text=range.getBoundingClientRect();
    result.x=Math.abs(text.x+text.width/2-box.x-box.width/2);
@@ -29,7 +29,7 @@ export async function checkInputAxes(core){
   return [result];
  }));
  for(const field of audit){
-  assert.equal(field.align,'center',JSON.stringify(field));
+  assert.equal(field.align,field.metadata?'left':'center',JSON.stringify(field));
   if(field.x!=null)assert.ok(field.x<1&&field.y<2,JSON.stringify(field));
   if(field.paddingX!=null)assert.ok(field.paddingX<1&&field.paddingY<1,JSON.stringify(field));
  }
@@ -95,7 +95,7 @@ export async function checkWorkflowActionTypography(core,screen){
   assert.match(r.font,/IBM Plex Mono/,JSON.stringify({screen,r}));assert.equal(r.size,'16px');
   assert.equal(r.weight,r.primary?'700':'400',JSON.stringify({screen,r}));
   assert.equal(r.case,r.primary?'uppercase':'none',JSON.stringify({screen,r}));
-  if(['CONTINUE TO PROJECT','GENERATE PROPOSAL','APPROVE'].includes(r.text))assert.ok(['rgb(128, 73, 198)','rgb(111, 60, 180)'].includes(r.bg),JSON.stringify({screen,r}));
+  if(['CONTINUE TO PROJECT','SAVE PROJECT','APPROVE'].includes(r.text))assert.ok(['rgb(128, 73, 198)','rgb(111, 60, 180)'].includes(r.bg),JSON.stringify({screen,r}));
  }
  return rows;
 }

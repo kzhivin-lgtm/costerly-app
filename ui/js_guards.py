@@ -2573,7 +2573,7 @@ def install_object_detail_input_guard(
 
                 lockSaveNavigation(Boolean(activeSave && !activeSave.preview));
                 let changing = parentDoc.querySelector(".object-detail-material-changing");
-                if (activeSave?.approveAfterSave || activeSave?.preview || activeSave?.frontMaterialPending || ['adding_work', 'adding_material'].includes(activeSave?.operation)) {
+                if (activeSave?.approveAfterSave || activeSave?.preview || activeSave?.frontMaterialPending || ['adding_work', 'adding_material', 'sheet-route'].includes(activeSave?.operation)) {
                     if (!changing) {
                         changing = parentDoc.createElement("div");
                         changing.className = "object-detail-material-changing";
@@ -2587,7 +2587,7 @@ def install_object_detail_input_guard(
                     }
                     const objectName=parentDoc.querySelector('.object-detail-title .object-detail-object-name')?.textContent?.trim()||'';
                     const displayName=objectName.replace(/\b[a-z]/g,c=>c.toUpperCase());
-                    changing.querySelector('.costerly-workflow-status').textContent = activeSave?.approveAfterSave ? `Approving: ${displayName}` : activeSave?.operation === 'adding_material' ? 'Adding Material…' : activeSave?.operation === 'adding_work' ? 'Adding Work…' : 'Changing material…';
+                    changing.querySelector('.costerly-workflow-status').textContent = activeSave?.approveAfterSave ? `Approving: ${displayName}` : activeSave?.operation === 'adding_material' ? 'Adding Material…' : activeSave?.operation === 'adding_work' ? 'Adding Work…' : activeSave?.operation === 'sheet-route' ? 'Changing route…' : 'Changing material…';
                     const waitingLabel = changing.querySelector('.costerly-workflow-status');
                     if (!activeSave?.approveAfterSave && waitingLabel.textContent.endsWith('…')) {
                         waitingLabel.textContent = waitingLabel.textContent.slice(0, -1);
@@ -3296,6 +3296,11 @@ def install_object_detail_input_guard(
                     if (host) host.outerHTML = result.sheet_processing_html;
                     if (restoreRouteFocus) parentDoc.querySelector(`[data-work-route="sheet-processing"] input[value="${CSS.escape(result.sheet_processing_route || '')}"]`)?.focus({preventScroll:true});
                 }
+                if (typeof result.panel_saw_html === 'string' && sheetRoute) {
+                    const prior = parentDoc.querySelector('[data-cost-band="panel-saw"]');
+                    if (!result.panel_saw_html) prior?.remove();
+                    else if (!prior) sheetRoute.insertAdjacentHTML('afterend', result.panel_saw_html);
+                }
                 if (result.coating_route_html) {
                     const currentCoating = parentDoc.querySelector('[data-cost-band="part-coating"]');
                     const hadFee = !!currentCoating?.querySelector(':is([data-field="subcontractor_total"],[data-field="subcontractor_unit_price"])');
@@ -3363,7 +3368,7 @@ def install_object_detail_input_guard(
                 }
                 const solidRow = parentDoc.querySelector('[data-cost-band="solid-wood"]');
                 if (solidRow) {
-                    solidRow.hidden = !(result.solid_wood?.operations?.length || result.solid_wood?.partial
+                    solidRow.hidden = !(result.solid_wood?.parts?.length || result.solid_wood?.operations?.length
                         || result.labor_hours_overrides?.['solid-wood'] != null);
                     solidRow.dataset.solidBatches = JSON.stringify(result.solid_wood?.quantity_batches || []);
                 }
@@ -4056,7 +4061,7 @@ def install_object_detail_input_guard(
             };
             seedInputBaselines();
             seedRowBaselines();
-            updateApprovalControl();
+            updateSaveControls();
             if (overheadHost() && draft.size) { previewMaterials(); previewLabor(); }
             else if (!overheadHost(false) || overheadHost(false).dataset.overheadStatus === "loading") {
                 overheadReady.observe(parentDoc.body, {childList: true, subtree: true});

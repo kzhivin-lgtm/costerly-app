@@ -3,6 +3,23 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor7.4.1, owner review8December2026
+
+Save Changes acknowledges committed Object edits without a false Retry Save.
+Keep the exact scope, draft/error/retry and stale-write checks. Sheet Processing
+shows its saved radio choice at first open; route Done uses the existing Material
+replacement pending screen until the accepted receipt, preserving unrelated drafts.
+Keep sibling Sheet Processing/Panel Saw/Elements title axes. Solid Wood requires
+owned parts or explicit manual work, unresolved geometry remains distinct from absence.
+Visible panels subtitle names the selected material, including manual-area allocations.
+Empty numeric editors retain a centered native caret and unchanged empty/zero semantics.
+Only File Review Project Name, Partner and Client restore left alignment with the
+existing16px padding, including Hebrew. Other input axes remain centered.
+Project actions/stages use Save prices then Save project; confirmed current prices
+are required before issuance. Generate the immutable proposal on Save project,
+show Download Proposal only after accepted success, retain errors and first download.
+The subcontracted coating recipe and Estimation/Detection cycle stay unchanged.
+
 ## Owner rollback to Labor V5.21,5December2026
 
 Owner explicitly requests restoring the completeV5.21product/test/tool tree

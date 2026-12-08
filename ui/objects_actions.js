@@ -14,7 +14,7 @@
             download.removeAttribute('href');
             download.setAttribute('aria-disabled', 'true');
             const label = download.querySelector('p');
-            if (label) label.textContent = 'GENERATE PROPOSAL';
+            if (label) label.textContent = 'SAVE PROJECT';
         }
         for (const secondary of doc.querySelectorAll('.objects-pricing-downloads a.objects-document-button')) {
             secondary.removeAttribute('href');
@@ -58,7 +58,7 @@
         button.disabled = true;
         button.setAttribute('aria-busy', 'true');
         const label = button.querySelector('p');
-        if (label) label.textContent = 'GENERATING…';
+        if (label) label.textContent = 'SAVING…';
     }
     doc.addEventListener('click', proposalPending);
 

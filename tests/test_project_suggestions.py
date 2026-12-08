@@ -86,3 +86,16 @@ def test_project_features_follow_visible_panels_lighting_and_owned_solid_wood():
     assert '30 mm solid wood shelf' in caption
     assert '60 mm' not in caption
     assert _object_visible_materials({'lines':[]},{},'one') == ''
+
+
+def test_project_front_material_survives_manual_area_and_follows_selected_offer():
+    from use_cases.estimation import _object_visible_materials
+    plan = {'front_panel_groups': {'one': [{'id': 'front', 'part_ids': ['B01:door_front:001']}]},
+            'lines': [{'selection_key': 'mdf_hdf|surface=acrylic_one_sided|thickness=17',
+                       'display_name': 'MDF 17 mm acrylic one-sided',
+                       'allocations': [{'object_id': 'one', 'material_requirement_id': 'front',
+                                        'demand_id': 'one:front:manual-norm', 'area_mm2': 40000000}]}]}
+    assert _object_visible_materials(plan, {}, 'one') == 'Visible panels: MDF 17 mm acrylic one-sided'
+    assert _object_visible_materials(plan, {}, 'other') == ''
+    plan['lines'][0].update(selection_key='plywood|thickness=17', display_name='Laminated plywood 17 mm two-sided')
+    assert _object_visible_materials(plan, {}, 'one') == 'Visible panels: Laminated plywood 17 mm two-sided'

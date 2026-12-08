@@ -115,6 +115,10 @@ def apply_file_review_css() -> None:
             box-shadow: none !important;
         }
 
+        .stApp [class*="st-key-file_review_metadata_row_"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]) {
+            text-align: left !important;
+        }
+
         .file-review-title-card-shell {
             display: flex;
             flex-direction: column;

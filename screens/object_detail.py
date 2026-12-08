@@ -379,14 +379,17 @@ def _material_editor(context: ObjectDetailContext) -> None:
             cost_policy=data.get("cost_policy"),
         )
         if any(edit.get("field") == "sheet_processing_route" for edit in edits):
-            from screens.estimation_labor_v1 import _route_content_html
+            from screens.estimation_labor_v1 import _route_content_html, _panel_saw_row_html
             from use_cases.estimation_labor_v1 import labor_work_metrics
             state = next((value for identity, value in st.session_state.get("labor_v1_comparisons", {}).items()
                           if identity[2:] == (context.estimate_id, context.object_id)), None)
             if state and state.get("status") == "ready":
-                result["sheet_processing_html"] = _route_content_html(state["result"], work=labor_work_metrics(
-                    state, quantity=data.get("cost_quantity", data.get("quantity", 1)), overrides=data.get("labor_hours_overrides")),
+                work = labor_work_metrics(
+                    state, quantity=data.get("cost_quantity", data.get("quantity", 1)), overrides=data.get("labor_hours_overrides"),
+                )
+                result["sheet_processing_html"] = _route_content_html(state["result"], work=work,
                     service=result["subcontracted_work"].get("sheet-processing"))
+                result["panel_saw_html"] = _panel_saw_row_html(state['result'], work['sheet-processing'])
                 result["sheet_processing_route"] = state["result"].get("selected_route")
         audit = data.get("part_coating")
         if audit is not None:

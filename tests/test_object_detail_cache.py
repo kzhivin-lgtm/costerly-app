@@ -282,6 +282,35 @@ def test_material_save_uses_committed_receipt_without_a_fallible_second_read(mon
     assert st.session_state.screen=='object_detail'
 
 
+@pytest.mark.parametrize('hours', ['22.0', None])
+def test_material_save_acknowledges_receipt_with_float_profile_rate(monkeypatch, hours):
+    """A real saved wage is JSON float, not the Decimal used by Labor loaders."""
+    st.session_state.clear()
+    context = object_detail.ObjectDetailContext('estimate-1', 'object-1', 'run-1')
+    key = ('estimate-1', 'object-1')
+    st.session_state.current_estimate_id = context.estimate_id
+    st.session_state.current_object_id = context.object_id
+    st.session_state.current_run_id = context.run_id
+    receipt = {'sections': [], 'self_cost': {'excl_vat': 200}, 'quantity': 1,
+               'labor_hourly_rate': 125.0, 'labor_block_hours': {'part-coating': hours},
+               'part_coating': {'parts': [], 'batches': [], 'partial': True,
+                                'booth_availability': 'not_in_house'}}
+    accepted = Future()
+    accepted.set_result({'_object_detail_receipts': {'object-1': receipt}})
+    request = {'id': 'accepted', 'scope': list(key), 'edits': [
+        {'field': 'unit_price', 'lineId': 'mdf-offer', 'value': '200'}]}
+    monkeypatch.setattr(object_detail, 'material_edit_bridge', lambda **_: request)
+    monkeypatch.setattr(object_detail, 'save_object_detail_material_edits', lambda **_: accepted)
+    monkeypatch.setattr(st, 'rerun', lambda **_: None)
+    object_detail._material_editor.__wrapped__(context)
+    result = st.session_state.object_detail_material_edit_results[key]
+    assert 'error' not in result
+    assert result['self_cost']['excl_vat'] == 200
+    assert 'coating_route_html' in result
+    if hours:
+        assert '₪3\u202f438' in result['coating_route_html']
+
+
 @pytest.mark.parametrize("invalid", [None, "dirty", "worker", "wrong_run", "running"])
 def test_new_estimate_retains_only_valid_last_project_read_snapshot(monkeypatch, invalid):
     st.session_state.clear()

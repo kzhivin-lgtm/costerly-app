@@ -1,3 +1,11 @@
+Labor7.4.1 extends the existing gate with the float Profile wage post-write
+receipt regression, concrete front-material labels after manual area changes,
+initial route selection before any input event, existing Material pending screen
+for route Done, and the empty hours caret line box. File Review metadata alone
+uses the owner-approved left alignment, original padding and centering elsewhere.
+Objects issuance tests retain generation/error/retry/immutable download assertions
+under Save prices / Save project naming. No suite or deadline is removed.
+
 Labor7.4 retains all11browser suites and deadlines. Owner-approved presentation
 changes replace only the removed operation lists, moved Elements and shared
 column-heading expectations. Check actual input axes throughout navigation,

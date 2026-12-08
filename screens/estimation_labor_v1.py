@@ -368,6 +368,12 @@ def _comparison_html(result, *, elements_html='', metrics=None, work=None, servi
     return html
 
 
+def _panel_saw_row_html(result, metrics):
+    if result.get('in_house_route') == 'panel_saw' and result.get('selected_route') != 'subcontractor':
+        return _cost_band('Panel Saw and Manual Work', '', metrics, key='panel-saw', edit_key='sheet-processing')
+    return ''
+
+
 def _estimate(value, complete):
     return _money(value)
 
@@ -399,8 +405,7 @@ def _labor_html(state, *, elements=None, overlay_revision=None, object_id=None, 
     elements_html = detail_elements_html(elements, revision=overlay_revision, object_id=object_id, include_controls=False)
     if state['status'] == 'ready':
         sheet = _comparison_html(state['result'], metrics=sheet_metrics, work=work, service=sheet_service)
-        if state['result'].get('in_house_route') == 'panel_saw' and state['result'].get('selected_route') != 'subcontractor':
-            sheet += _cost_band('Panel Saw and Manual Work', '', sheet_metrics, key='panel-saw', edit_key='sheet-processing')
+        sheet += _panel_saw_row_html(state['result'], sheet_metrics)
     else:
         messages = {
             'preparing': 'Preparing Sheet Processing…', 'running': 'Waiting for Parts Check.',
@@ -437,7 +442,7 @@ def _labor_html(state, *, elements=None, overlay_revision=None, object_id=None, 
                        for index, row in enumerate((state.get('additional_assembly') or {}).get('rows', ()))]
     additional = _cost_band('Additional Assembly', '', work['additional-assembly'], key='additional-assembly')
     solid = state.get('solid_wood')
-    if solid and (solid.get('operations') or solid.get('partial') or 'solid-wood' in (overrides or {})):
+    if solid and (solid.get('parts') or solid.get('operations') or 'solid-wood' in (overrides or {})):
         from ui.object_detail_view import solid_wood_detail_rows
         sheet += _cost_band('Solid Wood', '',
                             work['solid-wood'], key='solid-wood', solid=solid)
