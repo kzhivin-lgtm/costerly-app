@@ -1038,6 +1038,7 @@ def apply_object_detail_css() -> None:
         /* An empty editing host needs a line box for the native caret. */
         .object-detail-material-input .object-detail-cell-input:empty {
             display: block;
+            height: 32px;
             line-height: 20px;
         }
 
