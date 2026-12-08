@@ -5,6 +5,21 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor 7.4.1, опубликован8декабря2026
+
+3.17.4.6/.11/.12/.32/.37/.39/.41 и новая.42. Исправлены post-write Retry Save
+из-за Decimal×float ставки, initial route selection и старый Panel Saw после
+Subcontractor. Route Done использует существующую Material pending-заглушку.
+Конкретное название Visible panels при manual area, Solid Wood только по своей
+основе, File Review metadata слева. Пустой caret центрирован при сохранённых
+размерах/обводке/focus ring для0/88/0 наMac/Linux. Save prices→Save project→
+Download Proposal сохраняет issuance/error/retry/immutable history.
+Runtime `d06298fd30e6d6136917d1f44024968ef63fd093`, build
+`labor-v7.4.1-b20261208150858-save-route`. Полный exact-SHA Python/11browser/
+4shards gate, Railway и live Core/wrapper/version/reload/tab handoff прошли.
+Приёмка владельцем pending, Estimation cycle следующий отдельный этап.
+[Полный протокол](LABOR_V7_4_1_PRODUCTION_CHECKPOINT_2026_12_08.md).
+
 ## Labor 7.4, опубликован 8 декабря 2026
 
 3.17.4.33–.41 и прежние .6/.11/.12/.32. Согласованы Object/Profile/Project:
