@@ -45,8 +45,9 @@ def test_parts_to_cubic_purchase_to_manufacturing_and_quantity_replan():
     from use_cases.estimation import _material_rows_from_plan
     from ui.object_detail_view import material_rows_html
     html=material_rows_html(_material_rows_from_plan(plan,object_id='object-1'))
-    assert html.count('data-quantity-decimals="4"')==2
-    assert html.count('>0.1331<')==2  # Required and purchased cubic volumes remain visible.
+    assert html.count('data-quantity-decimals="1"')==2
+    assert html.count('>0.1<')==2
+    assert 'data-original-value="0.1331"' in html  # Exact quantity remains authoritative for the calculation.
     audit=calculate_solid_wood(plan,object_id='object-1')
     assert Decimal(audit['planned_minutes'])==Decimal('260.74375')
     second,_=replan_material_norm_snapshot(plan,{}, {'object-1':2},{},

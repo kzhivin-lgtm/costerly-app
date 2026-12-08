@@ -62,11 +62,13 @@ def test_object_detail_calculates_assembly_from_one_parts_read_when_materials_ar
 
     monkeypatch.setattr(screen, "load_parts_check", parts)
     monkeypatch.setattr(screen, "fetch_rfq_estimate_material_plan", lambda *_: pd.DataFrame())
+    monkeypatch.setattr("db.repositories.fetch_company_production_labor_rate", lambda *_: 125)
     result = screen._calculate(object(), identity=("company", "run", "estimate", "one"))
 
     assert len(reads) == 1
     assert result["status"] == "waiting_for_materials"
     assert result["assembly"]["active_minutes"] == 12
+    assert result["labor_hourly_rate"] == 125
 
 
 def test_source_cabinet_shelves_use_existing_shelf_assembly_norm():

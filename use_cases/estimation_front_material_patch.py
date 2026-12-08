@@ -33,7 +33,7 @@ def _replan_line(line, snapshot):
     candidate = MaterialSupplyCandidate(
         candidate_id=line['candidate_id'], material_family=line['selection_key'].split('|', 1)[0],
         selection_key=line['selection_key'], purchase_kind=line['purchase_kind'],
-        price_per_purchase_unit=line['price_per_purchase_unit'], currency=line['currency'],
+        price_per_purchase_unit=line.get('catalog_unit_price', line['price_per_purchase_unit']), currency=line['currency'],
         purchasable_dimensions=line.get('purchasable_dimensions'), package_quantity=line.get('package_quantity') or 1,
         kerf_mm=line.get('kerf_mm', 0), authority=line['authority'], display_name=line['display_name'],
         label_specifications=line.get('label_specifications'),
@@ -52,6 +52,8 @@ def _replan_line(line, snapshot):
     ))
     result = settle_material_purchases(result, object_order=snapshot.get('material_review_order') or (),
                                        overrides=snapshot.get('review_purchase_overrides', {}))
+    from use_cases.material_engine_adapter import reprice_material_unit_prices
+    result, _ = reprice_material_unit_prices(result, overrides=snapshot.get('material_unit_price_overrides'))
     return result['lines'][0]
 
 

@@ -10,6 +10,31 @@ mkdirSync(reportDir, { recursive: true });
 export const statePath = name => join(stateDir, name);
 export const reportPath = name => join(reportDir, name);
 export const fixturePath = name => fileURLToPath(new URL('./fixtures/' + name, import.meta.url));
+
+export async function checkInputAxes(core){
+ const audit=await core.locator('body').evaluate(body=>[...body.querySelectorAll(
+  'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]), select, [contenteditable="true"][role="textbox"]'
+ )].flatMap(node=>{
+  const box=node.getBoundingClientRect(),style=getComputedStyle(node);
+  if(box.width<12||box.height<10||style.visibility==='hidden')return [];
+  const result={field:node.getAttribute('aria-label')||node.dataset.field||node.name||node.className,align:style.textAlign};
+  if(node.isContentEditable&&node.textContent.trim()){
+   const range=document.createRange();range.selectNodeContents(node);const text=range.getBoundingClientRect();
+   result.x=Math.abs(text.x+text.width/2-box.x-box.width/2);
+   result.y=Math.abs(text.y+text.height/2-box.y-box.height/2);
+  } else if(['INPUT','SELECT'].includes(node.tagName)){
+   result.paddingX=Math.abs(parseFloat(style.paddingLeft)-parseFloat(style.paddingRight));
+   result.paddingY=Math.abs(parseFloat(style.paddingTop)-parseFloat(style.paddingBottom));
+  }
+  return [result];
+ }));
+ for(const field of audit){
+  assert.equal(field.align,'center',JSON.stringify(field));
+  if(field.x!=null)assert.ok(field.x<1&&field.y<2,JSON.stringify(field));
+  if(field.paddingX!=null)assert.ok(field.paddingX<1&&field.paddingY<1,JSON.stringify(field));
+ }
+ return audit.length;
+}
 export const chromeOptions = { headless: true, ...(process.env.COSTERLY_CHROME ? { executablePath: process.env.COSTERLY_CHROME } : {}) };
 
 // V3.2: actions follow content at every zoom. Retain26px clearance at scroll end;

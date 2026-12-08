@@ -88,6 +88,21 @@ def estimate_object_overhead(
             "cost": cost, "vat": vat, "total": round(cost + vat, 2)}
 
 
+def reprice_overhead_materials(saved, *, material_cost, labor_cost, partial=False):
+    """Keep monthly allocations intact, update only material-dependent reserves."""
+    monthly = sum(row['cost'] for row in saved['lines'] if 'percent' not in (row.get('raw_agent_json') or {}))
+    base = float(material_cost) + float(labor_cost) + monthly if saved['labor_hours'] > 0 else 0
+    lines = []
+    for row in saved['lines']:
+        raw = row.get('raw_agent_json') or {}
+        lines.append({**row, 'cost':round(base * raw['percent'] / 100, 2),
+                      'raw_agent_json':{**raw,'reserve_base':base}} if 'percent' in raw else row)
+    cost = round(sum(row['cost'] for row in lines), 2)
+    vat = round(cost * saved['vat_percent'] / 100, 2)
+    return {**saved,'lines':lines,'material_cost':material_cost,'partial':partial,
+            'cost':cost,'vat':vat,'total':round(cost+vat,2)}
+
+
 def build_overhead_lines(
     *, estimate_id: str, object_id: str, company_id: str,
     settings: dict[str, Any], overhead_monthly: dict[str, Any],

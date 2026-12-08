@@ -33,8 +33,6 @@ def _money(value: object, *, cents: bool = False) -> str:
         amount = float(value)
         if not math.isfinite(amount):
             return "—"
-        if cents:
-            return f"₪{amount:,.2f}".replace(",", "\u202f")
         return f"₪{math.floor(amount + 0.5):,}".replace(",", "\u202f")
     except (TypeError, ValueError):
         return _escape(value)
@@ -46,8 +44,6 @@ _DISCRETE_MATERIAL_UNITS = {
 
 
 def _material_quantity_decimals(unit: str, *, purchase_kind: str = "") -> int:
-    if purchase_kind == 'volume_direct' or str(unit or '').strip().lower() in {'m3', 'm³'}:
-        return 4
     if purchase_kind:
         return 0 if purchase_kind in {"sheet", "linear_stock", "piece"} else 1
     normalized = str(unit or "").lower().strip()
@@ -150,6 +146,19 @@ def _purchase_unit_html(value: object) -> str:
     return _escape(value)
 
 
+def _unit_price_input_html(row, *, field='unit_price', unit='', area=None):
+    line_id = str(row.get('unit_price_line_id') or '')
+    if not line_id:
+        return f'<span class="object-detail-unit-price">{_money(row.get("purchase_unit_cost"))}</span>'
+    edited = ' data-unit-price-edited' if row.get('unit_price_is_manual') else ''
+    modifier = 'required' if unit else 'bare'
+    area_attr = f' data-coating-area="{_escape(area)}"' if area is not None else ''
+    return (f'<span class="object-detail-material-input object-detail-material-input--{modifier}" data-quantity-decimals="0"{edited}{area_attr}>'
+            + _input_html(_money(row.get('purchase_unit_cost'), cents=True), 'money', field, line_id,
+                          original_value=row.get('purchase_unit_cost'))
+            + (f'<span class="object-detail-material-input-unit">{_escape(unit)}</span>' if unit else '') + '</span>')
+
+
 def _source_marker(value: object) -> str:
     source = str(value or "").upper()
     return (
@@ -211,7 +220,7 @@ def _row_values(section: dict[str, object], row: dict[str, object]) -> list[str]
             return [
                 _source_marker(row.get("price_source")) + f'<span class="object-detail-material-name">{_escape(name)}</span>',
                 pieces,
-                _escape(purchase_unit), '<span class="object-detail-unit-price">Variable</span>',
+                _escape(purchase_unit), _unit_price_input_html(row) if row.get('unit_price_line_id') else '<span class="object-detail-unit-price">Variable</span>',
                 f'<span data-finished-quantity="sets">{_escape(_quantity(row.get("purchase_quantity_value")))}</span>',
                 f'<span class="object-detail-row-cost">{_money(row.get("total"))}</span>',
             ]
@@ -220,7 +229,7 @@ def _row_values(section: dict[str, object], row: dict[str, object]) -> list[str]
             _material_input_html(value=required_value, field="required_material", line_id=str(row.get("required_material_line_id") or ""), unit=display_unit,
                                  decimals=_material_quantity_decimals(required_unit)),
             _purchase_unit_html(row.get("purchase_unit")),
-            f'<span class="object-detail-unit-price">{_money(row.get("purchase_unit_cost"))}</span>',
+            _unit_price_input_html(row),
             _material_input_html(value=row.get("purchase_quantity_value"), field="purchase_quantity",
                                  line_id=str(row.get("purchase_quantity_line_id") or ""), unit="",
                                  shared=row.get('purchase_kind') == 'sheet'
@@ -322,6 +331,7 @@ def _material_preview(row: dict[str, object]) -> dict[str, object]:
         "total", "required_material_value", "required_material_unit", "required_material_line_id",
         "purchase_quantity_value", "purchase_quantity_line_id", "purchase_kind",
         "purchase_is_manual", "prior_required", "prior_purchase_quantity", "purchase_unit_cost", "stock_coverage",
+        "unit_price_line_id", "unit_price_is_manual",
         "stock_cuts", "stock_kerf_mm",
         "unit_price_display", "pieces_per_set",
         "sheet_cost_pool", "sheet_scope", "purchase_scope", "scoped_purchase", "sheet_stock_key", "sheet_parent_quantity", "sheet_scope_quantity",
@@ -394,7 +404,7 @@ def table_rows_html(section) -> str:
 
 def _material_groups_html(section, header):
     grouped = material_group_rows(section["rows"])
-    result = []
+    result = [f'<div class="object-detail-table-head-row object-detail-material-column-headings">{header}</div>']
     for key, title in MATERIAL_GROUPS:
         rows = grouped[key]
         if key in {"fronts", "plinth"} and not rows:
@@ -410,7 +420,7 @@ def _material_groups_html(section, header):
             f'<span class="object-detail-cost-value" data-material-group-cost="{total if total is not None else ''}" data-material-group-total="{key}">{_money(total)}</span>'
             '</div></summary>'
             f'<div class="object-detail-material-group-body" data-material-group-body="{key}">'
-            f'{controls}<div class="object-detail-table-head-row object-detail-material-column-headings">{header}</div>'
+            f'{controls}'
             f'{table_rows_html({**section, "rows": rows})}</div></details>'
         )
     catalog = section.get('additional_catalog')
@@ -473,6 +483,8 @@ def _table_html(section: dict[str, object], *, collapse_title: str | None = None
         grouped_rows.setdefault(row.get("group"), []).append(row)
 
     for group, group_rows in grouped_rows.items():
+        leaf = len(group_rows) == 1
+        tag, heading = ('div', 'div') if leaf else ('details', 'summary')
         summary_cells = ['<span class="object-detail-group-title">' + _escape(group) + "</span>"]
         for column in columns[1:]:
             value = _group_summary_value(column, group_rows)
@@ -480,10 +492,10 @@ def _table_html(section: dict[str, object], *, collapse_title: str | None = None
             summary_cells.append(f'<span class="object-detail-group-total" data-overhead-group-column="{group_column}">{value}</span>')
 
         body_parts.append(
-            '<details class="object-detail-group">'
-            '<summary class="object-detail-group-summary">'
+            f'<{tag} class="object-detail-group' + (' object-detail-group--leaf' if leaf else '') + '">'
+            f'<{heading} class="object-detail-group-summary">'
             + "".join(summary_cells)
-            + "</summary>"
+            + f'</{heading}>' + ('<div hidden>' if leaf else '')
         )
         for row in group_rows:
             values = _row_values(section, row)
@@ -502,7 +514,7 @@ def _table_html(section: dict[str, object], *, collapse_title: str | None = None
                 + "".join(f'<div class="object-detail-table-cell">{value}</div>' for value in values)
                 + "</div>"
             )
-        body_parts.append("</details>")
+        body_parts.append(('</div>' if leaf else '') + f'</{tag}>')
 
     body = "".join(body_parts)
     if collapse_title:
@@ -715,7 +727,7 @@ def _elements_table(rows, label, *, priced=False):
     )
 
 
-def _elements_html(groups: object, *, revision: object = None, object_id: object = None, assembly_details: str = "") -> str:
+def _elements_html(groups: object, *, revision: object = None, object_id: object = None, assembly_details: str = "", include_controls=True) -> str:
     """Show the part tables inside independent Elements and block disclosures."""
     if not isinstance(groups, list):
         groups = []
@@ -733,15 +745,7 @@ def _elements_html(groups: object, *, revision: object = None, object_id: object
             )
         else:
             sections.append(table)
-    controls = (
-        f'<div class="object-detail-overlay-actions" data-overlay-revision="{_escape(revision)}" '
-        f'data-overlay-object="{_escape(object_id)}">'
-        + "".join(f'<a class="object-detail-overlay-button" data-overlay-layer="{layer}" '
-                  'role="link" aria-disabled="true" target="_blank" rel="noopener noreferrer" '
-                  f'title="Preparing {layer.title()} PDF">{layer.title()}</a>'
-                  for layer in ("front", "block"))
-        + '</div>'
-    ) if revision else ""
+    controls = overlay_controls_html(revision, object_id) if include_controls else ''
     return (
         '<div class="object-detail-elements-section">'
         '<details class="object-detail-elements">'
@@ -750,6 +754,18 @@ def _elements_html(groups: object, *, revision: object = None, object_id: object
         f'<div class="object-detail-element-groups">{"".join(sections)}{assembly_details}</div>'
         f'</details>{controls}</div>'
     )
+
+
+def overlay_controls_html(revision, object_id):
+    return (
+        f'<div class="object-detail-overlay-actions" data-overlay-revision="{_escape(revision)}" '
+        f'data-overlay-object="{_escape(object_id)}">'
+        + "".join(f'<a class="object-detail-overlay-button" data-overlay-layer="{layer}" '
+                  'role="link" aria-disabled="true" target="_blank" rel="noopener noreferrer" '
+                  f'title="Preparing {layer.title()} PDF">{layer.title()}</a>'
+                  for layer in ("front", "block"))
+        + '</div>'
+    ) if revision else ""
 
 
 def _footer_html(
@@ -862,8 +878,8 @@ def detail_sections_html(data: dict[str, object]) -> str:
     return "".join(_section_html(section) for section in data["sections"])
 
 
-def detail_elements_html(groups: object, *, revision: object, object_id: object, assembly_details: str = "") -> str:
-    return _elements_html(groups, revision=revision, object_id=object_id, assembly_details=assembly_details)
+def detail_elements_html(groups: object, *, revision: object, object_id: object, assembly_details: str = "", include_controls=True) -> str:
+    return _elements_html(groups, revision=revision, object_id=object_id, assembly_details=assembly_details, include_controls=include_controls)
 
 
 def detail_header_html(

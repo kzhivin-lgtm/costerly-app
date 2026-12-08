@@ -19,6 +19,36 @@ from use_cases.material_engine_adapter import (
 AS_OF = date(2026, 10, 13)
 
 
+@pytest.mark.parametrize('price', [250,0])
+def test_estimate_unit_price_changes_all_owners_and_preserves_purchase_and_catalog(price):
+    from copy import deepcopy
+    from use_cases.material_engine_adapter import reprice_material_unit_prices
+    catalogs = _catalogs(_offer('company', price='100'))
+    catalog_before = deepcopy(catalogs)
+    snapshot = material_plan_snapshot(build_material_plan(
+        facts_by_object={oid:_facts(oid, 'side', length=1200,width=600) for oid in ('A','B')}, catalogs=catalogs))
+    before = deepcopy(snapshot)
+    key = snapshot['lines'][0]['selection_key']
+    changed, owners = reprice_material_unit_prices(snapshot, {key:price})
+    assert {oid for oid,_ in owners} == {'A','B'}
+    assert changed['lines'][0]['price_per_purchase_unit'] == price
+    assert changed['lines'][0]['unit_price_is_manual']
+    assert changed['lines'][0]['purchase_quantity'] == snapshot['lines'][0]['purchase_quantity']
+    assert sum(row['cost_ex_vat'] for row in changed['object_material_costs']) == changed['lines'][0]['total_cost']
+    assert changed['lines'][0]['total_cost'] == price * changed['lines'][0]['purchase_quantity']
+    assert catalogs == catalog_before and snapshot == before
+    rebuilt,_ = reprice_material_unit_prices(snapshot, overrides=changed['material_unit_price_overrides'])
+    assert rebuilt['lines'][0]['total_cost'] == changed['lines'][0]['total_cost']
+
+
+def test_estimate_price_identity_uses_offer_and_unit_instead_of_display_name():
+    from use_cases.material_engine_adapter import material_price_identity
+    base = {'selection_key':'one','candidate_id':'offer-a','purchase_kind':'piece','currency':'ILS','display_name':'Handle'}
+    assert material_price_identity(base) == material_price_identity({**base,'selection_key':'two','display_name':'Other name'})
+    assert material_price_identity(base) != material_price_identity({**base,'candidate_id':'offer-b'})
+    assert material_price_identity(base) != material_price_identity({**base,'purchase_kind':'linear_stock'})
+
+
 def _policy():
     return {
         "family_id": "family-plywood",

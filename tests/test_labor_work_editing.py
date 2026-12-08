@@ -123,7 +123,65 @@ def test_overhead_has_one_shared_header_outside_all_groups():
         overhead_monthly={'rent_facilities_cost':1600,'electricity_utilities_cost':160},labor_hours=8,labor_cost=500,material_cost=1000)
     html=overhead_section_html(result)
     assert html.count('>Monthly cost<')==1 and html.count('>Allocation<')==1
-    assert html.index('object-detail-overhead-column-headings')<html.index('<details class="object-detail-group">')
+    assert html.index('object-detail-overhead-column-headings')<html.index('object-detail-group--leaf')
+    assert '<details class="object-detail-group">' not in html
+
+
+@pytest.mark.parametrize('rates, expected', [([(50,200),(100,200)],75), ([(50,100),(100,300)],87.5), ([(125,200)],125)])
+def test_company_wage_uses_production_hours_not_an_unweighted_average(rates, expected):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock, call
+    from db.repositories import fetch_company_production_labor_rate
+    query = MagicMock()
+    query.select.return_value = query.eq.return_value = query.is_.return_value = query
+    query.execute.return_value = SimpleNamespace(data=[{'pay_type':'hourly_rate','gross_hourly_rate':rate,
+                                                       'monthly_hours':hours} for rate,hours in rates],count=len(rates))
+    assert fetch_company_production_labor_rate(SimpleNamespace(table=lambda _:query), 'company-a') == expected
+    assert call('company_id','company-a') in query.eq.call_args_list
+    assert call('department','production') in query.eq.call_args_list
+
+
+def test_company_wage_reaches_render_saved_work_and_manual_hours():
+    state = labor_state()
+    state['labor_hourly_rate'] = 125
+    state['coating'] = {'batches':[{'route':'in_house'}], 'hours':'2','partial':False}
+    work = labor_work_metrics(state, overrides={'additional-work':3})
+    assert work['sheet-processing']['pay'] == Decimal(750)
+    assert work['additional-work']['pay'] == Decimal(375)
+    assert work['part-coating']['pay'] == Decimal(250)
+    html = _labor_html({**state,'coating':None}, overlay_revision='r',object_id='o')
+    assert 'data-labor-hourly-rate="125"' in html
+    assert 'data-unit="h"' in html
+    assert html.count('data-overlay-layer="front"') == 1
+
+
+def test_monthly_production_salary_has_200_hours_in_company_average():
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from db.repositories import fetch_company_production_labor_rate
+    query = MagicMock()
+    query.select.return_value = query.eq.return_value = query.is_.return_value = query
+    query.execute.return_value = SimpleNamespace(data=[
+        {'pay_type':'monthly_salary','gross_monthly_salary':20000,'monthly_hours':None},
+        {'pay_type':'hourly_rate','gross_hourly_rate':50,'monthly_hours':100},
+    ], count=2)
+    assert fetch_company_production_labor_rate(SimpleNamespace(table=lambda _:query), 'company') == pytest.approx(25000/300)
+
+
+def test_subcontracted_coating_reuses_work_row_without_recipe_details():
+    from screens.estimation_labor_v1 import _coating_row
+    audit = {'booth_availability':'not_in_house', 'parts':[{}], 'batches':[
+        {'route':'not_in_house','finish':'lacquer','area_m2':6.52}], 'area_m2':6.52}
+    before = deepcopy(audit)
+    html = _coating_row(audit, None, {'amount':956.35,'label':'Coating'})
+    assert '<div class="object-detail-work-row"' in html
+    assert 'data-field="subcontractor_unit_price"' in html
+    assert '>₪147</div>' in html and '>6.5</span>' in html
+    assert 'data-coating-area="6.52"' in html
+    assert 'data-field="labor_hours"' not in html
+    assert 'Included in finish recipe' not in html
+    assert 'data-work-route' not in html
+    assert audit == before
 
 
 def test_legacy_manual_budget_without_split_is_not_invented_as_edge_banding():
@@ -167,3 +225,51 @@ def test_coating_visibility_retains_real_finishes_mixed_parts_and_positive_overr
     for applicable in ({'parts': [{}]}, {'partial': True}, {'issues': ['finish unknown']}):
         state['coating'] = {**{'parts': [], 'batches': [], 'issues': [], 'partial': False, 'hours': '0'}, **applicable}
         assert not hidden()
+
+
+def test_price_only_reuses_saved_work_and_recalculates_only_dependent_reserves(monkeypatch):
+    from use_cases import estimation
+    from use_cases.part_coating import calculate_part_coating
+    obj={'object_id':'o','company_id':'c','run_id':'r','estimate_id':'e','quantity':1}
+    work=labor_work_metrics(labor_state())
+    audit=calculate_part_coating({'lines':[]},object_id='o')
+    settings={'production_monthly_hours':200,'vat_percent':18,'warranty_reserve_percent':5}
+    monthly={'rent_facilities_cost':1600}
+    previous=estimate_object_overhead(company_id='c',estimate_id='e',object_id='o',settings=settings,
+        overhead_monthly=monthly,labor_hours=float(work['labor']['hours']),labor_cost=float(work['labor']['total']),material_cost=1000)
+    saved={'basis_sha256':'before','labor_basis_sha256':'same-work','labor':work['labor'],'labor_work':work,
+        'labor_blocks':{'sheet_processing':work['sheet-processing'],'assembly':work['assembly-stage']},
+        'overhead':previous,'part_coating':audit,'labor_hourly_rate':125,'quantity':1}
+    policies=estimation._material_policy_lines(estimate_id='e',object_id='o',company_id='c',settings=settings,
+        primary_material_total=1000,coating_material_total=0)
+    lines=pd.DataFrame([{'source':estimation._FULL_COST_SOURCE,'raw_agent_json':saved},*policies])
+    plan={'lines':[],'parts_check':{'o':{'materials':[]}}}
+    context=estimation._saved_pricing_context(obj,lines,plan)
+    assert context and context['pricing_only']
+    monkeypatch.setattr(estimation,'calculate_part_coating',lambda *a,**k:pytest.fail('Unchanged coating recalculated'))
+    monkeypatch.setattr(estimation,'load_object_labor',lambda *a,**k:pytest.fail('Unchanged work recalculated'))
+    monkeypatch.setattr('use_cases.solid_wood.calculate_solid_wood',lambda *a,**k:pytest.fail('Unchanged solid wood recalculated'))
+    monkeypatch.setattr(estimation,'estimate_object_overhead',lambda *a,**k:pytest.fail('Monthly overhead recalculated'))
+    monkeypatch.setattr(estimation,'_object_detail_material_rows',lambda *a,**k:[{'item':'Board','total':2000}])
+    result,_=estimation._full_cost_summary(None,estimate_id='e',obj=obj,lines=lines,material_batch=2000,context=context,persist=False)
+    expected=estimate_object_overhead(company_id='c',estimate_id='e',object_id='o',settings=settings,
+        overhead_monthly=monthly,labor_hours=float(work['labor']['hours']),labor_cost=float(work['labor']['total']),material_cost=2000,
+        partial=bool(work['labor']['partial']))
+    import json
+    assert result['labor'] == json.loads(json.dumps(saved['labor'],default=str))
+    assert result['part_coating'] == json.loads(json.dumps(audit,default=str))
+    assert result['overhead']==expected
+    old_monthly=[row for row in previous['lines'] if 'percent' not in row['raw_agent_json']]
+    new_monthly=[row for row in result['overhead']['lines'] if 'percent' not in row['raw_agent_json']]
+    assert new_monthly == old_monthly
+
+
+@pytest.mark.parametrize('hours',[0,3.5])
+def test_incremental_overhead_matches_full_calculation_including_zero_hours(hours):
+    from use_cases.overhead_engine import reprice_overhead_materials
+    kwargs={'company_id':'c','estimate_id':'e','object_id':'o',
+        'settings':{'production_monthly_hours':200,'vat_percent':18,'warranty_reserve_percent':5},
+        'overhead_monthly':{'rent_facilities_cost':1600},'labor_hours':hours,'labor_cost':hours*125}
+    previous=estimate_object_overhead(**kwargs,material_cost=1000)
+    assert reprice_overhead_materials(previous,material_cost=2000,labor_cost=hours*125)==estimate_object_overhead(
+        **kwargs,material_cost=2000)

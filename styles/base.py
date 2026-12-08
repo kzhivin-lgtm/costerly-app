@@ -674,6 +674,20 @@ def apply_base_css() -> None:
             font-family: var(--font-sans) !important;
         }
 
+        /* Owner rule: every editable value shares both axes of its field. */
+        .stApp input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]),
+        .stApp textarea,
+        .stApp select,
+        .stApp [contenteditable="true"][role="textbox"] {
+            text-align: center !important;
+        }
+
+        .stApp [contenteditable="true"][role="textbox"] {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
         div[data-testid="stButton"] button,
         div[data-testid="stFormSubmitButton"] button {
             min-height: var(--button-height-lg) !important;

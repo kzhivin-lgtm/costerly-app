@@ -1114,6 +1114,7 @@ def _objects_estimation_seed_rows(
     objects: list[dict[str, object]],
     object_edits: dict[str, dict[str, object]],
     ignored_object_ids: set[str],
+    *, markup_percent: float | None = 30,
 ) -> list[dict[str, object]]:
     """Build the immediate Objects screen rows from the reviewed object snapshot."""
     rows = []
@@ -1135,7 +1136,7 @@ def _objects_estimation_seed_rows(
                 "progress_updated_at": None,
                 "sale_price_unit": None,
                 "sale_price_total": None,
-                "suggestion": "suggested: SC + 30%",
+                "suggestion": f"suggested: SC + {markup_percent:g}%" if markup_percent is not None else "",
                 "reviewed": False,
             }
         )
@@ -1496,13 +1497,26 @@ def _prepare_objects_estimation_seed(
     objects: list[dict[str, object]],
     object_edits: dict[str, dict[str, object]],
     ignored_object_ids: set[str],
+    company_id: str | None = None,
 ) -> None:
     """Store immediate Project rows used before Supabase catches up."""
     st.session_state.file_review_ignored_object_ids = ignored_object_ids
+    markup_percent = None
+    if company_id:
+        from db.repositories import fetch_company_overhead_settings
+        import logging
+        try:
+            settings = fetch_company_overhead_settings(get_supabase_client(), company_id)
+            markup_percent = float(settings.iloc[0].get('sale_price_markup_percent', 30)) if not settings.empty else 30
+        except Exception:
+            # Keep the first Project frame truthful if settings cannot be read.
+            # The existing Project read will supply the current value on receipt.
+            logging.getLogger(__name__).exception('Could not prepare Project pricing settings')
     st.session_state.objects_estimation_seed_rows = _objects_estimation_seed_rows(
         objects,
         object_edits,
         ignored_object_ids,
+        markup_percent=markup_percent,
     )
 
 
@@ -1684,6 +1698,7 @@ def _prepare_objects_launch_plan(
             objects=objects,
             object_edits=object_edits,
             ignored_object_ids=ignored_object_ids,
+            company_id=company_id,
         )
         seed_rows = [
             dict(row)

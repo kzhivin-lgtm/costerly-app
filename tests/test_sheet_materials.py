@@ -272,6 +272,43 @@ def test_foreign_sheet_scope_and_nonboolean_exclusion_cannot_write(monkeypatch):
     assert writes == []
 
 
+def test_unit_price_save_is_estimate_owned_and_does_not_write_catalogs(monkeypatch):
+    import pytest
+    from use_cases.estimation import save_object_detail_material_edits
+    plan, source, calls, writes = _stub_edit_endpoint(monkeypatch)
+    key = plan['lines'][0]['selection_key']
+    save_object_detail_material_edits(estimate_id='estimate', object_id='one', edits=[
+        {'field':'unit_price','lineId':'__material_price__:'+key,'value':175}]).result()
+    assert calls[-1]['unit_price_edits'] == {key:175}
+    assert not calls[-1]['norm_edits'] and not calls[-1]['purchase_edits']
+    assert writes == []
+    for bad_key, value in [('foreign',1),(key,-1),(key,175.25),(key,float('nan')),(key,float('inf'))]:
+        with pytest.raises(ValueError):
+            save_object_detail_material_edits(estimate_id='estimate', object_id='one', edits=[
+                {'field':'unit_price','lineId':'__material_price__:'+bad_key,'value':value}])
+
+
+def test_price_draft_keeps_original_offer_when_material_is_replaced_in_same_save(monkeypatch):
+    from use_cases.estimation import save_object_detail_material_edits
+    from use_cases.estimation_front_panels import front_plan_revision
+    from use_cases.material_engine_adapter import material_price_identity,reprice_material_unit_prices
+    plan,source,calls,writes=_stub_edit_endpoint(monkeypatch)
+    old=plan['lines'][0]
+    preview=deepcopy(plan)
+    preview['_front_preview_base']=front_plan_revision(plan)
+    preview['lines'][0].update(selection_key=old['selection_key']+'|replacement',candidate_id='replacement-offer')
+    group=sheet_panel_controls(preview,source,'one')[0]
+    save_object_detail_material_edits(estimate_id='estimate',object_id='one',front_preview=preview,edits=[
+        {'field':'sheet_material','lineId':'__sheet_scope__:'+group['id'],'value':'mdf@17'},
+        {'field':'unit_price','lineId':'__material_price__:'+old['selection_key'],'value':175}]).result()
+    target='__saved_price_offer__:'+material_price_identity(old)
+    assert calls[-1]['unit_price_edits']=={target:175} and writes==[]
+    dormant,_=reprice_material_unit_prices(preview,calls[-1]['unit_price_edits'])
+    assert dormant['lines'][0]['price_per_purchase_unit']==preview['lines'][0]['price_per_purchase_unit']
+    restored,_=reprice_material_unit_prices(plan,overrides=dormant['material_unit_price_overrides'])
+    assert restored['lines'][0]['price_per_purchase_unit']==175
+
+
 def test_shared_exclusion_preserves_active_manual_quantity_and_restores_both():
     from use_cases.material_engine_adapter import object_purchase_key
     plan, source, _ = _patch_witness()
@@ -522,3 +559,110 @@ def test_exact_part_binding_beats_a_requirement_shared_by_normal_and_cnc_stock()
     owned=[{a['demand_id'] for line in plan['lines'] for a in line['allocations'] if _scope_allocation(a,g,'one')} for g in corrected]
     assert all(not a&b for i,a in enumerate(owned) for b in owned[i+1:])
     assert set.union(*owned)=={a['demand_id'] for line in plan['lines'] for a in line['allocations']}
+
+
+def test_required_linear_metres_queue_automatic_purchase_recalculation(monkeypatch):
+    import pytest
+    from use_cases.estimation import save_object_detail_material_edits
+    from use_cases.estimation_sheet_materials import material_purchase_controls
+    plan, source, calls, writes = _stub_edit_endpoint(monkeypatch)
+    key='edge_banding|variant=veneer'
+    plan['lines'].append({'selection_key':key,'candidate_id':'edge-offer','authority':'company','currency':'ILS',
+        'display_name':'Veneer edge','purchase_kind':'linear_cut','purchasable_dimensions':{},'package_quantity':1,
+        'purchase_quantity':2,'price_per_purchase_unit':10,'total_cost':20,'allocations':[
+            {'object_id':'one','material_requirement_id':'edge','demand_id':'one:edge',
+             'length_mm':2000,'quantity':None}]})
+    plan['object_material_costs'].append({'object_id':'one','material_requirement_id':'edge','cost_ex_vat':20})
+    group=next(g for g in material_purchase_controls(plan,source,'one') if g['selection_key']==key)
+    assert group['purchase_only']
+    save_object_detail_material_edits(estimate_id='estimate',object_id='one',edits=[
+        {'field':'required_material','lineId':'__purchase_scope__:'+group['id'],'value':10}]).result()
+    assert calls[-1]['norm_keys'] == {key}
+    assert calls[-1]['norm_edits'][('one','edge')]['quantity_per_item'] == 10
+    assert calls[-1]['norm_edits'][('one','edge')]['unit'] == 'm'
+    assert not calls[-1]['purchase_edits'] and writes == []
+    count = len(calls)
+    with pytest.raises(ValueError,match='one decimal'):
+        save_object_detail_material_edits(estimate_id='estimate',object_id='one',edits=[
+            {'field':'required_material','lineId':'__purchase_scope__:'+group['id'],'value':10.25}])
+    assert len([call for call in calls[count:] if isinstance(call,dict)]) == 0
+
+
+def test_coating_unit_price_endpoint_accepts_only_owned_finish(monkeypatch):
+    import pytest
+    from use_cases import estimation
+    plan, source, calls, writes = _stub_edit_endpoint(monkeypatch)
+    audit={'issues':[],'batches':[{'finish':'lacquer','label':'Wood lacquer','route':'in_house',
+        'area_m2':2,'material_cost':44,'effective_material_rate':22}]}
+    source.append({'source':estimation._FULL_COST_SOURCE,'raw_agent_json':{'part_coating':audit}})
+    estimation.save_object_detail_material_edits(estimate_id='estimate',object_id='one',edits=[
+        {'field':'unit_price','lineId':'__material_price__:__coating_material__:lacquer','value':30}]).result()
+    assert calls[-1]['unit_price_edits']=={'__coating_material__:lacquer':30}
+    assert writes==[]
+    with pytest.raises(ValueError,match='valid unit price'):
+        estimation.save_object_detail_material_edits(estimate_id='estimate',object_id='one',edits=[
+            {'field':'unit_price','lineId':'__material_price__:__coating_material__:oil','value':30}])
+
+
+def test_required_area_resets_its_scope_and_keeps_other_manual_scope(monkeypatch):
+    import pandas as pd
+    from use_cases import estimation, estimation_runtime as runtime
+    from db import repositories
+    from use_cases.material_engine_adapter import object_purchase_key
+    plan, source, _ = _patch_witness()
+    groups=sheet_panel_controls(plan,source,'one')
+    front=next(g for g in groups if g['front']);body=next(g for g in groups if not g['front'])
+    stock=plan['lines'][0]['selection_key']
+    plan['sheet_panel_groups']={'one':groups}
+    plan['sheet_purchase_quantities']={'one':{front['id']:2,body['id']:1}}
+    plan=settle_material_purchases(plan,overrides={object_purchase_key('one',stock):{'purchase_quantity':3}})
+    monkeypatch.setattr(runtime,'fetch_rfq_estimate_material_plan',lambda *a:pd.DataFrame([{'plan_payload':plan}]))
+    monkeypatch.setattr(runtime,'fetch_rfq_object_estimates',lambda *a:pd.DataFrame([{'object_id':'one','quantity':1}]))
+    monkeypatch.setattr(repositories,'fetch_rfq_estimate_lines_for_object',lambda *a,**k:pd.DataFrame(source))
+    monkeypatch.setattr(runtime,'fetch_rfq_estimate_material_purchase_overrides',lambda *a:pd.DataFrame([
+        {'selection_key':object_purchase_key('one',stock),'purchase_quantity':3}]))
+    monkeypatch.setattr(runtime,'fetch_rfq_estimate_material_norm_overrides',lambda *a:pd.DataFrame())
+    for name in ('upsert_rfq_estimate_material_norm_overrides','delete_rfq_estimate_material_purchase_overrides',
+                 'upsert_rfq_estimate_material_purchase_overrides','upsert_rfq_estimate_material_plan'):
+        monkeypatch.setattr(runtime,name,lambda *a,**k:None)
+    monkeypatch.setattr(estimation,'apply_material_plan_allocations',lambda *a,**k:{})
+    norms={('one',req):{'unit':'m2','quantity_per_item':8/len(body['requirement_ids'])}
+           for req in body['requirement_ids']}
+    result=runtime._recalculate_edited_material_lines(object(),'estimate','run','company',{stock},set(),{},norms,{})
+    assert result['sheet_purchase_quantities']['one']=={front['id']:2}
+    rows=sheet_rows(result,_material_rows_from_plan(result,object_id='one'),source,'one')
+    assert next(row for row in rows if row.get('sheet_scope',{}).get('id')==front['id'])['purchase_quantity_value']==2
+    assert result['lines'][0]['purchase_quantity']>3
+    assert sum(row['total'] for row in rows)==result['lines'][0]['total_cost']
+
+
+def test_unchanged_unit_price_does_not_queue_a_save(monkeypatch):
+    from use_cases.estimation import save_object_detail_material_edits
+    plan,source,calls,writes=_stub_edit_endpoint(monkeypatch)
+    line=plan['lines'][0]
+    from math import floor
+    result=save_object_detail_material_edits(estimate_id='estimate',object_id='one',edits=[
+        {'field':'unit_price','lineId':'__material_price__:'+line['selection_key'],'value':floor(line['price_per_purchase_unit']+.5)}]).result()
+    assert result is plan and writes==[]
+    assert not any(isinstance(call,dict) for call in calls)
+
+
+def test_coating_material_unit_price_uses_the_same_estimate_override_without_changing_recipe():
+    import pandas as pd
+    from use_cases.estimation import _object_detail_material_rows
+    from use_cases.material_engine_adapter import reprice_material_unit_prices
+    def audit(area,finish='lacquer'):
+        return {'issues':[],'batches':[{'finish':finish,'label':'Wood lacquer' if finish=='lacquer' else 'Wood oil',
+            'route':'in_house','area_m2':area,'material_cost':area*22,'effective_material_rate':22}]}
+    original={'status':'planned','lines':[],'object_material_costs':[]}
+    key='__coating_material__:lacquer'
+    edited,_=reprice_material_unit_prices(original,{key:30})
+    one=_object_detail_material_rows(edited,pd.DataFrame(),'A',coating=audit(6.52))
+    two=_object_detail_material_rows(edited,pd.DataFrame(),'B',coating=audit(2.12))
+    oil=_object_detail_material_rows(edited,pd.DataFrame(),'C',coating=audit(2.12,'oil'))
+    for rows,total in [(one,195.6),(two,63.6)]:
+        row=next(row for row in rows if row.get('coating_finish')=='lacquer')
+        assert row['unit_price_line_id']=='__material_price__:'+key
+        assert row['unit_price_is_manual'] and row['purchase_unit_cost']==30 and row['total']==total
+    assert next(row for row in oil if row.get('coating_finish')=='oil')['purchase_unit_cost']==22
+    assert 'material_unit_price_overrides' not in original

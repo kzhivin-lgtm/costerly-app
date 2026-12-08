@@ -69,6 +69,7 @@ class _MaterialPlanRequest(NamedTuple):
     front_choice_edits: dict[tuple[str, str], str]
     front_preview: dict | None = None
     sheet_edits: dict | None = None
+    unit_price_edits: dict | None = None
 
 
 _MATERIAL_PLAN_PENDING_REQUESTS: dict[str, _MaterialPlanRequest] = {}
@@ -201,19 +202,23 @@ def _recalculate_material_plan_job(*, estimate_id: str, run_id: str, company_id:
                                    quantity_edits: Mapping[str, float] | None = None,
                                    norm_edits: Mapping[tuple[str, str], dict] | None = None,
                                    purchase_edits: Mapping[str, float] | None = None,
-                                   approve_objects: tuple[str, ...] = (), front_choice_edits=None, front_preview=None, sheet_edits=None) -> dict[str, object]:
+                                   approve_objects: tuple[str, ...] = (), front_choice_edits=None, front_preview=None, sheet_edits=None, unit_price_edits=None) -> dict[str, object]:
     client = get_supabase_client()
     if front_choice_edits or sheet_edits:
-        return _recalculate_front_panel_materials(
+        snapshot = _recalculate_front_panel_materials(
             client, estimate_id=estimate_id, run_id=run_id, company_id=company_id,
             choices=front_choice_edits or {}, quantity_edits=quantity_edits or {},
             norm_edits=norm_edits or {}, purchase_edits=purchase_edits or {},
             front_preview=front_preview, sheet_edits=sheet_edits,
         )
+        if not unit_price_edits:
+            return snapshot
+        priced = _recalculate_edited_material_lines(client, estimate_id, run_id, company_id, frozenset(), frozenset(), {}, {}, {}, unit_price_edits=unit_price_edits)
+        return {**priced,'_object_detail_receipts':{**snapshot.get('_object_detail_receipts',{}),**priced.get('_object_detail_receipts',{})}}
     if purchase_keys is not None:
         return _recalculate_edited_material_lines(
             client, estimate_id, run_id, company_id, norm_keys, purchase_keys, quantity_edits or {},
-            norm_edits or {}, purchase_edits or {}, approve_objects=approve_objects,
+            norm_edits or {}, purchase_edits or {}, approve_objects=approve_objects, unit_price_edits=unit_price_edits,
         )
     if purchase_only:
         rows = fetch_rfq_estimate_material_plan(client, estimate_id)
@@ -242,17 +247,17 @@ def _recalculate_material_plan_job(*, estimate_id: str, run_id: str, company_id:
 
 def _recalculate_edited_material_lines(
     client, estimate_id, run_id, company_id, norm_keys, purchase_keys, quantity_edits, norm_edits, purchase_edits,
-    *, approve_objects=(),
+    *, approve_objects=(), unit_price_edits=None,
 ):
     from use_cases.estimation import apply_material_plan_allocations
-
+    price_only = bool(unit_price_edits) and not (norm_keys or purchase_keys or quantity_edits or norm_edits or purchase_edits or approve_objects)
     with ThreadPoolExecutor(max_workers=3, thread_name_prefix="material-plan-read") as executor:
         plan_future = executor.submit(fetch_rfq_estimate_material_plan, client, estimate_id)
         objects_future = executor.submit(fetch_rfq_object_estimates, client, estimate_id)
-        purchases_future = executor.submit(fetch_rfq_estimate_material_purchase_overrides, client, estimate_id)
+        purchases_future = None if price_only else executor.submit(fetch_rfq_estimate_material_purchase_overrides, client, estimate_id)
         plans = plan_future.result()
         objects = objects_future.result()
-        purchases = _material_purchase_overrides_by_selection_key(purchases_future.result())
+        purchases = _material_purchase_overrides_by_selection_key(purchases_future.result()) if purchases_future else {}
     saved = plans.iloc[0].get("plan_payload") if not plans.empty else None
     if not saved or saved.get("status") not in {"planned", "needs_review"}:
         raise ValueError("The saved material plan is not available yet. Try again when it is ready.")
@@ -320,8 +325,49 @@ def _recalculate_edited_material_lines(
     review_keys = changed_stock | {line['selection_key'] for line in saved['lines'] if any(
         object_purchase_key(row['object_id'], line['selection_key']) in purchase_edits
         or line['selection_key'] in purchase_edits for row in line['allocations'])}
-    snapshot = settle_material_purchases(snapshot, object_order=review_order, overrides=purchases,
-        changed_keys=review_keys)
+    # A new required amount returns only that scope to automatic purchasing.
+    # Keep explicit quantities on unrelated scopes, including shared stock.
+    preference_sources = {}
+    if norm_edits and saved.get('sheet_purchase_quantities'):
+        from copy import deepcopy
+        from db.repositories import fetch_rfq_estimate_lines_for_object
+        from use_cases.estimation_sheet_materials import material_purchase_controls
+        preferences = deepcopy(saved['sheet_purchase_quantities'])
+        for oid in {oid for oid, _ in norm_edits}:
+            if not preferences.get(oid):
+                continue
+            source = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=oid).to_dict('records')
+            preference_sources[oid] = source
+            for group in material_purchase_controls(saved, source, oid):
+                if any((oid, req) in norm_edits for req in group['requirement_ids']):
+                    preferences[oid].pop(group['id'], None)
+        snapshot = {**snapshot, 'sheet_purchase_quantities':preferences}
+    if not price_only:
+        snapshot = settle_material_purchases(snapshot, object_order=review_order, overrides=purchases,
+            changed_keys=review_keys)
+    if preference_sources:
+        from use_cases.estimation_sheet_materials import rebase_sheet_purchase_preferences
+        snapshot = rebase_sheet_purchase_preferences(snapshot, object_ids=set(preference_sources),
+            changed_keys=changed_stock, source_lines=preference_sources)
+        purchase_edits = {**purchase_edits, **{
+            key: value['purchase_quantity'] for key, value in (snapshot.get('review_purchase_overrides') or {}).items()
+            if key in clear_purchase_keys}}
+    from use_cases.material_engine_adapter import reprice_material_unit_prices
+    snapshot, price_owners = reprice_material_unit_prices(snapshot, unit_price_edits, overrides=saved.get('material_unit_price_overrides'))
+    source_lines = None
+    coating_prices = {key.removeprefix('__coating_material__:') for key in unit_price_edits or {}
+                      if key.startswith('__coating_material__:')}
+    if coating_prices:
+        from db.repositories import fetch_rfq_estimate_lines
+        source_lines = fetch_rfq_estimate_lines(client, estimate_id)
+        from use_cases.estimation import _FULL_COST_SOURCE
+        for row in source_lines.to_dict('records'):
+            if row.get('source') != _FULL_COST_SOURCE or str(row.get('object_id')) not in object_contexts:
+                continue
+            for batch in ((row.get('raw_agent_json') or {}).get('part_coating') or {}).get('batches', ()):
+                if batch['finish'] in coating_prices and batch['route'] not in {'not_in_house','subcontractor'}:
+                    price_owners.add((str(row['object_id']), '__coating_material__:' + batch['finish']))
+    edited_objects.update(oid for oid, _ in price_owners)
     previous_cost = {(row['object_id'], row['material_requirement_id']): row['cost_ex_vat']
                      for row in saved['object_material_costs']}
     changed = {(row['object_id'], row['material_requirement_id']) for row in snapshot['object_material_costs']
@@ -329,11 +375,12 @@ def _recalculate_edited_material_lines(
     # A changed norm must be published even if the rounded purchase cost is
     # unchanged (for example, both areas still fit into the same two sheets).
     changed.update(norm_edits)
+    changed.update(price_owners)
     changed.update((row["object_id"], row["material_requirement_id"])
                    for line in snapshot["lines"] for row in line["allocations"]
                    if line["selection_key"] in purchase_keys
                    or object_purchase_key(row["object_id"], line["selection_key"]) in purchase_edits)
-    if not changed_stock and not changed and not ratios and not purchase_edits and not approve_objects:
+    if not changed_stock and not changed and not ratios and not purchase_edits and not approve_objects and not unit_price_edits:
         return snapshot
     checked_objects = snapshot.get("parts_check") or {}
     if ratios and checked_objects:
@@ -377,14 +424,17 @@ def _recalculate_edited_material_lines(
         object_contexts=object_contexts,
         protected_approval_objects=set(object_contexts) - edited_objects,
         preserve_labor=not bool(ratios),
+        **({'pricing_only':True} if price_only else {}),
+        **({'source_lines':source_lines} if source_lines is not None else {}),
     )
-    upsert_rfq_estimate_material_plan(
+    publication = upsert_rfq_estimate_material_plan(
         client, estimate_id=estimate_id, company_id=company_id,
         plan_payload=snapshot, plan_status=snapshot["status"],
     )
     for oid in approve_objects:
         update_rfq_object_estimate_approved(client, estimate_id=estimate_id, object_id=oid, approved=True)
-    return {**snapshot, "_object_detail_receipts": receipts} if receipts else snapshot
+    return {**snapshot, **({'_object_detail_receipts':receipts} if receipts else {}),
+            **({'_material_plan_updated_at':publication['updated_at']} if publication and publication.get('updated_at') else {})}
 
 
 def _saved_material_inputs(client, estimate_id, run_id, company_id, quantities, *, object_ids=None):
@@ -646,6 +696,9 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                 line['total_cost'] = sum(p['total'] for p in line['object_purchases'].values())
     if snapshot is not previous:
         snapshot["object_quantities"] = {oid: float(value) for oid, value in quantities.items()}
+    from use_cases.material_engine_adapter import reprice_material_unit_prices
+    snapshot, price_owners = reprice_material_unit_prices(snapshot, overrides=previous.get('material_unit_price_overrides'))
+    affected.update(price_owners)
     prior_costs = {(row["object_id"], row["material_requirement_id"]): row["cost_ex_vat"]
                    for row in previous.get("object_material_costs", ())}
     affected.update((row["object_id"], row["material_requirement_id"])
@@ -676,7 +729,7 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                                         preserve_labor=not bool(route_edits) and not bool(quantity_edits) and not bool(snapshot.get('_sheet_technology_changed')),
                                         protected_approval_objects=set(quantities) - edited_objects - set(quantity_edits))
         try:
-            upsert_rfq_estimate_material_plan(client, estimate_id=estimate_id, company_id=company_id,
+            publication = upsert_rfq_estimate_material_plan(client, estimate_id=estimate_id, company_id=company_id,
                                              plan_payload=snapshot, plan_status=snapshot["status"])
         except Exception:
             # Route-only edits did not change purchases. Restore the derived
@@ -690,7 +743,8 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                     _LOG.exception("Could not reconcile the prior sheet route after a failed plan publication")
             raise
     # Receipts are returned only after the plan write; they are not persisted in the plan.
-    return {**snapshot, "_object_detail_receipts": receipts} if receipts else snapshot
+    return {**snapshot, **({'_object_detail_receipts':receipts} if receipts else {}),
+            **({'_material_plan_updated_at':publication['updated_at']} if receipts and publication and publication.get('updated_at') else {})}
 
 
 def preview_additional_options(client, company_id):
@@ -743,6 +797,7 @@ def _submit_pending_material_plan_recalculation(estimate_id: str) -> Future | No
         front_choice_edits=request.front_choice_edits,
         **({'front_preview': request.front_preview} if request.front_preview is not None else {}),
         **({'sheet_edits': request.sheet_edits} if request.sheet_edits else {}),
+        **({'unit_price_edits': request.unit_price_edits} if request.unit_price_edits else {}),
     )
     _MATERIAL_PLAN_FUTURES[estimate_id] = future
 
@@ -772,7 +827,7 @@ def queue_material_plan_recalculation(
     quantity_edits: Mapping[str, float] | None = None,
     norm_edits: Mapping[tuple[str, str], dict] | None = None,
     purchase_edits: Mapping[str, float] | None = None,
-    approve_objects: tuple[str, ...] = (), front_choice_edits=None, front_preview=None, sheet_edits=None,
+    approve_objects: tuple[str, ...] = (), front_choice_edits=None, front_preview=None, sheet_edits=None, unit_price_edits=None,
 ) -> Future:
     """Coalesce edits for one estimate without dropping a changed stock line."""
     with _MATERIAL_PLAN_LOCK:
@@ -783,8 +838,10 @@ def queue_material_plan_recalculation(
         edited_purchases = dict(purchase_edits or {})
         edited_fronts = dict(front_choice_edits or {})
         edited_sheets = dict(sheet_edits or {})
+        edited_prices = dict(unit_price_edits or {})
         receipts = [receipt]
         if pending:
+            edited_prices = {**(pending.unit_price_edits or {}), **edited_prices}
             front_preview = front_preview if front_preview is not None else pending.front_preview
             receipts = [*pending.receipts, receipt]
             edited_quantities = {**pending.quantity_edits, **edited_quantities}
@@ -804,7 +861,7 @@ def queue_material_plan_recalculation(
             purchase_only = purchase_only and pending.purchase_only
         _MATERIAL_PLAN_PENDING_REQUESTS[estimate_id] = _MaterialPlanRequest(
             run_id, company_id, receipts, purchase_only, norm_keys, purchase_keys, edited_quantities,
-            edited_norms, edited_purchases, approve_objects, edited_fronts, front_preview, edited_sheets,
+            edited_norms, edited_purchases, approve_objects, edited_fronts, front_preview, edited_sheets, edited_prices,
         )
         if estimate_id not in _MATERIAL_PLAN_FUTURES:
             _submit_pending_material_plan_recalculation(estimate_id)

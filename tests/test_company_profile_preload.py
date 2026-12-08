@@ -19,6 +19,25 @@ def access(role="owner", company="company-a"):
     return SimpleNamespace(company_id=company, user_id="user-1", role=role)
 
 
+def test_pricing_reopen_reads_saved_minimums_instead_of_default_zero(monkeypatch):
+    class Query:
+        def __init__(self, data): self.data=data
+        def select(self, fields): self.fields=fields.split(','); return self
+        def eq(self,*_): return self
+        def limit(self,*_): return self
+        def execute(self): return SimpleNamespace(data=[{k:v for k,v in self.data.items() if k in self.fields}])
+    saved={'company_id':'minimum-test','delivery_minimum':600,'installation_minimum':0,'sale_price_markup_percent':80}
+    client=SimpleNamespace(table=lambda name: Query(saved if name=='overhead_settings' else {}))
+    monkeypatch.setattr(company_profile,'get_supabase_client',lambda:client)
+    monkeypatch.setattr('db.repositories.fetch_company_management_payroll',lambda *_:0)
+    company_profile._load_company_metrics_by_id.clear()
+    settings,_=company_profile._load_company_metrics_by_id('minimum-test')
+    assert settings['delivery_minimum']==600
+    assert settings['installation_minimum']==0
+    assert settings['sale_price_markup_percent']==80
+    company_profile._load_company_metrics_by_id.clear()
+
+
 @pytest.mark.parametrize("role, expected", [("owner", 4), ("member", 3)])
 def test_preload_queues_once_without_running_readers_on_the_ui_thread(monkeypatch, role, expected):
     submitted = []

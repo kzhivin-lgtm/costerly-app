@@ -30,6 +30,7 @@ from use_cases.estimation import (
     front_material_preview_receipt,
     save_object_detail_material_edits,
     refresh_objects_estimation_prices,
+    project_from_committed_object_receipts,
 )
 from state.company_auth import company_auth_enabled
 from state.session import invalidate_object_detail_cache
@@ -218,7 +219,7 @@ def _render_object_detail(
     render_labor_v1(company_id=company_id, run_id=context.run_id, estimate_id=context.estimate_id,
                     object_id=context.object_id, elements=data.get("elements"), overlay_revision=data.get("overlay_revision"),
                     quantity=data.get('cost_quantity', data.get('quantity', 1)), overrides=data.get('labor_hours_overrides'),
-                    coating=data.get('part_coating'), services=services,
+                    coating=data.get('part_coating'), services=services, hourly_rate=data.get('labor_hourly_rate'),
                     material_cost=sum(float(value) for value in amounts if value is not None),
                     material_partial=any(value is None for value in amounts))
     st.markdown(
@@ -371,10 +372,7 @@ def _material_editor(context: ObjectDetailContext) -> None:
             labor_block_hours=data.get("labor_block_hours", {}),
             part_coating=data.get('part_coating'),
             solid_wood=data.get('solid_wood'),
-            reference_lists=[{"key": "coating", "rows_html": object_detail_view.work_detail_rows_html(
-                object_detail_view.coating_detail_rows(data.get('part_coating')))},
-                {'key': 'solid-wood', 'rows_html': object_detail_view.work_detail_rows_html(
-                    object_detail_view.solid_wood_detail_rows(data.get('solid_wood')))}],
+            reference_lists=[],
             labor=data.get("labor"),
             subcontracted_work=data.get("subcontracted_work", {}),
             additional_catalog=next((s.get("additional_catalog") for s in data.get("sections", ()) if s.get("key")=="material"),None),
@@ -396,9 +394,10 @@ def _material_editor(context: ObjectDetailContext) -> None:
             from use_cases.estimation_labor_v1 import labor_pay_metrics
             service = result["subcontracted_work"].get("part-coating")
             result["coating_controls_html"] = coating_controls_html(audit, service)
+            coating_rate = data.get('labor_hourly_rate') or 100
             result["coating_route_html"] = _coating_row(audit, labor_pay_metrics(
-                result["labor_block_hours"].get("part-coating"), hourly_rate=100),
-                service=service)
+                result["labor_block_hours"].get("part-coating"), hourly_rate=coating_rate),
+                service=service, hourly_rate=coating_rate)
         if (data.get("overhead") or {}).get("status") == "ready":
             result["overhead_html"] = object_detail_view.overhead_section_html({
                 **data["overhead"], "run_id": context.run_id, "estimate_id": context.estimate_id,
@@ -479,6 +478,8 @@ def _reconcile_saved_details(estimate_id: str, object_id: str, plan: dict, recei
     cache = st.session_state.setdefault("object_detail_data_cache", {})
     receipts = {**(plan.get("_object_detail_receipts") or {}), object_id: receipt}
     comparisons = st.session_state.setdefault("labor_v1_comparisons", {})
+    pricing_was_dirty = (estimate_id in st.session_state.get('objects_estimation_cache_dirty',set())
+                         or estimate_id in st.session_state.get('objects_estimation_pricing_dirty',set()))
     # A post-write view/read failure must leave Project reconcilable, never
     # expose an old Done row as though the edited configuration were confirmed.
     st.session_state.setdefault("objects_estimation_cache_dirty", set()).add(estimate_id)
@@ -506,9 +507,11 @@ def _reconcile_saved_details(estimate_id: str, object_id: str, plan: dict, recei
     st.session_state.setdefault("object_detail_data_cache_dirty", set()).discard(estimate_id)
     project = st.session_state.get("objects_estimation_data_cache", {}).get(estimate_id)
     if project:
-        # Save reads the canonical commercial projection once. Approve/Back reuse it.
-        refreshed = refresh_objects_estimation_prices(estimate_id, project, refresh_inputs=True,
-            parallel_reads=True, company_id=project.get("company_id"))
+        refreshed = project_from_committed_object_receipts(project, receipts, plan) if not pricing_was_dirty else None
+        if refreshed is None:
+            # Older/incomplete receipts retain the existing canonical recovery.
+            refreshed = refresh_objects_estimation_prices(estimate_id, project, refresh_inputs=True,
+                parallel_reads=True, company_id=project.get("company_id"))
         st.session_state.objects_estimation_data_cache[estimate_id] = refreshed
         st.session_state.setdefault("objects_estimation_cache_dirty", set()).discard(estimate_id)
         st.session_state.setdefault("objects_estimation_pricing_dirty", set()).discard(estimate_id)

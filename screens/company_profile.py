@@ -524,7 +524,7 @@ def _render_cnc_operator_rate(
         entered_rate = st.text_input(
             f"Operator rate / hour ({currency})",
             value=(
-                _labor_form_number(saved_rate, decimals=2, grouped=True)
+                _labor_form_number(saved_rate, decimals=0, grouped=True)
                 if saved_rate not in (None, "")
                 else ""
             ),
@@ -1198,7 +1198,7 @@ def _load_company_metrics_by_id(company_id: str) -> tuple[dict, dict]:
     client = get_supabase_client()
     settings_rows = (
         client.table("overhead_settings")
-        .select("company_id," + ",".join(PRICING_SETTING_FIELDS))
+        .select("company_id," + ",".join(PRICING_SETTING_FIELDS + PRICING_MINIMUM_FIELDS))
         .eq("company_id", company_id)
         .limit(1)
         .execute()
@@ -2130,10 +2130,7 @@ def _price_catalog_number(value: object) -> str:
         number = float(value or 0)
     except (TypeError, ValueError):
         return "0"
-    if number == int(number):
-        text = f"{int(number):,}"
-    else:
-        text = f"{number:,.2f}".rstrip("0").rstrip(".")
+    text = f"{int(number + .5):,}"
     return text.replace(",", "\u202f")
 
 
@@ -5113,10 +5110,8 @@ def _labor_monthly_cost(employee: dict) -> float:
 
 
 def _labor_money(value: object) -> str:
-    amount = round(float(value or 0), 2)
-    if amount == int(amount):
-        return f"₪{int(amount):,}".replace(",", "\u202f")
-    return f"₪{amount:,.2f}".replace(",", "\u202f")
+    amount = int(float(value or 0) + .5)
+    return f"₪{amount:,}".replace(",", "\u202f")
 
 
 def _labor_number(value: object) -> str:
@@ -5308,7 +5303,7 @@ def _sync_labor_totals(key_prefix: str, pay_type: str) -> None:
     )
     st.session_state[hours_key] = _labor_form_number(
         monthly_hours,
-        decimals=0,
+        decimals=1,
         grouped=True,
     )
     st.session_state[f"{key_prefix}_total_hourly_cost"] = _labor_money(
@@ -5595,7 +5590,7 @@ def _render_labor_costs(access: CompanyAccess, *, trace=None) -> None:
                     "Average Hours per Month",
                     value=_labor_form_number(
                         editing.get("monthly_hours"),
-                        decimals=0,
+                        decimals=1,
                         grouped=True,
                     ) if editing else "",
                     key=f"{key_prefix}_monthly_hours",
@@ -5680,7 +5675,8 @@ def _render_labor_costs(access: CompanyAccess, *, trace=None) -> None:
                 total_monthly_cost = _labor_input_number(
                     total_monthly_cost_raw,
                     label="Total monthly cost",
-                    decimals=2,
+                    decimals=0,
+                    whole=True,
                 )
             elif pay_type == "hourly_rate":
                 gross_hourly_rate = _labor_input_number(
@@ -5692,18 +5688,19 @@ def _render_labor_costs(access: CompanyAccess, *, trace=None) -> None:
                 total_hourly_cost = _labor_input_number(
                     total_hourly_cost_raw,
                     label="Total hourly cost",
-                    decimals=2,
+                    decimals=0,
+                    whole=True,
                 )
                 total_monthly_cost = _labor_input_number(
                     total_monthly_cost_raw,
                     label="Total monthly cost",
-                    decimals=2,
+                    decimals=0,
+                    whole=True,
                 )
                 monthly_hours = _labor_input_number(
                     monthly_hours_raw,
                     label="Average hours per month",
-                    decimals=0,
-                    whole=True,
+                    decimals=1,
                 )
             values = {
                 "worker_name": worker_name,

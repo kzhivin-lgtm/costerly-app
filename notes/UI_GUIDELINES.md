@@ -1603,3 +1603,72 @@ Owner corrected the V5.8 draft behavior: Done in Add Material/Add Work persists 
 MFC / LDSP is the shared material/family display name across catalogs and current estimate views, not an Add-menu-only alias. Canonical family_code/SKU/offers/prices and frozen issued documents stay unchanged. The display metadata migration is prepared for the next authorized release; local checkpointing does not apply it or deploy runtime.
 
 Project history is a next-block discussion: each version shows its own saved included objects/quantities and amount/PDF/XLS/date. Ignored states must also be preserved for a future editable File Review clone. Do not render current mutable composition as an older issued version.
+
+
+## Labor7.4 owner-approved scope,8December2026, local verification pending
+
+These specific presentation changes supersede the corresponding older detail-list
+expectations. All unrelated navigation, dirty drafts, isolated Done, Save/Approve,
+error/retry, focus, financial conservation and frozen-history contracts remain.
+Use existing Material inputs, editor classes, buttons, gaps and row dimensions.
+
+Materials use one shared column heading above groups, visible when a group is
+expanded. Labor keeps its one shared heading. Hour fields use the existing
+quantity-input unit layout with h. Hidden disclosure arrows reserve their width,
+so removing an unnecessary disclosure never shifts its title.
+
+Within Part Production, Elements and Panel Saw and Manual Work are siblings of
+Sheet Processing. Keep the Elements contents. Panel Saw, Solid Wood, Hardware
+Fitting, Additional Assembly, Trial Installation and Packing show hours without
+operation lists. Block Assembly retains the first block table and Total, removing
+only the deeper per-block Assembly Details. Single-row Overhead groups are leaves;
+multiline groups keep their disclosure and existing financial columns.
+
+Sheet Processing keeps its In-house/Subcontractor editor inside its disclosure,
+with a saved route always selected and Material-style Cancel/Done controls.
+Front/Block links move to the expanded Labor header. Show the Subcontractor sum
+there when present, with no separate In-house sum. Preserve total hours/cost.
+Part Coating uses the same row columns as Solid Wood, displaying area, effective
+rate and supplier total when outsourced, without recipe operation lists. Machinery
+availability still governs routing; this is not a global ban on in-house coating.
+The existing subcontractor recipe and rates remain unchanged. All proposed150/250
+rate defaults and the subsequent150-plus-VAT proposal were cancelled by the owner.
+
+Unit Price uses the existing numeric money input. Saved overrides belong to the
+estimate and the exact saved offer/purchase form, apply to every matching object,
+and have the existing purple accent border. No Company/Israel Reference catalog
+write is authorized. Price edits preserve physical demand, buying quantities,
+manual scope quantities, exclusions and the existing allocation policy. Required
+Material edits return the edited scope to automatic buying and update both buying
+quantity and cost, without clearing unrelated scope preferences.
+
+New Labor calculations use the production employees' hours-weighted base wage:
+monthly gross wages divided by monthly hours. Hourly staff use Profile hours;
+monthly-salary staff use200h per the owner's explicit decision. Employer costs
+remain separate. Frozen cost receipts retain their saved wage basis. Pending
+Project captions must use the current company markup, and feature subtitles use
+owned evidence for visible panels, lighting and solid wood, including thickness
+when known. Profile reopens must hydrate saved delivery/installation minimums.
+
+The missing-Elements/geometry diagnosis and the specific historical Retry Save
+incident are deferred by the owner. Ordinary saving of these new fields is part
+of this release's verification. Detection and paid Estimation runs are excluded.
+No production publication or owner UI acceptance is implied by this local scope.
+
+Owner clarification8December: every input across the whole application centers
+its editable value horizontally and vertically. Center the number itself in
+quantity fields; h/m/m² stays adjacent without shifting that axis. Reuse shared
+styles for native inputs and existing editable money/quantity fields.
+
+Money is entered and displayed as whole currency amounts; continuous quantities
+and hours display one decimal, discrete counts remain whole. Keep internal cost
+precision and the existing outsourced coating recipe. Company wage applies to
+in-house work, including coating; the subcontractor allowance is independent.
+
+Save submits only changed fields. Price-only updates reuse accepted work,
+coating and monthly Overhead allocations, updating dependent material policies
+and reserves. A complete accepted receipt updates the cached Project directly,
+including its pricing settings, manual sale prices and service minimums. Use
+the actual material-plan write timestamp, never a fabricated one. Missing or
+dirty cache data retains the existing canonical recovery path. This changes no
+ownership, error/retry, isolated Done, approval or issued-history contract.

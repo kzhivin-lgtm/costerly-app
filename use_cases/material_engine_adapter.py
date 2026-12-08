@@ -175,7 +175,7 @@ def material_plan_object_cost_allocations(result: MaterialEngineResult) -> dict[
 def reprice_material_purchase_snapshot(
     snapshot: Mapping[str, Any], overrides: Mapping[str, Mapping[str, Any]],
 ) -> tuple[dict[str, Any], set[tuple[str, str]]]:
-    """Change only purchase quantities and their cost shares, keeping demand intact."""
+    """Edit saved purchasing amounts/prices without rebuilding physical demand."""
     costs = {
         (row["object_id"], row["material_requirement_id"]): Decimal(str(row["cost_ex_vat"]))
         for row in snapshot["object_material_costs"]
@@ -183,12 +183,20 @@ def reprice_material_purchase_snapshot(
     lines = []
     changed = set()
     for line in snapshot["lines"]:
-        amount = _positive((overrides.get(line["selection_key"]) or {}).get("purchase_quantity"))
-        if amount is None or (
+        edit = overrides.get(line['selection_key']) or {}
+        amount = _positive(edit.get("purchase_quantity"))
+        price_changed = 'price_per_purchase_unit' in edit
+        if not price_changed and (amount is None or (
             amount == Decimal(str(line["purchase_quantity"])) and line.get("purchase_quantity_is_manual")
-        ):
+        )):
             lines.append(line)
             continue
+        price = Decimal(str(edit.get('price_per_purchase_unit', line['price_per_purchase_unit'])))
+        if not price.is_finite() or price < 0:
+            raise ValueError('Unit price must be finite and non-negative')
+        explicit_quantity = amount is not None
+        if amount is None:
+            amount = Decimal(str(line['purchase_quantity']))
         weights: dict[tuple[str, str], Decimal] = {}
         for allocation in line["allocations"]:
             if not allocation.get("material_requirement_id"):
@@ -196,13 +204,45 @@ def reprice_material_purchase_snapshot(
             key = (allocation["object_id"], allocation["material_requirement_id"])
             weight = _snapshot_allocation_weight(allocation)
             weights[key] = weights.get(key, Decimal("0")) + weight
+        if price_changed:
+            changed.update(weights)
         old = _split_purchase_cost(Decimal(str(line["total_cost"])), weights)
-        new_total = amount * Decimal(str(line["price_per_purchase_unit"]))
-        for key, cost in _split_purchase_cost(new_total, weights).items():
+        new_total = amount * price
+        shares = _split_purchase_cost(new_total, weights)
+        purchases = line.get('object_purchases')
+        if price_changed and not explicit_quantity:
+            excluded = snapshot.get('sheet_purchase_exclusions') or {}
+            from use_cases.material_engine import allocation_part_id
+            active_weights = defaultdict(Decimal)
+            for allocation in line['allocations']:
+                settings = (excluded.get(allocation['object_id']) or {}).values()
+                if any(allocation_part_id(allocation) in setting.get('part_ids', ()) or
+                       allocation['material_requirement_id'] in setting.get('requirement_ids', ())
+                       for setting in settings):
+                    continue
+                key = allocation['object_id'], allocation['material_requirement_id']
+                active_weights[key] += _snapshot_allocation_weight(allocation)
+            old = _split_purchase_cost(Decimal(str(line['total_cost'])), active_weights)
+            shares = _split_purchase_cost(new_total, active_weights)
+            if purchases and line.get('cost_allocation_policy') != SHEET_COST_ALLOCATION_POLICY:
+                old, shares = {}, {}
+                for oid, purchase in purchases.items():
+                    local = {key: value for key, value in active_weights.items() if key[0] == oid}
+                    old.update(_split_purchase_cost(Decimal(str(purchase['total'])), local))
+                    total = (Decimal(str(purchase['quantity'])) * price).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+                    shares.update(_split_purchase_cost(total, local))
+                new_total = sum(shares.values(), Decimal(0))
+        for key, cost in shares.items():
             costs[key] = costs.get(key, Decimal("0")) - old[key] + cost
             changed.add(key)
         lines.append({**line, "purchase_quantity": float(amount), "total_cost": float(new_total),
-                      "purchase_quantity_is_manual": True})
+                      'price_per_purchase_unit':float(price),
+                      **({'catalog_unit_price':line.get('catalog_unit_price', line['price_per_purchase_unit'])} if price_changed else {}),
+                      **({'purchase_quantity_is_manual':True} if explicit_quantity else {}),
+                      **({'unit_price_is_manual':True} if price_changed else {}),
+                      **({'object_purchases':{oid:{**row,'total':float(sum(
+                          (cost for (owner,_),cost in shares.items() if owner==oid),Decimal(0)))}
+                          for oid,row in purchases.items()}} if purchases and price_changed else {})})
     return {**snapshot, "lines": lines, "object_material_costs": [
         {"object_id": oid, "material_requirement_id": req, "cost_ex_vat": float(cost)}
         for (oid, req), cost in sorted(costs.items())
@@ -284,6 +324,52 @@ def object_purchase_key(object_id: str, selection_key: str) -> str:
     return f"object:{object_id}:{selection_key}"
 
 
+def material_price_identity(line):
+    """Keep overrides on the exact saved offer and purchase unit, never its label."""
+    return json.dumps([line.get('candidate_id') or line['selection_key'],
+                       line.get('purchase_kind'), line.get('currency'),
+                       line.get('purchasable_dimensions') or {}, line.get('package_quantity')],
+                      sort_keys=True, separators=(',', ':'))
+
+
+def coating_material_price_line(key):
+    from use_cases.part_coating import RECIPES
+    prefix = '__coating_material__:'
+    if not key.startswith(prefix) or key.removeprefix(prefix) not in RECIPES:
+        return None
+    return {'selection_key':key,'candidate_id':key,'purchase_kind':'area_direct','currency':'ILS',
+            'purchasable_dimensions':{},'package_quantity':1}
+
+
+def reprice_material_unit_prices(snapshot, edits=None, *, overrides=None):
+    """Apply estimate-owned prices through the existing purchase allocator."""
+    prices = dict(snapshot.get('material_unit_price_overrides') or overrides or {})
+    owned = {line['selection_key']: line for line in snapshot.get('lines', ())}
+    for key, raw in (edits or {}).items():
+        saved_identity = key.removeprefix('__saved_price_offer__:') if key.startswith('__saved_price_offer__:') else None
+        line = owned.get(key) or coating_material_price_line(key)
+        if line is None and saved_identity is None:
+            raise ValueError('This material price is no longer available')
+        value = Decimal(str(raw))
+        if not value.is_finite() or not 0 <= value < Decimal('1e10') or value != value.to_integral_value():
+            raise ValueError('Enter a finite, non-negative whole unit price')
+        prices[saved_identity or material_price_identity(line)] = float(value)
+    if not prices:
+        return snapshot, set()
+    price_edits = {}
+    for line in snapshot.get('lines', ()):
+        identity = material_price_identity(line)
+        if identity not in prices:
+            continue
+        price = prices[identity]
+        if not line.get('unit_price_is_manual') or Decimal(str(line['price_per_purchase_unit'])) != Decimal(str(price)):
+            price_edits[line['selection_key']] = {'price_per_purchase_unit':price}
+    if not price_edits:
+        return {**snapshot,'material_unit_price_overrides':prices}, set()
+    result, changed = reprice_material_purchase_snapshot(snapshot, price_edits)
+    return {**result,'material_unit_price_overrides':prices}, changed
+
+
 def material_review_purchases(snapshot, *, review_order=(), overrides=None, changed_keys=None):
     """Charge approved objects in review order. Each draft sees only approved stock."""
     overrides = overrides if overrides is not None else snapshot.get("review_purchase_overrides", {})
@@ -304,7 +390,7 @@ def material_review_purchases(snapshot, *, review_order=(), overrides=None, chan
         candidate = MaterialSupplyCandidate(
             candidate_id=line["candidate_id"], material_family=line["selection_key"].split("|", 1)[0],
             selection_key=line["selection_key"], purchase_kind=line["purchase_kind"],
-            price_per_purchase_unit=line["price_per_purchase_unit"], currency=line["currency"],
+            price_per_purchase_unit=line.get('catalog_unit_price', line["price_per_purchase_unit"]), currency=line["currency"],
             purchasable_dimensions=line.get("purchasable_dimensions"),
             package_quantity=line.get("package_quantity") or 1, kerf_mm=line.get("kerf_mm", 0),
             authority=line["authority"],
@@ -335,7 +421,7 @@ def material_review_purchases(snapshot, *, review_order=(), overrides=None, chan
             key = object_purchase_key(oid, candidate.selection_key)
             override = _decimal((overrides.get(key) or {}).get("purchase_quantity"))
             quantity = override if override is not None else max(Decimal("0"), bought - already_bought)
-            price = Decimal(str(candidate.price_per_purchase_unit))
+            price = Decimal(str(line['price_per_purchase_unit']))
             total = (price * quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             local_lines[oid] = {
                 "quantity": float(quantity), "total": float(total), "manual": override is not None,
@@ -541,7 +627,7 @@ def replan_material_norm_snapshot(
         seen.add(key)
         candidate = MaterialSupplyCandidate(
             candidate_id=line["candidate_id"], material_family=key.split("|", 1)[0], selection_key=key,
-            purchase_kind=line["purchase_kind"], price_per_purchase_unit=line["price_per_purchase_unit"],
+            purchase_kind=line["purchase_kind"], price_per_purchase_unit=line.get('catalog_unit_price', line["price_per_purchase_unit"]),
             currency=line["currency"], purchasable_dimensions=line["purchasable_dimensions"],
             package_quantity=line["package_quantity"] or 1,
             kerf_mm=line.get("kerf_mm", 0),
@@ -642,6 +728,8 @@ def material_plan_snapshot(
             "purchase_quantity": float(line.purchase_quantity),
             "purchase_quantity_is_manual": line.purchase_quantity_is_manual,
             "price_per_purchase_unit": float(line.price_per_purchase_unit),
+            **({'catalog_unit_price':purchase_forms[line.candidate_id]['catalog_unit_price']}
+               if 'catalog_unit_price' in purchase_forms.get(line.candidate_id, {}) else {}),
             "total_cost": float(line.total_cost),
             "currency": line.currency,
             "allocations": [

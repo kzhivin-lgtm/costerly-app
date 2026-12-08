@@ -475,7 +475,7 @@ def install_company_metrics_input_guard() -> None:
                 }
                 if (pricing?.dataset.pricingAmount) {
                     const amount = readNumber(pricing.textContent)
-                        .toLocaleString("en-US", {maximumFractionDigits: 2}).replace(/,/g, "\u202f");
+                        .toLocaleString("en-US", {maximumFractionDigits: 0}).replace(/,/g, "\u202f");
                     pricing.textContent = `₪${amount}`;
                 } else if (pricing?.dataset.optionalPercent && !cleanNumber(pricing.textContent)) pricing.textContent = "";
                 else if (pricing) pricing.textContent = formatPercent(pricing.textContent);
@@ -2495,20 +2495,22 @@ def install_object_detail_input_guard(
             };
             const draft = new Map();
             let activeSave = null;
-            const materialField = field => ["required_material", "purchase_quantity", "labor_hours", "subcontractor_total"].includes(field);
+            const materialField = field => ["required_material", "purchase_quantity", "labor_hours", "subcontractor_total", "subcontractor_unit_price", "unit_price"].includes(field);
             const supplierMoney = value => `₪${Number(value).toLocaleString("en-US", {
-                minimumFractionDigits: 2, maximumFractionDigits: 2
+                minimumFractionDigits: 0, maximumFractionDigits: 0
             }).replace(/,/g, "\u202f")}`;
             const editKey = ctx => JSON.stringify([ctx.field, ctx.lineId]);
             const materialValue = input => {
-                if (input.dataset.field === "subcontractor_total") return cleanMoney(editableValue(input)).replace('—', '');
+                if (["subcontractor_total", "subcontractor_unit_price", "unit_price"].includes(input.dataset.field)) return cleanMoney(editableValue(input)).replace('—', '');
                 const value = String(editableValue(input) || "").trim().replace(",", ".");
                 return input.dataset.field === 'labor_hours' && value === '—' ? '' : value;
             };
-            const validAmount = raw => /^(?:\\d+(?:\\.\\d{0,4})?|\\.\\d{1,4})$/.test(raw)
+            const validAmount = raw => /^(?:\\d+(?:\\.\\d?)?|\\.\\d)$/.test(raw)
                 && Number(raw) > 0 && Number(raw) < 1e10;
             const rowPreview = row => JSON.parse(row.dataset.materialPreview);
+            const unitPriceFor = base => Number(draft.get(editKey({field:"unit_price",lineId:base.unit_price_line_id}))?.value ?? base.purchase_unit_cost);
             const quantityText = (value, input) => {
+                if (["unit_price","subcontractor_unit_price","subcontractor_total"].includes(input?.dataset.field)) return supplierMoney(value);
                 if (Number(value) === 0 && input?.dataset.sharedZero === "true" && parentDoc.activeElement !== input) return "shared";
                 const decimals = Number(input?.parentElement?.dataset.quantityDecimals || 0);
                 const scale = 10 ** decimals;
@@ -2518,7 +2520,7 @@ def install_object_detail_input_guard(
             const objectQuantityContext = input => ({input, field: "object_quantity", lineId: "__object__"});
             const invalidMaterial = () => objectQuantityInput()?.getAttribute("aria-invalid") === "true" ||
                 materialRows().some(row => row.querySelector('[aria-invalid="true"]')) ||
-                !!parentDoc.querySelector(':is([data-field="labor_hours"],[data-field="subcontractor_total"])[aria-invalid="true"]');
+                !!parentDoc.querySelector(':is([data-field="labor_hours"],[data-field="subcontractor_total"],[data-field="subcontractor_unit_price"])[aria-invalid="true"]');
             function lockSaveNavigation(locked) {
                 const footer = parentDoc.querySelector('.object-detail-footer-actions');
                 if (locked) footer?.setAttribute('aria-busy', 'true');
@@ -2674,7 +2676,7 @@ def install_object_detail_input_guard(
                             const pieces = sets * base.pieces_per_set;
                             pieceLabel.textContent = `${pieces}\u00a0${pieces === 1 ? "piece" : "pieces"}`;
                         }
-                        return {row, base, cost: sets * (base.purchase_unit_cost ?? 0)};
+                        return {row, base, cost: sets * (unitPriceFor(base) ?? 0)};
                     }
                     const required = rowField(row, "required_material");
                     const purchase = rowField(row, "purchase_quantity");
@@ -2684,7 +2686,8 @@ def install_object_detail_input_guard(
                         required.getAttribute("aria-invalid") !== "true";
                     const canUpdatePurchase = purchase && parentDoc.activeElement !== purchase &&
                         purchase.getAttribute("aria-invalid") !== "true";
-                    if (!req && !buy && (!quantityEdit || base.locked || !(base.required_material_value > 0))) {
+                    const priceChanged = draft.has(editKey({field:"unit_price",lineId:base.unit_price_line_id}));
+                    if (!priceChanged && !req && !buy && (!quantityEdit || base.locked || !(base.required_material_value > 0))) {
                         if (canUpdateRequired && required.dataset.materialPreviewValue) {
                             setEditableValue(required, quantityText(base.required_material_value, required));
                             delete required.dataset.materialPreviewValue;
@@ -2720,9 +2723,9 @@ def install_object_detail_input_guard(
                     const pool = base.sheet_cost_pool;
                     const totalArea = localRequired + Number(pool?.other_required || 0);
                     const cost = pool && totalArea > 0
-                        ? (purchaseQuantity + Number(pool.other_quantity || 0)) * base.purchase_unit_cost * localRequired / totalArea
-                        : purchaseQuantity != null && base.purchase_unit_cost != null
-                            ? purchaseQuantity * base.purchase_unit_cost : Number(base.total) || 0;
+                        ? (purchaseQuantity + Number(pool.other_quantity || 0)) * unitPriceFor(base) * localRequired / totalArea
+                        : purchaseQuantity != null && unitPriceFor(base) != null
+                            ? purchaseQuantity * unitPriceFor(base) : Number(base.total) || 0;
                     return {row, base, cost};
                 });
                 let materialDelta = 0;
@@ -2786,23 +2789,33 @@ def install_object_detail_input_guard(
                 const raw = materialValue(input);
                 const key = editKey(ctx);
                 const prior = draft.get(key);
-                if (ctx.field === 'subcontractor_total') {
-                    const valid = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) && Number(raw) <= 1_000_000_000;
+                if (['subcontractor_total','subcontractor_unit_price','unit_price'].includes(ctx.field)) {
+                    const unitPrice = ctx.field === 'unit_price';
+                    const valid = /^\\d+$/.test(raw) && Number(raw) <= 1_000_000_000;
                     if ((!raw && input.dataset.originalValue == null) || (valid && input.dataset.originalValue != null
-                            && Number(raw) === Number(input.dataset.originalValue))) {
+                            && (Number(raw) === Number(input.dataset.originalValue) || (!prior && Number(raw) === Number(cleanMoney(supplierMoney(input.dataset.originalValue))))))) {
                         draft.delete(key);
                     } else if (valid) {
                         draft.set(key, {field:ctx.field, lineId:ctx.lineId, value:raw});
                     } else {
                         if (reportInvalid) {
                             input.setAttribute('aria-invalid', 'true');
-                            updateSaveControls('Enter a nonnegative amount without VAT, with up to two decimal places.');
+                            updateSaveControls('Enter a nonnegative whole amount without VAT.');
                         }
                         return;
                     }
                     input.removeAttribute('aria-invalid');
                     if (reportInvalid) setEditableValue(input, raw ? supplierMoney(raw) : '—');
-                    previewLabor();
+                    if (unitPrice) {
+                        for (const other of parentDoc.querySelectorAll('[data-field="unit_price"]')) {
+                            if (other.dataset.lineId !== ctx.lineId) continue;
+                            if (other !== input) setEditableValue(other, supplierMoney(draft.get(key)?.value ?? other.dataset.originalValue));
+                            const base = rowPreview(other.closest('[data-material-preview]'));
+                            other.parentElement.toggleAttribute('data-unit-price-edited', !!base.unit_price_is_manual || draft.has(key));
+                        }
+                        previewMaterials();
+                        previewMaterialOverhead();
+                    } else previewLabor();
                     updateSaveControls();
                     return;
                 }
@@ -2876,15 +2889,17 @@ def install_object_detail_input_guard(
                 const count = Number(quantity?.dataset.originalValue || 1);
                 const nextCount = Number(draft.get(editKey({field: "object_quantity", lineId: "__object__"}))?.value ?? count);
                 const explicit = new Set(JSON.parse(labor.dataset.laborExplicitKeys || '[]'));
-                const feeInputs = [...labor.querySelectorAll('[data-field="subcontractor_total"]')];
+                const feeInputs = [...labor.querySelectorAll(':is([data-field="subcontractor_total"],[data-field="subcontractor_unit_price"])')];
                 const fee = key => {
                     const input = feeInputs.find(node => node.dataset.lineId === key);
-                    return Number(input && (draft.get(editKey(contextFor(input)))?.value ?? input.dataset.originalValue) || 0);
+                    const value = Number(input && (draft.get(editKey(contextFor(input)))?.value ?? input.dataset.originalValue) || 0);
+                    return input?.dataset.field === 'subcontractor_unit_price' ? value * Number(input.parentElement.dataset.coatingArea || 0) : value;
                 };
                 const external = fee('sheet-processing') + fee('part-coating');
                 const feeForRow = row => fee(row.dataset.costBand === 'part-production' ? 'sheet-processing' : row.dataset.costBand);
                 const round = value => Math.round(value * 100) / 100;
-                const paid = (hours, rate=50) => { const pay = round(hours * rate), taxes = round(pay * 0.25); return {hours, pay, taxes, total: pay + taxes}; };
+                const companyHourlyRate = Number(labor.dataset.laborHourlyRate || 50);
+                const paid = (hours, rate=companyHourlyRate) => { const pay = round(hours * rate), taxes = round(pay * 0.25); return {hours, pay, taxes, total: pay + taxes}; };
                 const add = rows => rows.reduce((sum, row) => {
                     for (const key of ['hours','pay','taxes','total']) sum[key] += row[key];
                     sum.qualified ||= row.qualified;
@@ -2971,7 +2986,7 @@ def install_object_detail_input_guard(
                             }, 0);
                         }
                         if (!Number.isFinite(hours)) return null;
-                        value = {...paid(hours, Number(row.dataset.laborHourlyRate || 50)),qualified: !['part-coating','additional-assembly','hardware-fitting'].includes(row.dataset.costBand)
+                        value = {...paid(hours, Number(row.dataset.laborHourlyRate || companyHourlyRate)),qualified: !['part-coating','additional-assembly','hardware-fitting'].includes(row.dataset.costBand)
                             || hours > 0 || !!pending || explicit.has(row.dataset.costBand)};
                     }
                     update(row, value);
@@ -3012,7 +3027,10 @@ def install_object_detail_input_guard(
                 if (!host || !Number.isFinite(hours)) return;
                 const capacity = Number(host.dataset.overheadCapacity);
                 if (!(capacity > 0)) return;
+                const hoursChanged = Number(host.dataset.overheadLaborHours) !== hours;
                 host.dataset.overheadLaborHours = String(hours);
+                host.dataset.overheadLaborCost = String(laborCost);
+                host.dataset.overheadSubcontract = String(subcontract);
                 const round = value => Math.round(value * 100) / 100;
                 const rows = [...host.querySelectorAll('.object-detail-table-row[data-line-id]')];
                 const setCost = (row, cost) => {
@@ -3021,9 +3039,11 @@ def install_object_detail_input_guard(
                 };
                 let monthly = 0;
                 for (const row of rows.filter(row => row.dataset.overheadMonthly !== "" && Number.isFinite(Number(row.dataset.overheadMonthly)))) {
-                    const amount = round(Number(row.dataset.overheadMonthly) * hours / capacity);
-                    setCost(row, amount);
-                    row.children[2].textContent = `${laborHoursText(hours).replace(/[.]0$/, "")}h / ${capacity}h`;
+                    const amount = hoursChanged ? round(Number(row.dataset.overheadMonthly) * hours / capacity) : Number(row.dataset.overheadCost);
+                    if (hoursChanged) {
+                        setCost(row, amount);
+                        row.children[2].textContent = `${laborHoursText(hours).replace(/[.]0$/, "")}h / ${capacity}h`;
+                    }
                     monthly += amount;
                 }
                 const materials = parentDoc.querySelector('[data-material-section-total]');
@@ -3049,11 +3069,11 @@ def install_object_detail_input_guard(
                     setBatchFinal(round(materialCost + laborCost + subcontract + cost));
                 }
                 for (const group of host.querySelectorAll('.object-detail-group')) {
-                    const cell = group.querySelector('summary .object-detail-group-total:last-child');
+                    const cell = group.querySelector('.object-detail-group-summary .object-detail-group-total:last-child');
                     const sum = [...group.querySelectorAll('[data-overhead-cost]')]
                         .reduce((sum, row) => sum + Number(row.dataset.overheadCost), 0);
                     if (cell) cell.textContent = formatMoney(sum);
-                    const allocation = group.querySelector('summary [data-overhead-group-column="allocation"]');
+                    const allocation = group.querySelector('.object-detail-group-summary [data-overhead-group-column="allocation"]');
                     if (allocation) {
                         const lines = [...group.querySelectorAll('.object-detail-table-row[data-line-id]')];
                         const reserves = lines.length && lines.every(row => row.dataset.overheadPercent !== "");
@@ -3061,6 +3081,14 @@ def install_object_detail_input_guard(
                         allocation.textContent = reserves ? 'Formula' : values.length === 1 ? values[0] : '—';
                     }
                 }
+            }
+
+            function previewMaterialOverhead() {
+                const host = overheadHost(), labor = parentDoc.querySelector('[data-cost-band="labor"]');
+                if (!host || !labor || labor.dataset.laborBaseHours === '') return;
+                previewOverhead(Number(host.dataset.overheadLaborHours),
+                    Number(host.dataset.overheadLaborCost ?? labor.dataset.laborBaseTotal),
+                    Number(host.dataset.overheadSubcontract ?? 0));
             }
 
             function submitDraft(approveAfterSave = false, preview = false, operation = null, isolatedEdits = null) {
@@ -3265,12 +3293,12 @@ def install_object_detail_input_guard(
                 }
                 if (result.coating_route_html) {
                     const currentCoating = parentDoc.querySelector('[data-cost-band="part-coating"]');
-                    const hadFee = !!currentCoating?.querySelector('[data-field="subcontractor_total"]');
+                    const hadFee = !!currentCoating?.querySelector(':is([data-field="subcontractor_total"],[data-field="subcontractor_unit_price"])');
                     const hasFee = !!result.subcontracted_work?.['part-coating'];
-                    if (currentCoating && (hadFee !== hasFee || submitted.some(edit => edit.field === 'part_coating_route'))) {
-                        const template = parentDoc.createElement('template');
-                        template.innerHTML = result.coating_route_html;
-                        const replacement = template.content.firstElementChild;
+                    const template = parentDoc.createElement('template');
+                    template.innerHTML = result.coating_route_html;
+                    const replacement = template.content.firstElementChild;
+                    if (currentCoating && (hadFee !== hasFee || currentCoating.tagName !== replacement.tagName || submitted.some(edit => edit.field === 'part_coating_route'))) {
                         if (currentCoating.open) replacement.open = true;
                         const restoreRouteFocus = currentCoating.contains(parentDoc.activeElement);
                         currentCoating.replaceWith(replacement);
@@ -3283,8 +3311,15 @@ def install_object_detail_input_guard(
                             controls.innerHTML = result.coating_controls_html;
                     }
                 }
-                for (const input of parentDoc.querySelectorAll('[data-field="subcontractor_total"]')) {
-                    const amount = result.subcontracted_work?.[input.dataset.lineId]?.amount;
+                for (const input of parentDoc.querySelectorAll(':is([data-field="subcontractor_total"],[data-field="subcontractor_unit_price"])')) {
+                    let amount = result.subcontracted_work?.[input.dataset.lineId]?.amount;
+                    if (input.dataset.field === 'subcontractor_unit_price') {
+                        const area = Number(result.part_coating?.area_m2 || input.parentElement.dataset.coatingArea || 0);
+                        input.parentElement.dataset.coatingArea = String(area);
+                        const quantity = input.closest('[data-cost-band="part-coating"]')?.querySelector('[data-unit="m²"] .object-detail-cell-input');
+                        if (quantity) setEditableValue(quantity, quantityText(area, quantity));
+                        if (amount != null && area > 0) amount /= area;
+                    }
                     if (amount == null) delete input.dataset.originalValue;
                     else input.dataset.originalValue = String(amount);
                     const display = draft.get(editKey(contextFor(input)))?.value ?? amount;
@@ -3370,6 +3405,14 @@ def install_object_detail_input_guard(
                     const unitPrice = row.querySelector(".object-detail-unit-price");
                     if (unitPrice) unitPrice.textContent = base.unit_price_display ||
                         (base.purchase_unit_cost == null ? "—" : formatMoney(base.purchase_unit_cost));
+                    const priceInput = rowField(row, "unit_price");
+                    if (priceInput && base.unit_price_line_id) {
+                        priceInput.dataset.lineId = base.unit_price_line_id;
+                        priceInput.dataset.originalValue = String(base.purchase_unit_cost);
+                        const pendingPrice = draft.get(editKey(contextFor(priceInput)));
+                        if (priceInput !== focused) setEditableValue(priceInput, supplierMoney(pendingPrice?.value ?? base.purchase_unit_cost));
+                        priceInput.parentElement.toggleAttribute('data-unit-price-edited', !!base.unit_price_is_manual || !!pendingPrice);
+                    }
                     for (const field of ["required_material", "purchase_quantity"]) {
                         const input = rowField(row, field);
                         if (!input || base[field + "_value"] == null) continue;
@@ -3654,7 +3697,7 @@ def install_object_detail_input_guard(
                     const pending = draft.get(editKey(ctx));
                     const exact = pending?.value ?? ctx.input.dataset.materialPreviewValue ?? ctx.input.dataset.originalValue;
                     if (exact != null && ctx.input.getAttribute("aria-invalid") !== "true") {
-                        const editable = quantityText(exact, ctx.input);
+                        const editable = ["unit_price","subcontractor_unit_price","subcontractor_total"].includes(ctx.field) ? cleanMoney(supplierMoney(exact)) : quantityText(exact, ctx.input);
                         if (editable !== materialValue(ctx.input) || ctx.field === 'subcontractor_total') setEditableValue(ctx.input, editable);
                     }
                     if (['labor_hours','subcontractor_total'].includes(ctx.field) && exact == null && editableValue(ctx.input) === '—') setEditableValue(ctx.input, '');
@@ -3710,7 +3753,7 @@ def install_object_detail_input_guard(
                 if (!ctx || ctx.input.classList.contains("object-detail-cell-input--text")) return;
                 if (event.key === "Escape") {
                     event.preventDefault(); event.stopImmediatePropagation();
-                    setEditableValue(ctx.input, ctx.input.dataset.editStartValue ?? '');
+                    setEditableValue(ctx.input, ctx.input.dataset.editStartValue || ctx.input.dataset.originalValue || '');
                     delete ctx.input.dataset.focusZero;
                     ctx.input.blur(); return;
                 }
@@ -3727,6 +3770,9 @@ def install_object_detail_input_guard(
                     "Backspace", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
                     "Home", "End", "Tab", "Escape", ".", ",",
                 ]);
+                if (ctx.input.classList.contains('object-detail-cell-input--money')) {
+                    allowedKeys.delete('.'); allowedKeys.delete(',');
+                }
                 if (event.metaKey || event.ctrlKey || event.altKey || allowedKeys.has(event.key)) return;
                 if (!/^[0-9]$/.test(event.key)) event.preventDefault();
             }
@@ -3739,7 +3785,7 @@ def install_object_detail_input_guard(
                 }
                 const ctx = inputContext(event);
                 if (!ctx || ctx.input.classList.contains("object-detail-cell-input--text")) return;
-                if (event.data && /[^0-9.,]/.test(event.data)) event.preventDefault();
+                if (event.data && (ctx.input.classList.contains('object-detail-cell-input--money') ? /[^0-9]/ : /[^0-9.,]/).test(event.data)) event.preventDefault();
             }
 
             function handleInput(event) {
@@ -3777,7 +3823,7 @@ def install_object_detail_input_guard(
                 if (!ctx) return;
                 if (!ctx.input.classList.contains("object-detail-cell-input--text") &&
                     !cleanNumber(editableValue(ctx.input))) {
-                    setEditableValue(ctx.input, ctx.input.dataset.editStartValue ?? '');
+                    setEditableValue(ctx.input, ctx.input.dataset.editStartValue || ctx.input.dataset.originalValue || '');
                 }
                 if (ctx.input.dataset.focusZero != null) {
                     if (!editableValue(ctx.input)) setEditableValue(ctx.input, ctx.input.dataset.focusZero);

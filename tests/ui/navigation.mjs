@@ -1,4 +1,4 @@
-import { statePath, reportPath, fixturePath, chromeOptions, expandMaterials, checkWorkflowActionTypography, checkHeaderButtonTypography, checkBrandAlignment } from './support.mjs';
+import { statePath, reportPath, fixturePath, chromeOptions, expandMaterials, checkWorkflowActionTypography, checkHeaderButtonTypography, checkBrandAlignment, checkInputAxes } from './support.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -119,6 +119,7 @@ try {
      {messagesAt,screen});
    await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
    const samples=await frame.evaluate(()=>window.__stopMeasurement());
+   await checkInputAxes(core);
    const {events,covered} = await page.evaluate(messagesAt=>{
     const events=navMessages.slice(messagesAt);
     return {events,covered:events.filter(x=>x.type==='costerly:transition-click'&&x.covered)};
@@ -199,7 +200,8 @@ try {
   assert.equal(await core.locator('[data-cost-band="labor"]').count(),1);
   assert.equal(await sheet.count(),1);
   assert.equal(await assembly.count(),1);
-  assert.equal(await sheet.locator('.object-detail-elements').count(),1);
+  assert.equal(await sheet.locator('.object-detail-elements').count(),0);
+  assert.equal(await labor.locator('[data-cost-band="part-production"] > .object-detail-work-body > .object-detail-cnc-elements .object-detail-elements').count(),1);
   assert.equal(await assembly.locator('.object-detail-elements').count(),0);
   const overhead=core.locator('.object-detail-overhead-band');
   await overhead.waitFor();
@@ -236,11 +238,11 @@ try {
    assert.equal(await parent.evaluate(node=>node.open),false);
    await parent.locator(':scope > summary').click();
   }
-  assert.equal(await materials.locator('.object-detail-material-group:not([hidden]) .object-detail-material-column-headings > div').first().innerText(),'');
+  assert.equal(await materials.locator('.object-detail-material-column-headings > div').first().innerText(),'');
   assert.equal(await labor.locator('.object-detail-cost-column-headings > div').first().innerText(),'');
   for(const row of [sheet,assembly]){
    assert.equal(await row.evaluate(node=>node.classList.contains('object-detail-table')),false);
-   assert.ok((await row.locator(':scope > summary').evaluate(node=>node.getBoundingClientRect().height))<=48);
+   assert.ok((await row.locator(':scope > summary').evaluate(node=>node.getBoundingClientRect().height))<=51);
    assert.equal(await row.locator(':scope > summary [data-labor-column="hours"]').isVisible(),true);
   }
   // Native scroll-into-view can pan a narrow independent table when opening
@@ -253,7 +255,7 @@ try {
   assert.deepEqual(tableScroll.after,[0,0]);
   console.log(cfg.name,'axis scroll precondition',JSON.stringify(tableScroll));
   const alignment=await frame.evaluate(()=>{
-   const cells=document.querySelector('.object-detail-material-group:not([hidden]) .object-detail-material-column-headings').children;
+   const cells=document.querySelector('.object-detail-material-column-headings').children;
    const center=node=>{const r=node.getBoundingClientRect();return r.x+r.width/2;};
    const head=document.querySelector('[data-cost-band="labor"] .object-detail-cost-column-headings');
    const reference=document.createElement('span');
@@ -303,6 +305,7 @@ try {
    return [...document.querySelectorAll('.object-detail-work-row > .object-detail-cost-summary')].flatMap(row=>{
     const box=row.getBoundingClientRect();if(!box.height)return [];
     return [...row.querySelectorAll('[data-labor-column]')].filter(n=>getComputedStyle(n.firstElementChild).visibility==='visible').map(cell=>{
+     // The number stays on the column axis, with h beside it, like m².
      const value=cell.querySelector('[contenteditable],.object-detail-cost-value');
      const range=document.createRange();range.selectNodeContents(value);const text=range.getBoundingClientRect();
      return {band:row.parentElement.dataset.costBand,column:cell.dataset.laborColumn,
@@ -314,9 +317,9 @@ try {
   assert.ok(rowGeometry.every(r=>r.x<1 && r.y<2),JSON.stringify(rowGeometry));
   console.log(cfg.name,'Labor nested text geometry',JSON.stringify(rowGeometry));
   const rowGaps=await frame.evaluate(()=>{
-   const summary=key=>document.querySelector(`[data-cost-band="${key}"] > .object-detail-cost-summary`).getBoundingClientRect();
+   const summary=key=>document.querySelector(key==='elements'?'.object-detail-cnc-elements .object-detail-elements > summary':`[data-cost-band="${key}"] > .object-detail-cost-summary`).getBoundingClientRect();
    return [['part-production','sheet-processing'],['assembly-stage','assembly'],['preparation-packing','trial-fit'],
-     ['sheet-processing','part-coating'],['additional-assembly','preparation-packing']]
+     ['sheet-processing','elements'],['elements','part-coating'],['additional-assembly','preparation-packing']]
      .map(([a,b])=>({a,b,gap:summary(b).top-summary(a).bottom}));
   });
   assert.ok(rowGaps.every(r=>Math.abs(r.gap)<1),JSON.stringify(rowGaps));
@@ -335,7 +338,7 @@ try {
    assert.equal(await band.evaluate(node=>node.open),initial);
   }
   await overhead.locator(':scope > summary').click();
-  const group=overhead.locator('.object-detail-group').first();
+  const group=overhead.locator('details.object-detail-group').first();
   assert.ok(await overhead.locator('.object-detail-group').count()>0);
   assert.equal(await group.evaluate(n=>n.open),false);
   const closedColor=await group.locator(':scope > summary').evaluate(n=>getComputedStyle(n).backgroundColor);
@@ -347,7 +350,7 @@ try {
   const overheadAxes=await overhead.evaluate(host=>{
    const cx=n=>{const b=n.getBoundingClientRect();return b.x+b.width/2;};
    const head=host.querySelector('.object-detail-overhead-column-headings');
-   const summary=host.querySelector('.object-detail-group > summary');
+   const summary=host.querySelector('details.object-detail-group > summary');
    return {cost:Math.abs(cx(head.children[3])-cx(summary.lastElementChild)),
     rows:[...host.querySelectorAll('.object-detail-group[open] > .object-detail-table-row')].map(row=>
      [...row.children].slice(1).map((cell,i)=>Math.abs(cx(cell)-cx(head.children[i+1]))))};
@@ -356,7 +359,7 @@ try {
 
   await overhead.locator(':scope > summary').click();
   await sheet.locator(':scope > summary .object-detail-cost-title').click();
-  await sheet.locator('.object-detail-elements > summary').click();
+  await labor.locator('.object-detail-cnc-elements .object-detail-elements > summary').click();
   await assembly.locator(':scope > summary .object-detail-cost-title').click();
   assert.match(await assembly.innerText(),/Taxes & social/i);
   await page.screenshot({path:reportPath('object-cost-hierarchy-'+cfg.name+'.png'),fullPage:true});

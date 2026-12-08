@@ -192,11 +192,12 @@ const sheetEditor = (() => {
         }
         for (const members of groups.values()) {
             const active=members.filter(m=>!m.state.excluded), base=members[0].base;
+            const priceChanged=members.some(m=>draft.has(editKey({field:"unit_price",lineId:m.base.unit_price_line_id})));
             const changed=members.some(m=>m.req||m.state.excluded!==!!m.base.purchase_excluded)||quantityEdit;
             const rounded=n=>['sheet','piece','linear_stock'].includes(base.purchase_kind)?Math.ceil(n-1e-10):n;
             let total=Number(base.sheet_parent_quantity||0);
             if (changed&&base.stock_coverage>0) total=Math.max(0,rounded(((base.prior_required||0)+active.reduce((n,m)=>n+m.requiredValue,0))/base.stock_coverage)-(base.prior_purchase_quantity||0));
-            const manual=active.filter(m=>m.buy||m.base.purchase_is_manual);
+            const manual=active.filter(m=>m.buy||(m.base.purchase_is_manual&&!m.req));
             if (manual.length) total+=manual.reduce((n,m)=>n+Number(m.buy?.value??m.base.purchase_quantity_value)-Number(m.base.sheet_scope_quantity),0);
             let remaining=Math.max(0,total-manual.reduce((n,m)=>n+Number(m.buy?.value??m.base.purchase_quantity_value),0)), prior=0;
             const automatic=active.filter(m=>!manual.includes(m));
@@ -204,7 +205,7 @@ const sheetEditor = (() => {
             const area=active.reduce((n,m)=>n+m.requiredValue,0), pool=base.sheet_cost_pool;
             const projectArea=area+Number(pool?.other_required||0);
             const allocated=pool&&projectArea>0
-                ? (total+Number(pool.other_quantity||0))*Number(base.purchase_unit_cost||0)*area/projectArea : null;
+                ? (total+Number(pool.other_quantity||0))*unitPriceFor(base)*area/projectArea : null;
             const areaCents=allocated==null?0:Math.round(allocated*100);
             let remainingCents=areaCents;
             for (const m of members) {
@@ -219,11 +220,11 @@ const sheetEditor = (() => {
                 if(m.purchase)m.purchase.dataset.sharedZero=String(m.base.purchase_kind==='sheet'&&!manual.includes(m)&&m.requiredValue>0);
                 if (m.purchase&&parentDoc.activeElement!==m.purchase&&!m.buy) setEditableValue(m.purchase,quantityText(bought,m.purchase));
                 let cost=Number(m.base.total||0);
-                if (changed||manual.length) {
+                if (changed||manual.length||priceChanged) {
                     if (pool&&area>0) {
                         const cents=m===active.at(-1)?remainingCents:Math.round(areaCents*m.requiredValue/area);
                         remainingCents-=cents;cost=cents/100;
-                    } else cost=bought*Number(m.base.purchase_unit_cost||0);
+                    } else cost=bought*unitPriceFor(m.base);
                 }
                 result.set(m.row,{row:m.row,base:m.base,cost});
             }
@@ -235,5 +236,5 @@ const sheetEditor = (() => {
     parentDoc.addEventListener('keydown',keydown,true);
     parentDoc.addEventListener('click',click,true);parentDoc.addEventListener('change',change,true);
     return {pending,receive,stale,afterReceipt,previewRows,render,
-        cleanup(){parentDoc.removeEventListener('keydown',keydown,true);parentDoc.removeEventListener('click',click,true);parentDoc.removeEventListener('change',change,true);parentDoc.querySelectorAll('.object-detail-sheet-editor').forEach(n=>n.remove());optionRequest=null;}};
+        cleanup(){parentDoc.removeEventListener('keydown',keydown,true);parentDoc.removeEventListener('click',click,true);parentDoc.removeEventListener('change',change,true);parentDoc.querySelectorAll('.object-detail-sheet-editor:not([data-work-route])').forEach(n=>n.remove());optionRequest=null;}};
 })();

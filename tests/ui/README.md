@@ -1,3 +1,15 @@
+Labor7.4 retains all11browser suites and deadlines. Owner-approved presentation
+changes replace only the removed operation lists, moved Elements and shared
+column-heading expectations. Check actual input axes throughout navigation,
+including desktop/mobile Profile tabs, File Review, Project and Object. Check
+whole Unit Price edits, rejected fractional insertion, matching-offer propagation,
+purple saved borders, unchanged purchasing and Save/reopen. Company wage must
+agree in preview and durable costing. Python checks weighted wage/monthly200h,
+minimum hydration, pending markup, exact offer ownership, financial conservation,
+and price-only reuse of unchanged work/coating/monthly allocations. Incremental
+Project/Overhead results must match canonical calculation, including zero hours.
+Fresh Detection and owner acceptance remain separate from these local fixtures.
+
 Labor V5.20 retains all11browser suites, assertions and deadlines. The full Python selection adds30 common material-conservation cases across Company/Israel/Assumption, explicit/legacy physical allocation identity, compatible source-proven stock sharing, manual quantity, exclusions, reopen and frozen Project exports. `tools/verify_material_cost_conservation.py` separately replays local saved reports through actual demand/resolver/engine, scope rows, full Object/Project costing and PDF/XLS, without network or production writes. Recognition completeness remains a separate acceptance criterion.
 
 Labor V5.18 retains all11browser suites and every existing scenario/deadline.

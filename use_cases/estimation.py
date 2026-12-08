@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import json
 import hashlib
 import logging
-from math import ceil, isfinite
+from math import ceil, floor, isfinite
 import re
 from typing import Any
 
@@ -62,6 +62,7 @@ _FULL_COST_SOURCE = "object_costs_v3_1"
 
 
 def _full_cost_context(client, obj, plan, settings=None, *, preserve_labor=False, parallel_reads=False):
+    from db.repositories import fetch_company_production_labor_rate
     company = str(obj["company_id"])
     if parallel_reads:
         # Last Estimate only: identical canonical inputs, bounded local read join.
@@ -71,13 +72,15 @@ def _full_cost_context(client, obj, plan, settings=None, *, preserve_labor=False
             capacity = pool.submit(with_production_capacity, client, company,
                 settings if settings is not None else _first_row(fetch_company_overhead_settings(client, company)))
             monthly = pool.submit(fetch_company_overhead_monthly, client, company)
+            wage = None if preserve_labor else pool.submit(fetch_company_production_labor_rate, client, company)
             machinery = None if preserve_labor else pool.submit(load_sheet_processing_machinery, client, company)
             parts = None if preserve_labor else pool.submit(load_parts_check, client=client, company_id=company,
                 run_id=str(obj["run_id"]), estimate_id=str(obj["estimate_id"]), include_payload=False)
-            return {"settings": capacity.result(), "monthly": _first_row(monthly.result()),
+            return {"labor_hourly_rate": wage.result() if wage else None, "settings": capacity.result(), "monthly": _first_row(monthly.result()),
                     "machinery": machinery.result() if machinery else {}, "plan": plan,
                     "parts": parts.result() if parts else {}, "preserve_labor": preserve_labor}
     return {
+        "labor_hourly_rate": None if preserve_labor else fetch_company_production_labor_rate(client, company),
         "settings": with_production_capacity(client, company, settings if settings is not None else _first_row(fetch_company_overhead_settings(client, company))),
         "monthly": _first_row(fetch_company_overhead_monthly(client, company)),
         "machinery": {} if preserve_labor else load_sheet_processing_machinery(client, company), "plan": plan,
@@ -106,8 +109,9 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     if (_number(overrides.get('part-coating'), 0) > 0
             and not (coating_machinery.get('availability') or {}).get('finish_wet_spray_booth')):
         coating_machinery = {'availability': {'finish_wet_spray_booth': 'in_house'}}
-    coating = calculate_part_coating(plan, object_id=str(obj['object_id']), source_lines=line_records,
-                                    machinery=coating_machinery, route_choice=subcontract_choices.get(COATING_ROUTE))
+    coating = saved['part_coating'] if context.get('pricing_only') else calculate_part_coating(
+        plan, object_id=str(obj['object_id']), source_lines=line_records,
+        machinery=coating_machinery, route_choice=subcontract_choices.get(COATING_ROUTE))
     # The purchase table is authoritative, including shared-stock allocation,
     # glass/mirror packages and policy rows. Do not substitute legacy line costs.
     projected = _object_detail_material_rows(plan, lines, str(obj["object_id"]), apply_route=False, coating=coating)
@@ -120,7 +124,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     if external_route and not context.get("preserve_labor"):
         state = load_object_labor(client, identity=(str(obj["company_id"]), str(obj["run_id"]), estimate_id, str(obj["object_id"])),
             plan=plan, parts_result=context["parts"] if "payload" in context["parts"] else None,
-            machinery_loader=lambda *_: context["machinery"])
+            machinery_loader=lambda *_: context["machinery"], wage_loader=lambda *_: context.get("labor_hourly_rate"))
         procurement = (state.get("result") or {}).get("procurement")
     elif external_route:
         prior = next((row.get("raw_agent_json") for row in lines.to_dict("records") if row.get("source") == _FULL_COST_SOURCE), {}) or {}
@@ -141,7 +145,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     checked = (plan.get("parts_check") or {}).get(str(obj["object_id"])) or {}
     material_partial |= bool(checked.get("unpriced_requirements") or checked.get("has_unresolved_demands"))
     from use_cases.solid_wood import calculate_solid_wood
-    solid_basis = calculate_solid_wood(plan, object_id=str(obj['object_id']), machinery=context.get('machinery'))
+    solid_basis = None if context.get('preserve_labor') else calculate_solid_wood(plan, object_id=str(obj['object_id']), machinery=context.get('machinery'))
     if context.get("preserve_labor"):
         if not isinstance(saved, dict) or not saved.get("labor_blocks"):
             raise ValueError("The saved labor totals are not available yet.")
@@ -150,7 +154,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
         labor_basis = hashlib.sha256(json.dumps({
             "version": _FULL_COST_SOURCE, "build": LABOR_BUILD_VERSION,
             "object_id": obj["object_id"], "estimate_id": estimate_id, "company_id": obj["company_id"],
-            "quantity": quantity, "overrides": overrides, "machinery": context["machinery"], "sheet_processing_choice": route_choice,
+            "quantity": quantity, "overrides": overrides, "labor_hourly_rate": context.get("labor_hourly_rate"), "machinery": context["machinery"], "sheet_processing_choice": route_choice,
             "source": plan.get("parts_check_source"),
             **({'solid_wood_basis': solid_basis['basis_sha256']} if solid_basis['parts'] else {}),
             "sheets": (plan["front_material_source_sheet_basis"] if "front_material_source_sheet_basis" in plan else sheet_layout_basis(plan)), "parts": context["parts"],
@@ -174,15 +178,16 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
         solid_audit = saved.get('solid_wood')
         hardware_audit = saved.get('hardware_fitting')
         labor_work = saved.get("labor_work")
-        if labor_work is not None:
+        if labor_work is not None and not context.get('pricing_only'):
             from use_cases.estimation_labor_v1 import with_coating_work
-            labor_work = with_coating_work(labor_work, coating, quantity=quantity, overrides=overrides)
+            labor_work = with_coating_work(labor_work, coating, quantity=quantity, overrides=overrides,
+                                           hourly_rate=saved.get('labor_hourly_rate'))
             labor = labor_work['labor']
     else:
         state = state or load_object_labor(
             client, identity=(str(obj["company_id"]), str(obj["run_id"]), estimate_id, str(obj["object_id"])),
             plan=plan, parts_result=context["parts"] if "payload" in context["parts"] else None,
-            machinery_loader=lambda *_: context["machinery"],
+            machinery_loader=lambda *_: context["machinery"], wage_loader=lambda *_: context.get("labor_hourly_rate"),
         )
         labor_work = labor_work_metrics({**state, 'coating': coating}, quantity=quantity, overrides=overrides)
         sheet_labor, assembly_labor, labor = (labor_work[key] for key in ('sheet-processing', 'assembly-stage', 'labor'))
@@ -192,12 +197,17 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
         solid_audit = state.get('solid_wood')
         from use_cases.block_assembly import partition_block_assembly
         hardware_audit = partition_block_assembly(state['assembly'])[1] if state.get('assembly') else None
-    overhead = estimate_object_overhead(
-        estimate_id=estimate_id, object_id=str(obj["object_id"]), company_id=str(obj["company_id"]),
-        settings=context["settings"], overhead_monthly=context["monthly"],
-        labor_hours=labor["hours"] if labor else None, labor_cost=labor["total"] if labor else None,
-        material_cost=material_batch + subcontract_total, partial=material_partial or bool(labor and labor["partial"]),
-    )
+    if context.get('pricing_only'):
+        from use_cases.overhead_engine import reprice_overhead_materials
+        overhead = reprice_overhead_materials(saved['overhead'], material_cost=material_batch + subcontract_total,
+            labor_cost=float(labor['total']), partial=material_partial or bool(labor['partial']))
+    else:
+        overhead = estimate_object_overhead(
+            estimate_id=estimate_id, object_id=str(obj["object_id"]), company_id=str(obj["company_id"]),
+            settings=context["settings"], overhead_monthly=context["monthly"],
+            labor_hours=labor["hours"] if labor else None, labor_cost=labor["total"] if labor else None,
+            material_cost=material_batch + subcontract_total, partial=material_partial or bool(labor and labor["partial"]),
+        )
     labor_batch = float(labor["total"]) if labor else 0
     overhead_batch = overhead["cost"] if overhead["cost"] is not None else 0
     net = round(material_batch + labor_batch + overhead_batch + subcontract_total, 2)
@@ -205,6 +215,7 @@ def _full_cost_summary(client, *, estimate_id, obj, lines, material_batch, conte
     partial = material_partial or not labor or labor["partial"] or overhead["status"] != "ready"
     summary = {"version": _FULL_COST_SOURCE, "build": LABOR_BUILD_VERSION,
                "basis_sha256": basis, "labor_basis_sha256": labor_basis, "quantity": quantity,
+               "labor_hourly_rate": ((saved or {}).get("labor_hourly_rate", 50) if context.get("preserve_labor") else context.get("labor_hourly_rate") or 50),
                "materials_batch": material_batch, "summary_materials": projected, "subcontracted_work": subcontracted,
                "sheet_processing_choice": route_choice, "sheet_procurement": procurement, "labor": labor, "overhead": overhead,
                "quantity_basis": "per_priced_configuration",
@@ -434,6 +445,7 @@ def _object_visible_materials(plan: dict[str, Any], checked: dict[str, Any], obj
     """Summarize one facade material and the visible features of this object."""
     roles = {part.get("component_role") for part in checked.get("parts", ())}
     front_area: dict[str, float] = {}
+    timber_features = set()
     for line in plan.get("lines") or ():
         allocations = [a for a in line.get("allocations") or () if a.get("object_id") == object_id]
         if not allocations:
@@ -447,10 +459,14 @@ def _object_visible_materials(plan: dict[str, Any], checked: dict[str, Any], obj
         for allocation in allocations:
             from use_cases.material_engine import allocation_part_id
             parts = str(allocation_part_id(allocation) or "").rsplit(":", 2)
-            if len(parts) < 3:
-                continue
-            role = parts[-2]
-            roles.add(role)
+            role = parts[-2] if len(parts) >= 3 else ''
+            if role:
+                roles.add(role)
+            if family == 'timber_solid_wood_panel':
+                thickness = attrs.get('thickness')
+                dimension = f'{_format_number(float(thickness))} mm ' if thickness and _number(thickness, 0) > 0 else ''
+                kind = 'worktop' if 'worktop' in role else 'shelf' if 'shelf' in role else 'panel'
+                timber_features.add(f'{dimension}solid wood {kind}')
             if role in _FRONT_PART_ROLES and family and not family.startswith("assumption:"):
                 entity = _ASSUMPTION_MATERIAL_DISPLAY_NAMES.get(family) or source_family_for_catalog_family(family)
                 if family == "mdf_hdf" and attrs.get("board_type") in {"mdf", "hdf"}:
@@ -459,9 +475,10 @@ def _object_visible_materials(plan: dict[str, Any], checked: dict[str, Any], obj
                 front_area[label] = front_area.get(label, 0) + _number(allocation.get("area_mm2"), 0)
     labels = []
     if front_area:
-        labels.append(f"{max(front_area, key=front_area.__getitem__)} fronts")
+        labels.append(f"Visible panels: {max(front_area, key=front_area.__getitem__)}")
     elif roles & _FRONT_PART_ROLES:
-        labels.append("Fronts")
+        labels.append("Visible panels")
+    labels.extend(sorted(timber_features))
     labels.extend(label for label, component_roles in _VISIBLE_PARTS if roles & component_roles)
     return " · ".join(labels)
 
@@ -739,6 +756,44 @@ def _project_integer_term(overrides_df, field, *, minimum, maximum=float("inf"))
             if isfinite(value) and minimum <= value <= maximum and value == int(value):
                 return int(value)
     return None
+
+
+def project_from_committed_object_receipts(cached, receipts, plan):
+    """Update the saved Project from accepted writes, without re-reading inputs."""
+    settings = (cached.get('proposal_source') or {}).get('settings')
+    timestamp = plan.get('_material_plan_updated_at')
+    rows_by_id = {str(row.get('object_key')):row for row in cached.get('rows', ())}
+    if (not isinstance(settings, dict) or 'sale_price_markup_percent' not in settings
+            or 'vat_percent' not in settings or not timestamp or not receipts
+            or not set(receipts) <= rows_by_id.keys()
+            or any(not row.get('updated_at') or row.get('self_cost',{}).get('excl_vat') is None for row in receipts.values())):
+        return None
+    rows = []
+    for original in cached['rows']:
+        oid = str(original.get('object_key'))
+        saved = receipts.get(oid)
+        if saved is None:
+            rows.append(original)
+            continue
+        cost = saved['self_cost']['excl_vat']
+        quantity = saved.get('quantity', original.get('quantity',1))
+        price = original.get('sale_price_unit') if original.get('sale_price_overridden') else _suggested_sale_price(
+            cost, _number(settings.get('sale_price_markup_percent'),30))
+        rows.append({**original,'quantity':quantity,'self_cost_unit':cost,'sale_price_unit':price,
+            'sale_price_total':_line_total(price,quantity),'reviewed':bool(saved.get('approved')),
+            'status':saved.get('status') or original.get('status'),'proposal_input_basis':saved.get('proposal_input_basis'),
+            'cost_partial':bool(saved['self_cost'].get('partial')),
+            'materials':_object_visible_materials(plan,(plan.get('parts_check') or {}).get(oid) or {},oid)})
+    overrides = {str(row['object_key']):row.get('sale_price_unit') for row in [*rows,*cached.get('project_costs', ())]
+                 if row.get('sale_price_overridden')}
+    costs, summary = _objects_project_pricing(rows,overrides,vat_percent=_number(settings.get('vat_percent'),18),
+        delivery_percent=_number(settings.get('delivery_percent'),3),installation_percent=_number(settings.get('installation_percent'),10),
+        delivery_minimum=_number(settings.get('delivery_minimum'),0),installation_minimum=_number(settings.get('installation_minimum'),0),
+        architectural_percent=cached.get('architectural_percent') if cached.get('architectural_percent_enabled') else 0)
+    clean = {key:value for key,value in plan.items() if key not in {'_object_detail_receipts','_material_plan_updated_at'}}
+    return {**cached,'rows':rows,'project_costs':costs,'summary':summary,'material_plan':clean,
+            'material_plan_ready':plan.get('status')=='planned',
+            'proposal_source':{**cached['proposal_source'],'material_plan_updated_at':timestamp}}
 
 
 def _objects_project_pricing(
@@ -1087,7 +1142,7 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
     catalog_future=warm_sheet_editor_catalog(get_supabase_client(), str(obj["company_id"]))
     rows = attach_sheet_options(([dict(row) for row in cost_snapshot["summary_materials"]] if "summary_materials" in cost_snapshot and
                                  (cost_snapshot.get("subcontracted_work") or cost_snapshot.get("sheet_procurement") is not None) else
-                                 _object_detail_material_rows(plan, lines, object_id)),
+                                 _object_detail_material_rows(plan, lines, object_id, coating=cost_snapshot.get('part_coating'))),
         catalog_future.result() if catalog_future and catalog_future.done() and not catalog_future.exception() else None)
     return {
         "sections": [{"key": "material", "rows": rows,
@@ -1098,6 +1153,7 @@ def _project_detail_receipt(obj, lines, plan, cost_snapshot=None):
         "updated_at": obj.get("updated_at"),
         "cost_quantity": _number((plan.get("object_quantities") or {}).get(object_id), _number(obj.get("quantity"), 1)),
         "labor": cost_snapshot.get("labor"), "overhead": cost_snapshot.get("overhead"),
+        "labor_hourly_rate": cost_snapshot.get("labor_hourly_rate", 50) if cost_snapshot else None,
         "part_coating": cost_snapshot.get('part_coating'),
         "subcontracted_work": cost_snapshot.get("subcontracted_work", {}),
         'solid_wood': cost_snapshot.get('solid_wood'),
@@ -1168,6 +1224,18 @@ def _object_detail_material_rows(plan: dict[str, Any], lines: Any, object_id: st
     if coating is None:
         coating = calculate_part_coating(plan, object_id=object_id, source_lines=lines.to_dict('records'))
     recipe_rows = coating_material_rows(coating)
+    from use_cases.material_engine_adapter import coating_material_price_line, material_price_identity
+    for row in recipe_rows:
+        if row.get('coating_service') or row.get('purchase_unit_cost') is None:
+            continue
+        key = '__coating_material__:' + row['coating_finish']
+        row['unit_price_line_id'] = '__material_price__:' + key
+        identity = material_price_identity(coating_material_price_line(key))
+        prices = plan.get('material_unit_price_overrides') or {}
+        row['unit_price_is_manual'] = identity in prices
+        if identity in prices:
+            row['purchase_unit_cost'] = prices[identity]
+            row['total'] = round(float(prices[identity]) * float(row['purchase_quantity_value']), 2)
     if recipe_rows:
         # Existing percent policies still cover existing materials. Coating's
         # flat abrasives allowance is separate from its LKM material charge.
@@ -1294,6 +1362,8 @@ def _material_rows_from_plan(plan_snapshot: dict[str, Any], *, object_id: str) -
                 set_price=line["price_per_purchase_unit"], total=purchase.get("total", line["total_cost"]),
             )
             finished_row["purchase_quantity_line_id"] = "__material_purchase__:" + line["selection_key"]
+            finished_row['unit_price_line_id'] = '__material_price__:' + line['selection_key']
+            finished_row['unit_price_is_manual'] = bool(line.get('unit_price_is_manual'))
             rows.append(finished_row)
             continue
         purchase_kind = str(line.get("purchase_kind") or "")
@@ -1362,6 +1432,8 @@ def _material_rows_from_plan(plan_snapshot: dict[str, Any], *, object_id: str) -
                 "stock_kerf_mm": _number(line.get("kerf_mm"), 0),
             } if purchase_kind == "linear_stock" else {}),
             "purchase_unit_cost": line.get("price_per_purchase_unit"),
+            "unit_price_line_id": "__material_price__:" + selection_key,
+            "unit_price_is_manual": bool(line.get("unit_price_is_manual")),
             "stock_coverage": (
                 length * width / 1_000_000 / 1.10 if purchase_kind == "sheet" else
                 length / 1_000 if purchase_kind == "linear_stock" else
@@ -1927,7 +1999,10 @@ def save_object_detail_material_edits(
         object_future = executor.submit(_object_material_context, client, estimate_id=estimate_id, object_id=object_id)
         plan_future = executor.submit(fetch_rfq_estimate_material_plan, client, estimate_id)
         obj = object_future.result()
-        plan = _first_row(plan_future.result()).get("plan_payload") or {}
+        plan_record = _first_row(plan_future.result())
+        plan = plan_record.get("plan_payload") or {}
+    original_prices = {line['selection_key']:line for line in plan.get('lines', ())
+                       if any(row.get('object_id') == object_id for row in line.get('allocations', ()))}
     from use_cases.estimation_front_panels import front_plan_revision
     requested_fronts = {edit.get('lineId', '').removeprefix('__front_panels__:'): edit.get('value')
                         for edit in edits if edit.get('field') == 'front_material'}
@@ -1968,7 +2043,16 @@ def save_object_detail_material_edits(
         line["selection_key"]: line for line in plan.get("lines", ())
         if line.get("selection_key") and any(a.get("object_id") == object_id for a in line.get("allocations", ()))
     }
+    if any(str(edit.get('lineId','')).startswith('__material_price__:__coating_material__:') for edit in edits):
+        source = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=object_id)
+        audit = next(((row.get('raw_agent_json') or {}).get('part_coating') for row in source.to_dict('records')
+                      if row.get('source') == _FULL_COST_SOURCE), None)
+        for row in _object_detail_material_rows(plan, source, object_id, coating=None if plan is front_preview else audit):
+            key = str(row.get('unit_price_line_id','')).removeprefix('__material_price__:')
+            if key.startswith('__coating_material__:'):
+                owned[key] = {'price_per_purchase_unit':row['purchase_unit_cost']}
     purchases, norm_rows, labor_hours, front_choices = {}, {}, {}, {}
+    unit_price_edits = {}
     subcontract_choices = {}
     auto_purchase = set()
     original_quantity = _number(obj.get("quantity"), 1) or 1
@@ -1990,16 +2074,39 @@ def save_object_detail_material_edits(
         line_id = str(edit.get("lineId") or "")
         if field == "object_quantity" and line_id == "__object__":
             continue
+        if field == "unit_price" and line_id.startswith("__material_price__:"):
+            key = line_id.removeprefix("__material_price__:")
+            amount = _number(edit.get("value"), -1)
+            line = owned.get(key) or original_prices.get(key)
+            if preview or line is None or not isfinite(amount) or not 0 <= amount < 1e10 or amount != int(amount):
+                raise ValueError("Enter a valid unit price for this purchase line")
+            if amount != floor(_number(line.get('price_per_purchase_unit'), -1) + .5):
+                from use_cases.material_engine_adapter import material_price_identity
+                target = key if key in owned else '__saved_price_offer__:' + material_price_identity(line)
+                unit_price_edits[target] = amount
+            continue
         if field == "labor_hours":
             from use_cases.labor_hours import BLOCKS
             if line_id not in BLOCKS:
                 raise ValueError("This labor block is no longer available.")
             labor_hours[line_id] = validate_hours(edit.get("value"))
             continue
-        if field == "subcontractor_total":
+        if field in {"subcontractor_total", "subcontractor_unit_price"}:
             if preview or line_id not in SERVICE_FIELDS:
                 raise ValueError("This subcontracted operation is no longer available.")
-            subcontract_choices[line_id] = validate_amount(edit.get("value"))
+            amount = validate_amount(edit.get("value"))
+            if amount != int(amount):
+                raise ValueError('Enter a whole amount without VAT')
+            if field == 'subcontractor_unit_price':
+                if line_id != 'part-coating':
+                    raise ValueError('This subcontractor unit price is unavailable')
+                records = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=object_id).to_dict('records')
+                saved_cost = next((row.get('raw_agent_json') or {} for row in records if row.get('source') == _FULL_COST_SOURCE), {})
+                area = _number((saved_cost.get('part_coating') or {}).get('area_m2'), 0)
+                if area <= 0:
+                    raise ValueError('A saved coating area is required to edit this unit price')
+                amount = validate_amount(round(float(amount) * area, 2))
+            subcontract_choices[line_id] = amount
             continue
         if field == "part_coating_route":
             from use_cases.sheet_processing_route import validate_route
@@ -2057,10 +2164,11 @@ def save_object_detail_material_edits(
                 raise ValueError('This purchase can only be excluded or restored')
             if field == 'required_material' and group.get('purchase_only'):
                 quantity = _number(edit.get('value'), -1)
-                if not isfinite(quantity) or not 0 < quantity <= 1000000:
-                    raise ValueError('Enter a positive material quantity')
                 stock = owned.get(group['selection_key'])
                 if not stock: raise ValueError('This material is no longer available')
+                decimals = 0 if stock.get('purchase_kind') in {'piece','pack'} else 1
+                if not isfinite(quantity) or not 0 < quantity <= 1000000 or quantity != round(quantity,decimals):
+                    raise ValueError('Enter a positive material quantity with up to one decimal place' if decimals else 'Enter a positive whole material quantity')
                 shares = [(req, *_required_material_volume([a for a in stock['allocations']
                     if a['object_id'] == object_id and a['material_requirement_id'] == req], purchase_kind=stock['purchase_kind']))
                     for req in group['requirement_ids']]
@@ -2070,6 +2178,7 @@ def save_object_detail_material_edits(
                     norm_rows[req]={'estimate_id':estimate_id,'object_id':object_id,'company_id':company_id,
                         'material_requirement_id':req,'quantity_per_item':quantity*amount/total/current_quantity,
                         'unit':{'m²':'m2','m³':'m3','piece':'ea'}.get(unit,unit),'source_line_id':None}
+                auto_purchase.add(group['selection_key'])
                 continue
             if field == 'sheet_material':
                 sheet_choices.setdefault((object_id, group_id), {})['choice'] = str(edit.get('value') or '')
@@ -2094,8 +2203,8 @@ def save_object_detail_material_edits(
         if not plan.get("parts_check_source"):
             raise ValueError("A saved material plan is required to edit materials.")
         amount = _number(edit.get("value"), -1)
-        if not isfinite(amount) or amount < 0.0001 or amount >= 10_000_000_000 or amount != round(amount, 4):
-            raise ValueError("Enter a positive quantity with up to four decimal places.")
+        if not isfinite(amount) or amount < 0.0001 or amount >= 10_000_000_000 or amount != round(amount, 1):
+            raise ValueError("Enter a positive quantity with one decimal place.")
         if field == "purchase_quantity" and line_id.startswith("__material_purchase__:"):
             key = line_id.removeprefix("__material_purchase__:")
             if key not in owned:
@@ -2172,11 +2281,14 @@ def save_object_detail_material_edits(
             **({'front_preview': front_preview} if front_preview is not None else {}),
             **({'sheet_edits': sheet_choices} if sheet_choices else {}),
         )
-    if not norm_rows and not purchases and object_quantity is None and not front_choices and not sheet_choices:
+    if not norm_rows and not purchases and object_quantity is None and not front_choices and not sheet_choices and not unit_price_edits:
         upsert_rfq_estimate_lines(client, lines=labor_edits)
         if labor_edits:
-            _recalculate_object_estimate_totals(client, estimate_id=estimate_id, object_id=object_id,
-                                                object_row=obj, plan_snapshot=plan, approved=False)
+            summary = _recalculate_object_estimate_totals(client, estimate_id=estimate_id, object_id=object_id,
+                                                object_row=obj, plan_snapshot=plan, approved=False, include_receipt=True)
+            if summary and summary.get('_object_detail_receipt'):
+                plan = {**plan,'_object_detail_receipts':{object_id:summary['_object_detail_receipt']},
+                        '_material_plan_updated_at':plan_record.get('updated_at')}
         receipt = Future()
         receipt.set_result(plan)
         return receipt
@@ -2194,6 +2306,7 @@ def save_object_detail_material_edits(
         quantity_edits={object_id: object_quantity} if object_quantity is not None else None,
         norm_edits={(object_id, key): row for key, row in norm_rows.items()},
         purchase_edits=purchases,
+        unit_price_edits=unit_price_edits,
         front_choice_edits=front_choices,
         sheet_edits=sheet_choices,
         **({'front_preview': front_preview} if front_preview is not None else {}),
@@ -2230,6 +2343,7 @@ def front_material_preview_receipt(*, estimate_id, object_id, plan):
                       "batch_excl_vat": _detail_batch_net(summary),
                       "total": summary["self_cost_total"], "partial": summary["partial"]},
         "labor": summary.get("labor"), "overhead": summary.get("overhead"),
+        "labor_hourly_rate": summary.get('labor_hourly_rate',50),
         "part_coating": summary.get('part_coating'),
         "subcontracted_work": summary.get("subcontracted_work", {}),
         'solid_wood': summary.get('solid_wood'),
@@ -2237,6 +2351,40 @@ def front_material_preview_receipt(*, estimate_id, object_id, plan):
         "labor_block_hours": {**{key: value["hours"] for key, value in summary["labor_blocks"].items() if value},
                               **{key: value["hours"] for key, value in summary.get("labor_work", {}).items() if value}},
     }
+
+
+def _saved_pricing_context(obj, lines, plan):
+    """Reuse this object's accepted costing inputs for a price-only write."""
+    records = lines.to_dict('records')
+    saved = next((row.get('raw_agent_json') for row in records if row.get('source') == _FULL_COST_SOURCE), None)
+    if not isinstance(saved, dict) or not saved.get('labor') or not saved.get('labor_blocks') or not isinstance(saved.get('part_coating'), dict):
+        return None
+    overhead = saved.get('overhead') or {}
+    if (overhead.get('status') != 'ready' or _number(overhead.get('capacity_hours'), 0) <= 0
+            or any(str(overhead.get(key)) != str(obj.get(key)) for key in ('company_id','object_id','estimate_id'))):
+        return None
+    settings = {'vat_percent':overhead['vat_percent'], 'production_monthly_hours':overhead['capacity_hours'],
+                'capacity_source':overhead.get('capacity_source')}
+    monthly = {}
+    for row in overhead['lines']:
+        raw = row.get('raw_agent_json') or {}
+        column = raw.get('source_column')
+        if not column:
+            return None
+        if 'percent' in raw:
+            settings[column] = raw['percent']
+        else:
+            monthly[column] = row['monthly_cost']
+            if raw.get('production_capacity_audit') is not None:
+                settings['production_capacity_audit'] = raw['production_capacity_audit']
+    for policy, _label, setting, basis, _default in _MATERIAL_POLICY_SPECS:
+        record = next((row for row in records if row.get('source') == 'pricing_policy'
+                       and (row.get('raw_agent_json') or {}).get('policy') == f'{policy}_percent_of_{basis}'), None)
+        if record is None:
+            return None
+        settings[setting] = record['raw_agent_json']['percent']
+    return {'settings':settings,'monthly':monthly,'plan':plan,'parts':{},'machinery':{},
+            'preserve_labor':True,'pricing_only':True,'labor_hourly_rate':saved.get('labor_hourly_rate',50)}
 
 
 def apply_material_plan_allocations(
@@ -2249,6 +2397,8 @@ def apply_material_plan_allocations(
     object_contexts: dict[str, dict[str, Any]] | None = None,
     protected_approval_objects: set[str] | None = None,
     preserve_labor: bool = False,
+    pricing_only: bool = False,
+    source_lines: Any = None,
 ) -> dict[str, dict[str, Any]]:
     """Project rounded purchase costs back into the owning Object Detail rows."""
     # A partial plan is still authoritative for the requirements it actually
@@ -2300,10 +2450,14 @@ def apply_material_plan_allocations(
         if isinstance(row, dict)
     }
     checked_objects = plan_snapshot.get("parts_check") or {}
-    changed_purchase_objects = {oid for oid, req in changed_requirements or () if req.startswith(('__purchase_row__:', 'additional-material-'))}
+    changed_purchase_objects = {oid for oid, req in changed_requirements or () if req.startswith(('__purchase_row__:', 'additional-material-', '__coating_material__:'))}
     if not changed_purchase_objects and not allocation_costs and not assumption_fallbacks and not checked_objects and not changed_quantity_objects:
         return {}
-    lines_df = fetch_rfq_estimate_lines(client, estimate_id)
+    lines_df = source_lines if source_lines is not None else fetch_rfq_estimate_lines(client, estimate_id)
+    published_materials = {}
+    def publish_material(line_id, values):
+        published_materials[line_id] = values
+        update_rfq_estimate_line(client, estimate_id=estimate_id, line_id=line_id, values=values)
     affected_object_ids: set[str] = set()
     for _, item in lines_df.iterrows():
         line = item.to_dict()
@@ -2330,9 +2484,7 @@ def apply_material_plan_allocations(
         }
         if assumption is not None:
             rationale = (assumption.get("assumption_price") or {}).get("rationale") or []
-            update_rfq_estimate_line(
-                client,
-                estimate_id=estimate_id,
+            publish_material(
                 line_id=str(line.get("line_id") or ""),
                 values={
                     "item_name": str(assumption["source_name"]),
@@ -2349,9 +2501,7 @@ def apply_material_plan_allocations(
             )
             affected_object_ids.add(object_id)
             continue
-        update_rfq_estimate_line(
-            client,
-            estimate_id=estimate_id,
+        publish_material(
             line_id=str(line.get("line_id") or ""),
             values={
                 "unit_cost": None,
@@ -2396,18 +2546,19 @@ def apply_material_plan_allocations(
                 status="review_required", progress_percent=100, progress_label="material_plan_needs_review",
             )
             continue
-        object_rows = fetch_rfq_estimate_lines_for_object(
-            client,
-            estimate_id=estimate_id,
-            object_id=object_id,
-        )
+        if pricing_only:
+            import pandas as pd
+            object_rows = pd.DataFrame([{**row, **published_materials.get(row.get('line_id'), {})}
+                for row in lines_df.to_dict('records') if str(row.get('object_id')) == object_id])
+        else:
+            object_rows = fetch_rfq_estimate_lines_for_object(client, estimate_id=estimate_id, object_id=object_id)
         object_context = (object_contexts or {}).get(object_id)
         if object_context is None:
             object_context = _object_material_context(client, estimate_id=estimate_id, object_id=object_id)
-        settings = _first_row(fetch_company_overhead_settings(
-            client,
-            str(object_context.get("company_id") or ""),
-        ))
+        reused_context = _saved_pricing_context({**object_context,'object_id':object_id,'estimate_id':estimate_id},
+                                               object_rows, plan_snapshot) if pricing_only else None
+        settings = reused_context['settings'] if reused_context else full_context['settings'] if full_context else _first_row(
+            fetch_company_overhead_settings(client, str(object_context.get('company_id') or '')))
         primary_material_total, coating_material_total = _material_policy_base_totals(object_rows)
         policy_lines = _material_policy_lines(
             estimate_id=estimate_id,
@@ -2434,26 +2585,28 @@ def apply_material_plan_allocations(
             policy_ids = {row["line_id"] for row in policy_lines}
             object_rows = pd.DataFrame([row for row in object_rows.to_dict("records")
                                         if row.get("line_id") not in policy_ids] + policy_lines)
-        if plan_snapshot.get("parts_check_source") and full_context is None:
+        if plan_snapshot.get("parts_check_source") and full_context is None and reused_context is None:
             full_context = _full_cost_context(
                 client, {**object_context, "estimate_id": estimate_id}, plan_snapshot, settings,
                 **({"preserve_labor": True} if preserve_labor else {}),
             )
+        object_cost_context = reused_context or full_context
         cost_summary = _recalculate_object_estimate_totals(
             client,
             estimate_id=estimate_id,
             object_id=object_id,
-            **({"plan_snapshot": plan_snapshot, "cost_context": full_context} if full_context is not None else {}),
+            **({"plan_snapshot": plan_snapshot, "cost_context": object_cost_context} if object_cost_context is not None else {}),
             **({"object_row": object_context, "settings": settings, "lines_df": object_rows,
                 "published_policy_lines": policy_lines,
                 "approved": None if object_id in (protected_approval_objects or ()) else False}
                if changed_requirements is not None else {}),
         )
+        status = "review_required" if review_required or (cost_summary and cost_summary.get("partial")) else "completed"
         update_rfq_object_estimate_progress(
             client,
             estimate_id=estimate_id,
             object_id=object_id,
-            status="review_required" if review_required or (cost_summary and cost_summary.get("partial")) else "completed",
+            status=status,
             progress_percent=100,
             progress_label="material_plan_needs_review" if review_required else "materials_costed",
         )
@@ -2465,6 +2618,7 @@ def apply_material_plan_allocations(
             receipts[object_id]['approved'] = cost_summary.get('approved', bool(object_context.get('approved')))
             receipts[object_id]['proposal_input_basis'] = cost_summary.get('basis_sha256')
             receipts[object_id]['updated_at'] = cost_summary.get('object_updated_at')
+            receipts[object_id]['status'] = status
     return receipts
 
 
@@ -2836,6 +2990,7 @@ def _recalculate_object_estimate_totals(
     published_policy_lines: list[dict[str, Any]] | None = None,
     plan_snapshot: dict[str, Any] | None = None,
     cost_context: dict[str, Any] | None = None,
+    include_receipt: bool = False,
 ) -> dict[str, Any] | None:
     if object_row is None:
         objects_df = fetch_rfq_object_estimates(client, estimate_id)
@@ -2909,8 +3064,14 @@ def _recalculate_object_estimate_totals(
             version = (written or {}).get('updated_at') if isinstance(written, dict) else None
         else:
             version = object_row.get('updated_at')
-        return {**summary, 'object_updated_at': version,
-                **({'approved': effective_approval} if effective_approval is not None else {})}
+        result = {**summary, 'object_updated_at': version,
+                  **({'approved': effective_approval} if effective_approval is not None else {})}
+        if include_receipt:
+            receipt = _project_detail_receipt({**obj,'updated_at':version,
+                'approved':effective_approval if effective_approval is not None else obj.get('approved')},lines_df,plan_snapshot,summary)
+            receipt.update(updated_at=version,proposal_input_basis=summary.get('basis_sha256'),status=obj.get('status'))
+            result['_object_detail_receipt'] = receipt
+        return result
     if checked_material_plan:
         material_total /= _number(object_row.get("quantity"), 1) or 1
     employer_load = round(labor_base_total * employer_load_percent / 100, 2)

@@ -20,10 +20,10 @@ def _caption(text):
     return f'<p class="object-detail-cnc-caption">{escape(text)}</p>'
 
 
-def _summary_row(block, label, *, total=False, quantity=1, payroll_share=None):
+def _summary_row(block, label, *, total=False, quantity=1, payroll_share=None, hourly_rate=50):
     from decimal import Decimal, ROUND_HALF_UP
     multiplier = Decimal(str(quantity))
-    pay = ((Decimal(str(block['planned_minutes'])) * multiplier * 50 / 60)
+    pay = ((Decimal(str(block['planned_minutes'])) * multiplier * Decimal(str(hourly_rate)) / 60)
            if payroll_share is not None else Decimal(str(block['base_labor_ils'])) * multiplier
            ).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
     values = [label, f'{block["active_minutes"] * multiplier:g}', f'{block["planned_minutes"] * multiplier:.2f}', _money(pay)]
@@ -80,7 +80,7 @@ def _partial(result):
     return bool(result["common_roles_for_review"] or any(block["issues"] for block in result["blocks"]))
 
 
-def assembly_breakdown_html(result, *, quantity=1, payroll_share=None, inline=False):
+def assembly_breakdown_html(result, *, quantity=1, payroll_share=None, inline=False, include_details=True, hourly_rate=50):
     if not result or not result["blocks"]:
         return ""
     headers = "".join(
@@ -89,17 +89,17 @@ def assembly_breakdown_html(result, *, quantity=1, payroll_share=None, inline=Fa
                       if payroll_share is not None else ("Block", "Active min", "Planned min", "Base labor"))
     )
     rows = "".join(
-        _summary_row(block, block["block_id"] + (" · review" if block["issues"] and not inline else ""), quantity=quantity, payroll_share=payroll_share)
+        _summary_row(block, block["block_id"] + (" · review" if block["issues"] and not inline else ""), quantity=quantity, payroll_share=payroll_share, hourly_rate=hourly_rate)
         for block in result["blocks"]
     )
     table = (
         '<div class="object-detail-table object-detail-assembly-table" role="table" aria-label="Block Assembly estimate">'
         f'<div class="object-detail-table-head-row" role="row">{headers}</div>{rows}'
-        + _summary_row(result, "Subtotal" if _partial(result) and not inline else "Total", total=True, quantity=quantity, payroll_share=payroll_share) + '</div>'
+        + _summary_row(result, "Subtotal" if _partial(result) and not inline else "Total", total=True, quantity=quantity, payroll_share=payroll_share, hourly_rate=hourly_rate) + '</div>'
     )
     captions = (_caption(f'For {quantity:g} finished items') if quantity != 1 else '') if payroll_share is not None else _caption(
         f'Per finished item · ₪{result["hourly_base_ils"]:g}/h base wage · payroll costs excluded')
-    details = "".join(_details(block, quantity=quantity) for block in result["blocks"])
+    details = "".join(_details(block, quantity=quantity) for block in result["blocks"]) if include_details else ''
     if inline:
         return captions + table + details
     return (

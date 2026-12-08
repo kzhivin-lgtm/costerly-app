@@ -476,3 +476,65 @@ def test_approval_and_manual_purchase_publish_review_order_with_scoped_costs(mon
     )
     assert overrides == {override_key: 5}
     assert objects["A"]["approved"] and purchase_quantities() == {"A": 2, "B": 5}
+
+
+def test_price_only_job_never_replans_purchases_or_reads_purchase_overrides(monkeypatch):
+    import pandas as pd
+    from tests.test_material_engine_adapter import _catalogs,_offer,_facts
+    from use_cases.material_engine_adapter import material_plan_snapshot,build_material_plan
+    from use_cases import estimation
+    saved=material_plan_snapshot(build_material_plan(facts_by_object={
+        oid:_facts(oid,'side',length=1200,width=600) for oid in ('A','B')},catalogs=_catalogs(_offer('company',price='100'))))
+    key=saved['lines'][0]['selection_key'];calls=[]
+    monkeypatch.setattr(runtime,'fetch_rfq_estimate_material_plan',lambda *a:pd.DataFrame([{'plan_payload':saved}]))
+    monkeypatch.setattr(runtime,'fetch_rfq_object_estimates',lambda *a:pd.DataFrame([
+        {'object_id':oid,'quantity':1} for oid in ('A','B')]))
+    monkeypatch.setattr(runtime,'fetch_rfq_estimate_material_purchase_overrides',lambda *a:pytest.fail('Unchanged purchase overrides read'))
+    monkeypatch.setattr(runtime,'settle_material_purchases',lambda *a,**k:pytest.fail('Unchanged purchasing recomputed'))
+    monkeypatch.setattr(runtime,'upsert_rfq_estimate_material_plan',lambda *a,**k:None)
+    monkeypatch.setattr(estimation,'apply_material_plan_allocations',lambda *a,**k:calls.append(k) or {})
+    changed=runtime._recalculate_edited_material_lines(object(),'e','r','c',set(),set(),{},{},{},unit_price_edits={key:175})
+    assert calls[0]['pricing_only'] and calls[0]['preserve_labor']
+    assert {oid for oid,_ in calls[0]['changed_requirements']}=={'A','B'}
+    assert changed['lines'][0]['purchase_quantity']==saved['lines'][0]['purchase_quantity']
+
+
+@pytest.mark.parametrize('publication',[None,{'updated_at':'accepted-plan'}])
+def test_coating_price_job_reuses_lines_and_updates_only_matching_inhouse_owners(monkeypatch,publication):
+    import pandas as pd
+    from use_cases import estimation
+    import db.repositories as repository
+    saved={'status':'planned','lines':[],'object_material_costs':[]}
+    rows=pd.DataFrame([{'object_id':oid,'source':estimation._FULL_COST_SOURCE,'raw_agent_json':{
+        'part_coating':{'batches':[{'finish':finish,'route':route}]}}}
+        for oid,finish,route in [('A','lacquer','in_house'),('B','lacquer','in_house'),
+                                 ('C','oil','hand_application'),('D','lacquer','subcontractor')]])
+    calls=[]
+    monkeypatch.setattr(runtime,'fetch_rfq_estimate_material_plan',lambda *a:pd.DataFrame([{'plan_payload':saved}]))
+    monkeypatch.setattr(runtime,'fetch_rfq_object_estimates',lambda *a:pd.DataFrame([
+        {'object_id':oid,'quantity':1} for oid in ('A','B','C','D')]))
+    monkeypatch.setattr(runtime,'fetch_rfq_estimate_material_purchase_overrides',lambda *a:pytest.fail('Unchanged purchases read'))
+    monkeypatch.setattr(runtime,'settle_material_purchases',lambda *a,**k:pytest.fail('Unchanged purchasing recalculated'))
+    monkeypatch.setattr(repository,'fetch_rfq_estimate_lines',lambda *a:calls.append('lines') or rows)
+    monkeypatch.setattr(estimation,'apply_material_plan_allocations',lambda *a,**k:calls.append(k) or {'A':{'updated_at':'accepted-object'}})
+    monkeypatch.setattr(runtime,'upsert_rfq_estimate_material_plan',lambda *a,**k:publication)
+    result=runtime._recalculate_edited_material_lines(object(),'e','r','c',set(),set(),{},{},{},
+        unit_price_edits={'__coating_material__:lacquer':30})
+    assert calls[0]=='lines' and len(calls)==2
+    assert calls[1]['source_lines'] is rows
+    assert calls[1]['changed_requirements']=={('A','__coating_material__:lacquer'),('B','__coating_material__:lacquer')}
+    assert calls[1]['protected_approval_objects']=={'C','D'}
+    assert result['_object_detail_receipts']['A']['updated_at']=='accepted-object'
+    assert result.get('_material_plan_updated_at')==(publication or {}).get('updated_at')
+
+
+def test_combined_material_and_price_save_returns_both_accepted_object_receipts(monkeypatch):
+    monkeypatch.setattr(runtime,'get_supabase_client',lambda:object())
+    monkeypatch.setattr(runtime,'_recalculate_front_panel_materials',lambda *a,**k:{
+        '_object_detail_receipts':{'A':{'updated_at':'material-write'}}})
+    monkeypatch.setattr(runtime,'_recalculate_edited_material_lines',lambda *a,**k:{
+        '_object_detail_receipts':{'B':{'updated_at':'price-write'}},'_material_plan_updated_at':'price-plan'})
+    result=runtime._recalculate_material_plan_job(estimate_id='e',run_id='r',company_id='c',
+        sheet_edits={('A','scope'):{'choice':'mdf@17'}},unit_price_edits={'old-offer':175})
+    assert result['_object_detail_receipts']=={'A':{'updated_at':'material-write'},'B':{'updated_at':'price-write'}}
+    assert result['_material_plan_updated_at']=='price-plan'

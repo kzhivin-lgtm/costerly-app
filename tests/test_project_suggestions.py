@@ -49,3 +49,37 @@ def test_suggestion_catalog_pages_are_company_scoped_and_partner_only():
     assert result['company_id']=='company'
     assert len(result['organizations'])==len(result['projects'])==1001
     assert reads==[('organizations',0),('organizations',1000),('projects',0),('projects',1000)]
+
+
+def test_pending_project_caption_uses_company_markup_before_estimation_completes(monkeypatch):
+    import pandas as pd
+    import streamlit as st
+    from screens import file_review
+    st.session_state.clear()
+    calls = []
+    monkeypatch.setattr(file_review,'get_supabase_client',lambda:object())
+    def settings(client, company):
+        calls.append(company)
+        return pd.DataFrame([{'sale_price_markup_percent':80}])
+    monkeypatch.setattr('db.repositories.fetch_company_overhead_settings',settings)
+    file_review._prepare_objects_estimation_seed(objects=[{'object_id':'one','name':'Cabinet','quantity':1}],
+        object_edits={},ignored_object_ids=set(),company_id='company')
+    assert calls == ['company']
+    assert st.session_state.objects_estimation_seed_rows[0]['suggestion'] == 'suggested: SC + 80%'
+    assert st.session_state.objects_estimation_seed_rows[0]['status'] == 'pending'
+
+
+def test_project_features_follow_visible_panels_lighting_and_owned_solid_wood():
+    from use_cases.estimation import _object_visible_materials
+    plan = {'lines':[
+        {'selection_key':'mdf_hdf|board_type=mdf|thickness=17','allocations':[
+            {'object_id':'one','part_id':'physical:door_front:0','area_mm2':1000000}]},
+        {'selection_key':'timber_solid_wood_panel|thickness=40','allocations':[
+            {'object_id':'one','part_id':'physical:worktop:0'}]},
+        {'selection_key':'hardware_electrical_component','display_name':'LED strip','allocations':[{'object_id':'one','part_id':'opaque-led'}]},
+        {'selection_key':'timber_solid_wood_panel|thickness=60','allocations':[{'object_id':'other','part_id':'physical:worktop:1'}]},
+    ]}
+    caption = _object_visible_materials(plan,{},'one')
+    assert 'Visible panels' in caption and '40 mm solid wood worktop' in caption and 'LED' in caption
+    assert '60 mm' not in caption
+    assert _object_visible_materials({'lines':[]},{},'one') == ''

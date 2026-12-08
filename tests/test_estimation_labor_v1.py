@@ -47,8 +47,13 @@ class LaborV1Test(TestCase):
         self.assertEqual(sum(manual["panel_saw"]["drilling"].values()), 25)
         html = _comparison_html(manual)
         self.assertIn("Sheet Processing", html)
-        self.assertIn("Confirm iron-on tape", html)
-        self.assertIn("Panel saw and manual work", html)
+        self.assertNotIn("Confirm iron-on tape", html)
+        self.assertNotIn("Operation minutes", html)
+        from screens.estimation_labor_v1 import _labor_html
+        full = _labor_html({'status':'ready', 'result':manual}, overlay_revision='revision', object_id=oid)
+        self.assertIn('Panel Saw and Manual Work', full)
+        self.assertIn('data-cost-band="panel-saw"', full)
+        self.assertIn('data-line-id="sheet-processing"', full)
         self.assertEqual(html.count('data-sheet-processing-route'), 2)
         self.assertNotIn('Subcontractor sheet rates', html)
 

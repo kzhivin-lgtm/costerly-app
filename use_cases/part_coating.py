@@ -227,6 +227,7 @@ def coating_material_rows(audit):
         rows.append({'item': f"{batch['label']} (subcontractor)" if outsourced else batch['label'],
                      'material_family': 'subcontractor_service' if outsourced else 'wood_coatings', 'price_source': 'A',
                      'is_coating': True, 'coating_recipe': True, 'coating_service': outsourced,
+                     'coating_finish':batch['finish'],
                      'required_material_value': area, 'required_material_unit': 'm²',
                      'purchase_unit': 'm²', 'purchase_quantity_value': area,
                      'purchase_unit_cost': (round(amount / area, 4) if amount is not None else None)

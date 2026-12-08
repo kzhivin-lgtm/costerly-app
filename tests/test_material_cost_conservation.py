@@ -103,6 +103,30 @@ def test_exclusion_restore_and_reordering_do_not_duplicate_stock(authority):
     assert result['lines'] == material_plan_snapshot(build_material_plan(facts_by_object=facts, catalogs=catalog(authority)))['lines']
 
 
+@pytest.mark.parametrize('price',[0,175])
+def test_estimate_price_preserves_manual_units_exclusions_and_quantity_replanning(price):
+    from use_cases.material_engine_adapter import reprice_material_unit_prices, replan_material_norm_snapshot
+    plan, facts = saved_plan('company')
+    source = [{'raw_agent_json':{'facts':m}} for m in facts['first']['materials']]
+    front = next(g for g in sheet_panel_controls(plan,source,'first') if g['front'])
+    key = plan['lines'][0]['selection_key']
+    plan = settle_material_purchases(plan,overrides={object_purchase_key('first',key):{'purchase_quantity':2}})
+    plan['sheet_purchase_exclusions'] = {'first':{front['id']:{'part_ids':front['part_ids'],'requirement_ids':front['requirement_ids']}}}
+    plan = settle_material_purchases(plan,changed_keys={key})
+    before = deepcopy(plan)
+    edited, _ = reprice_material_unit_prices(plan,{key:price})
+    assert edited['lines'][0]['purchase_quantity'] == before['lines'][0]['purchase_quantity']
+    assert edited['lines'][0]['allocations'] == before['lines'][0]['allocations']
+    assert next(r for r in edited['object_material_costs'] if r['object_id']=='first' and r['material_requirement_id'] in front['requirement_ids'])['cost_ex_vat'] == 0
+    projected(edited,facts)
+    rebuilt, _ = replan_material_norm_snapshot(edited,{}, {'first':2,'second':1},{},changed_keys={key},quantity_ratios={'first':Decimal(2)})
+    rebuilt = settle_material_purchases(rebuilt,changed_keys={key})
+    rebuilt, _ = reprice_material_unit_prices(rebuilt,overrides=edited['material_unit_price_overrides'])
+    assert rebuilt['lines'][0]['price_per_purchase_unit'] == price
+    projected(rebuilt,facts)
+    assert plan == before
+
+
 @pytest.mark.parametrize('difference, expected', [('same', 1), ('reference', 2), ('thickness', 2), ('finish', 2), ('no_note', 2), ('partial_note', 2)])
 def test_incomplete_price_key_shares_only_source_proven_compatible_stock(difference, expected):
     facts = physical_facts()

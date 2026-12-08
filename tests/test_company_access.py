@@ -1522,7 +1522,7 @@ def test_price_catalog_formats_ils_without_mislabeling_foreign_currency():
     )
 
     assert ils == "₪1\u202f200 / m2"
-    assert usd == "USD 1\u202f200.5 / sheet"
+    assert usd == "USD 1\u202f201 / sheet"
     assert "₪" not in usd
 
 
@@ -3046,7 +3046,7 @@ def test_labor_input_change_synchronizes_editable_totals():
 
     company_profile._sync_labor_totals("labor_test", "hourly_rate")
 
-    assert company_profile.st.session_state["labor_test_total_hourly_cost"] == "₪62.50"
+    assert company_profile.st.session_state["labor_test_total_hourly_cost"] == "₪63"
     assert company_profile.st.session_state["labor_test_total_monthly_cost"] == "₪10\u202f000"
 
 
@@ -3147,7 +3147,7 @@ def test_labor_existing_worker_opens_prefilled_edit_form(monkeypatch):
     assert fields["Hourly Rate"].value == "50"
     assert fields["Average Hours per Month"].value == "160"
     assert fields["Employment Factor"].value == "1.25"
-    assert fields["Total Hourly Cost"].value == "₪62.50"
+    assert fields["Total Hourly Cost"].value == "₪63"
     assert fields["Total Monthly Cost"].value == "₪10\u202f000"
     assert fields["Total Hourly Cost"].disabled is False
     assert fields["Total Monthly Cost"].disabled is False

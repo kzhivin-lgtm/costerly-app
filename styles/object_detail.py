@@ -657,7 +657,7 @@ def apply_object_detail_css() -> None:
         .object-detail-work-row[data-labor-detail="cnc"] > .object-detail-work-body > .object-detail-work-row { --object-detail-work-indent: 56px; }
 
         .object-detail-sheet-route { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 12px 12px 12px calc(var(--object-detail-work-indent) + 11px); }
-        .object-detail-sheet-route label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+        .object-detail-sheet-route label { display: inline-flex; align-items: center; gap: 6px; margin: 0; min-height:34px; font:400 13px/1.24 var(--font-sans); }
         .object-detail-sheet-route input { margin: 0; accent-color: var(--color-accent); }
         .object-detail-sheet-supplier { margin-left: calc(var(--object-detail-work-indent) + 11px); width: calc(100% - var(--object-detail-work-indent) - 11px); }
         .object-detail-sheet-supplier td:last-child { text-align: right; }
@@ -866,7 +866,18 @@ def apply_object_detail_css() -> None:
         details:not([open]) > summary .object-detail-disclosure-title::before {
             content: "▸";
         }
-        .object-detail-work-row > .object-detail-leaf-summary .object-detail-cost-title::before { display: none; content: none; border: 0; }
+        .object-detail-work-row > .object-detail-leaf-summary .object-detail-cost-title::before,
+        .object-detail-group--leaf .object-detail-group-title::before { visibility: hidden; content: "▸"; }
+        .object-detail-work-row[data-cost-band="part-coating"] > :is(summary, .object-detail-leaf-summary) .object-detail-cnc-count { display: inline; }
+        .object-detail-group--leaf > .object-detail-group-summary { cursor: default; }
+        .object-detail-cost-band > .object-detail-band-summary .object-detail-table-head { padding-inline: 12px; }
+        .object-detail-labor-table[open] > .object-detail-band-summary .object-detail-cost-title { flex-wrap: wrap; }
+        .object-detail-cost-body:not(:has(> .object-detail-material-group[open])) > .object-detail-material-column-headings { display: none; }
+        .object-detail-labor-table > summary .object-detail-overlay-actions { position: static; display: inline-flex; margin-left: 18px; }
+        .object-detail-labor-table:not([open]) > summary :is(.object-detail-overlay-actions, .object-detail-work-cost-split) { display: none; }
+        .object-detail-labor-table > summary .object-detail-work-cost-split { margin: 0 0 0 18px; font-size: 13px; }
+        .object-detail-work-row[data-cost-band="part-production"] > .object-detail-work-body > .object-detail-cnc-elements .object-detail-elements > summary { padding-left: 32px; }
+        .object-detail-work-row > :is(summary, .object-detail-leaf-summary):has(.object-detail-material-input) .object-detail-table-cell { min-height: 51px; }
 
         .object-detail-group-total {
             display: flex;
@@ -934,7 +945,7 @@ def apply_object_detail_css() -> None:
         }
         .object-detail-front-panels-size {
             grid-area: 1 / 1;
-            padding: 8px 34px 8px 10px;
+            padding: 8px 22px;
             border: 1px solid transparent;
             visibility: hidden;
             white-space: pre;
@@ -946,7 +957,7 @@ def apply_object_detail_css() -> None:
             grid-area: 1 / 1;
             width: 100%;
             max-width: none;
-            padding: 8px 34px 8px 10px;
+            padding: 8px 22px;
             border: 1px solid rgba(42, 31, 44, 0.14);
             border-radius: 8px;
             appearance: none;
@@ -987,6 +998,7 @@ def apply_object_detail_css() -> None:
             border-color: rgba(128, 73, 198, 0.58);
             box-shadow: 0 0 0 3px rgba(128, 73, 198, 0.14);
         }
+        .object-detail-material-input[data-unit-price-edited] { border-color: var(--color-accent); }
 
         .object-detail-material-input .object-detail-cell-input {
             width: auto;
@@ -1010,15 +1022,26 @@ def apply_object_detail_css() -> None:
         }
 
         .object-detail-material-input--required .object-detail-cell-input {
-            display: block;
-            flex: 0 1 auto;
+            display: flex;
+            grid-column: 2;
             border-radius: 7px;
-            padding: 6px 0;
+            padding: 0;
+            line-height: 1.24;
             text-align: center;
         }
 
+        .object-detail-material-input--required {
+            display: inline-grid;
+            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        }
+
+        .object-detail-material-input--required > .object-detail-material-input-unit {
+            grid-column: 3;
+            justify-self: start;
+        }
+
         .object-detail-material-input--required:focus-within .object-detail-cell-input {
-            flex: 1 1 auto;
+            grid-column: 1 / -1;
             padding-inline: 4px;
         }
 
@@ -1408,8 +1431,8 @@ def apply_object_detail_css() -> None:
         @keyframes object-detail-options-spin { to { transform:rotate(360deg); } }
         .object-detail-sheet-editor { padding:12px; display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:rgba(128,73,198,.045);border-bottom:1px solid rgba(42,31,44,.12); }
         .object-detail-sheet-select { display:inline-grid;position:relative;max-width:100%;min-width:0; }
-        .object-detail-sheet-select-size { grid-area:1/1;visibility:hidden;white-space:nowrap;font:400 13px/1.24 var(--font-sans);padding:7px 40px 7px 12px; }
-        .object-detail-sheet-editor select { grid-area:1/1;appearance:none;min-width:0;width:100%;color:inherit;background:white;border:1px solid rgba(42,31,44,.18);border-radius:6px;padding:7px 38px 7px 12px;min-height:34px;font:400 13px/1.24 var(--font-sans); }
+        .object-detail-sheet-select-size { grid-area:1/1;visibility:hidden;white-space:nowrap;font:400 13px/1.24 var(--font-sans);padding:7px 26px; }
+        .object-detail-sheet-editor select { grid-area:1/1;appearance:none;min-width:0;width:100%;color:inherit;background:white;border:1px solid rgba(42,31,44,.18);border-radius:6px;padding:7px 25px;min-height:34px;font:400 13px/1.24 var(--font-sans); }
         .object-detail-sheet-select::after { content:'';position:absolute;right:14px;top:calc(50% - 5px);width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);pointer-events:none; }
         .object-detail-sheet-editor-actions { display:flex;align-items:center;gap:12px; }
         .object-detail-sheet-editor button { font:400 13px/1.24 var(--font-mono);min-height:34px;padding:6px 12px;color:inherit;background:white;border:1px solid rgba(42,31,44,.18);border-radius:6px; }

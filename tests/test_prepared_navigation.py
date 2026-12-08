@@ -72,7 +72,8 @@ def test_approval_labor_read_join_matches_sequential_and_reuses_committed_plan(m
         if plan is None: plan = plan_loader(client, "e").iloc[0]["plan_payload"]
         return {"status": "ready", "plan": plan, "machinery": machinery_loader(client, "c")}
     monkeypatch.setattr(labor, "_load_object_sheet", sheet)
-    args = dict(identity=("c", "r", "e", "one"), parts_loader=parts, plan_loader=plans, machinery_loader=machines)
+    args = dict(identity=("c", "r", "e", "one"), parts_loader=parts, plan_loader=plans, machinery_loader=machines,
+                wage_loader=lambda *_: 125)
     expected = labor.load_object_labor(object(), **args)
     parallel = True
     assert labor.load_object_labor(object(), **args, parallel_reads=True) == expected
@@ -516,6 +517,7 @@ def test_last_estimate_cost_context_reads_overlap_but_keep_identical_inputs(monk
     barrier = Barrier(4)
     parallel = False
     client = object()
+    monkeypatch.setattr("db.repositories.fetch_company_production_labor_rate", lambda *_: 125)
     def read(value):
         if parallel:
             barrier.wait(timeout=2)
@@ -527,6 +529,7 @@ def test_last_estimate_cost_context_reads_overlap_but_keep_identical_inputs(monk
     obj = {"company_id": "c", "run_id": "r", "estimate_id": "e"}
     plan = {"current": True}
     original = e._full_cost_context(client, obj, plan, {})
+    assert original["labor_hourly_rate"] == 125
     parallel = True
     assert e._full_cost_context(client, obj, plan, {}, parallel_reads=True) == original
 
@@ -592,6 +595,7 @@ def test_last_estimate_warm_prices_overlap_without_changing_canonical_result(mon
 
 def test_last_estimate_context_failure_never_starts_cost_writes(monkeypatch):
     from use_cases import estimation as e
+    monkeypatch.setattr("db.repositories.fetch_company_production_labor_rate", lambda *_: 125)
     monkeypatch.setattr(e, "with_production_capacity", lambda *a: {})
     monkeypatch.setattr(e, "fetch_company_overhead_monthly", lambda *a: pd.DataFrame())
     monkeypatch.setattr(e, "load_sheet_processing_machinery", lambda *a: {})
@@ -630,3 +634,37 @@ def test_live_sheet_upgrade_publishes_costs_once_and_preserves_labor(monkeypatch
     assert plan["lines"][0]["object_purchases"]["b"] == {"quantity": 0, "total": 50}
     assert not estimation._upgrade_live_sheet_costs(object(), estimate_id="e", company_id="c", plan=plan)
     assert len(writes) == 2
+
+
+def test_committed_receipts_update_project_without_rereading_unchanged_inputs(monkeypatch):
+    from use_cases import estimation as e
+    objects=[{'object_id':oid,'company_id':'c','object_name':oid,'quantity':1,'status':'completed',
+        'approved':True,'self_cost_ex_vat':cost} for oid,cost in [('A',100),('B',200)]]
+    plan={'status':'planned','lines':[]}
+    stamp=['before']
+    summaries=[{'object_id':oid,'source':e._FULL_COST_SOURCE,'raw_agent_json':{'basis_sha256':'basis-'+oid,'partial':False}}
+               for oid in ('A','B')]
+    settings={'vat_percent':18,'sale_price_markup_percent':80,'delivery_minimum':600,'installation_minimum':800}
+    monkeypatch.setattr(e,'get_supabase_client',object)
+    monkeypatch.setattr(e,'_assert_screen_estimate_access',lambda *a:None)
+    monkeypatch.setattr(e,'fetch_rfq_object_estimates',lambda *a:pd.DataFrame(objects))
+    monkeypatch.setattr(e,'fetch_company_overhead_settings',lambda *a:pd.DataFrame([settings]))
+    monkeypatch.setattr(e,'fetch_rfq_estimate_material_plan',lambda *a:pd.DataFrame([
+        {'plan_payload':plan,'plan_status':'planned','updated_at':stamp[0]}]))
+    monkeypatch.setattr(e,'fetch_rfq_estimate_lines',lambda *a:pd.DataFrame(summaries))
+    monkeypatch.setattr(e,'fetch_rfq_estimate_pricing_overrides',lambda *a:pd.DataFrame([
+        {'field':'sale_price_unit','object_key':'B','value':777},
+        {'field':'sale_price_unit','object_key':'delivery','value':700}]))
+    cached=e.refresh_objects_estimation_prices('e',{'company_id':'c','rows':[{'object_key':oid,'name':oid} for oid in ('A','B')]},refresh_inputs=True)
+    objects[0].update(self_cost_ex_vat=200,quantity=2,approved=False)
+    summaries[0]['raw_agent_json']['basis_sha256']='new-A';stamp[0]='committed'
+    expected=e.refresh_objects_estimation_prices('e',cached,refresh_inputs=True)
+    for name in ('get_supabase_client','fetch_rfq_object_estimates','fetch_company_overhead_settings',
+                 'fetch_rfq_estimate_material_plan','fetch_rfq_estimate_lines','fetch_rfq_estimate_pricing_overrides'):
+        monkeypatch.setattr(e,name,lambda *a,**k:pytest.fail('Unchanged Project input read'))
+    receipts={'A':{'self_cost':{'excl_vat':200,'partial':False},'quantity':2,'approved':False,
+                   'status':'completed','proposal_input_basis':'new-A','updated_at':'accepted-write'}}
+    actual=e.project_from_committed_object_receipts(cached,receipts,{**plan,'_material_plan_updated_at':'committed'})
+    assert actual==expected
+    assert actual['rows'][1] is cached['rows'][1]
+    assert e.project_from_committed_object_receipts(cached,receipts,plan) is None

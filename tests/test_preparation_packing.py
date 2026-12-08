@@ -142,8 +142,8 @@ def test_preparation_leaves_are_editable_and_preserve_exact_source_hours():
     html=_labor_html({'status':'waiting_for_materials','preparation':result})
     assert 'data-field="labor_hours" data-line-id="trial-fit" data-original-value="0.5"' in html
     assert 'data-field="labor_hours" data-line-id="packing"' in html
-    assert 'A ↔ B' in html and '1 × 30 min' in html
-    assert 'A · S · 1 × 10 min' in html and 'B · S · 1 × 10 min' in html
+    assert 'A ↔ B' not in html and '1 × 30 min' not in html
+    assert 'A · S · 1 × 10 min' not in html and 'B · S · 1 × 10 min' not in html
     for key in ['trial-fit','packing']:
         summary=html.split(f'data-cost-band="{key}"',1)[1].split('</summary>',1)[0]
         assert 'contenteditable="true"' in summary

@@ -131,6 +131,8 @@ def read_objects(_client, estimate_id):
  names=json.loads(names_path.read_text()) if names_path.exists() else {}
  return pd.DataFrame([{**row,**({'object_name':names[row['object_id']]} if row['object_id'] in names else {}),**totals.get(row['object_id'],{}),**({'quantity':quantities[estimate_id+':'+row['object_id']]} if estimate_id+':'+row['object_id'] in quantities else {}),**({'approved':approvals[row['object_id']]} if row['object_id'] in approvals else {})} for row in sample['objects'] if row['estimate_id']==estimate_id])
 def read_plans(_client, estimate_id):
+ if scenario().get('unit_prices') and (STATE/'unit-prices-plan.json').exists():
+  return pd.DataFrame([{**sample['plans'][0],'plan_payload':json.loads((STATE/'unit-prices-plan.json').read_text())}])
  if scenario().get('shared_sheet_costs'):
   from tests.test_estimation_front_panels import _patch_witness
   from use_cases.material_engine_adapter import settle_material_purchases
@@ -143,6 +145,8 @@ def read_plans(_client, estimate_id):
   shared['sheet_panel_groups']={'one':sheet_panel_controls(shared,source,'one')}
   shared=settle_material_purchases(shared)
   shared=json.loads(json.dumps(shared).replace('"one"','"object-001"').replace('one:','object-001:'))
+  if scenario().get('overlay_header'):
+   shared['parts_check_source']={'estimate_id':estimate_id,'run_id':run_id,'overlay_revision':'fixture-header'}
   return pd.DataFrame([{**sample['plans'][0],'plan_payload':shared}])
  if scenario().get('additions') and (STATE/'additions-plan.json').exists():
   return pd.DataFrame([{**sample['plans'][0],'plan_payload':json.loads((STATE/'additions-plan.json').read_text())}])
@@ -384,6 +388,8 @@ labor.get_supabase_client = Client
 labor.load_parts_check = lambda **_: {'status':'ready', 'payload':parts}
 labor.fetch_rfq_estimate_material_plan = read_plans
 labor.load_sheet_processing_machinery = lambda *_: {'availability':{'finish_wet_spray_booth':'in_house'}} if scenario().get('coating') else {}
+import db.repositories as fixture_repositories
+fixture_repositories.fetch_company_production_labor_rate = lambda *_: scenario().get('labor_hourly_rate',50)
 _original_labor_loader = getattr(labor,'_ui_fixture_original_labor_loader',labor.load_object_labor)
 labor._ui_fixture_original_labor_loader = _original_labor_loader
 def fixture_labor_loader(*args, **kwargs):
@@ -417,11 +423,11 @@ def read_overhead(_client, scoped_company, *, delay=True, parallel_reads=False):
  if scenario().get('overhead_read_failure'):raise RuntimeError('controlled overhead read failure')
  record('overhead read '+company_id)
  return {'status':'ready','settings':{'production_workers':12,'workdays_per_month':21,
-  'hours_per_day':8,'vat_percent':18}, 'monthly':{'rent_facilities_cost':20160}}
+  'hours_per_day':8,'vat_percent':18}, 'monthly':{'rent_facilities_cost':10080,'arnona_facilities_cost':10080}}
 labor._load_overhead_context=read_overhead
 def full_cost_context(client,obj,plan,settings=None,**kwargs):
  inputs=read_overhead(client,obj['company_id'],delay=False)
- return {**inputs,'plan':plan,'parts':{'status':'ready','payload':parts},
+ return {**inputs,'plan':plan,'labor_hourly_rate':scenario().get('labor_hourly_rate',50),'parts':{'status':'ready','payload':parts},
   'machinery':{'availability':{'finish_wet_spray_booth':'in_house'}} if scenario().get('coating') else {},**kwargs}
 estimation._full_cost_context=full_cost_context
 
@@ -444,6 +450,18 @@ def fixture_warm_catalog(client,company):
 fixture_catalog_module.warm_sheet_editor_catalog=fixture_warm_catalog
 
 def save_materials(**kwargs):
+ if kwargs['edits'] and all(edit['field']=='unit_price' for edit in kwargs['edits']):
+  assert scenario().get('unit_prices')
+  from use_cases.material_engine_adapter import reprice_material_unit_prices
+  plan=read_plans(Client(),estimate_id).iloc[0]['plan_payload']
+  edits={edit['lineId'].removeprefix('__material_price__:'):edit['value'] for edit in kwargs['edits']}
+  plan,_=reprice_material_unit_prices(plan,edits)
+  (STATE/'unit-prices-plan.json').write_text(json.dumps(plan))
+  estimation._recalculate_object_estimate_totals(Client(),estimate_id=estimate_id,object_id='object-001',
+   object_row={**sample['objects'][0],'estimate_id':estimate_id},settings=read_overhead(Client(),company_id,delay=False)['settings'],
+   lines_df=read_lines(Client(),estimate_id=estimate_id,object_id='object-001'),plan_snapshot=plan,
+   cost_context=full_cost_context(Client(),{'company_id':company_id},plan,preserve_labor=False))
+  receipt=Future();receipt.set_result(plan);return receipt
  if any(edit.get('field')=='sheet_processing_route' for edit in kwargs['edits']):
   assert scenario().get('sheet_route')
   from use_cases import estimation_runtime as runtime
@@ -499,7 +517,7 @@ def save_materials(**kwargs):
    edit={**edit,'field':'front_material','lineId':'__front_panels__:fixture-front'}
   translated.append(edit)
  kwargs={**kwargs,'edits':translated}
- if kwargs['edits'] and all(edit['field'] in {'labor_hours','part_coating_route','subcontractor_total'} for edit in kwargs['edits']):
+ if kwargs['edits'] and all(edit['field'] in {'labor_hours','part_coating_route','subcontractor_total','subcontractor_unit_price'} for edit in kwargs['edits']):
   if scenario().get('coating'):estimation.load_sheet_processing_machinery=labor.load_sheet_processing_machinery
   return estimation.save_object_detail_material_edits(**kwargs)
  front_edits=[edit for edit in kwargs['edits'] if edit['field']=='front_material']

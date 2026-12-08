@@ -3,6 +3,7 @@
 from use_cases.material_engine import allocation_part_id
 
 from collections import Counter, defaultdict
+from functools import partial as bind_rate
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal, ROUND_HALF_UP
@@ -477,16 +478,17 @@ def labor_pay_metrics(hours, *, partial=False, hourly_rate=DISPLAY_HOURLY_RATE):
     return {'hours': hours, 'pay': pay, 'taxes': taxes, 'total': pay + taxes, 'partial': partial}
 
 
-def sheet_pay_metrics(result):
+def sheet_pay_metrics(result, *, hourly_rate=DISPLAY_HOURLY_RATE):
+    pay_metrics = bind_rate(labor_pay_metrics, hourly_rate=hourly_rate)
     if result.get("selected_route") == "subcontractor":
         prep = result["file_preparation"]
         hours = Decimal(0) if prep["supplier_includes_preparation"] else Decimal(str(prep["minutes"])) / 60
-        return labor_pay_metrics(hours, partial=bool(result["issues"] or result["unplaced_blanks"]))
+        return pay_metrics(hours, partial=bool(result["issues"] or result["unplaced_blanks"]))
     route = result.get('in_house_route', 'cnc')
     work = result['work']
     edge = result.get('cnc_edging', {'minutes': result['edge_banding']['minutes']})
     if not work['blank_count'] and not result['file_preparation']['minutes'] and not result['edge_banding']['metres']:
-        return labor_pay_metrics(0, partial=bool(result['issues']))
+        return pay_metrics(0, partial=bool(result['issues']))
     if route is None:
         return None
     partial = bool(result['issues'] or result['unplaced_blanks'])
@@ -495,11 +497,11 @@ def sheet_pay_metrics(result):
         minutes = (saw['preparation_minutes'] + sum(saw['saw'].values()) + sum(saw['drilling'].values())
                    + saw['helper_minutes'] + saw['edging']['minutes'])
         partial |= bool(saw['unplaced'] or saw['geometry_review'] or saw['edging'].get('unestimated'))
-        return labor_pay_metrics(Decimal(str(minutes)) / 60, partial=partial)
+        return pay_metrics(Decimal(str(minutes)) / 60, partial=partial)
     hours = (Decimal(str(result['in_house']['operator_hours']))
              + Decimal(str(result['file_preparation']['minutes'])) / 60
              + Decimal(str(edge['minutes'])) / 60)
-    return labor_pay_metrics(hours, partial=partial or bool(edge.get('unestimated')))
+    return pay_metrics(hours, partial=partial or bool(edge.get('unestimated')))
 
 
 def _sum_labor_metrics(rows):
@@ -513,13 +515,14 @@ def _sum_labor_metrics(rows):
 
 def labor_work_metrics(state, *, quantity=1, overrides=None):
     """One paid-work tree for render, saved costs and Overhead; norms stay intact."""
+    pay_metrics = bind_rate(labor_pay_metrics, hourly_rate=Decimal(str(state.get("labor_hourly_rate", DISPLAY_HOURLY_RATE))))
     overrides = overrides or {}
     count = Decimal(str(quantity))
     def manual(key, calculated):
-        return (labor_pay_metrics(Decimal(str(overrides[key])) * count)
+        return (pay_metrics(Decimal(str(overrides[key])) * count)
                 if key in overrides else calculated)
     work = {}
-    sheet = sheet_pay_metrics(state['result']) if state['status'] == 'ready' else None
+    sheet = sheet_pay_metrics(state['result'], hourly_rate=Decimal(str(state.get('labor_hourly_rate', DISPLAY_HOURLY_RATE)))) if state['status'] == 'ready' else None
     external = state.get('result', {}).get('selected_route') == 'subcontractor'
     if not external:
         sheet = manual('sheet-processing', sheet)
@@ -549,15 +552,15 @@ def labor_work_metrics(state, *, quantity=1, overrides=None):
                 values = {key: target if key == keys[0] else Decimal(0) for key in keys}
         for key, hours in values.items():
             partial = bool(sheet and sheet['partial'])
-            work[key] = manual(key, labor_pay_metrics(hours, partial=partial))
-        sheet = labor_pay_metrics(sum(work[key]['hours'] for key in values),
+            work[key] = manual(key, pay_metrics(hours, partial=partial))
+        sheet = pay_metrics(sum(work[key]['hours'] for key in values),
                                   partial=any(work[key]['partial'] for key in values))
     work['sheet-processing'] = sheet
     assembly = state.get('assembly')
     assembled = None
     if assembly is not None:
         partial = bool(assembly['common_roles_for_review'] or any(block['issues'] for block in assembly['blocks']))
-        assembled = labor_pay_metrics(assembly['planned_minutes'] * count / 60, partial=partial)
+        assembled = pay_metrics(assembly['planned_minutes'] * count / 60, partial=partial)
     work['assembly'] = manual('assembly', assembled)
     from use_cases.block_assembly import partition_block_assembly
     hardware_hours = Decimal(0)
@@ -568,25 +571,26 @@ def labor_work_metrics(state, *, quantity=1, overrides=None):
             source_hours = Decimal(str(assembly['planned_minutes'])) * count / 60
             hardware_hours = (work['assembly']['hours'] * hardware_hours / source_hours
                               if source_hours else Decimal(0))
-    structural = (labor_pay_metrics(work['assembly']['hours'] - hardware_hours,
+    structural = (pay_metrics(work['assembly']['hours'] - hardware_hours,
                                    partial=work['assembly']['partial']) if work['assembly'] else None)
     work['block-assembly'] = manual('block-assembly', structural)
-    work['hardware-fitting'] = manual('hardware-fitting', labor_pay_metrics(hardware_hours))
+    work['hardware-fitting'] = manual('hardware-fitting', pay_metrics(hardware_hours))
     if work['block-assembly'] is not None:
-        combined = labor_pay_metrics(work['block-assembly']['hours'] + work['hardware-fitting']['hours'],
+        combined = pay_metrics(work['block-assembly']['hours'] + work['hardware-fitting']['hours'],
                                      partial=work['block-assembly']['partial'])
         # Preserve the accepted once-only payroll rounding across this partition.
         for key in ('pay', 'taxes', 'total'):
             work['hardware-fitting'][key] = combined[key] - work['block-assembly'][key]
         work['assembly'] = combined
-    work['part-coating'] = coating_pay_metrics(state.get('coating'), quantity=quantity, overrides=overrides)
+    work['part-coating'] = coating_pay_metrics(state.get('coating'), quantity=quantity, overrides=overrides,
+                                             hourly_rate=state.get('labor_hourly_rate'))
     additional = state.get('additional_assembly') or {'hours': 0, 'partial': False}
-    work['additional-assembly'] = manual('additional-assembly', labor_pay_metrics(
+    work['additional-assembly'] = manual('additional-assembly', pay_metrics(
         Decimal(str(additional['hours'])) * count, partial=additional['partial']))
     checking, packing, _ = preparation_pay_metrics(state, quantity=quantity, overrides=overrides)
     work['trial-fit'], work['packing'] = checking, packing
     solid = state.get('solid_wood')
-    solid_metric = labor_pay_metrics(solid['hours'], partial=solid['partial']) if solid else None
+    solid_metric = pay_metrics(solid['hours'], partial=solid['partial']) if solid else None
     work['solid-wood'] = manual('solid-wood', solid_metric)
     production = _sum_labor_metrics([sheet, work['solid-wood']]) if work['solid-wood'] is not None else sheet
     work['part-production'] = production
@@ -604,24 +608,26 @@ def labor_work_metrics(state, *, quantity=1, overrides=None):
     return work
 
 
-def coating_pay_metrics(audit, *, quantity=1, overrides=None):
+def coating_pay_metrics(audit, *, quantity=1, overrides=None, hourly_rate=None):
     from use_cases.part_coating import HOURLY_RATE
+    rate = Decimal(str(hourly_rate)) if hourly_rate is not None else HOURLY_RATE
     batches = (audit or {}).get("batches") or []
     external_only = bool(batches) and all(batch.get("route") in {"not_in_house", "subcontractor"} for batch in batches)
     if not external_only and 'part-coating' in (overrides or {}):
-        return labor_pay_metrics(Decimal(str(overrides['part-coating'])) * Decimal(str(quantity)), hourly_rate=HOURLY_RATE)
+        return labor_pay_metrics(Decimal(str(overrides['part-coating'])) * Decimal(str(quantity)), hourly_rate=rate)
     if audit is None:
-        return labor_pay_metrics(0, hourly_rate=HOURLY_RATE)
-    return labor_pay_metrics(audit['hours'], partial=audit['partial'], hourly_rate=HOURLY_RATE)
+        return labor_pay_metrics(0, hourly_rate=rate)
+    return labor_pay_metrics(audit['hours'], partial=audit['partial'], hourly_rate=rate)
 
 
-def with_coating_work(work, audit, *, quantity=1, overrides=None):
+def with_coating_work(work, audit, *, quantity=1, overrides=None, hourly_rate=None):
     """Refresh coating only. Saved production/assembly/preparation stay intact."""
     work = {key: ({**value, **{field: Decimal(str(value[field])) for field in ('hours', 'pay', 'taxes', 'total')}}
                   if value is not None else None) for key, value in work.items()}
-    work['part-coating'] = coating_pay_metrics(audit, quantity=quantity, overrides=overrides)
+    work['part-coating'] = coating_pay_metrics(audit, quantity=quantity, overrides=overrides, hourly_rate=hourly_rate)
     if 'additional-work' in (overrides or {}):
-        work['additional-work'] = labor_pay_metrics(Decimal(str(overrides['additional-work'])) * Decimal(str(quantity)))
+        work['additional-work'] = labor_pay_metrics(Decimal(str(overrides['additional-work'])) * Decimal(str(quantity)),
+                                                   hourly_rate=Decimal(str(hourly_rate)) if hourly_rate is not None else DISPLAY_HOURLY_RATE)
     work['labor'] = _sum_labor_metrics([work.get('part-production', work.get('sheet-processing')),
         work['part-coating'], work['assembly-stage'], work['preparation-packing'], work.get('additional-work')])
     return work
@@ -633,25 +639,26 @@ def object_labor_metrics(state, *, quantity=1, overrides=None):
 
 
 def preparation_pay_metrics(state, *, quantity=1, overrides=None):
+    pay_metrics = bind_rate(labor_pay_metrics, hourly_rate=Decimal(str(state.get("labor_hourly_rate", DISPLAY_HOURLY_RATE))))
     result = state.get('preparation')
     if result is None:
-        known = {key: labor_pay_metrics(Decimal(str(value)) * Decimal(str(quantity)))
+        known = {key: pay_metrics(Decimal(str(value)) * Decimal(str(quantity)))
                  for key, value in (overrides or {}).items() if key in {'trial-fit', 'packing'}}
         checking, packing = known.get('trial-fit'), known.get('packing')
         return checking, packing, _sum_labor_metrics([checking, packing])
     count = Decimal(str(quantity))
-    checking = labor_pay_metrics(Decimal(result['checking_minutes']) * count / 60,
+    checking = pay_metrics(Decimal(result['checking_minutes']) * count / 60,
                                  partial=not result['checking_known'])
     if not result['checking_known'] and not any(row.get('man_minutes') is not None for row in result['interfaces']):
         checking = None
-    packing = labor_pay_metrics(Decimal(result['packing_minutes']) * count / 60,
+    packing = pay_metrics(Decimal(result['packing_minutes']) * count / 60,
                                 partial=result['packing_partial'])
     if result['packing_partial'] and not any(row.get('man_minutes') is not None for row in result['packing_units']):
         packing = None
     if 'trial-fit' in (overrides or {}):
-        checking = labor_pay_metrics(Decimal(str(overrides['trial-fit'])) * count)
+        checking = pay_metrics(Decimal(str(overrides['trial-fit'])) * count)
     if 'packing' in (overrides or {}):
-        packing = labor_pay_metrics(Decimal(str(overrides['packing'])) * count)
+        packing = pay_metrics(Decimal(str(overrides['packing'])) * count)
     known = [row for row in (checking, packing) if row is not None]
     if not known:
         return checking, packing, None
@@ -661,9 +668,9 @@ def preparation_pay_metrics(state, *, quantity=1, overrides=None):
 
 
 def load_object_labor(client, *, identity, parts_loader=None, plan_loader=None, machinery_loader=None, plan=None, parts_result=None,
-                      parallel_reads=False):
+                      parallel_reads=False, wage_loader=None):
     from use_cases.estimation_parts_check_runtime import load_parts_check
-    from db.repositories import fetch_rfq_estimate_material_plan
+    from db.repositories import fetch_rfq_estimate_material_plan, fetch_company_production_labor_rate
     from use_cases.machinery import load_sheet_processing_machinery
     from use_cases.block_assembly import calculate_block_assembly
     from use_cases.preparation_packing import calculate_preparation_packing
@@ -693,6 +700,8 @@ def load_object_labor(client, *, identity, parts_loader=None, plan_loader=None, 
     report = json.loads(parts["payload"])
     if object_id not in report["objects"]:
         return {"status": "unavailable"}
+    hourly_rate = (wage_loader or fetch_company_production_labor_rate)(client, company_id)
+    hourly_rate = Decimal(str(hourly_rate)) if hourly_rate is not None else DISPLAY_HOURLY_RATE
     assembly = None
     try:
         assembly = calculate_block_assembly(report, object_id=object_id)
@@ -700,7 +709,7 @@ def load_object_labor(client, *, identity, parts_loader=None, plan_loader=None, 
         report_runtime_failure("assembly.calculate", exc, rfq_run_id=run_id, estimate_id=estimate_id, object_id=object_id)
         _LOG.exception("Could not calculate Block Assembly for estimate %s", estimate_id)
     try:
-        sheet = _load_object_sheet(client, report, company_id=company_id, estimate_id=estimate_id, object_id=object_id, plan_loader=plan_loader, machinery_loader=machinery_loader, plan=plan)
+        sheet = _load_object_sheet(client, report, company_id=company_id, estimate_id=estimate_id, object_id=object_id, plan_loader=plan_loader, machinery_loader=machinery_loader, plan=plan, hourly_rate=hourly_rate)
     except Exception as exc:
         report_runtime_failure("cnc.calculate", exc, rfq_run_id=run_id, estimate_id=estimate_id, object_id=object_id)
         _LOG.exception("Could not calculate Sheet Processing for estimate %s", estimate_id)
@@ -712,11 +721,11 @@ def load_object_labor(client, *, identity, parts_loader=None, plan_loader=None, 
         report_runtime_failure("preparation.calculate", exc, rfq_run_id=run_id, estimate_id=estimate_id, object_id=object_id)
         _LOG.exception("Could not calculate Preparation and Packing for estimate %s", estimate_id)
     from use_cases.additional_assembly import calculate_additional_assembly
-    return {**sheet, "assembly": assembly, "preparation": preparation,
+    return {**sheet, "labor_hourly_rate": hourly_rate, "assembly": assembly, "preparation": preparation,
             "additional_assembly": calculate_additional_assembly(report, object_id=object_id)}
 
 
-def _load_object_sheet(client, report, *, company_id, estimate_id, object_id, plan_loader, machinery_loader, plan=None):
+def _load_object_sheet(client, report, *, company_id, estimate_id, object_id, plan_loader, machinery_loader, plan=None, hourly_rate=DISPLAY_HOURLY_RATE):
     from use_cases.sheet_processing import calculate_sheet_processing
     if plan is None:
         rows = plan_loader(client, estimate_id)
@@ -736,7 +745,7 @@ def _load_object_sheet(client, report, *, company_id, estimate_id, object_id, pl
     machinery = machinery_loader(client, company_id)
     result = calculate_sheet_processing(
         report, layout, plan, object_id=object_id,
-        machinery={**machinery, 'cnc_operator_wage': float(DISPLAY_HOURLY_RATE)},
+        machinery={**machinery, 'cnc_operator_wage': float(hourly_rate)},
     )
     result["selected_route"] = (plan.get("sheet_processing_choices") or {}).get(object_id) or (
         "in_house" if result.get("in_house_route") else "subcontractor")

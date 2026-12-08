@@ -54,6 +54,33 @@ def fetch_company_production_capacity(client: Client, company_id: str) -> dict:
             "unreported_hours_count": unreported}
 
 
+def fetch_company_production_labor_rate(client: Client, company_id: str) -> float | None:
+    """Return the hours-weighted base wage, without exposing employee records."""
+    from decimal import Decimal
+    response = (client.table('company_employees')
+                .select('pay_type,gross_hourly_rate,gross_monthly_salary,monthly_hours', count='exact')
+                .eq('company_id', company_id).eq('department', 'production')
+                .is_('deleted_at', 'null').execute())
+    rows = response.data or []
+    if getattr(response, 'count', None) is not None and response.count > len(rows):
+        raise ValueError('Production wage response was truncated')
+    if not rows:
+        return None
+    hours, wages = Decimal(0), Decimal(0)
+    for row in rows:
+        amount = Decimal(200) if row.get('pay_type') == 'monthly_salary' else Decimal(str(row.get('monthly_hours') or 0))
+        if not amount.is_finite() or amount <= 0:
+            raise ValueError('Production monthly hours are required to calculate the hourly wage')
+        monthly = (Decimal(str(row.get('gross_monthly_salary') or 0))
+                   if row.get('pay_type') == 'monthly_salary' else
+                   Decimal(str(row.get('gross_hourly_rate') or 0)) * amount)
+        if not monthly.is_finite() or monthly <= 0:
+            raise ValueError('Production base wage is unavailable')
+        hours += amount
+        wages += monthly
+    return float(wages / hours)
+
+
 def fetch_company_overhead_monthly(client: Client, company_id: str) -> pd.DataFrame:
     monthly = fetch_table(client, "overhead_monthly", filters={"company_id": company_id})
     payroll = fetch_company_management_payroll(client, company_id)
@@ -805,10 +832,10 @@ def upsert_rfq_estimate_material_plan(
     plan_payload: dict,
     plan_status: str | None = None,
     input_fingerprint: str | None = None,
-) -> None:
+) -> dict | None:
     """Replace the derived plan snapshot when the estimate is recalculated."""
     status = plan_status or str(plan_payload.get("status") or "pending")
-    client.table("rfq_estimate_material_plans").upsert(
+    result = client.table("rfq_estimate_material_plans").upsert(
         {
             "estimate_id": estimate_id,
             "company_id": company_id,
@@ -819,6 +846,8 @@ def upsert_rfq_estimate_material_plan(
         },
         on_conflict="estimate_id",
     ).execute()
+    rows = getattr(result, 'data', None)
+    return rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else None
 
 
 def create_or_update_catalog_gap_job(
