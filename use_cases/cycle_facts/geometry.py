@@ -523,6 +523,10 @@ def calibrated_source_spans(page, view, ordinary, supplemental, validate, *, loc
     for row in supplement:
         if not any(row.get('source_refs') == old.get('source_refs') and row['axis'] == old['axis']
                    and row['bounds'] == old['bounds'] for old in merged):
+            if any(row['source_id']==old['source_id'] for old in merged):
+                identity=[view['view_id'],row['source_refs'],row['axis'],row['bounds']]
+                row={**row,'source_aliases':[row['source_id']],'evidence_extension':True,
+                     'source_id':'bound-dimension-'+sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()[:24]}
             merged.append(row)
     base, rejected = validate(view, merged)
     if local:

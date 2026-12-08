@@ -919,6 +919,9 @@ async function panelSawRouteChecks(){
    const r=document.createRange();r.selectNodeContents([...n.childNodes].find(c=>c.nodeType===Node.TEXT_NODE&&c.textContent.trim()));return r.getBoundingClientRect().left;
   });
   assert.ok(Math.abs(routeAxis-sawAxis)<1,JSON.stringify({width,routeAxis,sawAxis}));
+  // The existing client guard owns radio selection, after the HTML is mounted.
+  // Wait for its authoritative initialization, then assert the checked value.
+  await core.locator('[data-work-route="sheet-processing"][data-route-initialized="in_house"]').waitFor();
   assert.equal(await routes.getByRole('radio',{name:'In-house',exact:true}).isChecked(),true);
   const sawHours=await saw.getByRole('textbox').innerText();
   for(const selected of ['Subcontractor','In-house']){

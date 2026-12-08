@@ -235,3 +235,19 @@ def test_fragmented_spans_use_established_scale_and_do_not_overwrite_local_alias
     assert result[2]['value_mm']==1110 and result[2]['source_id']!='D003'
     assert result[2]['source_aliases']==['D003'] and result[2]['evidence_extension']
     assert rejected[0]['value_mm']==600
+
+
+def test_primary_and_coordinate_geometry_cannot_overwrite_the_same_local_id(monkeypatch):
+    from use_cases.cycle_facts import geometry
+    from use_cases.cycle_facts.references import resolve_measurement_reference
+    def row(mm,end,ref,label):
+        return dict(source_id='D003',value_mm=mm,axis='x',bounds=[0,end],source_refs=[ref],
+                    view_id='view',object_id='owner',label=label)
+    primary=row(1110,555,'ocr:111','111');coordinate=row(600,300,'ocr:60','60')
+    monkeypatch.setattr(geometry,'printed_spans',lambda page,view,rows,**kw:deepcopy(rows))
+    result,_=geometry.calibrated_source_spans(None,dict(view_id='view',width=1000,height=1000),
+        [primary],[coordinate],lambda v,r:(r,[]),local=True)
+    assert len({r['source_id'] for r in result})==2 and result[0]==primary
+    anchors={r['source_id']:r for r in result}
+    assert resolve_measurement_reference('D003','60',600,'owner',anchors)['source_refs']==['ocr:60']
+    assert resolve_measurement_reference('D003','111',1110,'owner',anchors)==primary

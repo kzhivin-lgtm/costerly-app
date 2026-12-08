@@ -109,3 +109,21 @@ protection, not fresh model compliance or complete estimation quality. Paid
 fresh runs and owner acceptance remain separate. Evidence directories:
 /private/tmp/labor72-final-replay-*, /private/tmp/labor72-final2-replay-* and
 /private/tmp/labor72-frozen-replay-*.
+
+
+Final source-identity review also covers a primary/coordinate geometry collision,
+not just registry records. A colliding supplemental geometric span receives a
+new code ID, retains its scoped legacy alias and never renumbers old detail
+frames.145targeted tests and2279fullPython/6subtests pass. Furniture1/Furniture2
+release replays remain byte-equivalent JSON to the preceding Stage B replay.
+All11local browser suites passed across retained7suite results and the final4,
+with the missing local VIRTUAL_ENV corrected for the filename-security subprocess.
+This was environment setup, no product authentication change.
+
+Candidate6bf30754: GitHub run48173636932 Python/navigation/profile passed;
+Calculation failed at calculation.mjs922, initial In-house isChecked observed
+false before the asynchronous client radio initialization. The UI guard already
+publishes data-route-initialized. The revised test waits for that exact in_house
+initialization and then retains the original strict checked-state assertion.
+No sleeps, relaxed timeout, skipped contract or product route change. A new
+complete exact-SHA remote gate is required. Prior candidate is not publishable.
