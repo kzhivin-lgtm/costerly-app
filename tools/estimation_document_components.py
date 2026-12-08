@@ -7,6 +7,7 @@ remain distinct. Existing independently measured recipes keep priority.
 from base64 import b64decode
 from copy import deepcopy
 from hashlib import sha256
+from use_cases.cycle_facts.units import LENGTH_FACTORS
 from io import BytesIO
 import json
 from math import ceil, floor, isfinite
@@ -244,7 +245,7 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
         existing=(valid and ref in ledger[oid] and quote in ledger[oid][ref])
         anchor=anchors.get(ref.removeprefix("dimension:")) if valid else None
         bound_anchor=(anchor and anchor["object_id"]==oid and anchor["view_id"] in source_views
-                      and quote==anchor["label"] and value*{"mm":1,"cm":10,"m":1000}[unit]==anchor["value_mm"])
+                      and quote==anchor["label"] and value*LENGTH_FACTORS[unit]==anchor["value_mm"])
         if not (image or existing or bound_anchor):
             rejected.append({"reason":"unbound_component_dimension_note","supplied":deepcopy(note)});continue
         text=re.sub(r"(?<=\d)(?=[א-תa-z])"," ",normalize_hebrew(quote))
@@ -254,7 +255,7 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
                       and a.get("unit_basis") in {"mm","cm","m"} and a.get("value_mm",0)>0]
         calibrated_unit=(image and len({a["source_id"] for a in unit_anchors})>=2
                          and {a["unit_basis"] for a in unit_anchors}=={unit})
-        factors={"mm":1,"cm":10,"m":1000}
+        factors=LENGTH_FACTORS
         printed_units=[u for u,pattern in units.items() if re.search(pattern,text)]
         # The model may provide either the printed pair (46, cm) or its exact
         # normalization (460, mm). Both must prove the SAME physical length
@@ -303,7 +304,7 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
             if not edge_proof:
                 rejected.append({"reason": "thickness_anchor_does_not_measure_the_owned_edge", "supplied": deepcopy(note)})
                 continue
-        mm=value*{"mm":1,"cm":10,"m":1000}[unit]
+        mm=value*LENGTH_FACTORS[unit]
         if axis in sizes and abs(sizes[axis]["mm"]-mm)>.01:
             raise ValueError("Different dimensions require distinct physical surfaces")
         if image:

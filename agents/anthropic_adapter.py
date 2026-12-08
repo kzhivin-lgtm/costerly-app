@@ -23,6 +23,11 @@ from typing import Any, Callable, NamedTuple
 
 import anthropic
 
+from use_cases.cycle_facts.references import (
+    restore_detection_membership_view_ids, source_fact_token, dimension_token,
+)
+from use_cases.cycle_facts.units import decimal_length_factors
+
 from agents.detection_dimension_chains import PageDimensionSpans, build_dimension_chain_matches
 from agents.detection_pixel_outlines import measure_view_outlines, same_page_outline_context
 from agents.multilingual_evidence import multilingual_fallback_signal
@@ -1493,7 +1498,7 @@ def build_detection_page_evidence_inventory(
             return
         seen_fact_keys.add(fact_key)
         facts.append({
-            "fact_id": f"SF{len(facts) + 1:05d}",
+            "fact_id": source_fact_token(len(facts) + 1),
             "page_number": page_number,
             "source": str(source or "unknown"),
             "bbox": copy.deepcopy(bbox) if isinstance(bbox, dict) else {},
@@ -4156,22 +4161,6 @@ def format_detection_v5_review_handoff(
     return "\n".join(lines)
 
 
-def restore_detection_membership_view_ids(payload: Any, aliases: dict[str, str]) -> Any:
-    """Restore fixed Discovery IDs in the JSON returned to the compiler."""
-    names = {alias: view_id for view_id, alias in aliases.items()}
-    names.update({f"registry_view:{alias}": f"registry_view:{view_id}" for view_id, alias in aliases.items()})
-    names.update({f"{alias}:registry_view": f"registry_view:{view_id}" for view_id, alias in aliases.items()})
-
-    def restore(value: Any) -> Any:
-        if isinstance(value, str):
-            return names.get(value, value)
-        if isinstance(value, list):
-            return [restore(item) for item in value]
-        if isinstance(value, dict):
-            return {key: restore(item) for key, item in value.items()}
-        return value
-
-    return restore(payload)
 
 
 def derive_membership_visual_strength(payload: dict[str, Any]) -> list[dict[str, Any]]:
@@ -9048,7 +9037,7 @@ def build_detection_v5_dimension_fingerprints(
     pixel_horizontal_spans: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Keep printed occurrences and measured page-pixel outlines in each View fingerprint."""
-    conversion = {"mm": Decimal("1"), "cm": Decimal("10"), "m": Decimal("1000")}
+    conversion = decimal_length_factors()
     bbox_keys = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
     fingerprints: list[dict[str, Any]] = []
     for package in view_evidence_packages:
@@ -9099,7 +9088,7 @@ def build_detection_v5_dimension_fingerprints(
             candidate["ambiguity_key"] = f"{package['visual_group_id']}:{round(centre[0] / 0.025)}:{round(centre[1] / 0.025)}"
             occurrences.append(candidate)
         for index, occurrence in enumerate(occurrences, start=1):
-            occurrence["occurrence_id"] = f"{package['visual_group_id']}-D{index:03d}"
+            occurrence["occurrence_id"] = dimension_token(package["visual_group_id"], index)
             occurrence.pop("centre")
         group_id = str(package["visual_group_id"])
         fingerprint = {"group_id": group_id, "occurrences": occurrences, "excluded": excluded}

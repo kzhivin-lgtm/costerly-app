@@ -8,6 +8,7 @@ records their immutable references with the already-produced OCR evidence.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from use_cases.cycle_facts.references import ocr_source_ref, view_ocr_source_ref
 from typing import Any, Mapping, Sequence
 
 ESTIMATION_INPUT_CONTRACT_VERSION = "estimation_input_v4"
@@ -128,7 +129,7 @@ def build_estimation_input(
             page_number = int(item["page_number"])
             items.append({
                 **dict(item),
-                "block_ref": f"ocr:{ocr_event_id}:p{page_number}:{ref_prefix}{item_index:04d}",
+                "block_ref": ocr_source_ref(ocr_event_id, page_number, ref_prefix, item_index),
             })
         return items
 
@@ -150,7 +151,7 @@ def build_estimation_input(
     for reading in [*view_readings, *recovered_notes]:
         literal_items.append({
             **reading,
-            "block_ref": f'ocr:{ocr_event_id}:p{reading["page_number"]}:view-{reading["fact_id"]}',
+            "block_ref": view_ocr_source_ref(ocr_event_id, reading["page_number"], reading["fact_id"]),
             "source_fact_id": reading["fact_id"],
         })
     # Estimation needs the source capabilities that Detection already observed

@@ -3,6 +3,7 @@
 from collections import defaultdict
 from itertools import combinations
 import re
+from use_cases.cycle_facts.units import DEPTH_UNITS as _DEPTH_UNITS, LENGTH as _LENGTH
 
 from tools.estimation_orthographic_geometry import overlap
 from tools.probe_cb_block_boundaries import connected_views, envelope, rectangular
@@ -439,10 +440,6 @@ def resolve_casework_group(plan, front, views, projections, printed, observation
     return {bid: {**dict.fromkeys(("width", "depth", "height"), unknown), **values} for bid, values in result.items()}
 
 
-_DEPTH_UNITS = {"mm": 1, "cm": 10, "m": 1000, "мм": 1, "см": 10, "м": 1000,
-                "ממ": 1, "סמ": 10, "מ": 1000}
-_LENGTH = re.compile(r"(?<![\w.,])(?P<value>\d+(?:[.,]\d+)?)\s*"
-                     r"(?P<unit>mm|cm|m|мм|см|м|ממ|סמ|מ)(?!\w)", re.I)
 _CABINET_DEPTH = re.compile(
     r"\b(?:(?:wardrobe|closet|cabinet|carcass)\s+(?:(?:overall|external|total)\s+)?depth"
     r"|depth\s+of\s+(?:the\s+)?(?:wardrobe|closet|cabinet|carcass)"

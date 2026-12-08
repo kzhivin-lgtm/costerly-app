@@ -10,6 +10,16 @@ from math import isfinite
 import re
 
 from use_cases.manufacturing_lexicon import lookup, relevant_context
+from use_cases.cycle_facts.references import (
+    MAX_QUOTE_BLOCKS, source_ledger, _quote_tokens, _source_quote_binding,
+    normalize_source_fields,
+)
+
+
+def _normalize_source_refs(obj, evidence, aliases):
+    return normalize_source_fields(obj, evidence, aliases,
+                                   ("source_requirements", "finish_surfaces", "wood_grain"))
+
 
 VERSION = "estimation_requirements_v1"
 MAX_REQUIREMENTS = 64
@@ -82,66 +92,12 @@ Return [] only when source_text has no manufacturing requirement. Keep technical
 requirements distinct from descriptive visible characteristics and uncertainty.
 """
 
-def source_ledger(inputs, object_ids):
-    ledger = {oid: {} for oid in object_ids}
-    for row in inputs:
-        data = row["input_payload"]
-        oid = data["object"]["object_id"]
-        if oid not in ledger:
-            continue
-        for block in (*data["evidence"].get("ocr_blocks", ()), *data["evidence"].get("ocr_literal_items", ())):
-            ref, text = block.get("block_ref"), block.get("text")
-            if not ref or not isinstance(text, str) or not text.strip():
-                continue
-            prior = ledger[oid].get(ref)
-            if prior is not None and prior != text:
-                raise ValueError("Conflicting immutable OCR block reference")
-            ledger[oid][ref] = text
-    return ledger
-
-MAX_QUOTE_BLOCKS = 3
 
 
-def _quote_tokens(text):
-    # Keep every word, number, decimal and arithmetic sign. Only typography,
-    # whitespace and sentence punctuation are ignored, never semantic words.
-    return " ".join(re.findall(r"\d+(?:[.,]\d+)?|[-+×*]|[^\W\d_]+", text, re.UNICODE))
 
 
-def _source_quote_binding(quote, supplied_ref, evidence):
-    if quote in evidence[supplied_ref]:
-        return supplied_ref, None
-    wanted = _quote_tokens(quote)
-    if not wanted:
-        raise ValueError("Requirement must quote bounded immutable source text")
-    blocks = list(evidence.items())
-    matches = {}
-    for start in range(len(blocks)):
-        window = []
-        for ref, text in blocks[start:start + MAX_QUOTE_BLOCKS]:
-            if window and ref.rsplit(":", 1)[0] != window[0][0].rsplit(":", 1)[0]:
-                break  # Never concatenate another page/document or object.
-            window.append((ref, text, _quote_tokens(text)))
-            joined = " ".join(row[2] for row in window)
-            offset = 0
-            while (index := joined.find(wanted, offset)) >= 0:
-                end = index + len(wanted)
-                # Tokens must be complete: 20 cannot prove 120 or 20.5.
-                if (index == 0 or joined[index-1] == " ") and (end == len(joined) or joined[end] == " "):
-                    cursor = 0; touched = []
-                    for owner, literal, canonical in window:
-                        if cursor < end and cursor + len(canonical) > index:
-                            touched.append((owner, literal, max(0, index-cursor), min(len(canonical), end-cursor)))
-                        cursor += len(canonical) + 1
-                    key = tuple((owner, a, b) for owner, literal, a, b in touched)
-                    matches[key] = touched
-                offset = index + 1
-    if len(matches) != 1:
-        raise ValueError("Requirement must quote bounded immutable source text")
-    matched = next(iter(matches.values()))
-    return matched[0][0], {"basis":"unique_owned_source_tokens", "supplied_source_ref":supplied_ref,
-        "max_blocks":MAX_QUOTE_BLOCKS,
-        "blocks":[{"source_ref":ref,"source_text":text} for ref,text,a,b in matched]}
+
+
 
 
 def bind_requirements(raw, evidence):
@@ -197,18 +153,6 @@ def bind_requirements(raw, evidence):
         rows.append(row)
     return rows
 
-def _normalize_source_refs(obj, evidence, aliases):
-    for field in ("source_requirements", "finish_surfaces", "wood_grain"):
-        rows = obj.get(field)
-        if not isinstance(rows, list):
-            continue
-        for row in rows:
-            ref = row.get("source_ref") if isinstance(row, dict) else None
-            if not isinstance(ref, str) or ref in evidence:
-                continue
-            canonical_ref = aliases.get(ref)
-            if canonical_ref in evidence:
-                row["source_ref"] = canonical_ref
 
 
 def bind_understanding(understanding, ledger, *, source_aliases=None):
