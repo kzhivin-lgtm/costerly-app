@@ -91,7 +91,7 @@ def estimate_object_overhead(
 def reprice_overhead_materials(saved, *, material_cost, labor_cost, partial=False):
     """Keep monthly allocations intact, update only material-dependent reserves."""
     monthly = sum(row['cost'] for row in saved['lines'] if 'percent' not in (row.get('raw_agent_json') or {}))
-    base = float(material_cost) + float(labor_cost) + monthly if saved['labor_hours'] > 0 else 0
+    base = float(material_cost) + float(labor_cost) + monthly if float(saved['labor_hours']) > 0 else 0
     lines = []
     for row in saved['lines']:
         raw = row.get('raw_agent_json') or {}

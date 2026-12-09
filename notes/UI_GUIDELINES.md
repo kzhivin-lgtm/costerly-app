@@ -18,7 +18,7 @@ empty/0/88, including after reopening a saved0. Required and bare editors keep
 their own existing padding; the empty line box fits inside that same height.
 Only File Review Project Name, Partner and Client restore left alignment with the
 existing16px padding, including Hebrew. Other input axes remain centered.
-Project actions/stages use Save prices then Save project; confirmed current prices
+Project actions/stages use Save Prices then Save Project; confirmed current prices
 are required before issuance. Generate the immutable proposal on Save project,
 show Download Proposal only after accepted success, retain errors and first download.
 The subcontracted coating recipe and Estimation/Detection cycle stay unchanged.

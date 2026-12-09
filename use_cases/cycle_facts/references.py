@@ -171,11 +171,12 @@ def resolve_reference(raw_ref, known_ids, aliases=None):
 
 
 def resolve_measurement_reference(ref, quote, physical_mm, object_id, anchors):
+    from use_cases.cycle_facts.units import same_measurement_text
     key = ref.removeprefix('dimension:')
     direct = anchors.get(key)
-    if direct and direct.get('object_id') == object_id and direct.get('label') == quote and direct.get('value_mm') == physical_mm:
+    if direct and direct.get('object_id') == object_id and same_measurement_text(direct.get('label'), quote) and direct.get('value_mm') == physical_mm:
         return direct
     matches = {(a.get('view_id'), tuple(a.get('source_refs', ())), a.get('property')): a for a in anchors.values()
                if a.get('object_id') == object_id and ref in (*a.get('aliases', ()),*a.get('source_aliases', ()))
-               and a.get('label') == quote and a.get('value_mm') == physical_mm}
+               and same_measurement_text(a.get('label'), quote) and a.get('value_mm') == physical_mm}
     return next(iter(matches.values())) if len(matches) == 1 else None

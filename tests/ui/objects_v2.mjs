@@ -142,7 +142,7 @@ try{
  assert(geometry.stageColors.every(color=>color===geometry.stageColors[0]),JSON.stringify(geometry.stageColors));
  assert(!/subtotal/i.test(await core.locator('body').innerText()));
  assert(!(await core.locator('[title]').evaluateAll(nodes=>nodes.map(node=>node.title).join(' '))).match(/subtotal/i));
- assert.deepEqual(await core.locator('.objects-workflow-stages strong').allTextContents(),['Review Objects','Save prices','Save project']);
+ assert.deepEqual(await core.locator('.objects-workflow-stages strong').allTextContents(),['Review Objects','Save Prices','Save Project']);
  assert.equal(await core.locator('.objects-workflow-stages [data-stage="2"] small, .objects-workflow-stages [data-stage="3"] small').count(),0);
  assert(await core.getByRole('button',{name:'Download Summary',exact:true}).isDisabled());
  assert(await core.getByRole('button',{name:'Download Proposal',exact:true}).isDisabled());

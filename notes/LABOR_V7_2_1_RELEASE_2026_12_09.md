@@ -87,3 +87,13 @@ restarted. No paid model call or production financial write. The model boundary
 was deliberately replaced in deterministic integration verification; full fresh
 Estimation accuracy, OCR unit ambiguities and the3prior inventory findings
 remain separate acceptance work. Next: repeat Furniture1's complete calculation.
+
+
+Fresh owner run9December2026 confirms the live hash fix on build7.2.1:7model
+requests/140.538s, report published and financially projected. Full model-output
+acceptance fails: all3surface depths still unknown. The resolved document unitcm
+survives in the registry, but semantic parsing/validation still requires the
+literal OCR unitס״מ and rejectsס"ח. PartialSC5131exVAT/6055inclVAT
+omits unresolved wood/related work. No source-size regression for1110 or40mm.
+See LABOR_V7_2_1_FRESH_RUN_ANALYSIS_2026_12_09.md. Proposed repair is separate from
+this completed first-launch patch, no runtime change during analysis.

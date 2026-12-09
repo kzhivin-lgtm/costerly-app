@@ -45,6 +45,67 @@ def test_bad_units_and_ranges_survive_without_becoming_exact_dimensions(text):
     assert row['value_mm'] is None and row['original_text'] == text
 
 
+@pytest.mark.parametrize('text,kind,mm', [
+    ('עומק המדף 20 ס"ח', 'depth', 200), ('עומק 46 ס״ח', 'depth', 460),
+    ('עומק 36', 'depth', 360), ('Depth: 46', 'depth', 460),
+    ('Thickness 17 mm', 'thickness', 17), ('עומק 46 ס ״ מ', 'depth', 460),
+])
+def test_semantic_dimensions_reuse_document_units_without_rereading_bad_lettering(text, kind, mm):
+    record, = text_measurements(text, document_unit='cm')
+    assert (record['property'], record['value_mm'], record['original_text']) == (kind, mm, text)
+    assert record['unit_basis'] in {'explicit_source_unit', 'document_unit'}
+
+
+@pytest.mark.parametrize('text', ['Cabinet depth 380–420 mm; thickness 17 mm',
+                                'Cabinet depth 380–420 mm, thickness 17 mm',
+                                'Maximum depth 420 mm, thickness 17 mm'])
+def test_ambiguous_clause_does_not_discard_an_independent_dimension_in_the_same_block(text):
+    records = text_measurements(text, document_unit='cm')
+    assert any(r['property'] == 'depth' and r['value_mm'] is None for r in records)
+    assert any(r['property'] == 'thickness' and r['value_mm'] == 17 for r in records)
+
+
+def test_resolved_unit_flows_through_registry_and_owned_ocr_binding():
+    data = audit()
+    data['view_evidence_packages'][0]['source_facts'][1]['text'] = 'עומק 46 ס"ח'
+    data['dimension_graph_audit'] = {'effective_document_dimension_unit':'cm'}
+    shared = snapshot(data)
+    records = object_measurements(shared, {'object_id':'owner','islands':[{'island_id':'view'}],
+        'source_fact_mapping':{'SF00001':'ocr:dimension','SF00002':'ocr:depth'}})
+    anchors = measurement_anchors(records)
+    observed = {'obs':{'object_id':'owner','source':{'view_id':'view'}}}
+    dimensions, rejected = _note_dimensions([{'axis':'width','source_ref':'ocr:depth',
+        'quote':'עומק 46 ס"ח','number':460,'unit':'mm'}], 'owner', ['obs'], observed,
+        {'owner':{'ocr:depth':'עומק 46 ס"ח'}}, anchors)
+    assert not rejected and dimensions['width']['mm'] == 460
+
+
+@pytest.mark.parametrize('text', ['Depth 10 inches', 'Depth 46%', 'Maximum depth 46', 'Depth 40–60'])
+def test_document_unit_does_not_overwrite_other_units_or_qualifiers(text):
+    records = text_measurements(text, document_unit='cm')
+    assert all(r['value_mm'] is None for r in records)
+
+
+def test_conflicting_document_units_keep_ambiguous_claim_and_independent_explicit_dimension():
+    data=audit()
+    data['document_dimension_unit_profile']={'unit':'unknown','status':'conflicting_explicit_document_units'}
+    data['dimension_graph_audit']={'effective_document_dimension_unit':'cm'}
+    data['view_evidence_packages'][0]['source_facts'][1]['text']='Depth 46 ס"ח; thickness 17 mm'
+    rows=snapshot(data)['measurements']
+    assert any(r['property']=='depth' and r['value_mm'] is None for r in rows)
+    assert any(r['property']=='thickness' and r['value_mm']==17 for r in rows)
+
+
+def test_typographic_quote_variants_reuse_owned_anchor_without_loosening_reference_or_value():
+    from use_cases.cycle_facts.references import resolve_measurement_reference
+    anchors=measurement_anchors(records())
+    anchor=resolve_measurement_reference('ocr:depth','עומק  46 ס״מ',460,'owner',anchors)
+    assert anchor and anchor['value_mm']==460
+    assert resolve_measurement_reference('invented','עומק 46 ס״מ',460,'owner',anchors) is None
+    assert resolve_measurement_reference('ocr:depth','עומק 46 ס״מ',460,'other',anchors) is None
+    assert resolve_measurement_reference('ocr:depth','עומק 46 ס״מ',4600,'owner',anchors) is None
+
+
 def test_measurement_survives_unbound_and_registry_does_not_reuse_another_cycle():
     first = snapshot(); second = snapshot(run='other')
     assert len(first['observations']) == 2
@@ -182,6 +243,8 @@ def test_handoff_publishes_one_snapshot_and_estimation_uses_the_same_values(monk
     buffer=BytesIO();Image.new('RGB',(100,100),'white').save(buffer,'PNG');image=buffer.getvalue()
     original=describe_estimation_original(company_id='company',file_name='source.png',file_bytes=image)
     data=audit()
+    data['view_evidence_packages'][0]['source_facts'][1]['text']='עומק 46 ס"ח'
+    data['dimension_graph_audit']={'effective_document_dimension_unit':'cm'}
     data['view_evidence_packages'][0].update(page_number=1,bbox=BOX)
     data['dimension_inventory_valid']=True
     data['v5_9_coordinate_frame_audit']=[dict(page_number=1,source='mistral_page_dimensions',
@@ -253,6 +316,8 @@ def test_handoff_publishes_one_snapshot_and_estimation_uses_the_same_values(monk
     def computation(**kw):
         assert kw['inputs'] is live_inputs
         assert kw['detection_context']['cycle_facts']==facts
+        assert any(m['value_mm']==460 and m['unit_basis']=='document_unit'
+                   for m in kw['detection_context']['cycle_facts']['measurements'])
         assert kw['pdf'].read_bytes().startswith(b'%PDF')
         calls.append(kw)
         return dict(stage='Parts Check',objects={r['object_id']:{'parts':[]}for r in live_inputs},

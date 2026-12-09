@@ -1,3 +1,5 @@
+Labor7.2.2 preserves every suite/deadline and input style. Stage labels use Save Prices / Save Project. Python regressions cover persisted JSON hours in price-only saves, shared document units through the actual first-launch handoff, typographic quote variants, local uncertainty, wrong-source/value/owner rejection and unchanged Labor/Coating. Offline archived-response acceptance is separate from fresh recognition.
+
 Labor7.1.10 retains every suite/deadline and adds the mixed-sheet numeric Save
 regression, supplier package ownership, focus without the empty dash/currency,
 and the owner-approved text axes for Block Assembly, route controls and Overhead.

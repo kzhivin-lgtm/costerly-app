@@ -237,7 +237,8 @@ def test_solid_wood_row_requires_owned_parts_or_explicit_work():
     assert 'data-cost-band="solid-wood"' in _labor_html(state, overrides={'solid-wood': '2'})
 
 
-def test_price_only_reuses_saved_work_and_recalculates_only_dependent_reserves(monkeypatch):
+@pytest.mark.parametrize('persisted_hours', [False, True])
+def test_price_only_reuses_saved_work_and_recalculates_only_dependent_reserves(monkeypatch, persisted_hours):
     from use_cases import estimation
     from use_cases.part_coating import calculate_part_coating
     obj={'object_id':'o','company_id':'c','run_id':'r','estimate_id':'e','quantity':1}
@@ -250,6 +251,9 @@ def test_price_only_reuses_saved_work_and_recalculates_only_dependent_reserves(m
     saved={'basis_sha256':'before','labor_basis_sha256':'same-work','labor':work['labor'],'labor_work':work,
         'labor_blocks':{'sheet_processing':work['sheet-processing'],'assembly':work['assembly-stage']},
         'overhead':previous,'part_coating':audit,'labor_hourly_rate':125,'quantity':1}
+    if persisted_hours:
+        # Actual saved JSON retains Decimal hours as text, unlike the live object.
+        saved['overhead'] = {**previous, 'labor_hours':str(previous['labor_hours'])}
     policies=estimation._material_policy_lines(estimate_id='e',object_id='o',company_id='c',settings=settings,
         primary_material_total=1000,coating_material_total=0)
     lines=pd.DataFrame([{'source':estimation._FULL_COST_SOURCE,'raw_agent_json':saved},*policies])
@@ -268,7 +272,7 @@ def test_price_only_reuses_saved_work_and_recalculates_only_dependent_reserves(m
     import json
     assert result['labor'] == json.loads(json.dumps(saved['labor'],default=str))
     assert result['part_coating'] == json.loads(json.dumps(audit,default=str))
-    assert result['overhead']==expected
+    assert result['overhead']=={**expected, 'labor_hours':saved['overhead']['labor_hours']}
     old_monthly=[row for row in previous['lines'] if 'percent' not in row['raw_agent_json']]
     new_monthly=[row for row in result['overhead']['lines'] if 'percent' not in row['raw_agent_json']]
     assert new_monthly == old_monthly

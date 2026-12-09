@@ -244,11 +244,12 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
         image=bool(valid and box)
         existing=(valid and ref in ledger[oid] and quote in ledger[oid][ref])
         from use_cases.cycle_facts.references import resolve_measurement_reference
+        from use_cases.cycle_facts.units import same_measurement_text
         anchor = resolve_measurement_reference(ref, quote, value*LENGTH_FACTORS[unit], oid, anchors) if valid else None
         if anchor and anchor.get("property", "unknown") not in {"unknown", axis, "depth" if axis == "width" else axis}:
             rejected.append({"reason":"dimension_property_does_not_measure_axis","supplied":deepcopy(note)});continue
         bound_anchor=(anchor and anchor["object_id"]==oid and anchor["view_id"] in source_views
-                      and quote==anchor["label"] and value*LENGTH_FACTORS[unit]==anchor["value_mm"])
+                      and same_measurement_text(quote,anchor["label"]) and value*LENGTH_FACTORS[unit]==anchor["value_mm"])
         if not (image or existing or bound_anchor):
             rejected.append({"reason":"unbound_component_dimension_note","supplied":deepcopy(note)});continue
         text=re.sub(r"(?<=\d)(?=[א-תa-z])"," ",normalize_hebrew(quote))

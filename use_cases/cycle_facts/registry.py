@@ -9,7 +9,7 @@ from math import isfinite
 import json
 import re
 
-from use_cases.cycle_facts.units import LENGTH, DEPTH_UNITS
+from use_cases.cycle_facts.units import LENGTH, DEPTH_UNITS, LENGTH_FACTORS, normalize_measurement_text
 
 VERSION = "cycle_facts_v1"
 _PROPERTIES = re.compile(r"(?P<depth>depth|глубин\w*|עומק)|(?P<thickness>thick\w*|толщин\w*|עובי)|"
@@ -29,26 +29,46 @@ def _id(kind, value):
     return kind + "-" + sha256(canonical_bytes(value)).hexdigest()[:24]
 
 
-def text_measurements(text):
-    """Reuse exact length syntax; keep doubtful unit text as an unresolved claim."""
-    normalized = re.sub(r"['\"׳״]", "", text)
+def text_measurements(text, *, document_unit='unknown'):
+    """Normalize once using resolved units; retain ambiguous clauses independently."""
+    normalized = normalize_measurement_text(text)
     result = []
-    for match in LENGTH.finditer(normalized):
-        prefix = normalized[:match.start()].split('\n')[-1][-100:]
-        properties = list(_PROPERTIES.finditer(prefix))
-        if not properties:
+    properties = list(_PROPERTIES.finditer(normalized))
+    for index, prop in enumerate(properties):
+        end = properties[index + 1].start() if index + 1 < len(properties) else len(normalized)
+        clause = normalized[prop.end():end]
+        numbers = list(re.finditer(r'(?<![\w.,])\d+(?:[.,]\d+)?', clause))
+        if not numbers:
             continue
-        if re.search(r"[<>≤≥]|\d\s*[–-]\s*\d|\b(?:up to|at least|maximum|minimum|не более|не менее|עד|לפחות)\b", normalized, re.I):
+        record = dict(property=prop.lastgroup, value_mm=None, unit_basis='unresolved',
+                      original_text=text, normalized_text=normalized, text_offset=prop.start(), status='unit_unresolved')
+        prefix = re.split(r'[;\n.!?]', normalized[:prop.start()])[-1]
+        qualifier = r'(?:up to|at least|maximum|minimum|не более|не менее|עד|לפחות)'
+        qualified = (re.search(r'[<>≤≥]|\d\s*-\s*\d|\b' + qualifier + r'\b', clause, re.I)
+                     or re.search(r'\b' + qualifier + r'\s*$', prefix, re.I))
+        if qualified:
+            result.append({**record, 'normalization_reason':'qualified_or_range_dimension'})
             continue
-        value = float(match['value'].replace(',', '.')) * DEPTH_UNITS[match['unit'].casefold()]
-        if not isfinite(value) or not 0 < value <= 100000:
+        explicit = list(LENGTH.finditer(clause))
+        if explicit:
+            for match in explicit:
+                factor = DEPTH_UNITS[match['unit'].casefold()]
+                value = float(match['value'].replace(',', '.')) * factor
+                if isfinite(value) and 0 < value <= 100000:
+                    result.append({**record, 'value_mm':value, 'status':'unbound',
+                                   'unit_basis':'explicit_source_unit', 'unit':{1:'mm',10:'cm',1000:'m'}[factor],
+                                   'text_offset':prop.end()+match.start()})
             continue
-        result.append(dict(property=properties[-1].lastgroup, value_mm=value,
-                           unit_basis="explicit_source_unit", unit={1:"mm", 10:"cm", 1000:"m"}[DEPTH_UNITS[match["unit"].casefold()]], original_text=text,
-                           text_offset=match.start(), status="unbound"))
-    if not result and (prop := _PROPERTIES.search(normalized)) and re.search(r"\d", normalized):
-        result.append(dict(property=prop.lastgroup, value_mm=None, unit_basis="unresolved",
-                           original_text=text, text_offset=prop.start(), status="unit_unresolved"))
+        # A damaged/missing unit token inherits the already established scope.
+        # Other actual units and non-exact quantities cannot become exact lengths.
+        other_unit = re.search(r'%|°|²|\b(?:inches?|inch|in|feet|foot|ft|kg|lbs?|cm2|mm2|m2)\b', clause, re.I)
+        if document_unit in LENGTH_FACTORS and len(numbers) == 1 and not other_unit:
+            number = numbers[0]
+            value = float(number.group().replace(',', '.')) * LENGTH_FACTORS[document_unit]
+            if isfinite(value) and 0 < value <= 100000:
+                record.update(value_mm=value, status='unbound', unit_basis='document_unit', unit=document_unit,
+                              text_offset=prop.end()+number.start(), normalization_reason='inherited_resolved_document_unit')
+        result.append(record)
     return result
 
 
@@ -100,9 +120,15 @@ def build_registry(*, company_id, run_id, source_sha256, audit):
         if previous:
             continue
         observations[token] = dict(id=token, **source, view_ids=sorted(memberships.get(token, set())), status='retained')
+    unit_context = dict(declared=deepcopy(audit.get('document_dimension_unit_profile') or {}),
+                        effective_unit=(audit.get('dimension_graph_audit') or {}).get('effective_document_dimension_unit','unknown'),
+                        effective_unit_reason=(audit.get('dimension_graph_audit') or {}).get('effective_document_dimension_unit_reason'))
+    document_unit = unit_context['effective_unit']
+    if unit_context['declared'].get('status') == 'conflicting_explicit_document_units':
+        document_unit = 'unknown'
     measurements = []
     for source in observations.values():
-        for claim in text_measurements(source['text']):
+        for claim in text_measurements(source['text'], document_unit=document_unit):
             if source['status'] == 'conflict':
                 claim['status'] = 'conflict'
             measurements.append(dict(id=_id('measurement', [run_id, source['id'], claim['property'], claim['text_offset']]),
@@ -146,8 +172,7 @@ def build_registry(*, company_id, run_id, source_sha256, audit):
                 coordinate_frames=deepcopy(audit.get('v5_9_coordinate_frame_audit') or []),
                 views=[{k:deepcopy(p.get(k)) for k in ('visual_group_id','page_number','bbox')}
                        for p in audit.get('view_evidence_packages', ())],
-                unit_context=dict(declared=deepcopy(audit.get('document_dimension_unit_profile') or {}),
-                                  effective_unit=(audit.get('dimension_graph_audit') or {}).get('effective_document_dimension_unit','unknown')),
+                unit_context=unit_context,
                 observations=list(observations.values()), measurements=measurements, issues=issues)
 
 
@@ -254,7 +279,7 @@ def record_calculation(snapshot, parts):
                     result['observations'].append(dict(id=source_id, text=quote, kind='accepted_image_transcription',
                                                        view_ids=[literal['view_id']], image_frame=deepcopy(literal),
                                                        status='retained', object_id=oid))
-                    claims = text_measurements(quote)
+                    claims = text_measurements(quote, document_unit=result.get('unit_context', {}).get('effective_unit','unknown'))
                     if not claims:
                         claims = [dict(property=axis.split(':', 1)[0], value_mm=value['mm'],
                                        unit_basis=value.get('unit_basis', 'validated_source_note'),
