@@ -110,6 +110,8 @@
 | Зеркала |1шт,цена не определена|2шт,цена не определена|В итог не попала рассчитанная стоимость |
 | Стекло/LED |0рассчитанных закупок|0рассчитанных закупок|Пропущены source requirements |
 
+При сопоставлении стадий отдельно проверен фактически сохранённый plan.parts_check. Все92роли, quantity, длины и ширины совпадают с immutable PartsCheck. Каталожная стадия меняет только толщину9доньев ящиков6→5мм и добавляет3зеркалам default4мм. Таблицы деталей выше показывают исходный PartsCheck, закупка ниже фактически использует5мм для доньев и4мм для зеркал. Эти адаптации не восстанавливают отсутствующие длины/ширины. Они сохранены отдельно в priced-adapted-parts.csv и saved-price-geometry-conservation.json, не смешиваются с source facts.
+
 Assumption fallback4строки, всего3800ILS:400+400+2400+600. В витрине3000ILS из4718.65материалов состоят из15безразмерных деталей по200ILS, не из посчитанной площади фанеры. В плане9unresolved requirements. У прилавка одна и та же по смыслу16мм берёзовая фанера раскололась на неразобранное OCR-имя, HDF и нормальныйBirch plywood. Это нарушение семантического согласования материала, не потеря исходной цифры16.
 
 [verified] Обе полки имеют shelf_mounting=casework в сохранённом Parts. Но estimation_cb_material_demand.py добавляет Floating shelf mounting kit по одному role=fixed_open_shelf без учёта этого признака. Лишние160ILS имеют отдельную подтверждённую причину.
@@ -170,6 +172,7 @@ P1: единая полнота критической геометрии для
 /Users/qb/Documents/ChatGPT/Costerly/outputs/labor-v7.2.6-ada-owner-audit-20261210/.
 
 - current-all-parts.csv: все92строки с ID/owner/quantity/размерами/provenance.
+- priced-adapted-parts.csv: все92строки фактического plan.parts_check после каталожного подбора.
 - previous-all-parts.csv: все157старых строк.
 - all-material-rows.csv: текущие и старые видимые material rows, quantities и стоимости.
 - analysis.json: агрегаты, суммы, роли и детальные сравнения.
