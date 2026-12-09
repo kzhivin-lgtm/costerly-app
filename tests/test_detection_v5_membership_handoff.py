@@ -145,7 +145,8 @@ def test_pixel_outline_is_fingerprint_evidence_with_independent_topology():
         for group in groups
     ]
     fingerprints = build_detection_v5_dimension_fingerprints(
-        packages, document_unit="unknown", pixel_outlines={"A": (377, 559), "B": (381, 560)},
+        packages, document_unit="unknown", inventory_namespace="source",
+        pixel_outlines={"A": (377, 559), "B": (381, 560)},
     )
     printed_edges, graph = compile_detection_v5_dimension_graph(fingerprints, visual_groups=groups)
     candidate, = graph["dimension_similarity_candidates"]
@@ -217,7 +218,7 @@ def test_elevation_and_plan_share_a_horizontal_span_without_a_two_axis_match(pla
     assert spans == {"elevation": 215, "plan": 215}
     assert "Compare this axis only" in same_page_outline_context(groups, [pair], sizes, spans)[0]
     fingerprints = build_detection_v5_dimension_fingerprints(
-        packages, document_unit="unknown", pixel_horizontal_spans=spans,
+        packages, document_unit="unknown", inventory_namespace="source", pixel_horizontal_spans=spans,
     )
     edges, audit = compile_detection_v5_dimension_graph(fingerprints, visual_groups=groups)
     candidate, = audit["dimension_similarity_candidates"]

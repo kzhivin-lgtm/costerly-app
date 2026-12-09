@@ -9032,7 +9032,7 @@ def infer_detection_v5_bare_dimension_unit(
 
 
 def build_detection_v5_dimension_fingerprints(
-    view_evidence_packages: list[dict[str, Any]], *, document_unit: str,
+    view_evidence_packages: list[dict[str, Any]], *, document_unit: str, inventory_namespace: str,
     pixel_outlines: dict[str, tuple[int, int]] | None = None,
     pixel_horizontal_spans: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
@@ -9088,7 +9088,9 @@ def build_detection_v5_dimension_fingerprints(
             candidate["ambiguity_key"] = f"{package['visual_group_id']}:{round(centre[0] / 0.025)}:{round(centre[1] / 0.025)}"
             occurrences.append(candidate)
         for index, occurrence in enumerate(occurrences, start=1):
-            occurrence["occurrence_id"] = dimension_token(package["visual_group_id"], index)
+            occurrence["occurrence_id"] = dimension_token(
+                package["visual_group_id"], index, namespace=inventory_namespace,
+            )
             occurrence.pop("centre")
         group_id = str(package["visual_group_id"])
         fingerprint = {"group_id": group_id, "occurrences": occurrences, "excluded": excluded}
@@ -10763,7 +10765,7 @@ def run_anthropic_detection_visual_registry_agent(
         document_unit=str(document_dimension_unit_profile.get("unit") or "unknown"),
     )
     candidate_dimension_inventory = build_detection_v5_dimension_fingerprints(
-        candidate_packages, document_unit=candidate_unit,
+        candidate_packages, document_unit=candidate_unit, inventory_namespace="source",
     )
     _, candidate_dimension_audit = compile_detection_v5_dimension_graph(
         candidate_dimension_inventory,
@@ -13103,6 +13105,7 @@ def run_anthropic_detection_visual_registry_agent(
         payload["dimension_inventory"] = build_detection_v5_dimension_fingerprints(
             view_evidence_packages,
             document_unit=effective_dimension_unit,
+            inventory_namespace="source",
             pixel_outlines={
                 group_id_mapping[group_id]: outline
                 for group_id, outline in pixel_outlines.items() if group_id in group_id_mapping

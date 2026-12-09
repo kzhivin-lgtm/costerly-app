@@ -1022,7 +1022,7 @@ def test_v5_impossible_numeric_reading_cannot_determine_the_document_unit():
     assert infer_detection_v5_bare_dimension_unit(packages, document_unit="unknown") == (
         "cm", "nonstandard_100_to_600_value",
     )
-    fingerprint, = build_detection_v5_dimension_fingerprints(packages, document_unit="cm")
+    fingerprint, = build_detection_v5_dimension_fingerprints(packages, document_unit="cm", inventory_namespace="source")
     assert [row["value_mm"] for row in fingerprint["occurrences"]] == ["2750"]
     assert fingerprint["excluded"] == [{"fact_id": "SF002", "reason": "implausible_object_span"}]
 
@@ -1040,7 +1040,7 @@ def test_v5_dimension_halo_reading_cannot_change_the_document_unit():
     assert infer_detection_v5_bare_dimension_unit([package], document_unit="unknown") == (
         "cm", "nonstandard_100_to_600_value",
     )
-    fingerprint, = build_detection_v5_dimension_fingerprints([package], document_unit="cm")
+    fingerprint, = build_detection_v5_dimension_fingerprints([package], document_unit="cm", inventory_namespace="source")
     assert [row["value_mm"] for row in fingerprint["occurrences"]] == ["2750", "7090"]
 
 
@@ -1072,7 +1072,7 @@ def test_v5_single_large_span_and_duplicate_ocr_do_not_choose_mm():
     assert infer_detection_v5_bare_dimension_unit(packages, document_unit="unknown") == (
         "cm", "nonstandard_100_to_600_value",
     )
-    fingerprint, = build_detection_v5_dimension_fingerprints(packages, document_unit="cm")
+    fingerprint, = build_detection_v5_dimension_fingerprints(packages, document_unit="cm", inventory_namespace="source")
     assert [row["value_mm"] for row in fingerprint["occurrences"]] == ["11000", "2750"]
 
     another_label = {**span, "fact_id": "second", "bbox": {

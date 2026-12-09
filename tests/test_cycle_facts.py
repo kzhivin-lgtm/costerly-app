@@ -125,6 +125,61 @@ def test_local_dimension_alias_collisions_do_not_overwrite_measurements():
     assert len({r['id'] for r in rows}) == 2
 
 
+@pytest.mark.parametrize('coordinate_values', [('76', '4'), ('4', '76')])
+def test_new_coordinate_ids_remain_unique_through_detection_registry_and_owned_binding(coordinate_values):
+    """Different OCR order must not reassign another inventory's dimension ID."""
+    from agents.anthropic_adapter import build_detection_v5_dimension_fingerprints
+    from agents.detection_agent import _audit_coordinate_fingerprints
+    from use_cases.estimation_detection_context_v7 import _coordinate_measurements
+    from use_cases.cycle_facts.references import resolve_measurement_reference
+
+    view_box = dict(top_left_x=0, top_left_y=0, bottom_right_x=100, bottom_right_y=100)
+    boxes = [dict(top_left_x=x, top_left_y=20, bottom_right_x=x+8, bottom_right_y=28) for x in (10, 60)]
+    sources = [dict(source(f'SF{i:05d}', text), bbox=box)
+               for i, (text, box) in enumerate(zip(('4', '76'), boxes), 1)]
+    package = dict(visual_group_id='view', page_number=1, bbox=view_box, source_facts=sources)
+    primary = build_detection_v5_dimension_fingerprints(
+        [package], document_unit='cm', inventory_namespace='source',
+    )
+    coordinate = _audit_coordinate_fingerprints(
+        ocr_package={'evidence': {'numeric_labels': [dict(page_number=1, text=text, bbox=box)
+                       for text, box in zip(coordinate_values, boxes)]}},
+        visual_map={'_registry_owned_evidence': [dict(group_id='view', page_number=1, bbox=view_box)]},
+        page_images=[], use_review_frame=False, existing_unit='cm',
+    )
+    data = dict(view_evidence_packages=[package], dimension_inventory=primary,
+                coordinate_dimension_audit=coordinate)
+    main_ids = {r['occurrence_id'] for r in primary[0]['occurrences']}
+    coord_rows = coordinate['view_fingerprints'][0]['occurrences']
+    coord_ids = {r['occurrence_id'] for r in coord_rows}
+    assert main_ids == {'view-D001', 'view-D002'}
+    assert len(coord_rows) == 2 and main_ids.isdisjoint(coord_ids)
+    shared = snapshot(data)
+    scoped = object_measurements(shared, dict(object_id='owner', islands=[{'island_id':'view'}],
+        source_fact_mapping={r['id']:r['id'] for r in shared['observations']}))
+    aliases = [alias for row in scoped for alias in row['aliases']]
+    assert len(aliases) == len(set(aliases)) == 4
+    anchors = measurement_anchors(scoped)
+    for row in (*primary[0]['occurrences'], *coord_rows):
+        bound = resolve_measurement_reference(row['occurrence_id'], row['original_text'],
+                                              float(row['value_mm']), 'owner', anchors)
+        assert bound and bound['source_refs'] == row['source_fact_ids']
+        assert resolve_measurement_reference(row['occurrence_id'], row['original_text'],
+                                               float(row['value_mm']), 'foreign', anchors) is None
+    assert resolve_measurement_reference('view-D001', '76', 760, 'owner', anchors) is None
+    exported = _coordinate_measurements(data, [{'island_id':'view', 'bbox':view_box, 'page_number':1}], 'event')
+    assert {r['occurrence_id'] for r in exported['view']} == coord_ids
+
+
+def test_dimension_namespace_must_be_issued_by_code_without_a_reference_count_ceiling():
+    from use_cases.cycle_facts.references import dimension_token
+    source_ids = {dimension_token('view', i, namespace='source') for i in range(1, 1002)}
+    coordinate_ids = {dimension_token('view', i, namespace='coordinate') for i in range(1, 1002)}
+    assert len(source_ids | coordinate_ids) == 2002
+    with pytest.raises(ValueError, match='namespace'):
+        dimension_token('view', 1, namespace='model-chosen')
+
+
 def test_unknown_and_conflicting_sources_are_retained_but_not_promoted():
     data=audit();data['dimension_inventory'][0]['occurrences'][0]['source_fact_ids']=['invented']
     row=next(r for r in snapshot(data)['measurements'] if r.get('lane'))

@@ -467,7 +467,9 @@ def _audit_coordinate_fingerprints(
         "status": "audit_only",
         "unit": unit,
         "unit_basis": "existing_registry_unit" if existing_unit == unit and unit != "unknown" else unit_reason,
-        "view_fingerprints": build_detection_v5_dimension_fingerprints(packages, document_unit=unit),
+        "view_fingerprints": build_detection_v5_dimension_fingerprints(
+            packages, document_unit=unit, inventory_namespace="coordinate",
+        ),
         "view_readings": {
             package["visual_group_id"]: package["source_facts"] for package in packages
             if package["source_facts"]

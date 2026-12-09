@@ -16,8 +16,17 @@ def source_fact_token(index):
     return f"SF{index:05d}"
 
 
-def dimension_token(view_id, index):
-    return f"{view_id}-D{index:03d}"
+def dimension_token(view_id, index, *, namespace):
+    """Issue a short reference in an explicit inventory namespace.
+
+    The source and coordinate readers enumerate different observations. Their
+    local indices must never create the same reference in the shared registry.
+    Keep the source spelling for historical compatibility.
+    """
+    prefixes = {"source": "D", "coordinate": "CD"}
+    if namespace not in prefixes:
+        raise ValueError("Unknown dimension inventory namespace")
+    return f"{view_id}-{prefixes[namespace]}{index:03d}"
 
 
 def ocr_source_ref(event_id, page_number, prefix, index):
