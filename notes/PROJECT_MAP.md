@@ -6,13 +6,17 @@ Estimation 9.4 Parts Check uses the accepted File Review PDF handoff and
 publishes a private report from Objects. Work 3.17.4.6 and verification
 are recorded in [Estimation 9 Parts Check from Upload](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md).
 
+## Current Detection 9.1 checkpoint
+
+Production cf549469, build detection-v9.1-b20261209193727-island-types. Start from the [full handoff](DETECTION_V9_1_FULL_CHAT_HANDOFF_2026_12_09.md) and [checkpoint](DETECTION_V9_1_PRODUCTION_CHECKPOINT_2026_12_09.md); earlier checkpoints below are historical. The shared existing-type guide is agents/prompts/detection_view_type_guidance.md, injected by agents/prompt_loader.py. Mistral dispatch is in agents/mistral_ocr_delivery.py, current deadlines12/60/14seconds, maximum4parallel requests per file. OCR profile/schema is in agents/ocr_contract.py, the pipeline in agents/ocr_rendering.py and use_cases/rfq_processing.py. Six-run timing evidence and unresolved annotation/transport cause are preserved in the9.1record. TODO remains authoritative; no new paid A/B or paused geometry continuation is authorized by a preservation checkpoint.
+
 ## Labor 7.1.7 Detection checkpoint
 
 The [accepted HSL baseline](LABOR_V7_1_7_PRODUCTION_CHECKPOINT_2026_12_08.md) records the protected runtime,
 per-page evidence and rollback. The page dispatch deadline is selected
-in `agents/mistral_ocr_delivery.py`. The published multipage first
-attempt is 20 seconds, the one-page first attempt is 12 seconds and the
-retry is 14 seconds. Use the archived Registry outputs and object
+in `agents/mistral_ocr_delivery.py`. At that historical7.1.7checkpoint the multipage first
+attempt was20seconds. The current9.1runtime uses60seconds, one-page12seconds,
+and retry14seconds as described above. Use the archived Registry outputs and object
 anchors when verifying the Detection to Estimation handoff.
 
 ## Labor 7.1.6 Detection checkpoint
@@ -63,7 +67,7 @@ and [the verification procedure](../tests/ui/README.md).
 
 The current Labor continuation point is documented in
 [`ESTIMATION_LABOR_NEXT_CHAT_HANDOFF_2026_11_14.md`](ESTIMATION_LABOR_NEXT_CHAT_HANDOFF_2026_11_14.md),
-historical context. Current continuation is [Labor V4.11 handoff](LABOR_V4_11_FULL_CHAT_HANDOFF_2026_12_01.md),1December2026. Sheet Processing lives in
+historical context. Current continuation is the [Detection9.1handoff](DETECTION_V9_1_FULL_CHAT_HANDOFF_2026_12_09.md); the [LaborV4.11handoff](LABOR_V4_11_FULL_CHAT_HANDOFF_2026_12_01.md) remains historical. Sheet Processing lives in
 `use_cases/sheet_processing.py` with the CNC and panel-saw calculators; Block
 Assembly lives in `use_cases/block_assembly.py`. Both consume the saved Parts
 Check used by Materials. The legacy `labor_engine.py` is not the new runtime

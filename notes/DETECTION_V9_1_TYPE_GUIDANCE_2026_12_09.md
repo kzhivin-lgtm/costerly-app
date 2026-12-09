@@ -1,6 +1,6 @@
 # Detection 9.1: existing Island type-selection instructions
 
-Status: exact Ada physical partition passed in two consecutive authorized fresh model trials on identical saved OCR; broad-file acceptance and publication pending. Existing work3.17.4.43. Version9.1is explicitly named by the owner; GitHub search found no existing Detection9.1assignment. This does not change the Labor or Estimation version sequence.
+Status: Detection9.1 published and actual Railway/Core/wrapper verified; exact Ada physical partition passed in two internal saved-OCR trials. Both fresh production Ada runs have the exact correct partition; six-run timing diagnosis is complete, causal isolation and broad-file acceptance pending. Existing work3.17.4.43. Version9.1is explicitly named by the owner; GitHub search found no existing Detection9.1assignment. This does not change the Labor or Estimation version sequence.
 
 ## Requested baseline and scope
 
@@ -52,3 +52,28 @@ Private repeat receipt: outputs/detection-v9.1-type-guidance-20261209/fresh-ada-
 ## Authorized release preparation
 
 The owner explicitly requested mandatory checks and publication of Detection9.1 after both successful Ada trials. Build markers are synchronized as detection-v9.1-b20261209193727-island-types. The official test runner adds the7 shared-guide and46 source-capability checks without removing any existing Python test, browser suite, assertion or deadline. Local full contract and exact-SHA GitHub UI release gate must pass before tools/promote_ui_release.py --publish. Publication and public Railway/Core/wrapper verification are pending at this preparation checkpoint. Owner real-file acceptance remains separate.
+
+
+## Publication verified
+
+Published cf549469eecb70ff3066e300028744c42ca8cfe4 through tools/promote_ui_release.py --publish after trusted exact-SHA UI release gate48388631119/148610716600 success. Publisher verified active strict main protection and no bypass actors. GitHub full contract2395Python checks,6subtests,11browser suites all passed. Local same-SHA2395/6and all11browser suites also passed across retained reports. Initial local environment failures were missing Playwright Chromium (resolved with documented COSTERLY_CHROME) and absent .venv/bin/python for the filename subprocess (resolved by VIRTUAL_ENV); no runtime/test assertion was changed. The4remaining suites were executed without repeating7already passed suites.
+
+Railway cd5de023-3c16-4b09-b94e-a23616397b2f shows Active/Deployment successful, title Detection9.1: Clarify Existing Island Type Selection and a link to exact cf549469. Actual public Core DOM, wrapper meta/inline build, browser-loaded version.json, reload and automatic secondary-tab handoff all match detection-v9.1-b20261209193727-island-types. Blocked second tab had0buttons/0Coreframes; closing first activated second without refresh and displayed Sign in with matching build. Direct Python version.json request was403; browser read succeeded, so no HTTP-script success is claimed. Legacy Workers failure is also present on unchanged54d31bea; its cause remains unknown and is not claimed fixed. Cloudflare Pages and required UI gate succeeded.
+
+Permanent receipts: outputs/detection-v9.1-type-guidance-20261209/release/. No agent fresh paid model calls or signed-in project edits during publication. User testing and recognition quality remain separate from release verification. New owner request: compare two fresh Ada run timings with prior successful runs, read-only diagnosis underway.
+
+
+## Six owner runs: timing diagnosis
+
+[verified] Exact Ada partition passed in both production runs75bb51c7 andfe52f0cf. Furniture1/2each returned1object in both; component/material quality was not audited in this latency task. Six server cycles/OCR seconds, chronological: Ada67.000/4.525 and118.165/58.305; Furniture1 25.971/1.668 and35.567/3.475; Furniture2 18.188/2.119 and18.805/1.058. Same-source successful3December Ada efa19b09 was55.107cycle/3.287OCR/46.643Detection; current Detection56.419and55.250. Internal9.1saved-OCR trials60.241and64.212 exclude fresh OCR and are not end-to-end comparisons.
+
+12page HTTP requests (4+4+1+1+1+1), all200, first attempt,0missingpages. Largest worker wait8ms, body upload completed within86ms, observed maximum parallel requests4. All six completed document OCR intervals in the application's time window belong to these sequential runs, without overlap. No429or retry loop. In slow Ada, page1took57.448s (headers56.146), page4 35.771s, other pages0.46s. Page request hashes exactly match fast Ada. This localizes the large delay after request transmission; it does not identify internal Mistral/gateway scheduling or prove every client/transport effect absent.
+
+[verified] Our request changed historically:76bf6ceeintroduced per-page async delivery;12f1d2d4/Labor7.1.4changed evidence to annotated_page_evidence, asking full-page literal text/dimensions plus bounding boxes in JSON. An earlier code comment already noted custom per-item annotation could time out on HSL.26989853/Labor7.2.3increased multipage20to60seconds; this is a deadline, not a mandatory delay. Detection9.1did not alter these files or add Mistral calls. Historical and current Ada both use4page requests, maximum4parallel per file. The semaphore belongs to each file; no global API-account limiter is implemented. These six records do not demonstrate overload.
+
+[hypothesis] Structured annotation workload may contribute to occasional long server-side waits. Not isolated from transport/provider variability. Recommended next experiment, not authorized/executed: identical saved page and client, plain OCR versus annotations at the same concurrency; test1versus4parallel separately if necessary. Preserve extraction quality and current production until evidence supports a change. No new model/OCR calls or database writes occurred. Evidence: outputs/detection-v9.1-type-guidance-20261209/timing-audit/six-runs.json.
+
+
+## Owner-requested complete preservation checkpoint
+
+The owner requested the full checkpoint with all documents after the six-run review. See DETECTION_V9_1_PRODUCTION_CHECKPOINT_2026_12_09.md and DETECTION_V9_1_FULL_CHAT_HANDOFF_2026_12_09.md. Runtimecf549469is preserved separately from the records commit and the paused side worktrees. All repository records, source PDFs, benchmarks, trials, raw six-run logs and release verification are sealed locally with manifest/restore verification. This preservation does not authorize the proposed Mistral A/B or resume paused geometry; completion is established by the checkpoint verification receipt.

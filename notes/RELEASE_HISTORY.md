@@ -5,6 +5,14 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 9.1, опубликован 9 декабря 2026
+
+Полное сохранение кода, документов и evidence по запросу владельца: [чекпоинт](DETECTION_V9_1_PRODUCTION_CHECKPOINT_2026_12_09.md), [handoff](DETECTION_V9_1_FULL_CHAT_HANDOFF_2026_12_09.md). Это отдельный records commit, без нового runtime-деплоя.
+
+3.17.4.43. Существующая типология из36значений сохранена; единая инструкция выбора добавлена к существующим Discovery/proposal/fallback loaders. OCR, ID и Membership-контракты не менялись. Два внутренних Ada-прогона на одинаковом сохранённом OCR дали правильные2группы из8видов; свежая приёмка других файлов остаётся открытой.
+
+Runtime cf549469eecb70ff3066e300028744c42ca8cfe4, build detection-v9.1-b20261209193727-island-types. [Exact-SHA UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48388631119/job/148610716600):2395Python/6subtests/11browser. Локально тот же набор покрыт после исправления окружения, без изменения проверок. Protected publisher проверил действующее strict/no-bypass правило. Railway cd5de023-3c16-4b09-b94e-a23616397b2f Active, название Detection9.1: Clarify Existing Island Type Selection, точный commit подтверждён. Actual Core/wrapper/version.json/reload/secondary-tab handoff прошли. Прежний Workers check failure не исправлен; Pages и обязательный gate прошли. [Протокол](DETECTION_V9_1_TYPE_GUIDANCE_2026_12_09.md). Приёмка владельцем и анализ новых таймингов продолжаются.
+
 ## Labor 7.2.1, опубликован9декабря2026
 
 3.17.4.43, прямо разрешённое исправление первого запуска. Вcreated_inputs
