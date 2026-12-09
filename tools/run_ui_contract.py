@@ -15,6 +15,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 UNIT_TESTS = [
+    "tests/test_detection_view_type_guidance.py", "tests/test_detection_source_capability.py",
     "tests/test_cycle_facts.py",
     "tests/test_estimation_critical_geometry.py", "tests/test_estimation_orthographic_blocks.py",
     "tests/test_detection_geometry_guard.py", "tests/test_detection_v641_large_document_budget.py",

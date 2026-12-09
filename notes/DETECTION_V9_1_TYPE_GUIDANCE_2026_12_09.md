@@ -1,6 +1,6 @@
 # Detection 9.1: existing Island type-selection instructions
 
-Status: exact Ada physical partition passed in one authorized fresh trial; repeat/general acceptance and publication pending. Existing work3.17.4.43. Version9.1is explicitly named by the owner; GitHub search found no existing Detection9.1assignment. This does not change the Labor or Estimation version sequence.
+Status: exact Ada physical partition passed in two consecutive authorized fresh model trials on identical saved OCR; broad-file acceptance and publication pending. Existing work3.17.4.43. Version9.1is explicitly named by the owner; GitHub search found no existing Detection9.1assignment. This does not change the Labor or Estimation version sequence.
 
 ## Requested baseline and scope
 
@@ -37,4 +37,18 @@ Discovery chose technical_3d_line_drawing for rightP1, generictechnical_drawingf
 
 Total60.241s, trackedUSD0.133575 versus saved current baseline47.612–53.299s/USD0.132853. Discovery23.882s/USD0.028776, mainMembership35.735s/USD0.067908; same-sheet runs in parallel. Discovery business prompt8101chars, context15081; mainMembership naturally selected the existing compact2826char branch with context5942. No Membership text or selector was edited. The actual selected branch can change as a consequence of different type decisions. Cost is approximately0.54%above baseline; no latency improvement or stable recognition claim follows from one trial.
 
-Private result/proof: outputs/detection-v9.1-type-guidance-20261209/fresh-ada/{result.json,analysis.json}; request/response/timing snapshots preserve the actual provider payloads. trial_runner.py is copied alongside receipts. No freshHSL/Furniture or repeatedAda was run under this one-run authorization. Production remains54d31bea/Labor7.2.5; no release gate/publisher/Railway deployment was attempted. Candidate must not be presented as published or generally accepted from this result alone.
+Private result/proof: outputs/detection-v9.1-type-guidance-20261209/fresh-ada/{result.json,analysis.json}; request/response/timing snapshots preserve the actual provider payloads. trial_runner.py is copied alongside receipts. No freshHSL/Furniture or repeatedAda was run under the initial one-run authorization; the owner subsequently authorized the repeat documented below. Production remains54d31bea/Labor7.2.5; no release gate/publisher/Railway deployment was attempted. Candidate must not be presented as published or generally accepted from this result alone.
+
+
+## Owner-requested unchanged internal repeat
+
+The owner first requested deployment and immediately replaced that next action with another internal run. Deployment was deferred. A second fresh Ada Detection call sequence ran without changing the code/instructions/PDF/OCR; no production/release steps ran. Candidate code was saved locally as3b5e7e65, Detection9.1:Clarify Existing Island Type Selection, during the repeat; source contents did not change.
+
+[verified] Second trial passed the same exact2physical groups,001/004/006/008 and002/003/005/007. All3provider request hashes match the first trial. Raw Discovery and main Membership outputs compare equal as JSON.0semantic rejections,0source-ID normalizations, no retries. Repeat64.212s, trackedUSD0.133575; first60.241s/USD0.133575. Both have1Discovery+2parallelMembership calls. This is2/2onidentical saved OCR, not a guarantee for new OCR or other files. No additional trial was run.
+
+Private repeat receipt: outputs/detection-v9.1-type-guidance-20261209/fresh-ada-repeat-01/{result.json,analysis.json}. Production remains54d31bea/Labor7.2.5. Mandatory release gate/public version checks have not run for a9.1publication, and the pre-existing stale prompt assertion remains documented. A freshHSL/Furniture acceptance remains open.
+
+
+## Authorized release preparation
+
+The owner explicitly requested mandatory checks and publication of Detection9.1 after both successful Ada trials. Build markers are synchronized as detection-v9.1-b20261209193727-island-types. The official test runner adds the7 shared-guide and46 source-capability checks without removing any existing Python test, browser suite, assertion or deadline. Local full contract and exact-SHA GitHub UI release gate must pass before tools/promote_ui_release.py --publish. Publication and public Railway/Core/wrapper verification are pending at this preparation checkpoint. Owner real-file acceptance remains separate.
