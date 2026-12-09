@@ -18,6 +18,7 @@ from PIL import Image
 
 from use_cases.estimation_requirements import source_ledger, MAX_QUOTE
 from use_cases.manufacturing_lexicon import normalize_hebrew
+from use_cases.estimation_object_inventory import source_appearances, source_appearance_boxes
 
 VERSION = "source_component_binding_v5"
 MAX_CORRECTIVE_CALLS = 1
@@ -1271,8 +1272,8 @@ def _inside_cabinet_shelf(component, obj, analyze, views, geometry, interior_vie
         return None
     cabinet, = cabinets
     plans = analyze.get("objects", {}).get(oid, {}).get("planner", {}).get("blocks", ())
-    appearances = next((block["appearances"] for block in plans if block["id"] == cabinet["block_id"]), ())
-    fronts = {appearance["view_id"] for appearance in appearances} if isinstance(appearances, list) else set(appearances)
+    plan = next((block for block in plans if block["id"] == cabinet["block_id"]), {})
+    fronts = {appearance["view_id"] for appearance in source_appearances(plan)}
     if not fronts and not explicitly_internal:
         return None
     surface, = component["surfaces"]
@@ -1326,24 +1327,30 @@ def finalize_surface_dimensions(component, measured, geometry, analyze, views, t
         # A missing plan axis may use the uniquely overlapping owning cabinet,
         # never the depth of an unrelated surface elsewhere in the same object.
         owners = []
-        for observation in surface["observations"]:
-            source = observation["source"]
-            vid = source["view_id"]
-            l, _, r, _ = source["bbox_normalized"]
-            for block in analyze.get("objects", {}).get(oid, {}).get("planner", {}).get("blocks", ()):
-                for appearance in block["appearances"]:
-                    if appearance["view_id"] != vid:
-                        continue
-                    view = views[vid]
-                    x0, _, x1, _ = view["bbox_normalized"]
-                    a, _, b, _ = appearance["bbox"]
-                    a, b = (x0 + (x1 - x0) * x / view["width"] for x in (a, b))
-                    covered = max(0, min(r, b) - max(l, a))
-                    if covered < .8 * (r - l) or component["role"] != "worktop":
-                        continue
-                    reading = next(b["measurements"] for b in geometry["objects"][oid]["blocks"]
-                                   if b["block_id"] == block["id"])
-                    owners.append((block["id"], reading))
+        if component["role"] == "worktop" and any(
+                not sizes.get(axis, {}).get("mm") for axis in ("length", "width")):
+            blocks = analyze.get("objects", {}).get(oid, {}).get("planner", {}).get("blocks", ())
+            appearances = {block["id"]: source_appearance_boxes(block, views, object_id=oid)
+                           for block in blocks}
+            readings = {block["block_id"]: block["measurements"]
+                        for block in geometry.get("objects", {}).get(oid, {}).get("blocks", ())}
+            for observation in surface["observations"]:
+                source = observation["source"]
+                vid = source["view_id"]
+                l, _, r, _ = source["bbox_normalized"]
+                for bid, records in appearances.items():
+                    for appearance in records:
+                        if appearance["view_id"] != vid:
+                            continue
+                        view = views[vid]
+                        x0, _, x1, _ = view["bbox_normalized"]
+                        a, _, b, _ = appearance["bbox"]
+                        a, b = (x0 + (x1 - x0) * x / view["width"] for x in (a, b))
+                        covered = max(0, min(r, b) - max(l, a))
+                        if r <= l or covered < .8 * (r - l):
+                            continue
+                        if bid in readings:
+                            owners.append((bid, readings[bid]))
         for axis, default in (("length", 1200), ("width", 600 if component["role"] == "worktop" else 250)):
             if sizes.get(axis, {}).get("mm"):
                 continue

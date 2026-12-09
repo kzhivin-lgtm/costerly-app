@@ -54,3 +54,33 @@ def test_reconcile_does_not_count_a_supported_worktop_twice():
     assert [part["role"] for part in plinth["children"]] == ["plinth_front"]
     assert closure["parts_status"] == "pending_decomposition"
     assert inventory["objects"]["obj"]["items"][0]["children"][0]["children"] == []
+
+
+def test_native_and_orthographic_sources_share_geometry_without_rewriting_inventory():
+    from copy import deepcopy
+    from use_cases.estimation_object_inventory import source_appearance_boxes, source_appearances
+    view = {"view_id": "front", "object_id": "one", "candidates": [
+        {"id": "C01", "bbox": [100, 200, 400, 500]},
+        {"id": "C02", "bbox": [400, 200, 900, 500]}]}
+    native = {"id": "B01", "appearances": {"front": ["C01", "C02"]}}
+    ortho = {"id": "B01", "appearances": [{"view_id": "front", "bbox": [100, 200, 900, 500]}]}
+    prior = deepcopy((native, ortho, view))
+    records = [source_appearance_boxes(row, {"front": view}, object_id="one") for row in (native, ortho)]
+    assert [rows[0]["bbox"] for rows in records] == [[100, 200, 900, 500]] * 2
+    assert records[0][0]["contour_ids"] == ["C01", "C02"]
+    assert source_appearances(native) == [{"view_id": "front", "contour_ids": ["C01", "C02"]}]
+    assert "bbox" not in source_appearances(native)[0]
+    assert (native, ortho, view) == prior
+
+
+def test_geometry_reader_never_borrows_foreign_views_or_same_named_contours():
+    import pytest
+    from use_cases.estimation_object_inventory import source_appearance_boxes
+    views = {"own": {"object_id": "one", "candidates": []},
+             "foreign": {"object_id": "two", "candidates": [{"id": "C01", "bbox": [0, 0, 1, 1]}]}}
+    for appearances, message in (({"missing": ["C01"]}, "foreign view"),
+                                 ({"foreign": ["C01"]}, "foreign view"),
+                                 ({"own": ["C01"]}, "unknown contour")):
+        with pytest.raises(ValueError, match=message):
+            source_appearance_boxes({"appearances": appearances}, views, object_id="one")
+    assert source_appearance_boxes({"appearances": [{"view_id": "own"}]}, views, object_id="one") == []

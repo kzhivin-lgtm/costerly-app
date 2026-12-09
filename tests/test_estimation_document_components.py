@@ -692,3 +692,79 @@ def test_correction_only_requests_images_of_affected_objects(monkeypatch):
                                 lambda context: context)
     assert {row["object_id"] for row in result["components"]} == {"one", "two"}
     assert not result["audit"]["remaining_issues"]
+
+
+def labelled_body_case():
+    from tools.probe_estimation_v8_native_blocks import labelled_bank_blocks
+    from test_estimation_orthographic_blocks import rectangle
+    view = {"view_id": "front", "object_id": "one", "page": 1, "width": 1000, "height": 1000,
+            "bbox_normalized": [.1, .2, .9, .8], "candidates": [
+                rectangle("C01", [100, 100, 500, 200]), rectangle("C02", [500, 100, 900, 200])]}
+    planner = labelled_bank_blocks(view=view, faces=[
+        {"candidate_id": cid, "role": "drawer"} for cid in ("C01", "C02")])
+    assert len(planner["blocks"]) == 1 and isinstance(planner["blocks"][0]["appearances"], dict)
+    analyze = {"islands": {"front": "Axonometric view"}, "objects": {"one": {"planner": planner}}}
+    geometry = {"objects": {"one": {"printed_dimensions": {}, "blocks": [
+        {"block_id": "B01", "measurements": {"width": {"value_mm": 1000}, "depth": {"value_mm": 450}}}]}}}
+    return analyze, {"front": view}, geometry
+
+
+@pytest.mark.parametrize("representation", ["native", "orthographic"])
+@pytest.mark.parametrize("observations", [1, 2])
+def test_source_bound_worktop_uses_same_owned_body_in_both_planner_formats(representation, observations):
+    from tools.estimation_document_components import finalize_surface_dimensions
+    from use_cases.estimation_cb_geometry_parts import dimension
+    analyze, views, geometry = labelled_body_case()
+    if representation == "orthographic":
+        analyze["objects"]["one"]["planner"]["blocks"][0]["appearances"] = [
+            {"view_id": "front", "bbox": [100, 100, 900, 200]}]
+    source = {"view_id": "front", "bbox_normalized": [.18, .25, .82, .3]}
+    component = {"id": "issued-component", "object_id": "one", "role": "worktop", "surfaces": [
+        {"id": "issued-surface", "observations": [{"source": deepcopy(source)} for _ in range(observations)]}]}
+    length = {**dimension(1100, "source_note_dimension", ["SF00086"]), "source_quote": "length 110 cm"}
+    thickness = dimension(30, "source_note_dimension", ["SF00087"])
+    sizes = {"length": length, "width": dimension(None, "unresolved", ["issued-surface"]), "thickness": thickness}
+    prior = deepcopy((analyze, views, geometry, component, length, thickness))
+    finalize_surface_dimensions(component, [sizes], geometry, analyze, views, dimension(17, "construction_assumption"))
+    assert sizes["width"]["mm"] == 470  # Owning body 450 + existing overhang policy 20.
+    assert sizes["width"]["owner"]["component_id"] == "issued-component"
+    assert sizes["width"]["unresolved_source"]["mm"] is None
+    assert (analyze, views, geometry, component, sizes["length"], sizes["thickness"]) == prior
+
+
+@pytest.mark.parametrize("ownership", ["absent", "ambiguous"])
+def test_missing_or_ambiguous_worktop_body_uses_explicit_norm_not_an_arbitrary_body(ownership):
+    from tools.estimation_document_components import finalize_surface_dimensions
+    from use_cases.estimation_cb_geometry_parts import dimension
+    analyze, views, geometry = labelled_body_case()
+    if ownership == "absent":
+        geometry["objects"]["one"]["blocks"] = []
+    else:
+        planner = analyze["objects"]["one"]["planner"]
+        planner["blocks"].append({**deepcopy(planner["blocks"][0]), "id": "B02"})
+        geometry["objects"]["one"]["blocks"].append(
+            {"block_id": "B02", "measurements": {"depth": {"value_mm": 700}}})
+    component = {"id": "component", "object_id": "one", "role": "worktop", "surfaces": [
+        {"id": "surface", "observations": [{"source": {"view_id": "front", "bbox_normalized": [.18, .25, .82, .3]}}]}]}
+    sizes = {"length": dimension(1100, "printed_dimension"), "width": dimension(None, "unresolved")}
+    finalize_surface_dimensions(component, [sizes], geometry, analyze, views, dimension(30, "construction_assumption"))
+    assert sizes["width"]["mm"] == 600 and sizes["width"]["basis"] == "construction_assumption"
+    assert "no uniquely bound" in sizes["width"]["reason"]
+
+
+def test_bound_shelf_compiles_with_real_labelled_blocks_without_rewriting_confirmed_dimensions():
+    analyze, views, geometry = labelled_body_case()
+    # This exercises the source binder and Parts compiler, with the actual native
+    # producer present, unlike the earlier fixture that omitted objects/planner.
+    raw = measured_group([100, 100, 900, 120])
+    binding = bind({"components": [raw]}, observed(), {"one": {}}, views=views)
+    expected = deepcopy(binding["components"][0]["surfaces"][0]["dimensions"])
+    parts = {"objects": {"one": {"blocks": [], "shared_parts": []}}}
+    inventory = {"objects": {"one": {"items": [], "source_review_findings": []}}}
+    prior = deepcopy((analyze, views, geometry, binding))
+    compile_components(parts, inventory, analyze, views, geometry, binding)
+    shelves = [part for scope in parts["objects"]["one"]["shared_parts"] for part in scope["parts"]]
+    assert len(shelves) == 1 and shelves[0]["role"] == "fixed_open_shelf"
+    assert shelves[0]["dimensions"]["length"] == expected["length"]
+    assert shelves[0]["dimensions"]["width"] == expected["width"]
+    assert (analyze, views, geometry, binding) == prior

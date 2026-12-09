@@ -6,7 +6,7 @@ from copy import deepcopy
 from use_cases.estimation_cb_parts_coverage import planner_owners
 
 
-def _appearances(row):
+def source_appearances(row):
     appearances = row.get("appearances", ())
     if isinstance(appearances, dict):
         return [{"view_id": view_id, "contour_ids": ids} for view_id, ids in appearances.items()]
@@ -22,9 +22,35 @@ def _appearances(row):
     return appearances
 
 
+def source_appearance_boxes(row, views, *, object_id):
+    """Read either planner representation using its issued, object-owned geometry.
+
+    Native blocks reference contours; orthographic blocks already carry a box.
+    Keep the producer's representation and source IDs unchanged.
+    """
+    result = []
+    for appearance in source_appearances(row):
+        vid = appearance["view_id"]
+        if vid not in views or views[vid].get("object_id", object_id) != object_id:
+            raise ValueError("Block appearance references an unknown or foreign view")
+        view = views[vid]
+        contours = {candidate["id"]: candidate for candidate in view.get("candidates", ())}
+        ids = appearance.get("contour_ids", ())
+        if any(ident not in contours for ident in ids):
+            raise ValueError("Block appearance references an unknown contour in its view")
+        box = appearance.get("bbox")
+        if box is None and ids:
+            boxes = [contours[ident]["bbox"] for ident in ids]
+            box = [min(b[0] for b in boxes), min(b[1] for b in boxes),
+                   max(b[2] for b in boxes), max(b[3] for b in boxes)]
+        if box is not None:
+            result.append({**appearance, "bbox": list(box)})
+    return result
+
+
 def _source_refs(row, views):
     return [{**appearance, "page": views[appearance["view_id"]]["page"]}
-            for appearance in _appearances(row)]
+            for appearance in source_appearances(row)]
 
 
 def _observation(row, kind, views, owner_ids):
