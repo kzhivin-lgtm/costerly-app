@@ -95,12 +95,18 @@ def _batch_reference_inventory(source_count, page_count):
 
 @pytest.mark.parametrize('source_count', [95, 102, 1000])
 @pytest.mark.parametrize('page_count', [1, 15])
-def test_batch_membership_reuses_parent_reference_contract(source_count, page_count):
+@pytest.mark.parametrize('has_render_contract', [False, True])
+def test_batch_membership_reuses_parent_reference_contract(source_count, page_count, has_render_contract):
     from jsonschema import ValidationError, validate
 
     request, views, sources = _batch_reference_inventory(source_count, page_count)
+    if not has_render_contract:
+        parent = request['output_config']['format']['schema']
+        del parent['properties']['presentation_render_decisions']
+        parent['required'].remove('presentation_render_decisions')
     before = deepcopy(request)
     prepared = batch_request(request, set(range(1, page_count + 1)), views)
+    assert ('presentation_render_decisions' in prepared['output_config']['format']['schema']['properties']) == has_render_contract
     fields = prepared['output_config']['format']['schema']['properties']['same_page_witnesses']['items']['properties']
     assert set(fields['view_ids']['items']['enum']) == set(views)
     assert set(fields['source_fact_ids']['items']['enum']) == (

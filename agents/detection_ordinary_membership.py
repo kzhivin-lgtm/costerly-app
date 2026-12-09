@@ -194,8 +194,9 @@ def batch_request(request, pages, views):
             "properties": fields, "required": list(fields),
         }},
         "cross_page_hypotheses": original["object_hypotheses"],
-        "presentation_render_decisions": original["presentation_render_decisions"],
     }
+    if "presentation_render_decisions" in original:
+        schema["properties"]["presentation_render_decisions"] = original["presentation_render_decisions"]
     schema["required"] = list(schema["properties"])
     for key in CALLBACK_KEYS:
         prepared.pop(key, None)

@@ -1272,7 +1272,7 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
         })) as create,
         patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=[
             json.dumps(proposal),
-            json.dumps({"object_hypotheses": [], "presentation_render_decisions": []}),
+            json.dumps({"object_hypotheses": []}),
         ]),
     ):
         _, registry, _ = run_anthropic_detection_visual_registry_agent(

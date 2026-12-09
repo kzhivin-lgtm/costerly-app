@@ -12344,6 +12344,10 @@ def run_anthropic_detection_visual_registry_agent(
         # Discovery fixed this inventory before either Sonnet call. There is
         # no render decision to ask for when every retained View is technical.
         review_raw_payload["presentation_render_decisions"] = []
+    elif not fixed_render_ids and not v69_criteria_reconciliation_active and isinstance(review_raw_payload, dict):
+        # No render decision was requested. Adapt the absent transport field
+        # to the existing compiler shape without accepting any extra IDs.
+        review_raw_payload.setdefault("presentation_render_decisions", [])
     review_contract_valid = (
         valid_technical_payload
         and isinstance(review_raw_payload, dict)

@@ -2,6 +2,23 @@
 
 Work 3.17.4.43. Owner authorized implementation, Furniture/HSL checks and deployment on 9 December. Base checkpoint: 88858bf2, Labor 7.2.2. Status: active, not deployed.
 
+## Current acceptance status
+
+Partially meets the release objective. ID/deadline fixes are implemented and tested; publication is withheld because the physical HSL partition benchmark is not met. No production deployment or project writes.
+
+| Check | Result | Acceptance |
+| --- | --- | --- |
+| Actual Railway-rendered HSL06 page3, diagnostic60s |34.811s, HTTP200, exact failed requestSHA | Confirms first multipage allowance60s; single12/retry14 unchanged |
+| Furniture, fresh server OCR/Detection/Parts |1object;55Parts;0missing panel axes;depth450/350mm | Scoped geometry/handoff passed;6inventory issues still explicit |
+| HSL06, fresh60s OCR/Detection |15/15OCR,15requests;14objects vs13 | OCR passed; partition failed onpage3 |
+| HSL07, fresh60s OCR plus exact-response continuation |11/11OCR,11requests;10objects vs9 | OCR/ID transport passed; partition failed onpage9 |
+| Final local mandatory Python selection |2335passed,6subtests | Passed;69focused primary/batch/render/deadline checks also passed |
+| Exact-SHA remote UI gate |2515418e passed;26989853 failed proposal-revocation assertion | Final transport delta still needs its own gate; do not publish via an older green SHA |
+
+HSL07 continuation replayed its four unchanged Discovery/role/Membership responses, then made three previously skipped live recovery calls. Recovery failures are nowempty, no unknown/composite-ID rejects. The local response still relates other Views and omits markedV7-025, leaving two objects onpage9. HSL06 similarly omits a supported relation to markedV7-003 onpage3. These are residual physical-partition failures; changing the count or weakening identity proof is not an accepted fix. HSL Parts/Calculation acceptance remains unverified while the upstream physical partition differs from the agreed benchmark. The preliminary calculation itself still continues with justified dimensions; no product stop was added.
+
+Fresh Railway Furniture costing was separately verified offline using its new55-Part report and the real saved company080catalog/profile:8749.53exVAT,10324.45withVAT,4274.70materials,723.40subcontract; net/VAT/material conservation and reopen stability passed. Estimate remainspartial from Labor/inventory; all panel axes are filled and catalog requirement resolution has no unresolved IDs. This does not claim the full physical inventory is accepted.
+
 ## Intended behavior
 
 - Every nested technical reference is a choice from code-issued, request-scoped IDs. No 96-reference cutoff or split-Membership exemption. Parent choices survive batch schema rebuilding. Unknown/foreign references still fail strict ownership checks.
@@ -120,3 +137,12 @@ Crucial raster distinction: the earlier1.687-second origin-control reused the ma
 Both HSL files are being tested with fresh full OCR in /tmp/labor723-server-results-deadline60, retaining prior failed results. Diagnostic archives use server-<case>-v3.tgz. The new runtime delta needs a fresh exact-SHA gate; earlier2515418e gate no longer qualifies for the changed candidate. Production7.2.2 remains unchanged.
 
 Offline Furniture costing of the retained refined recognition report, using the saved real080catalog/profile and network forbidden, conserves costs before and after reopen:8641.12exVAT,10196.52withVAT,4478.92materials and643.51subcontract. All panel axes known; catalog requirements resolved. Estimate partial remains true from Labor. This is deterministic saved-response validation, not the fresh Railway report. Generic old cost verification assumed no separate subcontract amount and was not applicable to this company profile; it was not weakened. The diagnostic used the canonical four-component net equation including subcontract. Initial harness serialization/field-type errors were corrected only in /private/tmp, not product code.
+
+
+## Complete OCR acceptance, transport regression caught before publication
+
+With60seconds, fresh HSL06 OCR15/15 and HSL07 OCR11/11 succeeded without retries (15and11requests). Fresh Floor06 still returns14rather than13: page3's technical wall-section View view-003 remains standalone, while view-001/view-002/view-005 form the other component. The targeted local response cited a pair not containing markedV7-003, so it was correctly ignored. Semantic rejects were duplicates, not unknown/composite IDs. This residual partition mismatch is not explained by missing OCR after the new deadline. Do not force a merge merely to obtain the benchmark count.
+
+Floor07 exposed a regression in the unpublished optional-render transport change: provider correctly omitted presentation_render_decisions because the schema no longer requested it, but the old compiler envelope still required it. A first fix canonicalized absent render decisions to the existing empty compiler list (only when no render was issued, without changing the final validator). The saved-response replay then exposed the same optional-field assumption in batch_request, which raised KeyError before any recovery model request. Its14-object intermediate output is invalid acceptance evidence because supplements never ran. Both consumers now follow the optional contract; batch copies the render contract only when the parent has one. Tests now include no-render primary output as actually emitted by the provider and parent/batch variants with and without the optional field.69focused checks pass. The four original Discovery/role/Membership responses and fresh complete OCR are reused only in this diagnostic continuation; no cross-run product cache was added. A new continuation will execute only the previously skipped recovery calls.
+
+GitHub run48305634106 for26989853 failed its navigation shard at objects_v2.mjs:564 (changing production days did not revoke the old proposal URL by the assertion). Navigation itself, Python, calculation and profile passed; the screenshot/DOM capture also timed out. Root cause unknown. No affected UI runtime/test files changed between the earlier passing2515418e and26989853. No test was weakened or deadline changed; a fresh exact-SHA gate is required for the final transport fixes.
