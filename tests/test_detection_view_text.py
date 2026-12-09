@@ -1,6 +1,10 @@
+from copy import deepcopy
 import json
 
+import pytest
+
 from agents.detection_ordinary_membership import (
+    batch_request,
     improve_local_crops,
     normalize_local_membership_hypotheses,
     primary_request,
@@ -36,14 +40,18 @@ def test_review_on_page_without_ocr_keeps_original_crops(monkeypatch):
     assert request["messages"][0]["content"][0]["source"]["data"] == "existing-crop"
 
 
-def test_local_membership_resolves_view_references_before_validation():
+@pytest.mark.parametrize('references', [
+    ['registry_view:V7-001', 'V7-002:registry_view'],
+    ['V7-001', 'V7-002'],
+])
+def test_local_membership_resolves_view_references_before_validation(references):
     aliases = {"discovery-a": "V7-001", "discovery-b": "V7-002"}
     hypothesis = {
         "group_ids": ["V7-001", "V7-002"],
         "evidence": [{
             "evidence_type": "matching_topology", "strength": "standard",
             "observation": "Both drawings show a notched tall end panel and four doors beneath the counter.",
-            "source_fact_ids": ["registry_view:V7-001", "V7-002:registry_view"],
+            "source_fact_ids": references.copy(),
         }],
     }
     marked = {"V7-001"}
@@ -61,6 +69,67 @@ def test_local_membership_resolves_view_references_before_validation():
 
     hypothesis["evidence"][0]["source_fact_ids"][1] = "registry_view:V7-999"
     assert normalize_local_membership_hypotheses([hypothesis], marked, aliases) == []
+
+
+def _batch_reference_inventory(source_count, page_count):
+    from agents.anthropic_adapter import DETECTION_V5_MEMBERSHIP_JSON_SCHEMA
+
+    schema = deepcopy(DETECTION_V5_MEMBERSHIP_JSON_SCHEMA)
+    views = {f'V7-{index:03d}': ((index - 1) % page_count + 1, 'front_elevation')
+             for index in range(1, max(2, page_count) + 1)}
+    sources = {f'SF{index:05d}' for index in range(1, source_count + 1)}
+    fields = schema['properties']['object_hypotheses']['items']['properties']
+    fields['group_ids']['items']['enum'] = sorted(views)
+    fields['evidence']['items']['properties']['source_fact_ids']['items']['enum'] = sorted(
+        sources | views.keys() | {f'registry_view:{view}' for view in views}
+    )
+    request = {
+        'messages': [{'content': [{'type': 'text', 'text': '\n'.join(
+            f'{view}|P{page}|K={role}|D=cabinet|SRC=registry_view:{view}'
+            for view, (page, role) in views.items()
+        )}]}],
+        'system': [], 'output_config': {'format': {'type': 'json_schema', 'schema': schema}},
+    }
+    return request, views, sources
+
+
+@pytest.mark.parametrize('source_count', [95, 102, 1000])
+@pytest.mark.parametrize('page_count', [1, 15])
+def test_batch_membership_reuses_parent_reference_contract(source_count, page_count):
+    from jsonschema import ValidationError, validate
+
+    request, views, sources = _batch_reference_inventory(source_count, page_count)
+    before = deepcopy(request)
+    prepared = batch_request(request, set(range(1, page_count + 1)), views)
+    fields = prepared['output_config']['format']['schema']['properties']['same_page_witnesses']['items']['properties']
+    assert set(fields['view_ids']['items']['enum']) == set(views)
+    assert set(fields['source_fact_ids']['items']['enum']) == (
+        sources | views.keys() | {f'registry_view:{view}' for view in views}
+    )
+    witness = dict(view_ids=['V7-001', 'V7-002'], topology='Matching cabinet return',
+                   geometry='', source_fact_ids=['SF00086', f'SF{source_count:05d}'])
+    contract = prepared['output_config']['format']['schema']['properties']['same_page_witnesses']['items']
+    validate(witness, contract)
+    validate({**witness, 'source_fact_ids': ['registry_view:V7-001', 'registry_view:V7-002']}, contract)
+    for field, value in [('view_ids', ['V7-001 SF00086']),
+                         ('source_fact_ids', ['V7-001 SF00086']),
+                         ('source_fact_ids', ['SF99999'])]:
+        with pytest.raises(ValidationError):
+            validate({**witness, field: value}, contract)
+    assert request == before
+    fields['source_fact_ids']['items']['enum'].append('extra-test-source')
+    assert 'extra-test-source' not in fields['view_ids']['items']['enum']
+    assert request == before
+
+
+@pytest.mark.parametrize('field', ['group_ids', 'source_fact_ids'])
+def test_batch_membership_does_not_fall_back_to_free_text_without_parent_contract(field):
+    request, views, _ = _batch_reference_inventory(102, 1)
+    props = request['output_config']['format']['schema']['properties']['object_hypotheses']['items']['properties']
+    target = props['group_ids'] if field == 'group_ids' else props['evidence']['items']['properties']['source_fact_ids']
+    target['items'].pop('enum')
+    with pytest.raises(ValueError, match='issued reference'):
+        batch_request(request, {1}, views)
 
 
 def fact(identifier, text, bbox):

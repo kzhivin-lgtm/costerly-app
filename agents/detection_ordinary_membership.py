@@ -16,6 +16,7 @@ from agents.detection_page_images import render_detection_pdf_view_crops
 from agents.detection_view_text import ANNOTATION_MEMBERSHIP_INSTRUCTION
 from agents.prompt_loader import load_detection_v5_review_prompt
 from config import CLAUDE_HAIKU_MODEL
+from use_cases.cycle_facts.references import resolve_reference
 
 
 BATCH_SIZE = 3
@@ -180,9 +181,13 @@ def batch_request(request, pages, views):
     prepared["system"] = [{"type": "text", "text": PAIR_RULE}]
     schema = prepared["output_config"]["format"]["schema"]
     original = schema["properties"]
-    id_list = {"type": "array", "items": {"type": "string"}}
-    fields = {"view_ids": id_list, "topology": {"type": "string"},
-              "geometry": {"type": "string"}, "source_fact_ids": id_list}
+    hypothesis = original["object_hypotheses"]["items"]["properties"]
+    view_ids = deepcopy(hypothesis["group_ids"])
+    source_ids = deepcopy(hypothesis["evidence"]["items"]["properties"]["source_fact_ids"])
+    if not view_ids["items"].get("enum") or not source_ids["items"].get("enum"):
+        raise ValueError("Membership batch requires the parent's issued reference inventories")
+    fields = {"view_ids": view_ids, "topology": {"type": "string"},
+              "geometry": {"type": "string"}, "source_fact_ids": source_ids}
     schema["properties"] = {
         "same_page_witnesses": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
@@ -230,6 +235,9 @@ def normalize_local_membership_hypotheses(hypotheses, marked, aliases):
             continue
         restored = adapter.restore_detection_membership_view_ids(hypothesis, aliases)
         required_sources = {f"registry_view:{group}" for group in restored["group_ids"]}
+        for row in restored["evidence"]:
+            row["source_fact_ids"] = [resolve_reference(ref, required_sources) or ref
+                                      for ref in row["source_fact_ids"]]
         if required_sources <= set(restored["evidence"][0]["source_fact_ids"]):
             grounded.append(restored)
     return grounded

@@ -1231,6 +1231,73 @@ def test_integrated_visual_registry_returns_map_and_locked_objects_in_one_call()
     }]
 
 
+@pytest.mark.parametrize("source_count", [95, 96, 102, 1000])
+@pytest.mark.parametrize("category", [None, "ordinary_object_set"])
+def test_membership_provider_schema_keeps_all_issued_references_without_size_cutoff(
+    monkeypatch, source_count, category,
+):
+    from jsonschema import ValidationError, validate
+    from agents.anthropic_adapter import _prepare_claude_request
+
+    proposal = _visual_registry_payload({"visual_groups": [{
+        "group_id": "raw-view", "page_number": 1, "location_hint": "left",
+        "visual_description": "one cabinet", "representation_kind": "front_elevation",
+    }]})
+    if category:
+        for field in ("object_hypotheses", "semantic_facts", "document_scope"):
+            proposal.pop(field)
+        proposal["page_coverage"] = {"1": ["raw-view"]}
+    facts = [{
+        "fact_id": f"SF{index:05d}", "page_number": 1,
+        "text": f"Source caption {index}", "kind": "literal:text", "source": "mistral_ocr",
+        "bbox": {"top_left_x": 10, "top_left_y": 10, "bottom_right_x": 15, "bottom_right_y": 20},
+    } for index in range(1, source_count + 1)]
+    issued = {fact["fact_id"] for fact in facts}
+
+    def compact_inventory(page_readings, annotations, *, aliases=None, shown_fact_ids=None):
+        # Isolate the schema boundary from the text formatter's own character
+        # budget. Every injected visible ID belongs to the real test inventory.
+        assert {row["fact_id"] for row in page_readings} == issued
+        shown_fact_ids.update(issued)
+        return "SOURCE REFERENCES: " + " ".join(sorted(issued))
+
+    monkeypatch.setattr("agents.anthropic_adapter.build_detection_page_evidence_inventory", lambda _: facts)
+    monkeypatch.setattr("agents.anthropic_adapter.format_supplemental_membership", compact_inventory)
+    with (
+        patch("agents.anthropic_adapter.get_secret", return_value="model"),
+        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
+        patch("agents.anthropic_adapter.create_claude_message_streamed", return_value=(_Response(), {
+            "request_started_at": "2026-12-09T08:10:00+00:00",
+            "request_finished_at": "2026-12-09T08:10:01+00:00",
+        })) as create,
+        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=[
+            json.dumps(proposal),
+            json.dumps({"object_hypotheses": [], "presentation_render_decisions": []}),
+        ]),
+    ):
+        _, registry, _ = run_anthropic_detection_visual_registry_agent(
+            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
+            page_images=[b"page"], regions=[], ocr_package=None,
+            model="claude-haiku-5-5", document_category=category,
+        )
+    assert create.call_count == 2
+    assert len(registry["objects"]) == 1
+    # Ordinary preprocessing and SDK preparation have both run before this
+    # assertion; inspect the final schema rather than an isolated enum helper.
+    request = _prepare_claude_request(copy.deepcopy(create.call_args_list[1].kwargs))
+    props = request["output_config"]["format"]["schema"]["properties"]
+    reference = props["object_hypotheses"]["items"]["properties"]["evidence"]["items"]["properties"]["source_fact_ids"]["items"]
+    assert issued <= set(reference["enum"])
+    view_ids = props['object_hypotheses']['items']['properties']['group_ids']['items']['enum']
+    assert {f'registry_view:{view_id}' for view_id in view_ids} <= set(reference['enum'])
+    assert len([value for value in reference["enum"] if value.startswith("SF")]) == source_count
+    validate("SF00086", reference)
+    validate(f"SF{source_count:05d}", reference)
+    for invalid in ("V7-001 SF00086", "SF 00086", "SF00086:V7-001", "SF99999"):
+        with pytest.raises(ValidationError):
+            validate(invalid, reference)
+
+
 def test_integrated_visual_registry_omits_scope_from_ordinary_contract():
     payload = _visual_registry_payload({
         "visual_groups": [{
@@ -2131,6 +2198,10 @@ def test_v848_ada_compares_every_same_sheet_pair_independently_of_grouping(missi
                 pair_schema = properties["object_hypotheses"]["items"]["properties"]["evidence"]["items"]
                 assert {"group_id_a", "group_id_b"}.issubset(pair_schema["required"])
                 assert "source_fact_ids" not in pair_schema["required"]
+                assert pair_schema["properties"]["source_fact_ids"]["items"]["enum"] == [
+                    "raw-left", "raw-plan", "raw-right",
+                    "registry_view:raw-left", "registry_view:raw-plan", "registry_view:raw-right",
+                ]
                 validate(review["object_hypotheses"][0]["evidence"][0], pair_schema)
                 for invalid in (
                     {"group_id_a": "raw-plan"},

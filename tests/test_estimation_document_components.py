@@ -518,7 +518,13 @@ def test_multiple_shelves_reach_parts_as_distinct_pieces_even_without_dimensions
     shelves = [p for scope in parts["objects"]["one"]["shared_parts"] for p in scope["parts"]]
     assert len(shelves) == 3 and all(p["role"] == "fixed_open_shelf" and p["quantity"] == 1 for p in shelves)
     assert len({p["instance_ref"] for p in shelves}) == 3
-    assert all(p["dimensions"]["width"]["mm"] is None for p in shelves)
+    # Labor 7.2.3 continues a preliminary estimate, preserving source uncertainty
+    # and each physical shelf identity rather than dropping its material area.
+    for shelf in shelves:
+        width = shelf["dimensions"]["width"]
+        assert width["mm"] == 250 and width["basis"] == "construction_assumption"
+        assert width["unresolved_source"]["mm"] is None
+        assert width["owner"]["component_id"] == shelf["instance_ref"]
 
 
 def test_invalid_direct_compile_cannot_silently_drop_accepted_shelf():
@@ -651,6 +657,8 @@ def test_correction_only_requests_images_of_affected_objects(monkeypatch):
     corrected = measured_group([100, 100, 900, 120])
     sibling = measured_group([100, 100, 900, 120])
     sibling["object_id"] = "two"
+    sibling["surfaces"][0]["dimension_notes"].append(
+        note(axis="thickness", quote="thickness 17 mm", number=17, unit="mm"))
     for surface in sibling["surfaces"]:
         surface["observation_ids"] = ["sibling"]
         surface["physical_source"]["view_id"] = "sibling-view"

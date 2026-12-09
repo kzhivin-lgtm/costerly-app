@@ -5,13 +5,14 @@ from statistics import median
 from tools.probe_cb_block_boundaries import ORTHOGRAPHIC_PLAN_LINK_TYPES, connected_views, envelope, rectangular
 
 
-def pixel_scale(view, axis, printed):
+def pixel_scale(view, axis, printed, *, linked_views=()):
     size = view["width" if axis == "x" else "height"]
     anchors = [row for row in printed[view["view_id"]] if row["axis"] == axis]
     scales = [row["value_mm"] * 1000 / (size * (row["bounds"][1] - row["bounds"][0])) for row in anchors]
     if not scales:
         from use_cases.estimation_geometry_scale import corroborated_scale
-        return corroborated_scale(view, printed)
+        calibrated = corroborated_scale(view, printed)
+        return calibrated or linked_sheet_scale(view, axis, printed, linked_views)
     scale = median(scales)
     # Prefer the longest dimension when the other dimensions agree with it.
     # Very short dimensions can be distorted by trim and arrow placement.
@@ -20,6 +21,43 @@ def pixel_scale(view, axis, printed):
         from use_cases.estimation_geometry_scale import corroborated_scale
         return corroborated_scale(view, printed)
     return source["value_mm"] * 1000 / (size * (source["bounds"][1] - source["bounds"][0])), source
+
+
+
+def linked_sheet_scale(view, axis, printed, linked_views):
+    """A preliminary same-sheet scale, checked later by owned-span registration.
+
+    The normalized page box and native crop pixels remove crop/resize effects.
+    This is NOT another unit interpretation or a fabricated printed dimension.
+    Different page, source frame or incompatible scale means no transfer.
+    """
+    estimates = []
+    for source in linked_views:
+        if (source.get("view_id") == view["view_id"] or source.get("page") != view.get("page")
+                or not source.get("bbox_normalized") or not view.get("bbox_normalized")
+                or not source.get("coordinate_frame_pixels")
+                or source["coordinate_frame_pixels"] != view.get("coordinate_frame_pixels")):
+            continue
+        calibrated = pixel_scale(source, "x", printed)
+        if not calibrated:
+            continue
+        source_box = source["bbox_normalized"]
+        frame = source["coordinate_frame_pixels"]
+        page_pixels = (source_box[2] - source_box[0]) * frame[0]
+        if page_pixels <= 0:
+            continue
+        per_page_pixel = calibrated[0] * source["width"] / page_pixels
+        index = "xy".index(axis)
+        size = view["width" if axis == "x" else "height"]
+        box = view["bbox_normalized"]
+        scale = per_page_pixel * (box[index + 2] - box[index]) * frame[index] / size
+        proof = {**calibrated[1], "scale_assumption": "Shared drawing scale on the same physical sheet, checked against all owned cabinet spans.",
+                 "scale_source_view_id": source["view_id"], "scale_target_view_id": view["view_id"],
+                 "policy": "critical_geometry_v1"}
+        estimates.append((scale, proof))
+    if not estimates or any(abs(scale / estimates[0][0] - 1) > .035 for scale, _ in estimates):
+        return None
+    return estimates[0]
 
 
 def overlap(first, second):
@@ -97,7 +135,13 @@ def front_envelopes(plan, views):
         bounds, sources = expand_front(box, extensions, rails, view["candidates"], lower)
         records[block["id"]] = {"view": vid, "box": bounds, "faces": faces, "sources": faces + sources,
                                 "basis": block["basis"], "lower": lower, "extensions": extensions, "face_bottom": box[3],
-                                "plan_refs": appearance.get("matching_plan_spans", [])}
+                                "plan_refs": appearance.get("matching_plan_spans", []),
+                                # A continuous owned plinth remains a registration
+                                # witness even when a fixed panel separates fronts.
+                                # It does not merge cabinets or change front roles.
+                                "registration_spans": [r["bbox"][::2] for r in rails
+                                    if r["bbox"][0] <= box[0] + 3 and r["bbox"][2] >= box[2] - 3
+                                    and abs(r["bbox"][1] - box[3]) <= 5]}
     return records
 
 
@@ -121,12 +165,13 @@ def calibrated_owned_routes(views, plan, records, printed, direct_links):
     frame = envelope(c["bbox"] for c in candidates)
     options = []
     for axis in (0, 1):
-        plan_scale = pixel_scale(plan, "xy"[axis], printed)
+        plan_scale = pixel_scale(plan, "xy"[axis], printed, linked_views=(views[vid],))
         if not plan_scale:
             continue
         ratio = scale[0]/plan_scale[0]
-        for record in records.values():
-            left, right = record["box"][::2]
+        witnesses = {tuple(r["box"][::2]) for r in records.values()}
+        witnesses.update(tuple(ends) for r in records.values() for ends in r.get("registration_spans", ()))
+        for left, right in sorted(witnesses):
             for c in candidates:
                 lo, hi = c["bbox"][axis::2]
                 if abs((right-left)*ratio/(hi-lo)-1) > .035:
@@ -338,12 +383,14 @@ def resolve_orthographic_group(plan, views, projections, printed, observations, 
             for row in printed[view["view_id"]])
         if value["value_mm"] is not None or exact_print_exists:
             return value
-        calibration = pixel_scale(view, axis, printed)
+        calibration = pixel_scale(view, axis, printed, linked_views=tuple(views[vid] for vid in routes))
         if calibration:
             scale, source = calibration
             projected = (ends[1] - ends[0]) * scale
-            return {**boundary, "value_mm": round(projected / 5) * 5, "method": "scaled_projection",
-                    "sources": [source]}
+            estimated = bool(source.get("scale_assumption"))
+            return {**boundary, "value_mm": round(projected / 5) * 5,
+                    "method": "construction_assumption" if estimated else "scaled_projection",
+                    "sources": [source], **({"reason": source["scale_assumption"], "policy": source["policy"]} if estimated else {})}
         return value
 
     result = {}

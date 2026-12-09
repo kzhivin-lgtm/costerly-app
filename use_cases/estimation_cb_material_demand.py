@@ -275,67 +275,7 @@ def _part_material_identity(hint, known_family, catalog_names):
     return (None if family == "timber_solid_wood_panel" else family), hint
 
 
-def _estimated_cabinet_shelf_depth(row, owner_parts):
-    """Use evidence from the cabinet that physically owns this shelf."""
-    if any(row.get(flag) for flag in ("has_freeform_contours", "has_internal_cutouts", "has_pockets")):
-        return None
-    block_id = row.get("block_id")
-    peers = [part for part in owner_parts if part is not row and (
-        not block_id or not part.get("block_id") or part["block_id"] == block_id
-    )]
-    shelf_depths = []
-    panel_depths = []
-    panel_roles = set()
-    for peer in peers:
-        depth = peer["dimensions"].get("width", {})
-        if not _positive(depth.get("mm")):
-            continue
-        if peer["role"] == "cabinet_shelf":
-            shelf_depths.append(depth)
-        elif peer["role"] in {"carcass_top", "carcass_bottom"}:
-            panel_depths.append(depth)
-            panel_roles.add(peer["role"])
-    if shelf_depths:
-        candidates = shelf_depths
-        reason = "Estimated from matching internal shelves within the same cabinet."
-    elif panel_roles == {"carcass_top", "carcass_bottom"}:
-        candidates = panel_depths
-        reason = "Estimated from the matching top and bottom panel depths of the same cabinet."
-    else:
-        return None
-    if len({candidate["mm"] for candidate in candidates}) != 1:
-        return None
-    return {"mm": candidates[0]["mm"], "basis": "construction_assumption", "reason": reason,
-            "refs": list(dict.fromkeys(ref for candidate in candidates for ref in candidate.get("refs", ())))}
-
-
-def _estimated_part_dimensions(row, owner_parts, object_parts, envelope):
-    """Fill missing costing dimensions without changing the recognition report."""
-    result = dict(row["dimensions"])
-    if row["role"] == "led_strip_run":
-        return result
-    cabinet_shelf = row["role"] == "cabinet_shelf"
-    if cabinet_shelf and not _positive(result.get("width", {}).get("mm")):
-        if depth := _estimated_cabinet_shelf_depth(row, owner_parts):
-            result["width"] = depth
-    peer_groups = (owner_parts,) if cabinet_shelf else (owner_parts, object_parts)
-    for axis in (("length",) if cabinet_shelf else ("length", "width")):
-        if axis not in result or _positive(result[axis].get("mm")):
-            continue
-        for peers in peer_groups:
-            values = [other["dimensions"].get(axis, {}) for other in peers if other["role"] == row["role"]]
-            values = [value for value in values if _positive(value.get("mm"))]
-            if values and len({value["mm"] for value in values}) == 1:
-                result[axis] = {**values[0], "basis": "construction_assumption",
-                                "reason": "Estimated from a matching part in the same object."}
-                break
-        if (not cabinet_shelf and axis == "length" and "width" not in result
-                and not _positive(result[axis].get("mm"))):
-            span = envelope.get("width", {})
-            if _positive(span.get("mm")):
-                result[axis] = {**span, "basis": "construction_assumption",
-                                "reason": "Estimated one linear run along its owning block."}
-    return result
+from use_cases.estimation_cb_geometry_parts import _estimated_part_dimensions
 
 
 def _lighting_accessories(materials, object_quantity, lighting_family, review_items):

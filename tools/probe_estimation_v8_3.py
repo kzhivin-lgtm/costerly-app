@@ -1113,11 +1113,25 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                 if not args.parts_profile:
                     from tools.estimation_document_components import resolve, compile_components
                     from use_cases.cycle_facts.registry import object_measurements
+                    from tools.estimation_casework_geometry import critical_geometry_requests, finalize_critical_geometry
+                    critical_nodes = critical_geometry_requests(result, measurements)
                     component_binding = resolve(invoke, source.get("inputs", ()), result, inventory,
                                                 views, images, measurements, provider_request, payload, parts=parts,
+                                                critical_nodes=critical_nodes,
                                                 source_measurements=[record for obj in detection["objects"]
                                                     for record in object_measurements(
                                                         detection.get('cycle_facts', {}), obj)])
+                    changed = finalize_critical_geometry(result, measurements,
+                        resolved=component_binding.get("critical_dimensions", ()))
+                    if changed:
+                        updated = run_geometry_parts(geometry / AUDIT_FILE, result, measurements, args.key, stock_notes=stock_notes)
+                        for oid in {oid for oid, _ in changed}:
+                            changed_ids = {bid for owner, bid in changed if owner == oid}
+                            replacements = {b["block_id"]: b for b in updated["objects"][oid]["blocks"]}
+                            parts["objects"][oid]["blocks"] = [replacements[b["block_id"]] if b["block_id"] in changed_ids else b
+                                                                  for b in parts["objects"][oid]["blocks"]]
+                            parts["objects"][oid]["shared_parts"] = updated["objects"][oid]["shared_parts"]
+                    (args.output / "block-geometry.json").write_text(json.dumps(measurements, ensure_ascii=False, indent=2) + "\n")
                     compile_components(parts, inventory, result, views, measurements, component_binding)
                     (args.output / "manufacturing-source-components-bound.json").write_text(
                         json.dumps(component_binding, ensure_ascii=False, indent=2) + "\n")
@@ -1142,12 +1156,16 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                     add_push_latches(parts, result, views, source.get("inputs", ()))
                     apply_sheet_layups(parts)
             parts_filename = "parts.json" if v9 else "cb-parts.json"
+            if v9 and not args.parts_profile:
+                from use_cases.estimation_cb_geometry_parts import finalize_part_dimensions
+                finalize_part_dimensions(parts)
             inventory_with_parts = reconcile_object_inventory(inventory, parts)
             if v9:
                 coverage = check_parts(result, inventory_with_parts, parts)
                 if not args.parts_profile and (repairs := recover_fixed_shelves(
                         coverage, inventory, parts, result, views,
                         lambda vid: b64decode(images[vid][1]["source"]["data"]))):
+                    finalize_part_dimensions(parts)
                     inventory_with_parts = reconcile_object_inventory(inventory, parts)
                     coverage = check_parts(result, inventory_with_parts, parts)
                     coverage["automatic_repairs"] = repairs

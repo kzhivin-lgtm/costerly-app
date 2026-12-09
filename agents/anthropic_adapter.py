@@ -12115,11 +12115,13 @@ def run_anthropic_detection_visual_registry_agent(
         render_properties = membership_review_schema["properties"]["presentation_render_decisions"]["items"]["properties"]
         render_properties["render_group_id"]["enum"] = fixed_view_ids
         render_properties["technical_group_id"]["enum"] = ["", *fixed_view_ids]
-        if len(fixed_view_ids) + len(shown_fact_ids) <= 96 and not split_membership:
-            # Membership emits only the code-issued token. Registry prefixes
-            # and aliases are normalized by the runtime.
-            proof_refs = hypothesis_properties["evidence"]["items"]["properties"]["source_fact_ids"]
-            proof_refs["items"]["enum"] = sorted(set(fixed_view_ids) | shown_fact_ids)
+        # Reference identity does not become free text for larger inventories
+        # or split Membership. Keep every visible code-issued token selectable.
+        proof_refs = hypothesis_properties["evidence"]["items"]["properties"]["source_fact_ids"]
+        proof_refs["items"]["enum"] = sorted(
+            set(fixed_view_ids) | shown_fact_ids
+            | {f"registry_view:{view_id}" for view_id in fixed_view_ids}
+        )
     if annotation_ids and not v69_criteria_reconciliation_active:
         membership_review_schema["properties"]["annotation_assignments"] = annotation_review_schema(annotation_ids)
         membership_review_schema["required"].append("annotation_assignments")

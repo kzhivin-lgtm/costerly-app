@@ -369,7 +369,9 @@ def dimension(mm, basis, refs=()):
 def geometry_dimension(measurement):
     refs = [source["source_id"] for source in measurement.get("sources", [])]
     refs.extend(f'{measurement["view_id"]}:{cid}' for cid in measurement.get("contour_ids", []))
-    return dimension(measurement.get("value_mm"), measurement["method"], refs)
+    value = dimension(measurement.get("value_mm"), measurement["method"], refs)
+    return {**value, **{key: measurement[key] for key in
+            ("reason", "policy", "owner", "unresolved_source", "dimension_proof") if key in measurement}}
 
 
 def derived(basis, inputs, formula, *, reason):
@@ -1009,3 +1011,83 @@ def _compatible_frame_stock(grain):
                 "reason": "Reuse the compatible veneered carcass stock for framing panels.",
             }
     return stock_by_role
+
+
+def _known_dimension(value):
+    return type(value) in (int, float) and isfinite(value) and value > 0
+
+
+def _estimated_cabinet_shelf_depth(row, owner_parts):
+    """Use evidence from the cabinet that physically owns this shelf."""
+    if any(row.get(flag) for flag in ("has_freeform_contours", "has_internal_cutouts", "has_pockets")):
+        return None
+    block_id = row.get("block_id")
+    peers = [part for part in owner_parts if part is not row and (
+        not block_id or not part.get("block_id") or part["block_id"] == block_id
+    )]
+    shelf_depths = []
+    panel_depths = []
+    panel_roles = set()
+    for peer in peers:
+        depth = peer["dimensions"].get("width", {})
+        if not _known_dimension(depth.get("mm")):
+            continue
+        if peer["role"] == "cabinet_shelf":
+            shelf_depths.append(depth)
+        elif peer["role"] in {"carcass_top", "carcass_bottom"}:
+            panel_depths.append(depth)
+            panel_roles.add(peer["role"])
+    if shelf_depths:
+        candidates = shelf_depths
+        reason = "Estimated from matching internal shelves within the same cabinet."
+    elif panel_roles == {"carcass_top", "carcass_bottom"}:
+        candidates = panel_depths
+        reason = "Estimated from the matching top and bottom panel depths of the same cabinet."
+    else:
+        return None
+    if len({candidate["mm"] for candidate in candidates}) != 1:
+        return None
+    return {"mm": candidates[0]["mm"], "basis": "construction_assumption", "reason": reason,
+            "refs": list(dict.fromkeys(ref for candidate in candidates for ref in candidate.get("refs", ())))}
+
+
+def _estimated_part_dimensions(row, owner_parts, object_parts, envelope):
+    """Resolve compatible part estimates before final Parts and for old snapshots."""
+    result = dict(row["dimensions"])
+    if row["role"] in {"led_strip_run", "drawer_slide", "pull_out_shelf_slide"}:
+        return result
+    cabinet_shelf = row["role"] == "cabinet_shelf"
+    if cabinet_shelf and not _known_dimension(result.get("width", {}).get("mm")):
+        if depth := _estimated_cabinet_shelf_depth(row, owner_parts):
+            result["width"] = depth
+    peer_groups = (owner_parts,)  # Another cabinet can have different dimensions.
+    for axis in (("length",) if cabinet_shelf else ("length", "width")):
+        if axis not in result or _known_dimension(result[axis].get("mm")):
+            continue
+        for peers in peer_groups:
+            values = [other["dimensions"].get(axis, {}) for other in peers if other["role"] == row["role"]]
+            values = [value for value in values if _known_dimension(value.get("mm"))]
+            if values and len({value["mm"] for value in values}) == 1:
+                result[axis] = {**values[0], "basis": "construction_assumption",
+                                "reason": "Estimated from a matching part in the same object."}
+                break
+        if (not cabinet_shelf and axis == "length" and "width" not in result
+                and not _known_dimension(result[axis].get("mm"))):
+            span = envelope.get("width", {})
+            if _known_dimension(span.get("mm")):
+                result[axis] = {**span, "basis": "construction_assumption",
+                                "reason": "Estimated one linear run along its owning block."}
+    return result
+
+
+
+def finalize_part_dimensions(parts):
+    """Persist the same accepted dimensions consumed by Materials and Labor."""
+    for obj in parts["objects"].values():
+        scopes = [*obj["blocks"], *obj["shared_parts"]]
+        object_parts = [row for scope in scopes for row in scope["parts"]]
+        for scope in scopes:
+            for row in scope["parts"]:
+                row["dimensions"] = _estimated_part_dimensions(
+                    row, scope["parts"], object_parts, scope.get("envelope", {}))
+    parts["geometry_finalization"] = "critical_geometry_v1"

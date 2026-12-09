@@ -1,6 +1,7 @@
 """Match labelled axonometric casework assemblies to orthographic shell boundaries."""
 
 from collections import defaultdict
+from copy import deepcopy
 from itertools import combinations
 import re
 from use_cases.cycle_facts.units import DEPTH_UNITS as _DEPTH_UNITS, LENGTH as _LENGTH
@@ -560,3 +561,97 @@ def supplement_casework_geometry(plan, views, projections, printed, readings, *,
     if updated:
         unknown = {"value_mm": None, "method": "unresolved"}
         readings[cabinet["id"]] = {**dict.fromkeys(("width", "depth", "height"), unknown), **current, **updated}
+
+
+CRITICAL_GEOMETRY_POLICY = "critical_geometry_v1"
+# Preliminary manufacturing norms, never source measurements. Kept together so
+# changing a norm cannot make Parts and procurement silently use different sizes.
+_PRELIMINARY_CASEWORK_MM = {"depth": 450, "width_per_bay": 600, "height": 760, "tall_height": 2100}
+
+
+def critical_geometry_requests(analyze, geometry):
+    """Code selects the nodes/axes whose absence propagates into the cut list."""
+    from use_cases.estimation_cb_geometry_parts import CASEWORK_BASES
+
+    result = []
+    for oid, obj in analyze["objects"].items():
+        readings = {b["block_id"]: b for b in geometry["objects"][oid]["blocks"]}
+        for block in obj["planner"]["blocks"]:
+            if block["basis"] not in CASEWORK_BASES | {"shared_drawer_frame"}:
+                continue
+            measurements = readings[block["id"]]["measurements"]
+            missing = [axis for axis in ("width", "height", "depth")
+                       if not measurements.get(axis, {}).get("value_mm") or (
+                           measurements[axis].get("policy") == CRITICAL_GEOMETRY_POLICY
+                           and measurements[axis].get("method") == "construction_assumption"
+                           and not measurements[axis].get("dimension_proof"))]
+            if missing:
+                result.append({"object_id": oid, "block_id": block["id"], "missing_axes": missing,
+                               "appearances": block["appearances"], "basis": block["basis"],
+                               "object_casework_count": sum(b["basis"] in CASEWORK_BASES | {"shared_drawer_frame"}
+                                                            for b in obj["planner"]["blocks"]),
+                               "measurements": deepcopy(measurements)})
+    return result
+
+
+def finalize_critical_geometry(analyze, geometry, *, resolved=()):
+    """Finalize one node envelope before final Parts, continuing with honest estimates.
+
+    Source/orthographic geometry is authoritative. Corrective readings are accepted
+    by the existing source-note binder. Remaining holes use the owning worktop
+    proxy, a compatible same-node context or these versioned preliminary norms.
+    No estimate is written into the normalized source inventory.
+    """
+    from use_cases.estimation_cb_geometry_parts import CASEWORK_BASES
+
+    known_nodes = {(oid, b["id"]) for oid, obj in analyze["objects"].items() for b in obj["planner"]["blocks"]}
+    resolved_by_node = {(r["object_id"], r["block_id"]): r["dimensions"] for r in resolved}
+    if not resolved_by_node.keys() <= known_nodes:
+        raise ValueError("Critical geometry belongs to a foreign node")
+    changed = []
+    for oid, obj in analyze["objects"].items():
+        readings = {b["block_id"]: b for b in geometry["objects"][oid]["blocks"]}
+        for block in obj["planner"]["blocks"]:
+            if block["basis"] not in CASEWORK_BASES | {"shared_drawer_frame"}:
+                continue
+            bid = block["id"]
+            sizes = readings[bid]["measurements"]
+            for axis in ("width", "height", "depth"):
+                prior = sizes.get(axis, {"value_mm": None, "method": "unresolved"})
+                accepted = resolved_by_node.get((oid, bid), {}).get(axis)
+                if prior.get("value_mm"):
+                    if not (accepted and prior.get("policy") == CRITICAL_GEOMETRY_POLICY
+                            and prior.get("method") == "construction_assumption" and not prior.get("dimension_proof")):
+                        continue
+                    if (any(source.get("scale_assumption") for source in prior.get("sources", ()))
+                            and abs(accepted["mm"] - prior["value_mm"]) > max(20, .15 * prior["value_mm"])):
+                        continue  # A source caption does not overrule a conflicting owned footprint.
+                if accepted and accepted.get("mm"):
+                    sizes[axis] = {"value_mm": accepted["mm"], "method": accepted["basis"],
+                                   "sources": [{"source_id": ref} for ref in accepted.get("refs", ())],
+                                   "dimension_proof": deepcopy(accepted),
+                                   **{key: accepted[key] for key in ("reason", "policy", "owner") if key in accepted}}
+                else:
+                    source = sizes.get("depth_proxy", {}) if axis == "depth" else {}
+                    proxy = source.get("value_mm")
+                    if proxy and proxy > 40:
+                        value = min(600, proxy - 20)
+                        reason = "Owning worktop footprint less 20 mm clearance, capped at 600 mm."
+                        refs = deepcopy(source.get("sources", []))
+                    else:
+                        bays = max(1, len(block.get("positions", ())))
+                        value = (_PRELIMINARY_CASEWORK_MM["width_per_bay"] * bays if axis == "width" else
+                                 _PRELIMINARY_CASEWORK_MM["tall_height" if block["basis"] == "tall_stack_candidate"
+                                                          else "height"] if axis == "height" else
+                                 _PRELIMINARY_CASEWORK_MM["depth"])
+                        reason = (f"Preliminary cabinet {axis} norm" +
+                                  (f", {bays} visible bays at 600 mm" if axis == "width" else "") +
+                                  ". No uniquely bound source dimension after linked-view review.")
+                        refs = []
+                    sizes[axis] = {"value_mm": value, "method": "construction_assumption", "sources": refs,
+                                   "reason": reason, "policy": CRITICAL_GEOMETRY_POLICY,
+                                   "owner": {"object_id": oid, "block_id": bid, "axis": axis},
+                                   "unresolved_source": deepcopy(prior)}
+                if (oid, bid) not in changed:
+                    changed.append((oid, bid))
+    return changed
