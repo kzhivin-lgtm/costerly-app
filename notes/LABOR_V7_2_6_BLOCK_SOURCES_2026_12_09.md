@@ -37,3 +37,8 @@ Build: labor-v7.2.6-b20261209212334-block-sources.
 [verified] Railway b979a7f4-bf8e-4558-93f7-0a9a52d88366: ACTIVE/Deployment successful, правильное название Labor7.2.6: Align Labelled and Geometric Block Sources, observed GitHub link указывает точно наb72bea1b. Public Core DOM, wrapper meta/inline, browser version.json и reload совпали с labor-v7.2.6-b20261209212334-block-sources. Secondary tab до grant:0buttons/0Coreframes. После закрытия primary без reload появился Sign in и matching Core; дополнительно проверен wrapper is-ready и положительнаяopacity во время fade. Проверка выполнялась на unauthenticated app pages, без изменения проектов или оплаченных model calls.
 
 Приватные receipts: outputs/labor-v7.2.6-block-sources-20261209/release/, включая original failure, успешный official ZIP, public-verification.json и publisher log. Immutable Detection9.1 checkpoint не изменялся. Свежий Ada Continue→Estimation, качество source inventory/стоимости и отдельный terminal Pending outcome остаются открытыми. Реализация общего reader и техническая публикация завершены, весь3.17.4.43 не закрывается автоматически.
+
+
+## Свежая owner-проверка10декабря
+
+[verified] Новый run774de079 завершил PartsCheck и оба финансовых результата. Техническое исправление подтверждено live; source-quality acceptance не пройдена. Правильные2предмета и8видов, но79/92строк с отсутствующими размерами, обе новые полки с неверной геометрией, неполные материалы и отделка. Точная source/Parts/стоимость/тайминг сверка и изолированное подтверждение пропуска native critical nodes: [аудит](ADA_LABOR_7_2_6_OWNER_RUN_AUDIT_2026_12_10.md). Фикс не объявляется общим исправлением качества геометрии. Следующая итерация пока предложение, runtime не менялся в анализе.
