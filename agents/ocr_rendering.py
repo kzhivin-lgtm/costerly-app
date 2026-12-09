@@ -468,7 +468,7 @@ def run_mistral_document_evidence_ocr(
     annotate_page_images: bool = False,
 ) -> dict[str, Any]:
     """Render and OCR PDF pages concurrently with an overlapping pipeline."""
-    profile = OCR_PROFILE_ANNOTATED_PAGE if annotate_page_images else OCR_PROFILE_EVIDENCE
+    ocr_profile = OCR_PROFILE_ANNOTATED_PAGE if annotate_page_images else OCR_PROFILE_EVIDENCE
     coordinate_ocr = CoordinateOCR()
     if Path(file_name).suffix.lower() != ".pdf":
         started = time.perf_counter()
@@ -476,14 +476,14 @@ def run_mistral_document_evidence_ocr(
         try:
             if bounded_delivery:
                 with MistralOCRStage(1, 1) as delivery:
-                    delivery.submit(0, file_name, file_bytes, profile)
+                    delivery.submit(0, file_name, file_bytes, ocr_profile)
                     (_, package), = delivery.collect()
                 package["ocr_delivery"] = delivery.delivery
             else:
                 package = page_ocr(
                     file_name=file_name,
                     file_bytes=file_bytes,
-                    profile=profile,
+                    profile=ocr_profile,
                 )
             labels, audit = coordinate_ocr.collect(package.get("pages") or [])
         except Exception:
@@ -598,7 +598,7 @@ def run_mistral_document_evidence_ocr(
         package = page_ocr(
             file_name=f"{Path(file_name).stem}-page-{page_index + 1}.png",
             file_bytes=page_bytes,
-            profile=profile,
+            profile=ocr_profile,
         )
         return page_index, package
 
@@ -648,7 +648,7 @@ def run_mistral_document_evidence_ocr(
                 if delivery is not None:
                     delivery.submit(
                         page_index, f"{Path(file_name).stem}-page-{page_index + 1}.png",
-                        page_bytes, profile,
+                        page_bytes, ocr_profile,
                     )
                 else:
                     ocr_futures.append(executor.submit(recognize, (page_index, page_bytes)))
@@ -755,10 +755,10 @@ def run_mistral_document_evidence_ocr(
         if native_inspection_executor is not None:
             native_inspection_executor.shutdown(wait=True)
     page_profiles = []
-    for profile in native_inspection.get("page_profiles") or []:
-        if not isinstance(profile, dict):
+    for page_profile in native_inspection.get("page_profiles") or []:
+        if not isinstance(page_profile, dict):
             continue
-        profile_with_render = dict(profile)
+        profile_with_render = dict(page_profile)
         page_number = profile_with_render.get("page_number")
         profile_with_render["rendered_page"] = rendered_page_measurements.get(
             page_number, {"status": "unavailable"},
@@ -773,7 +773,7 @@ def run_mistral_document_evidence_ocr(
         "coordinate_ocr": coordinate_audit,
         "provider": "mistral",
         "model": model,
-        "profile": profile,
+        "profile": ocr_profile,
         "file_name": file_name,
         "file_sha256": hashlib.sha256(file_bytes).hexdigest(),
         "mime_type": "application/pdf",

@@ -303,11 +303,11 @@ Israel Core, wrapper и `version.json` вернули
 В первом запросе 12 с до заголовков, вторая попытка ответила за 10,47 с,
 тоже сохранив все 81 записи. Медиана Time to File Review 38,4 с против
 44,0 с в шести сохранённых 7.1.3. В данной серии продолжения в Estimation нет.
-[verified] P1 pending: переменная `profile` перезаписывается объектом профиля
+[verified] P1, Labor7.2.5 candidate / production acceptance pending: устранена перезапись строкового режимаOCR объектом профиля
 страницы при сборке OCR PDF. Из-за этого проверка строкового профиля в
 `plain_ocr_routing_package` не отделяет добавленные аннотации от сигналов
 маршрутизации. В шести Furniture 1 маршрут остался `assembly_set`.
-Проверить сохранение значения и прежний выбор маршрута на контролях.
+9декабря владелец разрешил исправление роутера и публикацию Labor7.2.5. Узкий outcome3.17.4.43: режим `ocr_profile` отделён от `page_profile`, thresholds/models/IDs/sourceevidence неизменны. Три свежихAda показали причинность21→90routingfacts, profile-onlycontrol3/3 возвращает защитнуюSonnetветку. ПолнаяPDFassembly/routerматрица10/10 сохраняет все факты; Page23fullsaved-response replay сохраняет3предмета. FreshAda2 и новаяphysicalHSLприёмкаpending. Остановленнаягеометрия/крючки в релиз не входят. Точная candidateverification/публикация в [протоколе Labor7.2.5](LABOR_V7_2_5_RELEASE_2026_12_09.md), [диагноз](ADA_DETECTION_ROUTE_REGRESSION_2026_12_09.md).
 
 **P1 pending, Detection при частичном OCR.** [verified] В production 7.1.4
 HSL, 7 декабря 21:35–21:38 Israel, trace run

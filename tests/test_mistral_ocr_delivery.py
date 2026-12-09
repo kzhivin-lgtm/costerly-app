@@ -275,6 +275,59 @@ def test_annotated_page_profile_keeps_successful_pages_and_raw_source_indices(mo
     assert package["ocr_delivery"]["planned_attempt_seconds"] == [60, 14]
 
 
+@pytest.mark.parametrize("annotated", [False, True])
+@pytest.mark.parametrize("native_profile_count", [0, 2])
+def test_pdf_mode_survives_page_profiles_and_keeps_annotation_routing_separate(
+        monkeypatch, annotated, native_profile_count):
+    from copy import deepcopy
+    from agents.anthropic_adapter import build_detection_page_evidence_inventory
+    from agents.detection_document_classifier import classify_detection_document
+    from agents.detection_source_capability import assess_detection_source_capability
+    from agents.ocr_rendering import run_mistral_document_evidence_ocr
+    from agents.detection_view_text import plain_ocr_routing_package
+
+    async def request_handler(request):
+        payload = json.loads(request.content)
+        assert ("bbox_annotation_format" in payload) is annotated
+        image = {"id": "drawing", "top_left_x": 100, "top_left_y": 100,
+                 "bottom_right_x": 900, "bottom_right_y": 900}
+        if annotated:
+            image["image_annotation"] = json.dumps({"literal_items": [{
+                "text": "Shelf", "category": "text",
+                "bbox_1000": {"x1": 100, "y1": 100, "x2": 300, "y2": 200}}]})
+        return httpx.Response(200, json={"model": "mistral-ocr-4-1", "pages": [{
+            "index": 0, "markdown": "Title", "dimensions": {"width": 1000, "height": 1000},
+            "blocks": [{"type": "text", "content": "Title", "top_left_x": 10, "top_left_y": 10,
+                        "bottom_right_x": 80, "bottom_right_y": 40}], "images": [image]}],
+            "usage_info": {"pages_processed": 1}})
+
+    install_mock(monkeypatch, request_handler)
+    profiles = [{"page_number": i, "representation": "mixed"}
+                for i in range(1, native_profile_count + 1)]
+    package = run_mistral_document_evidence_ocr(
+        file_name="drawing.pdf", file_bytes=b"fixture",
+        page_streamer=lambda *_args, **_kw: iter([(0, b"alpha"), (1, b"beta")]),
+        bounded_delivery=True, expected_page_count=2, annotate_page_images=annotated,
+        native_page_inspector=lambda *_args, **_kw: {"page_profiles": profiles,
+            "graphic_regions": [{"graphic_id": f"native-{i}", "page_number": i,
+                "bbox": {"top_left_x": 100, "top_left_y": 100,
+                         "bottom_right_x": 900, "bottom_right_y": 900}} for i in (1, 2)],
+            "sources": {"status": "succeeded"}}, native_embedding_preloader=lambda _regions: {})
+    assert package["profile"] == ("annotated_page_evidence" if annotated else "evidence")
+    assert [p["page_number"] for p in package["evidence"]["page_profiles"]] == list(
+        range(1, native_profile_count + 1))
+    before = deepcopy(package)
+    routed = plain_ocr_routing_package(package)
+    assert len(build_detection_page_evidence_inventory(package)) == (4 if annotated else 2)
+    assert len(build_detection_page_evidence_inventory(routed)) == 2
+    capability = assess_detection_source_capability(
+        source_facts=build_detection_page_evidence_inventory(routed), page_count=2,
+        page_dimensions={1: (1000, 1000), 2: (1000, 1000)})
+    route = classify_detection_document(ocr_package=routed, source_capability=capability)
+    assert route["category"] == "page23_native_graphic_pack"
+    assert package == before  # Routing never deletes source evidence from the full package.
+
+
 def test_page_delivery_journal_precedes_detection_even_when_detection_fails(monkeypatch):
     from observability import runtime
     from use_cases import rfq_processing
