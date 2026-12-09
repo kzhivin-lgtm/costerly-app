@@ -1286,6 +1286,7 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     # assertion; inspect the final schema rather than an isolated enum helper.
     request = _prepare_claude_request(copy.deepcopy(create.call_args_list[1].kwargs))
     props = request["output_config"]["format"]["schema"]["properties"]
+    assert 'presentation_render_decisions' not in props  # No render Views were issued.
     reference = props["object_hypotheses"]["items"]["properties"]["evidence"]["items"]["properties"]["source_fact_ids"]["items"]
     assert issued <= set(reference["enum"])
     view_ids = props['object_hypotheses']['items']['properties']['group_ids']['items']['enum']
@@ -1623,6 +1624,17 @@ def test_isometric_membership_uses_primary_attachment_without_extra_requests(mat
     assert stream.call_count == 2
     assert len(registry["objects"]) == 1
     assert visual_map["visual_groups"][0]["representation_kind"] == "isometric_technical"
+    from agents.anthropic_adapter import _prepare_claude_request
+    from jsonschema import validate, ValidationError
+    prepared = _prepare_claude_request(copy.deepcopy(stream.call_args_list[1].kwargs))
+    render_fields = prepared['output_config']['format']['schema']['properties'][
+        'presentation_render_decisions']['items']['properties']
+    assert render_fields['render_group_id']['enum'] == ['V7-001']
+    assert render_fields['technical_group_id']['enum'] == ['', 'V7-002']
+    with pytest.raises(ValidationError):
+        validate('V7-002', render_fields['render_group_id'])
+    with pytest.raises(ValidationError):
+        validate('V7-001', render_fields['technical_group_id'])
     assert usage["raw_usage"]["excluded_presentation_render_group_ids"] == ([] if matched else ["view-001"])
     policy = usage["raw_usage"]["semantic_ledger_audit"]["v7_11_presentation_render"]
     assert policy["accepted_edge_count"] == int(matched)

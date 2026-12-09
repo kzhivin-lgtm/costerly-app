@@ -12109,12 +12109,19 @@ def run_anthropic_detection_visual_registry_agent(
     fixed_view_ids = sorted(
         row["group_id"] for row in review_groups if row["evidence_class"] == "object_evidence"
     )
+    fixed_render_ids = sorted(
+        row["group_id"] for row in review_groups
+        if row["evidence_class"] == "object_evidence"
+        and requires_technical_attachment(row.get("representation_kind"))
+    )
     if fixed_view_ids:
         hypothesis_properties = membership_review_schema["properties"]["object_hypotheses"]["items"]["properties"]
         hypothesis_properties["group_ids"]["items"]["enum"] = fixed_view_ids
         render_properties = membership_review_schema["properties"]["presentation_render_decisions"]["items"]["properties"]
-        render_properties["render_group_id"]["enum"] = fixed_view_ids
-        render_properties["technical_group_id"]["enum"] = ["", *fixed_view_ids]
+        render_properties["render_group_id"]["enum"] = fixed_render_ids
+        render_properties["technical_group_id"]["enum"] = [
+            "", *[view_id for view_id in fixed_view_ids if view_id not in fixed_render_ids],
+        ]
         # Reference identity does not become free text for larger inventories
         # or split Membership. Keep every visible code-issued token selectable.
         proof_refs = hypothesis_properties["evidence"]["items"]["properties"]["source_fact_ids"]
@@ -12125,7 +12132,7 @@ def run_anthropic_detection_visual_registry_agent(
     if annotation_ids and not v69_criteria_reconciliation_active:
         membership_review_schema["properties"]["annotation_assignments"] = annotation_review_schema(annotation_ids)
         membership_review_schema["required"].append("annotation_assignments")
-    if technical_membership:
+    if technical_membership or not fixed_render_ids:
         membership_review_schema["required"].remove("presentation_render_decisions")
         del membership_review_schema["properties"]["presentation_render_decisions"]
     if v714_conflict_membership_active:

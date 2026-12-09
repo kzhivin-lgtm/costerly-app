@@ -27,7 +27,9 @@ from agents.ocr_contract import build_mistral_ocr_request
 
 
 _SINGLE_PAGE_FIRST_ATTEMPT_SECONDS = 12
-_MULTIPAGE_FIRST_ATTEMPT_SECONDS = 20
+# Production HSL06 page 3 completed in 34.8s from Railway. The same
+# annotated request was cancelled by the old 20s first-attempt deadline.
+_MULTIPAGE_FIRST_ATTEMPT_SECONDS = 60
 _PAGE_RETRY_SECONDS = 14
 _RETRYABLE_HTTP_STATUSES = {408, 500, 502, 503, 504}
 

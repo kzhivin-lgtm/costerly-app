@@ -30,6 +30,16 @@ def install_mock(monkeypatch, handler):
     )
 
 
+@pytest.mark.parametrize('pages, override, budgets', [
+    (1, None, (12, 14)), (15, None, (60, 14)), (15, 60, (60,)),
+])
+def test_deadlines_keep_single_page_and_retry_policy(monkeypatch, pages, override, budgets):
+    install_mock(monkeypatch, lambda request: ocr_response())
+    with delivery.MistralOCRStage(pages, 4, single_attempt_seconds=override) as stage:
+        assert stage.budgets == budgets
+        assert stage.workers == min(4, pages)
+
+
 def test_success_on_second_attempt_reuses_completed_pages(monkeypatch):
     calls = Counter()
 
@@ -51,7 +61,7 @@ def test_success_on_second_attempt_reuses_completed_pages(monkeypatch):
     assert audit["successful_attempt"] == 2
     assert audit["recovered_pages"] == {2: 2}
     assert audit["request_count"] == 3
-    assert [attempt["page_timeout_seconds"] for attempt in audit["attempts"]] == [20, 14]
+    assert [attempt["page_timeout_seconds"] for attempt in audit["attempts"]] == [60, 14]
     assert [p["page_number"] for p in audit["attempts"][1]["pages"]] == [2]
     serialized = json.dumps(audit)
     assert "test-api-key" not in serialized and "data:image" not in serialized
@@ -262,7 +272,7 @@ def test_annotated_page_profile_keeps_successful_pages_and_raw_source_indices(mo
     assert package["usage"]["pages_processed"] == 1
     assert package["raw_response"]["source_page_indices"] == [1]
     assert package["ocr_delivery"]["missing_pages"] == [1]
-    assert package["ocr_delivery"]["planned_attempt_seconds"] == [20, 14]
+    assert package["ocr_delivery"]["planned_attempt_seconds"] == [60, 14]
 
 
 def test_page_delivery_journal_precedes_detection_even_when_detection_fails(monkeypatch):
