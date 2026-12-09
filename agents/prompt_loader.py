@@ -11,6 +11,7 @@ DETECTION_VISUAL_REGISTRY_VNEXT_PROMPT_PATH = PROMPTS_DIR / "detection_visual_re
 DETECTION_V5_DISCOVERY_PROMPT_PATH = PROMPTS_DIR / "detection_v5_discovery_prompt.md"
 DETECTION_V5_MEMBERSHIP_PROMPT_PATH = PROMPTS_DIR / "detection_v5_membership_prompt.md"
 DETECTION_V5_PROPOSAL_PROMPT_PATH = PROMPTS_DIR / "detection_v5_proposal_prompt.md"
+DETECTION_VIEW_TYPE_GUIDANCE_PATH = PROMPTS_DIR / "detection_view_type_guidance.md"
 DETECTION_V5_REVIEW_PROMPT_PATH = PROMPTS_DIR / "detection_v5_review_prompt.md"
 DETECTION_V5_SOURCE_DEGRADED_PAIRWISE_INVENTORY_PROMPT_PATH = (
     PROMPTS_DIR / "detection_v5_source_degraded_pairwise_inventory_prompt.md"
@@ -51,11 +52,18 @@ def load_detection_visual_registry_prompt() -> str:
     return prompt
 
 
+def _with_detection_view_type_guidance(prompt: str) -> str:
+    guidance = DETECTION_VIEW_TYPE_GUIDANCE_PATH.read_text(encoding="utf-8").strip()
+    if not guidance:
+        raise ValueError("Detection view-type guidance is empty")
+    return prompt + "\n\n" + guidance
+
+
 def load_detection_v5_discovery_prompt() -> str:
     prompt = DETECTION_V5_DISCOVERY_PROMPT_PATH.read_text(encoding="utf-8").strip()
     if not prompt:
         raise ValueError("Detection V5 discovery prompt is empty")
-    return prompt
+    return _with_detection_view_type_guidance(prompt)
 
 
 def load_detection_v5_membership_prompt() -> str:
@@ -84,7 +92,7 @@ line-drawn or dimensioned technical perspective. A presentation render remains
 Object Evidence when it depicts fabrication, but it is not itself a commercial
 object or a quantity decision."""
     )
-    return prompt.replace("{{PRESENTATION_RENDER_RULE}}", render_rule)
+    return _with_detection_view_type_guidance(prompt.replace("{{PRESENTATION_RENDER_RULE}}", render_rule))
 
 
 def load_detection_v5_review_prompt() -> str:
@@ -107,7 +115,7 @@ def load_detection_v5_source_degraded_pairwise_inventory_prompt() -> str:
     ).strip()
     if not prompt:
         raise ValueError("Detection V5 source-degraded pairwise Inventory prompt is empty")
-    return prompt
+    return _with_detection_view_type_guidance(prompt)
 
 
 def load_detection_v5_source_degraded_pairwise_audit_prompt() -> str:
