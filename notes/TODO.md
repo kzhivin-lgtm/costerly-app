@@ -90,7 +90,7 @@ Typed physical identities теперь передаются Locator, не фил
 
 ### Скорость и устойчивость Detection и Estimation
 
-**3.17.4.43, active P1, Labor 7.2.6, общий контракт блока Estimation:** по разрешению владельца согласовать геометрию и привязанные выноски для native-labelled dict и orthographic list перед общим расчётом. Существующий reader Object Inventory переиспользован, новые ID/модельные запросы не создаются. Известные размеры сохраняются; поиск корпуса выполняется только для недостающей оси столешницы, уникальный owner используется по прежней политике, отсутствие/неоднозначность не останавливают предварительный расчёт. [verified] 103 профильных теста прошли; сохранённый Ada2542d6c1 теперь завершает PartsCheck обоих предметов, с открытыми замечаниями состава. Это реконструкция на прежних ответах с блокированной сетью, не exact-request replay. [verified] Furniture1/2 baseline/candidate дают одинаковые4выходных файла по SHA256, все прежние ответы потреблены. Полный publication gate и живой owner-run пока pending. Диагноз, исходные evidence и ограничение fingerprints: [инцидент](ADA_ESTIMATION_PENDING_INCIDENT_2026_12_09.md). [Релиз](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md).
+**3.17.4.43, pending P1, Labor7.2.6 published / свежая Ada acceptance pending:** общий appearance reader согласует native-labelled dict и orthographic list по существующим object-owned source IDs. [verified] Реализация и техническая публикация завершены: сохранённый Ada2542d6c1 проходит PartsCheck2предметов, Furniture1/2 baseline/candidate byte-identical по4выходным файлам, local/exact-SHA GitHub2404Python/6subtests/11browser, strict/no-bypass publisher и public Railway/Core/wrapper/reload/tab handoff прошли. Runtimeb72bea1b, Railwaytitle Labor7.2.6: Align Labelled and Geometric Block Sources. Подтверждённые размеры, ID/ownership, Detection и оценочная non-blocking policy сохранены. Границы: saved-response reconstruction не является exact-request/fresh model acceptance; Ada source gaps и точность цены остаются открыты. Следующий критерий: свежий Ada Continue→Estimation завершается до пригодной сметы обоих предметов. [Релиз](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md), [диагноз](ADA_ESTIMATION_PENDING_INCIDENT_2026_12_09.md). Работа3.17.4.43 целиком не закрывается.
 
 **P2, pending, terminal status после ошибки Estimation:** отдельно проследить видимый Pending от worker/callback через persistence/cache до UI и показывать фактическое завершение ошибкой. В инциденте Ada оба object failed, rfq_estimates pending; связь именно этой строки с видимым состоянием ещё не установлена. Текущий разрешённый фикс геометрии этот отдельный outcome не закрывает. Перед изменением нужны локализация owning state и проверка live terminal/retry; DB и UI-статусы сейчас не меняются.
 
@@ -1562,6 +1562,10 @@ V0/допущениями, не принятыми нормами. Подгот�
 **deferred, P2.** Источник: рабочие правила владельца.
 Триггер: владелец объявляет завершение этапа построения интерфейса. Текущий
 обязательный release gate действует уже сейчас и не ослабляется.
+
+### Устойчивость initial name assertion в CI
+
+**pending, P2, предложение агента, не утверждённое изменение UI.** В Labor7.2.6 первая CI Navigation упала в checkLateProjectNaming на немедленном inputValue после Last Estimate: пусто вместо Object1. Сохранённые screenshot/state уже показывают правильное имя; clean local полный gate и один неизменённый CI retry прошли. [likely] Assertion/render race, product root cause ещё не доказана. Outcome предложения: синхронизировать проверку с существующим завершением перехода, сохранив строгую проверку имени, фокуса, цены и one terminal read; без произвольных sleep, ослабления deadlines или mask real UI latency. Повторять текущий релиз ради этого не требуется. Исходная ошибка и hash artifact сохранены в [протоколе7.2.6](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md).
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
 

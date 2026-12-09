@@ -192,6 +192,11 @@ V3.12 не объявляется полностью принятым checkpoint
 
 ## Технически выполнено, границы приёмки указаны отдельно
 
+### Labor7.2.6, общий Estimation reader геометрии и выносок
+
+[verified] 3.17.4.43, runtimeb72bea1b. Существующий inventory appearance reader переиспользован в общем slab finalizer и внутренней полке, native/list geometry согласованы без новых ID или замены producers. Сохранённый Ada проходит оба предмета, Furniture1/2 outputs byte-identical до/после. Local/exact-SHA GitHub2404Python/6subtests/11browser, protected publisher, active Railway с правильным Labor7.2.6 title и публичная parity/reload/tab handoff проверены. Первая CI Navigation failure и неизменённый успешный retry сохранены. Свежая оценка Ada/полнота состава и Pending terminal остаются за границами этого результата. [Протокол](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md).
+
+
 ### Detection 9.1, публикация и анализ шести owner-прогонов
 
 [verified] 9 декабря 2026, работа3.17.4.43. Runtimecf549469 опубликован через точный trusted UI gate2395Python/6subtests/11browser и защищённый publisher. Railway, фактические Core/wrapper/version/reload/tab handoff подтверждены. Существующие36типов сохранены, добавлены единые инструкции выбора. Два внутренних и два production Ada дали точные2группы из8Views.

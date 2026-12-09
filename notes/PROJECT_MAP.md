@@ -6,13 +6,13 @@ Estimation 9.4 Parts Check uses the accepted File Review PDF handoff and
 publishes a private report from Objects. Work 3.17.4.6 and verification
 are recorded in [Estimation 9 Parts Check from Upload](ESTIMATION_V9_PARTS_CHECK_RELEASE_2026_11_12.md).
 
-## Current Estimation block repair candidate
+## Current Labor 7.2.6 runtime
 
-Labor7.2.6, work3.17.4.43, [release record](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md). Shared planner appearance readers are in use_cases/estimation_object_inventory.py; tools/estimation_document_components.py consumes them for slab ownership and internal-shelf view binding. Original native/orthographic producers remain unchanged. Production/publication status is tracked in the release record; Pending terminal state remains separate in TODO.
+Labor7.2.6, work3.17.4.43, [release record](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md). Shared planner appearance readers are in use_cases/estimation_object_inventory.py; tools/estimation_document_components.py consumes them for slab ownership and internal-shelf view binding. Original native/orthographic producers remain unchanged. Production b72bea1b, build labor-v7.2.6-b20261209212334-block-sources; verified publication is tracked in the release record; Pending terminal state remains separate in TODO.
 
-## Current Detection 9.1 checkpoint
+## Detection 9.1 behavior and protected prior checkpoint
 
-Production cf549469, build detection-v9.1-b20261209193727-island-types. Start from the [full handoff](DETECTION_V9_1_FULL_CHAT_HANDOFF_2026_12_09.md) and [checkpoint](DETECTION_V9_1_PRODUCTION_CHECKPOINT_2026_12_09.md); earlier checkpoints below are historical. The shared existing-type guide is agents/prompts/detection_view_type_guidance.md, injected by agents/prompt_loader.py. Mistral dispatch is in agents/mistral_ocr_delivery.py, current deadlines12/60/14seconds, maximum4parallel requests per file. OCR profile/schema is in agents/ocr_contract.py, the pipeline in agents/ocr_rendering.py and use_cases/rfq_processing.py. Six-run timing evidence and unresolved annotation/transport cause are preserved in the9.1record. TODO remains authoritative; no new paid A/B or paused geometry continuation is authorized by a preservation checkpoint.
+Protected previous runtime cf549469, build detection-v9.1-b20261209193727-island-types. Its Detection/OCR behavior is retained unchanged in Labor7.2.6. Start from the [full handoff](DETECTION_V9_1_FULL_CHAT_HANDOFF_2026_12_09.md) and [checkpoint](DETECTION_V9_1_PRODUCTION_CHECKPOINT_2026_12_09.md); earlier checkpoints below are historical. The shared existing-type guide is agents/prompts/detection_view_type_guidance.md, injected by agents/prompt_loader.py. Mistral dispatch is in agents/mistral_ocr_delivery.py, current deadlines12/60/14seconds, maximum4parallel requests per file. OCR profile/schema is in agents/ocr_contract.py, the pipeline in agents/ocr_rendering.py and use_cases/rfq_processing.py. Six-run timing evidence and unresolved annotation/transport cause are preserved in the9.1record. TODO remains authoritative; no new paid A/B or paused geometry continuation is authorized by a preservation checkpoint.
 
 ## Labor 7.1.7 Detection checkpoint
 

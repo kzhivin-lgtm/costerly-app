@@ -5,6 +5,12 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Labor 7.2.6, опубликован9декабря2026
+
+3.17.4.43. Общий source reader согласует native-labelled contour references и orthographic bbox перед расчётом slab geometry. Подтверждённые размеры сохраняются, owner ищется только для missing worktop axis; строгие ID/ownership и прежние оценочные допущения сохранены. Сохранённый Ada теперь завершает PartsCheck обоих предметов; Furniture1/2 до/после дают одинаковые4выходных файла. Это сохранённые ответы без сети, свежая owner-приёмка отдельная.
+
+Runtime b72bea1b, build labor-v7.2.6-b20261209212334-block-sources. Local и [trusted exact-SHA CI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48408753718/job/148695246950):2404Python/6subtests/11browser. Одна неизменённая Navigation retry после transient empty-name assertion прошла; исходная ошибка сохранена, test stabilization остаётся предложением. Официальный artifact SHA/CRC/4shards/reaggregation проверены, protected publisher strict/no-bypass passed. Railwayb979a7f4 ACTIVE с правильным названием и exact commit; public Core/wrapper/version/reload/secondary handoff совпали. Legacy Workers failure не исправлялся. [Протокол и границы](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md).
+
 ## Detection 9.1, опубликован 9 декабря 2026
 
 Полное сохранение кода, документов и evidence по запросу владельца: [чекпоинт](DETECTION_V9_1_PRODUCTION_CHECKPOINT_2026_12_09.md), [handoff](DETECTION_V9_1_FULL_CHAT_HANDOFF_2026_12_09.md). Это отдельный records commit, без нового runtime-деплоя.
