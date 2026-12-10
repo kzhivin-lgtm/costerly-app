@@ -10,7 +10,7 @@ GLASS_SET_REQUIREMENT = "cb-finished-glass-set"
 GLASS_SET_NAME = "Finished glass set"
 _GLASS_BOX_PANES = {
     "glass_box_lid": "Glass lid",
-    "glass_box_bottom": "Glass lid",  # Earlier shelf-linked Parts Check reports called it a bottom.
+    "glass_box_bottom": "Glass base",
     "glass_box_long_wall": "Long glass wall",
     "glass_box_end_wall": "End glass wall",
 }
@@ -25,7 +25,8 @@ def finished_glass_part(row, measurements, *, family, multiplier):
     count = row.get("quantity")
     kind = glass_kind(name, family="glass")
     return {
-        "label": _GLASS_BOX_PANES.get(role, role.replace("_", " ").capitalize()),
+        "label": ("Glass lid" if role == "glass_box_bottom" and not row.get("glass_box_planes")
+                  else _GLASS_BOX_PANES.get(role, role.replace("_", " ").capitalize())),
         **{f"{axis}_mm": measurements.get(axis, {}).get("mm") for axis in ("length", "width", "thickness")},
         "quantity": count * multiplier if type(count) in (int, float) and isfinite(count) and count > 0 else None,
         "tempered": kind == "tempered",

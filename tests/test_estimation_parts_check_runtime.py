@@ -178,16 +178,46 @@ def test_role_review_preserves_its_valid_decisions_and_reports_unresolved_faces(
         schema = request["output_config"]["format"]["schema"]
         ids = schema["properties"]["review"]["items"]["properties"]["id"]["enum"]
         assert ids == ["view:C01", "view:C02", "view:C03"]
-        return bind({"review": [{"id": ident, "role": "fixed_surface", "evidence": "fixed side"}
+        return bind({"review": [{"id": ident, "role": "fixed_surface", "opening_evidence": "fixed_attachment", "evidence": "fixed side"}
                                 for ident in ("view:C01", "view:C02", "view:C02", "view:C04")],
                      "worktop_view_id": "foreign-view"})
 
     reviewed, features = review_elevations(invoke, views, views, {"view": []}, {"view": "Front elevation"},
                                           faces, set(), [], audit=audit)
-    assert [(r["candidate_id"], r["role"]) for r in reviewed] == [("C01", "fixed_surface")]
+    assert [(r["candidate_id"], r["role"]) for r in reviewed] == [
+        ("C01", "fixed_surface"), ("C02", "unresolved_front"), ("C03", "unresolved_front")]
     assert not features
     assert [(r["candidate_id"], r["reason"]) for r in audit] == [
         ("C02", "front_role_review_pending"), ("C03", "front_role_review_pending")]
+
+
+def test_panel_motion_uses_own_fitting_and_retains_explicit_fixed_panel():
+    from tools.estimation_native_opening_marks import edge_pull_on_face
+    from tools.probe_estimation_v8_grounded_front import review_front_roles, validate_elevation_motion
+
+    face = {"view_id": "V1", "candidate_id": "C1", "role": "hinged_door"}
+    claimed = {"role": "hinged_door", "opening_evidence": "shared_mark", "evidence": "diagonal across the pair"}
+    panel = {"bbox": [0, 10, 100, 210]}
+    neighboring_pull = (1, (122, 10, 175, 13))
+    own_pull = (2, (22, 10, 75, 13))
+    assert edge_pull_on_face(panel, [neighboring_pull]) is None
+    assert edge_pull_on_face(panel, [(3, (-1, 10, 100, 13))]) is None
+    proof = edge_pull_on_face(panel, [own_pull, neighboring_pull])
+
+    weak = validate_elevation_motion(face, claimed, None)
+    assert weak["role"] == "unresolved_front"
+    grounded = validate_elevation_motion(face, claimed, proof)
+    assert grounded["role"] == "hinged_door"
+    assert grounded["motion_source"]["stroke_ids"] == [2]
+    fixed_source = {"evidence": "Stationary end panel with its own leader"}
+    stationary = validate_elevation_motion(face, claimed, None, fixed_source)
+    result = review_front_roles([face], [{**face, **stationary}])
+    assert result["faces"][0]["candidate_id"] == "C1"
+    assert result["faces"][0]["role"] == "fixed_panel"
+    conflicting = validate_elevation_motion(face, claimed, proof, fixed_source)
+    assert conflicting["role"] == "unresolved_front"
+    reviewed_fixed = {"role": "fixed_surface", "opening_evidence": "fixed_attachment", "evidence": "fixed end"}
+    assert validate_elevation_motion(face, reviewed_fixed, proof)["role"] == "unresolved_front"
 
 
 @pytest.mark.parametrize("pipeline_fails", [False, True])

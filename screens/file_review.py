@@ -1347,6 +1347,7 @@ def render_file_review_screen(
         run_id=str(run_id),
         objects=data["objects"],
         source=data.get("source"),
+        **({"calculation_source_ready": False} if data.get("calculation_source_ready") is False else {}),
         **({"parallel_reads": True} if restore_reads else {}),
     ) if saved_estimate_checked else None
 
@@ -1625,6 +1626,7 @@ def _prepare_objects_launch_plan(
     objects: list[dict[str, object]],
     source: object = None,
     parallel_reads: bool = False,
+    calculation_source_ready: bool | None = None,
 ) -> dict[str, object] | None:
     """Create the complete Objects readiness bundle used by the next screen.
 
@@ -1685,6 +1687,12 @@ def _prepare_objects_launch_plan(
         file_bytes = None
         seed_rows = resume_seed_rows if (active_worker or launch_pending) else []
     else:
+        if calculation_source_ready is False:
+            st.session_state.objects_estimation_launch_plan = None
+            st.session_state[f"objects_estimation_readiness_error.{run_id}"] = (
+                "The drawing evidence for estimation is incomplete. Go back to Upload and retry."
+            )
+            return None
         source_payload = _source_bytes_for_objects_plan(
             company_id=company_id,
             run_id=run_id,

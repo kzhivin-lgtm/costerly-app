@@ -788,7 +788,7 @@ def process_uploaded_rfq(
         if runtime_trace is not None:
             runtime_trace.event(
                 "server.ocr_delivery",
-                status="error" if detection_ocr_package is None else "ok",
+                status="error" if ocr_package.get("status") == "failed" else "ok",
                 duration_ms=1000 * float(ocr_package.get("processing_seconds") or 0),
                 metadata={
                     "page_count": initial_page_count or (ocr_package.get("ocr_delivery") or {}).get("page_count"),
@@ -904,11 +904,11 @@ def process_uploaded_rfq(
         client=client,
         usage_events=usage_events,
     )
-
     emit_progress("Saving results")
     if is_document_boilerplate(detection_result["rfq_run"].get("project_name")):
         detection_result["rfq_run"]["project_name"] = "unknown"
     upsert_rfq_detection_result(client, detection_result)
+    detection_result["_calculation_source_ready"] = _calculation_source_receipt(usage_events)
     preview_future = None
     if detection_result["detected_objects"]:
         preview_future = _PREVIEW_EXECUTOR.submit(
@@ -1122,7 +1122,26 @@ def load_file_review_data(run_id: str) -> dict[str, Any]:
         "objects": [_normalize_object(item) for item in objects],
         "timings": timings,
         "source": _persisted_estimation_original(usage_df),
+        "calculation_source_ready": _calculation_source_receipt(usage_df.to_dict("records"))
+        if not restored else None,
     }
+
+
+def _calculation_source_receipt(usage_events: Iterable[dict[str, Any]]) -> bool | None:
+    """Use the same published Registry evidence prerequisite as Parts Check."""
+    known_detection = False
+    for event in usage_events:
+        operation = str(event.get("operation") or "")
+        if operation == "rfq_detection_visual_registry":
+            known_detection = True
+            raw_usage = event.get("raw_usage")
+            if (event.get("status") == "succeeded"
+                    and isinstance(raw_usage, dict)
+                    and raw_usage.get("view_evidence_packages")):
+                return True
+        elif operation.startswith("rfq_detection_v5_source_degraded_"):
+            known_detection = True
+    return False if known_detection else None
 
 
 def _persisted_estimation_original(usage_df: pd.DataFrame) -> dict[str, object] | None:
@@ -1340,6 +1359,7 @@ def build_file_review_data(
         ],
         "timings": dict(timings or {}),
         "source": stored_original_metadata(original) if original is not None else None,
+        "calculation_source_ready": detection_result.get("_calculation_source_ready"),
     }
 
 

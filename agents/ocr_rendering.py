@@ -18,11 +18,13 @@ from agents.ocr_adapter import (
     build_page_title_fields,
     build_ocr_evidence,
     run_mistral_ocr,
+    ocr_page_dimensions,
+    get_mistral_ocr_model,
     wait_for_mistral_http_warmup,
     warm_mistral_http_client_async,
 )
 from agents.ocr_contract import OCR_PROFILE_ANNOTATED_PAGE, OCR_PROFILE_BASIC, OCR_PROFILE_EVIDENCE
-from agents.mistral_ocr_delivery import MistralOCRDeliveryError, MistralOCRStage
+from agents.mistral_ocr_delivery import MistralOCRStage
 from agents.detection_visual_embedding import (
     maybe_preload_detection_native_xobject_encoder,
 )
@@ -661,8 +663,6 @@ def run_mistral_document_evidence_ocr(
                 delivery.collect(allow_partial=annotate_page_images) if delivery is not None
                 else [future.result() for future in as_completed(ocr_futures)]
             )
-            if delivery is not None and not recognized and delivery.delivery["missing_pages"]:
-                raise MistralOCRDeliveryError("No OCR page returned", delivery.delivery)
     except Exception:
         coordinate_ocr.cancel()
         if native_executor is not None:
@@ -683,7 +683,7 @@ def run_mistral_document_evidence_ocr(
     assembly_started = time.perf_counter()
     pages: list[dict[str, Any]] = []
     raw_page_responses: list[dict[str, Any]] = []
-    model = "unknown"
+    model = get_mistral_ocr_model() if delivery is not None and not recognized else "unknown"
     for page_index, package in recognized:
         model = str(package.get("model") or model)
         raw_page_responses.append(package.get("raw_response") or {})
@@ -765,7 +765,18 @@ def run_mistral_document_evidence_ocr(
         )
         page_profiles.append(profile_with_render)
 
-    labels, coordinate_audit = coordinate_ocr.collect(pages)
+    rendered_frames = [
+        {"page_number": page_number, "dimensions": {
+            "width": measurements["raster_width"], "height": measurements["raster_height"],
+        }}
+        for page_number, measurements in sorted(rendered_page_measurements.items())
+        if measurements["status"] == "succeeded"
+    ]
+    dimensions = ocr_page_dimensions({"pages": pages, "rendered_page_frames": rendered_frames})
+    labels, coordinate_audit = coordinate_ocr.collect([
+        {"page_number": page_number, "dimensions": {"width": width, "height": height}}
+        for page_number, (width, height) in dimensions.items()
+    ])
     finished_at = datetime.now(UTC).isoformat()
     total_seconds = time.perf_counter() - started
     result = {
@@ -812,6 +823,7 @@ def run_mistral_document_evidence_ocr(
             ),
         },
         "pages": pages,
+        "rendered_page_frames": rendered_frames,
         "usage": {
             "pages_processed": len(pages),
             "source_doc_size_bytes": len(file_bytes),
@@ -850,6 +862,10 @@ def run_mistral_document_evidence_ocr(
     }
     if delivery is not None:
         result["ocr_delivery"] = delivery.delivery
+        if delivery.delivery["missing_pages"]:
+            result["status"] = "partial" if pages else "failed"
+            if not pages:
+                result["error"] = "No OCR page returned"
     result["evidence"] = build_ocr_evidence(
         pages,
         native_text_blocks=native_text_blocks,

@@ -331,6 +331,25 @@ def _extract_declared_dimension_literals(
     return results
 
 
+def ocr_page_dimensions(package: dict[str, Any] | None) -> dict[int, tuple[int, int]]:
+    # Local raster frames supplement pages on which the provider returned nothing.
+    package = package or {}
+    result: dict[int, tuple[int, int]] = {}
+    for page in [*(package.get("rendered_page_frames") or []), *(package.get("pages") or [])]:
+        if not isinstance(page, dict):
+            continue
+        dimensions = page.get("dimensions") or {}
+        try:
+            page_number = int(page["page_number"])
+            width = round(float(dimensions["width"]))
+            height = round(float(dimensions["height"]))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if page_number > 0 and width > 0 and height > 0:
+            result[page_number] = (width, height)
+    return result
+
+
 def build_ocr_evidence(
     pages: list[dict[str, Any]],
     *,

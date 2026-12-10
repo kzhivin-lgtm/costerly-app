@@ -76,84 +76,129 @@ def _box(width, height, depth, thickness, material, back_t, partitions):
     return rows
 
 
-def glass_box_parts(width, depth, height, thickness, *, scope_id, ref):
-    """Build four walls and a glass lid above the pull-out shelf that serves as the base."""
-    inside = _subtract(depth, thickness, 2)
-    wall = _subtract(height, thickness, 1)
-    material = "tempered glass"
-    refs = {"inventory_item_id": scope_id, "instance_ref": ref}
-    return [
-        _sized("glass_box_lid", 1, material, width, depth, thickness, **refs),
-        _sized("glass_box_long_wall", 2, material, width, wall, thickness, **refs),
-        _sized("glass_box_end_wall", 2, material, inside, wall, thickness, **refs),
-    ]
+GLASS_BOX_PLANES = {
+    "front": "glass_box_long_wall", "back": "glass_box_long_wall",
+    "left": "glass_box_end_wall", "right": "glass_box_end_wall",
+    "top": "glass_box_lid", "bottom": "glass_box_bottom",
+}
 
 
-DISPLAY_GLASS_NOTE = re.compile(r"\b(?:витрина\s*[/,]?\s*стекло|display\s*[/,]?\s*glass)\b", re.IGNORECASE)
+def glass_box_parts(width, depth, height, thickness, *, scope_id, ref, planes):
+    """Expand the specified faces of one physical glass assembly."""
+    groups = defaultdict(list)
+    for face, role in GLASS_BOX_PLANES.items():
+        if face in planes:
+            groups[role].append(face)
+    horizontal = len(set(planes) & {"top", "bottom"})
+    full_length = len(set(planes) & {"front", "back"})
+    wall = _subtract(height, thickness, horizontal) if horizontal else height
+    inside = _subtract(depth, thickness, full_length) if full_length else depth
+    sizes = {
+        "glass_box_long_wall": (width, wall), "glass_box_end_wall": (inside, wall),
+        "glass_box_lid": (width, depth), "glass_box_bottom": (width, depth),
+    }
+    return [_sized(role, len(faces), "tempered glass", *sizes[role], thickness,
+                   inventory_item_id=scope_id, instance_ref=ref, glass_box_planes=faces,
+                   assembly_quantity=1 if index == 0 else None)
+            for index, (role, faces) in enumerate(groups.items())]
 
 
 from use_cases.estimation_node_contract import shelf_targets as _shelves_under_glass_tips
 
 
-def add_source_display_glass_parts(parts, inventory, analyze):
-    """Compile one chosen glazing recipe per physical target, not per caption."""
-    for oid,obj in inventory["objects"].items():
-        blocks={b["id"]:b for b in analyze["objects"][oid]["planner"]["blocks"]}
-        scopes={b["block_id"]:b for b in parts["objects"][oid]["blocks"]}
-        faces=analyze["objects"][oid]["front"]["faces"]
+def source_glazing_targets(inventory, analyze):
+    """Collect distinct physical slots with code-issued identities for glazing review."""
+    targets = {}
+    for oid, obj in inventory["objects"].items():
+        planned = analyze["objects"][oid]
+        blocks = {block["id"]: block for block in planned["planner"]["blocks"]}
+        faces = {(face["view_id"], face["candidate_id"]): face for face in planned["front"]["faces"]
+                 if face["role"] == "pull_out_shelf" and face.get("bbox_px")}
         for item in obj["items"]:
-            if item["kind"]!="block" or item["id"] not in scopes:
-                continue
-            scope=scopes[item["id"]]
-            shelves=[f for f in faces if f["role"]=="pull_out_shelf" and f.get("bbox_px")
-                     and f.get("candidate_id") in blocks[item["id"]].get("members",())]
-            zones=[z for z in item["children"] if z["role"] in {"glazed_zone","glass_box"}]
-            # Box construction must be observed, not inferred from the word glass.
-            box_observed=any(z["role"]=="glass_box" for z in zones)
-            occupied={p.get("instance_ref") for p in scope["parts"]
-                      if p["role"] in {"glass_panel","glass_box_lid","glass_box_bottom"}}
+            bid = item["id"]
+            zones = item["children"] if bid in blocks else [item]
+            zones = sorted((zone for zone in zones if zone["role"] in {"glass_box", "glazed_zone"}),
+                           key=lambda zone: (zone["role"] != "glass_box", zone["id"]))
             for zone in zones:
-                targets={}
                 for source in zone["source_refs"]:
-                    if not source.get("tips"):
-                        continue
-                    local=[f for f in shelves if f["view_id"]==source.get("view_id")]
-                    matches=_shelves_under_glass_tips(source,local)
+                    vid = source.get("view_id")
+                    shelves = [face for (view_id, cid), face in faces.items() if view_id == vid
+                               and cid in blocks.get(bid, {}).get("members", ())]
+                    matches = _shelves_under_glass_tips(source, shelves) if source.get("tips") else []
+                    if not matches and source.get("candidate_id"):
+                        matches = [source["candidate_id"]]
+                    if not matches and bid == zone["id"] and source.get("bbox_normalized"):
+                        matches = [None]
                     for cid in matches:
-                        targets.setdefault((source["view_id"],cid),source)
-                if not targets:
-                    continue
-                zone["quantity"]=len(targets)
-                zone["unit"]="glass_box" if box_observed else "glass_panel"
-                zone["quantity_basis"]="distinct physical targets of retained glazing annotations"
-                for (vid,cid),source in targets.items():
-                    ref=f"{vid}:{cid}"
-                    if ref in occupied:
-                        continue
-                    occupied.add(ref)
-                    note_ref=f"{vid}:{source.get('annotation_id','source')}"
-                    # A norm is never mislabelled as an owner-proven measurement.
-                    thickness=dimension(4,"construction_assumption",[note_ref])
-                    pending=dimension(None,"unresolved",[note_ref,ref])
-                    shelf=next((p["dimensions"] for p in scope["parts"]
-                                if p["role"]=="pull_out_shelf" and p.get("instance_ref")==ref),{})
-                    width,depth=(derived("construction_assumption",[shelf.get(axis,pending)],lambda mm:mm,
-                        reason="Preliminary glazing footprint from its own supporting shelf.") for axis in ("length","width"))
-                    if not scope["parts"]:
-                        scope["construction_pending"]=True
-                    if box_observed:
-                        height=scope.get("glass_box_height")
-                        if not height or not height.get("mm"):
-                            body_h=scope.get("envelope",{}).get("height",{}).get("mm")
-                            height=({**dimension(min(150,body_h*.3),"construction_assumption",[note_ref]),
-                                     "reason":"Preliminary clear box height inside the owning assembly."}
-                                    if body_h else pending)
-                        additions=glass_box_parts(width,depth,height,thickness,scope_id=zone["id"],ref=ref)
-                    else:
-                        additions=[_sized("glass_panel",1,"tempered glass",width,depth,thickness,
-                            inventory_item_id=zone["id"],instance_ref=ref,
-                            construction_basis="Preliminary single glazing plane; box walls are not evidenced.")]
-                    scope["parts"].extend(additions)
+                        ref = f"{vid}:{cid}" if cid else zone["id"]
+                        key = f"{oid}:{bid}:{ref}"
+                        target = targets.setdefault(key, {
+                            "object_id": oid, "block_id": bid, "instance_ref": ref, "zone_id": zone["id"],
+                            "view_id": vid, "bbox_px": faces.get((vid, cid), {}).get("bbox_px"),
+                            "bbox_normalized": source.get("bbox_normalized"), "sources": [],
+                        })
+                        target["sources"].append(source)
+    return targets
+
+
+def add_source_display_glass_parts(parts, inventory, analyze, *, targets=None, reviewed=None):
+    """Compile the evidence-backed glazing only once for each physical slot."""
+    targets = source_glazing_targets(inventory, analyze) if targets is None else targets
+    reviewed = reviewed or {}
+    zones_by_object = {
+        oid: {zone["id"]: zone for item in obj["items"] for zone in [item, *item["children"]]}
+        for oid, obj in inventory["objects"].items()
+    }
+    scopes_by_object = {
+        oid: {scope.get("block_id") or scope["id"]: scope for scope in [*obj["blocks"], *obj.get("shared_parts", ())]}
+        for oid, obj in parts["objects"].items()
+    }
+    for key, target in targets.items():
+        oid, bid, ref = (target[k] for k in ("object_id", "block_id", "instance_ref"))
+        scope = scopes_by_object[oid].get(bid)
+        if scope is None:
+            continue
+        zone = zones_by_object[oid][target["zone_id"]]
+        observation = reviewed.get(key, {"form": "unresolved"})
+        zone.setdefault("construction_review", {})[ref] = observation
+        if observation["form"] == "unresolved":
+            continue
+        zone["quantity"] = sum(row["form"] != "unresolved" for row in zone["construction_review"].values())
+        forms = {row["form"] for row in zone["construction_review"].values()} - {"unresolved"}
+        zone["unit"] = {"box": "glass_box", "panel": "glass_panel"}.get(next(iter(forms))) if len(forms) == 1 else "piece"
+        zone["quantity_basis"] = "distinct source-bound glazing targets"
+        if any(p.get("instance_ref") == ref and p["role"] in {*GLASS_BOX_PLANES.values(), "glass_panel"}
+               for p in scope["parts"]):
+            continue
+
+        note_refs = list(dict.fromkeys(
+            f"{source['view_id']}:{source.get('annotation_id') or source.get('candidate_id') or 'source'}"
+            for source in target["sources"]))
+        pending = dimension(None, "unresolved", [*note_refs, ref])
+        thickness = dimension(4, "construction_assumption", note_refs)
+        shelf = next((p["dimensions"] for p in scope["parts"]
+                      if p["role"] == "pull_out_shelf" and p.get("instance_ref") == ref), {})
+        footprint = target.get("dimensions", {})
+        width, depth = (
+            footprint.get(axis) or derived("construction_assumption", [shelf.get(axis, pending)], lambda mm: mm,
+                reason="Preliminary glazing footprint from its own supporting shelf.")
+            for axis in ("length", "width")
+        )
+        if not scope["parts"] and bid != zone["id"]:
+            scope["construction_pending"] = True
+        if observation["form"] == "panel":
+            additions = [_sized("glass_panel", 1, "tempered glass", width, depth, thickness,
+                                inventory_item_id=zone["id"], instance_ref=ref)]
+        else:
+            height = scope.get("glass_box_height")
+            if not height or not height.get("mm"):
+                body_height = scope.get("envelope", {}).get("height", {}).get("mm")
+                height = ({**dimension(min(150, body_height * .3), "construction_assumption", note_refs),
+                           "reason": "Preliminary clear box height inside the owning assembly."}
+                          if shelf and body_height else pending)
+            additions = glass_box_parts(width, depth, height, thickness, scope_id=zone["id"],
+                                        ref=ref, planes=observation["planes"])
+        scope["parts"].extend({**row, "construction_review": observation} for row in additions)
 
 
 def power_supply_watts(length_mm, watts_per_m):
@@ -226,7 +271,8 @@ def _front_parts(rows, faces, spec, *, width, height, depth, panel_t, face_t,
             ])
             if glass:
                 rows.extend(glass_box_parts(bay_width, slide, _note_dim(spec, "glass_box_height"), glass_t,
-                                            scope_id=glass["id"], ref=ref))
+                                            scope_id=glass["id"], ref=ref,
+                                            planes=spec.get("glass_box_planes", ("front", "back", "left", "right", "top"))))
         elif role == "fixed_open_shelf":
             rows.append(_sized("fixed_open_shelf", 1, box_material, width, depth, panel_t, instance_ref=ref))
 
@@ -434,7 +480,7 @@ def add_source_casework_parts(parts, inventory, analyze, geometry, *, input_rows
 
                         face_sizes, glass_height = source_casework_part_geometry(
                             block, readings[ident], faces, views, geometry["objects"][oid]["printed_dimensions"],
-                            glazed=any(child["role"] == "glazed_zone" for child in item["children"]),
+                            glazed=any(child["role"] in {"glazed_zone", "glass_box"} for child in item["children"]),
                             panel_t=thickness, pdf=pdf)
                         if glass_height:
                             scope["glass_box_height"] = glass_height

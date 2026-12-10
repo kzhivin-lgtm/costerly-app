@@ -124,6 +124,8 @@ def review_front_roles(rows, review):
         # Physical furniture remains material when its motion is revised.
         physical_role = "fixed_panel" if role == "fixed_surface" else role
         result.append({**row, "role": physical_role, "evidence": corrected["evidence"],
+                       **{k: corrected[k] for k in ("motion_basis", "motion_source", "reviewed_opening_evidence")
+                          if k in corrected},
                        **({"motion":"fixed", "observed_role":row["role"]} if role == "fixed_surface" else {})})
     return {"faces": result, "audit": audit}
 
@@ -191,3 +193,36 @@ def linked_support_faces(views, projections, observations, *, extensions=None, f
     vid, legs = candidates[0]
     return [{"view_id": vid, "candidate_id": row["id"], "bbox_px": row["bbox"], "role": "support_leg",
              "role_basis": "paired floor supports contacting one top in a linked elevation"} for row in legs]
+
+
+def validate_elevation_motion(face, proposed, native, fixed_source=None):
+    """Require opening evidence specific to the face and preserve a fixed manufacturing role."""
+    opening = {"hinged_door", "lift_up"}
+    claim = proposed.get("opening_evidence")
+    opening_at_face = claim in {"own_pull", "own_opening_mark", "open_leaf", "local_opening_note"}
+    reviewed_role = proposed.get("role")
+    metadata = {"observed_role": face["role"], "reviewed_role": reviewed_role,
+                "reviewed_opening_evidence": claim}
+    if fixed_source:
+        decision = "unresolved_front" if native or (reviewed_role in opening and opening_at_face) else "fixed_surface"
+        return {**metadata, "role": decision, "motion_basis": "owned fixed designation",
+                "evidence": fixed_source["evidence"]}
+    if native and reviewed_role == "fixed_surface" and claim in {"local_fixed_note", "fixed_attachment"}:
+        return {**metadata, "role": "unresolved_front", "motion_basis": "conflicting fixed and opening evidence",
+                "motion_source": native, "evidence": proposed["evidence"]}
+    if native and (reviewed_role in opening or face["role"] in opening and reviewed_role in {None, "unresolved_front", "fixed_surface"}):
+        return {**metadata, "role": reviewed_role if reviewed_role in opening else face["role"],
+                "motion_basis": native["kind"], "motion_source": native,
+                "evidence": "A moving fitting or opening mark belongs to this contour."}
+    if reviewed_role in opening and not opening_at_face:
+        return {**metadata, "role": "unresolved_front", "motion_basis": "opening not bound to this contour",
+                "evidence": "Shared marks or surrounding construction alone do not establish opening."}
+    if reviewed_role == "fixed_surface" and claim in {"shared_mark", "undetermined", None}:
+        return {**metadata, "role": "unresolved_front", "motion_basis": "fixed role unconfirmed",
+                "evidence": "The panel is present and its motion is unclear."}
+    if reviewed_role:
+        return {**metadata, "role": reviewed_role, "motion_basis": claim, "evidence": proposed["evidence"]}
+    if face["role"] in opening:
+        return {**metadata, "role": "unresolved_front", "motion_basis": "opening review unavailable",
+                "evidence": "The panel is present and its opening has not been independently verified."}
+    return None

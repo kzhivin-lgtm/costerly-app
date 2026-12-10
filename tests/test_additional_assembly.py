@@ -73,3 +73,17 @@ def test_full_cost_persists_special_work_and_allocates_its_hours_once(monkeypatc
     assert summary['self_cost_ex_vat']==2098.07
     assert summary['additional_assembly']['hours']==14
     assert summary['hardware_fitting']['active_minutes']==24
+
+
+def test_open_and_closed_glass_boxes_each_count_one_assembly():
+    parts = [
+        {"role": "glass_box_long_wall", "quantity": 2, "assembly_quantity": 1, "instance_ref": "open"},
+        {"role": "glass_box_end_wall", "quantity": 2, "assembly_quantity": None, "instance_ref": "open"},
+    ]
+    parts.extend([
+        {"role": "glass_box_long_wall", "quantity": 2, "assembly_quantity": 1, "instance_ref": "closed"},
+        {"role": "glass_box_lid", "quantity": 1, "assembly_quantity": None, "instance_ref": "closed"},
+    ])
+    report = {"objects": {"o": {"parts": parts}}}
+    result = calculate_additional_assembly(report, object_id="o")
+    assert result["hours"] == 2 and not result["partial"]

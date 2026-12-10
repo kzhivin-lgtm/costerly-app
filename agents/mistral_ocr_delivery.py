@@ -6,7 +6,7 @@ import asyncio
 import base64
 import json
 from concurrent.futures import Future
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from threading import Thread
@@ -23,7 +23,11 @@ from agents.ocr_adapter import (
     get_secret,
     normalize_mistral_ocr_response,
 )
-from agents.ocr_contract import build_mistral_ocr_request
+from agents.ocr_contract import (
+    OCR_PROFILE_ANNOTATED_PAGE,
+    OCR_PROFILE_EVIDENCE,
+    build_mistral_ocr_request,
+)
 
 
 _SINGLE_PAGE_FIRST_ATTEMPT_SECONDS = 12
@@ -151,6 +155,7 @@ class MistralOCRStage:
         audit: dict[str, Any] = {
             "page_number": page.index + 1,
             "attempt": attempt,
+            "profile": page.profile,
             "started_at": datetime.now(UTC).isoformat(),
             "timeout_seconds": timeout_seconds,
             "host": "api.mistral.ai",
@@ -291,10 +296,14 @@ class MistralOCRStage:
                 break
             self._launch(self._replace_client()).result()
             round_started = perf_counter()
-            self._submitted = {
-                index: self._launch(self._read_page(self._retry_input[index], round_started, self.budgets[attempt], attempt + 1))
-                for index in retry_indices
-            }
+            self._submitted = {}
+            for index in retry_indices:
+                page = self._retry_input[index]
+                if page.profile == OCR_PROFILE_ANNOTATED_PAGE and terminal[index].audit["outcome"] == "timeout":
+                    page = replace(page, profile=OCR_PROFILE_EVIDENCE)
+                self._submitted[index] = self._launch(
+                    self._read_page(page, round_started, self.budgets[attempt], attempt + 1),
+                )
         missing = [index + 1 for index, result in terminal.items() if result.package is None]
         self._retry_input.clear()
         self._submitted.clear()

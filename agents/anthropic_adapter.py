@@ -2909,6 +2909,7 @@ def build_detection_v5_review_coordinate_frames(
         if page_number >= 1:
             source_pages[page_number] = page
 
+    source_dimensions = _source_dimensions_by_page(ocr_package)
     rendering = (ocr_package or {}).get("rendering") or {}
     try:
         fusion_dpi = float(rendering.get("dpi") or 200)
@@ -2927,13 +2928,8 @@ def build_detection_v5_review_coordinate_frames(
             })
             continue
 
-        dimensions = (source_pages.get(page_number) or {}).get("dimensions")
-        try:
-            fusion_width = int(round(float((dimensions or {}).get("width"))))
-            fusion_height = int(round(float((dimensions or {}).get("height"))))
-        except (AttributeError, TypeError, ValueError):
-            fusion_width = fusion_height = 0
-        source = "mistral_page_dimensions"
+        fusion_width, fusion_height = source_dimensions.get(page_number, (0, 0))
+        source = "mistral_page_dimensions" if page_number in source_pages else "local_raster_frame"
         if fusion_width <= 0 or fusion_height <= 0:
             fusion_width = max(1, round(review_width * fusion_dpi / DEFAULT_PAGE_IMAGE_DPI))
             fusion_height = max(1, round(review_height * fusion_dpi / DEFAULT_PAGE_IMAGE_DPI))
@@ -2980,19 +2976,9 @@ def build_detection_v5_visual_page_frames(
 def _source_dimensions_by_page(
     ocr_package: dict[str, Any] | None,
 ) -> dict[int, tuple[int, int]]:
-    dimensions: dict[int, tuple[int, int]] = {}
-    for page in (ocr_package or {}).get("pages") or []:
-        if not isinstance(page, dict):
-            continue
-        try:
-            page_number = int(page.get("page_number"))
-            width = int(round(float((page.get("dimensions") or {}).get("width"))))
-            height = int(round(float((page.get("dimensions") or {}).get("height"))))
-        except (TypeError, ValueError):
-            continue
-        if page_number >= 1 and width > 0 and height > 0:
-            dimensions[page_number] = (width, height)
-    return dimensions
+    from agents.ocr_adapter import ocr_page_dimensions
+
+    return ocr_page_dimensions(ocr_package)
 
 
 def _validate_source_degraded_visual_geometry(

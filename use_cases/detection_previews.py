@@ -8,6 +8,7 @@ from typing import Any, Mapping, Sequence
 from datetime import UTC, datetime
 
 from agents.detection_page_images import render_detection_pdf_pages
+from agents.ocr_adapter import ocr_page_dimensions
 from db.repositories import insert_agent_usage_event, update_rfq_detected_object
 from use_cases.estimation_artifacts import persist_preview_artifact
 from use_cases.evidence_preview import crop_ocr_region_to_webp
@@ -85,11 +86,7 @@ def create_detection_previews(
     started_at = datetime.now(UTC).isoformat()
     started = perf_counter()
     pages = _source_pages(file_name, file_bytes, page_images)
-    ocr_pages = {
-        int(row["page_number"]): row
-        for row in ocr_package.get("pages") or []
-        if isinstance(row, Mapping) and row.get("page_number")
-    }
+    page_frames = ocr_page_dimensions(dict(ocr_package))
     created = 0
     skipped: dict[str, str] = {}
     for object_row in objects:
@@ -100,15 +97,17 @@ def create_detection_previews(
                 skipped[object_id] = "preview_bbox_missing"
             continue
         page_number, bbox = target
-        page = ocr_pages.get(page_number)
-        if not page or page_number > len(pages):
+        page_frame = page_frames.get(page_number)
+        if not page_frame or page_number > len(pages):
             skipped[object_id] = "preview_page_unavailable"
             continue
         try:
-            bbox = normalize_preview_bbox(bbox, page.get("dimensions") or {})
+            width, height = page_frame
+            dimensions = {"width": width, "height": height}
+            bbox = normalize_preview_bbox(bbox, dimensions)
             preview = crop_ocr_region_to_webp(
                 page_image=pages[page_number - 1],
-                page_dimensions=page.get("dimensions") or {},
+                page_dimensions=dimensions,
                 bbox=bbox,
             )
             artifact = persist_preview_artifact(

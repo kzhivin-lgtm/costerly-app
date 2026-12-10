@@ -13,7 +13,7 @@ COMPONENT_ROLES = frozenset({
     "window_closure", "fixed_panel", "support_leg", "hinged_door", "lift_up",
     "drawer", "pull_out_shelf", "coat_hook", "other_component",
 })
-STANDALONE_ROLES = frozenset({"lighting", "plinth", "worktop", "mirror", "window_closure"})
+STANDALONE_ROLES = frozenset({"lighting", "plinth", "worktop", "mirror", "window_closure", "glass_box", "glazed_zone"})
 LED_TEMPERATURE = re.compile(
     r"\bLED\s*[-:]?\s*(\d{4})(?:\s*[KК])?\b(?!\s*(?:W|lm|mm|V|Вт|лм|мм|В)\b)",
     re.IGNORECASE,
@@ -333,7 +333,7 @@ def _place_finding(obj, finding, known, views, contours):
         status, disposition = "assigned", "matched_existing"
     elif matches:
         status = "ownership_conflict"
-    elif role in {"glass_box", "mirror"} and (
+    elif role in {"glass_box", "glazed_zone", "mirror"} and (
             binding := _native_contour_owner(obj, source, views, contours)):
         block, cid = binding
         if any(not ref or ref.get("view_id") != source["view_id"] or ref.get("candidate_id") == cid
@@ -347,8 +347,6 @@ def _place_finding(obj, finding, known, views, contours):
             block["children"].append(item)
             related.append((item, [ident], source))
             owner_ids, status, disposition = [ident], "assigned", "added_to_inventory"
-    elif role == "glass_box":
-        status = "ownership_pending"
     elif role == "coat_hook" and not any(ref is None or ref.get("view_id") != source["view_id"]
                                          for _, _, ref in related):
         ident = "coat-hook:" + sha256(repr((source["view_id"], source["bbox_normalized"],
@@ -359,6 +357,8 @@ def _place_finding(obj, finding, known, views, contours):
         obj["items"].append(item)
         related.append((item, [ident], source))
         owner_ids, status, disposition = [ident], "assigned", "added_to_inventory"
+    elif role == "glass_box" and finding["scope"] != "standalone":
+        status = "ownership_pending"
     elif related and not (role == "worktop" and finding["scope"] == "standalone"
                           and _separate_worktop(source, related, views, contours)):
         status = "identity_pending"
@@ -486,7 +486,8 @@ def check_parts(analyze, inventory_with_parts, parts):
     report["unassigned_source_findings"] = inventory_with_parts["unassigned_source_findings"]
     for oid, obj in inventory_with_parts["objects"].items():
         result = report["objects"][oid]
-        for key in ("source_requirements", "requirement_audit", "requirement_dispositions", "source_component_audit"):
+        for key in ("source_requirements", "requirement_audit", "requirement_dispositions", "source_component_audit",
+                    "glazing_review"):
             if key in parts["objects"][oid]:
                 result[key] = deepcopy(parts["objects"][oid][key])
         result["direct_label_reviews"] = deepcopy(analyze["objects"][oid]["front"].get("direct_label_reviews", {}))

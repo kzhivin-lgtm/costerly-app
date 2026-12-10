@@ -514,6 +514,7 @@ def measure_rendered_page_visual_coverage(page_bytes: bytes) -> dict[str, Any]:
         from PIL import Image
 
         image = Image.open(BytesIO(page_bytes)).convert("RGB")
+        raster_width, raster_height = image.size
         image.thumbnail((512, 512))
         pixels = list(image.get_flattened_data())
         if not pixels:
@@ -529,6 +530,8 @@ def measure_rendered_page_visual_coverage(page_bytes: bytes) -> dict[str, Any]:
             "status": "succeeded",
             "width": image.width,
             "height": image.height,
+            "raster_width": raster_width,
+            "raster_height": raster_height,
             "sample_pixel_count": len(pixels),
             "dominant_background_rgb": list(background),
             "occupied_area_ratio": round(occupied / len(pixels), 6),

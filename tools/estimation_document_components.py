@@ -5,6 +5,7 @@ Source observations, native footprints, dimensions and material requirements
 remain distinct. Existing independently measured recipes keep priority.
 """
 from base64 import b64decode
+from collections import defaultdict
 from copy import deepcopy
 from hashlib import sha256
 from use_cases.cycle_facts.units import LENGTH_FACTORS
@@ -312,6 +313,7 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
     if not isinstance(notes,list) or len(notes)>MAX_NOTES:
         raise ValueError("Source dimension note limit exceeded")
     sizes,rejected={},[]
+    candidates=defaultdict(list)
     for note in notes:
         if not isinstance(note,dict):
             rejected.append({"reason":"invalid_dimension_note","supplied":note});continue
@@ -404,11 +406,9 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
                 rejected.append({"reason": "thickness_anchor_does_not_measure_the_owned_edge", "supplied": deepcopy(note)})
                 continue
         mm=value*LENGTH_FACTORS[unit]
-        if axis in sizes and abs(sizes[axis]["mm"]-mm)>.01:
-            raise ValueError("Different dimensions require distinct physical surfaces")
         if image:
             ref="image-literal:"+vid+":"+sha256(json.dumps([box,quote],ensure_ascii=False).encode()).hexdigest()[:20]
-        sizes[axis]={"mm":mm,"basis":"source_note_dimension","refs":[ref],"source_quote":quote,
+        reading={"mm":mm,"basis":"source_note_dimension","refs":[ref],"source_quote":quote,
                      **({"literal_source":{"view_id":vid,"bbox_crop_1000":box,"recognition":"model_image_transcription",
                         **({"frame_id":frame_id,"bbox_px":note["bbox_px"]} if "bbox_px" in note else {})}} if image else {}),
                      **({"unit_basis":"source_view_dimension_consensus","unit_source_refs":[a["source_id"] for a in unit_anchors]}
@@ -417,7 +417,56 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
                      **({"native_edge_thickness_proof": edge_proof} if edge_proof else {}),
                      **({"printed_measurement":{"number":normalized_quote[0],"unit":normalized_quote[1]},
                          "normalization":"exact_source_unit_conversion"} if normalized_quote else {})}
+        candidates[axis].append(reading)
+    for axis, readings in candidates.items():
+        values = sorted(row["mm"] for row in readings)
+        if values[-1] - values[0] > .01:
+            rejected.append({"reason": "conflicting_dimensions_for_physical_surface", "axis": axis,
+                             "candidates": readings})
+            continue
+        sizes[axis] = {**readings[0], "refs": list(dict.fromkeys(ref for row in readings for ref in row["refs"]))}
     return sizes,rejected
+
+
+def _owned_worktop_length(sizes, physical, views, anchors, oid):
+    """A nearby labeled span at the worktop can disambiguate a cabinet dimension below it."""
+    current = sizes.get("length", {})
+    witness = current.get("normalized_dimension_anchor", {})
+    frame = views.get(physical["view_id"])
+    if (not current.get("mm") or witness.get("binding") != "unbound" or not witness.get("normalized_bbox")
+            or not frame or frame.get("projection") != "Front elevation"):
+        return None
+    x0, y0, x1, y1 = [value / 1000 for value in physical["bbox_crop_1000"]]
+    span, rise = x1 - x0, y1 - y0
+
+    def location(row):
+        box = row.get("normalized_bbox")
+        if (not box or row.get("object_id") != oid or row.get("view_id") != physical["view_id"]
+                or row.get("property") != "unknown" or row.get("binding") != "unbound"):
+            return None
+        x = (box["top_left_x"] + box["bottom_right_x"]) / 2
+        y = (box["top_left_y"] + box["bottom_right_y"]) / 2
+        if not x0 + .23 * span <= x <= x1 - .23 * span:
+            return None
+        return max(y0 - y, y - y1, 0)
+
+    current_gap = location(witness)
+    if current_gap is None or current_gap <= 2 * rise:
+        return None
+    choices = [(gap, row) for row in anchors.values() if (gap := location(row)) is not None
+               and gap <= 2 * rise and .75 * current["mm"] <= row["value_mm"] <= 1.25 * current["mm"]]
+    if not choices:
+        return None
+    minimum = min(gap for gap, _ in choices)
+    local = [row for gap, row in choices if gap - minimum <= .25 * rise]
+    if len({row["value_mm"] for row in local}) != 1:
+        return None
+    row = min(local, key=lambda row: row["source_id"])
+    return {"mm": row["value_mm"], "basis": "source_note_dimension",
+            "refs": list(dict.fromkeys(ref for r in local for ref in r["source_refs"])),
+            "source_quote": row["label"], "normalized_dimension_anchor": deepcopy(row),
+            "position_corroboration": "dimension adjacent to its own worktop elevation",
+            "superseded_contextual_reading": current}
 
 
 def _edge_ids(edge):
@@ -476,6 +525,9 @@ def _bind_strict(raw,observed,ledger,anchors=None,views=None,detail_frames=None)
             sizes,issues=_note_dimensions(surface.get("dimension_notes"),oid,ids,observed,ledger,anchors or {},
                                           native_edge=native_edge,views=views,detail_frames=detail_frames,
                                           physical=physical,unavailable_edges=unavailable_edges)
+            if role == "worktop" and physical is not None:
+                if length := _owned_worktop_length(sizes, physical, views or {}, anchors or {}, oid):
+                    sizes["length"] = length
             if native_edge:
                 group_used.update(_edge_ids(native_edge) - unavailable_edges)
             verified_edge = sizes.get("thickness", {}).get("native_edge_thickness_proof")
@@ -555,10 +607,15 @@ def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None, detail_fram
         # Supplementary review has provisional roles. Explicit moving-shelf
         # evidence cannot become a new fixed board; leave it to typed Front.
         from use_cases.manufacturing_lexicon import lookup
-        descriptions=[" ".join(str(o["source"].get(key) or "") for key in ("source_text", "evidence"))
-            for surface in group["surfaces"] for o in surface.get("supporting_observations", ())
-            if o["role"] not in {"linked_view_context", "native_footprint_candidate"}
-            and (o["source"].get("source_text") or o["source"].get("evidence"))]
+        shelf_evidence = [o["source"] for surface in group["surfaces"] for o in surface.get("supporting_observations", ())
+                          if o["role"] not in {"linked_view_context", "native_footprint_candidate"}
+                          and (o["source"].get("source_text") or o["source"].get("evidence"))]
+        if shelf_evidence and all((row.get("quantity") or 0) > 1 for row in shelf_evidence):
+            accepted.remove(group)
+            rejected.append({"reason": "shelf_group_requires_distinct_physical_planes", "supplied": group})
+            continue
+        descriptions = [" ".join(str(row.get(key) or "") for key in ("source_text", "evidence"))
+                        for row in shelf_evidence]
         def explicit_moving(text):
             return ("part.pullout_shelf" in {row["id"] for row in lookup(text)}
                     and not re.search(r"\b(?:not|without|fixed)\b|לא\s|без\s", text, re.I))

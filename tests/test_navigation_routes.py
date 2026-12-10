@@ -502,6 +502,29 @@ def test_continue_callback_only_consumes_the_ready_bundle():
     assert "objects_navigation_ready" in callback_source
 
 
+def test_fresh_file_review_blocks_a_known_missing_detection_package(monkeypatch):
+    from use_cases.rfq_processing import _calculation_source_receipt
+
+    st.session_state.clear()
+    degraded = {"operation": "rfq_detection_v5_source_degraded_pairwise_structural_admission_audit", "status": "succeeded"}
+    published = {"operation": "rfq_detection_visual_registry", "status": "succeeded",
+                 "raw_usage": {"view_evidence_packages": [{"visual_group_id": "view-1"}]}}
+    assert _calculation_source_receipt([degraded, published]) is True
+    assert _calculation_source_receipt([]) is None
+    monkeypatch.setattr(
+        file_review, "_source_bytes_for_objects_plan",
+        lambda **kwargs: (_ for _ in ()).throw(AssertionError("blocked launch must not retrieve the original")),
+    )
+    plan = file_review._prepare_objects_launch_plan(
+        company_id="company-1", run_id="run-1",
+        objects=[{"object_id": "object-1", "name": "Cabinet", "quantity": 1}],
+        calculation_source_ready=_calculation_source_receipt([degraded]),
+    )
+    assert plan is None
+    assert st.session_state.objects_estimation_launch_plan is None
+    assert "drawing evidence" in st.session_state["objects_estimation_readiness_error.run-1"]
+
+
 def test_reopen_completed_estimate_prepares_objects_without_source_bytes(monkeypatch):
     st.session_state.clear()
     st.session_state.current_estimate_id = "estimate-old"

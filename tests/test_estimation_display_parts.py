@@ -105,11 +105,12 @@ class TestDisplayParts(unittest.TestCase):
         width, depth, height, thickness = (
             dimension(value, "test") for value in (544, 300, 123, 4)
         )
-        rows = glass_box_parts(width, depth, height, thickness, scope_id="box", ref="V1:C1")
+        rows = glass_box_parts(width, depth, height, thickness, scope_id="box", ref="V1:C1",
+                               planes=("front", "back", "left", "right", "top"))
         self.assertEqual({row["role"]: row["quantity"] for row in rows},
                          {"glass_box_lid": 1, "glass_box_long_wall": 2, "glass_box_end_wall": 2})
         self.assertEqual([[d["mm"] for d in row["dimensions"].values()] for row in rows],
-                         [[544, 300, 4], [544, 119, 4], [292, 119, 4]])
+                         [[544, 119, 4], [292, 119, 4], [544, 300, 4]])
         self.assertTrue(all(row["inventory_item_id"] == "box" for row in rows))
 
     def test_source_display_glass_requires_distinct_shelves_for_each_arrow(self):
@@ -128,11 +129,17 @@ class TestDisplayParts(unittest.TestCase):
         add_source_display_glass_parts(parts, inventory, analyze)
         self.assertEqual(scope["parts"], [])
         zone["source_refs"][0]["tips"][1]["xy_px"] = [45, 18]
-        add_source_display_glass_parts(parts, inventory, analyze)
-        add_source_display_glass_parts(parts, inventory, analyze)
+        reviewed = {
+            "o:B1:V1:C1": {"form": "box", "planes": ["front", "back", "left", "right"]},
+            "o:B1:V1:C2": {"form": "box", "planes": ["front", "back", "left", "right", "top", "bottom"]},
+        }
+        add_source_display_glass_parts(parts, inventory, analyze, reviewed=reviewed)
+        add_source_display_glass_parts(parts, inventory, analyze, reviewed=reviewed)
         self.assertEqual(zone["quantity"], 2)
         self.assertTrue(scope["construction_pending"])
-        self.assertEqual(sum(row["quantity"] for row in scope["parts"]), 10)
+        self.assertEqual(sum(row["quantity"] for row in scope["parts"] if row["instance_ref"] == "V1:C1"), 4)
+        self.assertEqual(sum(row["quantity"] for row in scope["parts"] if row["instance_ref"] == "V1:C2"), 6)
+        self.assertEqual(sum(row.get("assembly_quantity") or 0 for row in scope["parts"]), 2)
         self.assertEqual({row["instance_ref"] for row in scope["parts"]}, {"V1:C1", "V1:C2"})
         self.assertTrue(all(row["dimensions"]["length"]["mm"] is None for row in scope["parts"]))
 
@@ -151,8 +158,10 @@ class TestDisplayParts(unittest.TestCase):
                                  "bbox_px": [10, 20, 30, 30]}]},
             "planner": {"blocks": [{"id": "B1", "members": ["C1"]}]},
         }}}
-        add_source_display_glass_parts(parts, inventory, analyze)
-        shelf, lid, long_wall, end_wall = scope["parts"]
+        add_source_display_glass_parts(parts, inventory, analyze, reviewed={
+            "o:B1:V1:C1": {"form": "box", "planes": ["front", "back", "left", "right", "top"]},
+        })
+        shelf, long_wall, end_wall, lid = scope["parts"]
         self.assertEqual((shelf["role"], lid["role"]), ("pull_out_shelf", "glass_box_lid"))
         self.assertEqual(lid["instance_ref"], shelf["instance_ref"])
         self.assertEqual([d["mm"] for d in lid["dimensions"].values()], [544, 300, 4])
@@ -219,7 +228,32 @@ def test_glazing_caption_partition_does_not_create_box_walls():
         scope={"block_id":"B1","parts":[]}
         parts={"objects":{"one":{"blocks":[scope]}}}
         analyze={"objects":{"one":{"front":{"faces":faces},"planner":{"blocks":[{"id":"B1","members":["C1","C2"]}]}}}}
-        add_source_display_glass_parts(parts,inventory,analyze)
+        reviewed={"one:B1:V1:"+cid:{"form":"panel"} for cid in ("C1","C2")}
+        add_source_display_glass_parts(parts,inventory,analyze,reviewed=reviewed)
         return sorted((p["role"],p["quantity"],p["instance_ref"]) for p in scope["parts"])
     a=compile([[[15,18],[45,18]]]);b=compile([[[15,18]],[[45,18]]])
     assert a==b==[("glass_panel",1,"V1:C1"),("glass_panel",1,"V1:C2")]
+
+
+def test_native_raised_return_distinguishes_a_box_from_a_flat_shelf():
+    from tools.estimation_glazing_geometry import _return_evidence, reconcile_glazing_construction
+
+    shelf = {"bbox": [10, 40, 110, 50], "polygon": [[10, 40], [110, 40], [110, 50], [10, 50]]}
+    flat = [(1, 1, ((10, 40), (110, 40))), (2, 1, ((110, 40), (80, 33)))]
+    raised = flat + [(3, 1, ((110, 40), (110, 20))), (4, 1, ((110, 20), (80, 13))),
+                     (5, 1, ((80, 33), (80, 13))), (6, 1, ((110, 20), (10, 20)))]
+    assert _return_evidence(shelf, flat) is None
+    proof = _return_evidence(shelf, raised)
+    assert proof["return_height_px"] == 20
+
+    targets = dict.fromkeys(("open", "closed", "plain", "unclear"))
+    panel = {"form": "panel", "planes": []}
+    closed = {"form": "box", "planes": ["front", "back", "left", "right", "top", "bottom"]}
+    reviewed = {"open": panel, "closed": closed, "plain": panel}
+    geometry = {target: {**proof, "view_id": "view-a"} for target in ("open", "closed")}
+    result = reconcile_glazing_construction(targets, reviewed, geometry)
+    assert result["open"]["planes"] == ["front", "back", "left", "right"]
+    assert result["open"]["basis"] == "preliminary_open_rim_on_support"
+    assert result["closed"]["planes"] == closed["planes"]
+    assert result["plain"] == panel
+    assert result["unclear"]["form"] == "unresolved"

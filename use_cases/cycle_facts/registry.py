@@ -228,6 +228,7 @@ def measurement_anchors(records):
         object_id=row['object_id'], view_id=row['view_id'], property=row['property'], binding='unbound',
         unit_basis=row.get('unit', row['unit_basis']), source_refs=row['source_refs'],
         aliases=[*row.get('aliases', ()), *row['source_refs'], *row['source_ids']],
+        **({'normalized_bbox': deepcopy(row['normalized_bbox'])} if row.get('normalized_bbox') else {}),
     ) for row in records}
 
 

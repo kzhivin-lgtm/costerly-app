@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from tools.estimation_v83_locator import native_locator, raster_locator
 from tools.estimation_native_islands import extract_islands
-from tools.estimation_native_opening_marks import mark_on_face, thin_strokes
+from tools.estimation_native_opening_marks import edge_pull_on_face, edge_pull_outlines, mark_on_face, thin_strokes
 from tools.probe_estimation_v7_4_front_evidence import (
     SYSTEM as TYPED_FRONT,
     DIRECT_LABEL_CHECK,
@@ -624,7 +624,11 @@ def stack_and_profiles(views, projections, detection, front):
 
 
 def review_elevations(invoke, views, frames, images, projections, front, protected, corrections, *,
-                      audit, panel_tiles=None):
+                      audit, panel_tiles=None, native_motion=None, fixed_sources=None):
+    from tools.probe_estimation_v8_grounded_front import validate_elevation_motion
+
+    native_motion = native_motion or {}
+    fixed_sources = fixed_sources or {}
     candidates, content = [], []
     covered = {(row["view_id"], row["candidate_id"]) for row in corrections} | protected
     for vid in views:
@@ -633,7 +637,7 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
                      and row["role"] in {"hinged_door", "unresolved_front", "lift_up"}
                      and (vid, row["candidate_id"]) not in covered]
             for face in faces:
-                candidates.append({key: face[key] for key in ("view_id", "candidate_id", "bbox_px")})
+                candidates.append(face)
     if not candidates:
         return corrections, []
     keys = {(face["view_id"], face["candidate_id"]) for face in candidates}
@@ -650,12 +654,16 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
             content.extend([{"type": "text", "text": f"{vid}:{cid}: exact contour interior. "
                              "Inspect this panel's own handle and opening strokes here."}, image_block(tile)])
     content.append(payload({"review_candidates": [
-        {"id": f'{face["view_id"]}:{face["candidate_id"]}', "bbox_px": face["bbox_px"]}
+        {"id": f'{face["view_id"]}:{face["candidate_id"]}', "bbox_px": face["bbox_px"],
+         "owned_native_evidence": native_motion.get((face["view_id"], face["candidate_id"]))}
         for face in candidates
     ]}))
 
+    evidence_kinds = ("own_pull", "own_opening_mark", "open_leaf", "local_opening_note", "local_fixed_note",
+                      "fixed_attachment", "shared_mark", "undetermined")
     decision = {"id": {"type": "string", "enum": list(by_id)},
                 "role": {"type": "string", "enum": list(REVIEW_ROLES)},
+                "opening_evidence": {"type": "string", "enum": list(evidence_kinds)},
                 "evidence": {"type": "string"}}
     fields = {"review": {"type": "array", "items": {
         "type": "object", "properties": decision, "required": list(decision), "additionalProperties": False}},
@@ -664,7 +672,15 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
     params = provider_request(REVIEW + "\nfixed_surface means a physical furniture panel with no opening motion. It remains manufactured. "
                               "Use external_context for a room wall, gypsum or other building fabric; opening for a void; "
                               "duplicate only for an already identified appearance of the same physical feature. "
-                              "A diagonal annotation or missing hinge is not a reason to discard a furniture panel.", content, max_tokens=min(8000, max(600, 36 * len(by_id) + 100)))
+                              "A diagonal annotation or missing hinge is not a reason to discard a furniture panel. "
+                              "An X crossing a seam is shared_mark unless another cue localizes operation to this leaf. "
+                              "A label of cabinet section or depth does not prove motion or fixed construction. "
+                              "Use own_pull only for a separate opening fitting within this contour. "
+                              "Use own_opening_mark only for a complete symbol attributable to this leaf. "
+                              "Use local_opening_note or local_fixed_note only when its text establishes the state "
+                              "and its placement or leader binds it to this contour. Use unresolved_front with "
+                              "shared_mark or undetermined if a physical face lacks local motion or fixed evidence.",
+                              content, max_tokens=min(8000, max(700, 85 * len(by_id) + 150)))
     params["output_config"]["format"] = {"type": "json_schema", "schema": {
         "type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}}
 
@@ -679,8 +695,10 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
             if (ident in by_id and counts[ident] == 1 and row.get("role") in REVIEW_ROLES
                     and isinstance(row.get("evidence"), str) and row["evidence"].strip()):
                 view_id, candidate_id = by_id[ident]
+                claim = row.get("opening_evidence")
                 accepted.append({"view_id": view_id, "candidate_id": candidate_id,
-                                 "role": row["role"], "evidence": row["evidence"]})
+                                 "role": row["role"], "evidence": row["evidence"],
+                                 "opening_evidence": claim if claim in evidence_kinds else None})
         vid = raw.get("worktop_view_id")
         return accepted, vid if isinstance(vid, str) and vid in frames and views[vid]["object_id"] in object_ids else None
 
@@ -693,7 +711,14 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
                  for view_id, candidate_id in sorted(keys - confirmed))
     features = ([{"role": "worktop", "id": "worktop", "view_id": vid,
                   "quantity": 1, "status": "recognized, full outline unresolved"}] if vid else [])
-    return reviewed + corrections, features
+    by_key = {(row["view_id"], row["candidate_id"]): row for row in reviewed}
+    decisions = []
+    for face in candidates:
+        key = face["view_id"], face["candidate_id"]
+        decision = validate_elevation_motion(face, by_key.get(key, {}), native_motion.get(key), fixed_sources.get(key))
+        if decision:
+            decisions.append({"view_id": key[0], "candidate_id": key[1], **decision})
+    return decisions + corrections, features
 
 
 def leader_packet(view):
@@ -878,7 +903,7 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
             present.add(key)
     marked, labelled = {}, {}
     features, review = [], []
-    panel_tiles = {}
+    panel_tiles, native_motion, fixed_sources = {}, {}, {}
     for vid, view in views.items():
         if projections[vid] not in ELEVATION_PROJECTIONS:
             continue
@@ -886,6 +911,26 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
                       and row["role"] in {"hinged_door", "lift_up", "unresolved_front"}
                       and (vid, row["candidate_id"]) not in protected}
         local = [contour for contour in view["candidates"] if contour["id"] in candidates]
+        if local:
+            page = pdf[view["page"] - 1]
+            outlines = edge_pull_outlines(page, view)
+            _, strokes = thin_strokes(page, view)
+            from use_cases.estimation_v9_inventory import _overlap, page_box
+
+            for contour in local:
+                cid = contour["id"]
+                if proof := edge_pull_on_face(contour, outlines):
+                    native_motion[vid, cid] = proof
+                elif mark := mark_on_face(contour, strokes):
+                    native_motion[vid, cid] = {"kind": "owned_native_opening_mark", "stroke_ids": mark["source_strokes"]}
+                box = page_box(contour["bbox"], view, size=(view["width"], view["height"]))
+                fixed = [f["source"] for f in (component_observations or ()) if f["role"] == "fixed_panel"
+                         and f["source"].get("view_id") == vid and f["source"].get("bbox_normalized")
+                         and f["source"].get("source_text") and f["source"].get("annotation_id")
+                         and any(tip.get("contours") == [cid] for tip in f["source"].get("tips", ()))
+                         and _overlap(box, f["source"]["bbox_normalized"]) >= .75]
+                if len(fixed) == 1:
+                    fixed_sources[vid, cid] = fixed[0]
         if local and len(local) + len(panel_tiles) <= 24:
             try:
                 tiles = render_panel_tiles(pdf[view["page"] - 1], {**view, "candidates": local})
@@ -894,7 +939,8 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
             panel_tiles.update({(vid, tile["id"]): tile["png"] for tile in tiles})
     with ThreadPoolExecutor(max_workers=3) as pool:
         reviews = pool.submit(review_elevations, invoke, views, frames, images, projections, front,
-                              protected, corrections, audit=audit, panel_tiles=panel_tiles)
+                              protected, corrections, audit=audit, panel_tiles=panel_tiles,
+                              native_motion=native_motion, fixed_sources=fixed_sources)
         calls = {}
         for vid, marks in routes.values():
             view = views[vid]
@@ -1156,7 +1202,12 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
 
                     apply_reviewed_display_parts(parts, inventory, result, measurements, read_json(args.parts_profile))
                 else:
-                    from use_cases.estimation_display_parts import add_source_casework_parts, add_source_display_glass_parts
+                    from tools.estimation_casework_part_geometry import _rectangle_sizes
+                    from tools.estimation_glazing_geometry import glazing_return_evidence, reconcile_glazing_construction
+                    from tools.estimation_v9_source_review import review_glazing_construction
+                    from use_cases.estimation_display_parts import (
+                        add_source_casework_parts, add_source_display_glass_parts, source_glazing_targets,
+                    )
                     from use_cases.estimation_door_hardware import add_push_latches
                     from use_cases.estimation_native_casework import recover_interior_casework
 
@@ -1165,7 +1216,35 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                                                   input_rows=source.get("inputs", ()), detection=detection,
                                                   views=views, pdf=pdf)
                         recover_interior_casework(parts, inventory, views, pdf)
-                    add_source_display_glass_parts(parts, inventory, result)
+                    glazing_targets = source_glazing_targets(inventory, result)
+                    for target in glazing_targets.values():
+                        if target["bbox_px"] or ":" not in target["instance_ref"]:
+                            continue
+                        vid = target["view_id"]
+                        view = views[vid]
+                        if result["islands"][vid] not in ("Top view", "Front elevation", "Side view", "Section"):
+                            continue
+                        cid = target["instance_ref"].removeprefix(f"{vid}:")
+                        contour = next((row for row in view["candidates"] if row["id"] == cid), None)
+                        if contour:
+                            printed = measurements["objects"][target["object_id"]]["printed_dimensions"]
+                            target["dimensions"] = dict(zip(("length", "width"),
+                                                            _rectangle_sizes(view, contour, printed), strict=True))
+                    glazing, glazing_geometry = {}, {}
+                    if glazing_targets:
+                        with pymupdf.open(args.pdf) as pdf:
+                            glazing_geometry = glazing_return_evidence(pdf, views, result["islands"], glazing_targets)
+                            try:
+                                glazing = review_glazing_construction(
+                                    glazing_targets, views, result["islands"], pdf, invoke, provider_request,
+                                    payload, image_block, geometry=glazing_geometry)
+                            except (RuntimeError, ValueError) as exc:
+                                glazing = {key: {"form": "unresolved", "error": str(exc)} for key in glazing_targets}
+                        glazing = reconcile_glazing_construction(glazing_targets, glazing, glazing_geometry)
+                        for key, observation in glazing.items():
+                            obj = parts["objects"][glazing_targets[key]["object_id"]]
+                            obj.setdefault("glazing_review", {})[key] = observation
+                        add_source_display_glass_parts(parts, inventory, result, targets=glazing_targets, reviewed=glazing)
                     from use_cases.estimation_requirements import apply_source_requirements
                     apply_source_requirements(parts, result)
                     add_push_latches(parts, result, views, source.get("inputs", ()))

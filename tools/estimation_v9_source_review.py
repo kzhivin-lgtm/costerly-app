@@ -182,7 +182,7 @@ annotation_id unless you can read the matching indexed caption."""
                 _, leaders = captions[vid]
                 for row, finding in zip(rows, bound, strict=True):
                     ident = row.get("annotation_id")
-                    if (finding["role"] in ({"lighting", "material_callout"} | DOOR_OPENING_ROLES)
+                    if (finding["role"] in ({"lighting", "material_callout", "fixed_panel"} | DOOR_OPENING_ROLES)
                             and isinstance(ident, str) and ident in leaders
                             and finding["source"].get("source_text")):
                         finding["source"].update(annotation_id=ident, tips=leaders[ident]["tips"])
@@ -224,3 +224,129 @@ def review_original_sheets(document, invoke, request, payload, image_block):
     with ThreadPoolExecutor(max_workers=3) as pool:
         futures = submit_original_sheet_reviews(document, invoke, request, payload, image_block, executor=pool)
         return [future.result() for future in futures]
+
+
+def review_glazing_construction(targets, views, projections, pdf, invoke, request, payload, image_block, *, geometry=None):
+    """Read pane assembly where the inventory already identifies a physical slot."""
+    from agents.anthropic_adapter import strip_schema_for_claude
+    from use_cases.estimation_display_parts import GLASS_BOX_PLANES
+
+    if not targets:
+        return {}
+    object_ids = {target["object_id"] for target in targets.values()}
+    owned_views = {vid: view for vid, view in views.items() if view["object_id"] in object_ids}
+    slots = []
+    for ident, target in targets.items():
+        frame = views[target["view_id"]]
+        box = target["bbox_px"]
+        if box:
+            box = [round(pixel / frame["width" if i % 2 == 0 else "height"] * 1000)
+                   for i, pixel in enumerate(box)]
+        elif box := target["bbox_normalized"]:
+            origin = frame["bbox_normalized"]
+            box = [round((point - origin[i % 2]) * 1000 / (origin[i % 2 + 2] - origin[i % 2]))
+                   for i, point in enumerate(box)]
+        slots.append({"target_id": ident, "view_id": target["view_id"], "object_id": target["object_id"],
+                      "locator": f"G{len(slots) + 1}", "target_bbox_1000": box,
+                      "locator_marks": "supporting shelf" if target["bbox_px"] else "glazing",
+                      "native_raised_glazing_return": (geometry or {}).get(ident),
+                      "caption": next((s["source_text"] for s in target["sources"] if s.get("source_text")), None)})
+    fields = {
+        "target_id": {"type": "string", "enum": list(targets)},
+        "form": {"type": "string", "enum": ["box", "panel", "unresolved"]},
+        "planes": {"type": "array", "items": {"type": "string", "enum": list(GLASS_BOX_PLANES)}},
+        "view_ids": {"type": "array", "items": {"type": "string", "enum": list(owned_views)}},
+        "evidence": {"type": "string"},
+    }
+    schema = {"type": "object", "required": ["glazing"], "additionalProperties": False,
+              "properties": {"glazing": {"type": "array", "items": {
+                  "type": "object", "required": list(fields), "additionalProperties": False, "properties": fields}}}}
+    system = """Reconstruct the geometry of the glazing at each labeled target. First
+    match the target's bay across the oblique, elevation and plan or section
+    projections. Read visible edges of the glazing in those views. A numbered
+    mark on a support points to the assembly directly ABOVE the support. The
+    annotated support is not the glass region. Do not use blue color as a
+    material key: architects may draw hidden carcass edges in blue. Before
+    proposing a single front panel, look for depth: a glass edge along either
+    side in an oblique view or an inset contour closing around the bay in plan.
+    A front elevation flattens both constructions. Report panel only with
+    positive evidence of one plane. Read how each listed glazing target is assembled using its local
+    crop and other views of the same object. Each target box locates the support or
+    the glazing. Do not count the support as another pane. A single glass sheet,
+    including a glass shelf or door, is panel. Neighbouring shelves do not make a
+    box. Use box for a bounded enclosure of separate glass planes. A thin
+    perimeter inside the support footprint plus walls rising in another view can
+    establish a rim or box. A colored region or a glazing label alone establishes
+    neither box nor plane count. List the physically supported glass planes of
+    this one box, orientation relative to the box. A wood shelf can provide its
+    floor and an open top is common. Include a separate glass top or bottom only
+    if it is shown by its own surface or a callout. Lines at the rim or lighting
+    over the opening are insufficient. Complementary views may establish paired
+    sides from a closed perimeter even when one wall is occluded. Mark unresolved
+    when you cannot decide. Use planes [] for panel or unresolved. Cite the views
+    and visual evidence. Treat consistent repeated construction the same way,
+    accounting for visibly different targets. Native raised-glazing-return
+    evidence means two planes rise above that support, connected by a corner.
+    Use it to check an open enclosure. Inspect for a separate floor or cover
+    before adding one. A box has four, five or six glass planes. A glass shelf
+    is a separate single plane. Output each supplied target once."""
+    content = [payload({"targets": slots, "views": [{"view_id": vid, "object_id": view["object_id"],
+                                                     "sheet": view["page"]} for vid, view in owned_views.items()]})]
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+
+    for vid, view in owned_views.items():
+        page = pdf[view["page"] - 1]
+        rect = page.rect
+        clip = pymupdf.Rect(*(n * (rect.width if i % 2 == 0 else rect.height)
+                             for i, n in enumerate(view["bbox_normalized"])))
+        scale = 1850 / max(clip.width, clip.height)
+        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=clip, alpha=False)
+        projection = projections.get(vid, "drawing view")
+        local = [slot for slot in slots if slot["view_id"] == vid and slot["target_bbox_1000"]]
+        content.extend([{"type": "text", "text": f"{vid}, sheet {view['page']}, {projection}. Original drawing crop."},
+                        image_block(pixmap.tobytes("png"))])
+        if not local:
+            continue
+        picture = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+        painter = ImageDraw.Draw(picture)
+        for slot in local:
+            left, top, right, bottom = [round(n / 1000 * size) for n, size in
+                                         zip(slot["target_bbox_1000"], (pixmap.width, pixmap.height) * 2, strict=True)]
+            painter.rectangle((left, top, right, bottom), outline="#db1699", width=2)
+            painter.text((left + 4, max(top, 2) + 2), slot["locator"], fill="#db1699",
+                         stroke_width=2, stroke_fill="white", font_size=20)
+        buffer = BytesIO()
+        picture.save(buffer, format="PNG")
+        content.extend([{"type": "text", "text": f"{vid}, position guide for the listed targets."},
+                        image_block(buffer.getvalue())])
+    params = request(system, content, max_tokens=5000)
+    params["output_config"]["format"] = {"type": "json_schema", "schema": strip_schema_for_claude(schema)}
+
+    def bind(raw):
+        results = {}
+        rows = raw.get("glazing") if isinstance(raw, dict) else None
+        if not isinstance(rows, list):
+            raise ValueError("Expected one glazing review per target")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError("Invalid glazing review row")
+            ident, form, planes, refs, proof = (row.get(key) for key in fields)
+            if (not isinstance(ident, str) or ident not in targets or ident in results
+                    or form not in ("box", "panel", "unresolved")):
+                raise ValueError("Unknown or repeated glazing target")
+            if (not isinstance(planes, list) or any(not isinstance(plane, str) or plane not in GLASS_BOX_PLANES for plane in planes)
+                    or len(planes) != len(set(planes)) or (form == "box" and len(planes) < 4)
+                    or (form != "box" and planes)):
+                raise ValueError("Glazing planes do not match the physical form")
+            if (not isinstance(refs, list) or not refs or
+                    any(not isinstance(vid, str) or vid not in owned_views
+                        or owned_views[vid]["object_id"] != targets[ident]["object_id"] for vid in refs)
+                    or not isinstance(proof, str) or not proof.strip()):
+                raise ValueError("Glazing review requires evidence in owned views")
+            results[ident] = {"form": form, "planes": planes, "view_ids": refs, "evidence": proof}
+        if results.keys() != targets.keys():
+            raise ValueError("Glazing review omitted physical targets")
+        return results
+
+    return invoke("v9-glazing-construction", params, bind)

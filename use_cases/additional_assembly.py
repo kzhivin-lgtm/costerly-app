@@ -3,7 +3,7 @@ from decimal import Decimal
 from math import isfinite
 
 
-ROLES = {'glass_box_lid': 'Glass box', 'mirror_glass': 'Mirror', 'led_strip_run': 'LED zone'}
+ROLES = {'glass_box': 'Glass box', 'glass_box_lid': 'Glass box', 'mirror_glass': 'Mirror', 'led_strip_run': 'LED zone'}
 MINUTES_PER_UNIT = 60
 
 
@@ -11,9 +11,16 @@ def calculate_additional_assembly(report, *, object_id):
     rows, issues, seen = [], [], {}
     for index, part in enumerate(report['objects'][object_id].get('parts', ())):
         role = part.get('role')
-        if role not in ROLES:
+        if 'assembly_quantity' in part:
+            quantity = part['assembly_quantity']
+            if quantity is None:
+                continue
+            role = 'glass_box'
+        elif role in ROLES:
+            quantity = part.get('quantity')
+        else:
             continue
-        quantity, repeats = part.get('quantity'), part.get('scope_quantity', 1)
+        repeats = part.get('scope_quantity', 1)
         if any(type(n) not in (int, float) or not isfinite(n) or n <= 0 or int(n) != n
                for n in (quantity, repeats)):
             issues.append(f'{role}: quantity unresolved')

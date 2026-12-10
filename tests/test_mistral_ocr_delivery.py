@@ -253,10 +253,14 @@ def test_pdf_production_route_keeps_rendering_overlapped_and_reports_retry(monke
 def test_annotated_page_profile_keeps_successful_pages_and_raw_source_indices(monkeypatch):
     from agents.ocr_rendering import run_mistral_document_evidence_ocr
 
+    requests = Counter()
+
     async def request_handler(request):
         payload = json.loads(request.content)
-        assert payload["include_blocks"] and "bbox_annotation_format" in payload
-        if payload["document"]["image_url"].endswith(",YWxwaGE="):
+        failed_page = payload["document"]["image_url"].endswith(",YWxwaGE=")
+        assert payload["include_blocks"]
+        requests[(failed_page, "bbox_annotation_format" in payload)] += 1
+        if failed_page:
             raise httpx.ReadTimeout("Timeout before headers")
         return ocr_response()
 
@@ -273,6 +277,54 @@ def test_annotated_page_profile_keeps_successful_pages_and_raw_source_indices(mo
     assert package["raw_response"]["source_page_indices"] == [1]
     assert package["ocr_delivery"]["missing_pages"] == [1]
     assert package["ocr_delivery"]["planned_attempt_seconds"] == [60, 14]
+    assert requests == {(True, True): 1, (True, False): 1, (False, True): 1}
+
+
+def test_complete_provider_failure_keeps_native_facts_and_local_page_frame(monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from agents.ocr_rendering import run_mistral_document_evidence_ocr
+    from agents.anthropic_adapter import _source_dimensions_by_page
+
+    page = BytesIO()
+    Image.new("RGB", (1180, 820), "white").save(page, format="PNG")
+    dimensions_seen = []
+
+    class LocalNumbers:
+        def submit(self, page_number, image):
+            assert page_number == 1
+            assert image == page.getvalue()
+
+        def collect(self, frames):
+            dimensions_seen.extend(frames)
+            return [{"page_number": 1, "text": "430", "source": "local_reader"}], {"status": "complete"}
+
+    async def timeout(_request):
+        raise httpx.ReadTimeout("Timeout before headers")
+
+    install_mock(monkeypatch, timeout)
+    monkeypatch.setattr("agents.ocr_rendering.CoordinateOCR", LocalNumbers)
+    package = run_mistral_document_evidence_ocr(
+        file_name="drawing.pdf", file_bytes=b"fixture",
+        page_streamer=lambda *_args, **_kw: iter([(0, page.getvalue())]),
+        bounded_delivery=True, expected_page_count=1, annotate_page_images=True,
+        native_page_inspector=lambda *_args, **_kw: {
+            "text_blocks": [{"page_number": 1, "text": "Panel", "bbox": {
+                "top_left_x": 10, "top_left_y": 40, "bottom_right_x": 50, "bottom_right_y": 60,
+            }}],
+            "sources": {"status": "succeeded"},
+        },
+        native_embedding_preloader=lambda _regions: {},
+    )
+    assert package["status"] == "failed"
+    assert package["pages"] == []
+    assert package["ocr_delivery"]["missing_pages"] == [1]
+    assert dimensions_seen == [{"page_number": 1, "dimensions": {"width": 1180, "height": 820}}]
+    assert _source_dimensions_by_page(package) == {1: (1180, 820)}
+    assert package["evidence"]["numeric_labels"][0]["text"] == "430"
+    assert package["evidence"]["text_blocks"][0]["text"] == "Panel"
 
 
 @pytest.mark.parametrize("annotated", [False, True])
