@@ -945,7 +945,7 @@ def signal_app_ready_to_embed(
                     control.closest(`.st-key-${key}`) ||
                     control.closest(`[class*="st-key-${key}_recovery"]`)
                 );
-                if (control.closest(".projects-open-review")) return "projects_to_file_review";
+                if (control.closest(".projects-open-project")) return "projects_to_objects";
                 if (control.closest(".objects-pricing-review-button")) {
                     return "objects_to_object_detail";
                 }
@@ -1042,6 +1042,7 @@ def signal_app_ready_to_embed(
                     new_estimate: "upload",
                     last_estimate: "file_review",
                     projects_to_file_review: "file_review",
+                    projects_to_objects: "objects",
                     open_profile: "account",
                     open_admin: "admin",
                     sign_out: "login",

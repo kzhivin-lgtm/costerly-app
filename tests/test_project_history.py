@@ -70,6 +70,7 @@ def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_nam
             assert 'snapshot,' not in columns and columns!='*'
             return self
         def eq(self,key,value):self.filters[key]=value;return self
+        def is_(self,key,value):assert (key,value)==('deleted_at','null');return self
         def order(self,*a):return self
         def range(self,start,end):self.start=start;return self
         def execute(self):
@@ -139,7 +140,8 @@ def test_revisions_nest_under_their_base_and_leaf_versions_have_no_disclosure():
     assert '<div class="projects-subversions">' in html
     assert '<div class="projects-version projects-version-leaf" data-version-number="1.1" data-version-id="v2">' in html
     assert '<div class="projects-version projects-version-leaf" data-version-number="3" data-version-id="v3">' in html
-    assert html.count('Open File Review')==3
+    assert html.count('Open Project')==3
+    assert html.count('Delete Estimate')==3
     assert html.count('class="projects-file"')==2
     assert data==before
 

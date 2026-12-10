@@ -24,6 +24,7 @@ def final_approval(
     data = confirmed_data if confirmed_data is not None else load_objects_estimation_data(estimate_id)
     rows = [dict(row) for row in data.get("rows") or []]
     summary = dict(data.get("summary") or {})
+    project_id = (data.get('proposal_source') or {}).get('combined_project_id') or project_id
     if confirmed_data is None and (not rows or not all(
         row.get("reviewed")
         and row.get("sale_price_total") is not None

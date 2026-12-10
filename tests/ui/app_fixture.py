@@ -1012,3 +1012,12 @@ def _restore_history_version(*,company_id,version_id,request_id):
  return {'run_id':run_id,'estimate_id':estimate_id,'ignored_object_ids':[]}
 
 history_restore.restore_project_version=_restore_history_version
+
+from use_cases import project_combine as project_combine_case
+
+def _combine_history_versions(*,company_id,version_ids,request_id):
+ if not scenario().get('history_restore'):raise AssertionError('Unexpected history combination')
+ (STATE/'history-combine-selected.json').write_text(json.dumps(version_ids))
+ return {'run_id':run_id,'estimate_id':estimate_id,'project_id':'history-project'}
+
+project_combine_case.combine_project_versions=_combine_history_versions

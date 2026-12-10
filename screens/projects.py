@@ -4,6 +4,8 @@ from use_cases.object_names import object_display_name
 
 from datetime import datetime
 from html import escape
+from pathlib import Path
+import json
 from typing import Any, Callable
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -91,13 +93,16 @@ def _objects_table(version):
             +'<tbody>'+''.join(rows)+'</tbody></table>')
 
 
-def _open_review_link(version):
-    version_id = str(version.get('version_id') or '')
+def _version_actions(version):
+    version_id = escape(str(version.get('version_id') or ''), quote=True)
     if not version_id:
         return ''
-    key='project_version_'+version_id
-    return ('<button type="button" class="projects-open-review" data-streamlit-bridge-key="'
-            +escape(key,quote=True)+'">Open File Review</button>')
+    return ('<details class="projects-version-menu"><summary aria-label="Estimate Actions">⋯</summary>'
+            '<div class="projects-version-menu-panel">'
+            f'<button class="projects-open-project" type="button" data-streamlit-bridge-key="project_version_{version_id}">Open Project</button>'
+            + _pdf_link(version.get('proposal_pdf_url')) + _summary_link(version.get('proposal_summary_url'))
+            + f'<button class="projects-delete-estimate" type="button" data-delete-estimate="{version_id}">Delete Estimate</button>'
+            '</div></details>')
 
 
 def _version_rows(versions):
@@ -113,12 +118,18 @@ def _version_rows(versions):
     def render(version, nested=False):
         descendants=sorted(children.get(str(version.get('version_id')),[]),key=version_sort_key,reverse=True)
         summary=version.get('summary') or {}
-        row=('<span class="projects-version-label"><strong>V'+escape(version_display_number(version))+'</strong>'
-             +('<small class="projects-version-source">'+escape(str(version['source_file_name']))+'</small>' if version.get('source_file_name') else '')+'</span>'
+        version_id = escape(str(version.get('version_id') or ''), quote=True)
+        combined_name = str(version.get('combined_name') or '')
+        source_file_id = escape(str(version.get('source_file_id') or ''), quote=True)
+        selectable = bool(version_id and source_file_id and version.get('status', 'final') == 'final')
+        checkbox = f'<input class="projects-combine-choice" type="checkbox" data-version-id="{version_id}" data-file-id="{source_file_id}" aria-label="Select Version">' if selectable else ''
+        version_label = "V" + version_display_number(version)
+        caption = version_label if combined_name else version.get('source_file_name')
+        row=('<span class="projects-version-label">'+checkbox+'<strong>'+escape(combined_name or version_label)+'</strong>'
+             +('<small class="projects-version-source">'+escape(str(caption))+'</small>' if caption else '')+'</span>'
              +'<span>'+_calculation_time(version.get('approved_at'),version.get('timezone'))+'</span>'
              +'<span class="projects-total">'+_money(summary.get('total'))+'</span>'
-             +_pdf_link(version.get('proposal_pdf_url'))+_summary_link(version.get('proposal_summary_url'))
-             +_open_review_link(version))
+             +_pdf_link(version.get('proposal_pdf_url'))+_version_actions(version))
         attrs=(' data-version-number="'+escape(version_display_number(version),quote=True)+'"'
                +' data-version-id="'+escape(str(version.get('version_id') or ''),quote=True)+'"')
         if descendants:
@@ -146,7 +157,8 @@ def _project_history(project,versions,files):
     # Historical records without a known original remain visible directly;
     # no source-file group is invented for these legacy versions.
     sections.append(_version_rows(legacy))
-    return '<div class="projects-history">'+''.join(sections)+'</div>'
+    return ('<div class="projects-history">'+''.join(sections)
+            + '<div class="projects-combine-actions" hidden><button class="projects-combine" type="button">Combine Estimates</button></div></div>')
 
 
 def _projects_table(data: dict[str, list[dict[str, Any]]]) -> str:
@@ -201,14 +213,21 @@ def render_projects_screen(
         st.error(error)
     requests=st.session_state.setdefault('project_version_restore_requests',{})
     with st.container(key='projects_open_review_bridges'):
+        st.text_input('Selected Estimate Versions', key='projects_combine_versions',
+                      on_change=_combine_estimates, args=(company_id,))
         for version in data['versions']:
             version_id=str(version.get('version_id') or '')
             if not version_id:
                 continue
             request=requests.setdefault(version_id,uuid4().hex)
-            st.button('Open File Review '+version_id,key='project_version_'+version_id,
+            st.button('Open Project '+version_id,key='project_version_'+version_id,
                       on_click=_open_project_version,
-                      kwargs={'company_id':company_id,'version_id':version_id,'request_id':request})
+                      kwargs={'company_id':company_id,'version_id':version_id,'request_id':request,
+                              'destination':'objects'})
+            st.button('Delete Estimate '+version_id,key='projects_delete_'+version_id,
+                      on_click=_delete_estimate, args=(company_id,version_id))
+    st.components.v1.html('<script>' + Path(__file__).resolve().parents[1].joinpath(
+        'ui','projects_actions.js').read_text() + '</script>',height=0)
 
 
 
@@ -219,12 +238,60 @@ def _summary_link(url):
     return '<a class="projects-pdf-link" href="'+escape(str(url),quote=True)+'" target="_blank" rel="noopener noreferrer" aria-label="Summary XLS" download>XLS</a>'
 
 
-def _open_project_version(*, company_id, version_id, request_id):
+def _activate_project(result):
+    from state.session import reset_new_estimate_session
+    reset_new_estimate_session(clear_upload_widget=False)
+    st.session_state.current_run_id = result['run_id']
+    st.session_state.current_estimate_id = result['estimate_id']
+    st.session_state.current_estimate_run_id = result['run_id']
+    st.session_state.screen = 'objects'
+
+
+def _combine_estimates(company_id):
+    from use_cases.project_combine import combine_project_versions
+    value = st.session_state.pop('projects_combine_versions', '')
+    try:
+        selected = json.loads(value)
+        if not isinstance(selected,list):
+            raise ValueError('Select versions from the same project')
+        requests = st.session_state.setdefault('project_combination_requests', {})
+        key = tuple(sorted(selected))
+        request = requests.setdefault(key, uuid4().hex)
+        result = combine_project_versions(company_id=company_id,version_ids=selected,request_id=request)
+        st.session_state.pop('project_version_restore_error',None)
+        _activate_project(result)
+    except ValueError as exc:
+        st.session_state.project_version_restore_error = str(exc)
+    except Exception as exc:
+        from observability.runtime import report_runtime_failure
+        report_runtime_failure('projects.combine_estimates',exc)
+        st.session_state.project_version_restore_error = 'Could not combine these estimates. Please try again.'
+
+
+def _delete_estimate(company_id, version_id):
+    from datetime import UTC
+    from db.supabase_client import get_supabase_client
+    try:
+        (get_supabase_client().table('project_versions').update({'deleted_at': datetime.now(UTC).isoformat()})
+         .eq('company_id',company_id).eq('version_id',version_id).is_('deleted_at','null').execute())
+        st.session_state.pop('project_version_restore_error', None)
+    except Exception as exc:
+        from observability.runtime import report_runtime_failure
+        report_runtime_failure('projects.delete_estimate',exc)
+        st.session_state.project_version_restore_error = 'Could not delete the estimate. Please try again.'
+
+
+def _open_project_version(*, company_id, version_id, request_id, destination='file_review'):
     from use_cases.project_version_restore import restore_project_version
     from screens.file_review import _default_object_edit, load_file_review_data
     from state.session import reset_new_estimate_session
     try:
         result=restore_project_version(company_id=company_id,version_id=version_id,request_id=request_id)
+        if destination == 'objects':
+            _activate_project(result)
+            st.session_state.setdefault('project_version_restore_requests',{}).pop(version_id,None)
+            st.session_state.pop('project_version_restore_error',None)
+            return
         run_id=result['run_id'];estimate_id=result['estimate_id']
         data=load_file_review_data(run_id)
         reset_new_estimate_session(clear_upload_widget=False)
@@ -247,4 +314,4 @@ def _open_project_version(*, company_id, version_id, request_id):
     except Exception as exc:
         from observability.runtime import report_runtime_failure
         report_runtime_failure('projects.restore_project_version',exc)
-        st.session_state.project_version_restore_error='This saved File Review could not be opened. Please try again.'
+        st.session_state.project_version_restore_error='This saved project could not be opened. Please try again.'

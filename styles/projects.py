@@ -149,6 +149,22 @@ def apply_projects_css() -> None:
         .projects-version-leaf .projects-version-row { padding-left:0; }
         .projects-open-review { display:inline-flex; align-items:center; justify-content:center; min-height:34px; padding:5px 10px; border:1px solid rgba(42,31,44,.16); border-radius:6px; color:var(--color-text-strong); background:var(--color-surface); font-size:13px; text-decoration:none; white-space:nowrap; }
         .projects-open-review:hover { border-color:var(--color-primary); }
+        .projects-version-label:has(.projects-combine-choice) { display:flex; align-items:center; gap:9px; }
+        .projects-combine-choice { accent-color:var(--color-primary); width:15px; height:15px; flex:none; cursor:pointer; }
+        .projects-choice-locked .projects-version-label { opacity:.52; }
+        .projects-combine-actions { display:flex; justify-content:flex-end; padding:9px 0; }
+        .projects-combine-actions[hidden] { display:none; }
+        .projects-combine { border:0; border-radius:6px; padding:8px 13px; background:var(--color-primary); color:white; font-weight:600; cursor:pointer; }
+        .projects-combine:disabled { opacity:.6; cursor:wait; }
+        .projects-version-menu { position:relative; margin-left:2px; }
+        .projects-version-menu > summary { list-style:none; border:0; background:none; padding:5px 8px; font-size:16px; line-height:1.25; cursor:pointer; }
+        .projects-version-menu > summary::-webkit-details-marker { display:none; }
+        .projects-version-menu-panel { position:absolute; z-index:5; right:0; top:100%; display:grid; min-width:140px; padding:5px; border:1px solid var(--color-border); border-radius:7px; background:var(--color-surface); box-shadow:0 5px 14px #261b3030; text-align:left; }
+        .projects-version-menu-panel > * { padding:6px; text-align:left; border:none; background:transparent; white-space:nowrap; font-size:13px; }
+        .projects-version-menu-panel > button { cursor:pointer; }
+        .projects-version-menu-panel > button:hover { background:#f2eaf7; }
+        .projects-delete-estimate { color:#a13d3d; }
+
         @media (max-width: 820px) {
             .projects-projects-body { overflow-x: auto; }
             .projects-project-head,

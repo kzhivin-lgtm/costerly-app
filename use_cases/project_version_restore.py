@@ -25,9 +25,9 @@ def restore_project_version(*, company_id, version_id, request_id):
     if not re.fullmatch(r'[0-9a-f]{32}',str(request_id)):
         raise ValueError('Invalid saved version request')
     client=get_supabase_client()
-    rows=(client.table('project_versions').select('version_id,run_id,snapshot')
+    rows=(client.table('project_versions').select('version_id,run_id,snapshot,deleted_at')
           .eq('company_id',str(company_id)).eq('version_id',version_id).limit(1).execute().data or [])
-    if not rows:
+    if not rows or rows[0].get('deleted_at'):
         raise PermissionError('Saved version is not available to this company')
     version=rows[0];snapshot=version.get('snapshot') or {};calculation=snapshot.get('calculation') or {}
     if not calculation.get('estimate') or not calculation.get('objects') or not isinstance(calculation.get('lines'),list):

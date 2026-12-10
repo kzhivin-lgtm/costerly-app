@@ -62,6 +62,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         new_estimate: "upload",
         last_estimate: "file_review",
         projects_to_file_review: "file_review",
+        projects_to_objects: "objects",
         file_review_to_objects: "objects",
         objects_to_object_detail: "object_detail",
         object_detail_to_objects: "objects",
@@ -465,7 +466,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
             checkVersion();
             return false;
         }
-        if (transition.name === "projects_to_file_review" && message.screen === "projects" &&
+        if (["projects_to_file_review", "projects_to_objects"].includes(transition.name) && message.screen === "projects" &&
             find('[data-project-version-restore-failed]') && readyTarget(message)) {
             displayed = message;
             post({type:"costerly:transition-failed",transitionId:transition.id,
