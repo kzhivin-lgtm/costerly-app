@@ -576,7 +576,8 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
                 "sale_price_total": _line_total(sale_price_unit, quantity),
                 "sale_price_overridden": sale_price_overridden,
                 "suggestion": ("Price from source version" if combined and sale_price_overridden
-                               else f"suggested: SC + {_format_number(markup_percent)}%"),
+                               and sale_price_unit == (combined.get("objects") or {}).get(object_id, {}).get("sale_price_unit")
+                               else "" if combined else f"suggested: SC + {_format_number(markup_percent)}%"),
                 "reviewed": bool(row.get("approved")),
                 "details_available": bool(checked or visible_materials or
                                           _material_rows_from_plan(material_plan, object_id=object_id)),

@@ -167,7 +167,7 @@ def _combine_draft(client, company, project, versions, run, estimate):
             reports[oid] = _object_refs(parts["objects"][old_oid], source_map)
             object_sources[oid] = {"version_id": version["version_id"], "source_file_id": version["source_file_id"],
                                    "name": name, "run_id": version["run_id"], "estimate_id": version["estimate_id"],
-                                   "object_id": old_oid, "original": source,
+                                   "object_id": old_oid, "original": source, "sale_price_unit": saved_price,
                                    "overlay_revision": parts.get("overlay_revision")}
         for line in calc["lines"]:
             if line["object_id"] in source_map:

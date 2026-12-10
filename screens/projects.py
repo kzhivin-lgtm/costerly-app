@@ -287,7 +287,7 @@ def _open_project_version(*, company_id, version_id, request_id, destination='fi
     from state.session import reset_new_estimate_session
     try:
         result=restore_project_version(company_id=company_id,version_id=version_id,request_id=request_id)
-        if destination == 'objects':
+        if destination == 'objects' and 'estimation_original' in result and not result['estimation_original']:
             _activate_project(result)
             st.session_state.setdefault('project_version_restore_requests',{}).pop(version_id,None)
             st.session_state.pop('project_version_restore_error',None)
@@ -310,7 +310,7 @@ def _open_project_version(*, company_id, version_id, request_id, destination='fi
         st.session_state.file_review_navigation_ready={'company_id':company_id,'run_id':run_id,'data':data}
         st.session_state.setdefault('project_version_restore_requests',{}).pop(version_id,None)
         st.session_state.pop('project_version_restore_error',None)
-        st.session_state.screen='file_review'
+        st.session_state.screen=destination
     except Exception as exc:
         from observability.runtime import report_runtime_failure
         report_runtime_failure('projects.restore_project_version',exc)
