@@ -64,6 +64,17 @@ class TestEstimation9Inventory(unittest.TestCase):
         self.assertEqual((plinth["id"], plinth["quantity"], plinth["unit"]), ("plinth-kit", 1, "set"))
         self.assertEqual(len(plinth["source_refs"]), 2)
 
+    def test_plinth_with_invalid_coordinates_keeps_its_owned_view(self):
+        owned = source(1, None, role="plinth", scope="block_member", stage="front")
+        owned["source"].update(view_id="V1", localization_issue="invalid_source_target_coordinates")
+        foreign = source(1, None, role="plinth", scope="block_member", stage="front")
+        foreign["source"]["view_id"] = "other"
+        apply_source_findings(self.draft, self.views, [owned, foreign])
+        item, = self.draft["objects"]["o"]["items"]
+        self.assertEqual(item["id"], "plinth-kit")
+        self.assertEqual(item["source_refs"], [owned["source"]])
+        self.assertEqual(len(self.draft["unassigned_source_findings"]), 1)
+
     def test_native_hook_recovery_requires_a_named_row(self):
         import pymupdf
         from use_cases.estimation_native_casework import recover_named_coat_hooks
@@ -249,6 +260,33 @@ class TestEstimation9Inventory(unittest.TestCase):
                     self.assertEqual([item["id"] for item in obj["items"]], ["B1", "B2"])
                     self.assertEqual([item["children"][0]["kelvin_values"] for item in obj["items"]], [[4000], [4000]])
                 self.assertEqual(obj["observations"][0]["status"], "assigned")
+
+    def test_lighting_with_distinct_physical_target_is_kept_separate_at_same_temperature(self):
+        from use_cases.estimation_lighting_ownership import resolve_lighting_ownership
+
+        blocks = [{"id": name, "basis": "display", "envelopes": {
+            view: {"polygons_px": [[[a, 0], [b, 0], [b, 95], [a, 95]]]} for view in ("V1", "V2")}}
+            for name, a, b in (("A", 0, 45), ("B", 55, 100))]
+        planned = self.analyze["objects"]["o"]["planner"]
+        planned["blocks"] = blocks
+        planned["component_callouts"] = [
+            {"id": "V1:A1", "annotation_id": "A1", "view_id": "V1", "role": "lighting",
+             "source_text": "LED 3500", "tips": [{"xy_px": [20, 30]}]},
+            {"id": "V2:A2", "annotation_id": "A2", "view_id": "V2", "role": "lighting",
+             "source_text": "LED 3500 along top panel", "tips": [{"xy_px": [15, 40]}, {"xy_px": [75, 40]}]},
+        ]
+        draft = build_object_inventory(self.analyze, self.views, page_count=2)
+        bind_native_components(draft, self.analyze)
+        views = {v["view_id"]: {**v, "width": 100, "height": 100, "candidates": []} for v in self.views}
+        apply_source_findings(draft, views.values(), [])
+        geometry = {"objects": {"o": {"blocks": [{"block_id": b["id"], "measurements": {}} for b in blocks]}}}
+        resolve_lighting_ownership(draft, self.analyze, geometry, views)
+        a, b = draft["objects"]["o"]["items"]
+        self.assertEqual(len(a["children"]), 2)
+        self.assertEqual(len(b["children"]), 1)
+        for block, x in ((a, 15), (b, 75)):
+            run, = [row for row in block["children"] if row.get("route_target") == "top_panel"]
+            self.assertEqual(run["source_refs"][0]["tips"], [{"xy_px": [x, 40]}])
 
     def test_failed_page_and_missing_standalone_parts_remain_open(self):
         checked = check_inventory(self.draft, self.views, [

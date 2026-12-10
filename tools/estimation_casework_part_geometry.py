@@ -5,7 +5,7 @@ from collections import defaultdict
 import pymupdf
 
 from tools.estimation_block_geometry import bind_dimension, span
-from tools.estimation_casework_geometry import measure
+from tools.estimation_casework_geometry import axis_pixels, measure
 from tools.probe_cb_block_boundaries import envelope, rectangular
 from use_cases.estimation_cb_geometry_parts import derived, equal_drawer_run, geometry_dimension, plinth_runs
 
@@ -280,7 +280,54 @@ def casework_lighting_span(item, readings, views, printed, pdf):
     return None
 
 
-def source_casework_part_geometry(block, readings, faces, views, printed, *, glazed, panel_t=None, pdf=None):
+def _face_height_from_side(front_height, depth, front, views, projections, printed, pdf):
+    """Match two height levels whose extension lines reach the same depth span."""
+    expected = front_height.get("mm")
+    depth_mm = depth.get("value_mm")
+    if not expected or not depth_mm or pdf is None:
+        return None
+    matches = {}
+    for vid, labels in printed.items():
+        view = views.get(vid)
+        if (not view or projections.get(vid) not in {"Side view", "Section"}
+                or view.get("object_id") != front.get("object_id")):
+            continue
+        widths = [row for row in labels if row["axis"] == "x" and abs(row["value_mm"] - depth_mm) <= 2]
+        if len(widths) != 1:
+            continue
+        side_depth, = widths
+        left, right = axis_pixels(view, side_depth)
+        lines = list(_native_lines(pdf, view))
+        levels = []
+        for row in labels:
+            if row["axis"] != "y" or row.get("across") is None:
+                continue
+            target, datum = axis_pixels(view, row)
+            across = row["across"] * view["width"] / 1000
+            if left <= across <= right:
+                continue
+            witnesses = [ident for ident, _, (p, q) in lines
+                         for a, b in ((p, q), (q, p))
+                         if max(abs(a[1] - target), abs(b[1] - target)) <= 2
+                         and left - 2 <= b[0] <= right + 2 and min(a[0], b[0]) <= across <= max(a[0], b[0])]
+            if witnesses:
+                levels.append((target, datum, row, witnesses[0]))
+        for upper, upper_datum, a, first in levels:
+            for lower, lower_datum, b, last in levels:
+                separation = a["value_mm"] - b["value_mm"]
+                if (upper < lower and abs(upper_datum - lower_datum) <= 2
+                        and abs(separation - expected) <= .20 * expected):
+                    refs = [a["source_id"], b["source_id"], side_depth["source_id"],
+                            f"{vid}:pdf-path-{first}", f"{vid}:pdf-path-{last}", *front_height["refs"]]
+                    boundary = span(view, "y", (upper, lower), "face upper level", "face lower level", ())
+                    measured = geometry_dimension({**boundary, "value_mm": separation,
+                                                   "method": "shared_floor_difference", "sources": [a, b, side_depth]})
+                    matches[separation] = {**measured, "refs": refs}
+    return _one(list(matches.values()))
+
+
+def source_casework_part_geometry(block, readings, faces, views, printed, *, glazed, panel_t=None, pdf=None,
+                                 projections=None):
     """Transfer a uniquely matched component row to the existing Front instances."""
     height = readings.get("height", {})
     width = readings.get("width", {})
@@ -321,6 +368,11 @@ def source_casework_part_geometry(block, readings, faces, views, printed, *, gla
         equal_faces, equal_box = (equal_drawer_run(
             view, printed, [contour["id"] for contour in row], geometry_dimension(width), panel_t,
         ) if role == "drawer" and panel_t is not None else (None, None))
+        verified_height = None
+        if width_only and projections:
+            _, estimate = dimensions(*row[0]["bbox"], [row[0]["id"]])
+            verified_height = _face_height_from_side(estimate, readings.get("depth", {}),
+                                                     view, views, projections, printed, pdf)
         for face, contour in zip(sorted(by_role[role], key=lambda face: face["bbox_px"][0]), row, strict=True):
             sizes = equal_faces or dimensions(*contour["bbox"], [contour["id"]])
             if bay_width and sizes[0]["basis"] in {"scaled_projection", "unresolved", "construction_assumption"}:
@@ -328,7 +380,7 @@ def source_casework_part_geometry(block, readings, faces, views, printed, *, gla
             if width_only and sizes[1]["basis"] in {"scaled_projection", "construction_assumption"}:
                 # The recovered row establishes a horizontal division. A
                 # separately assigned vertical dimension keeps its own evidence.
-                sizes = (sizes[0], {**sizes[1], "mm": None, "basis": "unresolved"})
+                sizes = (sizes[0], verified_height or {**sizes[1], "mm": None, "basis": "unresolved"})
             matches[f'{face["view_id"]}:{face["candidate_id"]}'] = (*sizes, equal_box) if equal_box else sizes
 
     if block["basis"] == "mirror_upright" and len(by_role["mirror"]) == 1:

@@ -207,8 +207,8 @@ def _binding(finding, view_index):
     if box is None and finding["role"] == "lighting":
         box = source.get("callout_bbox_normalized")
     if box is None:
-        # A named fitting in an owned view is retained even without a symbol box.
-        return view_index.get(source.get("view_id")) if finding["role"] == "coat_hook" else None
+        # These roles have independent geometry or counting rules downstream.
+        return view_index.get(source.get("view_id")) if finding["role"] in {"coat_hook", "plinth"} else None
     if source.get("view_id"):
         view = view_index[source["view_id"]]
         return view if _contained(box, view["bbox_normalized"]) else None
@@ -365,7 +365,7 @@ def _place_finding(obj, finding, known, views, contours):
     elif role == "mirror" and not _separate_mirror(source, obj, views, contours):
         status = "ownership_pending"
     elif ((finding["scope"] == "standalone" and role in STANDALONE_ROLES) or role == "lighting"
-          or (role == "plinth" and finding["scope"] == "block_member" and source.get("bbox_normalized"))):
+          or (role == "plinth" and finding["scope"] == "block_member" and source.get("view_id"))):
         # An object-level group can collect evidence while physical count is open.
         ident = {"plinth": "plinth-kit", "lighting": "lighting"}.get(role)
         if ident is None:

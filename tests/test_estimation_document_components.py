@@ -398,6 +398,23 @@ def test_bare_image_number_requires_same_view_unit_consensus(units,expected):
     if expected:assert r["components"][0]["surfaces"][0]["dimensions"]["width"]["unit_basis"]=="source_view_dimension_consensus"
 
 
+def test_scaled_shelf_contour_uses_direct_extents_for_area(monkeypatch):
+    from tools.estimation_document_components import _verified_plan_outline
+
+    monkeypatch.setattr("use_cases.estimation_geometry_scale.corroborated_scale",
+                        lambda *_: (4, {"source_id": "scale"}))
+    surface = {"plan_outline": {"view_id": "plan", "polygon_px": [[0, 0], [260, 0], [260, 65], [0, 65]]},
+               "observations": []}
+    geometry = {"objects": {"one": {"printed_dimensions": {}}}}
+    sizes = {"length": {"mm": 1000, "basis": "source_note_dimension"},
+             "width": {"mm": 250, "basis": "printed_dimension"}}
+    assert _verified_plan_outline(surface, "one", sizes, {"plan": {}}, geometry,
+                                  fit_source_dimensions=True)["area_m2"] == .25
+    sizes["width"]["mm"] = 200
+    assert _verified_plan_outline(surface, "one", sizes, {"plan": {}}, geometry,
+                                  fit_source_dimensions=True) is None
+
+
 def test_other_view_unit_consensus_cannot_calibrate_image_number():
     anchors={str(i):{"object_id":"one","view_id":"other","unit_basis":"cm","source_id":str(i),"value_mm":1000} for i in range(2)}
     r=bind({"components":[group([note(quote="20")])]},observed(),{"one":{}},anchors)

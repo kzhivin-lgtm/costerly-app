@@ -72,3 +72,42 @@ def test_stepped_plan_keeps_one_profile_and_refuses_to_bridge_a_gap():
     assert {"depth-a", "depth-b"} <= set(outline["source_refs"])
     zones[1]["candidate"]["polygon"] = [(310, 50), (500, 50), (500, 140), (310, 140)]
     assert stepped_plan_surface(view, zones, printed) is None
+
+
+@pytest.mark.parametrize("overall", [None, 2000, 1940])
+def test_linked_plan_checks_segment_and_overall_readings_at_their_own_extents(overall):
+    from tools.estimation_document_components import _linked_worktop_profile
+
+    front = {"view_id": "front", "width": 500, "height": 200}
+    plan = {"view_id": "plan", "object_id": "item", "width": 500, "height": 200, "candidates": [
+        {"id": "left", "polygon": [(0, 0), (300, 0), (300, 140), (0, 140)]},
+        {"id": "right", "polygon": [(300, 50), (500, 50), (500, 140), (300, 140)]},
+    ]}
+    views = {"front": front, "plan": plan}
+    blocks = [{"id": key, "appearances": [{"view_id": "front", "bbox": [lo, 30, hi, 150]}]}
+              for key, lo, hi in (("left", 0, 300), ("right", 300, 500))]
+    measure = [{"block_id": key, "measurements": {"depth": {"value_mm": depth, "view_id": "plan",
+                "axis": "y", "projection_binding": {"elevation_view_id": "front"}, "contour_ids": [key]}}}
+               for key, depth in (("left", 560), ("right", 360))]
+
+    def anchor(source, bounds, mm):
+        return {"axis": "x", "bounds": bounds, "value_mm": mm, "source_id": source}
+
+    segment = anchor("a", [0, 600], 1200)
+    printed = {"front": [segment, anchor("b", [600, 1000], 800)], "plan": [anchor("c", [0, 1000], 2000)]}
+    if overall is not None:
+        printed["front"].append(anchor("whole", [0, 1000], overall))
+    geometry = {"objects": {"item": {"blocks": measure, "printed_dimensions": printed}}}
+    analyze = {"islands": {"front": "Front elevation", "plan": "Top view"},
+               "objects": {"item": {"planner": {"blocks": blocks}}}}
+    surface = {"observations": [{"source": {"physical_source": {"view_id": "front", "bbox_px": [0, 20, 500, 30]}}}],
+               "dimension_conflicts": {"width": [{"mm": mm, "refs": [key], "normalized_dimension_anchor": {"source_id": key}}
+                                                 for key, mm in (("depth-a", 560), ("depth-b", 360))]}}
+    size = {"length": {"mm": 1200, "normalized_dimension_anchor": segment}}
+    outline = _linked_worktop_profile([surface], "item", views, geometry, analyze, [size])
+    if overall == 1940:
+        assert outline is None
+    else:
+        assert outline["length_mm"] == 2000
+        assert outline["partial_length_reading"] == size["length"]
+        assert outline["area_m2"] == pytest.approx(.96)

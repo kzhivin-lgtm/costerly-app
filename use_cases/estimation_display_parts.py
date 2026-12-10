@@ -479,7 +479,7 @@ def add_source_casework_parts(parts, inventory, analyze, geometry, *, input_rows
                         face_sizes, glass_height = source_casework_part_geometry(
                             block, readings[ident], faces, views, geometry["objects"][oid]["printed_dimensions"],
                             glazed=any(child["role"] in {"glazed_zone", "glass_box"} for child in item["children"]),
-                            panel_t=thickness, pdf=pdf)
+                            panel_t=thickness, pdf=pdf, projections=analyze.get("islands", {}))
                         if glass_height:
                             scope["glass_box_height"] = glass_height
                         from tools.estimation_casework_part_geometry import estimate_owned_face_sizes
@@ -541,7 +541,8 @@ def add_source_casework_parts(parts, inventory, analyze, geometry, *, input_rows
                     _apply_stock(row, facade if not local else None, local, role="facade")
                     if exact and (not local or local["mm"] is None):
                         row["dimensions"]["thickness"] = thickness
-            single_lighting_note = sum(element["role"] == "lighting" for element in elements) == 1
+            single_general_lighting_note = sum(element["role"] == "lighting" and not element.get("route_target")
+                                               for element in elements) == 1
             for element in sorted(elements, key=lambda row: row["role"] == "lighting"):
                 element_id = element["id"]
                 if element["role"] == "mirror":
@@ -557,7 +558,7 @@ def add_source_casework_parts(parts, inventory, analyze, geometry, *, input_rows
                     values = element["kelvin_values"]
                     refs = [f"{ref['view_id']}:{ref['annotation_id']}" for ref in element["source_refs"]]
                     length = (_source_lighting_length(element, scope["parts"], readings.get(ident, {}))
-                              if single_lighting_note else None)
+                              if single_general_lighting_note and not element.get("route_target") else None)
                     if (length is None and pdf is not None and views and item["kind"] == "block"
                             and analyze["islands"].get(readings[ident].get("depth", {}).get("view_id")) == "Top view"):
                         from tools.estimation_casework_part_geometry import casework_lighting_span
@@ -567,6 +568,7 @@ def add_source_casework_parts(parts, inventory, analyze, geometry, *, input_rows
                         **part("led_strip_run", 1 if length else element.get("quantity"), material="LED strip",
                                length=length or _assumed(None, dict.fromkeys(refs))),
                         "inventory_item_id": element_id, "instance_ref": element_id, "unit": "run",
+                        **({"route_target": element["route_target"]} if element.get("route_target") else {}),
                         "colour_temperature_k": values[0] if len(values) == 1 else None,
                         "colour_temperature_status": {0: "temperature_pending", 1: "source_reading"}.get(
                             len(values), "temperature_conflict"),

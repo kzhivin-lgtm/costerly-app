@@ -49,6 +49,30 @@ def test_plinth_uses_only_visible_runs_and_prefers_an_explicit_height():
     assert [(r["quantity"], r["dimensions"]["length"]["mm"]) for r in parts] == [(1, 1600), (1, 1200)]
 
 
+@pytest.mark.parametrize("same_datum", [True, False])
+def test_side_height_requires_both_witnesses_and_a_shared_datum(monkeypatch, same_datum):
+    from tools import estimation_casework_part_geometry as part_geometry
+
+    views = {"end": {"view_id": "end", "object_id": "joinery", "page": 1, "width": 1000, "height": 1000}}
+    printed = {"end": [
+        {"source_id": "footprint", "axis": "x", "value_mm": 520, "bounds": [600, 830]},
+        {"source_id": "upper", "axis": "y", "value_mm": 831, "bounds": [500, 910], "across": 280},
+        {"source_id": "lower", "axis": "y", "value_mm": 679, "bounds": [575, 910 if same_datum else 940], "across": 360},
+    ]}
+    lines = [(8, .1, ((270, 500), (630, 500))), (9, .1, ((350, 575), (645, 575)))]
+    monkeypatch.setattr(part_geometry, "_native_lines", lambda *_: lines)
+    args = ({"mm": 141, "refs": ["front-face"]}, {"value_mm": 520}, {"object_id": "joinery"},
+            views, {"end": "Side view"}, printed, object())
+    height = part_geometry._face_height_from_side(*args)
+    if same_datum:
+        assert height["mm"] == 152 and height["basis"] == "shared_floor_difference"
+        assert {"upper", "lower", "front-face"} <= set(height["refs"])
+    else:
+        assert height is None
+    lines.pop()
+    assert part_geometry._face_height_from_side(*args) is None
+
+
 def test_equal_horizontal_drawers_preserve_individual_dimension_or_stack():
     view = {"view_id": "view-1", "width": 1000, "height": 1000, "candidates": [
         {"id": "A", "bbox": [10, 10, 130, 60]},

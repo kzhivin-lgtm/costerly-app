@@ -621,10 +621,12 @@ def _bind_strict(raw,observed,ledger,anchors=None,views=None,detail_frames=None)
             verified_edge = sizes.get("thickness", {}).get("native_edge_thickness_proof")
             if verified_edge:
                 group_used.update(_edge_ids(verified_edge))
-            rejected.extend(issues)
             bound.append({"id":"surface-"+sha256(json.dumps(sorted(owned_ids)).encode()).hexdigest()[:20],
                           "observations":physical_observations,"dimensions":sizes,
                           **({"supporting_observations":context} if physical is not None else {})})
+            rejected.extend({**issue, "surface_id": bound[-1]["id"]}
+                            if issue["reason"] == "conflicting_dimensions_for_physical_surface" else issue
+                            for issue in issues)
             if role == "worktop":
                 conflicts = {issue["axis"]: issue["candidates"] for issue in issues
                              if issue["reason"] == "conflicting_dimensions_for_physical_surface"}
@@ -1253,7 +1255,20 @@ views, prices or unrelated changes.
     detail_view_ids = {frame["view_id"] for frame in detail_frames.values()}
 
     def issues(result, *, search_for_thickness=False):
-        rows=list(result["audit"].get("rejected",()))
+        verified_surfaces = set()
+        for component in result["components"]:
+            surfaces = component["surfaces"]
+            if (component["role"] != "worktop" or len(surfaces) != 1
+                    or not surfaces[0].get("dimension_conflicts", {}).get("width")):
+                continue
+            oid = component["object_id"]
+            sizes = [_measure_surface(surfaces[0], oid, analyze, views, geometry)]
+            if profile := _linked_worktop_profile(surfaces, oid, views, geometry, analyze, sizes):
+                component["verified_plan_outline"] = profile
+                verified_surfaces.add((oid, surfaces[0]["id"]))
+        rows = [row for row in result["audit"].get("rejected", ())
+                if not (row.get("reason") == "conflicting_dimensions_for_physical_surface" and row.get("axis") == "width"
+                        and (row.get("object_id"), row.get("surface_id")) in verified_surfaces)]
         rows.extend({**issue,"object_id":reading["object_id"],"block_id":reading["block_id"]}
                     for reading in result.get("critical_dimensions", ()) for issue in reading.get("rejected", ())
                     if issue.get("reason") != "estimate_refined_by_stronger_evidence")
@@ -1264,7 +1279,8 @@ views, prices or unrelated changes.
             for surface in c["surfaces"]:
                 sizes=_measure_surface(surface,c["object_id"],analyze,views,geometry)
                 axes=("length",) if c["role"]=="led_strip_run" else ("length","width")
-                if any(not sizes.get(axis,{}).get("mm") for axis in axes):
+                if ((c["object_id"], surface["id"]) not in verified_surfaces
+                        and any(not sizes.get(axis,{}).get("mm") for axis in axes)):
                     rows.append({"reason":"component_dimensions_unresolved","object_id":c["object_id"],
                                  "role":c["role"],"surface_id":surface["id"]})
                 if (search_for_thickness and c["role"] in {"worktop", "fixed_open_shelf"}
@@ -1296,6 +1312,7 @@ views, prices or unrelated changes.
         owners = {issue.get("object_id") for issue in initial_issues}
         correction_scope = owners if owners <= active and owners else active
         accepted_ids={c["id"] for c in result["components"]}
+        verified_plan_ids = {c["id"] for c in result["components"] if c.get("verified_plan_outline")}
         original_groups=initial_raw.get("components",()) if isinstance(initial_raw,dict) else ()
         def identity(raw_group):
             item=bind_components({"components":[raw_group]})
@@ -1304,6 +1321,9 @@ views, prices or unrelated changes.
         preserved=[]
         for c,bound in originals:
             if not bound or bound["id"] not in accepted_ids:
+                continue
+            if bound["id"] in verified_plan_ids:
+                preserved.append(c)
                 continue
             check=bind_components({"components":[c]})
             invalid_notes=[issue.get("supplied") for issue in check["audit"]["rejected"]]
@@ -1486,7 +1506,7 @@ def _measure_surface(surface,oid,analyze,views,geometry):
     return sizes
 
 
-def _verified_plan_outline(surface, oid, sizes, views, geometry):
+def _verified_plan_outline(surface, oid, sizes, views, geometry, *, fit_source_dimensions=False):
     from tools.estimation_worktop_geometry import measured_plan_surface
     from use_cases.estimation_geometry_scale import corroborated_scale
 
@@ -1509,11 +1529,18 @@ def _verified_plan_outline(surface, oid, sizes, views, geometry):
         if not calibration:
             continue
         scale, anchor = calibration
-        extents = sorted((max(axis) - min(axis)) * scale for axis in zip(*outline["polygon_px"]))
-        if all(abs(a - b) <= max(12, .08 * b) for a, b in zip(extents, known)):
+        extents = [max(axis) - min(axis) for axis in zip(*outline["polygon_px"])]
+        axes = sorted(range(2), key=extents.__getitem__)
+        if all(abs(extents[axis] * scale - size) <= max(12, .08 * size)
+               for axis, size in zip(axes, known, strict=True)):
             points = outline["polygon_px"]
             origin = tuple(min(axis) for axis in zip(*points))
-            return {**outline, **measured_plan_surface(points, (scale, scale), origin),
+            scales = [scale, scale]
+            if fit_source_dimensions and all(sizes[key].get("basis") in {"printed_dimension", "source_note_dimension"}
+                                             for key in ("length", "width")):
+                for axis, size in zip(axes, known, strict=True):
+                    scales[axis] = size / extents[axis]
+            return {**outline, **measured_plan_surface(points, scales, origin),
                     "scale_ref": anchor["source_id"]}
     return None
 
@@ -1532,7 +1559,8 @@ def _linked_worktop_profile(surfaces, oid, views, geometry, analyze, sizes):
         return None
     if len(surfaces) == 1:
         readings = surfaces[0].get("dimension_conflicts", {}).get("width", ())
-        length = sizes[0].get("length", {}).get("mm")
+        length_reading = sizes[0].get("length", {})
+        length = length_reading.get("mm")
         depth_by_span = {}
     else:
         readings = [dimensions.get("width", {}) for dimensions in sizes]
@@ -1595,11 +1623,12 @@ def _linked_worktop_profile(surfaces, oid, views, geometry, analyze, sizes):
         lo, hi = axis_pixels(views[front], row)
         if lo >= left - tolerance and hi <= right + tolerance:
             spans[lo, hi, row["value_mm"]] = row
+    whole_spans = {key for key in spans if abs(key[0] - left) <= tolerance and abs(key[1] - right) <= tolerance}
     frontage = []
     for zone in zones.values():
         l, r = zone["support_span"]
-        choices = [(lo, hi, row) for (lo, hi, _), row in spans.items()
-                   if min(r, hi) - max(l, lo) >= .95 * (r - l)]
+        choices = [(lo, hi, row) for (lo, hi, mm), row in spans.items()
+                   if (lo, hi, mm) not in whole_spans and min(r, hi) - max(l, lo) >= .95 * (r - l)]
         if len(choices) != 1:
             break
         frontage.extend(choices)
@@ -1607,11 +1636,28 @@ def _linked_worktop_profile(surfaces, oid, views, geometry, analyze, sizes):
     complete = (len(frontage) == len(zones) and abs(frontage[0][0] - left) <= tolerance
                 and abs(frontage[-1][1] - right) <= tolerance
                 and all(abs(a[1] - b[0]) <= 2 for a, b in zip(frontage, frontage[1:])))
-    profile = stepped_plan_surface(views[view_ids.pop()], list(zones.values()), printed,
-                                   [row for _, _, row in frontage] if complete else [])
-    if profile and (not length or abs(profile["length_mm"] / length - 1) <= .08):
-        return profile
-    return None
+    frontage_anchors = [row for _, _, row in frontage] if complete else []
+    profile = stepped_plan_surface(views[view_ids.pop()], list(zones.values()), printed, frontage_anchors)
+    if not profile:
+        return None
+    whole_span_lengths = {mm for _, _, mm in whole_spans}
+    if frontage_anchors:
+        measured_length = sum(row["value_mm"] for row in frontage_anchors)
+        if any(abs(measured_length - mm) > max(2, .01 * mm) for mm in whole_span_lengths):
+            return None
+    if len(surfaces) == 1:
+        anchor = length_reading.get("normalized_dimension_anchor", {})
+        if any(anchor.get("source_id") == row["source_id"] for row in frontage_anchors):
+            # A witnessed segment remains a direct measurement of that segment.
+            profile["partial_length_reading"] = length_reading
+            length = None
+    if length:
+        whole_span_lengths.add(length)
+    if any(abs(profile["length_mm"] / mm - 1) > .08 for mm in whole_span_lengths):
+        return None
+    if frontage_anchors:
+        profile["frontage_measurements"] = frontage_anchors
+    return profile
 
 
 def _nonrectangular_outline(outline):
@@ -1898,6 +1944,27 @@ def finalize_surface_dimensions(component, measured, geometry, analyze, views, t
                            "unresolved_source": prior}
 
 
+def _casework_supports_shelf(component, analyze, views):
+    oid = component["object_id"]
+    blocks = analyze.get("objects", {}).get(oid, {}).get("planner", {}).get("blocks", ())
+    for region in _surface_regions(component):
+        vid = region["view_id"]
+        view = {**views[vid], "projection": analyze["islands"].get(vid)}
+        physical = region.get("physical_source")
+        edge = _native_edge(physical, {vid: view})
+        if not edge:
+            continue
+        left, _, right, _ = physical["bbox_crop_1000"]
+        left, right = left * view["width"] / 1000, right * view["width"] / 1000
+        bottom = edge["edge_y"][1] * view["height"] / 1000
+        if any(row["view_id"] == vid and abs(t - bottom) <= 2
+               and min(r, right) - max(l, left) >= .8 * (right - left)
+               for block in blocks for row in source_appearance_boxes(block, views, object_id=oid)
+               for l, t, r, _ in (row["bbox"],)):
+            return True
+    return False
+
+
 def _overlaps_operating_shelf_bay(component, planned, geometry):
     """Keep a broad fixed-shelf reading pending inside a proved moving-shelf bay."""
     if component["role"] != "fixed_open_shelf" or component.get("shelf_mounting") == "wall":
@@ -1989,17 +2056,20 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
                     measured[0][axis] = estimate
                 elif not supplied.get("mm"):
                     measured[0][axis] = estimate
-        plan_outlines = [_verified_plan_outline(s, oid, dims, views, geometry)
+        plan_outlines = [_verified_plan_outline(s, oid, dims, views, geometry,
+                                               fit_source_dimensions=role == "fixed_open_shelf")
                          for s, dims in zip(component["surfaces"], measured)]
         if role == "worktop" and len(measured) == 1 and not plan_outlines[0]:
-            profile = _linked_worktop_profile(component["surfaces"], oid, views, geometry, analyze, measured)
+            profile = component.get("verified_plan_outline") or _linked_worktop_profile(
+                component["surfaces"], oid, views, geometry, analyze, measured)
             if profile:
                 from use_cases.estimation_cb_geometry_parts import dimension
 
                 plan_outlines[0] = profile
                 for axis in ("length", "width"):
                     previous = measured[0].get(axis, {})
-                    if not previous.get("mm") or previous.get("basis") == "scaled_projection":
+                    if (not previous.get("mm") or previous.get("basis") == "scaled_projection"
+                            or (axis == "length" and profile.get("partial_length_reading"))):
                         measured[0][axis] = {
                             **dimension(profile[f"{axis}_mm"], "scaled_projection", profile["source_refs"]),
                             "reason": "Approximate outer extent of the linked continuous plan.",
@@ -2085,7 +2155,9 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
         row.update(instance_ref=ident,inventory_item_id=target["id"] if target else ident,count_refs=[ident],
                    quantity_basis="one distinct source-observed component",source_component_binding=deepcopy(component),construction_policy=VERSION)
         if role == "fixed_open_shelf" and component.get("shelf_mounting") in SHELF_MOUNTING_TYPES:
-            row["shelf_mounting"] = component["shelf_mounting"]
+            mounting = component["shelf_mounting"]
+            row["shelf_mounting"] = ("unknown" if mounting == "casework" and
+                                     not _casework_supports_shelf(component, analyze, views) else mounting)
         if internal:
             cabinet, _, _ = internal
             scope_id = cabinet["block_id"]

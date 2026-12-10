@@ -2,10 +2,19 @@
 
 from collections import defaultdict
 from math import hypot
+import re
 
 from tools.estimation_native_islands import inside
 from tools.probe_cb_block_boundaries import rectangular
 from use_cases.estimation_v9_inventory import lighting_temperature_readings
+from use_cases.manufacturing_lexicon import normalize_hebrew
+
+
+_TOP_PANEL = re.compile(r"\b(?:lid|top (?:panel|surface)|cover panel|крышк\w*|верхн\w* панел\w*|(?:ה)?מכסה)\b")
+
+
+def _route_target(readings):
+    return "top_panel" if any(_TOP_PANEL.search(normalize_hebrew(row["literal"])) for row in readings) else None
 
 
 def _point_distance(point, box):
@@ -217,23 +226,31 @@ def resolve_lighting_ownership(inventory, analyze, geometry, views):
                 continue
             owners = sorted(set.union(*per_tip))
             continuous = _continuous_contour(tips, view) if len(owners) > 1 else None
-            routed.append((vid, annotation, readings, owners, continuous))
+            routed.append((vid, annotation, readings, owners, continuous, per_tip))
 
         bindings = {}
         by_scope = defaultdict(list)
-        for vid, annotation, readings, owners, continuous in sorted(
+        for vid, annotation, readings, owners, continuous, per_tip in sorted(
                 routed, key=lambda row: (len(row[3]), row[0], row[1])):
             scopes = [None] if continuous else owners
             values = sorted({value for row in readings for value in row["kelvin_values"]})
+            target = _route_target(readings)
             bindings[vid, annotation] = []
             for block_id in scopes:
                 existing = [item for item in by_scope[block_id] if item["kelvin_values"] == values
+                            and item.get("route_target") == target
                             and all(ref["view_id"] != vid for ref in item["source_refs"])]
+                owned_readings = readings
+                if target and block_id is not None:
+                    owned_tips = {tuple(tip["xy_px"]) for tip, tip_owners in zip(readings[0]["tips"], per_tip, strict=True)
+                                  if block_id in tip_owners}
+                    owned_readings = [{**row, "tips": [tip for tip in row["tips"] if tuple(tip["xy_px"]) in owned_tips]}
+                                      for row in readings]
                 # A multi-target note in another projection can corroborate a
                 # unique already-located section in each Block.
                 if len(existing) == 1 and len(owners) > 1 and block_id is not None:
                     item = existing[0]
-                    item["source_refs"].extend(readings)
+                    item["source_refs"].extend(owned_readings)
                 else:
                     ident = f"lighting:{block_id or 'shared'}:{vid}:{annotation}"
                     basis = "continuous_cross_block_contour" if continuous else "leader_targets_in_block"
@@ -241,9 +258,11 @@ def resolve_lighting_ownership(inventory, analyze, geometry, views):
                         basis = "leader_targets_in_matched_elevation_and_plan"
                     item = {"id": ident, "kind": "element", "role": "lighting",
                             "quantity": 1 if continuous else None,
-                            "source_refs": list(readings), "kelvin_values": values, "children": [],
+                            "source_refs": list(owned_readings), "kelvin_values": values, "children": [],
                             "attached_block_ids": [block_id] if block_id else owners,
                             "ownership_basis": basis}
+                    if target:
+                        item["route_target"] = target
                     if continuous:
                         item["continuous_contour_id"] = continuous
                     (blocks[block_id]["children"] if block_id else obj["items"]).append(item)
