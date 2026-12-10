@@ -115,8 +115,8 @@ def lower_structure(contours, occupied):
     if len(candidates) != 1:
         return [], []
     rail, members = candidates[0]
-    blocks = [{"basis": "assumed_lower_frame_split", "members": members[index:index + 3], "rail": rail}
-              for index in range(0, len(members), 3)]
+    # A shared physical frame does not imply a new cabinet every three faces.
+    blocks = [{"basis": "assumed_lower_frame_split", "members": members, "rail": rail}]
     return blocks, [rail]
 
 

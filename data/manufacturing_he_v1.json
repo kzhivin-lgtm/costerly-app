@@ -2735,7 +2735,19 @@
       "english": "coat hook",
       "status": "curated_seed",
       "interpretation": "context_required",
-      "rule": "An individually mounted hook for clothing. Distinguish from rails, cable hardware and light fixtures. Preserve the evidence for each separate hook."
+      "rule": "An individually mounted hook for clothing. Distinguish from rails, cable hardware and light fixtures. Preserve the evidence for each separate hook.",
+      "aliases": [
+        "coat hooks",
+        "clothes hook",
+        "clothes hooks",
+        "hooks for clothes",
+        "garment hook",
+        "garment hooks",
+        "крючок",
+        "крючки",
+        "крючок для одежды",
+        "крючки для одежды"
+      ]
     },
     {
       "id": "hardware.edge_handle",

@@ -1,3 +1,4 @@
+import {clickDisclosure} from './disclosure.mjs';
 import { statePath, reportPath, fixturePath, chromeOptions, expandMaterials, checkWorkflowActionTypography, checkHeaderButtonTypography, checkBrandAlignment, checkInputAxes } from './support.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -227,16 +228,16 @@ try {
    assert.ok(axis.titleBottom<=axis.labelTop&&Math.abs(axis.right)<1,JSON.stringify(axis));
   }
   await page.screenshot({path:reportPath('object-details-compact-'+cfg.name+'.png'),fullPage:true});
-  await materials.locator(':scope > summary').click();
+  await clickDisclosure(materials.locator(':scope > summary'));
   report['materialGroups_'+cfg.name]=await checkMaterialGroupDisclosures(core,frame);
-  await labor.locator(':scope > summary').click();
+  await clickDisclosure(labor.locator(':scope > summary'));
   await page.screenshot({path:reportPath('material-labor-presentation-'+cfg.name+'.png'),fullPage:true});
   await expandMaterials(core);
   const production=labor.locator('[data-cost-band="part-production"]');
   const assemblyStage=labor.locator('[data-cost-band="assembly-stage"]');
   for(const parent of [production,assemblyStage]){
    assert.equal(await parent.evaluate(node=>node.open),false);
-   await parent.locator(':scope > summary').click();
+   await clickDisclosure(parent.locator(':scope > summary'));
   }
   assert.equal(await materials.locator('.object-detail-material-column-headings > div').first().innerText(),'');
   assert.equal(await labor.locator('.object-detail-cost-column-headings > div').first().innerText(),'');
@@ -281,7 +282,7 @@ try {
   assert.equal(alignment.header,alignment.originalColor);
   assert.equal(alignment.cell,'rgba(0, 0, 0, 0)');
   const preparation=labor.locator('[data-cost-band="preparation-packing"]');
-  await preparation.locator(':scope > summary').click();
+  await clickDisclosure(preparation.locator(':scope > summary'));
   const metricsVisibility=async(parent,visible)=>{
    assert.equal(await parent.locator(':scope > summary .object-detail-cost-title').isVisible(),true);
    for(const column of ['hours','pay','taxes','total'])
@@ -289,9 +290,9 @@ try {
   };
   for(const parent of [production,assemblyStage,preparation]){
    await metricsVisibility(parent,false);
-   await parent.locator(':scope > summary').click();
+   await clickDisclosure(parent.locator(':scope > summary'));
    await metricsVisibility(parent,true);
-   await parent.locator(':scope > summary').click();
+   await clickDisclosure(parent.locator(':scope > summary'));
    await metricsVisibility(parent,false);
   }
   // Opening nested native details must retain the header's numeric axes and
@@ -337,12 +338,12 @@ try {
    await summary.press('Space');
    assert.equal(await band.evaluate(node=>node.open),initial);
   }
-  await overhead.locator(':scope > summary').click();
+  await clickDisclosure(overhead.locator(':scope > summary'));
   const group=overhead.locator('details.object-detail-group').first();
   assert.ok(await overhead.locator('.object-detail-group').count()>0);
   assert.equal(await group.evaluate(n=>n.open),false);
   const closedColor=await group.locator(':scope > summary').evaluate(n=>getComputedStyle(n).backgroundColor);
-  await group.locator(':scope > summary').click();
+  await clickDisclosure(group.locator(':scope > summary'));
   assert.equal(await group.locator('.object-detail-table-row').first().isVisible(),true);
   assert.notEqual(await group.locator(':scope > summary').evaluate(n=>getComputedStyle(n).backgroundColor),closedColor);
   assert.equal(await overhead.locator('.object-detail-overhead-column-headings').count(),1);
@@ -357,14 +358,14 @@ try {
   });
   assert.ok(overheadAxes.cost<1 && overheadAxes.rows.every(row=>row.every(x=>x<1)),JSON.stringify(overheadAxes));
 
-  await overhead.locator(':scope > summary').click();
+  await clickDisclosure(overhead.locator(':scope > summary'));
   await sheet.locator(':scope > summary .object-detail-cost-title').click();
-  await labor.locator('.object-detail-cnc-elements .object-detail-elements > summary').click();
+  await clickDisclosure(labor.locator('.object-detail-cnc-elements .object-detail-elements > summary'));
   await assembly.locator(':scope > summary .object-detail-cost-title').click();
   assert.match(await assembly.innerText(),/Taxes & social/i);
   await page.screenshot({path:reportPath('object-cost-hierarchy-'+cfg.name+'.png'),fullPage:true});
-  await materials.locator(':scope > summary').click();
-  await labor.locator(':scope > summary').click();
+  await clickDisclosure(materials.locator(':scope > summary'));
+  await clickDisclosure(labor.locator(':scope > summary'));
   for(const band of [materials,labor]){
    assert.equal(await band.evaluate(node=>node.open),false);
    assert.equal(await band.locator(':scope > summary .object-detail-cost-value').last().isVisible(),true);

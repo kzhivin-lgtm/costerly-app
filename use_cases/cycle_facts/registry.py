@@ -231,6 +231,40 @@ def measurement_anchors(records):
     ) for row in records}
 
 
+def dimension_strength(value):
+    """Evidence quality, not presence of an arbitrary proof dictionary."""
+    basis = value.get('basis', value.get('method'))
+    refs = value.get('refs') or [s.get('source_id') for s in value.get('sources', ()) if s.get('source_id')]
+    if not value.get('mm', value.get('value_mm')):
+        return 0
+    if basis in {'source_note_dimension', 'printed_dimension', 'ocr_material_note', 'source'} and refs:
+        return 3
+    if basis in {'scaled_projection', 'construction_assumption'}:
+        proof=value.get('dimension_proof',{})
+        literal=value if value.get('source_quote') else proof
+        if refs and literal.get('source_quote') and (literal.get('axis_binding') or literal.get('normalized_dimension_anchor') or literal.get('literal_source')):
+            return 2  # Value is sourced; physical ownership may still be contextual.
+        return 1 if any(v.get('projection_binding') or v.get('projection_measurement') for v in (value,proof)) else 0
+    return 2 if refs else 0
+
+
+def select_dimension(before, after):
+    """Keep proved values; refine an estimate only with stronger evidence.
+
+    Equal-strength disagreement is a conflict for the existing corrective pass,
+    never a silent last-writer replacement. Source observations stay untouched.
+    """
+    if not before or not before.get('mm'):
+        return after, None
+    if not after or not after.get('mm'):
+        return before, None
+    if abs(before['mm'] - after['mm']) <= 0.001:
+        return (after if dimension_strength(after) > dimension_strength(before) else before), None
+    if dimension_strength(after) > dimension_strength(before):
+        return after, {'reason':'estimate_refined_by_stronger_evidence', 'before':before, 'after':after}
+    return before, {'reason':'dimension_evidence_conflict', 'before':before, 'after':after}
+
+
 def can_refine_dimension(before, after):
     if before.get('mm') == after.get('mm'):
         return True

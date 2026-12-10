@@ -36,7 +36,7 @@ def _regular_hook_row(frame, paths):
     circles = [path["rect"] for path in paths
                if .005 * frame.width <= path["rect"].width <= .07 * frame.width
                and .90 <= path["rect"].height / path["rect"].width <= 1.10
-               and len(path["items"]) == 4 and all(item[0] == "c" for item in path["items"])
+               and path["items"] and all(item[0] == "c" for item in path["items"])
                and abs(path["items"][0][1] - path["items"][-1][-1]) <= .05 * path["rect"].width]
     rings = [outer for outer in circles if any(
         .18 <= inner.width / outer.width <= .8 and outer.contains(inner)
@@ -159,6 +159,13 @@ def recover_interior_casework(parts, inventory, views, pdf):
                        and (scope["parts"][0].get("source_component_binding") or {}).get("shelf_mounting") == "casework"
                        and _from_view(scope["parts"][0], vid)]
         existing = [*old_shelves, *(scope["parts"][0] for scope in provisional)]
+        from use_cases.cycle_facts.registry import dimension_strength
+        if any(dimension_strength(d) >= 2 for p in existing for d in p.get("dimensions", {}).values()):
+            cabinet.setdefault("geometry_review_candidates", []).append({
+                "reason":"native_interior_disagrees_with_source_backed_parts",
+                "view_id":vid,"shelf_regions":[list(box) for box in shelf_boxes],
+                "protected_inventory_ids":[p.get("inventory_item_id") for p in existing]})
+            continue
         if any(not _from_view(p, vid) or p.get("material_note") or p.get("manufacturing_requirements")
                or p.get("source_requirement_ids") for p in existing):
             continue

@@ -396,6 +396,131 @@ def straight_casework(roles, candidates, printed, measure_one, front_counts):
     return result
 
 
+def _face_direction(face):
+    """Use the longest continuous, nonvertical edge of a facade leaf."""
+    points = face["polygon"]
+    edges = [(abs(x1 - x0), (y1 - y0) / (x1 - x0))
+             for (x0, y0), (x1, y1) in zip(points, [*points[1:], points[0]])
+             if x1 != x0 and abs(y1 - y0) < abs(x1 - x0)]
+    return max(edges, default=(0, None))[1]
+
+
+def _facade_runs(plan, front, view):
+    from statistics import median
+
+    contours = {row["id"]: row for row in view["candidates"]}
+    leaves = {row["candidate_id"] for row in front["faces"]
+              if row["view_id"] == view["view_id"] and row["role"] in
+              {"drawer", "hinged_door", "lift_up", "fixed_panel"}}
+    runs = []
+    for block in plan["blocks"]:
+        faces = [contours[cid] for cid in block["appearances"].get(view["view_id"], ()) if cid in leaves]
+        if len(faces) < 2:
+            continue
+        slopes = [_face_direction(face) for face in faces]
+        if None in slopes or max(slopes) - min(slopes) > .06:
+            continue
+        box = envelope(face["bbox"] for face in faces)
+        slope = median(slopes)
+        matching = [rows for direction, rows in runs if abs(direction - slope) <= .06]
+        if len(matching) > 1:
+            return []
+        row = (block["id"], box[0], box[2] - box[0])
+        if matching:
+            matching[0].append(row)
+        else:
+            runs.append((slope, [row]))
+    return [rows for _, rows in runs]
+
+
+def _bounded_facades(views, printed, plan, measure_one):
+    """A facade span must match an independently measured plan footprint."""
+    scale = isotropic_scale(plan, printed)
+    if not scale:
+        return {}
+    result = {}
+    for view in views:
+        matches = []
+        for line in printed.get(view["view_id"], ()):
+            if line["axis"] != "x":
+                continue
+            low, high = axis_pixels(view, line)
+            tolerance = max(3, .08 * (high - low))
+            faces = [row for row in view["candidates"] if rectangular(row)
+                     and low - tolerance <= row["bbox"][0] < row["bbox"][2] <= high + tolerance
+                     and row["bbox"][3] - row["bbox"][1] >= .07 * view["height"]]
+            if len(faces) < 2:
+                continue
+            x0, y0, x1, y1 = envelope(row["bbox"] for row in faces)
+            if max(abs(low - x0), abs(high - x1)) > tolerance:
+                continue
+            footprint_matches = []
+            for footprint in plan["candidates"]:
+                if not rectangular(footprint):
+                    continue
+                bounds = footprint["bbox"]
+                for axis in ("x", "y"):
+                    size = bounds[2] - bounds[0] if axis == "x" else bounds[3] - bounds[1]
+                    short = bounds[3] - bounds[1] if axis == "x" else bounds[2] - bounds[0]
+                    if size <= 1.6 * short or abs(size * scale[0] / line["value_mm"] - 1) > .07:
+                        continue
+                    depth_axis = "y" if axis == "x" else "x"
+                    depth = measure_one(plan, depth_axis, bounds[1::2] if axis == "x" else bounds[::2],
+                                        ("rear footprint edge", "front footprint edge"), [footprint["id"]])
+                    if depth.get("method") == "printed_dimension":
+                        footprint_matches.append((footprint, axis, depth))
+            if len(footprint_matches) != 1:
+                continue
+            footprint, axis, depth = footprint_matches[0]
+            ids = [face["id"] for face in faces]
+            width = measure_one(view, "x", (low, high), ("left cabinet edge", "right cabinet edge"), ids)
+            if width.get("value_mm") is None:
+                continue
+            height = measure_one(view, "y", (y0, y1), ("upper cabinet edge", "lower cabinet edge"), ids)
+            matches.append((axis, footprint["id"], low, high, {"width": width, "depth": depth, "height": height}))
+        if matches:
+            result[view["view_id"]] = matches
+    return result
+
+
+def match_facade_runs(plan, front, axono, elevations, top_views, printed, measure_one):
+    """Use drawing direction and independent width agreement to resolve whole sections."""
+    from itertools import permutations
+
+    runs = _facade_runs(plan, front, axono)
+    matches = []
+    if len(runs) < 2:
+        return {}
+    for top_view in top_views:
+        independently_bounded = _bounded_facades(elevations, printed, top_view, measure_one)
+        options = [rows for rows in independently_bounded.values()
+                   if len({row[0] for row in rows}) == 1 and len({row[1] for row in rows}) == len(rows)
+                   and all(a[3] <= b[2] for a, b in zip(sorted(rows, key=lambda row: row[2]),
+                                                       sorted(rows, key=lambda row: row[2])[1:]))]
+        if len(options) != len(runs) or len({rows[0][0] for rows in options}) != len(options):
+            continue
+        for order in permutations(options):
+            if any(len(run) != len(rows) for run, rows in zip(runs, order)):
+                continue
+            resolved = {}
+            for run, rows in zip(runs, order):
+                native = sorted(run, key=lambda item: item[1])
+                candidates = sorted(rows, key=lambda item: item[2])
+                # Allow mirrored views when unique relative widths establish their order.
+                orientations = []
+                for oriented in (candidates, list(reversed(candidates))) if len(candidates) > 1 else (candidates,):
+                    ratios = [section[2] / row[4]["width"]["value_mm"] for section, row in zip(native, oriented)]
+                    if max(ratios) <= 1.28 * min(ratios):
+                        orientations.append(oriented)
+                if len(orientations) != 1:
+                    break
+                for section, row in zip(native, orientations[0]):
+                    resolved[section[0]] = row[4]
+            if len(resolved) == sum(map(len, runs)):
+                matches.append(resolved)
+    return only(matches) or {}
+
+
 def resolve_casework_group(plan, front, views, projections, printed, observations, *, span, bind_dimension):
     roles = defaultdict(list)
     for block in plan["blocks"]:
@@ -439,6 +564,14 @@ def resolve_casework_group(plan, front, views, projections, printed, observation
         if not result:
             # The drawer section count and the matching rim on the plan provide the link.
             result = straight_casework(roles, owned_projections, printed, measure_one, front["instance_counts"])
+    # This correspondence is reusable when source-labelled sections do not
+    # form one of the established whole-object assembly patterns.
+    if not result:
+        result = match_facade_runs({"blocks": recognized}, front, source_view,
+            [view for key, view in views.items() if projections[key] in {"Front elevation", "Side view", "Rear view"}
+             and key in printed],
+            [view for view in owned_projections["Top view"] if view["view_id"] in printed],
+            printed, measure_one)
     unknown = {"value_mm": None, "method": "unresolved", "reason": "No separately bound physical boundary pair"}
     return {bid: {**dict.fromkeys(("width", "depth", "height"), unknown), **values} for bid, values in result.items()}
 
@@ -571,29 +704,59 @@ CRITICAL_GEOMETRY_POLICY = "critical_geometry_v1"
 _PRELIMINARY_CASEWORK_MM = {"depth": 450, "width_per_bay": 600, "height": 760, "tall_height": 2100}
 
 
+def critical_geometry_instructions():
+    """Contextual plausibility directs existing review, never defines source units."""
+    return """For each requested axis select the issued node_ref and describe the same assembly
+in its orthographic views using projection_bindings with issued view_id and contour_ids.
+Keep regions local to that node. Use bbox_px when a native contour is unavailable.
+horizontal_axis is your hypothesis about the drawing's x-axis. A return can show width
+in a side view. Cross-check it against linked spans, boundaries and dimension chains.
+Read ordinary dimension lines by their extension endpoints. A bare numeral needs no
+axis word. Keep original values and established units. Review exceptional proportions
+in context (review cues, NOT limits). Check for overall dimensions, adjacent parts or
+swapped axes before proposing a value. Leave ambiguous bindings open for estimation.
+Keep existing supported dimensions and report new evidence only for requested axes.
+"""
+
+
+def critical_geometry_review_reasons(measurements):
+    """Broad attention cues for casework, not acceptance ranges or clamps."""
+    reasons = {}
+    for axis, low, high in (("depth",120,1400),("height",250,3800),("width",200,6000)):
+        value = measurements.get(axis, {}).get("value_mm")
+        if value and (value < low or value > high):
+            reasons[axis] = "Unusual casework proportion: verify object/node meaning, physical axis and source ownership; explicit exceptions are allowed."
+    return reasons
+
+
 def critical_geometry_requests(analyze, geometry):
     """Code selects the nodes/axes whose absence propagates into the cut list."""
     from use_cases.estimation_node_contract import CASEWORK_BASES, critical_axes
 
     result = []
     for oid, obj in analyze["objects"].items():
-        readings = {b["block_id"]: b for b in geometry["objects"][oid]["blocks"]}
+        object_geometry = geometry["objects"][oid]
+        readings = {b["block_id"]: b for b in object_geometry["blocks"]}
         for block in obj["planner"]["blocks"]:
-            if not critical_axes(block):
-                continue
+            if not critical_axes(block) or (block["basis"] == "mirror_upright" and "mirror_faces" in object_geometry):
+                continue  # The current geometry contract measures glass separately from the envelope.
             measurements = readings[block["id"]]["measurements"]
+            review = critical_geometry_review_reasons(measurements)
             missing = [axis for axis in critical_axes(block)
                        if not measurements.get(axis, {}).get("value_mm") or (
                            measurements[axis].get("policy") == CRITICAL_GEOMETRY_POLICY
                            and measurements[axis].get("method") == "construction_assumption"
-                           and not measurements[axis].get("dimension_proof"))]
+                           and measurements[axis].get("dimension_proof", {}).get("basis") in {None,"construction_assumption","scaled_projection"})
+                       or axis in review]
             if missing:
                 from use_cases.estimation_node_contract import node_reference
                 result.append({"object_id": oid, "block_id": block["id"], "node_ref":node_reference(oid,block["id"]), "missing_axes": missing,
                                "appearances": block["appearances"], "basis": block["basis"],
                                "object_casework_count": sum(b["basis"] in CASEWORK_BASES | {"shared_drawer_frame"}
                                                             for b in obj["planner"]["blocks"]),
-                               "measurements": deepcopy(measurements)})
+                               "measurements": deepcopy(measurements), "review_reasons": review,
+                               "object_context": {key:value for key,value in analyze.get("understanding", {}).get(oid, {}).items()
+                                                  if key in {"name","description"}}})
     return result
 
 
@@ -613,10 +776,11 @@ def finalize_critical_geometry(analyze, geometry, *, resolved=()):
         raise ValueError("Critical geometry belongs to a foreign node")
     changed = []
     for oid, obj in analyze["objects"].items():
-        readings = {b["block_id"]: b for b in geometry["objects"][oid]["blocks"]}
+        object_geometry = geometry["objects"][oid]
+        readings = {b["block_id"]: b for b in object_geometry["blocks"]}
         for block in obj["planner"]["blocks"]:
-            if not critical_axes(block):
-                continue
+            if not critical_axes(block) or (block["basis"] == "mirror_upright" and "mirror_faces" in object_geometry):
+                continue  # The current geometry contract measures glass separately from the envelope.
             bid = block["id"]
             sizes = readings[bid]["measurements"]
             for axis in critical_axes(block):
@@ -624,7 +788,12 @@ def finalize_critical_geometry(analyze, geometry, *, resolved=()):
                 accepted = resolved_by_node.get((oid, bid), {}).get(axis)
                 if prior.get("value_mm"):
                     if not (accepted and prior.get("policy") == CRITICAL_GEOMETRY_POLICY
-                            and prior.get("method") == "construction_assumption" and not prior.get("dimension_proof")):
+                            and prior.get("method") == "construction_assumption"):
+                        continue
+                    from use_cases.cycle_facts.registry import select_dimension
+                    from use_cases.estimation_cb_geometry_parts import geometry_dimension
+                    selected, conflict = select_dimension(geometry_dimension(prior), accepted)
+                    if selected is not accepted:
                         continue
                     if (any(source.get("scale_assumption") for source in prior.get("sources", ()))
                             and abs(accepted["mm"] - prior["value_mm"]) > max(20, .15 * prior["value_mm"])):

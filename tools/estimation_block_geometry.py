@@ -434,8 +434,11 @@ def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_
                 ))[0],
                 span=span, bind_dimension=bind_dimension,
             )
+            from tools.estimation_casework_part_geometry import source_mirror_geometry
+
+            mirrors = source_mirror_geometry(obj, views, analyze["islands"], printed, readings, pdf)
             unknown = {"value_mm": None, "method": "unresolved"}
-            results[oid] = {"blocks": [
+            results[oid] = {"mirror_faces": mirrors, "blocks": [
                 {"block_id": block["id"], "basis": block["basis"],
                  "measurements": readings.get(block["id"], dict.fromkeys(("width", "depth", "height"), unknown))}
                 for block in obj["planner"]["blocks"]], "printed_dimensions": printed, "dimension_anchor_review": rejected_anchors}

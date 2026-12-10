@@ -13,7 +13,7 @@ def retained_component_callouts(view_id, readings, leaders):
          "role": row["role"], "source_text": row["source_text"], "tips": leaders[row["id"]]["tips"],
          "kind": "component_callout"}
         for row in readings["leader_readings"]
-        if row["role"] in {"glazed_zone", "lighting", "cover"} and row.get("source_text")
+        if row["role"] in {"glazed_zone", "lighting", "cover", "fixed_open_shelf"} and row.get("source_text")
     ]
 
 

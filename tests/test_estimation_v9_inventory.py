@@ -330,3 +330,52 @@ class TestEstimation9Inventory(unittest.TestCase):
         report = check_parts(self.analyze,reconcile_object_inventory(checked,parts),parts)["objects"]["o"]
         self.assertIn({"source_ref":"V1:shelf", "role":"pull_out_shelf", "reason":"front_part_pending_decomposition", "scope_ids":["B1"]},report["inventory_issues"])
         self.assertEqual(report["front_part_dispositions"][0]["status"],"pending_decomposition")
+
+
+def test_grouped_hook_reading_retains_literal_count_without_native_symbol_recipe():
+    from tools.estimation_v9_source_review import bind_findings,FRONT_ROLES
+    view={"view_id":"V1","object_id":"one","page":1,"bbox_normalized":[0,0,1,1]}
+    raw={"findings":[{"role":"coat_hook","scope":"block_member","bbox":[100,100,600,200],
+        "evidence":"Repeated clothes fittings","source_text":"8 coat hooks","quantity":8,
+        "quantity_basis":"printed_count"}]}
+    finding,=bind_findings(raw,page=1,roles=FRONT_ROLES,stage="front",view=view)
+    assert finding["source"]["quantity"]==8 and finding["source"]["source_text"]=="8 coat hooks"
+    raw["findings"][0].update(bbox=None,quantity=None,quantity_basis="unresolved")
+    unknown,=bind_findings(raw,page=1,roles=FRONT_ROLES,stage="front",view=view)
+    assert unknown["role"]=="coat_hook" and unknown["source"]["quantity"] is None
+
+
+def test_source_backed_shelf_is_not_replaced_by_native_recovery():
+    from unittest.mock import patch
+    import pymupdf
+    from use_cases.estimation_native_casework import recover_interior_casework
+    from use_cases.estimation_cb_geometry_parts import dimension
+    def dims(l,w,t,basis="construction_assumption"):
+        return {k:dimension(v,basis,["source-note"]) for k,v in [("length",l),("width",w),("thickness",t)]}
+    shelf={"role":"cabinet_shelf","inventory_item_id":"confirmed","dimensions":dims(1010,178,17,"source_note_dimension"),
+        "source_component_binding":{"surfaces":[{"observations":[{"source":{"view_id":"V1"}}]}]}}
+    scope={"block_id":"B1","parts":[{"role":"carcass_side","dimensions":dims(2300,183,17)},
+        {"role":"carcass_top","dimensions":dims(1580,183,17)},
+        {"role":"carcass_back","dimensions":dims(1580,2266,5)},shelf]}
+    parts={"objects":{"one":{"blocks":[scope],"shared_parts":[]}}}
+    inventory={"unassigned_source_findings":[{"source":{"view_id":"V1","source_text":"internal shelf"}}],
+        "objects":{"one":{"items":[{"id":"B1","children":[{"id":"confirmed"}]}],"source_review_findings":[]}}}
+    views={"V1":{"view_id":"V1","object_id":"one","page":1,"bbox_normalized":[0,0,1,1]}}
+    bays=[((0,0,300,900),[(0,100,300,110)]),((310,0,1000,900),[(310,100,1000,110),(310,200,1000,210)])]
+    with patch('use_cases.estimation_native_casework._native_paths',return_value=(pymupdf.Rect(0,0,1000,1000),pymupdf.Rect(0,0,1000,1000),[])),patch('use_cases.estimation_native_casework._interior_bays',return_value=bays):
+        recover_interior_casework(parts,inventory,views,None)
+    assert shelf in scope["parts"] and shelf["dimensions"]["length"]["mm"]==1010
+    assert scope["geometry_review_candidates"]
+
+
+def test_front_wire_schema_uses_provider_adapter_and_count_is_still_strict_locally():
+    from tools.estimation_v9_source_review import source_request,bind_findings,FRONT_ROLES
+    def request(*args,**kwargs):return {"output_config":{}}
+    wire=source_request(request,"system",[],roles=FRONT_ROLES,max_tokens=100)
+    quantity=wire["output_config"]["format"]["schema"]["properties"]["findings"]["items"]["properties"]["quantity"]
+    assert "minimum" not in quantity["anyOf"][0]
+    for invalid in (0,-1,1.2,True):
+        import pytest
+        with pytest.raises(ValueError,match="quantity"):
+            bind_findings({"findings":[{"role":"coat_hook","scope":"block_member","evidence":"Source fitting",
+                "bbox":None,"quantity":invalid,"quantity_basis":"visible_count"}]},page=1,roles=FRONT_ROLES,stage="test")

@@ -3730,6 +3730,32 @@ def install_object_detail_input_guard(
                 }
             }
 
+            // Local native disclosure only. Closed rows retain their full hit area;
+            // open rows close only beside the arrow/title. No rerun or IO.
+            function protectOpenDisclosure(event) {
+                if (event.detail === 0) return; // Native keyboard/assistive activation.
+                const target = event.target;
+                const summary = target?.closest?.("summary");
+                if (!summary || !summary.parentElement?.open ||
+                    !summary.matches(".object-detail-cost-summary, .object-detail-disclosure-summary, .object-detail-group-summary")) return;
+                if (target.closest("input, button, select, textarea, a, [contenteditable=true]")) return;
+                const title = summary.querySelector(".object-detail-cost-title, .object-detail-disclosure-title, .object-detail-group-title");
+                if (!title) return;
+                const range = parentDoc.createRange();
+                range.selectNodeContents(title);
+                const ink = range.getBoundingClientRect();
+                const box = title.getBoundingClientRect();
+                const style = parentWindow.getComputedStyle(title);
+                const pseudo = parentWindow.getComputedStyle(title, "::before");
+                const arrow = parseFloat(pseudo.width) || 0;
+                const left = Math.min(ink.left, box.left + (parseFloat(style.paddingLeft) || 0));
+                const right = Math.max(ink.right, left + arrow);
+                const selection = parentWindow.getSelection();
+                if ((selection && !selection.isCollapsed && title.contains(selection.anchorNode)) ||
+                    event.clientX < left - 8 || event.clientX > right + 8 ||
+                    event.clientY < box.top - 8 || event.clientY > box.bottom + 8) event.preventDefault();
+            }
+
             function handleNumericPointerDown(event) {
                 if (event.button !== 0) return;
                 const target = event.target;
@@ -4013,6 +4039,7 @@ def install_object_detail_input_guard(
             parentDoc.addEventListener("input", handleInput, true);
             parentDoc.addEventListener("change", changeFrontMaterial, true);
             parentDoc.addEventListener("change", changeSheetProcessingRoute, true);
+            parentDoc.addEventListener("click", protectOpenDisclosure, true);
             parentDoc.addEventListener("click", confirmWorkRoute, true);
             parentDoc.addEventListener("click", saveMaterialDraft, true);
             parentDoc.addEventListener("click", blockSaveNavigation, true);
@@ -4046,6 +4073,7 @@ def install_object_detail_input_guard(
                 parentDoc.removeEventListener("input", handleInput, true);
                 parentDoc.removeEventListener("change", changeFrontMaterial, true);
                 parentDoc.removeEventListener("change", changeSheetProcessingRoute, true);
+                parentDoc.removeEventListener("click", protectOpenDisclosure, true);
                 parentDoc.removeEventListener("click", confirmWorkRoute, true);
                 parentDoc.removeEventListener("click", saveMaterialDraft, true);
                 parentDoc.removeEventListener("click", blockSaveNavigation, true);

@@ -1,3 +1,4 @@
+import {clickDisclosure} from './disclosure.mjs';
 import {statePath,reportPath,chromeOptions} from './support.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync} from 'node:fs';
@@ -30,7 +31,7 @@ try{
    throw error;
   });
   assert.equal(await core.locator('[class*="st-key-price_catalog_row_"]').count(),0,'Closed catalog builds no row widgets');
-  await metal.locator('summary').click();
+  await clickDisclosure(metal.locator('summary'));
   await core.locator('.st-key-price_catalog_row_price-row-0').waitFor();
   // Streamlit streams row containers individually. The first row is not a
   // readiness receipt for all ten rows; retain the same ten-second deadline.
@@ -38,19 +39,19 @@ try{
   assert.equal(await core.locator('[class*="st-key-price_catalog_row_"]').count(),10,'Selected group renders while other catalog groups remain closed');
   const journal=readFileSync(statePath('browser-journal'),'utf8');
   if(width===1280)assert(!journal.includes('prices finished sources'),'Selected group must not wait for unrelated source-library read');
-  await metal.locator('summary').click();
+  await clickDisclosure(metal.locator('summary'));
   // Collapsing the native details hides rows immediately. Wait for Streamlit
   // to remove the preceding render before reopening or switching tabs.
   await core.locator('.st-key-price_catalog_row_price-row-0').waitFor({state:'detached'});
   await metal.locator('details:not([open])').waitFor({state:'attached'});
   assert.equal(await metal.locator('details').first().evaluate(node=>node.open),false,'Closed group hides its cached content');
-  await metal.locator('summary').click();
+  await clickDisclosure(metal.locator('summary'));
   await core.locator('.st-key-price_catalog_row_price-row-0').waitFor();
   assert.equal(readFileSync(statePath('browser-journal'),'utf8').split('prices started catalog').length-1,1,'Reopening reuses the prepared snapshot');
   assert.equal(await core.locator('[data-testid="stException"]').count(),0);
   await page.screenshot({path:reportPath('prices-lazy-'+width+'.png')});
   results.push({width,rows:10,closedRows:290,independentRead:true});
-  await metal.locator('summary').click();
+  await clickDisclosure(metal.locator('summary'));
   await core.locator('.st-key-price_catalog_row_price-row-0').waitFor({state:'detached'});
   await metal.locator('details:not([open])').waitFor({state:'attached'});
   assert.equal(await metal.locator('details').first().evaluate(node=>node.open),false,'Closed group hides its cached content');

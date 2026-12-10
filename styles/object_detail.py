@@ -540,6 +540,15 @@ def apply_object_detail_css() -> None:
             background: rgba(42, 31, 44, 0.045);
         }
         .object-detail-cost-summary::-webkit-details-marker { display: none; }
+        details[open] > :is(.object-detail-cost-summary, .object-detail-disclosure-summary, .object-detail-group-summary) {
+            cursor: default;
+        }
+        details[open] > summary :is(.object-detail-cost-title, .object-detail-disclosure-title, .object-detail-group-title) {
+            cursor: pointer;
+            width: max-content;
+            max-width: 100%;
+            justify-self: start;
+        }
         .object-detail-cost-summary:focus-visible {
             outline: 2px solid var(--color-accent);
             outline-offset: -3px;

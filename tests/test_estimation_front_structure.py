@@ -60,3 +60,14 @@ def test_supported_extension_requires_contact_on_side_and_plan():
     assert supported_extension_dimensions(views, projections, printed, bank, extension) is None
     side["candidates"][0] = _rect("body", [100, 100, 390, 800])
     assert supported_extensions(side) == []
+
+
+def test_fixed_furniture_remains_a_physical_front_but_external_context_does_not():
+    from tools.probe_estimation_v8_grounded_front import review_front_roles
+    observed={"view_id":"V1","candidate_id":"panel","role":"hinged_door","bbox_px":[0,0,100,200]}
+    fixed=review_front_roles([observed],[{**observed,"role":"fixed_surface","evidence":"Fixed furniture panel"}])
+    assert fixed["faces"][0]["role"] == "fixed_panel"
+    assert fixed["faces"][0]["candidate_id"] == "panel"
+    assert observed["role"] == "hinged_door"
+    for role in ("external_context","opening","duplicate"):
+        assert review_front_roles([observed],[{**observed,"role":role,"evidence":"Explicit exclusion"}])["faces"] == []

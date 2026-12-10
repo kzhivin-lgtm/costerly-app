@@ -96,54 +96,64 @@ from use_cases.estimation_node_contract import shelf_targets as _shelves_under_g
 
 
 def add_source_display_glass_parts(parts, inventory, analyze):
-    """Build lids and walls when each display glass arrow matches a distinct pull-out shelf."""
-    for oid, obj in inventory["objects"].items():
-        blocks = {block["id"]: block for block in analyze["objects"][oid]["planner"]["blocks"]}
-        scopes = {scope["block_id"]: scope for scope in parts["objects"][oid]["blocks"]}
-        faces = analyze["objects"][oid]["front"]["faces"]
+    """Compile one chosen glazing recipe per physical target, not per caption."""
+    for oid,obj in inventory["objects"].items():
+        blocks={b["id"]:b for b in analyze["objects"][oid]["planner"]["blocks"]}
+        scopes={b["block_id"]:b for b in parts["objects"][oid]["blocks"]}
+        faces=analyze["objects"][oid]["front"]["faces"]
         for item in obj["items"]:
-            if item["kind"] != "block" or item["id"] not in scopes:
+            if item["kind"]!="block" or item["id"] not in scopes:
                 continue
-            if any(child["role"] == "glass_box" for child in item["children"]):
-                continue
-            zones = [zone for zone in item["children"] if zone["role"] == "glazed_zone"]
-            if len(zones) != 1:
-                continue
-            zone, = zones
-            if zone.get("quantity") is not None or len(zone["source_refs"]) != 1:
-                continue
-            source, = zone["source_refs"]
-            if not source.get("tips"):
-                continue
-            shelves = [face for face in faces if face["role"] == "pull_out_shelf"
-                       and face["view_id"] == source["view_id"] and face.get("bbox_px")
-                       and face.get("candidate_id") in blocks[item["id"]].get("members", ())]
-            if not (matches := _shelves_under_glass_tips(source, shelves)):
-                continue
-            zone.update(quantity=len(matches), unit="glass_box",
-                        quantity_basis="one distinct pull-out shelf below each display glass arrow")
-            note_ref = f"{source['view_id']}:{source['annotation_id']}"
-            thickness = dimension(4, "owner_construction_rule", [note_ref])
-            scope = scopes[item["id"]]
-            height = scope.get("glass_box_height")
-            if not height or not height.get("mm"):
-                owner_height = scope.get("envelope", {}).get("height", {}).get("mm")
-                height = ( {**dimension(min(150,owner_height*.3),"construction_assumption",[note_ref]),
-                    "reason":"Preliminary display glazing clear-height norm within its known owning assembly.",
-                    "policy":"critical_geometry_v1"} if owner_height else dimension(None,"unresolved",[note_ref]))
-            if not scope["parts"]:
-                scope["construction_pending"] = True
-            shelves_by_ref = {row["instance_ref"]: row for row in scope["parts"]
-                              if row["role"] == "pull_out_shelf" and row.get("instance_ref")}
-            for cid in matches:
-                ref = f"{source['view_id']}:{cid}"
-                pending_size = dimension(None, "unresolved", [note_ref, ref])
-                shelf = shelves_by_ref.get(ref, {}).get("dimensions", {})
-                width, depth = (derived("construction_assumption", [shelf.get(axis, pending_size)],
-                                        lambda mm: mm, reason="Estimate the lid footprint from the matching pull-out shelf.")
-                                for axis in ("length", "width"))
-                scope["parts"].extend(glass_box_parts(
-                    width, depth, height, thickness, scope_id=zone["id"], ref=ref))
+            scope=scopes[item["id"]]
+            shelves=[f for f in faces if f["role"]=="pull_out_shelf" and f.get("bbox_px")
+                     and f.get("candidate_id") in blocks[item["id"]].get("members",())]
+            zones=[z for z in item["children"] if z["role"] in {"glazed_zone","glass_box"}]
+            # Box construction must be observed, not inferred from the word glass.
+            box_observed=any(z["role"]=="glass_box" for z in zones)
+            occupied={p.get("instance_ref") for p in scope["parts"]
+                      if p["role"] in {"glass_panel","glass_box_lid","glass_box_bottom"}}
+            for zone in zones:
+                targets={}
+                for source in zone["source_refs"]:
+                    if not source.get("tips"):
+                        continue
+                    local=[f for f in shelves if f["view_id"]==source.get("view_id")]
+                    matches=_shelves_under_glass_tips(source,local)
+                    for cid in matches:
+                        targets.setdefault((source["view_id"],cid),source)
+                if not targets:
+                    continue
+                zone["quantity"]=len(targets)
+                zone["unit"]="glass_box" if box_observed else "glass_panel"
+                zone["quantity_basis"]="distinct physical targets of retained glazing annotations"
+                for (vid,cid),source in targets.items():
+                    ref=f"{vid}:{cid}"
+                    if ref in occupied:
+                        continue
+                    occupied.add(ref)
+                    note_ref=f"{vid}:{source.get('annotation_id','source')}"
+                    # A norm is never mislabelled as an owner-proven measurement.
+                    thickness=dimension(4,"construction_assumption",[note_ref])
+                    pending=dimension(None,"unresolved",[note_ref,ref])
+                    shelf=next((p["dimensions"] for p in scope["parts"]
+                                if p["role"]=="pull_out_shelf" and p.get("instance_ref")==ref),{})
+                    width,depth=(derived("construction_assumption",[shelf.get(axis,pending)],lambda mm:mm,
+                        reason="Preliminary glazing footprint from its own supporting shelf.") for axis in ("length","width"))
+                    if not scope["parts"]:
+                        scope["construction_pending"]=True
+                    if box_observed:
+                        height=scope.get("glass_box_height")
+                        if not height or not height.get("mm"):
+                            body_h=scope.get("envelope",{}).get("height",{}).get("mm")
+                            height=({**dimension(min(150,body_h*.3),"construction_assumption",[note_ref]),
+                                     "reason":"Preliminary clear box height inside the owning assembly."}
+                                    if body_h else pending)
+                        additions=glass_box_parts(width,depth,height,thickness,scope_id=zone["id"],ref=ref)
+                    else:
+                        additions=[_sized("glass_panel",1,"tempered glass",width,depth,thickness,
+                            inventory_item_id=zone["id"],instance_ref=ref,
+                            construction_basis="Preliminary single glazing plane; box walls are not evidenced.")]
+                    scope["parts"].extend(additions)
 
 
 def power_supply_watts(length_mm, watts_per_m):
@@ -245,17 +255,21 @@ def _stock_notes(input_rows, source_objects):
                 continue
             for line in block["text"].splitlines():
                 label, colon, spec = line.partition(":")
+                if not colon:
+                    label = spec = line
                 words = re.findall(r"[^\W\d_]+", label.casefold())
                 values = MM_STOCK.findall(spec)
-                if not colon or len(words) != 2 or len(values) > 1 or re.search(r"\d\s*[–×xх-]\s*\d", spec):
+                if len(values) > 1 or re.search(r"\d\s*[–×xх-]\s*\d", spec):
                     continue
-                if words[1] != "material" and SequenceMatcher(
-                        None, words[1].translate(OCR_LOOKALIKES), "материал".translate(OCR_LOOKALIKES)).ratio() < .72:
+                normalized = [w.translate(OCR_LOOKALIKES) for w in words]
+                material_word = any(w in {"material","stock","sheet"} or SequenceMatcher(
+                    None,w,"материал".translate(OCR_LOOKALIKES)).ratio() >= .72 for w in normalized)
+                if not material_word and not material_rule_for_text(spec):
                     continue
-                first = words[0].translate(OCR_LOOKALIKES)
                 roles = [role for role, labels in STOCK_LABELS.items() if any(
-                    first == name or (len(first) >= 6 and SequenceMatcher(
-                        None, first, name.translate(OCR_LOOKALIKES)).ratio() >= .75) for name in labels)]
+                    word == name.translate(OCR_LOOKALIKES) or (len(word) >= 6 and SequenceMatcher(
+                        None,word,name.translate(OCR_LOOKALIKES)).ratio() >= .75)
+                    for word in normalized for name in labels)]
                 value = float(values[0].replace(",", ".")) if values else None
                 if len(roles) == 1 and (value > 0 if value is not None else material_rule_for_text(spec)):
                     evidence[oid][roles[0]].append((value, block["block_ref"], spec.strip()))
@@ -344,9 +358,9 @@ def _standalone_source_parts(item, callouts, *, readings, views, printed, facade
     from tools.estimation_casework_part_geometry import casework_closure_spans, casework_plinth_spans
 
     if item["role"] == "coat_hook":
-        return [{**part("coat_hook", item["quantity"], material="Coat hook"),
+        return [{**part("coat_hook", item.get("quantity") or 1, material="Coat hook"),
                  "unit": "piece", "inventory_item_id": item["id"], "instance_ref": item["id"],
-                 "quantity_basis": "source_evidence"}]
+                 "quantity_basis": "source_evidence" if item.get("quantity") else "construction_assumption"}]
     if item["role"] == "plinth" and item.get("quantity") == 1:
         if views and (runs := casework_plinth_spans(readings, views, printed)):
             return [{**part("plinth_visible_run", material="plinth stock", length=length,
@@ -358,7 +372,9 @@ def _standalone_source_parts(item, callouts, *, readings, views, printed, facade
     if item["role"] == "window_closure":
         refs = [f"{ref['view_id']}:{ref['annotation_id']}" for ref in item["source_refs"] if ref.get("annotation_id")]
         note = " ".join(callouts.get(ref, "") for ref in refs).casefold()
-        if ("фасадн" in note or "facade material" in note) and ("гипсокартон" in note or "drywall" in note):
+        if item.get("source_refs"):
+            # Ownership already identifies this as furniture closure. Gypsum
+            # remains external context, never a prerequisite to make its skin.
             item["quantity"] = 1
             unknown = _assumed(None, refs)
             length, height = (casework_closure_spans(item, readings, views, printed) if views else None) or (unknown, unknown)
@@ -366,6 +382,19 @@ def _standalone_source_parts(item, callouts, *, readings, views, printed, facade
                 "reason":"Interior drywall is building context, outside the furniture supply."}
             return [_sized("closure_exterior_skin", 1, "facade material", length, height, facade_thickness or unknown)]
     return []
+
+
+def _visible_bay_count(faces):
+    """Count side-by-side front spans, not the number in a vertical drawer stack."""
+    intervals = sorted({tuple(face["bbox_px"][i] for i in (0,2)) for face in faces if face.get("bbox_px")},
+                       key=lambda span:(span[1],span[0]))
+    end = None
+    count = 0
+    for left,right in intervals:
+        if end is None or left >= end - 2:
+            count += 1
+            end = right
+    return max(1,count)
 
 
 def add_source_casework_parts(parts, inventory, analyze, geometry, *, input_rows=(), detection=None, views=None, pdf=None):
@@ -397,7 +426,7 @@ def add_source_casework_parts(parts, inventory, analyze, geometry, *, input_rows
                     for face in faces:
                         roles[face["role"]].add((face["view_id"], face["candidate_id"]))
                     faces = list({(face["view_id"], face["candidate_id"], face["role"]): face for face in faces}.values())
-                    divisions = len(block.get("positions", ())) or len(roles["drawer"])
+                    divisions = len(block.get("positions", ())) or _visible_bay_count(faces)
                     thickness = stock_notes[oid].get("carcass", _assumed(None))
                     face_thickness = stock_notes[oid].get("facade", _assumed(None))
                     if views:
@@ -475,7 +504,8 @@ def add_source_casework_parts(parts, inventory, analyze, geometry, *, input_rows
                     refs = [f"{ref['view_id']}:{ref['candidate_id']}" for ref in element["source_refs"]
                             if ref.get("candidate_id")]
                     ref = refs[0] if refs else element_id
-                    face_width, face_height = face_sizes.get(ref, (_assumed(None, refs), _assumed(None, refs)))
+                    own_glass = geometry["objects"][oid].get("mirror_faces", {}).get(ref)
+                    face_width, face_height = own_glass or face_sizes.get(ref, (_assumed(None, refs), _assumed(None, refs)))
                     scope["parts"].append(_sized("mirror_glass", element.get("quantity"), "mirror glass",
                         face_height, face_width,
                         _assumed(None, refs), instance_ref=ref, inventory_item_id=element_id))

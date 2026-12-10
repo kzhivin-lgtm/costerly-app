@@ -1,3 +1,4 @@
+import {clickDisclosure} from './disclosure.mjs';
 import { statePath, reportPath, chromeOptions, checkClosingGap, expandMaterials, checkBrandAlignment, checkInputAxes } from './support.mjs';
 import assert from 'node:assert/strict';
 import { checkApprovalScenarios } from './approval_confirmation.mjs';
@@ -147,7 +148,7 @@ async function assertApprovedObjectHeader(core,width){
 async function openFrontEditor(core){
  const group=core.locator('[data-material-group-key="fronts"]');
  await group.waitFor({state:'attached'});
- if(!await group.evaluate(n=>n.open))await group.locator(':scope > summary').click();
+ if(!await group.evaluate(n=>n.open))await clickDisclosure(group.locator(':scope > summary'));
  const picker=core.getByRole('combobox',{name:'Material',exact:true});
  if(!await picker.count())await group.locator('[data-sheet-edit]').first().dispatchEvent('click');
  await picker.waitFor();
@@ -405,7 +406,7 @@ async function additionsChecks(){
  await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
  await core.getByRole('button',{name:/^continue to project$/i}).click();
  await core.getByRole('link',{name:/^(Done|Review)$/i}).click();await expandMaterials(core);
- await core.locator('[data-cost-band="labor"] > summary').click();
+ await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
  const baseHours=await core.locator('[data-cost-band="labor"] > summary .object-detail-labor-hours-value').innerText();
  await core.getByRole('button',{name:'Add Work',exact:true}).click();
  const work=core.locator('[data-addition-editor="work"]');await work.locator('[data-addition-quantity]').fill('2.5');
@@ -423,7 +424,7 @@ async function additionsChecks(){
  }
  await page.setViewportSize({width:1280,height:1000});
  assert.equal(await work.locator('.object-detail-composer-quantity span').isVisible(),false);
- await core.locator('[data-cost-band="preparation-packing"] > summary').click();
+ await clickDisclosure(core.locator('[data-cost-band="preparation-packing"] > summary'));
  const unrelated=core.locator('[data-field="labor_hours"][contenteditable="true"]:not([data-line-id="additional-work"]):visible').first();
  const unrelatedKey=await unrelated.getAttribute('data-line-id');
  const storedHours=key=>{const values=existsSync(statePath('labor-hours.json'))?JSON.parse(readFileSync(statePath('labor-hours.json'),'utf8')):[];return values.find(r=>r.raw_agent_json?.block===key)?.raw_agent_json?.hours_per_item;};
@@ -476,7 +477,7 @@ async function additionsChecks(){
  assert.ok(saved.raw_agent_json.summary_materials.some(r=>(r.purchase_scope?.id||'').startsWith('additional-material-')));
  await core.getByRole('link',{name:'Back to Project',exact:true}).click();await core.getByRole('link',{name:/^(Done|Review)$/i}).click();await expandMaterials(core);
  await core.locator('[data-material-preview*="additional-material-"]').first().waitFor();
- await core.locator('[data-cost-band="labor"] > summary').click();
+ await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
  assert.equal(await core.getByRole('textbox',{name:'Additional Work hours',exact:true}).innerText(),'2.5');
  await page.screenshot({path:reportPath('additional-material-work-saved.png')});
  const savedWork=core.locator('[data-cost-band="additional-work"] [data-field="labor_hours"]');
@@ -501,7 +502,7 @@ async function coatingChecks(){
   await core.getByRole('button',{name:/^continue to project$/i}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
   await expandMaterials(core);
-  await core.locator('[data-cost-band="labor"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
   assert.equal(await core.locator('[data-cost-band="part-coating"]').evaluate(n=>n.tagName),'DIV');
   assert.equal(await core.locator('[data-cost-band="part-coating"]').isVisible(),false,'LDSP has no Part Coating stage');
   assert.equal(await core.locator('[data-cost-band="edge-banding"]').count(),0,'No edge operation means no Edge Banding row');
@@ -549,7 +550,7 @@ async function coatingChecks(){
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
   await expandMaterials(core);
-  await core.locator('[data-cost-band="labor"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
   assert.equal(await (await openFrontEditor(core)).inputValue(),'veneered_mdf_oil');
   assert.equal(await hours.innerText(),'2.0');
   assert.equal(Number(await root.getAttribute('data-labor-total-hours')),exactHours);
@@ -649,7 +650,7 @@ async function detailSaveChecks(){
   for(let mask=0;mask<8;mask++) {
    for(let index=0;index<3;index++) {
     const band=core.locator(bandSelectors[index]);
-    if(await band.evaluate(n=>n.open)!==Boolean(mask&(1<<index))) await band.locator(':scope > summary').click();
+    if(await band.evaluate(n=>n.open)!==Boolean(mask&(1<<index))) await clickDisclosure(band.locator(':scope > summary'));
    }
    const state=await frame.evaluate(()=>({
     summaryGap:document.querySelector('.object-detail-page-end').getBoundingClientRect().top-document.querySelector('.object-detail-overhead-band').getBoundingClientRect().bottom,
@@ -659,7 +660,7 @@ async function detailSaveChecks(){
    assert.equal(state.final,'₪1\u202f018');collapseCases.push({mask,...state});
   }
   for(const selector of bandSelectors) {
-   const band=core.locator(selector);if(await band.evaluate(n=>n.open))await band.locator(':scope > summary').click();
+   const band=core.locator(selector);if(await band.evaluate(n=>n.open))await clickDisclosure(band.locator(':scope > summary'));
   }
   report['collapseStates'+width]=collapseCases;
   await expandMaterials(core);
@@ -711,7 +712,7 @@ async function detailSaveChecks(){
   assert.equal(Number(await core.locator('[data-cost-band="labor"]').getAttribute('data-labor-cost-quantity')),1);
   assert.equal(await save.evaluate(n=>n.classList.contains('object-detail-material-save--saved')),true);
   const materialBand=core.locator('.object-detail-materials-band');
-  if(await materialBand.evaluate(n=>n.open))await materialBand.locator(':scope > summary').click();
+  if(await materialBand.evaluate(n=>n.open))await clickDisclosure(materialBand.locator(':scope > summary'));
   await save.scrollIntoViewIfNeeded();
   const gap=await frame.evaluate(()=>{
    const end=document.querySelector('.object-detail-page-end').getBoundingClientRect();
@@ -793,8 +794,8 @@ async function specialAssemblyChecks(){
   const {page,core,frame}=await boot({labor_ready:true,special_assembly:true},width);
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
   await core.getByRole('button',{name:/continue to project/i}).click();await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('[data-cost-band="labor"] > summary').click();
-  await core.locator('[data-cost-band="assembly-stage"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
+  await clickDisclosure(core.locator('[data-cost-band="assembly-stage"] > summary'));
   const additional=core.getByRole('textbox',{name:'Additional Assembly hours',exact:true});
   const hardware=core.getByRole('textbox',{name:'Hardware Fitting hours',exact:true});
   await additional.waitFor();assert.equal(await additional.innerText(),'14.0');assert.equal(await hardware.innerText(),'0.6');
@@ -806,7 +807,7 @@ async function specialAssemblyChecks(){
   assert(Math.abs(changed-Number(base)-(1-.625))<.00001,'Hardware changes only its own share');
   await core.getByRole('button',{name:'Save Changes',exact:true}).click();await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('[data-cost-band="labor"] > summary').click();await core.locator('[data-cost-band="assembly-stage"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));await clickDisclosure(core.locator('[data-cost-band="assembly-stage"] > summary'));
   assert.equal(await hardware.innerText(),'1.0');assert.equal(await additional.innerText(),'14.0');
   assert.equal(await core.locator('[data-cost-band="hardware-fitting"]').evaluate(n=>n.tagName),'DIV');
   await checkAllDetailRows(core,width,true);
@@ -842,7 +843,7 @@ async function unitPriceChecks(){
  assert((await peers.allTextContents()).every(text=>text==='₪175'));
  assert.equal(await peers.first().locator('xpath=..').getAttribute('data-unit-price-edited'),'');
  assert.equal(await core.locator('[data-cost-band="labor"]').getAttribute('data-labor-hourly-rate'),'125');
- await core.locator('[data-cost-band="labor"] > summary').click();
+ await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
  for(const width of [1280,390]){
   await page.setViewportSize({width,height:1000});
   const geometry=await core.locator('[data-cost-band="labor"] > summary').evaluate(node=>{
@@ -867,7 +868,7 @@ async function solidWoodChecks(){
   await core.getByRole('button',{name:/^continue to project$/i}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
   await expandMaterials(core);
-  await core.locator('[data-cost-band="labor"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
   await core.locator('[data-cost-band="part-production"] > summary .object-detail-cost-title').click();
   const solid=core.locator('[data-cost-band="solid-wood"]');
   const hours=core.getByRole('textbox',{name:'Solid Wood hours',exact:true});
@@ -889,7 +890,7 @@ async function solidWoodChecks(){
   assert.equal(saved.solid_wood.parts.length,1);
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await expandMaterials(core);await core.locator('[data-cost-band="labor"] > summary').click();
+  await expandMaterials(core);await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
   await core.locator('[data-cost-band="part-production"] > summary .object-detail-cost-title').click();
   assert.equal(await hours.innerText(),'5.0','Acknowledged manual value survives reopen');
   assert.equal(await core.locator('[data-testid="stException"]').count(),0);
@@ -905,7 +906,7 @@ async function panelSawRouteChecks(){
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
   await core.getByRole('button',{name:/^continue to project$/i}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  for(const key of ['labor','part-production','sheet-processing'])await core.locator(`[data-cost-band="${key}"] > summary`).click();
+  for(const key of ['labor','part-production','sheet-processing'])await clickDisclosure(core.locator(`[data-cost-band="${key}"] > summary`));
   const saw=core.locator('[data-cost-band="panel-saw"]');await saw.waitFor();
   const axes=await core.locator('[data-cost-band="part-production"]').evaluate(root=>{
    const start=n=>n.getBoundingClientRect().x+parseFloat(getComputedStyle(n).paddingLeft);
@@ -950,14 +951,14 @@ async function inputInitializationChecks(){
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
   await core.getByRole('button',{name:/^continue to project$/i}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('[data-cost-band="labor"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
   const hours=core.getByRole('textbox',{name:'Part Coating hours',exact:true});
   await hours.fill('0');await hours.press('Tab');
   await core.getByRole('button',{name:'Save Changes',exact:true}).click();
   await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('[data-cost-band="labor"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
   assert.equal(await hours.innerText(),'0.0');
   await expandMaterials(core);
   for(const input of [hours,core.locator('[data-field="unit_price"]').first()]){
@@ -1168,13 +1169,13 @@ await materialRowGeometry();
   await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
   await core.getByRole('button',{name:/^continue to project$/i}).click();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('[data-cost-band="labor"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
   const stages=core.locator('[data-cost-band="labor"] > .object-detail-labor-body > .object-detail-work-row');
   assert.deepEqual(await stages.evaluateAll(nodes=>nodes.map(n=>n.dataset.costBand)),['part-production','part-coating','assembly-stage','preparation-packing','additional-work']);
   assert.equal(await core.locator('[data-cost-band="additional-work"]').isVisible(),false,'Additional Work appears only when hours are added');
   assert.equal(await core.locator('[data-cost-band="part-coating"]').isVisible(),false,'No coating demand in LDSP fixture');
   const zero=core.getByRole('textbox',{name:'Additional Assembly hours',exact:true});
-  await core.locator('[data-cost-band="assembly-stage"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="assembly-stage"] > summary'));
   await zero.focus();assert.equal(await zero.innerText(),'');
   const caretLine=await zero.evaluate(n=>({height:n.getBoundingClientRect().height,
    line:parseFloat(getComputedStyle(n).lineHeight),display:getComputedStyle(n).display,
@@ -1184,10 +1185,10 @@ await materialRowGeometry();
   await zero.screenshot({path:reportPath('empty-hours-caret-'+width+'.png')});
   await zero.press('Tab');assert.equal(await zero.innerText(),'0.0');
   assert.equal(await core.getByRole('button',{name:'Save Changes',exact:true}).isDisabled(),true,'Focus and untouched blur do not create a material draft');
-  await core.locator('[data-cost-band="assembly-stage"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="assembly-stage"] > summary'));
   const preparation=core.locator('[data-cost-band="preparation-packing"]');
   assert.equal(await preparation.locator(':scope > summary [data-labor-column="total"]').innerText(),'₪16');
-  await preparation.locator(':scope > summary').click();
+  await clickDisclosure(preparation.locator(':scope > summary'));
   const packing=core.locator('[data-cost-band="packing"]');
   assert.equal(await packing.getByRole('textbox',{name:'Packing hours',exact:true}).innerText(),'0.3');
   assert.equal(await packing.locator('[contenteditable="true"]').count(),1);
@@ -1196,17 +1197,17 @@ await materialRowGeometry();
   assert.equal(await packing.evaluate(n=>n.open),packingOpen);
   assert.equal(await packing.evaluate(n=>n.tagName),'DIV');
   assert.doesNotMatch(await packing.innerText(),/B01 · M · 1 × 15 min/);
-  for(const key of ['part-production','assembly-stage'])await core.locator(`[data-cost-band="${key}"] > summary`).click();
+  for(const key of ['part-production','assembly-stage'])await clickDisclosure(core.locator(`[data-cost-band="${key}"] > summary`));
   const openCnc=async()=>{
    const sheet=core.locator('[data-cost-band="sheet-processing"]');
    if(!await sheet.evaluate(n=>n.open))await sheet.locator(':scope > summary .object-detail-cost-title').click();
    const cnc=sheet.locator('[data-labor-detail="cnc"]');
-   if(!await cnc.evaluate(n=>n.open))await cnc.locator(':scope > summary').click();
+   if(!await cnc.evaluate(n=>n.open))await clickDisclosure(cnc.locator(':scope > summary'));
   };
   await openCnc();
   const disclosures=core.locator('[data-cost-band="part-production"] .object-detail-disclosure-summary');
   const elements=core.locator('[data-cost-band="part-production"] > .object-detail-work-body > .object-detail-cnc-elements .object-detail-elements');
-  await elements.locator(':scope > summary').click();
+  await clickDisclosure(elements.locator(':scope > summary'));
   const group=elements.locator('.object-detail-element-group').first();
   if(await group.count()){
    await group.locator(':scope > summary').focus();await group.locator(':scope > summary').press('Enter');
@@ -1222,7 +1223,7 @@ await materialRowGeometry();
   const reference=await core.locator('.object-detail-overhead-band .object-detail-group-title').first().evaluate(n=>getComputedStyle(n).font);
   for(const row of disclosureGeometry){assert.equal(row.height,42,JSON.stringify(row));assert.equal(row.font,reference);assert.equal(row.marker,'none');assert.equal(row.chevron,'0px');}
   assert.equal(await core.locator('[data-labor-detail="cnc"] > summary .object-detail-cost-title').innerText(),'CNC');
-  await elements.locator(':scope > summary').click();
+  await clickDisclosure(elements.locator(':scope > summary'));
   const assertCncRollup=async()=>{
    const sheet=core.locator('[data-cost-band="sheet-processing"]');
    const cnc=sheet.locator('[data-labor-detail="cnc"]');
@@ -1251,7 +1252,7 @@ await materialRowGeometry();
   assert.ok(leafGeometry.every(n=>n.tag==='DIV'&&n.arrow==='hidden'),JSON.stringify(leafGeometry));
   const parts=core.locator('.object-detail-cnc-elements .object-detail-element-group');
   for(const part of await parts.all()){
-   if(!await part.evaluate(n=>n.open))await part.locator(':scope > summary').click();
+   if(!await part.evaluate(n=>n.open))await clickDisclosure(part.locator(':scope > summary'));
    const origin=await part.evaluate(node=>{
     const summary=node.querySelector(':scope > summary'),title=summary.querySelector('.object-detail-disclosure-title'),p=getComputedStyle(title,'::before');
     const axis=title.getBoundingClientRect().left+parseFloat(p.width)/2;
@@ -1331,19 +1332,19 @@ await materialRowGeometry();
    const allocation=await overhead.locator('.object-detail-table-row[data-line-id]').first().locator(':scope > div').nth(2).innerText();
    assert.ok(allocation.includes(expected.toFixed(1).replace(/[.]0$/,'')+'h /'),JSON.stringify({expected,allocation}));
    const group=overhead.locator('details.object-detail-group').first();
-   await group.locator(':scope > summary').click();
+   await clickDisclosure(group.locator(':scope > summary'));
    const monthly=await group.locator(':scope > summary [data-overhead-group-column="monthly"]').innerText();
    const monthlySum=await group.locator('.object-detail-table-row[data-line-id]').evaluateAll(rows=>rows.reduce((n,r)=>n+Number(r.dataset.overheadMonthly),0));
    assert.equal(Number(monthly.replace(/[^0-9.-]/g,'')),Math.round(monthlySum));
    assert.equal(await group.locator(':scope > summary [data-overhead-group-column="allocation"]').innerText(),allocation);
    for(const key of ['monthly','allocation','cost'])assert(await group.locator(`:scope > summary [data-overhead-group-column="${key}"]`).isVisible());
-   await group.locator(':scope > summary').click();
+   await clickDisclosure(group.locator(':scope > summary'));
    for(const key of ['monthly','allocation','cost'])assert.equal(await group.locator(`:scope > summary [data-overhead-group-column="${key}"]`).isVisible(),false);
   };
   await assertSharedHours(140.75);
-  await laborRoot.locator(':scope > summary').click();
+  await clickDisclosure(laborRoot.locator(':scope > summary'));
   assert.equal(await laborRoot.locator(':scope > summary .object-detail-labor-hours-value').isVisible(),true);
-  await laborRoot.locator(':scope > summary').click();
+  await clickDisclosure(laborRoot.locator(':scope > summary'));
   assert.equal(await overhead.locator('[data-metric="cost"] .object-detail-section-value').innerText(),'₪1\u202f408',
    JSON.stringify(await overhead.evaluate(node=>({host:{...node.dataset},rows:[...node.querySelectorAll('[data-line-id]')].map(row=>({...row.dataset})),context:window.__costerlyObjectDetailDraft?.context}))));
   await save.click();await core.getByRole('button',{name:'Saved',exact:true}).waitFor();
@@ -1360,14 +1361,14 @@ await materialRowGeometry();
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByText('₪8\u202f268',{exact:true}).first().waitFor();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('[data-cost-band="labor"] > summary').click();
-  for(const key of ['part-production','assembly-stage'])await core.locator(`[data-cost-band="${key}"] > summary`).click();
+  await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
+  for(const key of ['part-production','assembly-stage'])await clickDisclosure(core.locator(`[data-cost-band="${key}"] > summary`));
   await openCnc();
   await hours.waitFor();assert.equal(await hours.innerText(),'0.0');
   assert.equal(await sheetHours.innerText(),'100.0');
   await overhead.waitFor();
   await assertSharedHours(100.25);
-  await core.locator('[data-cost-band="preparation-packing"] > summary').click();
+  await clickDisclosure(core.locator('[data-cost-band="preparation-packing"] > summary'));
   // LDSP has no coating editor; coatingChecks above retains coating overrides/payroll/reopen coverage.
   const extraHours={'File Preparation': '1.0','Edge Banding':'2.0',
     'Additional Assembly':'0.4','Trial Installation':'0.5','Packing':'0.7'};
@@ -1385,8 +1386,8 @@ await materialRowGeometry();
   await core.getByRole('link',{name:'Back to Project',exact:true}).click();
   await core.getByText('₪8\u202f584',{exact:true}).first().waitFor();
   await core.getByRole('link',{name:/^(Done|Review)$/i}).click();
-  await core.locator('[data-cost-band="labor"] > summary').click();
-  for(const key of ['part-production','assembly-stage','preparation-packing'])await core.locator(`[data-cost-band="${key}"] > summary`).click();
+  await clickDisclosure(core.locator('[data-cost-band="labor"] > summary'));
+  for(const key of ['part-production','assembly-stage','preparation-packing'])await clickDisclosure(core.locator(`[data-cost-band="${key}"] > summary`));
   await openCnc();
   for(const [title,value] of Object.entries(extraHours))
    assert.equal(await core.getByRole('textbox',{name:title+' hours',exact:true}).innerText(),value);
@@ -1423,8 +1424,8 @@ await materialRowGeometry();
  await unknown.core.getByRole('button',{name:'Last Estimate',exact:true}).click();
  await unknown.core.getByRole('button',{name:/^continue to project$/i}).click();
  await unknown.core.getByRole('link',{name:/^(Done|Review)$/i}).click();
- await unknown.core.locator('[data-cost-band="labor"] > summary').click();
- await unknown.core.locator('[data-cost-band="preparation-packing"] > summary').click();
+ await clickDisclosure(unknown.core.locator('[data-cost-band="labor"] > summary'));
+ await clickDisclosure(unknown.core.locator('[data-cost-band="preparation-packing"] > summary'));
  const manual=unknown.core.getByRole('textbox',{name:'Trial Installation hours',exact:true});
  const unknownRoot=unknown.core.locator('[data-cost-band="labor"]');
  const unknownSave=unknown.core.locator('.object-detail-material-save');
@@ -1444,8 +1445,8 @@ await materialRowGeometry();
  assert.equal(await unknown.core.locator('.object-detail-final [data-final="excl_vat"]').innerText(),'₪1\u202f073');
  assert.equal(await manual.innerText(),'1.0');
  assert.equal(await unknown.core.locator('[data-cost-band="assembly-stage"] > summary [data-labor-column="hours"]').textContent(),'—');
- await recovered.locator('.object-detail-overhead-band > summary').click();
- const readyGroup=recovered.locator('details.object-detail-group').first();await readyGroup.locator(':scope > summary').click();
+ await clickDisclosure(recovered.locator('.object-detail-overhead-band > summary'));
+ const readyGroup=recovered.locator('details.object-detail-group').first();await clickDisclosure(readyGroup.locator(':scope > summary'));
  await manual.fill('2.0');await manual.press('Tab');await unknownSave.click();
  await unknown.core.getByRole('button',{name:'Saved',exact:true}).waitFor();
  assert.equal(await readyGroup.evaluate(n=>n.open),true,'Healthy Overhead keeps native disclosure state on later saves');
@@ -1500,7 +1501,7 @@ await materialRowGeometry();
  assert.equal(await plinth.locator('summary .object-detail-cost-title').textContent(),'Plinth');
  assert.equal(await exterior.locator('summary .object-detail-cost-title').textContent(),'Visible panels');
  for(const category of [plinth,exterior]){
-  if(!await category.evaluate(node=>node.open))await category.locator(':scope > summary').click();
+  if(!await category.evaluate(node=>node.open))await clickDisclosure(category.locator(':scope > summary'));
   await category.locator('[data-sheet-edit]').click();
   await category.getByRole('combobox',{name:'Material',exact:true}).waitFor();
   await category.locator('[data-sheet-editor-action="cancel"]').click();
@@ -1511,6 +1512,35 @@ await materialRowGeometry();
  report.separatePlinth={independentEditors:true,sharedPurchaseTotal:sharedTotal};
  await separate.page.close();
 
+ for(const width of [1280,390]){
+  const safe=await boot({},width,1000);
+  await safe.core.getByRole('button',{name:'Last Estimate',exact:true}).click();
+  await safe.core.getByRole('button',{name:/^continue to project$/i}).click();
+  await safe.core.getByRole('link',{name:/^(Done|Review)$/i}).first().click();
+  const root=safe.core.locator('.object-detail-materials-band');
+  await root.waitFor();
+  if(!await root.evaluate(n=>n.open))await clickDisclosure(root.locator(':scope > summary'));
+  await safe.frame.waitForFunction(()=>!!window.__costerlyObjectDetailDraft);
+  const group=root.locator('.object-detail-material-group:not([hidden])').first();
+  const summary=group.locator(':scope > summary');
+  assert.equal(await group.evaluate(n=>n.open),false);
+  const before=readFileSync(journal,'utf8');
+  // The far-right part of a CLOSED strip opens it.
+  await summary.click({position:await summary.evaluate(n=>({x:n.clientWidth-12,y:n.clientHeight/2}))});
+  assert.equal(await group.evaluate(n=>n.open),true);
+  // That same area is inert while open, including the middle of the strip.
+  for(const fraction of [.55,.95]){
+   await summary.click({position:await summary.evaluate((n,f)=>({x:n.clientWidth*f,y:n.clientHeight/2}),fraction)});
+   assert.equal(await group.evaluate(n=>n.open),true);
+  }
+  await clickDisclosure(summary);
+  assert.equal(await group.evaluate(n=>n.open),false);
+  await summary.press('Enter');assert.equal(await group.evaluate(n=>n.open),true);
+  await summary.press('Enter');assert.equal(await group.evaluate(n=>n.open),false);
+  assert.equal(readFileSync(journal,'utf8'),before,'Disclosure must not rerun or write');
+  report['safeDisclosure'+width]={closedFullWidth:true,openTitleOnly:true,keyboard:true,noWrites:true};
+  await safe.page.close();
+ }
  writeFileSync(reportPath('calculation.json'),JSON.stringify(report,null,2));
 }catch(error){
  let index=0;

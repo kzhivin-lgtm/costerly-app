@@ -14,7 +14,7 @@ from tools.probe_estimation_v7_4_visual_front import bind_island_faces, prepare
 from use_cases.estimation_detection_context_v7 import digest
 
 
-FRONT_ROLES = {"hinged_door", "drawer", "lift_up", "unresolved_front", "pull_out_shelf"}
+FRONT_ROLES = {"hinged_door", "drawer", "lift_up", "unresolved_front", "pull_out_shelf", "fixed_panel"}
 ELEVATION_PROJECTIONS = {"Front elevation", "Side view", "Rear view"}
 ORTHOGRAPHIC_PLAN_LINK_TYPES = {"matching_topology", "unique_geometry"}
 AUDIT_FILENAME = "estimation-offline-all-islands-evidence.json"
@@ -77,8 +77,9 @@ def elevation_groups(faces):
     # A four-position block requires a measured frontage bound to that group.
     # This probe has view-level dimensions but no reliable dimension endpoints.
     for run in runs:
-        basis = "assumed_width_split" if len(run) > 3 else "visible_front_band"
-        groups.extend((basis, run[index:index + 3]) for index in range(0, len(run), 3))
+        # Keep the connected run intact. Construction may contain multiple bays,
+        # but face count alone does not prove a cabinet boundary every third face.
+        groups.append(("visible_front_band", run))
     return sorted(groups, key=lambda group: tuple(group[1][0]["bbox"]))
 
 

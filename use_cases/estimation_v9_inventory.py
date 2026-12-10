@@ -207,7 +207,8 @@ def _binding(finding, view_index):
     if box is None and finding["role"] == "lighting":
         box = source.get("callout_bbox_normalized")
     if box is None:
-        return None
+        # A named fitting in an owned view is retained even without a symbol box.
+        return view_index.get(source.get("view_id")) if finding["role"] == "coat_hook" else None
     if source.get("view_id"):
         view = view_index[source["view_id"]]
         return view if _contained(box, view["bbox_normalized"]) else None
@@ -217,7 +218,7 @@ def _binding(finding, view_index):
 
 
 def _same_location(source, ref, views, contours):
-    return ref and ref["page"] == source["page"] and any(
+    return source.get("bbox_normalized") is not None and ref and ref["page"] == source["page"] and any(
         _overlap(source["bbox_normalized"], box) >= .65
         for box in _reference_boxes(ref, views, contours)
     )
@@ -302,12 +303,17 @@ def _place_finding(obj, finding, known, views, contours):
     source = finding["source"]
     role = finding["role"]
     related = known[role]
-    if role in {"plinth", "lighting"}:
+    if role in {"plinth", "lighting"} or (role == "coat_hook" and source.get("bbox_normalized") is None):
         items = {item["id"]: item for item, _, _ in related if item is not None}
         if len(items) == 1:
             item = next(iter(items.values()))
             if source not in item["source_refs"]:
                 item["source_refs"].append(source)
+            if role == "coat_hook" and source.get("quantity"):
+                if item.get("quantity") is None:
+                    item.update(quantity=source["quantity"],quantity_basis=source.get("quantity_basis"))
+                elif item["quantity"] != source["quantity"]:
+                    item.setdefault("quantity_conflicts",[]).append(source)
             return {"kind": finding["stage"], "role": role, "source": source,
                     "candidate_owner_ids": [item["id"]], "status": "assigned",
                     "disposition": "added_evidence_to_object_group"}
@@ -319,6 +325,11 @@ def _place_finding(obj, finding, known, views, contours):
         for item, _ in matches:
             if item is not None and source not in item["source_refs"]:
                 item["source_refs"].append(source)
+            if item is not None and source.get("quantity"):
+                if item.get("quantity") is None:
+                    item.update(quantity=source["quantity"], quantity_basis=source["quantity_basis"])
+                elif item["quantity"] != source["quantity"]:
+                    item.setdefault("quantity_conflicts", []).append(source)
         status, disposition = "assigned", "matched_existing"
     elif matches:
         status = "ownership_conflict"
@@ -340,8 +351,10 @@ def _place_finding(obj, finding, known, views, contours):
         status = "ownership_pending"
     elif role == "coat_hook" and not any(ref is None or ref.get("view_id") != source["view_id"]
                                          for _, _, ref in related):
-        ident = "coat-hook:" + sha256(repr((source["view_id"], source["bbox_normalized"])).encode()).hexdigest()[:12]
-        item = _component(ident, role, source, quantity=1)
+        ident = "coat-hook:" + sha256(repr((source["view_id"], source["bbox_normalized"],
+                    source.get("source_text") if source["bbox_normalized"] is None else None)).encode()).hexdigest()[:12]
+        item = _component(ident, role, source, quantity=source.get("quantity", 1))
+        item["quantity_basis"] = source.get("quantity_basis", "visible_individual")
         item["unit"] = "piece"
         obj["items"].append(item)
         related.append((item, [ident], source))

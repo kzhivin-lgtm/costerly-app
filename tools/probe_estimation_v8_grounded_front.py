@@ -56,6 +56,18 @@ def ground_front(rows, *, views, projections):
                 audit.append({**row, "reason": "drawer rim or group resolved to separate native leaves"})
                 continue
             box = row["bbox_px"]
+            if box and role == "fixed_panel":
+                hosts = [other for other in readings
+                         if other["role"] in {"drawer", "hinged_door", "lift_up"}
+                         and other.get("bbox_px")
+                         and encloses(other["bbox_px"], box)]
+                if len(hosts) == 1:
+                    host, = hosts
+                    left, top, right, bottom = host["bbox_px"]
+                    if (box[2] - box[0]) * (box[3] - box[1]) < (right - left) * (bottom - top) / 2:
+                        audit.append({**row, "reason": "small contour contained inside one moving front",
+                                      "host_candidate_id": host["candidate_id"]})
+                        continue
             if (box and role == "support_leg" and projections.get(view_id) in
                     {"Front elevation", "Rear view", "Side view"} and box[3] - box[1] < 3 * (box[2] - box[0])):
                 audit.append({**row, "reason": "orthographic support does not have a vertical leg silhouette"})
@@ -107,8 +119,12 @@ def review_front_roles(rows, review):
         role = corrected["role"]
         if role != row["role"]:
             audit.append({**row, "reviewed_role": role, "reason": corrected["evidence"]})
-        if role != "fixed_surface":
-            result.append({**row, "role": role, "evidence": corrected["evidence"]})
+        if role in {"external_context", "opening", "duplicate"}:
+            continue
+        # Physical furniture remains material when its motion is revised.
+        physical_role = "fixed_panel" if role == "fixed_surface" else role
+        result.append({**row, "role": physical_role, "evidence": corrected["evidence"],
+                       **({"motion":"fixed", "observed_role":row["role"]} if role == "fixed_surface" else {})})
     return {"faces": result, "audit": audit}
 
 

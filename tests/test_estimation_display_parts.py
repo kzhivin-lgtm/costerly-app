@@ -113,7 +113,7 @@ class TestDisplayParts(unittest.TestCase):
         self.assertTrue(all(row["inventory_item_id"] == "box" for row in rows))
 
     def test_source_display_glass_requires_distinct_shelves_for_each_arrow(self):
-        zone = {"id": "zone", "role": "glazed_zone", "quantity": None, "source_refs": [{
+        zone = {"id": "zone", "role": "glass_box", "quantity": None, "source_refs": [{
             "view_id": "V1", "annotation_id": "A1", "source_text": "Витрина / Стекло",
             "tips": [{"xy_px": [15, 18]}, {"xy_px": [25, 18]}],
         }]}
@@ -137,7 +137,7 @@ class TestDisplayParts(unittest.TestCase):
         self.assertTrue(all(row["dimensions"]["length"]["mm"] is None for row in scope["parts"]))
 
     def test_glass_footprint_uses_only_its_own_measured_shelf(self):
-        zone = {"id": "zone", "role": "glazed_zone", "quantity": None, "source_refs": [{
+        zone = {"id": "zone", "role": "glass_box", "quantity": None, "source_refs": [{
             "view_id": "V1", "annotation_id": "A1", "source_text": "Витрина / Стекло",
             "tips": [{"xy_px": [15, 18]}],
         }]}
@@ -200,3 +200,26 @@ class TestDisplayParts(unittest.TestCase):
         self.assertEqual([row["colour_temperature_status"] for row in strips],
                          ["source_reading", "temperature_conflict", "temperature_pending"])
         self.assertEqual([row["kelvin"] for row in _coils(lengths)], [4000])
+
+
+def test_drawer_stack_does_not_define_vertical_bay_partitions():
+    from use_cases.estimation_display_parts import _visible_bay_count
+    assert _visible_bay_count([{"bbox_px":[10,y,100,y+15]} for y in (0,20,40,60)])==1
+    assert _visible_bay_count([{"bbox_px":[x,0,x+20,100]} for x in (0,25,50,75)])==4
+
+
+def test_glazing_caption_partition_does_not_create_box_walls():
+    from use_cases.estimation_display_parts import add_source_display_glass_parts
+    def compile(groups):
+        faces=[{"role":"pull_out_shelf","view_id":"V1","candidate_id":cid,"bbox_px":box}
+               for cid,box in [("C1",[10,20,30,30]),("C2",[40,20,60,30])]]
+        zones=[{"id":"zone"+str(i),"role":"glazed_zone","source_refs":[{"view_id":"V1","annotation_id":"A"+str(i),
+                "tips":[{"xy_px":xy} for xy in tips]}]} for i,tips in enumerate(groups)]
+        inventory={"objects":{"one":{"items":[{"id":"B1","kind":"block","children":zones}]}}}
+        scope={"block_id":"B1","parts":[]}
+        parts={"objects":{"one":{"blocks":[scope]}}}
+        analyze={"objects":{"one":{"front":{"faces":faces},"planner":{"blocks":[{"id":"B1","members":["C1","C2"]}]}}}}
+        add_source_display_glass_parts(parts,inventory,analyze)
+        return sorted((p["role"],p["quantity"],p["instance_ref"]) for p in scope["parts"])
+    a=compile([[[15,18],[45,18]]]);b=compile([[[15,18]],[[45,18]]])
+    assert a==b==[("glass_panel",1,"V1:C1"),("glass_panel",1,"V1:C2")]

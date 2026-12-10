@@ -138,7 +138,7 @@ unresolved_front when evidence conflicts. Return exactly one decision per
 supplied ID and no other contours. Use at most five words of visual evidence
 per decision. Identify a worktop separately when visible."""
 REVIEW_ROLES = ("hinged_door", "lift_up", "drawer", "mirror", "fixed_surface",
-                "fixed_open_shelf", "unresolved_front")
+                "fixed_open_shelf", "unresolved_front", "external_context", "opening", "duplicate")
 
 
 def read_json(path):
@@ -661,7 +661,10 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
         "type": "object", "properties": decision, "required": list(decision), "additionalProperties": False}},
         "worktop_view_id": {"anyOf": [{"type": "string", "enum": sorted(
             vid for vid, view in views.items() if view["object_id"] in object_ids)}, {"type": "null"}]}}
-    params = provider_request(REVIEW, content, max_tokens=min(8000, max(600, 36 * len(by_id) + 100)))
+    params = provider_request(REVIEW + "\nfixed_surface means a physical furniture panel with no opening motion. It remains manufactured. "
+                              "Use external_context for a room wall, gypsum or other building fabric; opening for a void; "
+                              "duplicate only for an already identified appearance of the same physical feature. "
+                              "A diagonal annotation or missing hinge is not a reason to discard a furniture panel.", content, max_tokens=min(8000, max(600, 36 * len(by_id) + 100)))
     params["output_config"]["format"] = {"type": "json_schema", "schema": {
         "type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}}
 

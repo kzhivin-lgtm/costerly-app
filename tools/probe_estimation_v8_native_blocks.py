@@ -550,7 +550,10 @@ def assemble_native_front_blocks(*, views, projections, detection, faces, review
                                                faces=grounded["faces"], detection=detection, frame_pairs=own_pairs,
                                                extensions=extensions)
             grounded["audit"].extend(revised["audit"])
-            attach_reviewed_sides(plan, own_views, own_review)
+            represented = {(a["view_id"],cid) for b in plan["blocks"] for a in b["appearances"]
+                           for group in b.get("positions", ()) for cid in group}
+            attach_reviewed_sides(plan, own_views, [row for row in own_review
+                if (row["view_id"],row["candidate_id"]) not in represented])
             attach_native_sides(plan, own_views, grounded["faces"])
 
         for feature in object_features:

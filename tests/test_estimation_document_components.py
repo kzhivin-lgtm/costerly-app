@@ -136,16 +136,18 @@ def test_component_cannot_claim_another_objects_observation_or_reuse_it():
     assert not foreign['components'] and foreign['audit']['rejected']
 
 
-@pytest.mark.parametrize("n",[MAX_COMPONENTS-1,MAX_COMPONENTS])
+@pytest.mark.parametrize("n",[MAX_COMPONENTS-1,MAX_COMPONENTS,MAX_COMPONENTS+1,1000])
 def test_component_limit_below_and_exact(n):
     obs={f"a{i}":{**observed()["a"],"id":f"a{i}"} for i in range(n)}
     raw={"components":[{**group(),"surfaces":[{"observation_ids":[f"a{i}"],"dimension_notes":[]}]} for i in range(n)]}
     assert len(bind(raw,obs,{"one":{}})["components"])==n
-    assert schema()["properties"]["components"]["maxItems"]==MAX_COMPONENTS
+    assert "maxItems" not in schema()["properties"]["components"]
 
 
-def test_component_limit_over_rejects_instead_of_truncating():
-    with pytest.raises(ValueError):bind({"components":[group()]*(MAX_COMPONENTS+1)},observed(),{"one":{}})
+def test_duplicate_observations_are_not_made_distinct_by_removing_composition_cap():
+    result=bind({"components":[group()]*(MAX_COMPONENTS+1)},observed(),{"one":{}})
+    assert len(result["components"]) <= 1
+    assert "maxItems" not in schema()["properties"]["components"]
 
 
 def test_existing_dimensioned_worktop_is_protected_from_extra_source_recipe():
@@ -212,7 +214,8 @@ def test_shelf_type_does_not_depend_on_having_all_dimensions(label, role):
     shelf, = parts["objects"]["one"]["shared_parts"][0]["parts"]
     assert shelf["role"] == role
     if role == "cabinet_shelf":
-        assert all(shelf["dimensions"][axis]["mm"] is None for axis in ("length", "width"))
+        assert {axis: shelf["dimensions"][axis]["mm"] for axis in ("length", "width")} == {
+            "length": 1900, "width": 200}
 
 
 
@@ -768,3 +771,84 @@ def test_bound_shelf_compiles_with_real_labelled_blocks_without_rewriting_confir
     assert shelves[0]["dimensions"]["length"] == expected["length"]
     assert shelves[0]["dimensions"]["width"] == expected["width"]
     assert (analyze, views, geometry, binding) == prior
+
+
+def test_native_interior_shelves_survive_a_grouped_reply_and_missing_target_boxes():
+    from tools.estimation_document_components import resolve
+
+    rows = []
+    for y in (200, 460):
+        rows.append({"stage": "front", "role": "fixed_open_shelf", "scope": "block_member",
+                     "source": {"page": 1, "view_id": "front", "bbox_normalized": None,
+                                "source_text": "internal shelf", "callout_bbox_normalized": [.2, (y - 40) / 1000, .6, y / 1000]}})
+    hints = {"role": "fixed_open_shelf", "source": observed()["a"]["source"]}
+    inventory = {"objects": {"one": {"source_review_findings": [hints]}},
+                 "unassigned_source_findings": rows, "sheets": [{"views": [{"id": "front", "type": "Front elevation"}]}]}
+    view = {**physical_views()["front"], "projection": "Front elevation", "bbox_normalized": [0, 0, 1, 1], "candidates": [
+        {"id": "upper", "bbox": [100, 200, 900, 210]}, {"id": "lower", "bbox": [100, 460, 900, 470]},
+    ]}
+    anchor = {"axis": "x", "bounds": [100, 900], "source_id": "bay-span", "label": "800",
+              "value_mm": 800, "unit_basis": "mm", "view_id": "front"}
+    analyze = {"understanding": {"one": {}}, "islands": {"front": "Front elevation"}}
+    geometry = {"objects": {"one": {"printed_dimensions": {"front": [anchor]}}}}
+
+    def invoke(stage, request, validate):
+        raw = {"object_id": "one", "role": "fixed_open_shelf", "surfaces": [
+            {"observation_ids": ["linked-view:front"],
+             "physical_source": {"view_id": "front", "bbox_px": [100, y, 900, y + 10], "candidate_ids": [name]},
+             "dimension_notes": []} for name, y in (("upper", 200), ("lower", 460))]}
+        return validate({"components": [] if stage.endswith("correction") else [raw]})
+
+    result = resolve(invoke, [], analyze, inventory, {"front": view}, {"front": []}, geometry,
+                     lambda *args, **kwargs: {"output_config": {}}, lambda x: x)
+    assert len(result["components"]) == 2
+    assert len(result["audit"]["native_interior_shelf_ids"]) == 2
+    assert [row["surfaces"][0]["dimensions"]["length"]["mm"] for row in result["components"]] == [800, 800]
+    assert len({row["id"] for row in result["components"]}) == 2
+
+
+def test_model_cannot_multiply_shelves_in_a_proved_pull_out_bay_without_distinct_evidence():
+    from tools.estimation_document_components import _overlaps_operating_shelf_bay
+
+    physical = {"source": {"view_id": "front", "physical_source": {"bbox_crop_1000": [110, 250, 390, 280]}}}
+    support = {"role": "fixed_open_shelf", "source": {"evidence": "several shelves in elevation"}}
+    component = {"role": "fixed_open_shelf", "shelf_mounting": "casework",
+                 "surfaces": [{"observations": [physical], "supporting_observations": [support]}]}
+    planned = {"planner": {"blocks": [{"id": "A", "appearances": {"axon": ["shelf"]}}]},
+               "front": {"faces": [{"view_id": "axon", "candidate_id": "shelf", "role": "pull_out_shelf"}]}}
+    geometry = {"blocks": [{"block_id": "A", "measurements": {
+        "width": {"method": "printed_dimension", "view_id": "front", "axis": "x", "bounds_1000": [100, 400]},
+        "height": {"view_id": "front", "axis": "y", "bounds_1000": [150, 500]}}}]}
+    assert _overlaps_operating_shelf_bay(component, planned, geometry)
+    support["source"]["source_text"] = "fixed shelf"
+    assert not _overlaps_operating_shelf_bay(component, planned, geometry)
+    support["source"].pop("source_text")
+    physical["source"]["physical_source"]["bbox_crop_1000"] = [450, 250, 700, 280]
+    assert not _overlaps_operating_shelf_bay(component, planned, geometry)
+
+
+def test_independent_shelf_callout_targets_survive_and_a_wrong_alias_is_removed():
+    from tools.estimation_document_components import _with_leader_shelves
+    from use_cases.estimation_cb_parts_coverage import retained_component_callouts
+
+    vid = "front"
+    callouts = {"leader_readings": [
+        {"id": ident, "role": "fixed_open_shelf", "source_text": "Open shelf"} for ident in ("A1", "A2")]}
+    leaders = {ident: {"tips": [{"contours": [cid]}]}
+               for ident, cid in (("A1", "upper"), ("A2", "lower"))}
+    observations = [{"kind": "printed_callout", "role": row["role"], "source": {
+        key: row[key] for key in ("view_id", "annotation_id", "source_text", "tips")
+    }} for row in retained_component_callouts(vid, callouts, leaders)]
+    assert len(observations) == 2
+    inventory = {"objects": {"one": {"observations": observations}}}
+    view = {**physical_views()[vid], "bbox_normalized": [0, 0, 1, 1], "projection": "Front elevation",
+            "candidates": [{"id": "upper", "bbox": [100, 200, 800, 220]},
+                           {"id": "lower", "bbox": [100, 500, 800, 520]}]}
+    regions = {"a": {"id": "a", "object_id": "one", "role": "fixed_open_shelf",
+                     "source": {"view_id": vid, "page": 1, "source_text": "Open shelf",
+                                "bbox_normalized": [.2, .19, .7, .24]}}}
+    alias = physical_group("fixed_open_shelf", [100, 320, 800, 340])
+    accepted = bind({"components": [alias]}, regions, {"one": {}}, views={vid: view})["components"]
+    assert len(accepted) == 1
+    _with_leader_shelves(accepted, inventory, {vid: view})
+    assert {row["id"] for row in accepted} == {"fixed-shelf:front:upper", "fixed-shelf:front:lower"}

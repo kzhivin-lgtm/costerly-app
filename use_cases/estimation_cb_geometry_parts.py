@@ -10,7 +10,7 @@ from use_cases.estimation_structural_bom import _hinges_per_facade, _slide_depth
 
 VERSION = "CB Parts Geometry V1.5"
 from use_cases.estimation_node_contract import STANDARD_CASEWORK_BASES as CASEWORK_BASES
-CASEWORK_FRONT_PARTS = {"hinged_door": "door_front", "lift_up": "lift_up_front", "drawer": "drawer_front"}
+CASEWORK_FRONT_PARTS = {"hinged_door": "door_front", "lift_up": "lift_up_front", "drawer": "drawer_front", "fixed_panel":"fixed_panel"}
 VISIBLE_GRAIN_ROLES = {
     "seat_cover", "drawer_front", "door_front", "lift_up_front", "fixed_panel", "frame_cap", "frame_side",
     "frame_backing", "vertical_rib", "tabletop", "tabletop_underlayer", "carcass_side",

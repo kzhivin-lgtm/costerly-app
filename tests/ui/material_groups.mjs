@@ -1,3 +1,4 @@
+import {clickDisclosure} from './disclosure.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {statePath} from './support.mjs';
@@ -35,10 +36,10 @@ export async function checkMaterialGroupDisclosures(core,frame){
  const total=await host.locator('[data-material-section-total]').innerText();
  const visible=await host.locator('.object-detail-material-group:not([hidden])').all();
  assert(visible.length>0);
- for(const group of visible.slice(0,2))await group.locator(':scope > summary').click();
+ for(const group of visible.slice(0,2))await clickDisclosure(group.locator(':scope > summary'));
  const open=await groups.evaluateAll(nodes=>nodes.filter(n=>n.open).map(n=>n.dataset.materialGroupKey));
- await host.locator(':scope > summary').click();
- await host.locator(':scope > summary').click();
+ await clickDisclosure(host.locator(':scope > summary'));
+ await clickDisclosure(host.locator(':scope > summary'));
  assert.deepEqual(await groups.evaluateAll(nodes=>nodes.filter(n=>n.open).map(n=>n.dataset.materialGroupKey)),open,'Parent collapse retains child disclosure states');
  const first=visible[0];
  await first.locator(':scope > summary').press('Enter');
@@ -48,7 +49,7 @@ export async function checkMaterialGroupDisclosures(core,frame){
  assert.equal(await host.locator('[data-material-section-total]').innerText(),total);
  assert.equal(readFileSync(statePath('browser-journal'),'utf8'),before,'Disclosure does not rerun/read/write');
  const receipt=await checkMaterialGroupTotals(frame);
- for(const group of visible)if(await group.evaluate(n=>n.open))await group.locator(':scope > summary').click();
+ for(const group of visible)if(await group.evaluate(n=>n.open))await clickDisclosure(group.locator(':scope > summary'));
  return {...receipt,localToggle:true,parentRetainsChild:true,keyboard:true,presentation};
 }
 
@@ -56,7 +57,7 @@ export async function checkMaterialGroupDisclosures(core,frame){
 async function checkLaborMaterialPresentation(core,frame){
  const labor=core.locator('[data-cost-band="labor"]');
  const wasOpen=await labor.evaluate(n=>n.open);
- if(!wasOpen)await labor.locator(':scope > summary').click();
+ if(!wasOpen)await clickDisclosure(labor.locator(':scope > summary'));
  const result=await frame.evaluate(()=>{
   const material=document.querySelector('.object-detail-material-group:not([hidden]) > summary');
   const labor=document.querySelector('.object-detail-labor-table .object-detail-work-row > summary');
@@ -78,6 +79,6 @@ async function checkLaborMaterialPresentation(core,frame){
  assert.equal(result.material.title.textTransform,'uppercase');
  assert.equal(result.ungrouped,0,'Every row belongs to a disclosure category');
  assert(Math.abs(result.material.totalAxis-result.labor.totalAxis)<1,JSON.stringify(result));
- if(!wasOpen)await labor.locator(':scope > summary').click();
+ if(!wasOpen)await clickDisclosure(labor.locator(':scope > summary'));
  return result;
 }

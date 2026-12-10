@@ -379,6 +379,145 @@ def source_casework_part_geometry(block, readings, faces, views, printed, *, gla
     return matches, glass_height
 
 
+def _mounting_section(width, views, projections, printed):
+    """Find the body behind a standing glass panel without measuring to the floor."""
+    from tools.estimation_casework_geometry import axis_pixels, isotropic_scale
+
+    matches = []
+    for vid, view in views.items():
+        if projections[vid] not in {"Side view", "Section"} or not printed.get(vid):
+            continue
+        longest = max((row for row in printed[vid] if row["axis"] == "y"),
+                      key=lambda row: row["value_mm"], default=None)
+        if not longest or not (scale := isotropic_scale(view, printed)):
+            continue
+        top, floor = axis_pixels(view, longest)
+        upright = [row for row in view["candidates"] if rectangular(row)
+                   and abs(row["bbox"][1] - top) <= 2
+                   and abs((row["bbox"][2] - row["bbox"][0]) * scale[0] / width["value_mm"] - 1) <= .04]
+        for panel in upright:
+            x0, y0, x1, y1 = panel["bbox"]
+            footer = _one([row for row in view["candidates"] if rectangular(row)
+                           and abs(row["bbox"][1] - y1) <= 2 and 0 <= floor - row["bbox"][3] <= .04 * (floor - top)
+                           and max(abs(row["bbox"][0] - x0), abs(row["bbox"][2] - x1)) <= 2])
+            if footer:
+                values = measure(view, "y", (y0, footer["bbox"][3]), ("mounting top", "mounting bottom"),
+                                 [panel["id"], footer["id"]], printed, span, bind_dimension)
+                if values["value_mm"]:
+                    matches.append(values)
+    return _one(matches)
+
+
+def _registered_mirror_region(face, source_view, obj, readings, views, printed):
+    """Locate the glass between registered bays, or inside one co-facing bay."""
+    from tools.estimation_casework_geometry import _facade_runs, _face_direction
+    from tools.estimation_orthographic_geometry import overlap
+
+    mirror = next((row for row in source_view["candidates"] if row["id"] == face["candidate_id"]), None)
+    if not mirror:
+        return None
+    left, _, right, _ = mirror["bbox"]
+    points = mirror["polygon"]
+    directions = [(y1 - y0) / (x1 - x0)
+                  for (x0, y0), (x1, y1) in zip(points, [*points[1:], points[0]])
+                  if abs(x1 - x0) >= .6 * (right - left) and abs(y1 - y0) < abs(x1 - x0)]
+    if not directions:
+        return None
+    runs = _facade_runs(obj["planner"], obj["front"], source_view)
+    matched = []
+    for run in runs:
+        registered = []
+        for bid, x0, extent in sorted(run, key=lambda row: row[1]):
+            block = next(row for row in obj["planner"]["blocks"] if row["id"] == bid)
+            ids = set(block["appearances"][source_view["view_id"]])
+            leaves = {row["candidate_id"] for row in obj["front"]["faces"]
+                      if row["view_id"] == source_view["view_id"]
+                      and row["role"] in {"drawer", "hinged_door", "lift_up", "fixed_panel"}}
+            if not any((slope := _face_direction(row)) is not None
+                       and any(abs(direction - slope) <= .06 for direction in directions)
+                       for row in source_view["candidates"] if row["id"] in ids & leaves):
+                continue
+            width, height = (readings.get(bid, {}).get(axis, {}) for axis in ("width", "height"))
+            target = views.get(width.get("view_id"))
+            if (not target or width.get("method") != "printed_dimension" or height.get("view_id") != target["view_id"]
+                    or not width.get("bounds_1000") or not height.get("bounds_1000")):
+                continue
+            bounds = _bounds(width, target, "x")
+            y0, y1 = _bounds(height, target, "y")
+            registered.append((x0, x0 + extent, target, bounds, (y0, y1)))
+        for first, second in zip(registered, registered[1:]):
+            x0, x1 = first[1], second[0]
+            if (first[2] != second[2] or x0 >= x1
+                    or overlap((x0, x1), (left, right)) < .8 * (right - left)):
+                continue
+            a, b = sorted((first[3], second[3]))
+            lo, hi = a[1], b[0]
+            if hi <= lo:
+                continue
+            target = first[2]
+            for row in target["candidates"]:
+                x, y, end, bottom = row["bbox"]
+                if (rectangular(row) and max(abs(x - lo), abs(end - hi)) <= .10 * (hi - lo)
+                        and first[4][0] - 3 <= y < bottom <= first[4][1] + 3 and bottom - y > end - x):
+                    matched.append((target, row))
+        for start, end, target, (lo, hi), (top, bottom) in registered:
+            if overlap((start, end), (left, right)) < .9 * (right - left):
+                continue
+            expected_width = (right - left) / (end - start) * (hi - lo)
+            for row in target["candidates"]:
+                x, y, r, b = row["bbox"]
+                if (rectangular(row) and lo < x < r < hi and abs(y - top) <= .035 * (bottom - top)
+                        and b - y >= 1.5 * (r - x) and b <= bottom
+                        and abs((r - x) / expected_width - 1) <= .14):
+                    matched.append((target, row))
+    distinct = {(view["view_id"], row["id"]): (view, row) for view, row in matched}
+    if len(distinct) != 1:
+        return None
+    return _rectangle_sizes(*next(iter(distinct.values())), printed)
+
+
+def source_mirror_geometry(obj, views, projections, printed, readings, pdf):
+    """Measure glass separately from carcass or backing, keyed by its source face."""
+    from use_cases.estimation_cb_parts_coverage import planner_owners
+
+    result = {}
+    owners = planner_owners(obj["planner"])
+    for block in obj["planner"]["blocks"]:
+        if block["basis"] != "mirror_upright":
+            continue
+        faces = [row for row in obj["front"]["faces"] if row["role"] == "mirror"
+                 and owners.get(f'{row["view_id"]}:{row["candidate_id"]}') == {block["id"]}]
+        face = _one(faces)
+        if not face:
+            continue
+        ref = f'{face["view_id"]}:{face["candidate_id"]}'
+        values = readings.setdefault(block["id"], {})
+        width = values.get("width", {})
+        sizes = None
+        if width.get("value_mm") and width.get("view_id") and values.get("depth", {}).get("from") == "rear face of mounting panel":
+            mounting_height = _mounting_section(width, views, projections, printed)
+            if mounting_height and isinstance(block["appearances"], dict):
+                sizes = _upright_mirror_sizes(block, {**values, "height": mounting_height}, face, views, printed, pdf)
+                if sizes:
+                    values["height"] = mounting_height
+        if not sizes:
+            view = views[face["view_id"]]
+            if projections[face["view_id"]] in {"Front elevation", "Rear view", "Side view", "Section"}:
+                native = next((row for row in view["candidates"] if row["id"] == face["candidate_id"]), None)
+                if native and rectangular(native) and printed.get(face["view_id"]):
+                    sizes = _rectangle_sizes(view, native, printed)
+            elif projections[face["view_id"]] == "Axonometric view":
+                sizes = _registered_mirror_region(face, view, obj, readings, views, printed)
+        if sizes and all(axis.get("mm") for axis in sizes):
+            result[ref] = sizes
+            for axis, dimension in zip(("width", "height"), sizes, strict=True):
+                if not values.get(axis, {}).get("value_mm"):
+                    values[axis] = {"value_mm": dimension["mm"], "method": "construction_assumption",
+                                    "sources": [{"source_id": ref} for ref in dimension.get("refs", ())],
+                                    "reason": "Estimate backing from its own independently located glass face."}
+    return result
+
+
 def estimate_owned_face_sizes(block, readings, faces, views, measured):
     """Fill only missing recipe inputs from this node's observed proportions.
 
@@ -401,29 +540,28 @@ def estimate_owned_face_sizes(block, readings, faces, views, measured):
         if len(existing)>=2 and all(d.get("mm") for d in existing[:2]):
             continue
         if role == "mirror":
-            estimates = (width,height)
-        else:
-            view = views[vid]
-            records = source_appearance_boxes(block, views, object_id=view.get("object_id"))
-            own = [row for row in records if row["view_id"]==vid]
-            contour = next((c for c in view["candidates"] if c["id"]==cid), None)
-            if len(own)!=1 or contour is None:
-                continue
-            box, face_box = own[0]["bbox"], contour["bbox"]
-            w = (face_box[2]-face_box[0])/max(1,box[2]-box[0])
-            def vertical_extent(c):
-                pts = c["polygon"]
-                vertical = [abs(b[1]-a[1]) for a,b in zip(pts,pts[1:]+pts[:1]) if abs(b[0]-a[0])<=2]
-                return max(vertical,default=c["bbox"][3]-c["bbox"][1])
-            own_ids = own[0].get("contour_ids", ())
-            outer = max((vertical_extent(c) for c in view["candidates"] if c["id"] in own_ids),
-                        default=box[3]-box[1])
-            h = vertical_extent(contour)/max(1,outer)
-            face_w = derived("construction_assumption", [width], lambda mm:mm*min(1,w),
-                             reason="Estimate this observed face's width proportion within its own assembly.")
-            face_h = derived("construction_assumption", [height], lambda mm:mm*min(1,h),
-                             reason="Estimate this observed face's vertical proportion within its own assembly.")
-            estimates = (face_w,depth if role=="pull_out_shelf" else face_h)
+            continue  # A mounting panel or carcass span is not evidence of the glass cut size.
+        view = views[vid]
+        records = source_appearance_boxes(block, views, object_id=view.get("object_id"))
+        own = [row for row in records if row["view_id"]==vid]
+        contour = next((c for c in view["candidates"] if c["id"]==cid), None)
+        if len(own)!=1 or contour is None:
+            continue
+        box, face_box = own[0]["bbox"], contour["bbox"]
+        w = (face_box[2]-face_box[0])/max(1,box[2]-box[0])
+        def vertical_extent(c):
+            pts = c["polygon"]
+            vertical = [abs(b[1]-a[1]) for a,b in zip(pts,pts[1:]+pts[:1]) if abs(b[0]-a[0])<=2]
+            return max(vertical,default=c["bbox"][3]-c["bbox"][1])
+        own_ids = own[0].get("contour_ids", ())
+        outer = max((vertical_extent(c) for c in view["candidates"] if c["id"] in own_ids),
+                    default=box[3]-box[1])
+        h = vertical_extent(contour)/max(1,outer)
+        face_w = derived("construction_assumption", [width], lambda mm:mm*min(1,w),
+                         reason="Estimate this observed face's width proportion within its own assembly.")
+        face_h = derived("construction_assumption", [height], lambda mm:mm*min(1,h),
+                         reason="Estimate this observed face's vertical proportion within its own assembly.")
+        estimates = (face_w,depth if role=="pull_out_shelf" else face_h)
         result[ref] = tuple(existing[i] if len(existing)>i and existing[i].get("mm") else {
             **d,"basis":"construction_assumption", "reason":d.get("reason") or "Estimate the surface from its owning assembly envelope.",
             "refs":list(dict.fromkeys([*d.get("refs",()),ref]))} for i,d in enumerate(estimates))

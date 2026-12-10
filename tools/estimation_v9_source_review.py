@@ -21,15 +21,21 @@ For lighting with a legible printed callout, copy its text verbatim into
 source_text, including the number as printed. Keep distinct targets separate.
 Use callout_bbox for the text position in the same coordinate frame.
 Use source_text null when the callout is absent, illegible or cannot be tied to the target.
-Use coat_hook for an individual identified hook for clothes, including hooks shown
-on the inside of a cabinet. Use one tight box per distinct visible hook.
-An unlabeled circle, a hanging rail, or a cable hook is insufficient.
-An explicit hook note without individually locatable hooks stays unresolved.
+Use coat_hook for clothing or garment hooks, including cabinet-interior fittings.
+They may be shown individually, in repeated groups, as schematic symbols, or
+identified by a note. Their drawn symbol need not have one particular shape.
+A hanging rail, cable hook or an unlabeled circle alone does not prove coat hooks.
+For any repeated supplied role, report separate instances OR one physical group,
+never both. quantity is an observed positive integer or null. quantity_basis is
+visible_count, printed_count, or unresolved. Preserve the literal quantity note.
+Do not multiply a group again for repeated projections. A named feature without
+an exact count/location still survives with quantity null and bbox null if needed.
+Use one tight group box if the group is located but its instances are not separate.
 Use standalone only when the drawing shows a distinct element outside
 an assembly or one continuous feature shared by assemblies. A mirror or
 light within the physical Block is a block member. If scope is uncertain, use
 unclear. Report only visible or expressly called-out
-physical features; do not infer quantities or construction.
+physical features; do not invent quantities, hidden instances or construction.
 Use an empty findings list when there is no supported physical feature."""
 
 FRONT = """Look at this Island for visible mirrors, lighting, plinths, worktops,
@@ -72,6 +78,8 @@ def source_request(request, system, content, *, roles, max_tokens, view_ids=None
         "callout_bbox": {"anyOf": [{"type": "array", "items": {"type": "number"}}, {"type": "null"}]},
         "evidence": {"type": "string"},
         "source_text": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "quantity": {"anyOf":[{"type":"integer","minimum":1},{"type":"null"}]},
+        "quantity_basis": {"type":"string","enum":["visible_count","printed_count","unresolved"]},
     }
     fields = {}
     if view_ids:
@@ -84,7 +92,8 @@ def source_request(request, system, content, *, roles, max_tokens, view_ids=None
     }}
     schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
     params = request(system, content, max_tokens=max_tokens)
-    params["output_config"]["format"] = {"type": "json_schema", "schema": schema}
+    from agents.anthropic_adapter import strip_schema_for_claude
+    params["output_config"]["format"] = {"type": "json_schema", "schema": strip_schema_for_claude(schema)}
     return params
 
 
@@ -107,6 +116,14 @@ def bind_findings(raw, *, page, roles, stage, view=None):
         box = row.get("bbox")
         box_normalized = _normalized_box(box, view)
         source = {"page": page, "evidence": row["evidence"].strip()}
+        quantity = row.get("quantity")
+        if quantity is not None and (type(quantity) is not int or quantity <= 0):
+            raise ValueError("Invalid observed physical quantity")
+        basis = row.get("quantity_basis", "unresolved")
+        if basis not in {"visible_count","printed_count","unresolved"} or (quantity is not None and basis == "unresolved"):
+            raise ValueError("Physical count requires its observation basis")
+        if "quantity" in row:
+            source.update(quantity=quantity, quantity_basis=basis)
         if "source_text" in row:
             literal = row["source_text"]
             if literal is not None and not isinstance(literal, str):

@@ -31,7 +31,7 @@ def _index():
             return re.compile(r"(?<!\w)\d+(?:[.,]\d+)?\s*" + re.escape(alias) + r"(?!\w)")
         return re.compile(r"(?<!\w)(?:[והבלכ]{0,2})?" + re.escape(alias) + r"(?!\w)")
     return [(row, [(a, pattern(row, a))
-                   for a in sorted({normalize_hebrew(a) for a in [*row["hebrew"], row["english"]]}, key=lambda a: (-len(a), a)) if a])
+                   for a in sorted({normalize_hebrew(a) for a in [*row["hebrew"], row["english"], *row.get("aliases", ())]}, key=lambda a: (-len(a), a)) if a])
             for row in reference()["terms"]]
 
 def lookup(text):

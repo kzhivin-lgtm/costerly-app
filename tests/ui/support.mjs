@@ -1,3 +1,4 @@
+import {clickDisclosure} from './disclosure.mjs';
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { resolve, join } from 'node:path';
@@ -69,12 +70,12 @@ export async function checkClosingGap(frame,selector){
 // V4.3 retains all previous business checks inside explicitly opened categories.
 export async function expandMaterials(core, keys=null) {
  const band=core.locator('.object-detail-materials-band');
- if(!await band.evaluate(node=>node.open))await band.locator(':scope > summary').click();
+ if(!await band.evaluate(node=>node.open))await clickDisclosure(band.locator(':scope > summary'));
  const groups=keys?keys.map(key=>band.locator(`[data-material-group-key="${key}"]`))
    :await band.locator('.object-detail-material-group:not([hidden])').all();
  for(const group of groups){
   await group.waitFor({state:'visible'});
-  if(!await group.evaluate(node=>node.open))await group.locator(':scope > summary').click();
+  if(!await group.evaluate(node=>node.open))await clickDisclosure(group.locator(':scope > summary'));
  }
 }
 
