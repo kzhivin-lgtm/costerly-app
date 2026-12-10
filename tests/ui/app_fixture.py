@@ -708,7 +708,8 @@ projects.load_projects_workspace=lambda *_args: guarded_load('projects',
  {'organizations':[],'projects':[],'clients':[],'versions':[]} if scenario().get('empty_projects') else
  {'organizations':[{'organization_id':'partner-1','name':'Lev1 Partner'}],
   'projects':[{'project_id':'project-1','partner_organization_id':'partner-1','name':'Lev1 booth'}],
-  'clients':[],'versions':[]})
+  'clients':[],'versions':[{'project_id':'project-1','version_id':'project-1-estimate',
+    'version_number':1,'status':'final','summary':{'total':1600}}]})
 company_profile.load_company_metrics=lambda *_args: guarded_load('account',({'vat_percent':18},{}))
 company_profile._start_post_overhead_warmup=lambda *_args,**_kwargs:None
 company_profile.list_company_machinery=lambda *_args:[]
