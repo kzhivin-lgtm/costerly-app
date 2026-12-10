@@ -30,6 +30,7 @@ def apply_base_css() -> None:
         """
         <style>
         __WORKFLOW_STATUS_CSS__
+        __ACTION_FEEDBACK_CSS__
 
         @font-face {
             font-family: "Garet";
@@ -831,6 +832,7 @@ def apply_base_css() -> None:
         """
 
         .replace("__WORKFLOW_STATUS_CSS__", (Path(__file__).resolve().parents[1] / "ui/workflow_status.css").read_text())
+        .replace("__ACTION_FEEDBACK_CSS__", (Path(__file__).resolve().parents[1] / "ui/action_feedback.css").read_text())
         .replace("__GARET_BOOK_SRC__", garet_book_src)
         .replace("__GARET_HEAVY_SRC__", garet_heavy_src),
         unsafe_allow_html=True,
