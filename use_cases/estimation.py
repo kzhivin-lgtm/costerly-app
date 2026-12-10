@@ -1407,6 +1407,11 @@ def _material_rows_from_plan(plan_snapshot: dict[str, Any], *, object_id: str) -
         width = _number(dimensions.get("width_mm"), 0)
         item = (_assumption_material_display_name(fallback)
                 if isinstance(fallback, dict) else line.get("display_name"))
+        display_label = _plan_material_display_label(line, family=family, name=item)
+        if (family == "timber_solid_wood_panel" and purchase_kind == "sheet"
+                and (fallback or {}).get("reason_code") == "no_company_or_israel_candidate"
+                and not line.get("unit_price_is_manual")):
+            display_label += " · Supplier Quote Required"
         from use_cases.material_engine_adapter import SHEET_COST_ALLOCATION_POLICY
         sheet_pool = None
         if line.get("cost_allocation_policy") == SHEET_COST_ALLOCATION_POLICY:
@@ -1417,7 +1422,7 @@ def _material_rows_from_plan(plan_snapshot: dict[str, Any], *, object_id: str) -
             }
         rows.append({
             **({"sheet_cost_pool": sheet_pool} if sheet_pool is not None else {}),
-            "item": _plan_material_display_label(line, family=family, name=item),
+            "item": display_label,
             "material_reference_name": item,
             "price_source": authority,
             "required_material_value": required_value, "required_material_unit": required_unit,

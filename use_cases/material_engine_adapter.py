@@ -869,6 +869,10 @@ def _assumption_candidate(
             "price_ils": 19.5,
             "url": "https://topirzul.co.il/קטגוריה-ראשית-1/מוט-תומך-מדף-סמוי-צף-מרחף-.html",
         }]
+    no_catalog_offer = "No compatible Company Catalog or Israel Reference purchase candidate was available."
+    if (material_family == "timber_solid_wood_panel" and purchase_kind == "sheet"
+            and reason_code == "no_company_or_israel_candidate"):
+        no_catalog_offer = "Supplier Quote Required. No catalogued solid wood panel fits the required format."
     assumption_price = validate_assumption_price_v1({
         "contract_version": ASSUMPTION_PRICE_V1,
         "material_requirement_id": requirement_id,
@@ -876,7 +880,7 @@ def _assumption_candidate(
         "confidence": 35 if source_candidates else 0,
         "basis_kind": "analogous_material" if source_candidates else "estimator_allowance",
         "rationale": [
-            "No compatible Company Catalog or Israel Reference purchase candidate was available.",
+            no_catalog_offer,
             rationale,
         ],
         "source_candidates": source_candidates,

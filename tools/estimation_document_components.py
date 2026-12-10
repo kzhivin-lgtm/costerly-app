@@ -537,6 +537,11 @@ def _bind_strict(raw,observed,ledger,anchors=None,views=None,detail_frames=None)
             bound.append({"id":"surface-"+sha256(json.dumps(sorted(owned_ids)).encode()).hexdigest()[:20],
                           "observations":physical_observations,"dimensions":sizes,
                           **({"supporting_observations":context} if physical is not None else {})})
+            if role == "worktop":
+                conflicts = {issue["axis"]: issue["candidates"] for issue in issues
+                             if issue["reason"] == "conflicting_dimensions_for_physical_surface"}
+                if conflicts:
+                    bound[-1]["dimension_conflicts"] = conflicts
             if role != "led_strip_run":
                 if outline := _traced_plan_outline(surface.get("plan_source"), oid, views or {}):
                     bound[-1]["plan_outline"] = outline
@@ -1380,6 +1385,7 @@ def _measure_surface(surface,oid,analyze,views,geometry):
 
 
 def _verified_plan_outline(surface, oid, sizes, views, geometry):
+    from tools.estimation_worktop_geometry import measured_plan_surface
     from use_cases.estimation_geometry_scale import corroborated_scale
 
     options = [surface["plan_outline"]] if surface.get("plan_outline") else []
@@ -1403,8 +1409,96 @@ def _verified_plan_outline(surface, oid, sizes, views, geometry):
         scale, anchor = calibration
         extents = sorted((max(axis) - min(axis)) * scale for axis in zip(*outline["polygon_px"]))
         if all(abs(a - b) <= max(12, .08 * b) for a, b in zip(extents, known)):
-            return {**outline, "scale_ref": anchor["source_id"]}
+            points = outline["polygon_px"]
+            origin = tuple(min(axis) for axis in zip(*points))
+            return {**outline, **measured_plan_surface(points, (scale, scale), origin),
+                    "scale_ref": anchor["source_id"]}
     return None
+
+
+def _linked_worktop_profile(surface, oid, views, geometry, analyze, sizes):
+    """Resolve competing depths only when each belongs to a witnessed support on the plan."""
+    from tools.estimation_casework_geometry import axis_pixels
+    from tools.estimation_worktop_geometry import stepped_plan_surface
+
+    conflicts = surface.get("dimension_conflicts", {}).get("width", ())
+    depths = {row["mm"]: row for row in conflicts if row.get("normalized_dimension_anchor")}
+    if len(depths) < 2 or len(depths) != len({row["mm"] for row in conflicts}):
+        return None
+    projections = analyze["islands"]
+    physicals = [row["source"].get("physical_source") for row in surface["observations"]]
+    physicals = [row for row in physicals if row and projections.get(row["view_id"]) == "Front elevation"]
+    if len(physicals) != 1 or "bbox_px" not in physicals[0]:
+        return None
+    physical, = physicals
+    front = physical["view_id"]
+    left, top, right, bottom = physical["bbox_px"]
+    blocks = {row["id"]: row for row in analyze.get("objects", {}).get(oid, {}).get("planner", {}).get("blocks", ())}
+    printed = geometry["objects"][oid]["printed_dimensions"]
+    zones = {}
+    for block in geometry["objects"][oid]["blocks"]:
+        bid = block["block_id"]
+        if bid not in blocks:
+            continue
+        boxes = source_appearance_boxes(blocks[bid], views, object_id=oid)
+        supported = [(l, r) for row in boxes for l, t, r, _ in (row["bbox"],)
+                     if row["view_id"] == front and min(right, r) - max(left, l) >= .8 * (r - l)
+                     and abs(t - bottom) <= bottom - top]
+        if not supported:
+            continue
+        depth = block["measurements"].get("depth", {})
+        projection = depth.get("projection_binding") or {}
+        vid, mm = depth.get("view_id"), depth.get("value_mm")
+        view = views.get(vid, {})
+        axis = depth.get("axis")
+        if (not mm or view.get("object_id") != oid or projections.get(vid) != "Top view"
+                or projection.get("elevation_view_id") != front or axis not in {"x", "y"}):
+            return None
+        matches = [reading for value, reading in depths.items() if abs(mm - value) <= max(20, .045 * mm)]
+        faces = [row for row in view.get("candidates", ()) if row["id"] in depth.get("contour_ids", ())
+                 and row.get("polygon")]
+        if len(matches) != 1 or len(faces) != 1 or (vid, faces[0]["id"]) in zones:
+            return None
+        zones[vid, faces[0]["id"]] = {"depth_axis": "xy".index(axis), "block_id": bid, "candidate": faces[0],
+                                     "depth": matches[0], "support_span": (min(l for l, _ in supported),
+                                                                           max(r for _, r in supported))}
+    view_ids = {vid for vid, _ in zones}
+    if len(view_ids) != 1 or {row["depth"]["mm"] for row in zones.values()} != depths.keys():
+        return None
+    # Distinct printed spans may cover the supports and meet at their joins,
+    # giving a stronger overall length than the scale of a diagrammatic plan.
+    tolerance = .045 * (right - left)
+    spans = {}
+    for row in printed.get(front, ()):
+        if row["axis"] != "x":
+            continue
+        lo, hi = axis_pixels(views[front], row)
+        if lo >= left - tolerance and hi <= right + tolerance:
+            spans[lo, hi, row["value_mm"]] = row
+    frontage = []
+    for zone in zones.values():
+        l, r = zone["support_span"]
+        choices = [(lo, hi, row) for (lo, hi, _), row in spans.items()
+                   if min(r, hi) - max(l, lo) >= .95 * (r - l)]
+        if len(choices) != 1:
+            break
+        frontage.extend(choices)
+    frontage.sort(key=lambda item: item[:2])
+    complete = (len(frontage) == len(zones) and abs(frontage[0][0] - left) <= tolerance
+                and abs(frontage[-1][1] - right) <= tolerance
+                and all(abs(a[1] - b[0]) <= 2 for a, b in zip(frontage, frontage[1:])))
+    profile = stepped_plan_surface(views[view_ids.pop()], list(zones.values()), printed,
+                                   [row for _, _, row in frontage] if complete else [])
+    length = sizes.get("length", {}).get("mm")
+    if profile and (not length or abs(profile["length_mm"] / length - 1) <= .08):
+        return profile
+    return None
+
+
+def _nonrectangular_outline(outline):
+    points = outline["polygon_mm"]
+    spans = [max(axis) - min(axis) for axis in zip(*points)]
+    return spans[0] * spans[1] / 1_000_000 - outline["area_m2"] > .000001
 
 
 def _uses_existing_tabletop(component, scopes, views):
@@ -1778,6 +1872,19 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
                     measured[0][axis] = estimate
         plan_outlines = [_verified_plan_outline(s, oid, dims, views, geometry)
                          for s, dims in zip(component["surfaces"], measured)]
+        if role == "worktop" and len(measured) == 1 and not plan_outlines[0]:
+            profile = _linked_worktop_profile(component["surfaces"][0], oid, views, geometry, analyze, measured[0])
+            if profile:
+                from use_cases.estimation_cb_geometry_parts import dimension
+
+                plan_outlines[0] = profile
+                for axis in ("length", "width"):
+                    previous = measured[0].get(axis, {})
+                    if not previous.get("mm") or previous.get("basis") == "scaled_projection":
+                        measured[0][axis] = {
+                            **dimension(profile[f"{axis}_mm"], "scaled_projection", profile["source_refs"]),
+                            "reason": "Approximate outer extent of the linked continuous plan.",
+                        }
         sources=[o["source"] for s in component["surfaces"] for o in s["observations"]]
         stock_requirements=[r for r in analyze.get("understanding",{}).get(oid,{}).get("source_requirements",())
                    if r.get("polarity")=="required" and r.get("scope")!="unresolved" and r["kind"]=="material"
@@ -1807,6 +1914,8 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
                         "dimensions":d,"observations":deepcopy(s["observations"]), **(outline or {})})
                 row["worktop_outline"]={"area_basis":"gross_plan_outline","geometry_basis":VERSION,
                     "source_refs":[ident],"surfaces":surfaces,"kitchen_worktop":False}
+                if any(s.get("polygon_px") and _nonrectangular_outline(s) for s in surfaces):
+                    row["has_freeform_contours"] = True
         else:
             if len(measured) != MAX_SHELF_SURFACES:
                 raise ValueError("Accepted shelf/light cannot be transferred: one physical surface is required")
@@ -1847,6 +1956,8 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
             row=part(role,material=material.get(role, "visible shelf panel stock"),**sizes)
             if role == "fixed_open_shelf" and plan_outlines[0]:
                 row["shelf_outline"] = {"outer": plan_outlines[0]}
+                if _nonrectangular_outline(plan_outlines[0]):
+                    row["has_freeform_contours"] = True
         row.update(instance_ref=ident,inventory_item_id=target["id"] if target else ident,count_refs=[ident],
                    quantity_basis="one distinct source-observed component",source_component_binding=deepcopy(component),construction_policy=VERSION)
         if role == "fixed_open_shelf" and component.get("shelf_mounting") in SHELF_MOUNTING_TYPES:

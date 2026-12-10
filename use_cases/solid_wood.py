@@ -139,7 +139,9 @@ def stock_recipe(source, material=None):
             'finish_basis': 'source' if oil or uncoated or re.search(r'lacquer|varnish|лак|לכה', text, re.I) else 'wood_lacquer_default',
             'profile': bool(re.search(r'\bchamfer|edge[^.;]{0,12}radius|radius[^.;]{0,12}edge|\bR\s*\d+|רדיוס|מעוגל|עיגול|rounded|פאזה|фаск|скруглен\w*\s+кром', text, re.I)),
             'groove': bool(re.search(r'\bgroove\b|חריץ|паз', text, re.I)),
-            'unsupported_geometry': source.get('shape') not in (None, '', 'rectangle', 'rectangular') or bool(source.get('worktop_cutouts') or source.get('has_internal_cutouts') or source.get('cutouts')),
+            'unsupported_geometry': source.get('shape') not in (None, '', 'rectangle', 'rectangular') or any(
+                source.get(flag) for flag in ('worktop_cutouts', 'has_freeform_contours', 'has_internal_cutouts', 'cutouts')
+            ),
             'assumptions': (['Dry rough stock estimating recipe; purchased blank allowances included once.']
                             if stock_form == 'boards' else
                             ['Oak estimating default for a purchased solid wood panel with unspecified species.']
@@ -214,9 +216,11 @@ def calculate_solid_wood(plan, *, object_id, machinery=None):
         for part in own:
             r, n = part['recipe'], part['quantity']
             length, width = Decimal(r['length_mm']), Decimal(r['width_mm'])
-            area = length * width / 1000000 * n
+            source = part['source']
+            outline = source.get('surface') or (source.get('shelf_outline') or {}).get('outer') or {}
+            area = positive(outline.get('area_m2')) or length * width / 1000000
             quantities['count'] += n
-            quantities['area'] += area
+            quantities['area'] += area * n
             quantities['feed'] += Decimal(r['glue_length_mm']) / 1000 * r['strip_count'] * n
             quantities['crosscuts'] += 2 * r['strip_count'] * n
             if r['strip_count'] > 1:

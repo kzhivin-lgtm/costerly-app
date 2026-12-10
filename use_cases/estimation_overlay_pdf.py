@@ -280,7 +280,7 @@ def _surface_shape(surface, top_views, *, outline_view):
     if vid in top_views:
         if points := _polygon(surface.get("polygon_px"), top_views[vid]):
             approximate = surface.get("geometry_basis") in {
-                "model_traced_source_contour", "native_periodic_hidden_boundary",
+                "model_traced_source_contour", "native_periodic_hidden_boundary", "linked_native_plan",
             }
             return vid, points, approximate
     for observation in surface.get("observations", ()):

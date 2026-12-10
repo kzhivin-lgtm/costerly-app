@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 import re
+from statistics import median
 
 from tools.estimation_orthographic_geometry import pixel_scale
 from use_cases.estimation_cb_geometry_parts import is_kitchen_name
@@ -13,6 +14,73 @@ def _edges(points):
 
 def _area(points):
     return abs(sum(x * v - u * y for (x, y), (u, v) in _edges(points))) / 2
+
+
+def measured_plan_surface(points, scales, origin=(0, 0)):
+    """Keep the drawing coordinates and the measured outline of the same surface."""
+    polygon_mm = [[round((point[i] - origin[i]) * scales[i], 3) for i in (0, 1)] for point in points]
+    return {"polygon_px": points, "polygon_mm": polygon_mm,
+            "area_m2": round(_area(polygon_mm) / 1_000_000, 6)}
+
+
+def stepped_plan_surface(view, zones, printed, frontage=()):
+    """Measure one continuous surface from adjacent, independently linked plan regions."""
+    from shapely import union_all
+    from shapely.geometry import Polygon
+
+    axes = {zone["depth_axis"] for zone in zones}
+    if len(axes) != 1:
+        return None
+    depth_axis = axes.pop()
+    run_axis = 1 - depth_axis
+    calibration = pixel_scale(view, "xy"[run_axis], printed)
+    if not calibration:
+        return None
+    shapes = []
+    depth_scales = []
+    for zone in zones:
+        shape = Polygon(zone["candidate"]["polygon"])
+        if not shape.is_valid:
+            # Native faces can traverse annotation strokes twice. Repair those
+            # spurs, leaving internal openings to their own source witnesses.
+            repaired = shape.buffer(0)
+            if repaired.geom_type != "Polygon":
+                return None
+            shape = Polygon(repaired.exterior)
+        span = shape.bounds[depth_axis + 2] - shape.bounds[depth_axis]
+        if not span:
+            return None
+        depth_scales.append(zone["depth"]["mm"] / span)
+        shapes.append(shape)
+    depth_scale = median(depth_scales)
+    if any(abs(scale / depth_scale - 1) > .045 for scale in depth_scales):
+        return None
+    scale, anchor = calibration
+    if abs(depth_scale / scale - 1) > .08:
+        return None
+    combined = union_all(shapes)
+    if combined.geom_type != "Polygon" or abs(combined.area - sum(shape.area for shape in shapes)) > 1:
+        return None
+    combined = combined.simplify(.5, preserve_topology=True)
+    run_span = combined.bounds[run_axis + 2] - combined.bounds[run_axis]
+    if frontage:
+        frontage_length = sum(row["value_mm"] for row in frontage)
+        if abs(frontage_length / (run_span * scale) - 1) > .08:
+            return None
+        scale = frontage_length / run_span
+    scales = (scale, depth_scale) if run_axis == 0 else (depth_scale, scale)
+    polygon = [list(point) for point in list(combined.exterior.coords)[:-1]]
+    regions = [{"id": f"{view['view_id']}:{zone['candidate']['id']}", "block_id": zone["block_id"],
+                "depth": zone["depth"]} for zone in zones]
+    return {
+        **measured_plan_surface(polygon, scales, combined.bounds[:2]),
+        "view_id": view["view_id"], "scale_ref": anchor["source_id"],
+        "geometry_basis": "linked_native_plan", "depth_regions": regions,
+        "source_refs": [anchor["source_id"], *(row["source_id"] for row in frontage), *(row["id"] for row in regions),
+                        *(ref for row in regions for ref in row["depth"]["refs"])],
+        "length_mm": round(run_span * scale),
+        "width_mm": max(row["depth"]["mm"] for row in regions),
+    }
 
 
 def bind_worktop_cutouts(rows, views, projections):
@@ -184,9 +252,7 @@ def worktop_geometry(blocks, views, printed, understanding, projections):
     refs.extend(scale[1]["source_id"] for scale in scales)
 
     def surface(ident, points, **evidence):
-        polygon_mm = [[round((point[i] - starts[i]) * scales[i][0], 3) for i in (0, 1)] for point in points]
-        return {"id": ident, "polygon_px": points, "polygon_mm": polygon_mm,
-                "area_m2": round(_area(polygon_mm) / 1_000_000, 6), **evidence}
+        return {"id": ident, **measured_plan_surface(points, [scale[0] for scale in scales], starts), **evidence}
 
     result = {"view_id": view_id, "area_basis": "gross_plan_outline",
               "source_refs": refs, "outer": surface("outer", outline), "surfaces": []}

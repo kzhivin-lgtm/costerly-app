@@ -362,7 +362,7 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
             source_name = "Artificial stone" if main else "Laminated plywood"
         else:
             source_name = "Main worktop material" if main else "Contrasting finish on beveled end"
-        evidence = list(dict.fromkeys([*refs, *stock_refs])) if explicit else refs
+        evidence = list(dict.fromkeys([*refs, *surface.get("source_refs", ()), *(stock_refs if explicit else ())]))
         quantity = round(surface["area_m2"] * multiplier, 6) if area_resolved else None
         specification = {"thickness_mm": surface_thickness} if _positive(surface_thickness) else {}
         if default and not main:
@@ -398,10 +398,18 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
             # finished surface's true axes. Area alone cannot prove stock fit.
             material = materials[part_id, surface["id"]]
             material.update(quantity=None, unit=None)
+            length, width = (measurements[axis]["mm"] for axis in ("length", "width"))
+            if surface.get("polygon_px") and surface.get("polygon_mm"):
+                # Reserve stock for the continuous contour. Match the contour
+                # axes to the declared length and width, preserving grain.
+                x, y = (max(axis) - min(axis) for axis in zip(*surface["polygon_mm"]))
+                if abs(y - length) + abs(x - width) < abs(x - length) + abs(y - width):
+                    x, y = y, x
+                length, width = max(length, ceil(x)), max(width, ceil(y))
             parts.append({"part_id": part_id + ":" + surface["id"], "assembly_id": part_source["scope_id"],
                 "component_role": row["role"], "material_requirement_id": material["requirement_id"],
                 "quantity": (count if count_resolved else 1) * part_source["scope_quantity"],
-                "length_mm": measurements["length"]["mm"], "width_mm": measurements["width"]["mm"],
+                "length_mm": length, "width_mm": width,
                 "rotation_allowed": False, "cnc_rotation_allowed": False,
                 "basis": "worktop_outline", "evidence_refs": evidence,
                 "solid_wood_recipe": physical_source["solid_wood_recipe"]})

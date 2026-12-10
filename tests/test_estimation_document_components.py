@@ -250,6 +250,30 @@ def test_compound_worktop_preserves_different_depths_and_one_owner():
 
 
 
+def test_compiler_measures_the_same_nonrectangular_contour_it_draws():
+    dims = {axis: {"mm": mm, "basis": "source_note_dimension", "refs": [axis]}
+            for axis, mm in (("length", 1000), ("width", 400), ("thickness", 40))}
+    plan = {"view_id": "plan", "object_id": "one", "page": 1, "width": 1000, "height": 500,
+            "bbox_normalized": [0, 0, 1, 1]}
+    points = [[0, 0], [1000, 0], [1000, 200], [500, 200], [500, 400], [0, 400]]
+    binding = bind({"components": [{**group(), "role": "worktop"}]}, observed(), {"one": {}})
+    surface, = binding["components"][0]["surfaces"]
+    surface.update(dimensions=dims, plan_outline={"view_id": "plan", "polygon_px": points})
+    parts = {"objects": {"one": {"blocks": [], "shared_parts": []}}}
+    inventory = {"objects": {"one": {"items": [], "source_review_findings": []}}}
+    geometry = {"objects": {"one": {"printed_dimensions": {"plan": [
+        {"axis": "x", "bounds": [0, 1000], "value_mm": 1000, "source_id": "scale"}], "front": []}}}}
+    front = {"view_id": "front", "width": 1000, "height": 500, "bbox_normalized": [0, 0, 1, 1]}
+    compile_components(parts, inventory, {"islands": {"front": "Front elevation", "plan": "Top view"}},
+                       {"front": front, "plan": plan}, geometry, binding)
+    scope, = parts["objects"]["one"]["shared_parts"]
+    worktop, = scope["parts"]
+    outline, = worktop["worktop_outline"]["surfaces"]
+    assert outline["area_m2"] == pytest.approx(.3)
+    assert outline["polygon_px"] == outline["polygon_mm"] == points
+    assert worktop["has_freeform_contours"] is True
+
+
 def test_invalid_extra_light_does_not_erase_a_valid_shelf():
     valid=group([note()])
     wrong={**group(),"role":"led_strip_run"}

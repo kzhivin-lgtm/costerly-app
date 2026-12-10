@@ -1,6 +1,6 @@
 import pytest
 
-from tools.estimation_worktop_geometry import bind_worktop_cutouts, worktop_geometry
+from tools.estimation_worktop_geometry import bind_worktop_cutouts, stepped_plan_surface, worktop_geometry
 
 
 def test_worktop_joins_linked_plan_faces_and_requires_finish_evidence_to_split():
@@ -51,3 +51,24 @@ def test_cutouts_require_one_owned_crop_and_do_not_double_count_overlapping_boxe
     result = bind_worktop_cutouts([cutout, duplicate, second, outside, foreign], views, projections)
     assert [row["bbox_px"] for row in result] == [cutout["bbox_px"], second["bbox_px"]]
     assert bind_worktop_cutouts([cutout, {**cutout, "view_id": "plan"}], views, projections) == []
+
+
+def test_stepped_plan_keeps_one_profile_and_refuses_to_bridge_a_gap():
+    view = {"view_id": "plan", "width": 500, "height": 200}
+    printed = {"plan": [{"axis": "x", "bounds": [0, 1000],
+                         "value_mm": 2000, "source_id": "plan-length"}]}
+    zones = [
+        {"depth_axis": 1, "block_id": "B01", "depth": {"mm": 560, "refs": ["depth-a"]},
+         "candidate": {"id": "C01", "polygon": [(0, 0), (300, 0), (300, 140), (0, 140)]}},
+        {"depth_axis": 1, "block_id": "B02", "depth": {"mm": 360, "refs": ["depth-b"]},
+         "candidate": {"id": "C02", "polygon": [(300, 50), (500, 50), (500, 140), (300, 140)]}},
+    ]
+    outline = stepped_plan_surface(view, zones, printed)
+    assert outline["length_mm"] == 2000
+    assert outline["width_mm"] == 560
+    assert outline["area_m2"] == pytest.approx(.96)
+    assert len(outline["polygon_px"]) == 6
+    assert [region["depth"]["mm"] for region in outline["depth_regions"]] == [560, 360]
+    assert {"depth-a", "depth-b"} <= set(outline["source_refs"])
+    zones[1]["candidate"]["polygon"] = [(310, 50), (500, 50), (500, 140), (310, 140)]
+    assert stepped_plan_surface(view, zones, printed) is None

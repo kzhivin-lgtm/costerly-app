@@ -286,6 +286,8 @@ def record_calculation(snapshot, parts):
                 dims = list(part.get('dimensions', {}).items())
                 for surface in part.get('worktop_outline', {}).get('surfaces', ()):
                     dims.extend((axis + ':' + surface['id'], value) for axis, value in surface['dimensions'].items())
+                    dims.extend(('depth:' + region['id'], region['depth'])
+                                for region in surface.get('depth_regions', ()))
                 for axis, value in dims:
                     if value.get('mm') is None:
                         continue
@@ -296,6 +298,8 @@ def record_calculation(snapshot, parts):
                     application=applications[-1]
                     anchor=value.get('normalized_dimension_anchor') or {}
                     exact_refs=set(value.get('refs', ())) | set(anchor.get('source_refs', ()))
+                    if source_id := anchor.get('source_id'):
+                        exact_refs.add(source_id)
                     linked=[r for r in result['measurements'] if r.get('value_mm')==value['mm']
                             and r.get('status') in {'unbound','applied'}
                             and ('measurement:'+r['id'] in exact_refs or
