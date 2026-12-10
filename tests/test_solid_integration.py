@@ -137,10 +137,13 @@ def test_ready_butcher_panel_without_species_retains_priced_assumption_instead_o
     assert plan['assumption_fallbacks']
     assert sum(float(line['total_cost']) for line in plan['lines'])>0
     assert all(line.get('authority')!='company' for line in plan['lines'])
+    panel_line, = (line for line in plan['lines'] if line['purchase_kind'] == 'area_direct')
+    assert panel_line['purchase_quantity'] == pytest.approx(2)
     assert result['facts_by_object']['object-1']['materials'][0]['specification']['thickness_mm']==30
 
 
-def test_butcher_surfaces_and_floating_shelf_share_full_oak_stock_and_keep_mounting_separate():
+@pytest.mark.parametrize(('price_unit', 'price'), [('m2', 590), ('sheet', 1475)])
+def test_butcher_surfaces_and_floating_shelf_share_area_pricing_and_keep_mounting_separate(price_unit, price):
     context = solid_catalog()
     context['families'].extend(['hardware_mounting_part', 'plywood'])
     family = context['families'][0]
@@ -149,7 +152,7 @@ def test_butcher_surfaces_and_floating_shelf_share_full_oak_stock_and_keep_mount
     catalog['reference_positions'] = [{
         'reference_position_id': 'oak40', 'family_code': family,
         'canonical_name': 'Oak edge-glued solid wood panel', 'specifications': {'species': 'oak', 'thickness': 40},
-        'prices': [{'model_price_id': 'oak40', 'price_typical': 590, 'unit': 'm2', 'currency': 'ILS',
+        'prices': [{'model_price_id': 'oak40', 'price_typical': price, 'unit': price_unit, 'currency': 'ILS',
                     'status': 'active', 'price_scope': 'material_only', 'model_metadata': {'vat_included': True}}],
         'supply_formats': [
             {'supply_format_id': 'unit', 'purchase_unit': 'm2',
@@ -177,9 +180,10 @@ def test_butcher_surfaces_and_floating_shelf_share_full_oak_stock_and_keep_mount
     result = calculate_cb_materials(parts_report=report, input_rows=[_input()], catalog_context=context)
     plan = result['material_plan']
     wood, = (line for line in plan['lines'] if line['selection_key'].startswith(family))
-    assert (wood['purchase_quantity'], wood['price_per_purchase_unit']) == (1, 1250)
-    assert wood['candidate_id'].endswith(':sheet')
-    assert {(a['length_mm'], a['width_mm']) for a in wood['allocations']} == {(1830, 360), (1050, 295), (1830, 220)}
+    assert wood['purchase_kind'] == 'area_direct'
+    assert wood['purchase_quantity'] == pytest.approx(1.37115)
+    assert wood['price_per_purchase_unit'] == pytest.approx(500)
+    assert {a['area_mm2'] for a in wood['allocations']} == {658800, 309750, 402600}
     demands = result['facts_by_object']['object-1']['materials']
     assert all(m['specification']['thickness_mm'] == 40 for m in demands if m['family'] == family)
     kit, = (m for m in demands if m.get('material_role') == 'shelf_mounting_kit')
@@ -191,6 +195,40 @@ def test_butcher_surfaces_and_floating_shelf_share_full_oak_stock_and_keep_mount
     row, = (row for row in _material_rows_from_plan(plan, object_id='object-1')
             if row['item'] == 'Floating shelf mounting kit')
     assert (row['purchase_quantity_value'], row['purchase_unit'], row['total']) == (2, 'set', 160)
+
+
+@pytest.mark.parametrize(("quoted_unit", "quantity"), [("m2", 2), ("sheet", 1)])
+def test_company_panel_offer_prices_a_contour_by_area(quoted_unit, quantity):
+    context = solid_catalog()
+    catalog = context["catalogs"]
+    item, = catalog["items"]
+    item["canonical_name"] = "Oak edge-glued solid wood panel"
+    item["specifications"]["thickness_mm"] = 40
+    offer, = catalog["offers"]
+    offer.update(source_unit=quoted_unit, normalized_unit=quoted_unit, purchase_unit=quoted_unit,
+                 normalized_price=500, source_price=500)
+    if quoted_unit == "sheet":
+        offer.update(normalized_price=1000, source_price=1000,
+                     purchasable_dimensions={"length_mm": 2000, "width_mm": 1000})
+    report = solid_parts()
+    worktop, = report["objects"]["object-1"]["parts"]
+    worktop["role"] = "shared_worktop"
+    worktop["material_note"]["source_text"] = ["Oak butcher block panel"]
+    dimensions = worktop["dimensions"] = {axis: {"mm": value, "basis": "source_evidence", "refs": []}
+                                         for axis, value in (("length", 3000), ("width", 500), ("thickness", 40))}
+    worktop["worktop_outline"] = {"area_basis": "gross_plan_outline", "surfaces": [
+        {"id": "main", "material_role": "main_worktop", "area_m2": 1.2, "dimensions": dimensions},
+    ]}
+    plan = calculate_cb_materials(parts_report=report, input_rows=[_input(quantity)],
+                                  catalog_context=context)["material_plan"]
+    line, = plan["lines"]
+    assert (line["authority"], line["purchase_kind"]) == ("company", "area_direct")
+    assert (line["purchase_quantity"], line["price_per_purchase_unit"], line["total_cost"]) == (
+        1.2 * quantity, 500, 600 * quantity,
+    )
+    assert not line["purchasable_dimensions"]
+    allocation, = line["allocations"]
+    assert allocation["area_mm2"] == 1_200_000 * quantity
 
 
 @pytest.mark.parametrize("wording,expected_thickness,expected_species", [

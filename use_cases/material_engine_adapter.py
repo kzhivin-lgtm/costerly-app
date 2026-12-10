@@ -812,6 +812,11 @@ def _assumption_selection_key(*, material_family: str, object_id: str, requireme
     return f"assumption:{object_id}:{family or 'material'}:{requirement or 'requirement'}"
 
 
+def _ready_panel_parts(parts: Sequence[Mapping[str, Any]]) -> bool:
+    return bool(parts) and all((part.get("solid_wood_recipe") or {}).get("stock_form") == "ready_panel"
+                               for part in parts)
+
+
 def _assumption_candidate(
     *, object_id: str, requirement_id: str, material: Mapping[str, Any],
     selection_key: str | None, parts: Sequence[Mapping[str, Any]], reason_code: str,
@@ -829,7 +834,7 @@ def _assumption_candidate(
     )
     raw_unit = str(material.get("unit") or "").strip()
     normalized_unit = _canonical_requirement_unit(raw_unit)
-    if has_sheet_geometry and material_family in _AREA_PURCHASE_FAMILIES:
+    if has_sheet_geometry and (material_family in _AREA_PURCHASE_FAMILIES or _ready_panel_parts(parts)):
         purchase_kind, rationale_unit, dimensions = "area_direct", "m²", None
     elif has_sheet_geometry:
         # The A fallback must remain physically capable of producing every
@@ -869,10 +874,6 @@ def _assumption_candidate(
             "price_ils": 19.5,
             "url": "https://topirzul.co.il/קטגוריה-ראשית-1/מוט-תומך-מדף-סמוי-צף-מרחף-.html",
         }]
-    no_catalog_offer = "No compatible Company Catalog or Israel Reference purchase candidate was available."
-    if (material_family == "timber_solid_wood_panel" and purchase_kind == "sheet"
-            and reason_code == "no_company_or_israel_candidate"):
-        no_catalog_offer = "Supplier Quote Required. No catalogued solid wood panel fits the required format."
     assumption_price = validate_assumption_price_v1({
         "contract_version": ASSUMPTION_PRICE_V1,
         "material_requirement_id": requirement_id,
@@ -880,7 +881,7 @@ def _assumption_candidate(
         "confidence": 35 if source_candidates else 0,
         "basis_kind": "analogous_material" if source_candidates else "estimator_allowance",
         "rationale": [
-            no_catalog_offer,
+            "No compatible Company Catalog or Israel Reference purchase candidate was available.",
             rationale,
         ],
         "source_candidates": source_candidates,
@@ -926,6 +927,28 @@ def _sheet_candidate_fits_finished_parts(
         if not unrotated and not rotated:
             return False
     return True
+
+
+def _panel_area_candidate(candidate: MaterialSupplyCandidate, selection_key: str) -> MaterialSupplyCandidate | None:
+    """Price by square metre, including offers that state a price per known sheet."""
+    if candidate.purchase_kind == "area_direct":
+        return replace(candidate, selection_key=selection_key)
+    if candidate.purchase_kind != "sheet":
+        return None
+    dimensions = candidate.purchasable_dimensions or {}
+    length, width = (_positive(dimensions.get(axis)) for axis in ("length_mm", "width_mm"))
+    if length is None or width is None:
+        return None
+    return replace(
+        candidate, candidate_id=f"{candidate.candidate_id}:area", selection_key=selection_key,
+        purchase_kind="area_direct", purchasable_dimensions=None,
+        price_per_purchase_unit=Decimal(str(candidate.price_per_purchase_unit)) * 1_000_000 / (length * width),
+    )
+
+
+def _finished_panel_area_mm2(part: Mapping[str, Any], quantity: Decimal | None) -> Decimal | None:
+    area = _positive(part.get("finished_area_m2"))
+    return area * quantity * 1_000_000 if area is not None and quantity is not None else None
 
 
 def _source_material_identity(material):
@@ -1350,6 +1373,7 @@ def company_supply_candidates(
     price_scope: str = "material_only",
     vat_percent: Decimal | int | float | str = Decimal("18"),
     as_of: date | None = None,
+    ready_panels_by_area: bool = False,
 ) -> tuple[str | None, tuple[MaterialSupplyCandidate, ...]]:
     """Return every physically purchasable, Estimate Ready company offer.
 
@@ -1410,6 +1434,8 @@ def company_supply_candidates(
                         or _canonical_unit(offer.get("normalized_unit")) != "sqm"):
                     continue
                 kind = "area_direct"
+            elif ready_panels_by_area and _canonical_unit(offer.get("normalized_unit")) == "sqm":
+                kind = "area_direct"
             # A discrete package is itself the required purchase format.  It
             # has no geometric dimensions to provide.
             status_dimensions = offer.get("purchasable_dimensions") or (
@@ -1440,6 +1466,8 @@ def company_supply_candidates(
                 continue
             price, package_quantity = price_and_quantity
             purchase_dimensions = dict(offer.get("purchasable_dimensions") or {})
+            if ready_panels_by_area and kind == "area_direct":
+                purchase_dimensions = {}
             for key in ("voltage_v", "rated_w_per_m"):
                 if key not in purchase_dimensions and (value := _positive(item.get("specifications", {}).get(key))):
                     purchase_dimensions[key] = value
@@ -1471,6 +1499,7 @@ def israel_reference_supply_candidates(
     reference_position_id: str | None = None,
     as_of: date | None = None,
     vat_percent: Decimal | None = None,
+    ready_panels_by_area: bool = False,
 ) -> tuple[str | None, tuple[MaterialSupplyCandidate, ...]]:
     """Return candidates from one exact Israel Reference position.
 
@@ -1536,7 +1565,7 @@ def israel_reference_supply_candidates(
             for key in ("rated_w_per_m", "voltage_v", "led_driver_watts", "colour_temperatures_k"):
                 if metadata.get(key) is not None:
                     label_specs[key] = metadata[key]
-            if family_code in _AREA_PURCHASE_FAMILIES:
+            if family_code in _AREA_PURCHASE_FAMILIES or (ready_panels_by_area and unit == "sqm"):
                 if unit == "sqm":
                     result.append(MaterialSupplyCandidate(
                         candidate_id=f"israel-reference:{position_id}:{price_id}:area",
@@ -1752,7 +1781,10 @@ def build_material_plan(
     reasons: set[str] = set()
     applied_defaults: list[Mapping[str, Any]] = []
     assumption_fallbacks: list[dict[str, Any]] = []
-    candidate_cache: dict[tuple[str, str, tuple[tuple[str, str], ...]], tuple[str | None, tuple[MaterialSupplyCandidate, ...]]] = {}
+    candidate_cache: dict[
+        tuple[str, str, tuple[tuple[str, str], ...], bool],
+        tuple[str | None, tuple[MaterialSupplyCandidate, ...]],
+    ] = {}
 
     overrides = material_norm_overrides or {}
     for object_id, raw_facts in sorted(facts_by_object.items()):
@@ -1904,10 +1936,13 @@ def build_material_plan(
                 ) or "").startswith("hardware_")
                 else "material_only"
             )
+            solid_recipes = [p['solid_wood_recipe'] for p in parts if p.get('solid_wood_recipe')]
+            ready_panel = _ready_panel_parts(parts)
             cache_key = (
                 str(material.get("source_name") or material.get("family") or ""),
                 str(material.get("family") or ""),
                 tuple(sorted((str(key), str(value)) for key, value in specs.items())),
+                ready_panel,
             )
             selection_key, company_candidates = candidate_cache.setdefault(
                 cache_key,
@@ -1919,6 +1954,7 @@ def build_material_plan(
                     material_families=catalogs.get("material_families") or (),
                     price_scope=price_scope,
                     vat_percent=vat_percent,
+                    ready_panels_by_area=ready_panel,
                 ),
             )
             if selection_key is None:
@@ -1930,8 +1966,6 @@ def build_material_plan(
                 reasons.add("assumption_fallback")
                 continue
             reference_specs, reference_positions, solid_trace = reference_stock_context(material, specs, positions)
-            solid_recipes = [p['solid_wood_recipe'] for p in parts if p.get('solid_wood_recipe')]
-            ready_panel = bool(solid_recipes and solid_recipes[0]['stock_form'] == 'ready_panel')
             _reference_key, reference_candidates = israel_reference_supply_candidates(
                 material_family=cache_key[1],
                 specifications=reference_specs,
@@ -1940,12 +1974,13 @@ def build_material_plan(
                 material_families=catalogs.get("material_families") or (),
                 price_scope=price_scope,
                 vat_percent=(_positive(vat_percent) or Decimal("0")) if ready_panel else None,
+                ready_panels_by_area=ready_panel,
                 reference_position_id=(
                     str(default_trace.get("reference_position_id") or "")
                     if default_trace is not None else None
                 ),
             )
-            if parts and facts.get("composition_version") != "cb_parts_material_demand_v1":
+            if parts and not ready_panel and facts.get("composition_version") != "cb_parts_material_demand_v1":
                 def fitting_candidates(rows):
                     return tuple(row for row in rows if row.purchase_kind != "sheet"
                                  or _sheet_candidate_fits_finished_parts(row, parts))
@@ -2040,13 +2075,14 @@ def build_material_plan(
                     compatible = tuple(c for c in compatible if c.authority == 'company' and
                         re.search(r'prefinished|finished component|finished tabletop|готов.*столешниц', c.display_name, re.I))
                 elif ready_panel:
-                    compatible = tuple(c for c in compatible if c.purchase_kind == 'sheet'
-                                       and _positive((c.label_specifications or {}).get('thickness_mm',
-                                                    (c.label_specifications or {}).get('thickness'))) == expected_thickness
-                                       and _sheet_candidate_fits_finished_parts(c, parts))
                     stock_thickness = format(expected_thickness.normalize(), 'f') if expected_thickness else 'unknown'
-                    selection_key = f"{selection_key}|ready-panel-thickness={stock_thickness}"
-                    compatible = tuple(replace(c, selection_key=selection_key) for c in compatible)
+                    selection_key = f"{selection_key}|ready-panel-thickness={stock_thickness}|purchase=m2"
+                    compatible = tuple(area for candidate in compatible
+                                       if expected_thickness is not None
+                                       and _positive((candidate.label_specifications or {}).get(
+                                           'thickness_mm', (candidate.label_specifications or {}).get('thickness')))
+                                       == expected_thickness
+                                       and (area := _panel_area_candidate(candidate, selection_key)) is not None)
             if solid_boards:
                 raw_thickness = _positive(specs.get('thickness_mm'))
                 compatible = tuple(c for c in compatible if c.purchase_kind == 'volume_direct'
@@ -2134,6 +2170,7 @@ def build_material_plan(
                         material_requirement_id=requirement_id,
                         length_mm=part.get("length_mm"),
                         width_mm=part.get("width_mm"),
+                        area_mm2=_finished_panel_area_mm2(part, part_quantity),
                         volume_mm3=(part_quantity * Decimal(part['solid_wood_recipe']['volume_per_part_mm3'])
                                     if part.get('solid_wood_recipe') and part_quantity is not None else
                                     part_quantity * part_length * part_width * thickness
@@ -2285,6 +2322,7 @@ def build_material_plan(
                         part_id=str(part.get("part_id") or "") or None,
                         material_requirement_id=requirement_id,
                         length_mm=part.get("length_mm"), width_mm=part.get("width_mm"),
+                        area_mm2=_finished_panel_area_mm2(part, _positive(part.get("quantity"))),
                         rotation_allowed=bool(part.get("rotation_allowed")),
                     ))
                     appended += 1

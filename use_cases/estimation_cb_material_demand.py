@@ -394,22 +394,14 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
         }
         if (family == "timber_solid_wood_panel" and area_resolved
                 and physical_source.get("solid_wood_recipe", {}).get("stock_form") == "ready_panel"):
-            # Use the existing physical sheet purchase path, preserving each
-            # finished surface's true axes. Area alone cannot prove stock fit.
+            # Each demand keeps its part ID and uses the finished contour area.
             material = materials[part_id, surface["id"]]
             material.update(quantity=None, unit=None)
-            length, width = (measurements[axis]["mm"] for axis in ("length", "width"))
-            if surface.get("polygon_px") and surface.get("polygon_mm"):
-                # Reserve stock for the continuous contour. Match the contour
-                # axes to the declared length and width, preserving grain.
-                x, y = (max(axis) - min(axis) for axis in zip(*surface["polygon_mm"]))
-                if abs(y - length) + abs(x - width) < abs(x - length) + abs(y - width):
-                    x, y = y, x
-                length, width = max(length, ceil(x)), max(width, ceil(y))
             parts.append({"part_id": part_id + ":" + surface["id"], "assembly_id": part_source["scope_id"],
                 "component_role": row["role"], "material_requirement_id": material["requirement_id"],
-                "quantity": (count if count_resolved else 1) * part_source["scope_quantity"],
-                "length_mm": length, "width_mm": width,
+                "quantity": multiplier,
+                "length_mm": measurements["length"]["mm"], "width_mm": measurements["width"]["mm"],
+                "finished_area_m2": surface["area_m2"],
                 "rotation_allowed": False, "cnc_rotation_allowed": False,
                 "basis": "worktop_outline", "evidence_refs": evidence,
                 "solid_wood_recipe": physical_source["solid_wood_recipe"]})
@@ -807,6 +799,9 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 material["quantity"] += quantity * measurements["length"]["mm"] / 1000 if unit == "m" else quantity
             elif has_sheet_geometry:
                 material.pop("geometry_pending", None)
+                shelf_outline = (row.get("shelf_outline") or {}).get("outer") or {}
+                finished_area = (shelf_outline.get("area_m2")
+                                 if (solid_recipe or {}).get("stock_form") == "ready_panel" else None)
                 parts.append({
                     "part_id": part_id, "assembly_id": scope_id, "component_role": row["role"],
                     "material_requirement_id": material["requirement_id"], "quantity": cut_quantity,
@@ -820,6 +815,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                     ),
                     "basis": "construction_assumption", "evidence_refs": refs,
                     "assumption_reason": "Cut geometry comes from the preliminary Parts estimate.",
+                    **({"finished_area_m2": finished_area} if finished_area else {}),
                     **({'solid_wood_recipe': solid_recipe} if solid_recipe else {}),
                 })
                 if EDGE_FAMILY in allowed_material_families and not fallback_reason:
