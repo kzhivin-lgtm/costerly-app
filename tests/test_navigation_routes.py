@@ -1311,14 +1311,15 @@ def test_projects_is_one_page_with_native_partner_disclosure_rows():
     source = Path("screens/projects.py").read_text()
 
     assert '<details class="projects-partner" data-partner-id="' in source
-    assert "<div>Project</div><div>Client</div><div>Calculation</div><div>Total</div><div>PDF</div>" in source
+    assert 'projects-project-head' not in source
+    assert 'data-disclosure-title' in source and 'projects-client' in source
     assert "projects_open_review_bridges" in source
     assert "on_click=_open_project_version" in source
     assert "set_screen(" not in source
     assert "_workflow_title_html('All Projects')" in source
     assert 'projects-title workflow-title' in source
     assert 'Grouped by Partner' in source
-    assert 'version.get("proposal_pdf_url")' in source
+    assert "_pdf_link(version.get('proposal_pdf_url'))" in source
 
 
 def test_objects_initializes_action_state_before_live_fragment_branch():
