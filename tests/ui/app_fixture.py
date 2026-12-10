@@ -1032,11 +1032,12 @@ def _combine_history_versions(*,company_id,version_ids,request_id):
  if not scenario().get('history_restore'):raise AssertionError('Unexpected history combination')
  marker=STATE/'history-combine-attempt.json'
  record('history-combine-request')
- sleep(.75)
  if not marker.exists():
+  sleep(.75)
   marker.write_text(json.dumps({'versions':version_ids,'request':request_id}))
   raise ValueError('Could not combine these estimates. Please try again')
  assert json.loads(marker.read_text())=={'versions':version_ids,'request':request_id}
+ sleep(20)
  (STATE/'history-combine-selected.json').write_text(json.dumps(version_ids))
  return {'run_id':run_id,'estimate_id':estimate_id,'project_id':'history-project'}
 

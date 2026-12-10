@@ -122,6 +122,19 @@ def test_download_name_omits_absent_metadata(project,partner,expected):
                                   version_number=1,approved_at='2026-11-27T13:00:00Z') == expected
 
 
+def test_proposal_names_distinguish_objects_at_the_same_project_version():
+    common = {'project_name': 'Workshop', 'partner_name': 'Studio', 'version_number': '1.2'}
+    assert proposal_download_name(**common, objects=[{'name': 'wall shelf'}]) == 'Workshop_V1.2_Wall Shelf.pdf'
+    assert proposal_download_name(**common, objects=[{'name': 'wardrobe'}]) == 'Workshop_V1.2_Wardrobe.pdf'
+    assert proposal_download_name(**common, objects=[{'name': 'shelf / oak'}, {'name': 'MDF Cabinet'}]) == (
+        'Workshop_V1.2_Shelf - Oak + MDF Cabinet.pdf'
+    )
+    names = [f'Shelf {n}' for n in range(40)]
+    assert proposal_download_name(**common, objects=[{'name': name} for name in names]) == (
+        'Workshop_V1.2_' + ' + '.join(names) + '.pdf'
+    )
+
+
 @pytest.mark.parametrize('project_present',[False,True])
 @pytest.mark.parametrize('partner_present',[False,True])
 @pytest.mark.parametrize('client_present',[False,True])
@@ -392,7 +405,7 @@ def test_unchanged_legacy_proposal_reopens_with_frozen_name_and_version():
     assert load_estimate_proposal_url(client=Query(),company_id='c',estimate_id='e',current_data=current)=='signed-v2.pdf'
     assert ('eq','company_id','c') in calls and ('eq','estimate_id','e') in calls
     assert ('order',('version_number',),{'desc':True}) in calls
-    assert ('signed','original-v2.pdf',{'download':'Original_Studio_V2.pdf'}) in calls
+    assert ('signed','original-v2.pdf',{'download':'Original_V2_Display Shelf.pdf'}) in calls
 
 
 @pytest.mark.parametrize('company',['c','foreign'])
@@ -653,6 +666,7 @@ def test_new_pair_uses_frozen_project_version_filenames_and_rejects_foreign_path
         def execute(self):return SimpleNamespace(data=[{
             'project_id':'p','version_id':'v','version_number':3,'proposal_pdf_path':path,
             'summary_template':SUMMARY_TEMPLATE,'project':{'project_name':'ADA','design_partner':'Studio'},
+            'objects':[{'name':'corner cabinet'}],
         }])
         def from_(self,*args):return self
         def create_signed_url(self,path,expiry,options):
@@ -660,7 +674,7 @@ def test_new_pair_uses_frozen_project_version_filenames_and_rejects_foreign_path
     client=Client();result=load_estimate_proposal_urls(client=client,company_id='c',estimate_id='e')
     if path.startswith('c/'):
         assert result=={'proposal_pdf_url':'signed/c/p/v.pdf','proposal_summary_url':'signed/c/p/v.xlsx'}
-        assert client.names==['ADA_V3.pdf','ADA_V3_Summary.xlsx']
+        assert client.names==['ADA_V3_Corner Cabinet.pdf','ADA_V3_Summary.xlsx']
     else:assert result=={} and client.names==[]
 
 

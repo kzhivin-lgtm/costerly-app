@@ -65,7 +65,8 @@ def load_projects_workspace(company_id: str) -> dict[str, list[dict[str, Any]]]:
                 metadata=version.get('project_metadata') or {}
                 name=proposal_download_name(project_name=metadata.get('project_name',project.get('name')),
                     partner_name=metadata.get('design_partner',partner.get('name')),version_number=version_display_number(version),
-                    include_partner=version.get('summary_template') != SUMMARY_TEMPLATE)
+                    include_partner=version.get('summary_template') != SUMMARY_TEMPLATE,
+                    objects=version.get('objects') if field == 'proposal_pdf_url' else None)
                 if field == 'proposal_summary_url':name=name[:-4]+'_Summary.xlsx'
                 parts=urlsplit(url);query=dict(parse_qsl(parts.query));query['download']=name
                 version[field]=urlunsplit((parts.scheme,parts.netloc,parts.path,urlencode(query),parts.fragment))

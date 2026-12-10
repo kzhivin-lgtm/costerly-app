@@ -332,6 +332,11 @@ name while V1 retains its old name. Python checks pagination, batched signing,
 frozen filenames, HTML escaping and foreign-path rejection. SQL tests atomic
 manual name projection, late-worker protection, stale CAS and tenant rejection.
 
+All Projects also checks identical history column widths across differently
+named objects and that a twenty-second Combine operation reaches Project in one
+transition, with a correlated receipt in the wrapper and no Reload prompt after
+fifteen seconds. An explicit rejection retains the selected versions for retry.
+
 Labor2.21 adds completion while away from Project: the real local worker is
 held until Profile then File Review are open, completed there, then Continue
 must show saved costs and Review immediately with one worker submission. File

@@ -35,6 +35,18 @@ def test_history_keeps_distinct_source_files_without_an_extra_calculation_level(
     assert html.count('Drawing.pdf')==2
 
 
+def test_project_row_contains_identity_and_optional_client_only():
+    data = sample()
+    data['projects'][0]['client_organization_id'] = 'buyer'
+    data['clients'].append({'organization_id': 'buyer', 'name': 'Customer & Co'})
+    html = _projects_table(data)
+    root = html.split('class="projects-project-row"', 1)[1].split('</summary>', 1)[0]
+    assert 'Current project' in root and 'Customer &amp; Co' in root
+    assert 'projects-project-head' not in html
+    assert 'projects-total' not in root and 'projects-pdf-link' not in root and '2026' not in root
+    assert html.count('class="projects-total"') == len(data['versions'])
+
+
 def test_optional_partner_has_unknown_display_group_without_inventing_source_metadata():
     data=sample();data['organizations']=[];data['projects'][0]['partner_organization_id']=None
     data['projects'][0]['name']=None;data['files']=[]
@@ -94,8 +106,8 @@ def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_nam
     for version in result['versions']:
         if version['version_id']=='bad':assert version['proposal_pdf_url'] is None;continue
         query=parse_qs(urlsplit(version['proposal_pdf_url']).query)
-        expected=f"Frozen project{'_Saved partner' if not paired else ''}_V{version['version_number']}"
-        assert query['download']==[expected+'.pdf']
+        expected=f"Frozen project_V{version['version_number']}"
+        assert query['download']==[expected+'_Chair.pdf']
         assert '2026-' not in query['download'][0]
         if paired:
             summary=parse_qs(urlsplit(version['proposal_summary_url']).query)

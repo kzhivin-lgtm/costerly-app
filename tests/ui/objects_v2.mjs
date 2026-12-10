@@ -4,6 +4,7 @@ import { statePath, reportPath, fixturePath, chromeOptions, checkClosingGap } fr
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs';
 import {createServer} from 'node:http';
+import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {checkNumericCancellation,checkImmediateNumericReentry} from './numeric_cancel.mjs';
 const config=statePath('scenario.json'),prices=statePath('objects-prices.json');
@@ -795,6 +796,8 @@ try{
  await checkDisclosureHitAreas(combinePartner);
  const combineProject=core.locator('[data-project-id="history-project"]');
  await checkDisclosureHitAreas(combineProject);
+ assert.equal(await combineProject.locator(':scope > summary .projects-total, :scope > summary a').count(),0);
+ assert.equal(await core.locator('.projects-project-head').count(),0);
  const savedCombination=combineProject.locator('.projects-file').filter({hasText:'Furniture 2.pdf + Furniture.pdf'});
  const savedCombinationTable=savedCombination.locator('.projects-objects');
  assert.equal(await savedCombination.evaluate(n=>n.open),false);
@@ -807,6 +810,9 @@ try{
   const group=combineProject.locator('[data-source-file-id="'+source+'"]');
   await checkDisclosureHitAreas(group);
  }
+ const columnWidths = source => combineProject.locator(`[data-source-file-id="${source}"] .projects-objects`).first()
+  .locator('th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
+ assert.deepEqual(await columnWidths('source-a'),await columnWidths('source-b'),'Object length does not move price columns');
  await checkDisclosureHitAreas(combineProject.locator('details[data-version-id="history-1"]'));
  await combineProject.locator('.projects-combine-choice[data-version-id="history-2"]').check();
  assert(await combineProject.locator('.projects-combine-choice[data-version-id="history-1"]').isDisabled());
@@ -829,13 +835,21 @@ try{
  await combineProject.locator('.projects-combine-choice[data-version-id="history-2"]:checked').waitFor();
  assert(await combineProject.locator('.projects-combine-choice[data-version-id="history-1"]').isDisabled());
  assert(await combineButton.isEnabled());
+ const combinedReceipt=page.waitForRequest(request=>request.url().endsWith('/api/runtime-events') &&
+  request.postDataJSON()?.some(event=>event.event_name==='browser.transition_ready' &&
+   event.metadata.transition==='combine_estimates' && event.screen==='objects' && event.duration_ms>15000),{timeout:35000});
  await combineButton.click();
  await combineCover.getByText('Combining Estimates…',{exact:true}).waitFor();
- await combineCover.waitFor({state:'hidden'});
+ await delay(15500);
+ assert(await combineCover.getByText('Combining Estimates…',{exact:true}).isVisible());
+ assert.equal(await combineCover.getByRole('button',{name:'Reload page'}).count(),0);
+ await combineCover.waitFor({state:'hidden',timeout:15000});
  await core.locator('.objects-pricing-table').waitFor();
+ await combinedReceipt;
  assert.deepEqual(JSON.parse(readFileSync(statePath('history-combine-selected.json'))).sort(),['history-2','history-3']);
  assert.equal(readFileSync(statePath('browser-journal'),'utf8').match(/history-combine-request/g).length,2);
  report.historyRestore.combinationUsesNativeBridge=true;
+ report.historyRestore.slowCombinationCompletesWithoutReload=true;
 
  await core.getByRole('button',{name:'All Projects',exact:true}).click();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});

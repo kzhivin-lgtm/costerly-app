@@ -51,33 +51,17 @@ def _pdf_link(value: object) -> str:
     )
 
 
-def _latest_versions(versions: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    latest: dict[str, dict[str, Any]] = {}
-    for version in versions:
-        project_id = str(version.get("project_id") or "")
-        current = latest.get(project_id)
-        if current is None or int(version.get("version_number") or 0) > int(current.get("version_number") or 0):
-            latest[project_id] = version
-    return latest
-
-
 def _project_row(
     project: dict[str, Any],
     *,
     client_names: dict[str, str],
-    version: dict[str, Any] | None,
 ) -> str:
-    summary = version.get("summary") if version else {}
-    if not isinstance(summary, dict):
-        summary = {}
+    client = client_names.get(str(project.get("client_organization_id") or ""))
+    client_label = f'<div class="projects-client">Client <bdi>{escape(client)}</bdi></div>' if client else ''
     return (
         '<div class="projects-project-row">'
         f'<div class="projects-project-name" data-disclosure-title>{escape(str(project.get("name") or "Project"))}</div>'
-        f'<div>{escape(client_names.get(str(project.get("client_organization_id") or ""), "—"))}</div>'
-        f'<div>{_calculation_time(version.get("approved_at") if version else None, version.get("timezone") if version else None)}</div>'
-        f'<div class="projects-total">{_money(summary.get("total"))}</div>'
-        f'<div>{_pdf_link(version.get("proposal_pdf_url") if version else None)}</div>'
-        '</div>'
+        f'{client_label}</div>'
     )
 
 
@@ -181,20 +165,19 @@ def _project_history(project,versions,files):
 def _projects_table(data: dict[str, list[dict[str, Any]]]) -> str:
     partners=data['organizations'];versions=data['versions']
     client_names={str(row.get('organization_id')):str(row.get('name') or '') for row in data['clients']}
-    latest=_latest_versions(versions)
-    projects=[project for project in data['projects'] if str(project.get('project_id') or '') in latest]
+    visible_project_ids = {str(version.get('project_id') or '') for version in versions}
+    projects = [project for project in data['projects'] if str(project.get('project_id') or '') in visible_project_ids]
     if not projects:
         return '<div class="projects-empty">Projects will appear here after the first proposal is generated</div>'
     def project_markup(project):
-        row=_project_row(project,client_names=client_names,version=latest.get(str(project.get('project_id') or '')))
+        row=_project_row(project,client_names=client_names)
         return ('<details class="projects-project" data-project-id="'+escape(str(project.get('project_id') or ''),quote=True)+'">'
                 +'<summary data-projects-disclosure>'+row+'</summary>'+_project_history(project,versions,data.get('files') or [])+'</details>')
-    head=('<div class="projects-project-head"><div>Project</div><div>Client</div><div>Calculation</div><div>Total</div><div>PDF</div></div>')
     def partner_markup(partner_id, name, owned):
         return ('<details class="projects-partner" data-partner-id="'+escape(partner_id,quote=True)+'"><summary data-projects-disclosure><span class="projects-partner-name" data-disclosure-title>'
             +escape(name)+'</span><span class="projects-partner-count">'
             +str(len(owned))+' project'+('s' if len(owned)!=1 else '')+'</span></summary>'
-            +'<div class="projects-projects-body">'+head+''.join(project_markup(p) for p in owned)+'</div></details>')
+            +'<div class="projects-projects-body">'+''.join(project_markup(p) for p in owned)+'</div></details>')
     sections=[];assigned=set()
     for partner in partners:
         partner_id=str(partner.get('organization_id') or '')

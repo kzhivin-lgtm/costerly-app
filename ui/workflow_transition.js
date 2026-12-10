@@ -431,7 +431,12 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
             if (app) app.inert = true;
             if (!local) cover.focus({preventScroll: true});
         });
-        transition.timeout = coreWindow.setTimeout(() => showFailure(transition), 15000);
+        // Combining creates a draft and recalculates costs before rendering.
+        // Wait for that operation's success or error receipt, even if it takes
+        // longer than ordinary screen navigation.
+        if (name !== "combine_estimates") {
+            transition.timeout = coreWindow.setTimeout(() => showFailure(transition), 15000);
+        }
         return true;
     }
 
@@ -472,18 +477,10 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
             ? "[data-project-combine-failed]"
             : ["projects_to_file_review", "projects_to_objects"].includes(transition.name)
                 ? "[data-project-version-restore-failed]" : null;
-        if (projectsFailure && message.screen === "projects" && message.runId !== transition.from.runId &&
-            find(projectsFailure) && readyTarget(message)) {
-            const reason = transition.name === "combine_estimates" ? "combine_failed" : "version_restore_failed";
-            displayed = message;
-            post({type:"costerly:transition-failed",transitionId:transition.id,
-                  transition:transition.name,reason});
-            close(transition,reason);
-            return true;
-        }
         if (transition.failed || message.runId === transition.from.runId) return true;
+        const canRejectOnProjects = projectsFailure && message.screen === "projects";
         if (message.screen !== transition.target && message.screen !== "login" &&
-            !message.screen.endsWith("_error")) return true;
+            !message.screen.endsWith("_error") && !canRejectOnProjects) return true;
         // Fragment completion and the next tab's ready can overlap. Keep one
         // watcher, and let the actual render marker select its own receipt.
         // Replacing/cancelling a candidate can strand its pending frame or
@@ -500,13 +497,22 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
             if (pending !== transition) return;
             const marker = find("[data-costerly-render-id]");
             const accepted = transition.receipts.get(marker?.dataset.costerlyRenderId);
-            if (!accepted || !readyTarget(accepted)) {
+            if (!accepted || !readyTarget(accepted) ||
+                (accepted.screen === "projects" && projectsFailure && !find(projectsFailure))) {
                 stableRun = null;
                 return;
             }
             if (stableRun !== accepted.runId) {
                 stableRun = accepted.runId;
                 schedule();
+                return;
+            }
+            if (accepted.screen === "projects" && projectsFailure) {
+                const reason = transition.name === "combine_estimates" ? "combine_failed" : "version_restore_failed";
+                displayed = accepted;
+                post({type:"costerly:transition-failed",transitionId:transition.id,
+                      transition:transition.name,reason});
+                close(transition,reason);
                 return;
             }
             if (!transition.local) {
