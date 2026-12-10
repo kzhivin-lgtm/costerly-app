@@ -171,11 +171,31 @@ def labelled_bank_blocks(*, view, faces):
         return (contact(a, b) >= 4 or (abs(u0 - x1) <= .02 * (x1 - x0)
                                       and max(abs(v0 - y0), abs(v1 - y1)) <= .55 * (y1 - y0)))
 
+    # Keep observed physical instances even when their source has no opening marks.
+    # A moving shelf can belong to a drawer bank or form a shelf-only assembly.
     groups = [("source_labelled_drawer_bank", ids) for ids in components(drawers, neighbor)]
+    moving = [row["candidate_id"] for row in faces if row["role"] == "pull_out_shelf"
+              and row["candidate_id"] in contours]
+    remaining = []
+    for ident in moving:
+        box = contours[ident]["bbox"]
+        scored = []
+        for index, (_, members) in enumerate(groups):
+            bounds = envelope(contours[cid]["bbox"] for cid in members)
+            coverage = max(0, min(box[2], bounds[2]) - max(box[0], bounds[0])) / max(1, box[2]-box[0])
+            if coverage >= .65 and box[1] <= bounds[3]:
+                scored.append((coverage, index))
+        scored.sort(reverse=True)
+        if scored and (len(scored) == 1 or scored[0][0] > scored[1][0] + .15):
+            groups[scored[0][1]][1].append(ident)
+        else:
+            remaining.append(ident)
+    groups.extend(("source_labelled_drawer_bank", ids) for ids in components(remaining, neighbor))
     groups.extend(("mirror_upright", [ident]) for ident in mirrors)
     blocks = [{"id": f"B{index:02}", "basis": basis, "members": members, "appearances": {vid: members}}
               for index, (basis, members) in enumerate(groups, 1)]
-    assigned = set(drawers + mirrors)
+    assigned = {ident for _, members in groups for ident in members}
+
     for block in blocks:
         if block["basis"] != "source_labelled_drawer_bank":
             continue

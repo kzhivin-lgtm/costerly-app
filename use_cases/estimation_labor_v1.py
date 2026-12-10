@@ -1,6 +1,7 @@
 """Saved panel layouts and the two CNC routes in Labor V1."""
 
 from use_cases.material_engine import allocation_part_id
+from use_cases.estimation_node_contract import part_reference
 
 from collections import Counter, defaultdict
 from functools import partial as bind_rate
@@ -94,7 +95,7 @@ def _parts_index(report):
         for row in obj["parts"]:
             owner = row["owner_id"]
             counters[owner] += 1
-            indexed[f"{object_id}:{owner}:{row['role']}:{counters[owner]:03d}"] = row
+            indexed[part_reference(row, owner, counters[owner], object_id=object_id)] = row
     return indexed
 
 

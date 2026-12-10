@@ -1,3 +1,5 @@
+Labor 7.3 retains every existing suite, assertion and deadline. The Python selection adds common code-issued Part IDs, native-node critical geometry, partial callout ownership, independent projection conflict rejection and packing with linear fittings. Offline Furniture1/2 preservation and Ada source composition are separate from fresh recognition and owner acceptance.
+
 Labor7.2.2 preserves every suite/deadline and input style. Stage labels use Save Prices / Save Project. Python regressions cover persisted JSON hours in price-only saves, shared document units through the actual first-launch handoff, typographic quote variants, local uncertainty, wrong-source/value/owner rejection and unchanged Labor/Coating. Offline archived-response acceptance is separate from fresh recognition.
 
 Labor7.1.10 retains every suite/deadline and adds the mixed-sheet numeric Save

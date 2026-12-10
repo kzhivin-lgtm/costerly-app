@@ -377,3 +377,54 @@ def source_casework_part_geometry(block, readings, faces, views, printed, *, gla
                 glass_height = {**measurements[0], "refs": list(dict.fromkeys(
                     ref for size in measurements for ref in size["refs"]))}
     return matches, glass_height
+
+
+def estimate_owned_face_sizes(block, readings, faces, views, measured):
+    """Fill only missing recipe inputs from this node's observed proportions.
+
+    These are explicit preliminary construction estimates, not newly printed
+    dimensions. Independently measured face parameters always keep priority.
+    """
+    from use_cases.estimation_cb_geometry_parts import derived
+    from use_cases.estimation_object_inventory import source_appearance_boxes
+    result = dict(measured)
+    width = geometry_dimension(readings.get("width", {"value_mm":None,"method":"unresolved"}))
+    height = geometry_dimension(readings.get("height", {"value_mm":None,"method":"unresolved"}))
+    depth = geometry_dimension(readings.get("depth", {"value_mm":None,"method":"unresolved"}))
+    for face in faces:
+        role = face["role"]
+        if role not in {"mirror","drawer","hinged_door","pull_out_shelf"}:
+            continue
+        vid, cid = face["view_id"], face["candidate_id"]
+        ref = f"{vid}:{cid}"
+        existing = result.get(ref, ())
+        if len(existing)>=2 and all(d.get("mm") for d in existing[:2]):
+            continue
+        if role == "mirror":
+            estimates = (width,height)
+        else:
+            view = views[vid]
+            records = source_appearance_boxes(block, views, object_id=view.get("object_id"))
+            own = [row for row in records if row["view_id"]==vid]
+            contour = next((c for c in view["candidates"] if c["id"]==cid), None)
+            if len(own)!=1 or contour is None:
+                continue
+            box, face_box = own[0]["bbox"], contour["bbox"]
+            w = (face_box[2]-face_box[0])/max(1,box[2]-box[0])
+            def vertical_extent(c):
+                pts = c["polygon"]
+                vertical = [abs(b[1]-a[1]) for a,b in zip(pts,pts[1:]+pts[:1]) if abs(b[0]-a[0])<=2]
+                return max(vertical,default=c["bbox"][3]-c["bbox"][1])
+            own_ids = own[0].get("contour_ids", ())
+            outer = max((vertical_extent(c) for c in view["candidates"] if c["id"] in own_ids),
+                        default=box[3]-box[1])
+            h = vertical_extent(contour)/max(1,outer)
+            face_w = derived("construction_assumption", [width], lambda mm:mm*min(1,w),
+                             reason="Estimate this observed face's width proportion within its own assembly.")
+            face_h = derived("construction_assumption", [height], lambda mm:mm*min(1,h),
+                             reason="Estimate this observed face's vertical proportion within its own assembly.")
+            estimates = (face_w,depth if role=="pull_out_shelf" else face_h)
+        result[ref] = tuple(existing[i] if len(existing)>i and existing[i].get("mm") else {
+            **d,"basis":"construction_assumption", "reason":d.get("reason") or "Estimate the surface from its owning assembly envelope.",
+            "refs":list(dict.fromkeys([*d.get("refs",()),ref]))} for i,d in enumerate(estimates))
+    return result

@@ -146,7 +146,7 @@ def test_acrylic_paint_does_not_select_prefinished_acrylic_sheet():
 
 
 @pytest.mark.parametrize("families", [{"plywood", "hardware_mounting_part"}, {"plywood"}])
-def test_one_mounting_kit_per_open_shelf_regardless_of_mounting_class_or_dimensions(families):
+def test_wall_and_legacy_shelf_kits_preserve_quantity_but_casework_never_gets_wall_mounts(families):
     missing_depth = _part("fixed_open_shelf", quantity=2, shelf_mounting="wall", owner_id="wall-1")
     missing_depth["dimensions"]["width"] = {"mm": None, "basis": "unresolved"}
     rows = [missing_depth, _part("fixed_open_shelf", quantity=1, shelf_mounting="wall", owner_id="wall-2"),
@@ -157,9 +157,9 @@ def test_one_mounting_kit_per_open_shelf_regardless_of_mounting_class_or_dimensi
             _part("cabinet_shelf", quantity=2, owner_id="internal")]
     facts = _build(rows, families, quantity=2)
     kit, = (m for m in facts["materials"] if m.get("material_role") == "shelf_mounting_kit")
-    assert (kit["unit"], kit["quantity"]) == ("set", 18)
+    assert (kit["unit"], kit["quantity"]) == ("set", 10)
     assert [p["owner_id"] for p in kit["part_sources"]] == [
-        "wall-1", "wall-2", "casework", "untyped", "no-mounting-field",
+        "wall-1", "wall-2", "untyped", "no-mounting-field",
     ]
 
 

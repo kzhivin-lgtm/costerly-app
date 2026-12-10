@@ -167,12 +167,38 @@ class TestEstimation9Inventory(unittest.TestCase):
         draft = build_object_inventory(self.analyze, self.views, page_count=2)
         bind_native_components(draft, self.analyze)
         block, = draft["objects"]["o"]["items"]
-        mirror, glazing = block["children"]
+        mirror, glazing, partial_glazing = block["children"]
         self.assertEqual(mirror["attached_block_ids"], ["B1"])
         self.assertEqual(mirror["quantity"], 1)
         self.assertEqual(glazing["id"], "glazing:V1:A1")
         self.assertIsNone(glazing["quantity"])
+        self.assertEqual(partial_glazing["id"], "glazing:V1:A2")
+        self.assertEqual(partial_glazing["source_refs"][0]["tips"], [{"xy_px": [4, 4]}])
         self.assertEqual(draft["objects"]["o"]["observations"][-1]["status"], "ownership_pending")
+        bind_native_components(draft, self.analyze)
+        self.assertEqual(len(block["children"]), 3)
+
+    def test_glazing_callout_keeps_resolved_tips_with_their_distinct_owners(self):
+        def frame(left, right):
+            return {"V1": {"polygons_px": [[[left, 0], [right, 0], [right, 10], [left, 10]]]}}
+
+        planner = self.analyze["objects"]["o"]["planner"]
+        planner["blocks"] = [{"id": bid, "basis": "test", "envelopes": frame(left, right)}
+                             for bid, left, right in (("B1", 0, 10), ("B2", 20, 30))]
+        planner["component_callouts"] = [{
+            "id": "V1:A1", "annotation_id": "A1", "view_id": "V1", "role": "glazed_zone",
+            "tips": [{"xy_px": [4, 4]}, {"xy_px": [24, 4]}, {"xy_px": [40, 4]}],
+        }]
+        draft = build_object_inventory(self.analyze, self.views, page_count=2)
+        bind_native_components(draft, self.analyze)
+        first, second = draft["objects"]["o"]["items"]
+        for block, x in ((first, 4), (second, 24)):
+            child, = block["children"]
+            self.assertEqual(child["id"], f"glazing:V1:A1:{block['id']}")
+            self.assertEqual(child["source_refs"][0]["tips"], [{"xy_px": [x, 4]}])
+        observation = draft["objects"]["o"]["observations"][-1]
+        self.assertEqual(observation["status"], "ownership_pending")
+        self.assertEqual(len(observation["source"]["tips"]), 3)
 
     def test_lighting_ownership_requires_a_continuous_contour_to_span_blocks(self):
         from use_cases.estimation_lighting_ownership import resolve_lighting_ownership

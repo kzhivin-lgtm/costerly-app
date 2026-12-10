@@ -92,21 +92,7 @@ def glass_box_parts(width, depth, height, thickness, *, scope_id, ref):
 DISPLAY_GLASS_NOTE = re.compile(r"\b(?:витрина\s*[/,]?\s*стекло|display\s*[/,]?\s*glass)\b", re.IGNORECASE)
 
 
-def _shelves_under_glass_tips(source, shelves):
-    """Require a distinct nearby pull-out shelf below each display glass arrow."""
-    matches = []
-    for tip in source["tips"]:
-        x, y = tip["xy_px"]
-        candidates = []
-        for shelf in shelves:
-            left, top, right, bottom = shelf["bbox_px"]
-            if left <= x <= right and y < (top + bottom) / 2 and top - y <= 2 * (bottom - top):
-                candidates.append((abs(top - y), shelf["candidate_id"]))
-        candidates.sort()
-        if not candidates or (len(candidates) > 1 and candidates[0][0] == candidates[1][0]):
-            return []
-        matches.append(candidates[0][1])
-    return matches if len(set(matches)) == len(matches) else []
+from use_cases.estimation_node_contract import shelf_targets as _shelves_under_glass_tips
 
 
 def add_source_display_glass_parts(parts, inventory, analyze):
@@ -127,13 +113,11 @@ def add_source_display_glass_parts(parts, inventory, analyze):
             if zone.get("quantity") is not None or len(zone["source_refs"]) != 1:
                 continue
             source, = zone["source_refs"]
-            if not source.get("tips") or not DISPLAY_GLASS_NOTE.search(source.get("source_text") or ""):
+            if not source.get("tips"):
                 continue
             shelves = [face for face in faces if face["role"] == "pull_out_shelf"
                        and face["view_id"] == source["view_id"] and face.get("bbox_px")
                        and face.get("candidate_id") in blocks[item["id"]].get("members", ())]
-            if len(shelves) != len(source["tips"]):
-                continue
             if not (matches := _shelves_under_glass_tips(source, shelves)):
                 continue
             zone.update(quantity=len(matches), unit="glass_box",
@@ -141,6 +125,12 @@ def add_source_display_glass_parts(parts, inventory, analyze):
             note_ref = f"{source['view_id']}:{source['annotation_id']}"
             thickness = dimension(4, "owner_construction_rule", [note_ref])
             scope = scopes[item["id"]]
+            height = scope.get("glass_box_height")
+            if not height or not height.get("mm"):
+                owner_height = scope.get("envelope", {}).get("height", {}).get("mm")
+                height = ( {**dimension(min(150,owner_height*.3),"construction_assumption",[note_ref]),
+                    "reason":"Preliminary display glazing clear-height norm within its known owning assembly.",
+                    "policy":"critical_geometry_v1"} if owner_height else dimension(None,"unresolved",[note_ref]))
             if not scope["parts"]:
                 scope["construction_pending"] = True
             shelves_by_ref = {row["instance_ref"]: row for row in scope["parts"]
@@ -153,7 +143,7 @@ def add_source_display_glass_parts(parts, inventory, analyze):
                                         lambda mm: mm, reason="Estimate the lid footprint from the matching pull-out shelf.")
                                 for axis in ("length", "width"))
                 scope["parts"].extend(glass_box_parts(
-                    width, depth, scope.get("glass_box_height", pending_size), thickness, scope_id=zone["id"], ref=ref))
+                    width, depth, height, thickness, scope_id=zone["id"], ref=ref))
 
 
 def power_supply_watts(length_mm, watts_per_m):
@@ -220,7 +210,7 @@ def _front_parts(rows, faces, spec, *, width, height, depth, panel_t, face_t,
                 rows.append({**part("push_latch", material="push latch"), "unit": "piece", "instance_ref": ref})
         elif role == "pull_out_shelf":
             rows.extend([
-                _sized("pull_out_shelf", 1, box_material, bay_width, slide, panel_t, instance_ref=ref),
+                _sized("pull_out_shelf", 1, box_material, measured[0] if measured else bay_width, slide, panel_t, instance_ref=ref),
                 {**part("pull_out_shelf_slide", 2, material="pull-out shelf slide", length=slide),
                  "unit": "piece", "instance_ref": ref},
             ])
@@ -231,8 +221,7 @@ def _front_parts(rows, faces, spec, *, width, height, depth, panel_t, face_t,
             rows.append(_sized("fixed_open_shelf", 1, box_material, width, depth, panel_t, instance_ref=ref))
 
 
-SOURCE_CASEWORK = {"source_labelled_drawer_bank", "drawer_and_pull_out_bay",
-                   "return_door_band", "assumed_lower_frame_split", "mirror_upright"}
+from use_cases.estimation_node_contract import NATIVE_CASEWORK_BASES as SOURCE_CASEWORK
 OCR_LOOKALIKES = str.maketrans({
     "а": "a", "в": "b", "д": "d", "е": "e", "и": "u", "й": "u", "к": "k", "л": "l",
     "м": "m", "н": "h", "о": "o", "п": "n", "р": "p", "с": "c", "т": "y", "у": "y",
@@ -373,8 +362,9 @@ def _standalone_source_parts(item, callouts, *, readings, views, printed, facade
             item["quantity"] = 1
             unknown = _assumed(None, refs)
             length, height = (casework_closure_spans(item, readings, views, printed) if views else None) or (unknown, unknown)
-            return [_sized("closure_exterior_skin", 1, "facade material", length, height, facade_thickness or unknown),
-                    _sized("closure_interior_skin", 1, "painted drywall", length, height, unknown)]
+            item["excluded_building_context"] = {"source_refs":refs,
+                "reason":"Interior drywall is building context, outside the furniture supply."}
+            return [_sized("closure_exterior_skin", 1, "facade material", length, height, facade_thickness or unknown)]
     return []
 
 
@@ -419,6 +409,8 @@ def add_source_casework_parts(parts, inventory, analyze, geometry, *, input_rows
                             panel_t=thickness, pdf=pdf)
                         if glass_height:
                             scope["glass_box_height"] = glass_height
+                        from tools.estimation_casework_part_geometry import estimate_owned_face_sizes
+                        face_sizes = estimate_owned_face_sizes(block, readings[ident], faces, views, face_sizes)
                     if block["basis"] == "mirror_upright":
                         panel_depth = (depth if readings[ident].get("depth", {}).get("from") == "rear face of mounting panel"
                                        else _assumed(None))

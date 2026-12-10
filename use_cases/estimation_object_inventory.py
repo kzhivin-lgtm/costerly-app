@@ -1,6 +1,7 @@
 """Build the per-object inventory from locked Analyze evidence and attach Parts."""
 
 from collections import defaultdict
+from use_cases.estimation_node_contract import VERSION as NODE_CONTRACT_VERSION, node_descriptor
 from copy import deepcopy
 
 from use_cases.estimation_cb_parts_coverage import planner_owners
@@ -68,7 +69,8 @@ def _object_inventory(obj, views):
     planner = obj["planner"]
     owners = planner_owners(planner)
     items = [{"id": block["id"], "kind": "block", "role": block["basis"],
-              "source_refs": _source_refs(block, views), "children": []}
+              "source_refs": _source_refs(block, views), "children": [],
+              **node_descriptor(block["id"], block["basis"], kind="block")}
              for block in planner["blocks"]]
     blocks = {item["id"]: item for item in items}
     seen_ids = set(blocks)
@@ -143,6 +145,7 @@ def build_object_inventory(analyze, views, *, page_count):
         sheet["views"].sort(key=lambda view: view["id"])
     return {"stage": "Object Inventory", "version": 1,
             "source_audit_sha256": analyze["source_audit_sha256"],
+            "node_contract_version": NODE_CONTRACT_VERSION,
             "source_coverage": "pending_independent_review", "sheets": sheets,
             "objects": {oid: _object_inventory(obj, by_object[oid]) for oid, obj in analyze["objects"].items()}}
 

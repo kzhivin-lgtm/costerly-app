@@ -1,6 +1,7 @@
 """Paid man-minutes for dispatch checking and dimension-based packing."""
 
 from collections import Counter, defaultdict
+from use_cases.estimation_node_contract import LINEAR_PART_ROLES, COUNT_PART_ROLES, node_descriptor
 from decimal import Decimal
 from math import isfinite
 
@@ -35,8 +36,8 @@ def packing_units(source):
     block_ids = {block["id"] for block in source.get("blocks", ())}
     parts = defaultdict(list)
     for part in source.get("parts", ()):
-        if part.get("role") == "coat_hook":
-            continue  # Small fittings travel with the object's hardware.
+        if part.get("role") in LINEAR_PART_ROLES | COUNT_PART_ROLES:
+            continue  # Linear runs and fittings travel with their physical assembly, not as flat panels.
         parts[part.get("block_id") or part.get("owner_id")].append(part)
     for block in source.get("blocks", ()):
         envelope = block.get("envelope") or {}
@@ -53,6 +54,11 @@ def packing_units(source):
                 dims["depth"] = max(_dimensions(p)["width"] for p in sides) + front
                 refs["depth"] = [p.get("instance_ref") or p.get("owner_id") for p in sides]
                 basis = "saved_side_depth_plus_front_thickness"
+        if not _positive(dims["depth"]) and node_descriptor(block["id"],block.get("basis"),kind="block")["geometry_kind"]=="surface":
+            flat = [p for p in parts[block["id"]] if p.get("role") in {"mirror_glass","mirror_mounting_panel","glass_panel"}]
+            if flat and all(_positive(_dimensions(p).get("thickness")) for p in flat):
+                dims["depth"] = sum(_dimensions(p)["thickness"] for p in flat)
+                basis = "saved_surface_and_mounting_stock_thickness"
         units.append({"id": block["id"], "kind": "block", "dimensions_mm": dims,
                       "quantity": block.get("quantity", 1), "basis": basis, "source_refs": refs})
     for owner, rows in parts.items():

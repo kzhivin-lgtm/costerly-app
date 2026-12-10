@@ -1,6 +1,7 @@
 """Estimation 9 source reconciliation and Parts Check."""
 
 from collections import defaultdict
+from use_cases.estimation_node_contract import issue_part_references
 from copy import deepcopy
 from hashlib import sha256
 import re
@@ -88,7 +89,7 @@ def bind_native_components(inventory, analyze):
 
     for oid, obj in inventory["objects"].items():
         blocks = analyze["objects"][oid]["planner"]["blocks"]
-        items = {item["id"]: item for item in obj["items"]}
+        items = {item["id"]: item for item in _items(obj["items"])}
         mirrors = [row for row in obj["observations"] if row["role"] == "mirror"
                    and row["status"] == "assigned" and row["source"].get("candidate_id")]
         # Mirror appearances on different views need identity evidence before counting.
@@ -112,6 +113,18 @@ def bind_native_components(inventory, analyze):
             if role not in {"glazed_zone", "lighting"}:
                 continue
             targets = _leader_blocks(source, blocks, inside)
+            if role == "glazed_zone":
+                from use_cases.estimation_node_contract import shelf_targets
+                from use_cases.estimation_cb_parts_coverage import planner_owners
+                owners = planner_owners({"blocks":blocks})
+                shelves = [face for face in analyze["objects"][oid]["front"]["faces"]
+                           if face["role"]=="pull_out_shelf" and face["view_id"]==source["view_id"] and face.get("bbox_px")]
+                for index,tip in enumerate(source["tips"]):
+                    match = shelf_targets({"tips":[tip]},shelves)
+                    if match:
+                        direct = owners[f"{source['view_id']}:{match[0]}"]
+                        if len(direct)==1:
+                            targets[index] = direct
             if role == "lighting":
                 # Collect the callouts before matching them to physical runs and Blocks.
                 ident = "lighting"
@@ -124,12 +137,31 @@ def bind_native_components(inventory, analyze):
                     items[ident]["attached_block_ids"] = sorted(
                         set(items[ident]["attached_block_ids"]) | attached)
             else:
-                owners = set().union(*targets)
-                if len(owners) != 1 or any(target != owners for target in targets):
+                if not targets or not any(len(target)==1 for target in targets):
                     continue
-                owner, = owners
-                ident = f"glazing:{source['view_id']}:{source['annotation_id']}"
-                items[owner]["children"].append(_component(ident, role, source))
+                owner_tips = defaultdict(list)
+                for target, tip in zip(targets, source["tips"], strict=True):
+                    if len(target)!=1:
+                        continue
+                    owner, = target
+                    owner_tips[owner].append(tip)
+                child_ids = []
+                for owner, tips in sorted(owner_tips.items()):
+                    base_id = f"glazing:{source['view_id']}:{source['annotation_id']}"
+                    ident = base_id if len(owner_tips)==1 else f"{base_id}:{owner}"
+                    own_source = {**source,"tips":deepcopy(tips)}
+                    if ident not in items:
+                        items[ident] = _component(ident, role, own_source)
+                        items[owner]["children"].append(items[ident])
+                    child_ids.append(ident)
+                row["candidate_owner_ids"] = child_ids
+                row["status"] = "assigned" if all(len(target)==1 for target in targets) else "ownership_pending"
+                row["ownership_basis"] = (
+                    "all_leader_tips_in_one_block" if row["status"] == "assigned" and len(owner_tips) == 1
+                    else "each_resolved_leader_tip_has_one_physical_owner"
+                )
+                continue
+
             row["candidate_owner_ids"] = [ident]
             row["status"] = "assigned"
             row["ownership_basis"] = ("all_leader_tips_in_one_block" if role == "glazed_zone"
@@ -529,7 +561,7 @@ def check_parts(analyze, inventory_with_parts, parts):
         quantities = {scope.get("block_id") or scope["id"]: scope["quantity"]
                       for scope in [*part_blocks, *parts["objects"][oid]["shared_parts"]]
                       if "quantity" in scope}
-        result["parts"] = list(_parts_check_rows(obj["items"], quantities))
+        result["parts"] = issue_part_references(list(_parts_check_rows(obj["items"], quantities)))
         if (issues or report["source_coverage"] != "reviewed"
                 or any(row["status"] == "review_required" for row in result["parts"])):
             result["status"] = "gaps_found"

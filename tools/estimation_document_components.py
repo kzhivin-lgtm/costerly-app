@@ -251,6 +251,17 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
             rejected.append({"reason":"dimension_property_does_not_measure_axis","supplied":deepcopy(note)});continue
         bound_anchor=(anchor and anchor["object_id"]==oid and anchor["view_id"] in source_views
                       and same_measurement_text(quote,anchor["label"]) and value*LENGTH_FACTORS[unit]==anchor["value_mm"])
+        if bound_anchor and axis=="width" and physical and anchor.get("property","unknown")=="unknown":
+            # A real number in another projection is not yet this surface's depth.
+            own_view=(views or {}).get(physical.get("view_id"),{})
+            region=_normalized_source_box(physical,own_view) if own_view else None
+            plan_axis = ("x" if region and region[2]-region[0]<region[3]-region[1] else "y")
+            span = region[0::2] if region and plan_axis=="x" else region[1::2] if region else []
+            proven = (anchor.get("view_id")==physical.get("view_id") and own_view.get("projection")=="Top view"
+                      and anchor.get("axis")==plan_axis and len(anchor.get("bounds",()))==2
+                      and all(abs(a-b)<=max(5,.03*(span[1]-span[0])) for a,b in zip(anchor["bounds"],span)))
+            if not proven:
+                rejected.append({"reason":"surface_depth_owner_or_physical_axis_unproven","supplied":deepcopy(note)});continue
         if not (image or existing or bound_anchor):
             rejected.append({"reason":"unbound_component_dimension_note","supplied":deepcopy(note)});continue
         text=re.sub(r"(?<=\d)(?=[א-תa-z])"," ",normalize_hebrew(quote))
@@ -668,7 +679,7 @@ def component_provider_schema(raw_schema):
     return result
 
 
-def bind_critical_dimensions(rows, nodes, observed, ledger, anchors, views, detail_frames):
+def bind_critical_dimensions(rows, nodes, observed, ledger, anchors, views, detail_frames, *, geometry=None):
     """Bind corrective body readings without relaxing source/value/owner checks.
 
     Source identity/value/axis stay strict. For several bodies, assigning a
@@ -678,8 +689,28 @@ def bind_critical_dimensions(rows, nodes, observed, ledger, anchors, views, deta
     if not isinstance(rows, list):
         raise ValueError("Invalid critical dimension readings")
     accepted = {}
+    from use_cases.estimation_node_contract import node_reference
+    from tools.estimation_node_geometry import projection_source, projection_identity
+    menu = {node_reference(oid, bid): (oid, bid) for oid, bid in nodes}
+    claims = {}
     for row in rows:
-        if not isinstance(row, dict) or (key := (row.get("object_id"), row.get("block_id"))) not in nodes:
+        if not isinstance(row, dict):
+            continue
+        key = menu.get(row.get("node_ref")) if "node_ref" in row else (row.get("object_id"), row.get("block_id"))
+        if key not in nodes:
+            continue
+        for projection in row.get("projection_bindings", []):
+            try:
+                vid, _, _, box = projection_source(projection, views, object_id=key[0])
+            except ValueError:
+                continue  # Rejected with its reason by the per-node binder below.
+            claims.setdefault(projection_identity(vid, box), set()).add(key)
+    claimed = {identity: next(iter(owners)) if len(owners) == 1 else None
+               for identity, owners in claims.items()}
+    for row in rows:
+        key = (menu.get(row.get("node_ref")) if isinstance(row,dict) and "node_ref" in row else
+               (row.get("object_id"),row.get("block_id")) if isinstance(row,dict) else None)
+        if key not in nodes:
             raise ValueError("Critical dimension has a foreign node")
         oid, bid = key
         notes = row.get("dimension_notes")
@@ -696,6 +727,16 @@ def bind_critical_dimensions(rows, nodes, observed, ledger, anchors, views, deta
             properties = {p.lastgroup for p in _PROPERTIES.finditer(normalize_measurement_text(size.get("source_quote", "")))}
             if anchor_property != axis and axis not in properties:
                 rejected.append({"reason": "critical_dimension_axis_not_proven", "axis": axis, "dimension": sizes.pop(axis)})
+        if geometry is not None:
+            from tools.estimation_node_geometry import bind_node_projections
+            projected, issues = bind_node_projections(row.get("projection_bindings", []), nodes[key], views,
+                geometry["objects"][oid]["printed_dimensions"], object_id=oid, block_id=bid, claimed=claimed)
+            rejected.extend(issues)
+            for axis, size in projected.items():
+                if axis not in sizes:
+                    sizes[axis] = size
+                elif abs(sizes[axis]["mm"]-size["mm"]) > max(5,.03*size["mm"]):
+                    rejected.append({"reason":"source_note_conflicts_with_node_projection", "axis":axis})
         for axis, size in sizes.items():
             size["owner"] = {"object_id": oid, "block_id": bid, "axis": axis}
             if nodes[key]["object_casework_count"] != 1:
@@ -758,8 +799,18 @@ def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,pa
     system="""Bind manufacturing source notes to supplied physical component observations.
 Each object_id is ONE physical commercial object with linked views. Identity is locked.
 When critical_geometry_nodes are supplied, inspect their missing body axes too and
-return source-proven critical_dimensions with the exact issued node IDs. Omit an
-unresolved dimension. Never estimate a source fact or substitute a slab for a body.
+return critical_dimensions by selecting the exact issued node_ref tokens. Do not rebuild a node name from object and block strings. For each missing node,
+locate that SAME physical assembly in the owned orthographic views. Supply
+projection_bindings with its exact issued view_id and contour_ids. Select only
+contours enclosing this one node, not another bay, a whole-object footprint or
+an annotation. With no suitable native contours, bbox_px may locate the same
+physical assembly; otherwise bbox_px is null and code uses the selected contours.
+Set horizontal_axis to width or depth of THIS node; a return can show its width
+in a Side view. A Top view's other axis is the other physical plan axis. Never
+use the same physical longitudinal axis in two views as both width and depth.
+Code computes dimensions from the normalized source spans and image calibration.
+The cross-view assignment remains a recorded construction estimate. Retain
+source-proven dimension_notes where available. Omit an unresolved dimension. Never estimate a source fact or substitute a slab for a body.
 Every bbox_px is [left, top, right, bottom] in PIXELS of the exact named image in
 image_frames, with origin at its top left. Right cannot exceed the frame width;
 bottom cannot exceed the frame height. Do not return percentages or 0-1000 values.
@@ -936,9 +987,18 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
             note_schema = deepcopy(response_schema["properties"]["components"]["items"]["anyOf"][0]
                                    ["properties"]["surfaces"]["items"]["properties"]["dimension_notes"])
             note_schema["items"]["properties"]["axis"]["enum"] = ["width", "height", "depth"]
-            node_fields = {"object_id": {"type": "string", "enum": sorted(scope)},
-                           "block_id": {"type": "string", "enum": sorted({bid for oid, bid in critical_nodes if oid in scope})},
-                           "dimension_notes": note_schema}
+            from use_cases.estimation_node_contract import node_reference
+            node_fields = {"node_ref": {"type":"string", "enum":sorted(node_reference(oid,bid)
+                           for oid,bid in critical_nodes if oid in scope)}, "dimension_notes":note_schema}
+            projection_fields = {
+                "view_id": {"type":"string", "enum":scoped_views},
+                "contour_ids": {"type":"array", "items":{"type":"string", "enum":candidate_ids}},
+                "bbox_px": {"anyOf":[{"type":"array", "items":{"type":"number"}, "minItems":4,"maxItems":4}, {"type":"null"}]},
+                "horizontal_axis": {"type":"string", "enum":["width","depth"]}}
+            if not candidate_ids:
+                projection_fields["contour_ids"] = {"type":"array", "maxItems":0, "items":{"type":"string"}}
+            node_fields["projection_bindings"] = {"type":"array", "items":{"type":"object", "properties":projection_fields,
+                "required":list(projection_fields), "additionalProperties":False}}
             response_schema["properties"]["critical_dimensions"] = {"type": "array", "items": {
                 "type": "object", "properties": node_fields, "required": list(node_fields), "additionalProperties": False}}
             response_schema["required"].append("critical_dimensions")
@@ -949,14 +1009,15 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
             value = validator(raw)
             if critical_nodes:
                 supplied = bind_critical_dimensions(
-                    raw.get("critical_dimensions", []), critical_nodes, observed, ledger, anchors, views, detail_frames)
+                    raw.get("critical_dimensions", []), critical_nodes, observed, ledger, anchors, views, detail_frames, geometry=geometry)
                 for row in supplied:
                     key = (row["object_id"], row["block_id"])
                     prior = critical_readings.get(key, {**row, "dimensions": {}})
-                    if any(axis in prior["dimensions"] and dim["mm"] != prior["dimensions"][axis]["mm"]
-                           for axis, dim in row["dimensions"].items()):
-                        raise ValueError("Correction changed an established critical dimension")
-                    critical_readings[key] = {**prior, "dimensions": {**row["dimensions"], **prior["dimensions"]}}
+                    conflicts = [{"reason": "correction_changed_established_critical_dimension", "axis": axis}
+                                 for axis, dim in row["dimensions"].items()
+                                 if axis in prior["dimensions"] and dim["mm"] != prior["dimensions"][axis]["mm"]]
+                    critical_readings[key] = {**prior, "dimensions": {**row["dimensions"], **prior["dimensions"]},
+                        "rejected": [*prior.get("rejected", []), *row.get("rejected", []), *conflicts]}
                 value["critical_dimensions"] = deepcopy(list(critical_readings.values()))
             return value
         return invoke(stage,params,validate)
@@ -1132,7 +1193,7 @@ that printed text in bbox_px; do not cite a nearby OCR block or panel box.
                 "original physical_source.view_id, bbox_px and existing length and depth notes exactly. "
                 "Return the same component schema, no new commercial objects, invented references, dimensions or prices. "
                 "For critical_geometry_nodes inspect all linked views for the requested missing body dimensions. "
-                "Return critical_dimensions only using issued object_id/block_id and source_ref choices. "
+                "Return critical_dimensions only using issued node_ref and source_ref choices. "
                 "Copy a source measurement, never an estimated value. Do not use a worktop depth as cabinet depth, "
                 "or cabinet width as depth. Omit dimensions that cannot be uniquely bound to that body. "
                 "The caller will continue with a recorded construction estimate."}
@@ -1327,7 +1388,7 @@ def finalize_surface_dimensions(component, measured, geometry, analyze, views, t
         # A missing plan axis may use the uniquely overlapping owning cabinet,
         # never the depth of an unrelated surface elsewhere in the same object.
         owners = []
-        if component["role"] == "worktop" and any(
+        if (component["role"] == "worktop" or component.get("shelf_mounting")=="casework") and any(
                 not sizes.get(axis, {}).get("mm") for axis in ("length", "width")):
             blocks = analyze.get("objects", {}).get(oid, {}).get("planner", {}).get("blocks", ())
             appearances = {block["id"]: source_appearance_boxes(block, views, object_id=oid)

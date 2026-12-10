@@ -1,13 +1,9 @@
 """Reconcile grounded Analyze observations with a preliminary Parts report."""
 
 from collections import defaultdict
+from use_cases.estimation_node_contract import SEMANTIC_PART_ROLES
 
 
-FRONT_PART_ROLES = {
-    "drawer": "drawer_front", "hinged_door": "door_front", "lift_up": "lift_up_front",
-    "support_leg": "support_leg", "mirror": "mirror", "pull_out_shelf": "pull_out_shelf",
-    "fixed_open_shelf": "fixed_open_shelf",
-}
 
 
 def retained_component_callouts(view_id, readings, leaders):
@@ -74,7 +70,7 @@ def _object_coverage(obj, output):
         if key in seen_front and face.get("candidate_id"):
             continue
         seen_front.add(key)
-        matching = [(sid, row) for sid, row in parts_by_ref[ref] if row["role"] == FRONT_PART_ROLES.get(role)]
+        matching = [(sid, row) for sid, row in parts_by_ref[ref] if row["role"] in SEMANTIC_PART_ROLES.get(role, ())]
         block_ids = owners[ref] | {sid for sid, _ in matching}
         status = _part_status([row for _, row in matching]) if block_ids else "ownership_pending"
         if len(block_ids) > 1 or len(matching) > 1:

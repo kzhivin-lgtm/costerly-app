@@ -25,19 +25,8 @@ from use_cases.price_source_taxonomy import catalog_taxonomy_for_family, materia
 from use_cases.solid_wood import purchased_panel_thickness, stock_recipe
 
 
-_ROLES = {
-    **dict.fromkeys(("carcass_side", "carcass_top", "carcass_bottom", "drawer_bay_divider", "carcass_divider"), "carcass_sheet"),
-    **dict.fromkeys(("carcass_back", "drawer_box_bottom"), "backing_sheet"),
-    **dict.fromkeys(("drawer_box_side", "drawer_box_end", "cabinet_shelf", "fixed_open_shelf", "pull_out_shelf",
-                    "mirror_mounting_panel"), "internal_sheet"),
-    **dict.fromkeys(("drawer_front", "door_front", "lift_up_front", "fixed_panel", "seat_cover", "frame_backing",
-                    "frame_cap", "frame_side", "vertical_rib", "plinth_front", "plinth_return",
-                    "plinth_visible_run", "closure_exterior_skin"), "visible_sheet"),
-    **dict.fromkeys(("tabletop", "shared_worktop"), "worktop_sheet"),
-    "tabletop_underlayer": "worktop_substrate",
-    "support_leg": "leg", "light_fixture":"light_fixture", "drawer_slide": "drawer_slide", "hinge": "hinge", "gas_lift": "gas_lift",
-    "mirror_glass": "mirror", "pull_out_shelf_slide": "pull_out_shelf_slide",
-}
+from use_cases.estimation_node_contract import PART_MATERIAL_ROLES as _ROLES, part_reference
+
 _COUNT_ROLES = {"leg", "drawer_slide", "pull_out_shelf_slide", "hinge", "gas_lift", "light_fixture"}
 _LDSP_FAMILY = "melamine_faced_particleboard"
 _LDSP_DEFAULT_THICKNESS_MM = 17
@@ -505,7 +494,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
         exterior_side_pair = _exterior_side_pair(scope["parts"], exterior_finish)
         for index, row in enumerate(scope["parts"], start=1):
             source_part_count += 1
-            part_id = f"{scope_id}:{row['role']}:{index:03d}"
+            part_id = part_reference(row, scope_id, index)
             multiplier = row.get("scope_quantity", scope.get("quantity", 1))
             if not _positive(multiplier) or int(multiplier) != multiplier:
                 raise ValueError(f"Invalid scope quantity for {scope_id}")
@@ -804,7 +793,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                                              "source_quantity": row["quantity"], "source_unit": row.get("unit"),
                                              "measurements": measurements,
                                              **({'solid_wood_recipe': solid_recipe} if solid_recipe else {})})
-            if row["role"] == "fixed_open_shelf":
+            if row["role"] == "fixed_open_shelf" and row.get("shelf_mounting") != "casework":
                 _shelf_mounting_requirement(part_source, quantity, materials)
             if unit:
                 material["quantity"] += quantity * measurements["length"]["mm"] / 1000 if unit == "m" else quantity
@@ -926,7 +915,7 @@ def _checked_parts_for_estimate(rows, estimated, estimated_counts, glass_part_id
     for row in rows:
         owner = row["owner_id"]
         owner_counts[owner] = owner_counts.get(owner, 0) + 1
-        part_id = f"{owner}:{row['role']}:{owner_counts[owner]:03d}"
+        part_id = part_reference(row, owner, owner_counts[owner])
         estimates = estimated.get(part_id, {})
         dimensions = {**row["dimensions"], **estimates}
         parts.append({"component_role": row["role"], "block_id": row.get("block_id"),

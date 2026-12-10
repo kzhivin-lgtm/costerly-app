@@ -801,7 +801,7 @@ def read_labelled(invoke, view, frame, images, *, captions=None, panel_tiles=(),
         if {r["id"] for r in raw["leader_readings"]} != leaders.keys():
             raise ValueError("labelled Front missed a source annotation")
         bound = bind_front_roles(raw, leaders=leaders, contours=contours, stroke_ids={})
-        return {"readings":raw, "items":bound["items"], "issues":bound["issues"]}
+        return {"readings":raw, "items":bound["items"], "issues":bound["issues"], "leaders":leaders}
     request = provider_request(TYPED_FRONT, content, max_tokens=2500)
     result = invoke(f"labelled-{vid}", request, bind)
     from tools.estimation_direct_label_review import reconcile_direct_labels
@@ -912,9 +912,21 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
         for vid, future in calls.items():
             source = future.result()
             rows = source["faces"]
-            if any(row["role"] in {"drawer", "pull_out_shelf"} for row in rows):
+            labelled_reviews[vid] = source
+            if rows:
                 labelled[vid] = rows
-                labelled_reviews[vid] = source
+            # Marked and labelled readings retain the same annotation contract.
+            from use_cases.estimation_cb_parts_coverage import retained_component_callouts
+            features.extend(retained_component_callouts(vid, source["readings"], source["leaders"]))
+            for annotation in source["readings"]["leader_readings"]:
+                if annotation["role"] != "cover" or not annotation.get("source_text"):
+                    continue
+                tips = source["leaders"][annotation["id"]]["tips"]
+                if len(tips) == 1 and (outline := isolated_callout_outline(
+                        pdf[views[vid]["page"]-1], views[vid], tips[0]["xy_px"])):
+                    features.append({**outline, "id": "closure-"+annotation["id"], "annotation":annotation["id"],
+                                     "view_id":vid, "role":"window_closure"})
+
         review, additions = reviews.result()
         features.extend(additions)
     objects = assemble_native_front_blocks(

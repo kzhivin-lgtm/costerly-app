@@ -290,7 +290,7 @@ def corner_casework(roles, candidates, printed, measure_one, axono_box, *, requi
 
 def straight_casework(roles, candidates, printed, measure_one, front_counts):
     banks, mirrors = roles["source_labelled_drawer_bank"], roles["mirror_upright"]
-    if len(banks) != 1 or len(mirrors) != 1:
+    if len(banks) != 1:
         return {}
     front = only(candidates["Front elevation"])
     plan = only(candidates["Top view"])
@@ -341,6 +341,8 @@ def straight_casework(roles, candidates, printed, measure_one, front_counts):
                   "value_mm": round((box[3] - box[1]) * width["value_mm"] / (box[2] - box[0]) / 5) * 5,
                   "sources": width["sources"], "projection_binding": transfer}
     result = {banks[0]["id"]: {"width": width, "depth": depth, "height": height}}
+    if len(mirrors) != 1:
+        return result  # Independent mirror count cannot invalidate the bank.
     mirror_dimensions = {}
     # A single thin perpendicular projection beside the drawer bank can
     # establish the mounting panel span, but not the thickness of the assembly.
@@ -571,22 +573,23 @@ _PRELIMINARY_CASEWORK_MM = {"depth": 450, "width_per_bay": 600, "height": 760, "
 
 def critical_geometry_requests(analyze, geometry):
     """Code selects the nodes/axes whose absence propagates into the cut list."""
-    from use_cases.estimation_cb_geometry_parts import CASEWORK_BASES
+    from use_cases.estimation_node_contract import CASEWORK_BASES, critical_axes
 
     result = []
     for oid, obj in analyze["objects"].items():
         readings = {b["block_id"]: b for b in geometry["objects"][oid]["blocks"]}
         for block in obj["planner"]["blocks"]:
-            if block["basis"] not in CASEWORK_BASES | {"shared_drawer_frame"}:
+            if not critical_axes(block):
                 continue
             measurements = readings[block["id"]]["measurements"]
-            missing = [axis for axis in ("width", "height", "depth")
+            missing = [axis for axis in critical_axes(block)
                        if not measurements.get(axis, {}).get("value_mm") or (
                            measurements[axis].get("policy") == CRITICAL_GEOMETRY_POLICY
                            and measurements[axis].get("method") == "construction_assumption"
                            and not measurements[axis].get("dimension_proof"))]
             if missing:
-                result.append({"object_id": oid, "block_id": block["id"], "missing_axes": missing,
+                from use_cases.estimation_node_contract import node_reference
+                result.append({"object_id": oid, "block_id": block["id"], "node_ref":node_reference(oid,block["id"]), "missing_axes": missing,
                                "appearances": block["appearances"], "basis": block["basis"],
                                "object_casework_count": sum(b["basis"] in CASEWORK_BASES | {"shared_drawer_frame"}
                                                             for b in obj["planner"]["blocks"]),
@@ -602,7 +605,7 @@ def finalize_critical_geometry(analyze, geometry, *, resolved=()):
     proxy, a compatible same-node context or these versioned preliminary norms.
     No estimate is written into the normalized source inventory.
     """
-    from use_cases.estimation_cb_geometry_parts import CASEWORK_BASES
+    from use_cases.estimation_node_contract import CASEWORK_BASES, critical_axes
 
     known_nodes = {(oid, b["id"]) for oid, obj in analyze["objects"].items() for b in obj["planner"]["blocks"]}
     resolved_by_node = {(r["object_id"], r["block_id"]): r["dimensions"] for r in resolved}
@@ -612,11 +615,11 @@ def finalize_critical_geometry(analyze, geometry, *, resolved=()):
     for oid, obj in analyze["objects"].items():
         readings = {b["block_id"]: b for b in geometry["objects"][oid]["blocks"]}
         for block in obj["planner"]["blocks"]:
-            if block["basis"] not in CASEWORK_BASES | {"shared_drawer_frame"}:
+            if not critical_axes(block):
                 continue
             bid = block["id"]
             sizes = readings[bid]["measurements"]
-            for axis in ("width", "height", "depth"):
+            for axis in critical_axes(block):
                 prior = sizes.get(axis, {"value_mm": None, "method": "unresolved"})
                 accepted = resolved_by_node.get((oid, bid), {}).get(axis)
                 if prior.get("value_mm"):
@@ -627,7 +630,8 @@ def finalize_critical_geometry(analyze, geometry, *, resolved=()):
                             and abs(accepted["mm"] - prior["value_mm"]) > max(20, .15 * prior["value_mm"])):
                         continue  # A source caption does not overrule a conflicting owned footprint.
                 if accepted and accepted.get("mm"):
-                    sizes[axis] = {"value_mm": accepted["mm"], "method": accepted["basis"],
+                    sizes[axis] = {**deepcopy(accepted.get("projection_measurement", {})),
+                                   "value_mm": accepted["mm"], "method": accepted["basis"],
                                    "sources": [{"source_id": ref} for ref in accepted.get("refs", ())],
                                    "dimension_proof": deepcopy(accepted),
                                    **{key: accepted[key] for key in ("reason", "policy", "owner") if key in accepted}}
@@ -641,7 +645,7 @@ def finalize_critical_geometry(analyze, geometry, *, resolved=()):
                     else:
                         bays = max(1, len(block.get("positions", ())))
                         value = (_PRELIMINARY_CASEWORK_MM["width_per_bay"] * bays if axis == "width" else
-                                 _PRELIMINARY_CASEWORK_MM["tall_height" if block["basis"] == "tall_stack_candidate"
+                                 _PRELIMINARY_CASEWORK_MM["tall_height" if block["basis"] in {"tall_stack_candidate", "mirror_upright"}
                                                           else "height"] if axis == "height" else
                                  _PRELIMINARY_CASEWORK_MM["depth"])
                         reason = (f"Preliminary cabinet {axis} norm" +
