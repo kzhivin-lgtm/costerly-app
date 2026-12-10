@@ -7,7 +7,7 @@ import pymupdf
 from tools.estimation_block_geometry import bind_dimension, span
 from tools.estimation_casework_geometry import measure
 from tools.probe_cb_block_boundaries import envelope, rectangular
-from use_cases.estimation_cb_geometry_parts import derived, equal_drawer_run, geometry_dimension
+from use_cases.estimation_cb_geometry_parts import derived, equal_drawer_run, geometry_dimension, plinth_runs
 
 
 def _bounds(reading, view, axis):
@@ -79,31 +79,38 @@ def _rectangle_sizes(view, contour, printed):
 
 
 def casework_plinth_spans(readings, views, printed):
-    """Read a lower rail adjoining the verified carcass floor boundary."""
-    rails = {}
+    """Find visible base bands at the bottom edge of measured cabinet bodies."""
+    bodies = defaultdict(list)
     for dimensions in readings.values():
         height = dimensions.get("height", {})
         vid = height.get("view_id")
-        if vid not in views or not height.get("bounds_1000"):
+        if (vid not in views or not height.get("bounds_1000")
+                or height.get("to") not in {"body bottom above plinth", "body bottom above shared plinth", "lower cabinet edge"}):
             continue
-        if height.get("to") not in {"body bottom above plinth", "body bottom above shared plinth"}:
-            continue
+        ids = set(height.get("contour_ids", ()))
         view = views[vid]
-        top, bottom = _bounds(height, view, "y")
-        body_ids = set(height["contour_ids"])
-        shell = envelope(c["bbox"] for c in view["candidates"] if c["id"] in body_ids)
-        width = shell[2] - shell[0]
-        if width < .25 * view["width"]:
-            continue
-        candidates = [c for c in view["candidates"] if abs(c["bbox"][1] - bottom) <= 2
-                      and .85 * width <= c["bbox"][2] - c["bbox"][0] <= 1.15 * width
-                      and abs(c["bbox"][0] - shell[0]) <= .12 * width
-                      and 3 <= c["bbox"][3] - c["bbox"][1] <= .25 * (bottom - top)]
-        if rail := _one(candidates):
-            sizes = _rectangle_sizes(view, rail, printed)
-            if all(d["mm"] for d in sizes):
-                rails[vid, rail["id"]] = sizes
-    return list(rails.values())
+        boxes = [c["bbox"] for c in view["candidates"] if c["id"] in ids]
+        if boxes:
+            left, _, right, _ = envelope(boxes)
+            top, bottom = _bounds(height, view, "y")
+            bodies[vid].append((left, top, right, bottom))
+    appearances = []
+    for vid, boxes in bodies.items():
+        view = views[vid]
+        left, _, right, _ = envelope(boxes)
+        tolerance = .12 * (right - left)
+        for contour in view["candidates"]:
+            a, b, c, d = contour["bbox"]
+            if (a < left - tolerance or c > right + tolerance or not rectangular(contour)
+                    or not 2 <= d - b <= .25 * (c - a)):
+                continue
+            if any(min(abs(b - bottom), abs(d - bottom)) <= 2
+                   and d - b <= .12 * (bottom - top)
+                   and min(c, hi) - max(a, lo) >= .15 * min(c - a, hi - lo)
+                   for lo, top, hi, bottom in boxes):
+                appearances.append({"view_id": vid, "bbox": contour["bbox"], "contour_id": contour["id"]})
+    return [row for row in plinth_runs({"appearances": appearances}, views, printed)
+            if row["dimensions"]["length"]["mm"] is not None]
 
 
 def casework_closure_spans(item, readings, views, printed):

@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_CEILING
 from difflib import SequenceMatcher
 import re
 
-from use_cases.estimation_cb_geometry_parts import VISIBLE_GRAIN_ROLES, derived, dimension, geometry_dimension, part, stock
+from use_cases.estimation_cb_geometry_parts import VISIBLE_GRAIN_ROLES, derived, dimension, geometry_dimension, part, plinth_height, stock
 from use_cases.estimation_cb_parts_coverage import planner_owners
 from use_cases.estimation_structural_bom import _hinges_per_facade, _slide_depth_mm
 from use_cases.price_source_taxonomy import material_rule_for_text
@@ -409,12 +409,10 @@ def _standalone_source_parts(item, callouts, *, readings, views, printed, facade
                  "quantity_basis": "source_evidence" if item.get("quantity") else "construction_assumption"}]
     if item["role"] == "plinth" and item.get("quantity") == 1:
         if views and (runs := casework_plinth_spans(readings, views, printed)):
-            return [{**part("plinth_visible_run", material="plinth stock", length=length,
-                            width=height, thickness=stock(17)), "construction_basis": "visible runs only"}
-                    for length, height in runs]
+            return [{**run, "construction_basis": "visible runs only"} for run in runs]
         refs = [f"{ref['view_id']}:{cid}" for ref in item["source_refs"] for cid in ref.get("contour_ids", ())]
         return [{**part("plinth_kit", material="plinth stock", length=_assumed(None, refs),
-                       width=_assumed(None, refs), thickness=_assumed(None, refs)), "unit": "set"}]
+                       width=plinth_height(), thickness=_assumed(None, refs)), "unit": "set"}]
     if item["role"] == "window_closure":
         refs = [f"{ref['view_id']}:{ref['annotation_id']}" for ref in item["source_refs"] if ref.get("annotation_id")]
         note = " ".join(callouts.get(ref, "") for ref in refs).casefold()
@@ -739,8 +737,9 @@ def apply_reviewed_display_parts(parts, inventory, analyze, geometry, profile):
             items[closure]["quantity"] = 1
             scopes[closure]["review"] = ["The annotation specifies both skins. Dimensions and mounting remain open."]
         plinth = scopes["plinth-kit"]
+        reviewed_height = _note_dim(reviewed, "plinth_height")
         plinth["parts"] = [_sized("plinth_visible_run", 1, face_material, _envelope(measured[bid], "width"),
-                                 _note_dim(reviewed, "plinth_height"), face_t)
+                                 plinth_height(reviewed_height if reviewed_height["mm"] is not None else None), face_t)
                            for bid in reviewed["plinth_blocks"]]
         plinth["review"] = ["One kit. Visible runs follow the reviewed lower bands; hidden returns remain open."]
     parts["lighting_purchase"] = {"circuits": all_circuits, "coils": _coils(all_circuits),

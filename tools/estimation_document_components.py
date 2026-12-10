@@ -473,6 +473,94 @@ def _edge_ids(edge):
     return {f"edge:{edge['view_id']}:{key}" for key in edge["candidate_ids"]}
 
 
+def _surface_regions(component):
+    return [o["source"] for s in component["surfaces"] for o in s["observations"]
+            if o["role"] == "physical_feature_region"]
+
+
+def _overlapping_regions(first, second):
+    for a in _surface_regions(first):
+        for b in _surface_regions(second):
+            if a["view_id"] != b["view_id"]:
+                continue
+            x, y = a["bbox_normalized"], b["bbox_normalized"]
+            overlap = max(0, min(x[2], y[2]) - max(x[0], y[0])) * max(0, min(x[3], y[3]) - max(x[1], y[1]))
+            area = min((x[2] - x[0]) * (x[3] - x[1]), (y[2] - y[0]) * (y[3] - y[1]))
+            if overlap > .8 * area:
+                return True
+    return False
+
+
+def _panel_at_elevation_level(surface, view, endpoint, edge_index):
+    anchor = surface["dimensions"].get("length", {}).get("normalized_dimension_anchor", {})
+    vid = view["view_id"]
+    if anchor.get("view_id") != vid or anchor.get("axis") != "x" or not anchor.get("bounds"):
+        return None
+    left, right = (x * view["width"] / 1000 for x in anchor["bounds"])
+    tolerance = max(3, .025 * (right - left))
+    candidates = [row for row in view.get("candidates", ())
+                  for x0, y0, x1, y1 in (row["bbox"],)
+                  if left - tolerance <= x0 < x1 <= right + tolerance
+                  and abs(row["bbox"][edge_index] - endpoint) <= 2
+                  and 0 < y1 - y0 <= .25 * (x1 - x0)]
+    if not candidates or len(candidates) > MAX_OBSERVATIONS:
+        return None
+    boxes = [row["bbox"] for row in candidates]
+    bounds = [min(box[0] for box in boxes), min(box[1] for box in boxes),
+              max(box[2] for box in boxes), max(box[3] for box in boxes)]
+    if abs(bounds[0] - left) > tolerance or abs(bounds[2] - right) > tolerance:
+        return None
+    physical = {"view_id": vid, "bbox_px": bounds, "candidate_ids": sorted(row["id"] for row in candidates)}
+    normalized = _normalized_source_box(physical, view)
+    if normalized and _native_edge({**physical, "bbox_crop_1000": normalized}, {vid: view}):
+        return physical
+    return None
+
+
+def _separate_stacked_worktop(raw, top, shelf, views, anchors):
+    """Repair an overlapping crop only with two different dimensioned elevation edges."""
+    shelf_surfaces = shelf["surfaces"]
+    if len(shelf_surfaces) != 1 or len(top["surfaces"]) != len(raw["surfaces"]):
+        return None
+    components = (top, shelf)
+    if any(not all(any(o["role"] == c["role"] and o["source"].get("source_text")
+                       for o in s.get("supporting_observations", ())) for s in c["surfaces"])
+           for c in components):
+        return None
+    regions = _surface_regions(shelf)
+    if len(regions) != 1:
+        return None
+    vid = regions[0]["view_id"]
+    view = views.get(vid, {})
+    edge = _native_edge(regions[0].get("physical_source"), views)
+    if not edge or any(region["view_id"] != vid for region in _surface_regions(top)):
+        return None
+    repairs = {}
+    for anchor in anchors.values():
+        if (anchor.get("object_id") != top["object_id"] or anchor.get("view_id") != vid
+                or anchor.get("axis") != "y" or not anchor.get("bounds")):
+            continue
+        upper, lower = anchor["bounds"]
+        tolerance = 2000 / view["height"]
+        if abs(upper - edge["edge_y"][1]) <= tolerance and lower > edge["edge_y"][1] + tolerance:
+            endpoint, index = lower, 1
+        elif abs(lower - edge["edge_y"][0]) <= tolerance and upper < edge["edge_y"][0] - tolerance:
+            endpoint, index = upper, 3
+        else:
+            continue
+        planes = [_panel_at_elevation_level(surface, view, endpoint * view["height"] / 1000, index)
+                  for surface in top["surfaces"]]
+        if all(planes) and all(
+                set(a["candidate_ids"]).isdisjoint(b["candidate_ids"])
+                for i, a in enumerate(planes) for b in planes[i + 1:]):
+            repairs[tuple(tuple(p["candidate_ids"]) for p in planes)] = (planes, anchor["source_id"])
+    if len(repairs) != 1:
+        return None
+    planes, witness = next(iter(repairs.values()))
+    return {**raw, "surfaces": [{**s, "physical_source": plane}
+                               for s, plane in zip(raw["surfaces"], planes, strict=True)]}, witness
+
+
 def _bind_strict(raw,observed,ledger,anchors=None,views=None,detail_frames=None):
     if not isinstance(raw,dict) or not isinstance(raw.get("components"),list):
         raise ValueError("Source component contract limit exceeded")
@@ -574,14 +662,33 @@ def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None, detail_fram
     if not isinstance(raw,dict) or not isinstance(raw.get("components"),list):
         raise ValueError("Source component contract limit exceeded")
     valid,rejected=[],[]
+    supplied = []
     for group in raw["components"]:
         owner = group.get("object_id") if isinstance(group, dict) else None
         try:
             result=_bind_strict({"components":[group]},observed,ledger,anchors,views,detail_frames)
             valid.extend(result["components"])
+            supplied.extend([group] * len(result["components"]))
             rejected.extend({**issue, "object_id": owner} for issue in result["audit"]["rejected"])
         except ValueError as exc:
             rejected.append({"reason":str(exc),"supplied":deepcopy(group),"object_id":owner})
+    for i, worktop in enumerate(valid):
+        if worktop["role"] != "worktop":
+            continue
+        shelves = [c for c in valid if (c["object_id"], c["role"]) == (worktop["object_id"], "fixed_open_shelf")
+                   and _overlapping_regions(worktop, c)]
+        if len(shelves) != 1:
+            continue
+        repair = _separate_stacked_worktop(supplied[i], worktop, shelves[0], views or {}, anchors or {})
+        if repair:
+            raw_worktop, witness = repair
+            try:
+                result = _bind_strict({"components": [raw_worktop]}, observed, ledger, anchors, views, detail_frames)
+            except ValueError:
+                continue
+            if result["components"]:
+                valid[i] = {**result["components"][0], "separate_elevation_levels": witness}
+                rejected.extend({**issue, "object_id": worktop["object_id"]} for issue in result["audit"]["rejected"])
     ids=[{o["id"] for surface in group["surfaces"] for o in surface["observations"]} for group in valid]
     conflicting={i for i,first in enumerate(ids) for j,second in enumerate(ids) if i!=j and first&second}
     # Closely overlapping primary regions cannot prove two different sheet
@@ -591,15 +698,10 @@ def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None, detail_fram
         for j,second in enumerate(valid[i+1:],i+1):
             if first["object_id"] == second["object_id"] and _same_elevation_shelf_observation(first, second):
                 conflicting.update((i,j))
-            if first["object_id"] != second["object_id"] or not {first["role"], second["role"]} <= {"worktop", "fixed_open_shelf"}:continue
-            for a in (o for s in first["surfaces"] for o in s["observations"] if o["role"]=="physical_feature_region"):
-                for b in (o for s in second["surfaces"] for o in s["observations"] if o["role"]=="physical_feature_region"):
-                    x,y=a["source"],b["source"]
-                    if x["view_id"]!=y["view_id"]:continue
-                    x,y=x["bbox_normalized"],y["bbox_normalized"]
-                    overlap=max(0,min(x[2],y[2])-max(x[0],y[0]))*max(0,min(x[3],y[3])-max(x[1],y[1]))
-                    area=min((x[2]-x[0])*(x[3]-x[1]),(y[2]-y[0])*(y[3]-y[1]))
-                    if overlap/area>.8:conflicting.update((i,j))
+            if (first["object_id"] == second["object_id"]
+                    and {first["role"], second["role"]} <= {"worktop", "fixed_open_shelf"}
+                    and _overlapping_regions(first, second)):
+                conflicting.update((i,j))
     accepted=[]
     for i,group in enumerate(valid):
         if i in conflicting:
@@ -1416,23 +1518,37 @@ def _verified_plan_outline(surface, oid, sizes, views, geometry):
     return None
 
 
-def _linked_worktop_profile(surface, oid, views, geometry, analyze, sizes):
-    """Resolve competing depths only when each belongs to a witnessed support on the plan."""
+def _linked_worktop_profile(surfaces, oid, views, geometry, analyze, sizes):
+    """Bind different depths to a continuous plan with independently identified supports."""
     from tools.estimation_casework_geometry import axis_pixels
     from tools.estimation_worktop_geometry import stepped_plan_surface
 
-    conflicts = surface.get("dimension_conflicts", {}).get("width", ())
-    depths = {row["mm"]: row for row in conflicts if row.get("normalized_dimension_anchor")}
-    if len(depths) < 2 or len(depths) != len({row["mm"] for row in conflicts}):
-        return None
     projections = analyze["islands"]
-    physicals = [row["source"].get("physical_source") for row in surface["observations"]]
+    physicals = [row["source"].get("physical_source") for surface in surfaces for row in surface["observations"]]
     physicals = [row for row in physicals if row and projections.get(row["view_id"]) == "Front elevation"]
-    if len(physicals) != 1 or "bbox_px" not in physicals[0]:
+    if len(physicals) != len(surfaces) or not all("bbox_px" in p for p in physicals):
         return None
-    physical, = physicals
-    front = physical["view_id"]
-    left, top, right, bottom = physical["bbox_px"]
+    if len({p["view_id"] for p in physicals}) != 1:
+        return None
+    if len(surfaces) == 1:
+        readings = surfaces[0].get("dimension_conflicts", {}).get("width", ())
+        length = sizes[0].get("length", {}).get("mm")
+        depth_by_span = {}
+    else:
+        readings = [dimensions.get("width", {}) for dimensions in sizes]
+        lengths = [dimensions.get("length", {}).get("mm") for dimensions in sizes]
+        if not all(lengths):
+            return None
+        length = sum(lengths)
+        depth_by_span = {reading.get("mm"): (physical["bbox_px"][0], physical["bbox_px"][2])
+                         for reading, physical in zip(readings, physicals, strict=True)}
+    depths = {row["mm"]: row for row in readings if row.get("mm") and row.get("normalized_dimension_anchor")}
+    if len(depths) < 2 or len(depths) != len({row.get("mm") for row in readings}):
+        return None
+    front = physicals[0]["view_id"]
+    boxes = [p["bbox_px"] for p in physicals]
+    left, top, right, bottom = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                                max(b[2] for b in boxes), max(b[3] for b in boxes))
     blocks = {row["id"]: row for row in analyze.get("objects", {}).get(oid, {}).get("planner", {}).get("blocks", ())}
     printed = geometry["objects"][oid]["printed_dimensions"]
     zones = {}
@@ -1459,6 +1575,10 @@ def _linked_worktop_profile(surface, oid, views, geometry, analyze, sizes):
                  and row.get("polygon")]
         if len(matches) != 1 or len(faces) != 1 or (vid, faces[0]["id"]) in zones:
             return None
+        if depth_by_span:
+            lo, hi = depth_by_span[matches[0]["mm"]]
+            if any(min(hi, r) - max(lo, l) < .8 * (r - l) for l, r in supported):
+                return None
         zones[vid, faces[0]["id"]] = {"depth_axis": "xy".index(axis), "block_id": bid, "candidate": faces[0],
                                      "depth": matches[0], "support_span": (min(l for l, _ in supported),
                                                                            max(r for _, r in supported))}
@@ -1489,7 +1609,6 @@ def _linked_worktop_profile(surface, oid, views, geometry, analyze, sizes):
                 and all(abs(a[1] - b[0]) <= 2 for a, b in zip(frontage, frontage[1:])))
     profile = stepped_plan_surface(views[view_ids.pop()], list(zones.values()), printed,
                                    [row for _, _, row in frontage] if complete else [])
-    length = sizes.get("length", {}).get("mm")
     if profile and (not length or abs(profile["length_mm"] / length - 1) <= .08):
         return profile
     return None
@@ -1873,7 +1992,7 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
         plan_outlines = [_verified_plan_outline(s, oid, dims, views, geometry)
                          for s, dims in zip(component["surfaces"], measured)]
         if role == "worktop" and len(measured) == 1 and not plan_outlines[0]:
-            profile = _linked_worktop_profile(component["surfaces"][0], oid, views, geometry, analyze, measured[0])
+            profile = _linked_worktop_profile(component["surfaces"], oid, views, geometry, analyze, measured)
             if profile:
                 from use_cases.estimation_cb_geometry_parts import dimension
 
@@ -1912,6 +2031,11 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
                     surfaces.append({"id":s["id"],"material_role":"main_worktop","area_m2":round(l*w/1_000_000,6),
                         "polygon_mm":[[0,0],[l,0],[l,w],[0,w]],"coordinate_frame":"surface_local_mm",
                         "dimensions":d,"observations":deepcopy(s["observations"]), **(outline or {})})
+                if component.get("separate_elevation_levels") and len(surfaces) > 1 and not any(plan_outlines):
+                    profile = _linked_worktop_profile(component["surfaces"], oid, views, geometry, analyze, measured)
+                    if profile:
+                        surfaces = [{**surfaces[0], **profile, "dimensions": row["dimensions"],
+                                     "observations": [o for s in surfaces for o in s["observations"]]}]
                 row["worktop_outline"]={"area_basis":"gross_plan_outline","geometry_basis":VERSION,
                     "source_refs":[ident],"surfaces":surfaces,"kitchen_worktop":False}
                 if any(s.get("polygon_px") and _nonrectangular_outline(s) for s in surfaces):

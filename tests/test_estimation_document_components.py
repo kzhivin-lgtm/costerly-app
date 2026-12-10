@@ -338,6 +338,44 @@ def test_shared_or_overlapping_primary_regions_cannot_create_two_material_compon
     assert not result["components"] and result["audit"]["rejected"]
 
 
+@pytest.mark.parametrize("vertical_witness", [True, False])
+def test_overlapping_shelf_and_worktop_require_distinct_dimensioned_elevation_edges(vertical_witness):
+    shared_box = [100, 100, 900, 120]
+    shelf = physical_group("fixed_open_shelf", shared_box)
+    shelf["surfaces"][0]["physical_source"]["candidate_ids"] = ["upper-edge"]
+    worktop = physical_group("worktop", shared_box)
+    worktop["surfaces"][0].update(observation_ids=["counter-note"], dimension_notes=[
+        {"axis": "length", "source_ref": "span", "quote": "1600", "number": 1600, "unit": "mm"}])
+    observations = observed()
+    observations["a"]["source"]["source_text"] = "open shelf"
+    observations["counter-note"] = {**observations["a"], "id": "counter-note", "role": "worktop",
+                                    "source": {**observations["a"]["source"], "source_text": "worktop"}}
+    views = physical_views()
+    views["front"].update(projection="Front elevation", candidates=[
+        {"id": "upper-edge", "bbox": shared_box},
+        {"id": "lower-edge", "bbox": [100, 420, 900, 440]},
+    ])
+    span = {"source_id": "span", "object_id": "one", "view_id": "front", "axis": "x",
+            "value_mm": 1600, "bounds": [100, 900], "label": "1600"}
+    anchors = {"span": span}
+    if vertical_witness:
+        anchors["levels"] = {**span, "source_id": "levels", "axis": "y", "value_mm": 600,
+                              "bounds": [120, 420], "label": "600"}
+
+    result = bind({"components": [shelf, worktop]}, observations, {"one": {}}, anchors, views)
+
+    if not vertical_witness:
+        assert not result["components"]
+        return
+    retained_shelf, retained_worktop = result["components"]
+    assert retained_shelf["role"] == "fixed_open_shelf"
+    assert retained_worktop["separate_elevation_levels"] == "levels"
+    surface, = retained_worktop["surfaces"]
+    assert surface["observations"][0]["source"]["physical_source"]["candidate_ids"] == ["lower-edge"]
+    assert surface["dimensions"]["length"]["mm"] == 1600
+    assert retained_worktop["id"] != retained_shelf["id"]
+
+
 def test_duplicate_surface_inside_one_component_cannot_double_area():
     g=physical_group("worktop",[100,400,900,420]);g["surfaces"]*=2
     result=bind({"components":[g]},observed(),{"one":{}},views=physical_views())

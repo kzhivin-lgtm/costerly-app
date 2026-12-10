@@ -782,6 +782,12 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
     return parts, review
 
 
+def plinth_height(explicit=None):
+    if explicit is not None:
+        return explicit
+    return {**dimension(100, "construction_assumption"), "reason": "Standard plinth height when unspecified."}
+
+
 def plinth_runs(owner, views, printed):
     by_view = defaultdict(list)
     for row in owner["appearances"]:
@@ -798,8 +804,10 @@ def plinth_runs(owner, views, printed):
                 runs.append([row])
         for run in runs:
             ids = [row["contour_id"] for row in run]
-            length = casework_span(views[vid], printed, "x", (run[0]["bbox"][0], run[-1]["bbox"][2]), ids)
-            height = casework_span(views[vid], printed, "y", interval(run[0]["bbox"], "y"), ids)
+            view = views[vid]
+            bounds = run[0]["bbox"][0], run[-1]["bbox"][2]
+            length = direct_span(view, printed, "x", bounds, ids) or casework_span(view, printed, "x", bounds, ids)
+            height = plinth_height(direct_span(view, printed, "y", interval(run[0]["bbox"], "y"), ids))
             parts.append(part("plinth_visible_run", material="plinth sheet stock",
                               length=length, width=height, thickness=stock(17)))
     return parts
@@ -836,23 +844,18 @@ def is_kitchen_name(name):
 def shared_part(owner, blocks, views, printed, worktop_outline=None, worktop_cutouts=(), *, kitchen_worktop=False):
     result = {"id": owner["id"], "role": owner["role"], "quantity": owner["quantity"],
               "unit": owner.get("unit", "piece"), "attached_block_ids": owner.get("attached_block_ids", []), "parts": []}
-    if owner["role"] == "plinth" and len(owner["appearances"]) == 1 and len(owner["attached_block_ids"]) == 1 and "installed_height" in blocks[owner["attached_block_ids"][0]]:
-        appearance, = owner["appearances"]
-        view = views[appearance["view_id"]]
-        cid = appearance["contour_id"]
-        width = box_dimension(view, printed, "x", cid)
-        height = box_dimension(view, printed, "y", cid)
-        installed = blocks[owner["attached_block_ids"][0]]["installed_height"]
-        depth = box_dimension(views[installed["view_id"]], printed, "x", installed["contour_ids"][-1])
-        sheet = stock(17)
-        return_length = derived("construction_assumption", [depth, sheet], lambda d, t: d - t,
-                                reason="Returns fit behind the front rail.")
-        result["parts"] = [part("plinth_front", material="plinth sheet stock", length=width, width=height, thickness=sheet),
-                           part("plinth_return", 2, material="plinth sheet stock", length=return_length, width=height, thickness=sheet)]
-        result["review"] = ["One kit for the object. Two returns are provisional; verify hidden rails and fixing method."]
-    elif owner["role"] == "plinth" and owner.get("appearances"):
-        result["parts"] = plinth_runs(owner, views, printed)
-        result["review"] = ["Visible runs in one kit. Return pieces, corner joints and cut lengths require plan evidence."]
+    if owner["role"] == "plinth" and owner.get("appearances"):
+        appearances = list(owner["appearances"])
+        for block_id in result["attached_block_ids"]:
+            installed = blocks.get(block_id, {}).get("installed_height", {})
+            vid = installed.get("view_id")
+            if (installed.get("to") != "floor at plinth bottom" or vid not in views
+                    or any(row["view_id"] == vid for row in appearances)):
+                continue
+            cid = installed["contour_ids"][-1]
+            appearances.append({"view_id": vid, "contour_id": cid, "bbox": contours(views[vid])[cid]})
+        result["parts"] = plinth_runs({"appearances": appearances}, views, printed)
+        result["review"] = ["Visible runs in one kit. Return pieces require independent source evidence."]
     elif owner["role"] == "worktop":
         length, width = worktop_spans(blocks, views, printed)
         result["parts"] = [part("shared_worktop", material="worktop stock, finish to verify",

@@ -10,8 +10,43 @@ from tools.estimation_block_geometry import path_spans
 from tools.probe_estimation_v8_3 import MAX_FINISH_SURFACES, classify_islands, write_finish_overlays
 from use_cases.estimation_cb_geometry_parts import (
     _compatible_frame_stock, _structural_finish_links, dimension, equal_drawer_run, finish_visible_parts, stock,
-    visible_grain_evidence,
+    shared_part, visible_grain_evidence,
 )
+
+
+def test_plinth_uses_only_visible_runs_and_prefers_an_explicit_height():
+    from tools.estimation_casework_part_geometry import casework_plinth_spans
+
+    def contour(ident, left, top, right, bottom):
+        return {"id": ident, "bbox": [left, top, right, bottom], "area": (right - left) * (bottom - top)}
+
+    views = {
+        "front": {"view_id": "front", "width": 1000, "height": 1000, "candidates": [
+            contour("body", 100, 200, 900, 700), contour("rail-a", 100, 700, 500, 720),
+            contour("rail-b", 510, 700, 900, 720), contour("trim", 100, 400, 900, 420)]},
+        "side": {"view_id": "side", "width": 1000, "height": 1000, "candidates": [
+            contour("body", 100, 200, 400, 700), contour("return", 100, 700, 400, 730)]},
+        "plan": {"view_id": "plan", "width": 1000, "height": 1000, "candidates": [
+            contour("rear-edge", 100, 700, 900, 720)]},
+    }
+    printed = {
+        "front": [{"source_id": "front-width", "axis": "x", "bounds": [100, 900], "value_mm": 3200}],
+        "side": [{"source_id": "side-width", "axis": "x", "bounds": [100, 400], "value_mm": 1200},
+                 {"source_id": "height", "axis": "y", "bounds": [700, 730], "value_mm": 120}],
+    }
+    readings = {vid: {"height": {"view_id": vid, "bounds_1000": [200, 700], "contour_ids": ["body"],
+                                 "to": "lower cabinet edge"}} for vid in ("front", "side")}
+    runs = casework_plinth_spans(readings, views, printed)
+    assert [(r["dimensions"]["length"]["mm"], r["dimensions"]["width"]["mm"]) for r in runs] == [
+        (1600, 100), (1560, 100), (1200, 120)]
+    assert runs[-1]["dimensions"]["width"]["basis"] == "printed_dimension"
+
+    owner = {"id": "kit", "role": "plinth", "quantity": 1, "attached_block_ids": ["bench"],
+             "appearances": [{"view_id": "front", "contour_id": "rail-a", "bbox": [100, 700, 500, 720]}]}
+    blocks = {"bench": {"installed_height": {"view_id": "side", "contour_ids": ["body", "return"],
+                                            "to": "floor at plinth bottom"}}}
+    parts = shared_part(owner, blocks, views, printed)["parts"]
+    assert [(r["quantity"], r["dimensions"]["length"]["mm"]) for r in parts] == [(1, 1600), (1, 1200)]
 
 
 def test_equal_horizontal_drawers_preserve_individual_dimension_or_stack():
