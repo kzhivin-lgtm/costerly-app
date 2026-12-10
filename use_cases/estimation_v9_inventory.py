@@ -364,7 +364,8 @@ def _place_finding(obj, finding, known, views, contours):
         status = "identity_pending"
     elif role == "mirror" and not _separate_mirror(source, obj, views, contours):
         status = "ownership_pending"
-    elif (finding["scope"] == "standalone" and role in STANDALONE_ROLES) or role == "lighting":
+    elif ((finding["scope"] == "standalone" and role in STANDALONE_ROLES) or role == "lighting"
+          or (role == "plinth" and finding["scope"] == "block_member" and source.get("bbox_normalized"))):
         # An object-level group can collect evidence while physical count is open.
         ident = {"plinth": "plinth-kit", "lighting": "lighting"}.get(role)
         if ident is None:

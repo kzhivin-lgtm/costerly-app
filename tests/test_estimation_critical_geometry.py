@@ -37,6 +37,36 @@ def test_missing_depth_continues_from_one_envelope_without_rewriting_source_or_k
     assert finalize_critical_geometry(analyze, geometry) == []
 
 
+@pytest.mark.parametrize(("count", "nominal"), [(2, 600), (3, 400), (4, 300)])
+def test_nominal_bay_width_uses_the_printed_span_of_equal_contiguous_bays(count, nominal):
+    from tools.estimation_casework_part_geometry import _equal_bay_width
+
+    view = {"view_id": "elevation"}
+    width = {"view_id": "elevation", "axis": "x", "method": "printed_dimension",
+             "value_mm": 1200, "sources": [{"source_id": "opening-width"}]}
+    row = [{"id": f"bay-{index}", "bbox": [index * 100, 0, (index + 1) * 100, 20]}
+           for index in range(count)]
+    bounds = [0, 0, count * 100, 20]
+    size = _equal_bay_width(view, width, row, bounds)
+    assert size["mm"] == nominal
+    assert size["basis"] == "construction_assumption"
+    assert size["refs"] == ["opening-width", *(f"elevation:bay-{index}" for index in range(count))]
+    assert _equal_bay_width(view, {**width, "view_id": "other"}, row, bounds) is None
+    assert _equal_bay_width(view, {**width, "method": "scaled_projection"}, row, bounds) is None
+
+
+def test_bay_width_is_not_equalized_when_geometry_is_unequal_or_incomplete():
+    from tools.estimation_casework_part_geometry import _equal_bay_width
+
+    view = {"view_id": "elevation"}
+    width = {"view_id": "elevation", "axis": "x", "method": "printed_dimension", "value_mm": 1200}
+    bounds = [0, 0, 200, 30]
+    for boundary, second_left, second_right in [(80, 80, 200), (90, 110, 200), (60, 60, 120)]:
+        row = [{"id": "left", "bbox": [0, 0, boundary, 30]},
+               {"id": "right", "bbox": [second_left, 0, second_right, 30]}]
+        assert _equal_bay_width(view, width, row, bounds) is None
+
+
 def test_owning_worktop_proxy_and_corrective_proof_take_priority_over_norm():
     analyze, geometry = case()
     sizes = geometry["objects"]["one"]["blocks"][0]["measurements"]

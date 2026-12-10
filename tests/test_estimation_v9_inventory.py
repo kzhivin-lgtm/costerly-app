@@ -53,6 +53,17 @@ class TestEstimation9Inventory(unittest.TestCase):
         self.assertIsNone(lighting["quantity"])
         self.assertEqual([len(item["source_refs"]) for item in (plinth, lighting)], [2, 2])
 
+    def test_located_plinth_at_the_cabinet_base_is_one_object_level_kit(self):
+        apply_source_findings(self.draft, self.views, [
+            source(1, None, role="plinth", scope="block_member", stage="front"),
+            source(1, [.2, .7, .8, .8], role="plinth", scope="block_member", stage="front"),
+            source(2, [.22, .68, .75, .82], role="plinth", scope="block_member", stage="front"),
+        ])
+        obj = self.draft["objects"]["o"]
+        plinth, = obj["items"]
+        self.assertEqual((plinth["id"], plinth["quantity"], plinth["unit"]), ("plinth-kit", 1, "set"))
+        self.assertEqual(len(plinth["source_refs"]), 2)
+
     def test_native_hook_recovery_requires_a_named_row(self):
         import pymupdf
         from use_cases.estimation_native_casework import recover_named_coat_hooks

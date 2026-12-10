@@ -518,6 +518,12 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 review_items.append({"part_id": part_id, "role": row["role"], "part_source": part_source,
                                      "reason": "lighting_route_length_unresolved"})
                 continue
+            if row["role"] == "plinth_kit":
+                missing = [axis for axis in ("length", "width") if not _positive(measurements.get(axis, {}).get("mm"))]
+                if missing:
+                    review_items.append({"part_id": part_id, "role": row["role"], "part_source": part_source,
+                                         "missing_dimensions": missing, "reason": "dimensions_unresolved"})
+                    continue
             if row["role"] == "shared_worktop":
                 _worktop_requirements(
                     row, part_source, object_quantity, allowed_material_families, materials, review_items,

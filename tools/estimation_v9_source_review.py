@@ -42,8 +42,15 @@ FRONT = """Look at this Island for visible mirrors, lighting, plinths, worktops,
 glazing, shelves, closures and other physical items in the supplied roles.
 Use glass_box for a distinct glass display or storage box. Use glazed_zone
 for glass panels or an annotated glazed area with open construction.
-Keep mirrors and lighting attached to the physical assembly. Group plinth
-segments under one object-level kit. Distinguish separate worktops only
+Keep mirrors and lighting attached to the physical assembly. Identify the plinth
+from its position at the base of the furniture and its relation to the lower
+outline across the linked views. A plinth normally continues along the exposed
+base edge and may wrap onto exposed returns. It can be inset or project slightly
+beyond the body. Treat a large extension as a separate feature unless the drawing
+explicitly shows it as the same plinth. Look for continuation where the base is
+interrupted in one view. Keep a real break when the source shows one, and leave
+unseen dimensions and segments unresolved. Use standalone for the continuous
+plinth and group its visible segments as one object-level kit. Distinguish separate worktops only
 when the drawing shows a real break in the run.
 Read printed callouts where they are legible and follow their leaders.
 Use material_callout for a printed material or finish specification whose

@@ -7,7 +7,7 @@ import pymupdf
 from tools.estimation_block_geometry import bind_dimension, span
 from tools.estimation_casework_geometry import measure
 from tools.probe_cb_block_boundaries import envelope, rectangular
-from use_cases.estimation_cb_geometry_parts import equal_drawer_run, geometry_dimension
+from use_cases.estimation_cb_geometry_parts import derived, equal_drawer_run, geometry_dimension
 
 
 def _bounds(reading, view, axis):
@@ -37,6 +37,32 @@ def _full_row(row, count, box):
     return (len(row) == count and abs(row[0]["bbox"][0] - left) <= tolerance
             and abs(row[-1]["bbox"][2] - right) <= tolerance
             and all(abs(a["bbox"][2] - b["bbox"][0]) <= 4 for a, b in zip(row, row[1:])))
+
+
+def _equal_bay_width(view, width, row, bounds):
+    """Derive a nominal width from a dimensioned opening and its equal bays."""
+    if (len(row) < 2 or width.get("method") != "printed_dimension"
+            or width.get("view_id") != view["view_id"] or width.get("axis") != "x"
+            or not _full_row(row, len(row), bounds)):
+        return None
+    spans = [contour["bbox"][2] - contour["bbox"][0] for contour in row]
+    if max(spans) > 1.06 * min(spans):
+        return None
+    source = {**width, "contour_ids": [*width.get("contour_ids", ()), *(c["id"] for c in row)]}
+    return derived("construction_assumption", [geometry_dimension(source)], lambda mm: mm / len(row),
+                   reason="Equal visible bays divide the printed width of this opening.")
+
+
+def _shallow_drawer_row(rows):
+    """Find one shallow operating band between a thin cap and a taller panel."""
+    bands = []
+    for cap, drawers, lower in zip(rows, rows[1:], rows[2:]):
+        a, b, c = (row[0]["bbox"] for row in (cap, drawers, lower))
+        height = b[3] - b[1]
+        if (abs(a[3] - b[1]) <= 3 and abs(b[3] - c[1]) <= 3
+                and a[3] - a[1] < .65 * height and c[3] - c[1] > 2 * height):
+            bands.append(drawers)
+    return _one(bands)
 
 
 def _one(rows):
@@ -283,12 +309,19 @@ def source_casework_part_geometry(block, readings, faces, views, printed, *, gla
                          ("y", (b, d), ("part upper edge", "part lower edge")),
                      ))
 
-    def bind(role, row):
+    def bind(role, row, *, width_only=False):
+        bay_width = _equal_bay_width(view, width, row, bounds) if role in {"drawer", "hinged_door"} else None
         equal_faces, equal_box = (equal_drawer_run(
             view, printed, [contour["id"] for contour in row], geometry_dimension(width), panel_t,
         ) if role == "drawer" and panel_t is not None else (None, None))
         for face, contour in zip(sorted(by_role[role], key=lambda face: face["bbox_px"][0]), row, strict=True):
             sizes = equal_faces or dimensions(*contour["bbox"], [contour["id"]])
+            if bay_width and sizes[0]["basis"] in {"scaled_projection", "unresolved", "construction_assumption"}:
+                sizes = (bay_width, sizes[1])
+            if width_only and sizes[1]["basis"] in {"scaled_projection", "construction_assumption"}:
+                # The recovered row establishes a horizontal division. A
+                # separately assigned vertical dimension keeps its own evidence.
+                sizes = (sizes[0], {**sizes[1], "mm": None, "basis": "unresolved"})
             matches[f'{face["view_id"]}:{face["candidate_id"]}'] = (*sizes, equal_box) if equal_box else sizes
 
     if block["basis"] == "mirror_upright" and len(by_role["mirror"]) == 1:
@@ -302,24 +335,20 @@ def source_casework_part_geometry(block, readings, faces, views, printed, *, gla
 
     drawers = by_role["drawer"]
     drawer_row = None
+    width_only = False
     if drawers and all(face.get("bbox_px") for face in drawers):
         drawer_rows = [row for row in rows if _full_row(row, len(drawers), bounds)]
         if block["basis"] == "source_labelled_drawer_bank":
-            # A bank with one thin cap, one shallow operating band and one taller lower panel.
-            ordered = sorted(drawer_rows, key=lambda row: row[0]["bbox"][1])
-            if len(ordered) == 3 and all(abs(a[0]["bbox"][3] - b[0]["bbox"][1]) <= 3
-                                         for a, b in zip(ordered, ordered[1:])):
-                heights = [row[0]["bbox"][3] - row[0]["bbox"][1] for row in ordered]
-                if heights[0] < .65 * heights[1] and heights[2] > 2 * heights[1]:
-                    drawer_row = ordered[1]
+            drawer_row = _shallow_drawer_row(drawer_rows)
+            width_only = len(drawer_rows) != 3
         else:
             drawer_row = _one([row for row in drawer_rows if abs(row[0]["bbox"][3] - bottom) <= 3])
         if drawer_row:
-            bind("drawer", drawer_row)
+            bind("drawer", drawer_row, width_only=width_only)
 
     doors = by_role["hinged_door"]
     if doors and all(face.get("bbox_px") for face in doors):
-        band_bottom = min(c["bbox"][1] for c in drawer_row) if drawer_row else bottom
+        band_bottom = min(c["bbox"][1] for c in drawer_row) if drawer_row and not width_only else bottom
         candidates = [row for row in rows if abs(row[0]["bbox"][3] - band_bottom) <= 3]
         door_row = _one([row for row in candidates if _full_row(row, len(doors), bounds)])
         if not door_row:
@@ -359,8 +388,18 @@ def source_casework_part_geometry(block, readings, faces, views, printed, *, gla
 
     glass_height = None
     shelves = by_role["pull_out_shelf"]
+    shelf_ids = {face["candidate_id"] for face in shelves if face["view_id"] == vid}
+    for row in rows:
+        if not all(c["id"] in shelf_ids for c in row):
+            continue
+        if bay_width := _equal_bay_width(view, width, row, bounds):
+            for contour in row:
+                measured, _ = dimensions(*contour["bbox"], [contour["id"]])
+                length = measured if measured["basis"] == "printed_dimension" else bay_width
+                matches[f'{vid}:{contour["id"]}'] = (length, geometry_dimension(readings["depth"]))
     if glazed and drawer_row and len(shelves) == 2 * len(drawers):
         glass_rows = []
+        shelf_rows = []
         for row in rows:
             row = [c for c in row if c["bbox"][2] - c["bbox"][0] >= .45 * (right - left) / len(drawers)]
             if len(row) != len(drawers) or _full_row(row, len(drawers), bounds):
@@ -370,12 +409,21 @@ def source_casework_part_geometry(block, readings, faces, views, printed, *, gla
                           and abs(other[0]["bbox"][1] - end) <= 2 and other is not drawer_row])
             if shelf and all(c["bbox"][1] < end - 4 for c in row):
                 glass_rows.append(row)
+                shelf_rows.append(shelf)
         if len(glass_rows) == 2:
-            measurements = [dimensions(*c["bbox"], [c["id"]])[1] for row in glass_rows for c in row]
-            values = [size["mm"] for size in measurements]
-            if all(values) and max(values) - min(values) <= 5:
-                glass_height = {**measurements[0], "refs": list(dict.fromkeys(
-                    ref for size in measurements for ref in size["refs"]))}
+            shelf_widths = [_equal_bay_width(view, width, row, bounds) for row in shelf_rows]
+            if all(shelf_widths) and len({w["mm"] for w in shelf_widths}) == 1:
+                shelf_width = {**shelf_widths[0], "refs": list(dict.fromkeys(
+                    ref for w in shelf_widths for ref in w["refs"]))}
+                for face in shelves:
+                    matches.setdefault(f'{face["view_id"]}:{face["candidate_id"]}',
+                                       (shelf_width, geometry_dimension(readings["depth"])))
+            if not width_only:
+                measurements = [dimensions(*c["bbox"], [c["id"]])[1] for row in glass_rows for c in row]
+                values = [size["mm"] for size in measurements]
+                if all(values) and max(values) - min(values) <= 5:
+                    glass_height = {**measurements[0], "refs": list(dict.fromkeys(
+                        ref for size in measurements for ref in size["refs"]))}
     return matches, glass_height
 
 
@@ -562,7 +610,8 @@ def estimate_owned_face_sizes(block, readings, faces, views, measured):
         face_h = derived("construction_assumption", [height], lambda mm:mm*min(1,h),
                          reason="Estimate this observed face's vertical proportion within its own assembly.")
         estimates = (face_w,depth if role=="pull_out_shelf" else face_h)
-        result[ref] = tuple(existing[i] if len(existing)>i and existing[i].get("mm") else {
+        estimates = tuple(existing[i] if len(existing)>i and existing[i].get("mm") else {
             **d,"basis":"construction_assumption", "reason":d.get("reason") or "Estimate the surface from its owning assembly envelope.",
             "refs":list(dict.fromkeys([*d.get("refs",()),ref]))} for i,d in enumerate(estimates))
+        result[ref] = (*estimates, *existing[2:])
     return result

@@ -38,6 +38,19 @@ def _finish(quote, *, scope="all_matching_parts", citation="F01"):
             "polarity": "required", "quote": quote, "value": quote}
 
 
+def test_unsized_plinth_stays_in_review_without_a_sheet_purchase():
+    plinth = _part("plinth_kit", quantity=1, unit="set", owner_id="base")
+    for axis in ("length", "width"):
+        plinth["dimensions"][axis]["mm"] = None
+    shelf = _part("fixed_open_shelf", quantity=1, shelf_mounting="casework")
+    facts = _build([plinth, shelf], {"plywood"})
+
+    material, = facts["materials"]
+    assert [source["role"] for source in material["part_sources"]] == ["fixed_open_shelf"]
+    assert facts["review_items"][0]["role"] == "plinth_kit"
+    assert facts["review_items"][0]["missing_dimensions"] == ["length", "width"]
+
+
 def test_exterior_acrylic_follows_exposure_and_local_exceptions_without_changing_part_roles():
     general = _finish("Cabinetry finish: light acrylic")
     other_finish = _finish("Walnut veneer on this fixed panel", scope="located_feature", citation="F02")
