@@ -113,6 +113,8 @@ def test_partner_groups_isolate_owned_null_and_orphan_projects_without_mutating_
         {'project_id':'null','name':'No partner','partner_organization_id':None},
         {'project_id':'orphan','name':'Unavailable partner','partner_organization_id':'missing'},
     ]
+    data['versions'] += [{**data['versions'][0], 'project_id': key, 'version_id': f'{key}-version',
+                          'source_file_id': None} for key in ('q', 'null', 'orphan')]
     before=deepcopy(data)
     class Groups(HTMLParser):
         def __init__(self):super().__init__();self.stack=[];self.groups={}
@@ -129,6 +131,19 @@ def test_partner_groups_isolate_owned_null_and_orphan_projects_without_mutating_
     parser=Groups();parser.feed(_projects_table(data))
     assert parser.groups=={'partner':['p'],'other':['q'],'unknown':['null','orphan']}
     assert data==before
+
+
+def test_empty_projects_and_their_partner_groups_are_hidden():
+    data = sample()
+    data['projects'].append({'project_id': 'no-versions', 'name': 'Archived project', 'partner_organization_id': None})
+    assert 'Archived project' not in _projects_table(data)
+    assert 'data-partner-id="unknown"' not in _projects_table(data)
+    data['projects'][0]['partner_organization_id'] = None
+    assert 'data-partner-id="unknown"' in _projects_table(data)
+    data['versions'].clear()
+    assert 'projects-empty' in _projects_table(data)
+    assert 'data-partner-id=' not in _projects_table(data)
+    assert len(data['projects']) == 2
 
 
 def test_revisions_nest_under_their_base_and_leaf_versions_have_no_disclosure():
@@ -153,6 +168,24 @@ def test_a_single_source_file_still_retains_the_file_level():
     assert html.count('class="projects-file"')==1
     assert 'data-source-file-id="file-a"' in html and 'Drawing.pdf' in html
     assert 'projects-calculation' not in html
+
+
+def test_combined_history_reuses_the_collapsed_file_group_and_prices():
+    data = sample()
+    name = 'Furniture 2.pdf + Furniture.pdf'
+    data['versions'].append({
+        **data['versions'][0], 'version_id': 'combined', 'source_file_id': None,
+        'combined_name': name, 'version_number': 4, 'summary': {'total': 25561},
+        'objects': [{'name': 'Wardrobe', 'quantity': 1, 'sale_price_unit': 4137, 'sale_price_total': 4137}],
+    })
+    html = _projects_table(data)
+    group = ('<details class="projects-file"><summary data-projects-disclosure>'
+             '<span class="projects-file-name" data-disclosure-title>' + name + '</span></summary>')
+    assert html.index('data-source-file-id="file-b"') < html.index(group)
+    body = html.split(group, 1)[1].split('</table>', 1)[0]
+    assert 'data-version-id="combined"' in body and '<table class="projects-objects">' in body
+    assert '₪25\u00a0561' in body and '₪4\u00a0137' in body
+    assert 'projects-combine-choice' not in body
 
 
 def test_restore_uses_selected_frozen_preview_and_copies_only_after_ownership(monkeypatch):

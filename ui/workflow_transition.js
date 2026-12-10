@@ -63,6 +63,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         last_estimate: "file_review",
         projects_to_file_review: "file_review",
         projects_to_objects: "objects",
+        combine_estimates: "objects",
         file_review_to_objects: "objects",
         objects_to_object_detail: "object_detail",
         object_detail_to_objects: "objects",
@@ -384,6 +385,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
                 ? "Signing out…"
                 : name === "last_estimate" ? "Opening Last Estimate…"
                     : local ? "Loading…" : "Opening " + names[target] + "…";
+        if (name === "combine_estimates") status.textContent = "Combining Estimates…";
         const waitingText = status.textContent;
         if (name !== "object_detail_approve_to_objects" && /(?:…|\.\.\.)$/.test(waitingText)) {
             status.textContent = waitingText.replace(/(?:…|\.\.\.)$/, "");
@@ -466,12 +468,17 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
             checkVersion();
             return false;
         }
-        if (["projects_to_file_review", "projects_to_objects"].includes(transition.name) && message.screen === "projects" &&
-            find('[data-project-version-restore-failed]') && readyTarget(message)) {
+        const projectsFailure = transition.name === "combine_estimates"
+            ? "[data-project-combine-failed]"
+            : ["projects_to_file_review", "projects_to_objects"].includes(transition.name)
+                ? "[data-project-version-restore-failed]" : null;
+        if (projectsFailure && message.screen === "projects" && message.runId !== transition.from.runId &&
+            find(projectsFailure) && readyTarget(message)) {
+            const reason = transition.name === "combine_estimates" ? "combine_failed" : "version_restore_failed";
             displayed = message;
             post({type:"costerly:transition-failed",transitionId:transition.id,
-                  transition:transition.name,reason:"version_restore_failed"});
-            close(transition,"version_restore_failed");
+                  transition:transition.name,reason});
+            close(transition,reason);
             return true;
         }
         if (transition.failed || message.runId === transition.from.runId) return true;

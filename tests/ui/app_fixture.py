@@ -681,6 +681,10 @@ def history_workspace():
  if scenario().get('history_restore'):
   versions.append({**deepcopy(versions[0]),'version_id':'history-revision','base_version_id':'history-1',
                    'version_number':99,'version_display_number':'1.1','revision_number':1})
+  versions.append({**deepcopy(versions[0]),'version_id':'history-combined','source_file_id':None,
+                   'combined_name':'Furniture 2.pdf + Furniture.pdf','version_display_number':'1',
+                   'summary':{'total':25561},'objects':[{'name':'Wardrobe','quantity':1,
+                   'sale_price_unit':4137,'sale_price_total':4137}]})
  history_path=STATE/'generated-proposal-history.json'
  for saved in json.loads(history_path.read_text()) if history_path.exists() else []:
   n=saved['version_number']
@@ -690,6 +694,8 @@ def history_workspace():
    'proposal_pdf_url':'http://127.0.0.1:8798/'+('generated-proposal.pdf' if n==1 else f'generated-proposal-v{n}.pdf')})
  versions.append({'version_id':'legacy','project_id':'partnerless','source_file_id':None,'estimate_id':'legacy-calc','version_number':1,
   'approved_at':'2026-11-26T12:00:00Z','summary':{'total':100},'objects':[{'name':'Legacy object','quantity':1}], 'proposal_pdf_url':None})
+ deleted={row['version_id'] for row in read_db().get('project_versions',[]) if row['deleted_at']}
+ versions=[version for version in versions if version['version_id'] not in deleted]
  return {'organizations':[{'organization_id':'partner-1','name':'Lev1 Partner'}], 'clients':[],
   'projects':[{'project_id':'history-project','partner_organization_id':'partner-1','name':'Version workspace'},
               {'project_id':'generated-project','partner_organization_id':'partner-1','name':'Generated project'},
@@ -825,6 +831,12 @@ class ProfileClient:
  def table(self,name):
   if name in read_db():return ProfileQuery(name)
   return Client().table(name)
+if scenario().get('history_restore'):
+ history_data=read_db()
+ if 'project_versions' not in history_data:
+  history_data['project_versions']=[{'version_id':'legacy','company_id':company_id,'deleted_at':None}]
+  write_db(history_data)
+ projects.get_supabase_client=ProfileClient
 for name,original in _original_profile_reads.items():setattr(company_profile,name,original)
 company_profile.get_supabase_client=ProfileClient
 company_profile.list_company_machinery=machinery_use_case.list_company_machinery
@@ -1017,6 +1029,13 @@ from use_cases import project_combine as project_combine_case
 
 def _combine_history_versions(*,company_id,version_ids,request_id):
  if not scenario().get('history_restore'):raise AssertionError('Unexpected history combination')
+ marker=STATE/'history-combine-attempt.json'
+ record('history-combine-request')
+ sleep(.75)
+ if not marker.exists():
+  marker.write_text(json.dumps({'versions':version_ids,'request':request_id}))
+  raise ValueError('Could not combine these estimates. Please try again')
+ assert json.loads(marker.read_text())=={'versions':version_ids,'request':request_id}
  (STATE/'history-combine-selected.json').write_text(json.dumps(version_ids))
  return {'run_id':run_id,'estimate_id':estimate_id,'project_id':'history-project'}
 

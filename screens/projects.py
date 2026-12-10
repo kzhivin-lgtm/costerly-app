@@ -12,8 +12,10 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from db.supabase_client import get_supabase_client
 from styles.projects import apply_projects_css
 from ui.layout import render_screen_header, _workflow_title_html
+from ui.js_guards import _CONFIRMATION_DIALOG_JS, _DISCLOSURE_JS
 from use_cases.projects import load_projects_workspace
 from use_cases.proposal_versions import version_display_number, version_sort_key
 from uuid import uuid4
@@ -21,7 +23,7 @@ from uuid import uuid4
 
 def _money(value: object) -> str:
     try:
-        return f"₪{float(value):,.0f}".replace(",", "\u202f")
+        return f"₪{float(value):,.0f}".replace(",", "\u00a0")
     except (TypeError, ValueError):
         return "—"
 
@@ -70,7 +72,7 @@ def _project_row(
         summary = {}
     return (
         '<div class="projects-project-row">'
-        f'<div class="projects-project-name">{escape(str(project.get("name") or "Project"))}</div>'
+        f'<div class="projects-project-name" data-disclosure-title>{escape(str(project.get("name") or "Project"))}</div>'
         f'<div>{escape(client_names.get(str(project.get("client_organization_id") or ""), "—"))}</div>'
         f'<div>{_calculation_time(version.get("approved_at") if version else None, version.get("timezone") if version else None)}</div>'
         f'<div class="projects-total">{_money(summary.get("total"))}</div>'
@@ -124,8 +126,9 @@ def _version_rows(versions):
         selectable = bool(version_id and source_file_id and version.get('status', 'final') == 'final')
         checkbox = f'<input class="projects-combine-choice" type="checkbox" data-version-id="{version_id}" data-file-id="{source_file_id}" aria-label="Select Version">' if selectable else ''
         version_label = "V" + version_display_number(version)
-        caption = version_label if combined_name else version.get('source_file_name')
-        row=('<span class="projects-version-label">'+checkbox+'<strong>'+escape(combined_name or version_label)+'</strong>'
+        caption = combined_name or version.get('source_file_name')
+        title_marker = ' data-disclosure-title' if descendants else ''
+        row=('<span class="projects-version-label"'+title_marker+'>'+checkbox+'<strong>'+escape(version_label)+'</strong>'
              +('<small class="projects-version-source">'+escape(str(caption))+'</small>' if caption else '')+'</span>'
              +'<span>'+_calculation_time(version.get('approved_at'),version.get('timezone'))+'</span>'
              +'<span class="projects-total">'+_money(summary.get('total'))+'</span>'
@@ -133,12 +136,19 @@ def _version_rows(versions):
         attrs=(' data-version-number="'+escape(version_display_number(version),quote=True)+'"'
                +' data-version-id="'+escape(str(version.get('version_id') or ''),quote=True)+'"')
         if descendants:
-            return ('<details class="projects-version"'+attrs+'><summary>'+row+'</summary>'
+            return ('<details class="projects-version"'+attrs+'><summary data-projects-disclosure>'+row+'</summary>'
                     +_objects_table(version)+'<div class="projects-subversions">'
                     +''.join(render(v,True) for v in descendants)+'</div></details>')
         return ('<div class="projects-version projects-version-leaf"'+attrs+'><div class="projects-version-row">'
                 +row+'</div>'+_objects_table(version)+'</div>')
     return ''.join(render(v) for v in sorted(roots,key=version_sort_key,reverse=True))
+
+
+def _file_group(name, versions, file_id=None):
+    identifier = f' data-source-file-id="{escape(file_id, quote=True)}"' if file_id else ''
+    return (f'<details class="projects-file"{identifier}><summary data-projects-disclosure>'
+            f'<span class="projects-file-name" data-disclosure-title>{escape(name)}</span></summary>'
+            + '<div class="projects-version-list">' + _version_rows(versions) + '</div></details>')
 
 
 def _project_history(project,versions,files):
@@ -150,30 +160,38 @@ def _project_history(project,versions,files):
         file_id=str(source.get('file_id'))
         items=[v for v in versions if str(v.get('source_file_id') or '')==file_id]
         if not items:continue
-        sections.append('<details class="projects-file" data-source-file-id="'+escape(file_id,quote=True)+'">'
-            +'<summary>'+escape(str(source.get('file_name') or 'File'))+'</summary>'
-            +'<div class="projects-version-list">'+_version_rows(items)+'</div></details>')
-    legacy=[v for v in versions if str(v.get('source_file_id') or '') not in file_ids]
+        sections.append(_file_group(str(source.get('file_name') or 'File'), items, file_id))
+    combined, legacy = {}, []
+    for version in versions:
+        if str(version.get('source_file_id') or '') in file_ids:
+            continue
+        if name := version.get('combined_name'):
+            combined.setdefault(str(name), []).append(version)
+        else:
+            legacy.append(version)
+    sections.extend(_file_group(name, items) for name, items in combined.items())
     # Historical records without a known original remain visible directly;
     # no source-file group is invented for these legacy versions.
     sections.append(_version_rows(legacy))
     return ('<div class="projects-history">'+''.join(sections)
-            + '<div class="projects-combine-actions" hidden><button class="projects-combine" type="button">Combine Estimates</button></div></div>')
+            + '<div class="projects-combine-actions" hidden><button class="projects-combine costerly-workflow-button"'
+              ' kind="secondary" type="button">Combine Estimates</button></div></div>')
 
 
 def _projects_table(data: dict[str, list[dict[str, Any]]]) -> str:
-    partners=data['organizations'];projects=data['projects'];versions=data['versions']
+    partners=data['organizations'];versions=data['versions']
     client_names={str(row.get('organization_id')):str(row.get('name') or '') for row in data['clients']}
     latest=_latest_versions(versions)
+    projects=[project for project in data['projects'] if str(project.get('project_id') or '') in latest]
     if not projects:
         return '<div class="projects-empty">Projects will appear here after the first proposal is generated</div>'
     def project_markup(project):
         row=_project_row(project,client_names=client_names,version=latest.get(str(project.get('project_id') or '')))
         return ('<details class="projects-project" data-project-id="'+escape(str(project.get('project_id') or ''),quote=True)+'">'
-                +'<summary>'+row+'</summary>'+_project_history(project,versions,data.get('files') or [])+'</details>')
+                +'<summary data-projects-disclosure>'+row+'</summary>'+_project_history(project,versions,data.get('files') or [])+'</details>')
     head=('<div class="projects-project-head"><div>Project</div><div>Client</div><div>Calculation</div><div>Total</div><div>PDF</div></div>')
     def partner_markup(partner_id, name, owned):
-        return ('<details class="projects-partner" data-partner-id="'+escape(partner_id,quote=True)+'"><summary><span class="projects-partner-name">'
+        return ('<details class="projects-partner" data-partner-id="'+escape(partner_id,quote=True)+'"><summary data-projects-disclosure><span class="projects-partner-name" data-disclosure-title>'
             +escape(name)+'</span><span class="projects-partner-count">'
             +str(len(owned))+' project'+('s' if len(owned)!=1 else '')+'</span></summary>'
             +'<div class="projects-projects-body">'+head+''.join(project_markup(p) for p in owned)+'</div></details>')
@@ -211,6 +229,10 @@ def render_projects_screen(
     if error:
         st.markdown('<span data-project-version-restore-failed hidden></span>',unsafe_allow_html=True)
         st.error(error)
+    if issue := st.session_state.get('project_combination_failure'):
+        selections = escape(json.dumps(issue['versions']), quote=True)
+        st.markdown(f'<span data-project-combine-failed="{selections}" hidden></span>', unsafe_allow_html=True)
+        st.error(issue['message'])
     requests=st.session_state.setdefault('project_version_restore_requests',{})
     with st.container(key='projects_open_review_bridges'):
         st.text_input('Selected Estimate Versions', key='projects_combine_versions',
@@ -226,7 +248,7 @@ def render_projects_screen(
                               'destination':'objects'})
             st.button('Delete Estimate '+version_id,key='projects_delete_'+version_id,
                       on_click=_delete_estimate, args=(company_id,version_id))
-    st.components.v1.html('<script>' + Path(__file__).resolve().parents[1].joinpath(
+    st.components.v1.html('<script>' + _CONFIRMATION_DIALOG_JS + '\n' + _DISCLOSURE_JS + '\n' + Path(__file__).resolve().parents[1].joinpath(
         'ui','projects_actions.js').read_text() + '</script>',height=0)
 
 
@@ -250,10 +272,15 @@ def _activate_project(result):
 def _combine_estimates(company_id):
     from use_cases.project_combine import combine_project_versions
     value = st.session_state.pop('projects_combine_versions', '')
+    st.session_state.pop('project_combination_failure', None)
+    st.session_state.pop('project_version_restore_error', None)
+    selected = []
     try:
-        selected = json.loads(value)
-        if not isinstance(selected,list):
+        submission = json.loads(value)
+        candidate = submission.get('versions') if isinstance(submission, dict) else None
+        if not isinstance(candidate, list) or not all(isinstance(item, str) for item in candidate):
             raise ValueError('Select versions from the same project')
+        selected = candidate
         requests = st.session_state.setdefault('project_combination_requests', {})
         key = tuple(sorted(selected))
         request = requests.setdefault(key, uuid4().hex)
@@ -261,16 +288,17 @@ def _combine_estimates(company_id):
         st.session_state.pop('project_version_restore_error',None)
         _activate_project(result)
     except ValueError as exc:
-        st.session_state.project_version_restore_error = str(exc)
+        st.session_state.project_combination_failure = {'message': str(exc), 'versions': selected}
     except Exception as exc:
         from observability.runtime import report_runtime_failure
         report_runtime_failure('projects.combine_estimates',exc)
-        st.session_state.project_version_restore_error = 'Could not combine these estimates. Please try again.'
+        st.session_state.project_combination_failure = {
+            'message': 'Could not combine these estimates. Please try again', 'versions': selected,
+        }
 
 
 def _delete_estimate(company_id, version_id):
     from datetime import UTC
-    from db.supabase_client import get_supabase_client
     try:
         (get_supabase_client().table('project_versions').update({'deleted_at': datetime.now(UTC).isoformat()})
          .eq('company_id',company_id).eq('version_id',version_id).is_('deleted_at','null').execute())
@@ -278,7 +306,7 @@ def _delete_estimate(company_id, version_id):
     except Exception as exc:
         from observability.runtime import report_runtime_failure
         report_runtime_failure('projects.delete_estimate',exc)
-        st.session_state.project_version_restore_error = 'Could not delete the estimate. Please try again.'
+        st.session_state.project_version_restore_error = 'Could not delete the estimate. Please try again'
 
 
 def _open_project_version(*, company_id, version_id, request_id, destination='file_review'):

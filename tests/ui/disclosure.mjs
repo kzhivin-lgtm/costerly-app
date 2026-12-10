@@ -2,7 +2,7 @@
 export async function clickDisclosure(summary) {
  const options=await summary.evaluate(node=>{
   if(!node.parentElement.open)return {};
-  const title=node.querySelector('.object-detail-cost-title,.object-detail-disclosure-title,.object-detail-group-title');
+  const title=node.querySelector('.object-detail-cost-title,.object-detail-disclosure-title,.object-detail-group-title,[data-disclosure-title]');
   if(!title)return {};
   const range=document.createRange();range.selectNodeContents(title);
   const ink=range.getBoundingClientRect(),box=node.getBoundingClientRect();

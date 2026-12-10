@@ -689,7 +689,8 @@ def apply_base_css() -> None:
         }
 
         div[data-testid="stButton"] button,
-        div[data-testid="stFormSubmitButton"] button {
+        div[data-testid="stFormSubmitButton"] button,
+        button.costerly-workflow-button {
             min-height: var(--button-height-lg) !important;
             border-radius: var(--button-radius) !important;
             font-family: var(--font-mono) !important;
@@ -713,14 +714,16 @@ def apply_base_css() -> None:
         }
 
         div[data-testid="stButton"] button[kind="secondary"],
-        div[data-testid="stFormSubmitButton"] button {
+        div[data-testid="stFormSubmitButton"] button,
+        button.costerly-workflow-button[kind="secondary"] {
             background: var(--button-secondary-bg) !important;
             color: var(--button-secondary-text) !important;
             border-color: var(--button-secondary-border) !important;
         }
 
         div[data-testid="stButton"] button[kind="secondary"]:hover,
-        div[data-testid="stFormSubmitButton"] button:hover {
+        div[data-testid="stFormSubmitButton"] button:hover,
+        button.costerly-workflow-button[kind="secondary"]:hover {
             background: var(--button-secondary-bg-hover) !important;
             color: var(--color-text-strong) !important;
             border-color: rgba(128, 73, 198, 0.34) !important;
@@ -729,7 +732,8 @@ def apply_base_css() -> None:
         div[data-testid="stButton"] button:disabled,
         div[data-testid="stButton"] button[disabled],
         div[data-testid="stFormSubmitButton"] button:disabled,
-        div[data-testid="stFormSubmitButton"] button[disabled] {
+        div[data-testid="stFormSubmitButton"] button[disabled],
+        button.costerly-workflow-button:disabled {
             opacity: 0.56 !important;
             cursor: not-allowed !important;
         }
