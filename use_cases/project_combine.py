@@ -105,7 +105,8 @@ def _source_report(client, company, version):
     if not payload:
         raise ValueError("A selected version has no saved Parts Check")
     report = json.loads(payload)
-    if set(report["input_ids"]) != set(source["input_ids"]):
+    if (set(report["input_ids"]) != set(source["input_ids"])
+            or report.get("source_audit_sha256") != source.get("source_audit_sha256")):
         raise ValueError("The saved Parts Check and material plan point to different inputs")
     return report
 
@@ -169,9 +170,10 @@ def _combine_draft(client, company, project, versions, run, estimate):
                                    "name": name, "run_id": version["run_id"], "estimate_id": version["estimate_id"],
                                    "object_id": old_oid, "original": source, "sale_price_unit": saved_price,
                                    "overlay_revision": parts.get("overlay_revision")}
+        line_ids = {**source_map, version["estimate_id"]: estimate}
         for line in calc["lines"]:
             if line["object_id"] in source_map:
-                lines.append(_object_refs(line, source_map))
+                lines.append(_object_refs(line, line_ids))
         norms.extend(_object_refs(calc.get("norm_overrides") or [], source_map))
         purchases.extend(_object_refs(calc.get("purchase_overrides") or [], source_map))
         sheet_map.update({oid: parts.get("sheets") or [] for oid in source_map.values()})
@@ -181,6 +183,11 @@ def _combine_draft(client, company, project, versions, run, estimate):
     audit = sha256(json.dumps(source_ids).encode()).hexdigest()
     parts_source = {"run_id": run, "estimate_id": estimate, "input_ids": input_ids,
                     "source_audit_sha256": audit, "overlay_revision": None}
+    from use_cases.estimation import _FULL_COST_SOURCE
+
+    for line in lines:
+        if line.get("source") == _FULL_COST_SOURCE:
+            line["raw_agent_json"]["parts_check_source"] = parts_source
     combined = {"project_id": project["project_id"], "version_ids": source_ids,
                 "name": " + ".join(source_names), "objects": object_sources}
     plan.update(parts_check_source=parts_source, combined_estimate=combined)

@@ -2623,7 +2623,7 @@ def apply_material_plan_allocations(
             **({"object_row": object_context, "settings": settings, "lines_df": object_rows,
                 "published_policy_lines": policy_lines,
                 "approved": None if object_id in (protected_approval_objects or ()) else False}
-               if changed_requirements is not None else {}),
+               if changed_requirements is not None or pricing_only else {}),
         )
         status = "review_required" if review_required or (cost_summary and cost_summary.get("partial")) else "completed"
         update_rfq_object_estimate_progress(
