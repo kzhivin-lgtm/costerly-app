@@ -9,7 +9,6 @@ from typing import Any
 from use_cases.company_logo import load_company_logo_bytes
 from use_cases.detection_previews import saved_presentation_preview_ref
 from use_cases.estimation_artifacts import download_evidence_artifact
-from use_cases.object_names import object_display_name
 from use_cases.proposal_document import render_proposal, optional_metadata
 from use_cases.proposal_basis import pricing_signature
 from use_cases.proposal_versions import version_number_text, version_display_number
@@ -147,18 +146,10 @@ def _filename_part(value: object, fallback: str) -> str:
 
 
 def proposal_download_name(
-    *, project_name: object, partner_name: object, version_number: object, approved_at: object = None,
-    include_partner: bool = True, objects: list[dict[str, Any]] | None = None,
+    *, project_name: object, partner_name: object, version_number: object, approved_at: object = None, include_partner: bool = True
 ) -> str:
-    project = _filename_part(optional_metadata(project_name), '')
-    version = f'V{version_number_text(version_number)}'
-    names = [_filename_part(object_display_name(row.get('name')), '') for row in objects or []]
-    object_label = ' + '.join(name for name in names if name)
-    if object_label:
-        parts = [project, version, object_label]
-    else:
-        partner = _filename_part(optional_metadata(partner_name), '') if include_partner else ''
-        parts = [project, partner, version]
+    parts = [_filename_part(optional_metadata(value), '') for value in (project_name, partner_name if include_partner else None)]
+    parts.append(f'V{version_number_text(version_number)}')
     return '_'.join(part for part in parts if part) + '.pdf'
 
 
@@ -186,8 +177,7 @@ def load_estimate_proposal_urls(*, client, company_id: str, estimate_id: str,
         client.table("project_versions")
         .select("proposal_pdf_path,project_id,run_id,version_id,version_number,version_display_number:snapshot->>version_display_number,approved_at,"
                 "proposal_basis_sha256:snapshot->>proposal_basis_sha256,"
-                "profile:snapshot->document->profile,project:snapshot->document->project,"
-                "summary_template:snapshot->document->>summary_template,objects:snapshot->rows")
+                "profile:snapshot->document->profile,project:snapshot->document->project,summary_template:snapshot->document->>summary_template")
         .eq("company_id", company_id)
         .eq("estimate_id", estimate_id)
     )
@@ -244,7 +234,6 @@ def load_estimate_proposal_urls(*, client, company_id: str, estimate_id: str,
         version_number=version_display_number(version),
         approved_at=version.get('approved_at'),
         include_partner=document.get('summary_template') != SUMMARY_TEMPLATE,
-        objects=frozen.get('rows') or version.get('objects'),
     )
     pdf_url = proposal_signed_url(
         client,

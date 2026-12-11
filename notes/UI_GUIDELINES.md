@@ -164,38 +164,6 @@ historical restored drafts retain their frozen cost basis. Historical snapshots,
 PDF/XLS remain immutable. Restored File Review must load without an OCR-cycle
 timing receipt, as restoration performs no fresh recognition.
 
-## All Projects V6, owner approved 11 December 2026
-
-Keep the approved All Projects hierarchy. Align the bottom and right card insets
-and start the object table on the version checkbox axis. The file header keeps
-the most recently issued total, date, PDF and actions available in both states.
-The PDF and menu operate independently of disclosure. Show Quantity, Unit price
-excl. VAT and Total excl. VAT in a compact single-line table header. Show the
-object name without its material caption. Use frozen delivery, installation,
-architect fee, VAT and total values. The architect label carries its saved
-percentage and shows Arch 0% when absent. Group client spellings with a single
-letter edit for display within the project and list distinct names with a slash.
-
-## All Projects V5, owner approved 11 December 2026
-
-Partner → Project → File → Versions. Show the optional client in parentheses
-with the project name and prefill the editable client from a matching project.
-Source files retain their identity by content across renamed uploads. Keep
-all version rows flat. Equal whole-shekel prices retain the displayed version,
-with a new immutable copy for a new proposal. A price change takes the next
-integer. Earlier issued PDF/XLS links still resolve to their original bytes.
-
-Show the checkbox even when disabled. Already published combinations, repeated
-source files and other projects are unavailable. An independent file makes
-compatible combinations available. Keep the checkbox, version and filename
-aligned, with wrapping for long filenames. Retain the existing expanded and
-collapsed hit areas for partner, project and file disclosures, visible object
-table borders, date/price alignment and PDF/menu actions.
-
-Save Prices and Save Project use the shared inline spinner, based on pending
-writes or an accepted native action. A response ends pending feedback,
-including failures that leave the original action retryable.
-
 ## Labor V5.10, owner approved3December2026, implementation under verification
 
 All Projects retains its existing styling, columns and saved-object tables.

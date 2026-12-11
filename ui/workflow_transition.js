@@ -62,8 +62,6 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         new_estimate: "upload",
         last_estimate: "file_review",
         projects_to_file_review: "file_review",
-        projects_to_objects: "objects",
-        combine_estimates: "objects",
         file_review_to_objects: "objects",
         objects_to_object_detail: "object_detail",
         object_detail_to_objects: "objects",
@@ -385,7 +383,6 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
                 ? "Signing out…"
                 : name === "last_estimate" ? "Opening Last Estimate…"
                     : local ? "Loading…" : "Opening " + names[target] + "…";
-        if (name === "combine_estimates") status.textContent = "Combining Estimates…";
         const waitingText = status.textContent;
         if (name !== "object_detail_approve_to_objects" && /(?:…|\.\.\.)$/.test(waitingText)) {
             status.textContent = waitingText.replace(/(?:…|\.\.\.)$/, "");
@@ -431,12 +428,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
             if (app) app.inert = true;
             if (!local) cover.focus({preventScroll: true});
         });
-        // Combining creates a draft and recalculates costs before rendering.
-        // Wait for that operation's success or error receipt, even if it takes
-        // longer than ordinary screen navigation.
-        if (name !== "combine_estimates") {
-            transition.timeout = coreWindow.setTimeout(() => showFailure(transition), 15000);
-        }
+        transition.timeout = coreWindow.setTimeout(() => showFailure(transition), 15000);
         return true;
     }
 
@@ -473,14 +465,17 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
             checkVersion();
             return false;
         }
-        const projectsFailure = transition.name === "combine_estimates"
-            ? "[data-project-combine-failed]"
-            : ["projects_to_file_review", "projects_to_objects"].includes(transition.name)
-                ? "[data-project-version-restore-failed]" : null;
+        if (transition.name === "projects_to_file_review" && message.screen === "projects" &&
+            find('[data-project-version-restore-failed]') && readyTarget(message)) {
+            displayed = message;
+            post({type:"costerly:transition-failed",transitionId:transition.id,
+                  transition:transition.name,reason:"version_restore_failed"});
+            close(transition,"version_restore_failed");
+            return true;
+        }
         if (transition.failed || message.runId === transition.from.runId) return true;
-        const canRejectOnProjects = projectsFailure && message.screen === "projects";
         if (message.screen !== transition.target && message.screen !== "login" &&
-            !message.screen.endsWith("_error") && !canRejectOnProjects) return true;
+            !message.screen.endsWith("_error")) return true;
         // Fragment completion and the next tab's ready can overlap. Keep one
         // watcher, and let the actual render marker select its own receipt.
         // Replacing/cancelling a candidate can strand its pending frame or
@@ -497,22 +492,13 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
             if (pending !== transition) return;
             const marker = find("[data-costerly-render-id]");
             const accepted = transition.receipts.get(marker?.dataset.costerlyRenderId);
-            if (!accepted || !readyTarget(accepted) ||
-                (accepted.screen === "projects" && projectsFailure && !find(projectsFailure))) {
+            if (!accepted || !readyTarget(accepted)) {
                 stableRun = null;
                 return;
             }
             if (stableRun !== accepted.runId) {
                 stableRun = accepted.runId;
                 schedule();
-                return;
-            }
-            if (accepted.screen === "projects" && projectsFailure) {
-                const reason = transition.name === "combine_estimates" ? "combine_failed" : "version_restore_failed";
-                displayed = accepted;
-                post({type:"costerly:transition-failed",transitionId:transition.id,
-                      transition:transition.name,reason});
-                close(transition,reason);
                 return;
             }
             if (!transition.local) {

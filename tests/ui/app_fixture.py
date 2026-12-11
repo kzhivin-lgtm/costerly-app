@@ -675,28 +675,12 @@ def history_workspace():
  for n in [1,2,3]:
   versions.append({'version_id':f'history-{n}','project_id':'history-project',
    'source_file_id':'source-a' if n<3 else 'source-b','estimate_id':'calc-a' if n<3 else 'calc-b',
-   'source_file_name':'Drawing.pdf',
    'version_number':n,'approved_at':'2026-11-27T10:00:00Z','summary':{'total':n*100},
    'project_metadata':{'project_name':'Furniture'},'objects':[{'name':'Chair','quantity':n,'sale_price_unit':100,'sale_price_total':n*100}],
    'proposal_pdf_url':'http://127.0.0.1:8798/'+('generated-proposal.pdf' if n==1 else f'generated-proposal-v{n}.pdf')})
  if scenario().get('history_restore'):
   versions.append({**deepcopy(versions[0]),'version_id':'history-revision','base_version_id':'history-1',
-                   'version_number':99,'version_display_number':'1','revision_number':0})
-  versions = [row for row in versions if row['version_id'] != 'history-1']
-  versions.append({**deepcopy(versions[0]),'version_id':'history-combined','source_file_id':None,
-                   'file_ids':['source-a','source-b'],
-                   'combined_name':'Furniture 2.pdf + Furniture detailed revision with installation and material drawings for all rooms.pdf',
-                   'version_display_number':'1',
-                   'summary':{'total':25561,'vat':3899.14,'architectural_items_net':2888.25,
-                              'architectural_installation_net':722.06},
-                   'architectural_percent':20,
-                   'project_costs':[{'object_key':'delivery','sale_price_unit':600},
-                                    {'object_key':'installation','sale_price_unit':1239.50}],
-                   'objects':[{'name':'Wardrobe','materials':'Visible panels: MDF','quantity':1,
-                   'sale_price_unit':4137,'sale_price_total':4137}]})
-  if scenario().get('history_third_file'):
-   versions.append({**deepcopy(versions[0]),'version_id':'history-4','source_file_id':'source-c',
-                    'source_file_name':'Third.pdf','version_number':1})
+                   'version_number':99,'version_display_number':'1.1','revision_number':1})
  history_path=STATE/'generated-proposal-history.json'
  for saved in json.loads(history_path.read_text()) if history_path.exists() else []:
   n=saved['version_number']
@@ -706,16 +690,11 @@ def history_workspace():
    'proposal_pdf_url':'http://127.0.0.1:8798/'+('generated-proposal.pdf' if n==1 else f'generated-proposal-v{n}.pdf')})
  versions.append({'version_id':'legacy','project_id':'partnerless','source_file_id':None,'estimate_id':'legacy-calc','version_number':1,
   'approved_at':'2026-11-26T12:00:00Z','summary':{'total':100},'objects':[{'name':'Legacy object','quantity':1}], 'proposal_pdf_url':None})
- deleted={row['version_id'] for row in read_db().get('project_versions',[]) if row['deleted_at']}
- versions=[version for version in versions if version['version_id'] not in deleted]
- return {'organizations':[{'organization_id':'partner-1','name':'Lev1 Partner'}],
-  'clients':[{'organization_id':'buyer','name':'Customer & Co'}],
-  'projects':[{'project_id':'history-project','partner_organization_id':'partner-1','name':'Version workspace','client_organization_id':'buyer'},
+ return {'organizations':[{'organization_id':'partner-1','name':'Lev1 Partner'}], 'clients':[],
+  'projects':[{'project_id':'history-project','partner_organization_id':'partner-1','name':'Version workspace'},
               {'project_id':'generated-project','partner_organization_id':'partner-1','name':'Generated project'},
               {'project_id':'partnerless','partner_organization_id':None,'name':None}],
-  'files':([{'file_id':'source-c','project_id':'history-project','file_name':'Third.pdf'}]
-           if scenario().get('history_third_file') else []) + [
-           {'file_id':'source-a','project_id':'history-project','file_name':'Drawing.pdf'},
+  'files':[{'file_id':'source-a','project_id':'history-project','file_name':'Drawing.pdf'},
            {'file_id':'source-b','project_id':'history-project','file_name':'Drawing.pdf'},
            {'file_id':'generated-source','project_id':'generated-project','file_name':'Current drawing.pdf'}], 'versions':versions}
 projects.load_projects_workspace=lambda *_args: guarded_load('projects',
@@ -723,8 +702,7 @@ projects.load_projects_workspace=lambda *_args: guarded_load('projects',
  {'organizations':[],'projects':[],'clients':[],'versions':[]} if scenario().get('empty_projects') else
  {'organizations':[{'organization_id':'partner-1','name':'Lev1 Partner'}],
   'projects':[{'project_id':'project-1','partner_organization_id':'partner-1','name':'Lev1 booth'}],
-  'clients':[],'versions':[{'project_id':'project-1','version_id':'project-1-estimate',
-    'version_number':1,'status':'final','summary':{'total':1600}}]})
+  'clients':[],'versions':[]})
 company_profile.load_company_metrics=lambda *_args: guarded_load('account',({'vat_percent':18},{}))
 company_profile._start_post_overhead_warmup=lambda *_args,**_kwargs:None
 company_profile.list_company_machinery=lambda *_args:[]
@@ -745,21 +723,6 @@ def sign_out_fixture():
  original_sign_out()
  status_path.write_text('expired')
 company_auth.sign_out=sign_out_fixture
-
-_original_persisted_objects_state = objects._persisted_objects_state
-
-def _observed_persisted_objects_state(*args, **kwargs):
-    marker = STATE / 'save-prices-response'
-    if marker.exists():
-        response = marker.read_text()
-        marker.unlink()
-        sleep(.6)
-        if response == 'error':
-            raise RuntimeError('Controlled price confirmation failure')
-    return _original_persisted_objects_state(*args, **kwargs)
-
-objects._persisted_objects_state = _observed_persisted_objects_state
-
 
 def projection_jobs(*_args,**kwargs):
  settings=scenario()
@@ -862,12 +825,6 @@ class ProfileClient:
  def table(self,name):
   if name in read_db():return ProfileQuery(name)
   return Client().table(name)
-if scenario().get('history_restore'):
- history_data=read_db()
- if 'project_versions' not in history_data:
-  history_data['project_versions']=[{'version_id':'legacy','company_id':company_id,'deleted_at':None}]
-  write_db(history_data)
- projects.get_supabase_client=ProfileClient
 for name,original in _original_profile_reads.items():setattr(company_profile,name,original)
 company_profile.get_supabase_client=ProfileClient
 company_profile.list_company_machinery=machinery_use_case.list_company_machinery
@@ -1055,20 +1012,3 @@ def _restore_history_version(*,company_id,version_id,request_id):
  return {'run_id':run_id,'estimate_id':estimate_id,'ignored_object_ids':[]}
 
 history_restore.restore_project_version=_restore_history_version
-
-from use_cases import project_combine as project_combine_case
-
-def _combine_history_versions(*,company_id,version_ids,request_id):
- if not scenario().get('history_restore'):raise AssertionError('Unexpected history combination')
- marker=STATE/'history-combine-attempt.json'
- record('history-combine-request')
- if not marker.exists():
-  sleep(.75)
-  marker.write_text(json.dumps({'versions':version_ids,'request':request_id}))
-  raise ValueError('Could not combine these estimates. Please try again')
- assert json.loads(marker.read_text())=={'versions':version_ids,'request':request_id}
- sleep(20)
- (STATE/'history-combine-selected.json').write_text(json.dumps(version_ids))
- return {'run_id':run_id,'estimate_id':estimate_id,'project_id':'history-project'}
-
-project_combine_case.combine_project_versions=_combine_history_versions

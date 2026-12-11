@@ -533,8 +533,7 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
         objects=objects_df.to_dict('records'), plan_row=material_plan_row)
     vat_percent = _number(settings.get("vat_percent"), 18)
     markup_percent = _number(settings.get("sale_price_markup_percent"), 30)
-    combined = material_plan.get('combined_estimate') or {}
-    if not pristine and not combined:
+    if not pristine:
         if _upgrade_live_sheet_costs(client, estimate_id=estimate_id, company_id=company_id, plan=material_plan):
             objects_df = fetch_rfq_object_estimates(client, estimate_id)
         _ensure_full_object_costs(client, estimate_id=estimate_id, objects=objects_df,
@@ -575,9 +574,7 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
                 "sale_price_unit": sale_price_unit,
                 "sale_price_total": _line_total(sale_price_unit, quantity),
                 "sale_price_overridden": sale_price_overridden,
-                "suggestion": ("Price from source version" if combined and sale_price_overridden
-                               and sale_price_unit == (combined.get("objects") or {}).get(object_id, {}).get("sale_price_unit")
-                               else "" if combined else f"suggested: SC + {_format_number(markup_percent)}%"),
+                "suggestion": f"suggested: SC + {_format_number(markup_percent)}%",
                 "reviewed": bool(row.get("approved")),
                 "details_available": bool(checked or visible_materials or
                                           _material_rows_from_plan(material_plan, object_id=object_id)),
@@ -612,8 +609,6 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
         "client": run.get('client'),
         "proposal_source": {
             "material_plan_updated_at": (material_plan_row or {}).get('updated_at'),
-            **({"combined_project_id": combined["project_id"], "combined_name": combined["name"],
-                "combined_version_ids": combined["version_ids"]} if combined else {}),
             "settings": {k: v for k, v in settings.items() if k not in {'updated_at', 'created_at'}},
         },
         "production_time_working_days": production_time_from_overrides(overrides_df),
@@ -970,7 +965,6 @@ def load_object_detail_data(
     canonical_quantity = _number(object_row.get("quantity"), 1)
     checked = (material_plan.get("parts_check") or {}).get(object_id) or {}
     overlay_source = material_plan.get("parts_check_source") or {}
-    combined_source = ((material_plan.get("combined_estimate") or {}).get("objects") or {}).get(object_id) or {}
     overlay_revision = (overlay_source.get("overlay_revision")
                         if overlay_source.get("estimate_id") == estimate_id
                         and overlay_source.get("run_id") == object_row.get("run_id") else None)
@@ -1004,8 +998,6 @@ def load_object_detail_data(
         if saved_cost.get("subcontracted_work"):
             object_row.update({key: saved_cost[key] for key in ("summary_materials", "materials_batch",
                 "subcontracted_work", "sheet_procurement", "labor", "overhead") if key in saved_cost})
-    if material_plan.get('combined_estimate'):
-        refresh_costs = False
     if refresh_costs and _upgrade_live_sheet_costs(client, estimate_id=estimate_id,
             company_id=object_row.get("company_id"), plan=material_plan):
         objects_df = fetch_rfq_object_estimates(client, estimate_id)
@@ -1103,8 +1095,7 @@ def load_object_detail_data(
         "preview_label": "Object preview",
         "preview_url": preview_url,
         "elements": _element_groups(element_source),
-        "overlay_revision": combined_source.get("overlay_revision") or overlay_revision,
-        "overlay_source_context": combined_source or None,
+        "overlay_revision": overlay_revision,
         "sections": [
             {
                 "key": "material",
@@ -2623,7 +2614,7 @@ def apply_material_plan_allocations(
             **({"object_row": object_context, "settings": settings, "lines_df": object_rows,
                 "published_policy_lines": policy_lines,
                 "approved": None if object_id in (protected_approval_objects or ()) else False}
-               if changed_requirements is not None or pricing_only else {}),
+               if changed_requirements is not None else {}),
         )
         status = "review_required" if review_required or (cost_summary and cost_summary.get("partial")) else "completed"
         update_rfq_object_estimate_progress(

@@ -12,8 +12,6 @@ import streamlit.components.v1 as components
 
 _WORKFLOW_TRANSITION_JS = Path(__file__).with_name("workflow_transition.js").read_text(encoding="utf-8")
 _WORKFLOW_TRANSITION_REVISION = hashlib.sha256(_WORKFLOW_TRANSITION_JS.encode()).hexdigest()[:16]
-_CONFIRMATION_DIALOG_JS = Path(__file__).with_name("confirmation_dialog.js").read_text(encoding="utf-8")
-_DISCLOSURE_JS = Path(__file__).with_name("disclosure.js").read_text(encoding="utf-8")
 
 
 _MOVE_CARET_TO_END = """
@@ -947,8 +945,7 @@ def signal_app_ready_to_embed(
                     control.closest(`.st-key-${key}`) ||
                     control.closest(`[class*="st-key-${key}_recovery"]`)
                 );
-                if (control.closest(".projects-open-project")) return "projects_to_objects";
-                if (control.matches(".projects-combine")) return "combine_estimates";
+                if (control.closest(".projects-open-review")) return "projects_to_file_review";
                 if (control.closest(".objects-pricing-review-button")) {
                     return "objects_to_object_detail";
                 }
@@ -1045,8 +1042,6 @@ def signal_app_ready_to_embed(
                     new_estimate: "upload",
                     last_estimate: "file_review",
                     projects_to_file_review: "file_review",
-                    projects_to_objects: "objects",
-                    combine_estimates: "objects",
                     open_profile: "account",
                     open_admin: "admin",
                     sign_out: "login",
@@ -1090,7 +1085,7 @@ def signal_app_ready_to_embed(
                 ) {
                     return ".file-review-summary-card-marker";
                 }
-                if (["file_review_to_objects", "projects_to_objects", "combine_estimates"].includes(transition)) {
+                if (transition === "file_review_to_objects") {
                     return ".objects-estimation-header";
                 }
                 if (
@@ -1175,8 +1170,6 @@ def signal_app_ready_to_embed(
                     transition === "last_estimate" ||
                     transition === "processing_to_file_review" ||
                     transition === "file_review_to_objects" ||
-                    transition === "projects_to_objects" ||
-                    transition === "combine_estimates" ||
                     transition === "objects_to_file_review" ||
                     transition === "objects_to_object_detail" ||
                     transition === "object_detail_to_objects" ||
@@ -1214,7 +1207,7 @@ def signal_app_ready_to_embed(
                         const cardStyle = window.parent.getComputedStyle(card);
                         return cardStyle.borderTopLeftRadius === "16px";
                     }
-                    if (["file_review_to_objects", "projects_to_objects", "combine_estimates"].includes(transition)) {
+                    if (transition === "file_review_to_objects") {
                         const header = parentDocument.querySelector(".objects-estimation-header");
                         const table = parentDocument.querySelector(".objects-pricing-table");
                         return Boolean(header && table && controlsReady());
@@ -1424,13 +1417,6 @@ def signal_app_ready_to_embed(
                             workflowNavigation: Boolean(covered),
                         }, "*");
                         if (!covered) observeTargetScreen(transition, transitionId);
-                        if (transition === "combine_estimates") {
-                            const unhandled = control.dispatchEvent(new parentWindow.CustomEvent("costerly:combine-estimates", {
-                                bubbles: true, cancelable: true,
-                            }));
-                            if (covered && unhandled) workflow.fail();
-                            return;
-                        }
                         if (bridgeButton) bridgeButton.click();
                         else if (covered && bridgeKey) currentWorkflow()?.fail();
                     };
@@ -3744,11 +3730,31 @@ def install_object_detail_input_guard(
                 }
             }
 
-            __DISCLOSURE_JS__
-            const protectOpenDisclosure = createOpenDisclosureGuard(
-                ".object-detail-cost-summary, .object-detail-disclosure-summary, .object-detail-group-summary",
-                ".object-detail-cost-title, .object-detail-disclosure-title, .object-detail-group-title"
-            );
+            // Local native disclosure only. Closed rows retain their full hit area;
+            // open rows close only beside the arrow/title. No rerun or IO.
+            function protectOpenDisclosure(event) {
+                if (event.detail === 0) return; // Native keyboard/assistive activation.
+                const target = event.target;
+                const summary = target?.closest?.("summary");
+                if (!summary || !summary.parentElement?.open ||
+                    !summary.matches(".object-detail-cost-summary, .object-detail-disclosure-summary, .object-detail-group-summary")) return;
+                if (target.closest("input, button, select, textarea, a, [contenteditable=true]")) return;
+                const title = summary.querySelector(".object-detail-cost-title, .object-detail-disclosure-title, .object-detail-group-title");
+                if (!title) return;
+                const range = parentDoc.createRange();
+                range.selectNodeContents(title);
+                const ink = range.getBoundingClientRect();
+                const box = title.getBoundingClientRect();
+                const style = parentWindow.getComputedStyle(title);
+                const pseudo = parentWindow.getComputedStyle(title, "::before");
+                const arrow = parseFloat(pseudo.width) || 0;
+                const left = Math.min(ink.left, box.left + (parseFloat(style.paddingLeft) || 0));
+                const right = Math.max(ink.right, left + arrow);
+                const selection = parentWindow.getSelection();
+                if ((selection && !selection.isCollapsed && title.contains(selection.anchorNode)) ||
+                    event.clientX < left - 8 || event.clientX > right + 8 ||
+                    event.clientY < box.top - 8 || event.clientY > box.bottom + 8) event.preventDefault();
+            }
 
             function handleNumericPointerDown(event) {
                 if (event.button !== 0) return;
@@ -3901,9 +3907,6 @@ def install_object_detail_input_guard(
                 return edits;
             }
 
-            __CONFIRMATION_DIALOG__
-            let discardModal;
-
             function confirmDiscard(event) {
                 if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 const back = event.target && event.target.closest
@@ -3922,15 +3925,31 @@ def install_object_detail_input_guard(
                 event.preventDefault();
                 event.stopPropagation();
                 event.stopImmediatePropagation();
-                discardModal = showConfirmationDialog(parentDoc, {
-                    title: "Unsaved changes",
-                    description: "Are you sure you want to leave without saving?",
-                    cancelLabel: "Stay", confirmLabel: "Leave Without Saving", opener: back,
-                    onConfirm: () => {
-                        back.dataset.discardConfirmed = "true";
-                        back.click();
-                    },
+                const existing = parentDoc.querySelector(".object-detail-discard-modal");
+                if (existing) existing.remove();
+                const modal = parentDoc.createElement("div");
+                modal.className = "object-detail-discard-modal";
+                modal.innerHTML = (
+                    '<div class="object-detail-discard-dialog" role="dialog" aria-modal="true" '
+                    + 'aria-labelledby="object-detail-discard-title">'
+                    + '<div id="object-detail-discard-title" class="object-detail-discard-title">Unsaved changes</div>'
+                    + '<div class="object-detail-discard-copy">Are you sure you want to leave without saving?</div>'
+                    + '<div class="object-detail-discard-actions">'
+                    + '<button type="button" class="object-detail-discard-action" data-discard-stay>Stay</button>'
+                    + '<button type="button" class="object-detail-discard-action object-detail-discard-action--leave" '
+                    + 'data-discard-leave>Leave Without Saving</button>'
+                    + '</div></div>'
+                );
+                modal.querySelector("[data-discard-stay]").addEventListener("click", () => modal.remove());
+                modal.querySelector("[data-discard-leave]").addEventListener("click", () => {
+                    modal.remove();
+                    back.dataset.discardConfirmed = "true";
+                    back.click();
                 });
+                modal.addEventListener("click", (modalEvent) => {
+                    if (modalEvent.target === modal) modal.remove();
+                });
+                parentDoc.body.appendChild(modal);
             }
 
             function markCurrentValuesSaved() {
@@ -4064,7 +4083,8 @@ def install_object_detail_input_guard(
                 if (parentWindow.__costerlyReceiveMaterialEdit === receiveMaterialSave) delete parentWindow.__costerlyReceiveMaterialEdit;
                 parentDoc.removeEventListener("focusout", handleBlur, true);
                 parentDoc.removeEventListener("click", confirmDiscard, true);
-                discardModal?.remove();
+                const modal = parentDoc.querySelector(".object-detail-discard-modal");
+                if (modal) modal.remove();
                 parentDoc.querySelector(".object-detail-material-changing")?.remove();
                 delete parentWindow.__costerlyObjectDetailDraft;
                 parentWindow[HANDLER_KEY] = null;
@@ -4087,8 +4107,6 @@ def install_object_detail_input_guard(
         .replace("__SUPABASE_ACCESS_TOKEN__", supabase_access_token_json)
         .replace("__SHEET_EDITOR__", Path(__file__).with_name("object_detail_sheet_editor.js").read_text())
         .replace("__ADDITIONS_EDITOR__", Path(__file__).with_name("object_detail_additions.js").read_text())
-        .replace("__CONFIRMATION_DIALOG__", _CONFIRMATION_DIALOG_JS)
-        .replace("__DISCLOSURE_JS__", _DISCLOSURE_JS)
         .replace("__MOVE_CARET_TO_END__", _MOVE_CARET_TO_END),
         height=0,
     )

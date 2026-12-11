@@ -51,40 +51,16 @@
         if (dirty.get(estimateId) === confirmationId) revoke();
         else dirty.delete(estimateId);
     }
-    const actionButtons = '.st-key-objects_set_prices button, [class*="st-key-objects_generate_proposal_"] button';
-    const receiptHost = doc.querySelector('.st-key-objects_header_stages');
-    let pending;
-    function savePending(event) {
-        const button = event.target.closest?.(actionButtons);
-        if (!button || button.disabled || button.getAttribute('aria-busy') === 'true') return;
-        // This listener runs after React dispatches the native action.
-        const label = button.querySelector('p');
-        const previous = label?.textContent;
-        const savingPrices = !!button.closest('.st-key-objects_set_prices');
-        const saving = savingPrices ? 'Saving Prices…' : 'SAVING PROJECT…';
-        pending = {button, label, previous, saving, savingPrices,
-                   id: receiptHost?.querySelector('.objects-workflow-stages')?.dataset.confirmationId};
+    function proposalPending(event) {
+        const button = event.target.closest?.('[class*="st-key-objects_generate_proposal_"] button');
+        if (!button || button.disabled) return;
+        // The delegated React click has already accepted the native action.
         button.disabled = true;
         button.setAttribute('aria-busy', 'true');
-        if (label) label.textContent = saving;
+        const label = button.querySelector('p');
+        if (label) label.textContent = 'SAVING PROJECT…';
     }
-    function clearPending() {
-        if (!pending) return;
-        const {button, label, previous, saving, savingPrices} = pending;
-        button.removeAttribute('aria-busy');
-        if (label?.textContent === saving) label.textContent = previous;
-        if (savingPrices) {
-            button.disabled = receiptHost?.querySelector('[data-stage="1"]')?.dataset.state !== 'complete';
-        }
-        pending = undefined;
-    }
-    const receiptObserver = receiptHost ? new host.MutationObserver(() => {
-        const id = receiptHost.querySelector('.objects-workflow-stages')?.dataset.confirmationId;
-        if (pending && id !== undefined && id !== pending.id) clearPending();
-    }) : null;
-    receiptObserver?.observe(receiptHost, {childList: true, subtree: true, attributes: true,
-                                          attributeFilter: ['data-confirmation-id']});
-    doc.addEventListener('click', savePending);
+    doc.addEventListener('click', proposalPending);
 
     const metricsHost = doc.querySelector('.st-key-objects_header_metrics');
     function applyMetricsView() {
@@ -110,9 +86,7 @@
     applyMetricsView();
     host[key] = () => {
         doc.removeEventListener("input", invalidate, true);
-        doc.removeEventListener('click', savePending);
-        receiptObserver?.disconnect();
-        clearPending();
+        doc.removeEventListener('click', proposalPending);
         doc.removeEventListener('click', toggleMetrics);
         metricsObserver?.disconnect();
     };

@@ -189,48 +189,39 @@ def _commit_run_metadata(run_id: str, field: str, widget_key: str) -> None:
 
     company_id = str(get_company_id() or '')
     catalog = st.session_state.get('file_review_suggestion_catalogs', {}).get(company_id + ':' + str(run_id), {})
-    auto_key = f"file_review_autofilled_client.{run_id}"
-    if field == 'partner':
+    bound_project = None
+    if field == 'project_name':
+        bound_project = matching_project(catalog, partner=edits.get('partner'), project=submitted_value)
+        if bound_project:
+            submitted_value = bound_project['name']
+    elif field == 'partner':
         exact = [row for row in catalog.get('organizations', []) if canonical_key(row['name']) == canonical_key(submitted_value)]
         if len(exact) == 1:
             submitted_value = exact[0]['name']
-    if field == 'client':
-        submitted_value = next((row['name'] for row in catalog.get('clients', [])
-                                if canonical_key(row['name']) == canonical_key(submitted_value)), submitted_value)
-    values = {field: submitted_value}
-    bound_project = None
-    if field in {'partner', 'project_name'}:
-        identity = {**edits, **values}
-        bound_project = matching_project(catalog, partner=identity.get('partner'), project=identity.get('project_name'))
-        if bound_project and field == 'project_name':
-            values[field] = bound_project['name']
-        if not canonical_key(edits.get('client')) or st.session_state.get(auto_key) == edits.get('client'):
-            default_client = (bound_project or {}).get('client_name')
-            if default_client or st.session_state.get(auto_key):
-                values['client'] = default_client or 'unknown'
     try:
-        saved = save_file_review_run_metadata(run_id=run_id, values=values)
+        saved = save_file_review_run_metadata(
+            run_id=run_id,
+            values={field: submitted_value},
+        )
     except Exception as exc:
         st.session_state[widget_key] = _metadata_display_value(field, previous_value)
         st.session_state.file_review_metadata_save_error = str(exc)
     else:
-        edits.update(saved)
-        for changed_field, saved_value in saved.items():
-            st.session_state[f"file_review_run_metadata.{changed_field}"] = _metadata_display_value(changed_field, saved_value)
-        if field == 'client':
-            st.session_state.pop(auto_key, None)
-        elif 'client' in saved:
-            st.session_state[auto_key] = saved['client']
+        saved_value = saved[field]
+        edits[field] = saved_value
+        st.session_state[widget_key] = _metadata_display_value(field, saved_value)
         selections = st.session_state.setdefault('file_review_selected_projects', {})
-        if field in {'partner', 'project_name'}:
+        if field == 'partner':
+            selections.pop(str(run_id), None)
+        elif field == 'project_name':
             selections.pop(str(run_id), None)
             if bound_project:
                 selections[str(run_id)] = {'company_id':company_id, 'project_id':bound_project['project_id'],
-                    'project_name':edits.get('project_name'), 'partner':edits.get('partner')}
+                    'project_name':saved_value, 'partner':edits.get('partner')}
         cache = st.session_state.setdefault("file_review_data_cache", {})
         data = cache.get(run_id)
         if isinstance(data, dict) and isinstance(data.get("run"), dict):
-            data["run"].update(saved)
+            data["run"][field] = saved_value
         # Metadata widgets rerun only their fragment. Keep the already prepared
         # Continue snapshot current without reloading/rebuilding the estimate.
         for key in ("objects_estimation_launch_plan", "objects_navigation_ready"):
@@ -238,21 +229,18 @@ def _commit_run_metadata(run_id: str, field: str, widget_key: str) -> None:
             if not isinstance(prepared, dict) or str(prepared.get("run_id") or "") != str(run_id):
                 continue
             if key == "objects_estimation_launch_plan":
-                prepared.setdefault("metadata_values", {}).update(saved)
-            state = prepared.get("screen_state", prepared)
-            if isinstance(state, dict) and isinstance(state.get("data"), dict):
-                state["data"].update(saved)
-                if 'partner' in saved:
-                    state["data"]["design_partner"] = saved['partner']
-            estimate_id = str(prepared.get("estimate_id") or "")
-            cached = st.session_state.get("objects_estimation_data_cache", {}).get(estimate_id)
-            if isinstance(cached, dict):
-                cached.update(saved)
-                if 'partner' in saved:
-                    cached["design_partner"] = saved['partner']
-            from ui.objects_workflow import invalidate_proposal
-            if estimate_id:
-                invalidate_proposal(estimate_id)
+                prepared.setdefault("metadata_values", {})[field] = saved_value
+            if field in _RUN_METADATA_LABELS:
+                state = prepared.get("screen_state", prepared)
+                if isinstance(state, dict) and isinstance(state.get("data"), dict):
+                    state["data"][field] = saved_value
+                estimate_id = str(prepared.get("estimate_id") or "")
+                cached = st.session_state.get("objects_estimation_data_cache", {}).get(estimate_id)
+                if isinstance(cached, dict):
+                    cached[field] = saved_value
+                from ui.objects_workflow import invalidate_proposal
+                if estimate_id:
+                    invalidate_proposal(estimate_id)
         st.session_state.file_review_metadata_save_error = None
 
 
@@ -560,20 +548,6 @@ def _render_file_review_metadata_inputs(
     if not isinstance(run, dict):
         return
     _sync_run_metadata_state(run_id, run)
-    edits = st.session_state.file_review_run_metadata
-    if not canonical_key(edits.get('client')):
-        catalog = _suggestions_catalog(run_id)
-        project = matching_project(catalog, partner=edits.get('partner'), project=edits.get('project_name'))
-        default_client = (project or {}).get('client_name')
-        attempt = (edits.get('partner'), edits.get('project_name'), default_client)
-        attempt_key = f"file_review_client_prefill_attempt.{run_id}"
-        if default_client and st.session_state.get(attempt_key) != attempt:
-            st.session_state[attempt_key] = attempt
-            widget_key = "file_review_run_metadata.client"
-            st.session_state[widget_key] = default_client
-            _commit_run_metadata(run_id, 'client', widget_key)
-            if edits.get('client') == default_client:
-                st.session_state[f"file_review_autofilled_client.{run_id}"] = default_client
     for field, label in _RUN_METADATA_LABELS.items():
         with st.container(
             key=f"file_review_metadata_row_{field}",
@@ -609,9 +583,8 @@ def _render_review_card(
 ) -> None:
     """Render editable project metadata inside the established summary card."""
     catalog = _suggestions_catalog(run_id)
-    payload = {key: value for key, value in catalog.items() if key != 'clients'}
-    payload.update(run_id=str(run_id),
-                   partner=(st.session_state.get('file_review_run_metadata') or {}).get('partner'))
+    payload = {**catalog, 'run_id':str(run_id),
+               'partner':(st.session_state.get('file_review_run_metadata') or {}).get('partner')}
     with st.container(border=True):
         st.markdown(
             '<span class="file-review-summary-card-marker" '

@@ -4,7 +4,6 @@ import { statePath, reportPath, fixturePath, chromeOptions, checkClosingGap } fr
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs';
 import {createServer} from 'node:http';
-import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {checkNumericCancellation,checkImmediateNumericReentry} from './numeric_cancel.mjs';
 const config=statePath('scenario.json'),prices=statePath('objects-prices.json');
@@ -497,19 +496,7 @@ try{
   return button&&getComputedStyle(button).backgroundColor===expected;
  },unconfirmedColor,{timeout:1000});
  assert.notEqual(await set().evaluate(n=>getComputedStyle(n).backgroundColor),confirmedColor,'Editing revokes the confirmed green');
- const priceSaving=core.getByRole('button',{name:'Saving Prices…',exact:true});
- async function observeSavingPrices(mode) {
-  writeFileSync(statePath('save-prices-response'),mode);
-  await set().click();
-  await priceSaving.waitFor({timeout:500});
-  assert(await priceSaving.isDisabled());
-  assert.equal(await priceSaving.evaluate(n=>getComputedStyle(n,'::before').animationName),'object-detail-saving-spin');
- }
- await observeSavingPrices('error');
- await core.getByText('Controlled price confirmation failure',{exact:true}).waitFor();
- await set().waitFor();
- assert(await set().isEnabled());
- await observeSavingPrices('success');
+ await set().click();
  await frame.waitForFunction(()=>{const button=document.querySelector('[class*="st-key-objects_generate_proposal_"] button');return button&&!button.disabled;});
  writeFileSync(statePath('generation-failure'),'fail');await generate().click();await core.getByText('Controlled proposal failure',{exact:true}).waitFor();assert(await generate().isEnabled());
  rmSync(statePath('generation-failure'));
@@ -517,9 +504,7 @@ try{
  const firstDownloadPromise=page.waitForEvent('download',{timeout:10000});
  await generate().click();
  await core.getByRole('button',{name:'SAVING PROJECT…',exact:true}).waitFor({timeout:500});
- const projectSaving=core.getByRole('button',{name:'SAVING PROJECT…',exact:true});
- assert(await projectSaving.isDisabled());
- assert.equal(await projectSaving.evaluate(n=>getComputedStyle(n,'::before').animationName),'object-detail-saving-spin');
+ assert(await core.getByRole('button',{name:'SAVING PROJECT…',exact:true}).isDisabled());
  const firstDownload=await firstDownloadPromise;
  rmSync(statePath('proposal-delay'));
  assert.equal(await firstDownload.failure(),null);
@@ -692,21 +677,8 @@ try{
  await clickDisclosure(core.locator('.projects-partner:not([data-partner-id="unknown"]) > summary'));
  const historyProject=core.locator('[data-project-id="history-project"]');
  await clickDisclosure(historyProject.locator(':scope > summary'));
- assert.equal(await historyProject.locator('.projects-project-name').innerText(),'Version workspace (Customer & Co)');
  assert.equal(await historyProject.locator('.projects-file').count(),2,'Different contents with the same filename stay distinct');
  const sourceA=historyProject.locator('[data-source-file-id="source-a"]');
- const collapsedHeader=sourceA.locator(':scope > summary');
- assert.equal(await sourceA.evaluate(n=>n.open),false);
- const collapsedMenu=collapsedHeader.locator('.projects-version-menu > summary');
- await collapsedMenu.press('Enter');
- assert.equal(await collapsedMenu.evaluate(node=>node.parentElement.open),true);
- assert.equal(await sourceA.evaluate(n=>n.open),false,'The estimate menu keeps the file collapsed');
- await collapsedMenu.click();
- assert.equal(await collapsedMenu.evaluate(node=>node.parentElement.open),false);
- const quickDownload=page.waitForEvent('download',{timeout:10000});
- await collapsedHeader.getByRole('link',{name:'PDF',exact:true}).click();
- assert.equal((await quickDownload).suggestedFilename(),'Proposal_V2.pdf');
- assert.equal(await sourceA.evaluate(n=>n.open),false,'Downloading from the header keeps the file collapsed');
  await clickDisclosure(sourceA.locator(':scope > summary'));
  assert.equal(await sourceA.locator('.projects-calculation').count(),0,'No extra Calculation group');
  assert.equal(await sourceA.locator('.projects-version').count(),2,'One calculation retains all issued versions');
@@ -718,11 +690,10 @@ try{
  assert.equal(readFileSync(await historyDownload.path(),'utf8'),readFileSync(await firstDownload.path(),'utf8'),'Historical PDF remains the issued bytes');
  const generatedProject=core.locator('[data-project-id="generated-project"]');
  await clickDisclosure(generatedProject.locator(':scope > summary'));
- assert.equal(await generatedProject.locator('.projects-project-name').innerText(),'Generated project');
  await clickDisclosure(generatedProject.locator('.projects-file > summary'));
  assert.equal(await generatedProject.locator('.projects-version').count(),4,'Every generated proposal is visible in All Projects');
  const issuedFirst=generatedProject.locator('[data-version-number="1"]');
- assert((await issuedFirst.locator('tbody').innerText()).includes('1\u00a0850'),'Old inputs are retained and prices retain their visible thousands separator');
+ assert((await issuedFirst.locator('tbody').innerText()).includes('1 850'),'Old inputs are retained after newer prices');
  assert.equal(authCount(),runsBefore,'Native history expansion/download requires no Python rerun');
  assert.equal((readFileSync(statePath('browser-journal'),'utf8').match(/proposal generated/g)||[]).length,4,'History browsing never creates a version');
  const unknown=core.locator('.projects-partner[data-partner-id="unknown"]');
@@ -737,10 +708,11 @@ try{
  await page.setViewportSize({width:390,height:1000});assert(await oldVersion.getByRole('link',{name:'PDF',exact:true}).isVisible());
  report.allProjects={twoSameNameSources:true,allVersionsVisible:true,oldInputsRetained:true,downloadUnchanged:true,noRerun:true,partnerless:true,unknownSeparate:true,mobile:true};
  await page.setViewportSize({width:1440,height:1000});
- await move(core.getByRole('button',{name:'New Estimate',exact:true}),'upload');
- await move(core.getByRole('button',{name:'Last Estimate',exact:true}),'file_review');
- await move(core.getByRole('button',{name:/continue to project/i}),'objects');
- await completedDownload.waitFor();
+ await core.getByRole('button',{name:'New Estimate',exact:true}).click();
+ await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
+ await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
+ await core.getByRole('button',{name:/continue to project/i}).click();
+ await completedDownload.waitFor();await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  await core.getByRole('button',{name:'Back to File Review',exact:true}).click();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const objectName=core.getByRole('textbox',{name:'Object name',exact:true});
@@ -768,219 +740,25 @@ try{
  const restoreProject=core.locator('[data-project-id="history-project"]');
  await clickDisclosure(restoreProject.locator(':scope > summary'));
  const restoreFile=restoreProject.locator('[data-source-file-id="source-a"]');await clickDisclosure(restoreFile.locator(':scope > summary'));
- const revisionLeaf=restoreFile.locator('.projects-version[data-version-id="history-revision"]');
+ const revisionParent=restoreFile.locator('[data-version-number="1"]');await clickDisclosure(revisionParent.locator(':scope > summary'));
+ const revisionLeaf=restoreFile.locator('[data-version-number="1.1"]');
  assert.equal(await revisionLeaf.locator(':scope > summary').count(),0);
- const indent=await revisionLeaf.evaluate(n=>getComputedStyle(n.closest('.projects-version-list')).marginLeft);assert.equal(indent,'22px');
- const revisionMenu=restoreFile.locator('[data-menu-version="history-revision"]');
- await revisionMenu.locator(':scope > summary').click();
- const opening=await revisionMenu.locator('.projects-open-project').evaluate(n=>{n.click();const label=document.querySelector('#costerly-workflow-transition .costerly-workflow-status');const dots=label?.querySelector('.costerly-waiting-dots');return {text:label?.textContent,animation:dots&&getComputedStyle(dots).animationName};});
- assert.deepEqual(opening,{text:'Opening Project…',animation:'costerly-waiting-dots'});
- await core.getByText('This saved project could not be opened. Please try again.',{exact:true}).waitFor();
+ const indent=await revisionLeaf.evaluate(n=>getComputedStyle(n.closest('.projects-subversions')).marginLeft);assert.equal(indent,'22px');
+ const opening=await revisionLeaf.locator('.projects-open-review').evaluate(n=>{n.click();const label=document.querySelector('#costerly-workflow-transition .costerly-workflow-status');const dots=label?.querySelector('.costerly-waiting-dots');return {text:label?.textContent,animation:dots&&getComputedStyle(dots).animationName};});
+ assert.deepEqual(opening,{text:'Opening File Review…',animation:'costerly-waiting-dots'});
+ await core.getByText('This saved File Review could not be opened. Please try again.',{exact:true}).waitFor();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const retryProject=core.locator('[data-project-id="history-project"]');
  if(!(await retryProject.evaluate(n=>n.open)))await clickDisclosure(retryProject.locator(':scope > summary'));
  const retryFile=retryProject.locator('[data-source-file-id="source-a"]');if(!(await retryFile.evaluate(n=>n.open)))await clickDisclosure(retryFile.locator(':scope > summary'));
- const retryMenu=retryFile.locator('[data-menu-version="history-revision"]');
- await retryMenu.locator(':scope > summary').click();
- await retryMenu.locator('.projects-open-project').click();
+ const retryParent=retryFile.locator('[data-version-number="1"]');if(!(await retryParent.evaluate(n=>n.open)))await clickDisclosure(retryParent.locator(':scope > summary'));
+ await retryFile.locator('[data-version-number="1.1"] .projects-open-review').click();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
- await core.locator('.objects-pricing-table').waitFor();
- await core.getByRole('button',{name:'Back to File Review',exact:true}).click();
  await core.locator('.file-review-summary-card-marker').waitFor({state:'attached'});
  await core.locator('.file-review-detected-title').waitFor();
  assert.equal(JSON.parse(readFileSync(statePath('history-restore-selected.json'))).version_id,'history-revision');
  assert.ok(readFileSync(statePath('browser-journal'),'utf8').includes('history-real-file-review-loader'));
  report.historyRestore={selectedRevision:true,leafHasNoArrow:true,indent:22,nativeBridge:true,oneCover:true,failureActionable:true,retrySameRequest:true,realFileReviewLoader:true};
- await core.getByRole('button',{name:'All Projects',exact:true}).click();
- await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
- const combinePartner=core.locator('.projects-partner:not([data-partner-id="unknown"])');
- async function checkDisclosureHitAreas(row) {
-  const summary=row.locator(':scope > summary');
-  if(await row.evaluate(n=>n.open))await clickDisclosure(summary);
-  await summary.scrollIntoViewIfNeeded();
-  const blank=await summary.evaluate(n=>{
-   const box=n.getBoundingClientRect(), title=n.querySelector('[data-disclosure-title]');
-   const range=document.createRange();range.selectNodeContents(title);
-   const titleRight=range.getBoundingClientRect().right;
-   for(const fraction of [.75,.60,.90,.97]){
-    const x=box.width*fraction,y=box.height/2;
-    const target=document.elementFromPoint(box.left+x,box.top+y);
-    if(box.left+x>titleRight+8 && target?.closest('summary')===n && !target.closest('button,input,a'))return {x,y};
-   }
-   return null;
-  });
-  assert(blank,'Disclosure row has a point outside its title and controls');
-  await summary.click({position:blank});
-  assert.equal(await row.evaluate(n=>n.open),true);
-  await summary.click({position:blank});
-  assert.equal(await row.evaluate(n=>n.open),true,'Click outside the title keeps the row open');
-  await clickDisclosure(summary);
-  assert.equal(await row.evaluate(n=>n.open),false,'Clicking the title closes the row');
-  await summary.press('Enter');
-  assert.equal(await row.evaluate(n=>n.open),true,'Keyboard retains native activation');
- }
- await checkDisclosureHitAreas(combinePartner);
- const combineProject=core.locator('[data-project-id="history-project"]');
- await checkDisclosureHitAreas(combineProject);
- assert.equal(await combineProject.locator(':scope > summary .projects-total, :scope > summary a').count(),0);
- assert.equal(await core.locator('.projects-project-head').count(),0);
- const savedCombination=combineProject.locator('.projects-file').filter({hasText:'Furniture 2.pdf + Furniture detailed revision'});
- const savedCombinationTable=savedCombination.locator('.projects-objects');
- assert.equal(await savedCombination.evaluate(n=>n.open),false);
- assert.equal(await savedCombinationTable.isVisible(),false);
- await clickDisclosure(savedCombination.locator(':scope > summary'));
- assert.match(await savedCombinationTable.innerText(),/₪4\s137/);
- assert.match(await savedCombination.innerText(),/₪25\s561/);
- const savedBreakdown=savedCombination.locator('.projects-price-breakdown');
- assert.match(await savedBreakdown.innerText(),/Arch 20%\s+₪3\s610/);
- assert.equal(await savedCombination.getByText('Visible panels: MDF').count(),0);
- const compactLayout=await savedCombination.evaluate(node=>{
-  const body=node.closest('.projects-project');
-  const table=node.querySelector('.projects-objects');
-  const check=node.querySelector('.projects-combine-choice');
-  const footer=node.querySelector('.projects-price-breakdown');
-  const bounds=element=>element.getBoundingClientRect();
-  return {axis:Math.abs(bounds(table).left-bounds(check).left),
-    vertical:bounds(body).bottom-bounds(footer).bottom,
-    horizontal:bounds(body).right-bounds(footer).right,
-    header:bounds(table.tHead).height};
- });
- assert(compactLayout.axis<1 && compactLayout.header<36);
- assert(Math.abs(compactLayout.vertical-compactLayout.horizontal)<1,JSON.stringify(compactLayout));
-
- const shortGroup=combineProject.locator('[data-source-file-id="source-b"]');
- await clickDisclosure(shortGroup.locator(':scope > summary'));
- assert.match(await shortGroup.locator('.projects-price-breakdown').innerText(),/Arch 0%\s+₪0/);
- const shortRow=shortGroup.locator(':scope > summary');
- const longRow=savedCombination.locator(':scope > summary');
- for(const width of [1440,390]) {
-  await page.setViewportSize({width,height:1000});
-  for(const row of [shortRow,longRow]) {
-   assert.equal(await row.locator('.projects-version-date').innerText(),'27.11.26 10:00');
-   const layout=await row.evaluate(n=>{
-    const date=n.querySelector('.projects-version-date'), total=n.querySelector('.projects-total');
-    const file=n.querySelector('.projects-file-name');
-    const bounds=element=>element.getBoundingClientRect();
-    return {dateBeforeTotal:bounds(date).right<=bounds(total).left,
-      controlsFit:bounds(n.querySelector('.projects-version-menu')).right<=bounds(n).right+1,
-      rightAligned:bounds(date).left>bounds(n).left,
-      dateMuted:getComputedStyle(date).color!==getComputedStyle(file).color,
-      fileBold:Number(getComputedStyle(file).fontWeight)>=700};
-   });
-   assert.deepEqual(layout,{dateBeforeTotal:true,controlsFit:true,rightAligned:true,dateMuted:true,fileBold:true});
-  }
- }
- await page.setViewportSize({width:320,height:1000});
- assert(await savedCombinationTable.locator('thead th').evaluateAll(cells=>cells.every(cell=>{
-  const range=document.createRange();
-  range.selectNodeContents(cell);
-  const text=range.getBoundingClientRect(), column=cell.getBoundingClientRect();
-  return text.left>=column.left && text.right<=column.right;
- })), 'Each compact header stays in its column at 320px');
- await page.setViewportSize({width:1440,height:1000});
- assert(await savedCombination.locator('.projects-object-name').evaluate(n=>Number(getComputedStyle(n).fontWeight)>=700));
- assert(await savedCombination.locator('.projects-file-name').evaluate(n=>Number(getComputedStyle(n).fontWeight)>=700));
- await clickDisclosure(savedCombination.locator(':scope > summary'));
- for (const source of ['source-a','source-b']) {
-  const group=combineProject.locator('[data-source-file-id="'+source+'"]');
-  await checkDisclosureHitAreas(group);
- }
- const columnWidths = source => combineProject.locator(`[data-source-file-id="${source}"] .projects-objects`).first()
-  .locator('thead th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
- assert.deepEqual(await columnWidths('source-a'),await columnWidths('source-b'),'Object length does not move price columns');
- const checkbox = (version) => combineProject.locator(`.projects-combine-choice[data-version-id="${version}"]`);
- await clickDisclosure(savedCombination.locator(':scope > summary'));
- for (const version of ['history-revision','history-2','history-3','history-combined']) {
-  assert(await checkbox(version).isVisible(), `Checkbox remains in place for ${version}`);
-  assert(await checkbox(version).isDisabled(), `No new combination is available for ${version}`);
- }
- writeFileSync(config,JSON.stringify({objects_v2:true,project_history:true,history_restore:true,history_third_file:true}));
- await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
- await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
- await core.getByRole('button',{name:'All Projects',exact:true}).click();
- await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
- await clickDisclosure(combinePartner.locator(':scope > summary'));
- await clickDisclosure(combineProject.locator(':scope > summary'));
- for (const source of ['source-a','source-b','source-c']) {
-  await clickDisclosure(combineProject.locator(`[data-source-file-id="${source}"] > summary`));
- }
- await clickDisclosure(savedCombination.locator(':scope > summary'));
- for (const version of ['history-revision','history-2','history-3','history-combined','history-4']) {
-  assert(await checkbox(version).isEnabled(), `Third file gives ${version} a valid combination`);
- }
- await checkbox('history-combined').check();
- assert(await checkbox('history-2').isDisabled() && await checkbox('history-3').isDisabled());
- assert(await checkbox('history-4').isEnabled());
- await checkbox('history-combined').uncheck();
- await checkbox('history-2').check();
- assert(await checkbox('history-revision').isDisabled());
- assert(!(await combineProject.getByRole('button',{name:'Combine Estimates'}).isVisible()));
- await checkbox('history-3').check();
- assert(!(await combineProject.getByRole('button',{name:'Combine Estimates'}).isVisible()));
- await checkbox('history-4').check();
- const combineButton=combineProject.locator('.projects-combine');
- const buttonStyle=()=>combineButton.evaluate(n=>{const s=getComputedStyle(n);return {height:s.minHeight,border:s.borderColor,bg:s.backgroundColor};});
- const normal=await buttonStyle();
- assert.equal(normal.height,'56px');assert.equal(normal.bg,'rgb(255, 255, 255)');
- await combineButton.hover();
- await frame.waitForFunction(normal=>getComputedStyle(document.querySelector('.projects-combine')).borderColor!==normal,normal.border);
- await combineButton.press('Enter');
- const combineCover=core.locator('#costerly-workflow-transition');
- await combineCover.getByText('Combining Estimates…',{exact:true}).waitFor();
- assert.equal(await combineButton.getAttribute('aria-busy'),'true');
- assert.equal(await combineButton.evaluate(n=>getComputedStyle(n,'::before').animationName),'object-detail-saving-spin');
- await combineButton.evaluate(n=>n.click());
- await core.getByText('Could not combine these estimates. Please try again',{exact:true}).waitFor();
- await combineCover.waitFor({state:'hidden'});
- await combineProject.locator('.projects-combine-choice[data-version-id="history-2"]:checked').waitFor();
- assert(await checkbox('history-revision').isDisabled());
- assert(await combineButton.isEnabled());
- const combinedReceipt=page.waitForRequest(request=>request.url().endsWith('/api/runtime-events') &&
-  request.postDataJSON()?.some(event=>event.event_name==='browser.transition_ready' &&
-   event.metadata.transition==='combine_estimates' && event.screen==='objects' && event.duration_ms>15000),{timeout:35000});
- await combineButton.click();
- await combineCover.getByText('Combining Estimates…',{exact:true}).waitFor();
- await delay(15500);
- assert(await combineCover.getByText('Combining Estimates…',{exact:true}).isVisible());
- assert.equal(await combineCover.getByRole('button',{name:'Reload page'}).count(),0);
- await combineCover.waitFor({state:'hidden',timeout:15000});
- await core.locator('.objects-pricing-table').waitFor();
- await combinedReceipt;
- assert.deepEqual(JSON.parse(readFileSync(statePath('history-combine-selected.json'))).sort(),['history-2','history-3','history-4']);
- assert.equal(readFileSync(statePath('browser-journal'),'utf8').match(/history-combine-request/g).length,2);
- report.historyRestore.combinationUsesNativeBridge=true;
- report.historyRestore.slowCombinationCompletesWithoutReload=true;
-
- await core.getByRole('button',{name:'All Projects',exact:true}).click();
- await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
- const remainingUnknown=core.locator('[data-partner-id="unknown"]');
- await clickDisclosure(remainingUnknown.locator(':scope > summary'));
- const lastProject=remainingUnknown.locator('[data-project-id="partnerless"]');
- await clickDisclosure(lastProject.locator(':scope > summary'));
- const deleteMenu=lastProject.locator('.projects-version-menu > summary');
- const dialog=core.getByRole('dialog',{name:'Delete Estimate',exact:true});
- async function openDeleteConfirmation() {
-  await deleteMenu.click();
-  await lastProject.getByRole('button',{name:'Delete Estimate',exact:true}).click();
-  await dialog.getByText('This action cannot be undone',{exact:true}).waitFor();
- }
- await openDeleteConfirmation();
- await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
- await dialog.waitFor({state:'hidden'});
- await openDeleteConfirmation();
- await dialog.getByRole('button',{name:'Cancel',exact:true}).press('Escape');
- await dialog.waitFor({state:'hidden'});
- assert(await lastProject.isVisible());
- const deleteWrites=()=> (readFileSync(statePath('browser-journal'),'utf8').match(/write project_versions/g)||[]).length;
- assert.equal(deleteWrites(),0,'Cancel and Escape keep the original estimate');
- await openDeleteConfirmation();
- await dialog.getByRole('button',{name:'Delete Estimate',exact:true}).click();
- await remainingUnknown.waitFor({state:'detached'});
- assert.equal(await lastProject.count(),0);
- assert.equal(await core.locator('[data-project-id="history-project"]').count(),1);
- assert.equal(deleteWrites(),1);
- report.historyRestore.deleteHidesOnlyEmptyBranch=true;
-
  writeFileSync(config,JSON.stringify({objects_v2:true,approval_pair:true}));
  writeFileSync(prices,JSON.stringify([['object-001',9503.47],['object-002',32097.71],['delivery',4160.12],['installation',6240.18]].map(([object_key,value])=>({estimate_id:'estimate-ui-saved',object_key,field:'sale_price_unit',value}))));
  writeFileSync(statePath('object-quantities.json'),JSON.stringify({'estimate-ui-saved:object-001':1,'estimate-ui-saved:object-002':1}));

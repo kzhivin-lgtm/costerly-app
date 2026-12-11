@@ -72,7 +72,7 @@ def render_object_detail_screen(
     _install_object_detail_runtime(context)
     _material_editor(context)
     if revision := data.get("overlay_revision"):
-        _overlay_links(context, company_id, str(revision), data.get("overlay_source_context"))
+        _overlay_links(context, company_id, str(revision))
     install_workflow_header_alignment_guard("h1.object-detail-title", even_labor_columns=True)
 
 
@@ -272,7 +272,7 @@ def _install_object_detail_runtime(context: ObjectDetailContext) -> None:
 
 
 @st.fragment
-def _overlay_links(context: ObjectDetailContext, company_id: str, revision: str, source=None) -> None:
+def _overlay_links(context: ObjectDetailContext, company_id: str, revision: str) -> None:
     """Update only preview link state. The element and material DOM stays mounted."""
     from use_cases.estimation_overlay_runtime import submit_overlay_status
 
@@ -297,10 +297,9 @@ def _overlay_links(context: ObjectDetailContext, company_id: str, revision: str,
                                  default=0)
     elapsed = perf_counter() - state["signed_at"]
     if poll and state["urls"] is None and state["future"] is None and elapsed >= 1:
-        source = source or {}
-        state["future"] = submit_overlay_status(company_id=company_id, run_id=source.get("run_id", context.run_id),
-                                               estimate_id=source.get("estimate_id", context.estimate_id), revision=revision,
-                                               object_id=source.get("object_id", context.object_id))
+        state["future"] = submit_overlay_status(company_id=company_id, run_id=context.run_id,
+                                               estimate_id=context.estimate_id, revision=revision,
+                                               object_id=context.object_id)
 
 
 @st.fragment

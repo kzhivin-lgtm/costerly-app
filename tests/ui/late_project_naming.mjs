@@ -9,8 +9,6 @@ export async function checkLateProjectNaming(browser){
  await page.goto('http://127.0.0.1:8798/');await page.locator('iframe.is-ready').waitFor();
  const core=page.frameLocator('#costerly-app-frame');
  await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
- await core.locator('[data-costerly-screen="file_review"][data-costerly-render-id]').waitFor({state:'attached'});
- await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  assert.equal(await core.getByRole('textbox',{name:'Object name',exact:true}).inputValue(),'Object 1');
  await core.getByRole('button',{name:/^continue to project$/i}).click();
  const name=core.locator('[data-object-key="object-001"] .objects-pricing-name');await name.waitFor();

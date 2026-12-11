@@ -2,7 +2,7 @@ import pytest
 from copy import deepcopy
 from urllib.parse import parse_qs,urlsplit
 
-from screens.projects import _price_breakdown, _projects_table
+from screens.projects import _projects_table
 from use_cases.projects import load_projects_workspace
 
 
@@ -35,27 +35,6 @@ def test_history_keeps_distinct_source_files_without_an_extra_calculation_level(
     assert html.count('Drawing.pdf')==2
 
 
-def test_project_row_contains_identity_and_optional_client_only():
-    data = sample()
-    assert 'projects-client' not in _projects_table(data)
-    data['projects'][0]['client_organization_id'] = 'buyer'
-    data['clients'].append({'organization_id': 'buyer', 'name': 'Customer & Co'})
-    html = _projects_table(data)
-    root = html.split('class="projects-project-row"', 1)[1].split('</summary>', 1)[0]
-    assert '<bdi>Current project</bdi> <bdi class="projects-client">(Customer &amp; Co)</bdi>' in root
-    assert 'projects-project-head' not in html
-    assert 'projects-total' not in root and 'projects-pdf-link' not in root and '2026' not in root
-    assert html.count('class="projects-total"') == len(data['versions'])
-
-
-def test_version_row_keeps_local_time_in_compact_format_and_emphasizes_object_name():
-    data = sample()
-    data['versions'][0].update(approved_at='2026-12-10T23:34:00Z', timezone='Asia/Jerusalem')
-    html = _projects_table(data)
-    assert '<span class="projects-version-date">11.12.26 01:34</span>' in html
-    assert 'class="projects-object-name">Chair</th>' in html
-
-
 def test_optional_partner_has_unknown_display_group_without_inventing_source_metadata():
     data=sample();data['organizations']=[];data['projects'][0]['partner_organization_id']=None
     data['projects'][0]['name']=None;data['files']=[]
@@ -78,7 +57,7 @@ def test_history_escapes_names_and_rejects_active_url_schemes():
 
 @pytest.mark.parametrize('paired',[False,True])
 def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_names(monkeypatch,paired):
-    data=sample();tables={'organizations':data['organizations'],'project_history_projects':data['projects'],
+    data=sample();tables={'organizations':data['organizations'],'projects':data['projects'],
                          'project_files':data['files'],'project_history_visible':data['versions']}
     tables['project_history_visible'].append({**deepcopy(data['versions'][0]),'version_id':'bad','proposal_pdf_path':'foreign/p/bad.pdf'})
     if paired:
@@ -91,7 +70,6 @@ def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_nam
             assert 'snapshot,' not in columns and columns!='*'
             return self
         def eq(self,key,value):self.filters[key]=value;return self
-        def is_(self,key,value):assert (key,value)==('deleted_at','null');return self
         def order(self,*a):return self
         def range(self,start,end):self.start=start;return self
         def execute(self):
@@ -115,8 +93,8 @@ def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_nam
     for version in result['versions']:
         if version['version_id']=='bad':assert version['proposal_pdf_url'] is None;continue
         query=parse_qs(urlsplit(version['proposal_pdf_url']).query)
-        expected=f"Frozen project_V{version['version_number']}"
-        assert query['download']==[expected+'_Chair.pdf']
+        expected=f"Frozen project{'_Saved partner' if not paired else ''}_V{version['version_number']}"
+        assert query['download']==[expected+'.pdf']
         assert '2026-' not in query['download'][0]
         if paired:
             summary=parse_qs(urlsplit(version['proposal_summary_url']).query)
@@ -134,8 +112,6 @@ def test_partner_groups_isolate_owned_null_and_orphan_projects_without_mutating_
         {'project_id':'null','name':'No partner','partner_organization_id':None},
         {'project_id':'orphan','name':'Unavailable partner','partner_organization_id':'missing'},
     ]
-    data['versions'] += [{**data['versions'][0], 'project_id': key, 'version_id': f'{key}-version',
-                          'source_file_id': None} for key in ('q', 'null', 'orphan')]
     before=deepcopy(data)
     class Groups(HTMLParser):
         def __init__(self):super().__init__();self.stack=[];self.groups={}
@@ -154,30 +130,16 @@ def test_partner_groups_isolate_owned_null_and_orphan_projects_without_mutating_
     assert data==before
 
 
-def test_empty_projects_and_their_partner_groups_are_hidden():
-    data = sample()
-    data['projects'].append({'project_id': 'no-versions', 'name': 'Archived project', 'partner_organization_id': None})
-    assert 'Archived project' not in _projects_table(data)
-    assert 'data-partner-id="unknown"' not in _projects_table(data)
-    data['projects'][0]['partner_organization_id'] = None
-    assert 'data-partner-id="unknown"' in _projects_table(data)
-    data['versions'].clear()
-    assert 'projects-empty' in _projects_table(data)
-    assert 'data-partner-id=' not in _projects_table(data)
-    assert len(data['projects']) == 2
-
-
-def test_historical_revision_and_base_render_at_the_same_level():
+def test_revisions_nest_under_their_base_and_leaf_versions_have_no_disclosure():
     data=sample()
     data['versions'][1].update(base_version_id='v1',revision_number=1,version_display_number='1.1')
     before=deepcopy(data)
     html=_projects_table(data)
-    assert '<div class="projects-version projects-version-leaf" data-version-number="1" data-version-id="v1">' in html
-    assert 'projects-subversions' not in html
+    assert '<details class="projects-version" data-version-number="1" data-version-id="v1">' in html
+    assert '<div class="projects-subversions">' in html
     assert '<div class="projects-version projects-version-leaf" data-version-number="1.1" data-version-id="v2">' in html
     assert '<div class="projects-version projects-version-leaf" data-version-number="3" data-version-id="v3">' in html
-    assert html.count('Open Project')==3
-    assert html.count('Delete Estimate')==3
+    assert html.count('Open File Review')==3
     assert html.count('class="projects-file"')==2
     assert data==before
 
@@ -191,69 +153,6 @@ def test_a_single_source_file_still_retains_the_file_level():
     assert 'projects-calculation' not in html
 
 
-def test_combined_history_reuses_the_collapsed_file_group_and_prices():
-    data = sample()
-    name = 'Furniture 2.pdf + Furniture.pdf'
-    data['versions'].append({
-        **data['versions'][0], 'version_id': 'combined', 'source_file_id': None,
-        'combined_name': name, 'file_ids': ['file-a','file-b'], 'version_number': 4, 'summary': {'total': 25561},
-        'objects': [{'name': 'Wardrobe', 'quantity': 1, 'sale_price_unit': 4137, 'sale_price_total': 4137}],
-    })
-    html = _projects_table(data)
-    group = ('<details class="projects-file"><summary data-projects-disclosure>'
-             '<span class="projects-file-name" data-disclosure-title>' + name + '</span>')
-    assert html.index('data-source-file-id="file-b"') < html.index(group)
-    body = html.split(group, 1)[1].split('</table>', 1)[0]
-    assert 'data-version-id="combined"' in body and '<table class="projects-objects">' in body
-    header, opened = body.split('<div class="projects-version-list">', 1)
-    assert '₪25\u00a0561' in header and 'data-menu-version="combined"' in header
-    assert '₪4\u00a0137' in opened and 'projects-version-meta' not in opened
-    assert 'class="projects-combine-choice" type="checkbox" disabled' in body
-    assert 'data-file-ids="[&quot;file-a&quot;, &quot;file-b&quot;]"' in body
-
-
-def test_project_client_list_keeps_distinct_names_and_collapses_one_letter_edits():
-    data = sample()
-    data['projects'][0]['client_name'] = 'Company Office'
-    data['versions'][0]['issued_client'] = 'Company Office'
-    data['versions'][1]['project_metadata']['client'] = 'Company Off'
-    data['versions'][2]['project_metadata']['client'] = 'company  OficE'
-    html = _projects_table(data)
-    assert '(Company Office / Company Off)' in html
-    assert 'OficE' not in html
-
-
-@pytest.mark.parametrize('percent,net,vat,total', [
-    (None, 0, 306, 2006),
-    (3, 51, 315.18, 2066.18),
-    (20, 340, 367.2, 2407.2),
-])
-def test_breakdown_uses_frozen_arch_percent_and_net_amount(percent, net, vat, total):
-    version = {
-        'architectural_percent': percent,
-        'summary': {'vat': vat, 'total': total, 'architectural_items_net': net * .8,
-                    'architectural_installation_net': net * .2},
-        'project_costs': [{'object_key': 'delivery', 'sale_price_unit': 600},
-                          {'object_key': 'installation', 'sale_price_unit': 100}],
-    }
-    result = _price_breakdown(version)
-    assert f'<dt>Arch {percent or 0}%</dt><dd>₪{net}</dd>' in result
-    assert '<dt>Delivery</dt><dd>₪600</dd>' in result
-    assert '<dt>Installation</dt><dd>₪100</dd>' in result
-    assert f'<dt>VAT</dt><dd>₪{vat:,.0f}</dd>' in result
-    formatted_total = f'{total:,.0f}'.replace(',', '\u00a0')
-    assert f'<dt>Total incl. VAT</dt><dd>₪{formatted_total}</dd>' in result
-
-
-def test_table_omits_material_caption_and_uses_unit_and_total_excluding_vat():
-    data = sample()
-    data['versions'][0]['objects'][0]['materials'] = 'Visible panels: MDF'
-    html = _projects_table(data)
-    assert 'Visible panels' not in html
-    assert 'Unit price excl. VAT</th>' in html
-    assert 'Total excl. VAT</th>' in html
-
-
 def test_restore_uses_selected_frozen_preview_and_copies_only_after_ownership(monkeypatch):
     from types import SimpleNamespace
     from use_cases import project_version_restore as restore
@@ -262,7 +161,7 @@ def test_restore_uses_selected_frozen_preview_and_copies_only_after_ownership(mo
     snapshot={'calculation':{'estimate':{'company_id':'c'},'objects':[{'object_id':'object-1'}],'lines':[]},
               'file_review':{'objects':[{'object_id':'object-1','evidence_page_refs':[{'preview_ref':old.replace('issued','later')}]}]},
               'document':{'previews':{'object-1':old}}}
-    copies=[];rpc=[];owner={'allowed':True}
+    copies=[];rpc=[];access={'allowed':True,'deleted_at':None}
     class Client:
         def table(self,name):assert name=='project_versions';self.filters={};return self
         def select(self,_):return self
@@ -270,7 +169,8 @@ def test_restore_uses_selected_frozen_preview_and_copies_only_after_ownership(mo
         def limit(self,_):return self
         def execute(self):
             assert self.filters=={'company_id':'c','version_id':version_id}
-            return SimpleNamespace(data=[{'run_id':'run-old','snapshot':snapshot}] if owner['allowed'] else [])
+            version = {'run_id':'run-old','snapshot':snapshot,'deleted_at':access['deleted_at']}
+            return SimpleNamespace(data=[version] if access['allowed'] else [])
         def rpc(self,name,payload):
             assert name=='restore_project_version';rpc.append(payload)
             return SimpleNamespace(execute=lambda:SimpleNamespace(data={'run_id':'run_revision_'+request,'estimate_id':'draft'}))
@@ -280,9 +180,12 @@ def test_restore_uses_selected_frozen_preview_and_copies_only_after_ownership(mo
     assert result['estimate_id']=='draft'
     assert copies==[('c/run-old/object-1/issued.webp','c/run_revision_'+request+'/object-1/issued.webp')]
     assert rpc[0]['p_previews']=={'object-1':'storage://rfq-estimation-evidence/c/run_revision_'+request+'/object-1/issued.webp'}
-    owner['allowed']=False;copies.clear();rpc.clear()
-    with pytest.raises(PermissionError):restore.restore_project_version(company_id='c',version_id=version_id,request_id=request)
-    assert not copies and not rpc
+    copies.clear();rpc.clear()
+    for allowed, deleted_at in [(True, '2026-12-11T00:00:00Z'), (False, None)]:
+        access.update(allowed=allowed, deleted_at=deleted_at)
+        with pytest.raises(PermissionError):
+            restore.restore_project_version(company_id='c',version_id=version_id,request_id=request)
+        assert not copies and not rpc
 
 
 def test_failed_preview_copy_never_creates_a_working_estimate(monkeypatch):

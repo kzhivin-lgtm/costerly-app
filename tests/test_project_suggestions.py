@@ -25,7 +25,7 @@ def test_manual_edits_or_company_change_clear_a_stale_selected_id():
     assert canonical_key(" Unknown ") == ""
 
 
-def test_suggestion_catalog_pages_are_company_scoped_and_only_partners_are_suggested():
+def test_suggestion_catalog_pages_are_company_scoped_and_partner_only():
     from types import SimpleNamespace
     from use_cases.project_suggestions import load_project_suggestions
     reads=[]
@@ -33,24 +33,22 @@ def test_suggestion_catalog_pages_are_company_scoped_and_only_partners_are_sugge
         def __init__(self,table):self.table=table;self.filters={};self.offset=0
         def select(self,*args):return self
         def eq(self,key,value):self.filters[key]=value;return self
-        def or_(self,expression):self.filters["or"]=expression;return self
         def order(self,*args):return self
         def range(self,start,end):self.offset=start;return self
         def execute(self):
             expected={'company_id':'company'}
-            if self.table=='organizations':expected['or']='is_partner.eq.true,is_client.eq.true'
+            if self.table=='organizations':expected['is_partner']=True
             assert self.filters==expected
             reads.append((self.table,self.offset))
             count=1000 if self.offset==0 else 1
             key='organization_id' if self.table=='organizations' else 'project_id'
-            return SimpleNamespace(data=[{key:str(self.offset+i),'name':f'Name {self.offset+i}', 'is_partner':i!=0, 'is_client':i==0} for i in range(count)])
+            return SimpleNamespace(data=[{key:str(self.offset+i),'name':f'Name {self.offset+i}'} for i in range(count)])
     class Client:
         def table(self,name):return Query(name)
     result=load_project_suggestions(Client(),'company')
     assert result['company_id']=='company'
-    assert len(result['organizations'])==999 and len(result['clients'])==2
-    assert len(result['projects'])==1001
-    assert reads==[('organizations',0),('organizations',1000),('project_history_projects',0),('project_history_projects',1000)]
+    assert len(result['organizations'])==len(result['projects'])==1001
+    assert reads==[('organizations',0),('organizations',1000),('projects',0),('projects',1000)]
 
 
 def test_pending_project_caption_uses_company_markup_before_estimation_completes(monkeypatch):

@@ -30,7 +30,6 @@ def apply_base_css() -> None:
         """
         <style>
         __WORKFLOW_STATUS_CSS__
-        __ACTION_FEEDBACK_CSS__
 
         @font-face {
             font-family: "Garet";
@@ -690,8 +689,7 @@ def apply_base_css() -> None:
         }
 
         div[data-testid="stButton"] button,
-        div[data-testid="stFormSubmitButton"] button,
-        button.costerly-workflow-button {
+        div[data-testid="stFormSubmitButton"] button {
             min-height: var(--button-height-lg) !important;
             border-radius: var(--button-radius) !important;
             font-family: var(--font-mono) !important;
@@ -715,16 +713,14 @@ def apply_base_css() -> None:
         }
 
         div[data-testid="stButton"] button[kind="secondary"],
-        div[data-testid="stFormSubmitButton"] button,
-        button.costerly-workflow-button[kind="secondary"] {
+        div[data-testid="stFormSubmitButton"] button {
             background: var(--button-secondary-bg) !important;
             color: var(--button-secondary-text) !important;
             border-color: var(--button-secondary-border) !important;
         }
 
         div[data-testid="stButton"] button[kind="secondary"]:hover,
-        div[data-testid="stFormSubmitButton"] button:hover,
-        button.costerly-workflow-button[kind="secondary"]:hover {
+        div[data-testid="stFormSubmitButton"] button:hover {
             background: var(--button-secondary-bg-hover) !important;
             color: var(--color-text-strong) !important;
             border-color: rgba(128, 73, 198, 0.34) !important;
@@ -733,8 +729,7 @@ def apply_base_css() -> None:
         div[data-testid="stButton"] button:disabled,
         div[data-testid="stButton"] button[disabled],
         div[data-testid="stFormSubmitButton"] button:disabled,
-        div[data-testid="stFormSubmitButton"] button[disabled],
-        button.costerly-workflow-button:disabled {
+        div[data-testid="stFormSubmitButton"] button[disabled] {
             opacity: 0.56 !important;
             cursor: not-allowed !important;
         }
@@ -832,7 +827,6 @@ def apply_base_css() -> None:
         """
 
         .replace("__WORKFLOW_STATUS_CSS__", (Path(__file__).resolve().parents[1] / "ui/workflow_status.css").read_text())
-        .replace("__ACTION_FEEDBACK_CSS__", (Path(__file__).resolve().parents[1] / "ui/action_feedback.css").read_text())
         .replace("__GARET_BOOK_SRC__", garet_book_src)
         .replace("__GARET_HEAVY_SRC__", garet_heavy_src),
         unsafe_allow_html=True,

@@ -443,7 +443,7 @@ def test_streamlit_ready_message_carries_server_build_version():
     assert "build_version: str" not in source
 
 
-def test_auth_component_reports_safe_iframe_startup_phases(monkeypatch):
+def test_auth_component_reports_safe_iframe_startup_phases():
     component = (
         ROOT / "ui/browser_session_component/index.html"
     ).read_text()
@@ -557,12 +557,7 @@ def test_auth_component_reports_safe_iframe_startup_phases(monkeypatch):
     assert "if (!edits.length) return;" in object_detail_guard
     assert "/rest/v1/rpc/save_rfq_object_detail_draft" in object_detail_guard
     assert 'field: "object_quantity"' in object_detail_guard
-    from ui import js_guards
-
-    rendered_guard = []
-    monkeypatch.setattr(js_guards.components, "html", lambda markup, **_: rendered_guard.append(markup))
-    js_guards.install_object_detail_input_guard(run_id="run", estimate_id="estimate", object_id="object")
-    assert "object-detail-discard-modal" in rendered_guard[0]
+    assert "object-detail-discard-modal" in object_detail_guard
     assert "Are you sure you want to leave without saving?" in object_detail_guard
     assert "confirmDiscard" in object_detail_guard
     assert '"object_detail_approve_bridge"' in object_detail_guard

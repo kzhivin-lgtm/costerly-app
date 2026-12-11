@@ -851,14 +851,13 @@ def _set_objects_prices(*, estimate_id: str) -> None:
             project_name=state.data.get('project_name'), partner=state.data.get('design_partner', state.data.get('partner'))) if selected else None
         st.session_state['objects_confirmed_proposal_data'][estimate_id]['proposal_request_id'] = (
             previous.get('proposal_request_id') if same_basis else None) or uuid4().hex
+        st.session_state["objects_price_confirmation_id"] = st.session_state.get("objects_price_confirmation_id", 0) + 1
         _cache_routed_objects_data(estimate_id=estimate_id, data=state.data, data_error=None)
         st.session_state["final_approval_error"] = None
     except Exception as exc:
         st.session_state.setdefault("objects_set_price_basis", {}).pop(estimate_id, None)
         st.session_state.setdefault('objects_confirmed_proposal_data', {}).pop(estimate_id, None)
         st.session_state["final_approval_error"] = str(exc)
-    finally:
-        st.session_state["objects_price_confirmation_id"] = st.session_state.get("objects_price_confirmation_id", 0) + 1
 
 
 def _load_existing_proposal_url(*, company_id: str, estimate_id: str | None, data: dict) -> None:

@@ -167,7 +167,7 @@
       })();
     </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="all-projects-v6-b20261211114953-rollback" />
+    <meta name="costerly-wrapper-version" content="labor-v7.3.5-b20261211121639-rollback" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -365,7 +365,7 @@
         initialStatus.className = 'costerly-workflow-status';
         initialStatus.innerHTML = 'Loading<span class="costerly-waiting-dots">…</span>';
         initialMask.replaceChildren(initialStatus);
-        const BUILD_VERSION = "all-projects-v6-b20261211114953-rollback";
+        const BUILD_VERSION = "labor-v7.3.5-b20261211121639-rollback";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
@@ -946,27 +946,25 @@
                 covered: pendingTransition.covered,
               },
             });
-            if (!(pendingTransition.covered && pendingTransition.name === "combine_estimates")) {
-              pendingTransition.timeoutId = window.setTimeout(() => {
-                const index = pendingTransitions.indexOf(pendingTransition);
-                if (index < 0) return;
-                pendingTransitions.splice(index, 1);
-                mark("browser.transition_timeout", {
-                  status: "timeout",
-                  duration_ms: performance.now() - pendingTransition.startedAt,
-                  metadata: {
-                    transition: pendingTransition.name,
-                    transition_id: pendingTransition.id,
-                    source_screen: pendingTransition.sourceScreen,
-                    target_screen: pendingTransition.targetScreen,
-                    cycle_id: pendingTransition.cycleId,
-                    python_runs: pendingTransition.pythonRuns,
-                  },
-                });
-                if (ready) persistTimeline();
-                revalidateConnection();
-              }, 15000);
-            }
+            pendingTransition.timeoutId = window.setTimeout(() => {
+              const index = pendingTransitions.indexOf(pendingTransition);
+              if (index < 0) return;
+              pendingTransitions.splice(index, 1);
+              mark("browser.transition_timeout", {
+                status: "timeout",
+                duration_ms: performance.now() - pendingTransition.startedAt,
+                metadata: {
+                  transition: pendingTransition.name,
+                  transition_id: pendingTransition.id,
+                  source_screen: pendingTransition.sourceScreen,
+                  target_screen: pendingTransition.targetScreen,
+                  cycle_id: pendingTransition.cycleId,
+                  python_runs: pendingTransition.pythonRuns,
+                },
+              });
+              if (ready) persistTimeline();
+              revalidateConnection();
+            }, 15000);
             if (ready) persistTimeline();
             return;
           }
@@ -983,11 +981,6 @@
             const pendingTransition = pendingTransitions[transitionIndex];
             pendingTransitions.splice(transitionIndex, 1);
             window.clearTimeout(pendingTransition.timeoutId);
-            const reason = safeRouteValue(event.data.reason) || "target_render_error";
-            if (pendingTransition.id === coveredTransitionId && event.data.traceId === traceId &&
-                ["combine_failed", "version_restore_failed"].includes(reason)) {
-              coveredTransitionId = "";
-            }
             mark("browser.transition_failed", {
               status: "error",
               duration_ms: performance.now() - pendingTransition.startedAt,
@@ -996,7 +989,7 @@
                 transition_id: pendingTransition.id,
                 source_screen: pendingTransition.sourceScreen,
                 target_screen: pendingTransition.targetScreen,
-                reason,
+                reason: safeRouteValue(event.data.reason) || "target_render_error",
               },
             });
             if (ready) persistTimeline();
