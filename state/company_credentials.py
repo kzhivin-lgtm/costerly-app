@@ -12,6 +12,9 @@ from config import get_optional_secret
 
 SCOPED_AUTH_DOMAIN = "accounts.costerly.ai"
 CONTACT_EMAIL_CLAIM = "costerly_contact_email"
+SIGNUP_CODE_LENGTH_CLAIM = "costerly_signup_code_length"
+MIN_SIGNUP_CODE_LENGTH = 6
+MAX_SIGNUP_CODE_LENGTH = 10
 DEFAULT_COMPANY_MAIL_FROM = "Costerly AI <no-reply@auth.costerly.ai>"
 
 
@@ -36,9 +39,21 @@ def reserve_company_mail(client, kind: str, scope_hash: str) -> bool:
 
 def _signup_verification_code(signup) -> str:
     code = signup.properties.email_otp
-    if not re.fullmatch(r"[0-9]{6}", code or ""):
-        raise RuntimeError("Supabase did not return a signup code")
+    if not isinstance(code, str) or not (
+        MIN_SIGNUP_CODE_LENGTH <= len(code) <= MAX_SIGNUP_CODE_LENGTH
+        and re.fullmatch(r"[0-9]+", code)
+    ):
+        raise RuntimeError("Supabase returned an unsupported signup code format")
     return code
+
+
+def record_signup_code_format(client, user_id: str, contact_email: str, code: str) -> None:
+    client.auth.admin.update_user_by_id(user_id, {
+        "app_metadata": {
+            CONTACT_EMAIL_CLAIM: contact_email.strip().lower(),
+            SIGNUP_CODE_LENGTH_CLAIM: len(code),
+        },
+    })
 
 
 def provision_company_credentials(client, email: str, password: str) -> tuple[str, str, str]:
@@ -56,7 +71,9 @@ def provision_company_credentials(client, email: str, password: str) -> tuple[st
                 raise
         else:
             user_id = str(created.user.id)
-            return user_id, contact_email, renew_company_signup_code(client, user_id, contact_email)
+            code = renew_company_signup_code(client, user_id, contact_email)
+            record_signup_code_format(client, user_id, contact_email, code)
+            return user_id, contact_email, code
 
     login_email = f"{secrets.token_hex(24)}@{SCOPED_AUTH_DOMAIN}"
     signup = client.auth.admin.generate_link({
@@ -66,9 +83,7 @@ def provision_company_credentials(client, email: str, password: str) -> tuple[st
     })
     code = _signup_verification_code(signup)
     user_id = str(signup.user.id)
-    client.auth.admin.update_user_by_id(user_id, {
-        "app_metadata": {CONTACT_EMAIL_CLAIM: contact_email},
-    })
+    record_signup_code_format(client, user_id, contact_email, code)
     client.table("company_scoped_accounts").insert({
         "user_id": user_id,
         "contact_email": contact_email,

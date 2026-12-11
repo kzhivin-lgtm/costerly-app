@@ -420,19 +420,61 @@ def install_auth_form_interactions() -> None:
             });
           }
 
+          function syncSignupCodeDigits(input, cells) {
+            const focused = doc.activeElement === input;
+            const start = input.selectionStart ?? 0;
+            const end = input.selectionEnd ?? start;
+            const current = Math.min(start, cells.length - 1);
+            cells.forEach((cell, index) => {
+              const digit = input.value[index] || '';
+              if (cell.textContent !== digit) cell.textContent = digit;
+              cell.classList.toggle('auth-code-selected', focused && index >= start && index < end);
+              cell.classList.toggle('auth-code-current', focused && start === end && index === current);
+            });
+          }
+
           function bindSignupConfirmation() {
-            const form = doc.querySelector('div[data-testid="stForm"]:has(input[aria-label="Verification code"])');
-            if (!form) return;
+            const format = doc.querySelector('[data-signup-code-length]');
+            const form = format?.closest('div[data-testid="stForm"]');
+            const input = form?.querySelector('input[autocomplete="one-time-code"]');
+            if (!input) return;
             doc.getElementById('costerly-auth-sign-in-shell')?.remove();
+            const length = Number(format.dataset.signupCodeLength);
+            const field = input.closest('[data-testid="stTextInputRootElement"]');
+            const currentCells = field?.querySelector('.auth-signup-code-cells');
+            if (field && currentCells?.childElementCount !== length) {
+              const cells = doc.createElement('span');
+              cells.className = 'auth-signup-code-cells';
+              cells.setAttribute('aria-hidden', 'true');
+              for (let index = 0; index < length; index++) cells.appendChild(doc.createElement('span'));
+              currentCells?.remove();
+              field.prepend(cells);
+              field.style.setProperty('--signup-code-length', String(length));
+            }
+            if (input.dataset.costerlyCodeBound !== '1') {
+              input.dataset.costerlyCodeBound = '1';
+              input.inputMode = 'numeric';
+              const syncDigits = () => syncSignupCodeDigits(input, field?.querySelectorAll('.auth-signup-code-cells > span') || []);
+              ['input', 'focus', 'blur', 'select', 'click', 'keyup'].forEach((name) => {
+                input.addEventListener(name, syncDigits);
+              });
+              input.addEventListener('keydown', (event) => {
+                if (event.key !== 'Enter' || event.isComposing) return;
+                event.preventDefault();
+                form.querySelector('button[kind="primaryFormSubmit"]')?.click();
+              });
+            }
+            syncSignupCodeDigits(input, field?.querySelectorAll('.auth-signup-code-cells > span') || []);
             for (const button of form.querySelectorAll('div[data-testid="stFormSubmitButton"] button')) {
               if (button.dataset.costerlyLoadingBound === '1') continue;
               const label = button.textContent.trim();
-              const confirming = label === 'Confirm email';
+              const confirming = label === 'Confirm Email';
               if (!confirming && label !== 'Send a new code') continue;
               button.dataset.costerlyLoadingBound = '1';
               button.addEventListener('click', () => {
-                const code = form.querySelector('input[aria-label="Verification code"]')?.value.trim() || '';
-                if (confirming && !/^[0-9]{6}$/.test(code)) return;
+                const code = form.querySelector('input[autocomplete="one-time-code"]')?.value.trim() || '';
+                const expected = Number(form.querySelector('[data-signup-code-length]')?.dataset.signupCodeLength);
+                if (confirming && (code.length !== expected || !/^[0-9]+$/.test(code))) return;
                 window.setTimeout(() => beginAuthOperation(button, confirming ? 'Confirming email...' : 'Sending code...'), 0);
               });
             }
@@ -780,6 +822,92 @@ def apply_auth_css() -> None:
         .stApp:has(.auth-screen-active) div[data-testid="stForm"] input::placeholder {
             color: #817A85 !important;
             -webkit-text-fill-color: #817A85 !important;
+        }
+
+        .stApp:has(.auth-screen-active) [data-testid="stElementContainer"]:has([data-signup-code-length]) {
+            display: none !important;
+        }
+
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInputRootElement"]:has(> .auth-signup-code-cells) {
+            --signup-code-gap: clamp(4px, 1.1vw, 12px);
+            --signup-code-cell: clamp(18px, calc(59vw / var(--signup-code-length)), 53px);
+            position: relative;
+            width: calc((var(--signup-code-cell) + var(--signup-code-gap)) * var(--signup-code-length) - var(--signup-code-gap)) !important;
+            height: 64px !important;
+            margin-inline: auto !important;
+            overflow: visible !important;
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+        }
+
+        .auth-signup-code-cells {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            grid-template-columns: repeat(var(--signup-code-length), 1fr);
+            gap: var(--signup-code-gap);
+            pointer-events: none;
+        }
+
+        .auth-signup-code-cells > span {
+            display: grid;
+            place-items: center;
+            border: 1px solid #CEC5D1;
+            border-radius: 9px;
+            background: #FFF;
+            color: #8049C6;
+            font-family: var(--font-sans);
+            font-size: clamp(18px, 5.4vw, 28px);
+            font-weight: 700;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .auth-signup-code-cells > .auth-code-current,
+        .auth-signup-code-cells > .auth-code-selected {
+            border-color: #8049C6;
+        }
+
+        .auth-signup-code-cells > .auth-code-selected {
+            background: #F2EAFB;
+        }
+
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInputRootElement"]:has(> .auth-signup-code-cells) > div {
+            overflow: visible !important;
+            background: transparent !important;
+            box-shadow: none !important;
+        }
+
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInputRootElement"]:has(> .auth-signup-code-cells) input[autocomplete="one-time-code"] {
+            --signup-code-inset: calc((var(--signup-code-cell) - 1ch) / 2);
+            position: relative;
+            z-index: 1;
+            width: calc(100% + var(--signup-code-inset) + var(--signup-code-gap) + 2px) !important;
+            height: 64px !important;
+            padding: 0 0 0 var(--signup-code-inset) !important;
+            background: transparent !important;
+            color: transparent !important;
+            -webkit-text-fill-color: transparent !important;
+            caret-color: transparent !important;
+            font-family: var(--font-sans) !important;
+            font-size: clamp(18px, 5.4vw, 28px) !important;
+            font-weight: 700 !important;
+            font-variant-numeric: tabular-nums;
+            text-align: left !important;
+            letter-spacing: calc(var(--signup-code-cell) + var(--signup-code-gap) - 1ch);
+        }
+
+        .auth-signup-code-cells + input::selection {
+            background: transparent;
+        }
+
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"]:has([data-signup-code-length]) {
+            padding-bottom: 19px !important;
+        }
+
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"]:has([data-signup-code-length]) button[kind="secondaryFormSubmit"] p {
+            font-size: 13px !important;
         }
 
         .stApp:has(.auth-screen-active) div[data-testid="stForm"] input:-webkit-autofill,

@@ -166,9 +166,12 @@ timing receipt, as restoration performs no fresh recognition.
 
 ## All Projects V8, owner approved 11 December 2026
 
-Registration and joining by invitation use the six-digit code sent to the
-contact email. The existing tab displays the code field, invalid or expired
-codes support retry, and the same registration can resume after a reload.
+Registration and joining by invitation use the numeric code sent to the
+contact email. One field displays a centered row of tall cells. Each large
+purple digit is centered in its cell and uses the project typeface. Paste
+can fill the entire code. Send a new code sits at the left below the cells.
+Confirm Email uses the Sign in button style. Enter in the field confirms
+the code. The current tab supports retry and reload.
 Confirmation opens Company Profile after the existing membership transaction.
 Sign in has Email and Password. The existing password recovery continues to
 identify the company in each email. Previously sent confirmation links remain valid.

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 import html
 import json
@@ -50,10 +50,14 @@ from ui.browser_session import (
 from state.session_resume import restore_resume_session, seal_resume_session
 from state.company_credentials import (
     CONTACT_EMAIL_CLAIM,
+    MAX_SIGNUP_CODE_LENGTH,
+    MIN_SIGNUP_CODE_LENGTH,
     SCOPED_AUTH_DOMAIN,
+    SIGNUP_CODE_LENGTH_CLAIM,
     company_accounts_for_email,
     company_mail_configured,
     provision_company_credentials,
+    record_signup_code_format,
     reserve_company_mail,
     renew_company_signup_code,
     send_company_confirmation,
@@ -102,6 +106,7 @@ class SignupConfirmation:
     login_email: str
     contact_email: str
     organization_name: str | None
+    code_length: int = MIN_SIGNUP_CODE_LENGTH
 
 
 class ExistingLoginPasswordError(ValueError):
@@ -667,7 +672,7 @@ def begin_verified_sign_up(
         raise ValueError("Enter your contact email address")
     token_hash = invite_token_hash(invitation.token)
     if not reserve_company_mail(server, "company_signup", token_hash):
-        raise ValueError("Wait a minute before requesting another verification email")
+        raise ValueError("Wait a minute before trying registration again")
     # Each invitation uses its own Auth identity. A new attempt cannot change
     # the password or confirmation token for a different company account.
     user_id, login_email, code = provision_company_credentials(server, contact_email, password)
@@ -681,7 +686,7 @@ def begin_verified_sign_up(
         documents=documents,
     )
     st.session_state.signup_confirmation = SignupConfirmation(
-        attempt, token_hash, user_id, login_email, contact_email, organization_name,
+        attempt, token_hash, user_id, login_email, contact_email, organization_name, len(code),
     )
     st.query_params["signup_attempt"] = attempt
     try:
@@ -713,12 +718,16 @@ def _signup_confirmation(invitation: InvitationContext | None) -> SignupConfirma
     user_id = str(pending["user_id"])
     user = server.auth.admin.get_user_by_id(user_id).user
     login_email = str(pending["email"])
-    contact_email = (getattr(user, "app_metadata", None) or {}).get(CONTACT_EMAIL_CLAIM)
+    metadata = getattr(user, "app_metadata", None) or {}
+    contact_email = metadata.get(CONTACT_EMAIL_CLAIM)
     if not contact_email or str(getattr(user, "email", "")).casefold() != login_email.casefold():
         return None
+    code_length = metadata.get(SIGNUP_CODE_LENGTH_CLAIM)
+    if not isinstance(code_length, int) or not MIN_SIGNUP_CODE_LENGTH <= code_length <= MAX_SIGNUP_CODE_LENGTH:
+        code_length = MIN_SIGNUP_CODE_LENGTH
     signup = SignupConfirmation(
         attempt, token_hash, user_id, login_email, contact_email,
-        pending.get("represented_organization_name"),
+        pending.get("represented_organization_name"), code_length,
     )
     st.session_state.signup_confirmation = signup
     return signup
@@ -731,8 +740,8 @@ def _submit_signup_code() -> None:
     st.session_state.pop("signup_confirmation_error", None)
     st.session_state.pop("signup_confirmation_notice", None)
     code = str(st.session_state.get("signup_verification_code") or "").strip()
-    if not re.fullmatch(r"[0-9]{6}", code):
-        st.session_state.signup_confirmation_error = "Enter the six-digit code from your email"
+    if len(code) != signup.code_length or not re.fullmatch(r"[0-9]+", code):
+        st.session_state.signup_confirmation_error = f"Enter the {signup.code_length}-digit code from your email"
         return
     try:
         response = _auth_client().auth.verify_otp({
@@ -772,6 +781,9 @@ def _resend_signup_code() -> None:
             st.session_state.signup_confirmation_error = "Wait a minute before requesting another code"
             return
         code = renew_company_signup_code(server, signup.user_id, signup.login_email)
+        if len(code) != signup.code_length:
+            record_signup_code_format(server, signup.user_id, signup.contact_email, code)
+            st.session_state.signup_confirmation = replace(signup, code_length=len(code))
         send_company_confirmation(signup.contact_email, signup.organization_name, code)
     except Exception:
         st.session_state.signup_confirmation_error = "We couldn't send a new code. Try again in a moment"
@@ -811,23 +823,25 @@ def render_email_verification_pending() -> None:
 
 
 def render_signup_confirmation(signup: SignupConfirmation) -> None:
-    _render_auth_heading("Confirm your email")
-    with st.form("signup_confirmation_code"):
+    _render_auth_heading("Confirm Your Email")
+    with st.form("signup_confirmation_code", enter_to_submit=False):
         st.caption(f"Enter the code sent to {signup.contact_email}")
+        st.markdown(f'<span data-signup-code-length="{signup.code_length}" hidden></span>', unsafe_allow_html=True)
         st.text_input(
             "Verification code",
             key="signup_verification_code",
-            max_chars=6,
+            max_chars=signup.code_length,
             autocomplete="one-time-code",
+            label_visibility="collapsed",
         )
+        st.form_submit_button("Send a new code", on_click=_resend_signup_code)
         error = st.session_state.get("signup_confirmation_error")
         notice = st.session_state.get("signup_confirmation_notice")
         render_auth_form_feedback(error or notice, kind="error" if error else "notice")
         st.form_submit_button(
-            "Confirm email", type="primary", use_container_width=True,
+            "Confirm Email", type="primary", use_container_width=True,
             on_click=_submit_signup_code,
         )
-        st.form_submit_button("Send a new code", on_click=_resend_signup_code)
 
 
 def render_email_confirmation_error() -> None:

@@ -241,7 +241,7 @@ def test_one_accepted_signup_advances_directly_to_verification(monkeypatch):
 
     assert calls == ["signup"]
     rendered = "\n".join(item.value for item in app.markdown)
-    assert "Confirm your email" in rendered
+    assert "Confirm Your Email" in rendered
     assert app.text_input(key="signup_verification_code").value == ""
     assert not any(b.label == "Create Company Account" for b in app.button)
 
@@ -307,7 +307,7 @@ def test_confirmation_rejects_wrong_codes_and_stores_only_the_pending_users_sess
     state.signup_verification_code = "123"
     company_auth._submit_signup_code()
     assert not calls
-    assert "six-digit" in state.signup_confirmation_error
+    assert "6-digit" in state.signup_confirmation_error
     state.signup_verification_code = "111111"
     company_auth._submit_signup_code()
     assert "invalid or expired" in state.signup_confirmation_error
@@ -361,7 +361,7 @@ def test_existing_contact_can_register_separate_company_credentials(monkeypatch,
         generated_links.append(payload)
         return SimpleNamespace(
             user=SimpleNamespace(id=f"new-user-{len(generated_links)}"),
-            properties=SimpleNamespace(email_otp="012345"),
+            properties=SimpleNamespace(email_otp="01234567"),
         )
 
     def insert(row, *, returning):
@@ -400,9 +400,10 @@ def test_existing_contact_can_register_separate_company_credentials(monkeypatch,
         assert terms["user_id"] == contact["user_id"]
         assert terms["invitation_kind"] == kind
         assert messages[0]["to"] == ["Shared@example.com"]
-        assert "012345" in messages[0]["text"]
+        assert "01234567" in messages[0]["text"]
         assert "https://" not in messages[0]["text"]
     assert st.session_state.signup_confirmation.contact_email == "Shared@example.com"
+    assert st.session_state.signup_confirmation.code_length == 8
 
 
 def test_first_company_registration_uses_the_contact_email(monkeypatch):
@@ -419,7 +420,11 @@ def test_first_company_registration_uses_the_contact_email(monkeypatch):
         events.append(payload)
         return SimpleNamespace(user=user, properties=SimpleNamespace(email_otp="012345"))
 
-    admin = SimpleNamespace(create_user=create_user, generate_link=generate_link)
+    admin = SimpleNamespace(
+        create_user=create_user,
+        generate_link=generate_link,
+        update_user_by_id=lambda user_id, metadata: events.append((user_id, metadata)),
+    )
     server = SimpleNamespace(auth=SimpleNamespace(admin=admin))
     monkeypatch.setattr(company_credentials, "company_accounts_for_email", lambda *_: [])
 
@@ -435,6 +440,10 @@ def test_first_company_registration_uses_the_contact_email(monkeypatch):
             "app_metadata": {company_credentials.CONTACT_EMAIL_CLAIM: email},
         },
         {"type": "signup", "email": email},
+        (user.id, {"app_metadata": {
+            company_credentials.CONTACT_EMAIL_CLAIM: email,
+            company_credentials.SIGNUP_CODE_LENGTH_CLAIM: 6,
+        }}),
     ]
 
 

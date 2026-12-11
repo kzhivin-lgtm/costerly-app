@@ -96,7 +96,9 @@ def configure_signup_code_flow():
  def read_user(user_id):
   assert user_id==SIGNUP_USER
   signup=json.loads(signup_path.read_text())
-  return SimpleNamespace(user=SimpleNamespace(id=SIGNUP_USER,email=SIGNUP_ALIAS,app_metadata={auth.CONTACT_EMAIL_CLAIM:signup['email']}))
+  return SimpleNamespace(user=SimpleNamespace(id=SIGNUP_USER,email=SIGNUP_ALIAS,app_metadata={
+   auth.CONTACT_EMAIL_CLAIM:signup['email'],auth.SIGNUP_CODE_LENGTH_CLAIM:len(signup['code']),
+  }))
 
  auth.require_public_invitation_request=lambda:None
  auth.invitation_from_url=lambda:invitation
@@ -106,7 +108,8 @@ def configure_signup_code_flow():
  auth._server_client=lambda:SimpleNamespace(auth=SimpleNamespace(admin=SimpleNamespace(get_user_by_id=read_user)))
  auth.reserve_company_mail=lambda *_:True
  auth.provision_company_credentials=lambda *_:(SIGNUP_USER,SIGNUP_ALIAS,'012345')
- auth.renew_company_signup_code=lambda *_:'065432'
+ auth.renew_company_signup_code=lambda *_:'06543210'
+ auth.record_signup_code_format=lambda *_:None
  auth.record_pending_registration=record_signup
  auth.pending_registration_for_invitation=pending_signup
  auth.send_company_confirmation=send_code
