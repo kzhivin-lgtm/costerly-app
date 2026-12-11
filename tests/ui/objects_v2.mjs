@@ -757,7 +757,7 @@ try{
  const restoreProject=core.locator('[data-project-id="history-project"]');
  await clickDisclosure(restoreProject.locator(':scope > summary'));
  const restoreFile=restoreProject.locator('[data-source-file-id="source-a"]');await clickDisclosure(restoreFile.locator(':scope > summary'));
- const revisionLeaf=restoreFile.locator('[data-version-id="history-revision"]');
+ const revisionLeaf=restoreFile.locator('.projects-version[data-version-id="history-revision"]');
  assert.equal(await revisionLeaf.locator(':scope > summary').count(),0);
  const indent=await revisionLeaf.evaluate(n=>getComputedStyle(n.closest('.projects-version-list')).marginLeft);assert.equal(indent,'22px');
  await revisionLeaf.locator('.projects-version-menu > summary').click();
@@ -768,7 +768,7 @@ try{
  const retryProject=core.locator('[data-project-id="history-project"]');
  if(!(await retryProject.evaluate(n=>n.open)))await clickDisclosure(retryProject.locator(':scope > summary'));
  const retryFile=retryProject.locator('[data-source-file-id="source-a"]');if(!(await retryFile.evaluate(n=>n.open)))await clickDisclosure(retryFile.locator(':scope > summary'));
- const retryLeaf=retryFile.locator('[data-version-id="history-revision"]');
+ const retryLeaf=retryFile.locator('.projects-version[data-version-id="history-revision"]');
  await retryLeaf.locator('.projects-version-menu > summary').click();
  await retryLeaf.locator('.projects-open-project').click();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
