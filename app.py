@@ -23,6 +23,7 @@ from ui.screen_transition import screen_transition_marker_html
 from state.company_auth import (
     company_auth_enabled,
     current_company_access,
+    invalidate_company_access,
     invitation_from_url,
     render_account_control,
     render_company_account,
@@ -324,6 +325,20 @@ def _signal_ready(trace, screen: str, *, company_id: str | None = None) -> None:
     trace.event("server.run_complete")
 
 
+def _complete_verified_registration(user_id: str) -> bool:
+    client = get_supabase_client()
+    if pending_registration_for_user(client, user_id) is None:
+        return False
+    complete_pending_registration(client, user_id)
+    invalidate_company_access()
+    st.session_state.pop("pending_verification_email", None)
+    st.session_state.pop("auth_confirmation_complete", None)
+    st.session_state.pop("auth_confirmation_error", None)
+    if "auth_flow" in st.query_params:
+        del st.query_params["auth_flow"]
+    return True
+
+
 def _render_screen(
     screen: str,
     company_id: str,
@@ -558,20 +573,7 @@ def main() -> None:
             return
         if legal_consent_enabled() and access.company_id is None:
             try:
-                pending_registration = pending_registration_for_user(
-                    get_supabase_client(),
-                    access.user_id,
-                )
-                if pending_registration is not None:
-                    complete_pending_registration(
-                        get_supabase_client(),
-                        access.user_id,
-                    )
-                    st.session_state.pop("pending_verification_email", None)
-                    st.session_state.pop("auth_confirmation_complete", None)
-                    st.session_state.pop("auth_confirmation_error", None)
-                    if "auth_flow" in st.query_params:
-                        del st.query_params["auth_flow"]
+                if _complete_verified_registration(access.user_id):
                     st.rerun()
             except Exception:
                 st.error(

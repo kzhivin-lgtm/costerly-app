@@ -164,6 +164,18 @@ historical restored drafts retain their frozen cost basis. Historical snapshots,
 PDF/XLS remain immutable. Restored File Review must load without an OCR-cycle
 timing receipt, as restoration performs no fresh recognition.
 
+## All Projects V8.2, owner approved 11 December 2026
+
+The code field accepts click, keyboard and whole-code paste on its first render.
+A complete paste clears the obsolete length error and has no focus outline.
+An incomplete code stays on the form. Confirming a complete code shows the
+shared transition cover with animated dots until Company Profile is ready or
+the form returns with the provider error. A registration completes once in
+the original tab. Resend and supported code lengths stay available.
+The confirmation email uses the approved compact design, a selectable code,
+the sender name `costerly.ai` and the subject `your verification code`.
+The Gmail iPhone dark layout remains readable with the approved colors.
+
 ## All Projects V8.1, owner approved 11 December 2026
 
 Registration and joining by invitation use the numeric code sent to the

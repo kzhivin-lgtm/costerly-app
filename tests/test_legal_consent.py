@@ -1,4 +1,5 @@
 from pathlib import Path
+from email.utils import parseaddr
 import hashlib
 import inspect
 from types import SimpleNamespace
@@ -8,10 +9,47 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 from supabase_auth.errors import AuthApiError
 
-from state import company_auth, legal_consent
+from state import company_auth, company_credentials, legal_consent
 
 
 ROOT = Path(__file__).parents[1]
+
+
+def test_signup_mail_uses_approved_light_template_and_inline_brand(monkeypatch):
+    messages = []
+
+    class Mail:
+        def __init__(self, *, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def post(self, url, *, headers, json):
+            messages.append((url, json))
+            return SimpleNamespace(is_success=True)
+
+    monkeypatch.setattr(company_credentials.httpx, "Client", Mail)
+    monkeypatch.setattr(company_credentials, "_resend_key", lambda: "test-key")
+    monkeypatch.setattr(company_credentials, "get_optional_secret", lambda name, default=None: default)
+    company_credentials.send_company_confirmation("owner@example.invalid", "Oak & <Studio>", "02481639")
+    url, message = messages.pop()
+    assert url == "https://api.resend.com/emails"
+    assert parseaddr(message["from"]) == ("costerly.ai", "no-reply@auth.costerly.ai")
+    assert message["subject"] == "your verification code"
+    assert 'name="color-scheme" content="light only"' in message["html"]
+    assert "Oak &amp; &lt;Studio&gt;" in message["html"]
+    assert "<Studio>" not in message["html"]
+    assert message["html"].count("02481639") == 1
+    assert message["text"].endswith("02481639")
+    assert message["attachments"][0]["content_id"] == "costerly-mark"
+
+    company_credentials.send_company_confirmation("staff@example.invalid", None, "012345")
+    _, invitation = messages.pop()
+    assert "to join your company" in invitation["text"]
 
 
 class _Rows:
@@ -381,7 +419,7 @@ def test_existing_contact_can_register_separate_company_credentials(monkeypatch,
     monkeypatch.setattr(company_auth, "reserve_company_mail", lambda *_: True)
     monkeypatch.setattr(company_credentials, "company_accounts_for_email", lambda *_: [{"company_id": "existing"}])
     monkeypatch.setattr(company_auth, "record_pending_registration", lambda _, **kw: events.append(("terms", kw)) or _signup_confirmation().attempt)
-    monkeypatch.setattr(company_credentials, "_send_company_messages", lambda messages: events.append(("mail", messages)))
+    monkeypatch.setattr(company_credentials, "_send_company_messages", lambda messages, *, sender_name: events.append(("mail", messages)))
 
     for new_password in ("NewCompany123", "Different456"):
         company_auth.begin_verified_sign_up(

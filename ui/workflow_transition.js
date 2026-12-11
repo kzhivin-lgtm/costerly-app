@@ -59,6 +59,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
     };
     const routes = {
         version_refresh: "upload",
+        signup_confirmation: "account",
         new_estimate: "upload",
         last_estimate: "file_review",
         projects_to_file_review: "file_review",
@@ -356,8 +357,10 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
 
     function begin(name, id) {
         const target = routes[name];
+        const loginTransition = displayed?.screen === "login" &&
+            (name === "version_refresh" || name === "signup_confirmation");
         if ((!enabled && name !== "version_refresh") || pending || !target ||
-            (!selectors[displayed?.screen] && !(name === "version_refresh" && displayed?.screen === "login"))) return false;
+            (!selectors[displayed?.screen] && !loginTransition)) return false;
         const cover = doc.createElement("div");
         cover.id = "costerly-workflow-transition";
         cover.tabIndex = -1;
@@ -386,6 +389,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
                 : name === "last_estimate" ? "Opening Last Estimate…"
                     : local ? "Loading…" : "Opening " + names[target] + "…";
         if (name === "combine_estimates") status.textContent = "Combining Estimates…";
+        if (name === "signup_confirmation") status.textContent = "Confirming email…";
         const waitingText = status.textContent;
         if (name !== "object_detail_approve_to_objects" && /(?:…|\.\.\.)$/.test(waitingText)) {
             status.textContent = waitingText.replace(/(?:…|\.\.\.)$/, "");

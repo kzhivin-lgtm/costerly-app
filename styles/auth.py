@@ -188,6 +188,7 @@ def install_auth_form_interactions() -> None:
             if (!form?.classList.contains('costerly-auth-loading')) return;
             form.classList.remove('costerly-auth-loading');
             form.removeAttribute('aria-busy');
+            delete form.dataset.costerlyAuthOperation;
             form.querySelectorAll('input').forEach((input) => {
               input.readOnly = false;
               input.removeAttribute('aria-disabled');
@@ -217,6 +218,7 @@ def install_auth_form_interactions() -> None:
             if (!form || form.classList.contains('costerly-auth-loading')) return;
             const originalLabel = button.textContent.trim();
             button.dataset.costerlyOriginalLabel = originalLabel;
+            form.dataset.costerlyAuthOperation = originalLabel;
             form.classList.add('costerly-auth-loading');
             form.setAttribute('aria-busy', 'true');
             form.querySelectorAll('input').forEach((input) => {
@@ -420,8 +422,14 @@ def install_auth_form_interactions() -> None:
             });
           }
 
-          function syncSignupCodeDigits(input, cells) {
+          function completeSignupCode(input, length) {
+            return input.value.length === length && /^[0-9]+$/.test(input.value);
+          }
+
+          function syncSignupCodeDigits(input, field, cells) {
             const focused = doc.activeElement === input;
+            const complete = completeSignupCode(input, cells.length);
+            field?.classList.toggle('auth-signup-code-complete', complete);
             const start = input.selectionStart ?? 0;
             const end = input.selectionEnd ?? start;
             const current = Math.min(start, cells.length - 1);
@@ -429,7 +437,7 @@ def install_auth_form_interactions() -> None:
               const digit = input.value[index] || '';
               if (cell.textContent !== digit) cell.textContent = digit;
               cell.classList.toggle('auth-code-selected', focused && index >= start && index < end);
-              cell.classList.toggle('auth-code-current', focused && start === end && index === current);
+              cell.classList.toggle('auth-code-current', !complete && focused && start === end && index === current);
             });
           }
 
@@ -438,6 +446,9 @@ def install_auth_form_interactions() -> None:
             const form = format?.closest('div[data-testid="stForm"]');
             const input = form?.querySelector('input[autocomplete="one-time-code"]');
             if (!input) return;
+            if (['Create Company Account', 'Create account'].includes(form.dataset.costerlyAuthOperation)) {
+              endAuthOperation(form);
+            }
             doc.getElementById('costerly-auth-sign-in-shell')?.remove();
             const length = Number(format.dataset.signupCodeLength);
             const field = input.closest('[data-testid="stTextInputRootElement"]');
@@ -454,8 +465,14 @@ def install_auth_form_interactions() -> None:
             if (input.dataset.costerlyCodeBound !== '1') {
               input.dataset.costerlyCodeBound = '1';
               input.inputMode = 'numeric';
-              const syncDigits = () => syncSignupCodeDigits(input, field?.querySelectorAll('.auth-signup-code-cells > span') || []);
-              ['input', 'focus', 'blur', 'select', 'click', 'keyup'].forEach((name) => {
+              const syncDigits = () => syncSignupCodeDigits(input, field, field?.querySelectorAll('.auth-signup-code-cells > span') || []);
+              input.addEventListener('input', () => {
+                syncDigits();
+                if (completeSignupCode(input, field.querySelectorAll('.auth-signup-code-cells > span').length)) {
+                  dismissOperationError(input);
+                }
+              });
+              ['focus', 'blur', 'select', 'click', 'keyup'].forEach((name) => {
                 input.addEventListener(name, syncDigits);
               });
               input.addEventListener('keydown', (event) => {
@@ -464,7 +481,7 @@ def install_auth_form_interactions() -> None:
                 form.querySelector('button[kind="primaryFormSubmit"]')?.click();
               });
             }
-            syncSignupCodeDigits(input, field?.querySelectorAll('.auth-signup-code-cells > span') || []);
+            syncSignupCodeDigits(input, field, field?.querySelectorAll('.auth-signup-code-cells > span') || []);
             for (const button of form.querySelectorAll('div[data-testid="stFormSubmitButton"] button')) {
               if (button.dataset.costerlyLoadingBound === '1') continue;
               const kind = button.getAttribute('kind');
@@ -472,10 +489,7 @@ def install_auth_form_interactions() -> None:
               if (!confirming && kind !== 'secondaryFormSubmit') continue;
               button.dataset.costerlyLoadingBound = '1';
               button.addEventListener('click', () => {
-                const code = form.querySelector('input[autocomplete="one-time-code"]')?.value.trim() || '';
-                const expected = Number(form.querySelector('[data-signup-code-length]')?.dataset.signupCodeLength);
-                if (confirming && (code.length !== expected || !/^[0-9]+$/.test(code))) return;
-                window.setTimeout(() => beginAuthOperation(button, confirming ? 'Confirming email...' : 'Sending code...'), 0);
+                if (!confirming) window.setTimeout(() => beginAuthOperation(button, 'Sending code...'), 0);
               });
             }
           }
@@ -878,6 +892,13 @@ def apply_auth_css() -> None:
 
         .auth-signup-code-cells > .auth-code-selected {
             background: #F2EAFB;
+        }
+
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInput"]:focus-within .auth-signup-code-complete,
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInput"]:focus-within .auth-signup-code-complete div[data-baseweb="input"],
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInput"]:focus-within .auth-signup-code-complete div[data-baseweb="base-input"] {
+            border-color: transparent !important;
+            box-shadow: none !important;
         }
 
         .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInputRootElement"]:has(> .auth-signup-code-cells) > div {

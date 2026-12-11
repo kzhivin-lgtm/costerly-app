@@ -9,6 +9,7 @@ from supabase_auth import SyncGoTrueAdminAPI
 from supabase_auth.errors import AuthApiError
 from state import company_auth as auth, session_resume
 from observability.runtime import new_runtime_trace, LABOR_BUILD_VERSION
+import app as runtime_app
 from app import _signal_ready
 from styles.base import apply_base_css
 
@@ -58,6 +59,9 @@ class Provider:
   return SimpleNamespace(session=mint(data['generation']))
 auth._auth_client=lambda:SimpleNamespace(auth=Provider())
 def access(token,**_):
+ if settings().get('signup_code_flow') and signup_path.exists():
+  signup=json.loads(signup_path.read_text())
+  return auth.CompanyAccess(SIGNUP_USER,signup['email'],'fixture-company' if signup.get('company_created') else None,'owner',token)
  if settings().get('member_logout'):
   actor=token.removeprefix('fixture-actor:')
   company=None if actor=='member' and settings().get('member_removed') else 'fixture-company'
@@ -173,7 +177,24 @@ if settings().get('signup_code_flow'):
   auth.render_login_or_signup(invitation)
   _signal_ready(trace,'login')
  else:
-  st.title('Company Profile')
+  if current.company_id is None:
+   def complete(_client, user_id):
+    assert user_id==SIGNUP_USER
+    time.sleep(0.6)
+    signup=json.loads(signup_path.read_text())
+    assert signup['confirmed']
+    signup['company_created']=True
+    signup['completion_calls']=signup.get('completion_calls',0)+1
+    signup_path.write_text(json.dumps(signup))
+    return 'fixture-company'
+   with patch.object(runtime_app,'get_supabase_client',return_value=object()), \
+        patch.object(runtime_app,'pending_registration_for_user',return_value=object()), \
+        patch.object(runtime_app,'complete_pending_registration',side_effect=complete):
+    if runtime_app._complete_verified_registration(current.user_id):
+     st.rerun()
+  st.markdown('<h1 class="company-profile-heading">Company Profile</h1>',unsafe_allow_html=True)
+  with st.container(key='costerly_header_controls'):st.button('Profile')
+  st.tabs(['Company'])
   _signal_ready(trace,'account',company_id=current.company_id)
  st.stop()
 if current is None or (settings().get('member_logout') and current.company_id is None):

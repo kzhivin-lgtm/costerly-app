@@ -256,10 +256,14 @@ def _server_client():
     return get_supabase_client()
 
 
+def invalidate_company_access() -> None:
+    st.session_state.pop("_company_access_cache", None)
+
+
 def _store_auth_session(session: object) -> None:
     if session is None:
         raise RuntimeError("Supabase did not return a sign-in session.")
-    st.session_state.pop("_company_access_cache", None)
+    invalidate_company_access()
     st.session_state.auth_access_token = session.access_token
     st.session_state.auth_refresh_token = session.refresh_token
     st.session_state.auth_expires_at = int(session.expires_at or 0)
@@ -739,6 +743,7 @@ def _submit_signup_code() -> None:
         return
     st.session_state.pop("signup_confirmation_error", None)
     st.session_state.pop("signup_confirmation_notice", None)
+    st.session_state.signup_confirmation_feedback_id = secrets.token_urlsafe(8)
     code = str(st.session_state.get("signup_verification_code") or "").strip()
     if len(code) != signup.code_length or not re.fullmatch(r"[0-9]+", code):
         st.session_state.signup_confirmation_error = f"Enter the {signup.code_length}-digit code from your email"
@@ -775,6 +780,7 @@ def _resend_signup_code() -> None:
         return
     st.session_state.pop("signup_confirmation_error", None)
     st.session_state.pop("signup_confirmation_notice", None)
+    st.session_state.signup_confirmation_feedback_id = secrets.token_urlsafe(8)
     try:
         server = _server_client()
         if not reserve_company_mail(server, "company_signup", signup.invite_hash):
@@ -841,7 +847,11 @@ def render_signup_confirmation(signup: SignupConfirmation) -> None:
         error = st.session_state.get("signup_confirmation_error")
         notice = st.session_state.get("signup_confirmation_notice")
         if error or notice:
-            render_auth_form_feedback(error or notice, kind="error" if error else "notice")
+            render_auth_form_feedback(
+                error or notice,
+                kind="error" if error else "notice",
+                feedback_id=st.session_state.get("signup_confirmation_feedback_id"),
+            )
         st.form_submit_button(
             "Confirm Email", type="primary", use_container_width=True,
             on_click=_submit_signup_code,

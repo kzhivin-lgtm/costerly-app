@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+from base64 import b64encode
+from email.utils import formataddr, parseaddr
 from hashlib import sha256
+from html import escape
+from pathlib import Path
 import re
 import secrets
+from string import Template
 
 import httpx
 from supabase_auth.errors import AuthApiError
@@ -16,6 +21,7 @@ SIGNUP_CODE_LENGTH_CLAIM = "costerly_signup_code_length"
 MIN_SIGNUP_CODE_LENGTH = 6
 MAX_SIGNUP_CODE_LENGTH = 10
 DEFAULT_COMPANY_MAIL_FROM = "Costerly AI <no-reply@auth.costerly.ai>"
+_EMAIL_ASSETS = Path(__file__).resolve().parents[1] / "assets" / "email"
 
 
 def company_mail_configured() -> bool:
@@ -98,35 +104,51 @@ def renew_company_signup_code(client, user_id: str, login_email: str) -> str:
     return _signup_verification_code(signup)
 
 
-def _send_company_messages(messages: list[dict]) -> None:
+def _send_company_messages(messages: list[dict], *, sender_name: str | None = None) -> None:
     api_key = _resend_key()
     sender = get_optional_secret("COMPANY_AUTH_MAIL_FROM", DEFAULT_COMPANY_MAIL_FROM)
     if not api_key or not sender:
         raise RuntimeError("Company email delivery is unavailable")
+    if sender_name:
+        sender = formataddr((sender_name, parseaddr(sender)[1]))
     with httpx.Client(timeout=10.0) as mail:
         for offset in range(0, len(messages), 100):
             batch = [{"from": sender, **message} for message in messages[offset:offset + 100]]
+            endpoint = "https://api.resend.com/emails/batch"
+            payload = batch
+            if len(batch) == 1 and batch[0].get("attachments"):
+                endpoint = "https://api.resend.com/emails"
+                payload = batch[0]
             response = mail.post(
-                "https://api.resend.com/emails/batch",
+                endpoint,
                 headers={"Authorization": f"Bearer {api_key}"},
-                json=batch,
+                json=payload,
             )
             if not response.is_success:
                 raise RuntimeError("Company email delivery failed")
 
 
 def send_company_confirmation(email: str, organization_name: str | None, code: str) -> None:
-    action = f"create {organization_name.strip()}" if organization_name else "join your company"
+    company = (organization_name or "").strip()
+    action = f"for {company}" if company else "to join your company"
+    html_action = f"for <strong>{escape(company)}</strong>" if company else action
+    template = Template((_EMAIL_ASSETS / "company-signup-code.html").read_text(encoding="utf-8"))
+    logo = b64encode((_EMAIL_ASSETS / "costerly-mark.png").read_bytes()).decode("ascii")
     _send_company_messages([{
         "to": [email.strip()],
-        "subject": "Verify your email for Costerly AI",
+        "subject": "your verification code",
         "text": (
-            f"Confirm your email to {action} in Costerly AI.\n\n"
-            f"Your verification code is {code}.\n\n"
-            "Enter this code in the Costerly AI tab where you started registration.\n\n"
-            "You can ignore this email if you did not request this account."
+            "Confirm your email\n\nhey there,\n"
+            f"here is your verification code {action} on costerly.ai\n\n{code}"
         ),
-    }])
+        "html": template.substitute(action=html_action, code=escape(code)),
+        "attachments": [{
+            "filename": "costerly-mark.png",
+            "content_type": "image/png",
+            "content_id": "costerly-mark",
+            "content": logo,
+        }],
+    }], sender_name="costerly.ai")
 
 
 def send_company_recovery(client, email: str, accounts: list[dict], redirect_to: str) -> None:

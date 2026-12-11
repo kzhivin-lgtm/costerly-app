@@ -938,6 +938,15 @@ def signal_app_ready_to_embed(
             }
 
             function transitionName(control) {
+                if (control.matches('button[kind="primaryFormSubmit"]')) {
+                    const form = control.closest('[data-testid="stForm"]');
+                    const format = form?.querySelector('[data-signup-code-length]');
+                    if (format) {
+                        const code = form.querySelector('input[autocomplete="one-time-code"]')?.value || "";
+                        return code.length === Number(format.dataset.signupCodeLength) && /^[0-9]+$/.test(code)
+                            ? "signup_confirmation" : null;
+                    }
+                }
                 if (currentScreen() === "account" &&
                     control.matches('[role="tab"][aria-selected="false"]') &&
                     control.closest(".st-key-company_profile_tab")) {
@@ -1042,6 +1051,7 @@ def signal_app_ready_to_embed(
 
             function targetScreenFor(transition) {
                 return {
+                    signup_confirmation: "account",
                     new_estimate: "upload",
                     last_estimate: "file_review",
                     projects_to_file_review: "file_review",
@@ -1380,6 +1390,7 @@ def signal_app_ready_to_embed(
                         if (!transition) return;
                         const workflow = currentWorkflow();
                         if (workflow?.supports?.(transition) && !workflow.enabled()) {
+                            if (transition === "signup_confirmation") return;
                             event.preventDefault();
                             event.stopImmediatePropagation();
                             workflow.requestUpdate(transition, crypto.randomUUID());
@@ -1600,6 +1611,11 @@ def signal_app_ready_to_embed(
                     const form = parentDocument.querySelector('div[data-testid="stForm"]');
                     if (!marker || !brand || !form) return false;
                     const style = parentWindow.getComputedStyle(form);
+                    const codeFormat = form.querySelector('[data-signup-code-length]');
+                    if (codeFormat) {
+                        return style.borderTopLeftRadius === "20px" && style.paddingTop === "24px" &&
+                            form.querySelectorAll('.auth-signup-code-cells > span').length === Number(codeFormat.dataset.signupCodeLength);
+                    }
                     return style.borderTopLeftRadius === "20px"
                         && style.paddingTop === "30px"
                         && style.paddingRight === "30px";
