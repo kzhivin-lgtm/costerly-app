@@ -291,6 +291,112 @@ def test_existing_email_is_rejected_before_pending_registration(monkeypatch):
     assert "pending_verification_email" not in st.session_state
 
 
+@pytest.mark.parametrize("kind", ["create", "join"])
+def test_existing_contact_can_register_separate_company_credentials(monkeypatch, kind):
+    from state import company_credentials
+
+    invitation = company_auth.InvitationContext(kind, "A" * 43)
+    events = []
+    generated_links = []
+
+    def generate_link(payload):
+        generated_links.append(payload)
+        return SimpleNamespace(
+            user=SimpleNamespace(id=f"new-user-{len(generated_links)}"),
+            properties=SimpleNamespace(action_link="https://auth.example.com/verification"),
+        )
+
+    def insert(row, *, returning):
+        assert returning == "minimal"
+        events.append(("contact", row))
+        return SimpleNamespace(execute=lambda: None)
+
+    admin = SimpleNamespace(generate_link=generate_link, update_user_by_id=lambda *_: None)
+    server = SimpleNamespace(
+        auth=SimpleNamespace(admin=admin),
+        table=lambda _: SimpleNamespace(insert=insert),
+    )
+    monkeypatch.setattr(company_auth, "require_public_invitation_request", lambda: None)
+    monkeypatch.setattr(company_auth, "invitation_from_url", lambda: invitation)
+    monkeypatch.setattr(company_auth, "company_mail_configured", lambda: True)
+    monkeypatch.setattr(company_auth, "_server_client", lambda: server)
+    monkeypatch.setattr(company_auth, "company_accounts_for_email", lambda *_: [{"company_id": "055"}])
+    monkeypatch.setattr(company_auth, "reserve_company_mail", lambda *_: True)
+    monkeypatch.setattr(company_auth, "record_pending_registration", lambda _, **kw: events.append(("terms", kw)))
+    monkeypatch.setattr(company_credentials, "_send_company_messages", lambda messages: events.append(("mail", messages)))
+
+    for new_password in ("NewCompany123", "Different456"):
+        company_auth.begin_verified_sign_up(
+            "Shared@example.com", new_password, invitation,
+            organization_name="Workshop" if kind == "create" else None,
+            documents=_documents(),
+        )
+
+    assert [link["password"] for link in generated_links] == ["NewCompany123", "Different456"]
+    assert len({link["email"] for link in generated_links}) == 2
+    assert [kind for kind, _ in events] == ["contact", "terms", "mail"] * 2
+    for index, registration in enumerate((events[:3], events[3:])):
+        (_, contact), (_, terms), (_, messages) = registration
+        assert contact["contact_email"] == "shared@example.com"
+        assert terms["email"] == generated_links[index]["email"]
+        assert terms["user_id"] == contact["user_id"]
+        assert terms["invitation_kind"] == kind
+        assert messages[0]["to"] == ["Shared@example.com"]
+    assert st.session_state.pending_verification_email == "Shared@example.com"
+
+
+def test_company_login_uses_only_selected_company_and_recovery_labels_each_link(monkeypatch):
+    from state import company_credentials
+
+    email = "shared@example.com"
+    accounts = [
+        {"login_email": email, "company_id": "041", "company_name": "Oak", "scoped": False},
+        {"login_email": "other@accounts.costerly.ai", "company_id": "042", "company_name": "Elm", "scoped": True},
+    ]
+    sign_ins = []
+    recovery_links = []
+    emails = []
+
+    def generate_recovery(payload):
+        assert payload["type"] == "recovery"
+        assert payload["options"]["redirect_to"].endswith("/recover")
+        recovery_links.append(payload["email"])
+        return SimpleNamespace(properties=SimpleNamespace(
+            action_link=f"https://auth.example.com/link-{len(recovery_links)}"
+        ))
+
+    auth = SimpleNamespace(
+        admin=SimpleNamespace(generate_link=generate_recovery),
+        sign_in_with_password=lambda payload: sign_ins.append(payload) or SimpleNamespace(session=None),
+    )
+    server = SimpleNamespace(auth=auth)
+    monkeypatch.setattr(company_auth, "_server_client", lambda: server)
+    monkeypatch.setattr(company_auth, "_auth_client", lambda: server)
+    monkeypatch.setattr(company_auth, "_store_auth_session", lambda _: None)
+    monkeypatch.setattr(company_auth, "company_mail_configured", lambda: True)
+    monkeypatch.setattr(company_auth, "company_accounts_for_email", lambda *_: accounts)
+    monkeypatch.setattr(company_credentials, "_send_company_messages", emails.extend)
+    monkeypatch.setattr(company_credentials, "reserve_company_mail", lambda *_: True)
+
+    company_auth.sign_in(email, "SecondCompany123", company_code="042")
+    with pytest.raises(ValueError, match="company code"):
+        company_auth.sign_in(email, "SecondCompany123", company_code="043")
+    company_auth.sign_in(email, "OriginalCompany123")
+    assert sign_ins == [
+        {"email": accounts[1]["login_email"], "password": "SecondCompany123"},
+        {"email": email, "password": "OriginalCompany123"},
+    ]
+
+    company_auth.request_password_recovery(email)
+    assert recovery_links == [account["login_email"] for account in accounts]
+    assert len(emails) == 2
+    for index, (account, message) in enumerate(zip(accounts, emails), start=1):
+        assert message["to"] == [email]
+        assert account["company_name"] in message["subject"]
+        assert account["company_id"] in message["text"]
+        assert f"https://auth.example.com/link-{index}" in message["text"]
+
+
 def test_invited_registration_callbacks_avoid_post_submit_reruns():
     source = inspect.getsource(company_auth.render_login_or_signup)
     create_branch = source.split('invitation.kind == "create"', 1)[1].split(

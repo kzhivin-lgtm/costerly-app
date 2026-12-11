@@ -47,6 +47,16 @@ from ui.browser_session import (
     write_fast_resume_cookie,
 )
 from state.session_resume import restore_resume_session, seal_resume_session
+from state.company_credentials import (
+    CONTACT_EMAIL_CLAIM,
+    SCOPED_AUTH_DOMAIN,
+    company_accounts_for_email,
+    company_mail_configured,
+    provision_company_credentials,
+    reserve_company_mail,
+    send_company_confirmation,
+    send_company_recovery,
+)
 from state.member_logout import (
     consume_removed_session,
     kick_out_member_sessions,
@@ -424,12 +434,18 @@ def password_recovery_url() -> str:
 
 
 def request_password_recovery(email: str) -> None:
-    """Ask Supabase to send a neutral, expiring recovery link."""
+    """Send an expiring recovery link for each company account."""
     if not is_valid_email_address(email):
         raise ValueError(EMAIL_ADDRESS_FORMAT_ERROR)
     started_at = time.perf_counter()
     status = "ok"
     try:
+        if company_mail_configured():
+            server = _server_client()
+            accounts = company_accounts_for_email(server, email.strip())
+            if any(account["scoped"] for account in accounts):
+                send_company_recovery(server, email, accounts, password_recovery_url())
+                return
         _auth_client().auth.reset_password_for_email(
             email.strip(),
             {"redirect_to": password_recovery_url()},
@@ -562,11 +578,20 @@ def clear_auth_session() -> None:
             del st.session_state[key]
 
 
-def sign_in(email: str, password: str) -> None:
+def sign_in(email: str, password: str, *, company_code: str = "") -> None:
     started_at = time.perf_counter()
     try:
+        login_email = email.strip()
+        code = company_code.strip()
+        if code:
+            if not re.fullmatch(r"[0-9]{3}", code):
+                raise ValueError("Check your email, password, and company code")
+            accounts = company_accounts_for_email(_server_client(), login_email)
+            login_email = next((account["login_email"] for account in accounts if account["company_id"] == code), "")
+            if not login_email:
+                raise ValueError("Check your email, password, and company code")
         response = _auth_client().auth.sign_in_with_password(
-            {"email": email.strip(), "password": password}
+            {"email": login_email, "password": password}
         )
     except Exception:
         st.session_state._runtime_completed_action = {
@@ -615,35 +640,63 @@ def begin_verified_sign_up(
         raise PermissionError("A valid invitation link is required.")
     if documents is None:
         documents = current_legal_documents(_server_client())
-    response = _auth_client().auth.sign_up({
-        "email": email.strip(),
-        "password": password,
-        "options": {
-            "email_redirect_to": email_confirmation_url(),
-            "data": {"costerly_registration": True},
-        },
-    })
-    user = response.user if response else None
-    if user is None or not getattr(user, "id", None):
-        raise RuntimeError("Supabase did not return the pending user")
-    identities = getattr(user, "identities", None)
-    if identities is not None and len(identities) == 0:
-        # Supabase intentionally returns an obfuscated user for an existing
-        # address. Invitation-only registration can reject that result on the
-        # submitted form without creating legal evidence or consuming the link.
-        raise ExistingLoginPasswordError(EXISTING_EMAIL_REGISTRATION_MESSAGE)
-    if getattr(response, "session", None) is not None:
-        raise RuntimeError("Email verification is not enabled for new accounts")
+    contact_email = email.strip()
+    if contact_email.lower().endswith(f"@{SCOPED_AUTH_DOMAIN}"):
+        raise ValueError("Enter your contact email address")
+    redirect_to = email_confirmation_url()
+    scoped_enabled = company_mail_configured()
+    server = _server_client()
+    accounts = company_accounts_for_email(server, contact_email) if scoped_enabled else []
+    response = None
+    if not accounts:
+        response = _sign_up_with_contact_email(contact_email, password, redirect_to)
+    confirmation_link = None
+    login_email = contact_email
+    if response is None:
+        if not scoped_enabled:
+            raise ExistingLoginPasswordError(EXISTING_EMAIL_REGISTRATION_MESSAGE)
+        if not reserve_company_mail(server, "company_signup", invite_token_hash(invitation.token)):
+            raise ValueError("Wait a minute before requesting another verification email")
+        user_id, login_email, confirmation_link = provision_company_credentials(
+            server, contact_email, password, redirect_to
+        )
+    else:
+        user_id = str(response.user.id)
     record_pending_registration(
-        _server_client(),
-        user_id=str(user.id),
-        email=email,
+        server,
+        user_id=user_id,
+        email=login_email,
         invitation_kind=invitation.kind,
         invitation_token=invitation.token,
         organization_name=organization_name,
         documents=documents,
     )
-    st.session_state.pending_verification_email = email.strip()
+    if confirmation_link:
+        send_company_confirmation(contact_email, organization_name, confirmation_link)
+    st.session_state.pending_verification_email = contact_email
+
+
+def _sign_up_with_contact_email(contact_email: str, password: str, redirect_to: str):
+    try:
+        response = _auth_client().auth.sign_up({
+            "email": contact_email,
+            "password": password,
+            "options": {
+                "email_redirect_to": redirect_to,
+                "data": {"costerly_registration": True},
+            },
+        })
+    except AuthApiError as exc:
+        if exc.code not in {"email_exists", "user_already_exists"}:
+            raise
+        return None
+    user = response.user if response else None
+    if user is None or not getattr(user, "id", None):
+        raise RuntimeError("Supabase did not return the pending user")
+    if getattr(response, "session", None) is not None:
+        raise RuntimeError("Email verification is not enabled for new accounts")
+    identities = getattr(user, "identities", None)
+    return None if identities is not None and len(identities) == 0 else response
 
 
 def _render_registration_terms(documents, *, key: str) -> bool:
@@ -955,6 +1008,7 @@ def _submit_login() -> None:
     submitted_at = time.perf_counter()
     email = str(st.session_state.get("login_email") or "")
     password = str(st.session_state.get("login_password") or "")
+    company_code = str(st.session_state.get("login_company_code") or "").strip()
     st.session_state.auth_feedback_id = secrets.token_urlsafe(8)
     st.session_state.pop("company_login_error", None)
     st.session_state.pop("company_login_email_error", None)
@@ -976,7 +1030,10 @@ def _submit_login() -> None:
         return
     terms_executor = None
     try:
-        sign_in(email, password)
+        if company_code:
+            sign_in(email, password, company_code=company_code)
+        else:
+            sign_in(email, password)
         password_auth_ms = float(
             (st.session_state.get("_runtime_completed_action") or {}).get(
                 "duration_ms", 0.0
@@ -1081,7 +1138,11 @@ def _token_email_claim(access_token: str) -> str:
             return ""
         payload = parts[1] + "=" * (-len(parts[1]) % 4)
         claims = json.loads(base64.urlsafe_b64decode(payload.encode("ascii")))
-        email = claims.get("email") if isinstance(claims, dict) else None
+        if not isinstance(claims, dict):
+            return ""
+        metadata = claims.get("app_metadata")
+        email = metadata.get(CONTACT_EMAIL_CLAIM) if isinstance(metadata, dict) else None
+        email = email or claims.get("email")
         return email if isinstance(email, str) else ""
     except (ValueError, TypeError, json.JSONDecodeError):
         return ""
@@ -1559,10 +1620,16 @@ def render_login_or_signup(invitation: InvitationContext | None) -> None:
         )
         if "password" in login_invalid_fields:
             render_auth_field_marker("password")
+        if company_mail_configured():
+            st.text_input("Company code (optional)", key="login_company_code", max_chars=3)
         feedback_message = str(recovery_request_error or login_email_error or "")
         feedback_kind = "error" if feedback_message else ""
         if not feedback_message and login_error:
-            feedback_message = "Check your email and password"
+            feedback_message = (
+                "Check your email, password, and company code"
+                if st.session_state.get("login_company_code")
+                else "Check your email and password"
+            )
             feedback_kind = "error"
         elif not feedback_message and recovery_request_complete:
             feedback_message = (

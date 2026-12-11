@@ -26,6 +26,7 @@ from db.supabase_client import get_supabase_client
 from observability.runtime import LABOR_BUILD_VERSION, new_runtime_trace
 from agents.schemas.price_source_schema import CANONICAL_UNIT_CODES, PRICE_SOURCE_CATEGORIES
 from styles.company_profile import apply_company_profile_css
+from state.company_credentials import CONTACT_EMAIL_CLAIM, SCOPED_AUTH_DOMAIN
 from styles.object_detail import apply_object_detail_css
 from ui import company_metrics_view
 from ui.company_labor_bridge import company_labor_bridge
@@ -1568,7 +1569,8 @@ def _fetch_company_members(fresh: CompanyAccess) -> list[dict]:
         user_id = str(row["user_id"])
         try:
             response = client.auth.admin.get_user_by_id(user_id)
-            email = str(response.user.email or "Email unavailable")
+            metadata = getattr(response.user, "app_metadata", None) or {}
+            email = str(metadata.get(CONTACT_EMAIL_CLAIM) or response.user.email or "Email unavailable")
         except Exception:
             email = fresh.email if user_id == fresh.user_id else "Email unavailable"
         members.append({
@@ -5810,6 +5812,8 @@ def render_company_profile(
     from ui.layout import render_screen_header
 
     render_screen_header(render_profile_title, render_header_controls)
+    if access.email.endswith(f"@{SCOPED_AUTH_DOMAIN}"):
+        st.caption(f"Company code for sign in · {access.company_id}")
     finish_phase("server.company_profile_header", "p_header_ms")
 
     with st.container(key="company_profile_feedback_bridge"):

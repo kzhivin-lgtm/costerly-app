@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+from hashlib import sha256
+import secrets
+
+import httpx
+
+from config import get_optional_secret
+
+
+SCOPED_AUTH_DOMAIN = "accounts.costerly.ai"
+CONTACT_EMAIL_CLAIM = "costerly_contact_email"
+DEFAULT_COMPANY_MAIL_FROM = "Costerly AI <no-reply@auth.costerly.ai>"
+
+
+def company_mail_configured() -> bool:
+    return bool(_resend_key())
+
+
+def _resend_key() -> str | None:
+    return get_optional_secret("RESEND_API_KEY") or get_optional_secret("RESEND")
+
+
+def company_accounts_for_email(client, email: str) -> list[dict]:
+    return client.rpc("company_auth_accounts_for_email", {"p_email": email}).execute().data or []
+
+
+def reserve_company_mail(client, kind: str, scope_hash: str) -> bool:
+    return bool(client.rpc("reserve_company_auth_mail", {
+        "p_kind": kind,
+        "p_scope_hash": scope_hash,
+    }).execute().data)
+
+
+def provision_company_credentials(client, email: str, password: str, redirect_to: str):
+    contact_email = email.strip().lower()
+    login_email = f"{secrets.token_hex(24)}@{SCOPED_AUTH_DOMAIN}"
+    signup = client.auth.admin.generate_link({
+        "type": "signup",
+        "email": login_email,
+        "password": password,
+        "options": {"redirect_to": redirect_to},
+    })
+    user_id = str(signup.user.id)
+    client.auth.admin.update_user_by_id(user_id, {
+        "app_metadata": {CONTACT_EMAIL_CLAIM: contact_email},
+    })
+    client.table("company_scoped_accounts").insert({
+        "user_id": user_id,
+        "contact_email": contact_email,
+    }, returning="minimal").execute()
+    return user_id, login_email, signup.properties.action_link
+
+
+def _send_company_messages(messages: list[dict]) -> None:
+    api_key = _resend_key()
+    sender = get_optional_secret("COMPANY_AUTH_MAIL_FROM", DEFAULT_COMPANY_MAIL_FROM)
+    if not api_key or not sender:
+        raise RuntimeError("Company email delivery is unavailable")
+    with httpx.Client(timeout=10.0) as mail:
+        for offset in range(0, len(messages), 100):
+            batch = [{"from": sender, **message} for message in messages[offset:offset + 100]]
+            response = mail.post(
+                "https://api.resend.com/emails/batch",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json=batch,
+            )
+            if not response.is_success:
+                raise RuntimeError("Company email delivery failed")
+
+
+def send_company_confirmation(email: str, organization_name: str | None, action_link: str) -> None:
+    action = f"create {organization_name.strip()}" if organization_name else "join your company"
+    _send_company_messages([{
+        "to": [email.strip()],
+        "subject": "Verify your email for Costerly AI",
+        "text": (
+            f"Confirm your email to {action} in Costerly AI.\n\n"
+            f"{action_link}\n\nAfter confirming, find your company code in Company Profile.\n\n"
+            "You can ignore this email if you did not request this account."
+        ),
+    }])
+
+
+def send_company_recovery(client, email: str, accounts: list[dict], redirect_to: str) -> None:
+    contact_email = email.strip().lower()
+    scope_hash = sha256(contact_email.encode()).hexdigest()
+    if not reserve_company_mail(client, "company_recovery", scope_hash):
+        return
+    messages = []
+    for account in accounts:
+        link = client.auth.admin.generate_link({
+            "type": "recovery",
+            "email": account["login_email"],
+            "options": {"redirect_to": redirect_to},
+        })
+        company_name = " ".join(account["company_name"].split())
+        messages.append({
+            "to": [contact_email],
+            "subject": f"Reset your Costerly AI password for {company_name}",
+            "text": (
+                f"Company: {company_name}\nCompany code: {account['company_id']}\n\n"
+                f"Reset the password for this company: {link.properties.action_link}\n\n"
+                "You can ignore this email if you did not request a password reset."
+            ),
+        })
+    _send_company_messages(messages)
