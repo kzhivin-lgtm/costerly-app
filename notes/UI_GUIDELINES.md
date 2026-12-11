@@ -164,10 +164,11 @@ historical restored drafts retain their frozen cost basis. Historical snapshots,
 PDF/XLS remain immutable. Restored File Review must load without an OCR-cycle
 timing receipt, as restoration performs no fresh recognition.
 
-## All Projects V8, owner approved 11 December 2026
+## All Projects V8.1, owner approved 11 December 2026
 
 Registration and joining by invitation use the numeric code sent to the
-contact email. One field displays a centered row of tall cells. Each large
+contact email. The row uses the length returned by Supabase Auth. One field
+displays a centered row of tall cells. Each large
 black digit is centered in its cell and uses the project typeface. Paste
 can fill the entire code. The muted, lowercase “send a new code” sits to the
 right of the delivery address and can wrap on narrow screens. Confirm Email

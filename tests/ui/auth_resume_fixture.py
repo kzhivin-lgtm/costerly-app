@@ -3,7 +3,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 import base64,json,os,socket,time
+import httpx
 import streamlit as st
+from supabase_auth import SyncGoTrueAdminAPI
 from supabase_auth.errors import AuthApiError
 from state import company_auth as auth, session_resume
 from observability.runtime import new_runtime_trace, LABOR_BUILD_VERSION
@@ -16,8 +18,7 @@ STATE=Path(os.environ['COSTERLY_UI_STATE_DIR']);STATE.mkdir(exist_ok=True,parent
 config_path=STATE/'auth-scenario.json';db_path=STATE/'auth-provider.json'
 signup_path=STATE/'auth-signup.json'
 SIGNUP_ATTEMPT='00000000-0000-0000-0000-000000000041'
-SIGNUP_USER='fixture-signup-user'
-SIGNUP_ALIAS='signup@accounts.costerly.ai'
+SIGNUP_USER='00000000-0000-0000-0000-000000000042'
 def settings():return json.loads(config_path.read_text()) if config_path.exists() else {}
 def provider():return json.loads(db_path.read_text()) if db_path.exists() else {'generation':0,'refreshes':0}
 def save(value):db_path.write_text(json.dumps(value))
@@ -31,7 +32,7 @@ def mint(n):return SimpleNamespace(access_token=f'synthetic-access-{n}',refresh_
 class Provider:
  def verify_otp(self, payload):
   signup=json.loads(signup_path.read_text())
-  assert payload['email']==SIGNUP_ALIAS and payload['type']=='email'
+  assert payload['email']==signup['login_email'] and payload['type']=='email'
   if payload['token']!=signup['code']:
    raise AuthApiError('Synthetic expired code',403,'otp_expired')
   signup['confirmed']=True
@@ -76,40 +77,80 @@ if settings().get('member_logout'):auth._server_client=lambda:MemberClient()
 def configure_signup_code_flow():
  invitation=auth.InvitationContext('create','A'*43)
 
+ def auth_response(request):
+  signup=json.loads(signup_path.read_text()) if signup_path.exists() else {}
+  path=request.url.path
+  link={}
+  if path=='/admin/generate_link' and request.method=='POST':
+   payload=json.loads(request.content)
+   assert payload['type']=='signup' and payload['email'].endswith('@accounts.costerly.ai')
+   if payload.get('password'):
+    signup={'login_email':payload['email'],'app_metadata':{},'issued_code':'01234567'}
+   else:
+    assert payload['email']==signup['login_email']
+    signup['issued_code']='06543210'
+   link={
+    'email_otp':signup['issued_code'],'action_link':'https://auth.fixture.invalid/verify',
+    'hashed_token':'fixture-hash','redirect_to':'https://auth.fixture.invalid/','verification_type':'signup',
+   }
+  else:
+   assert path==f'/admin/users/{SIGNUP_USER}' and request.method in {'PUT','GET'}
+   if request.method=='PUT':
+    signup['app_metadata']=json.loads(request.content)['app_metadata']
+  signup_path.write_text(json.dumps(signup))
+  return httpx.Response(200,json={
+   'id':SIGNUP_USER,'aud':'authenticated','email':signup['login_email'],
+   'created_at':'2026-12-11T00:00:00Z','app_metadata':signup['app_metadata'],'user_metadata':{},**link,
+  })
+
+ def signup_rpc(name, payload):
+  if name=='company_auth_accounts_for_email':
+   assert payload=={'p_email':'owner@example.invalid'}
+   value=[{'company_id':'041'}]
+  else:
+   assert name=='reserve_company_auth_mail'
+   assert payload=={'p_kind':'company_signup','p_scope_hash':auth.invite_token_hash(invitation.token)}
+   value=True
+  return SimpleNamespace(execute=lambda:SimpleNamespace(data=value))
+
+ def save_scoped_account(row, *, returning):
+  assert returning=='minimal' and row=={'user_id':SIGNUP_USER,'contact_email':'owner@example.invalid'}
+  signup=json.loads(signup_path.read_text())
+  signup['scope_saved']=True
+  signup_path.write_text(json.dumps(signup))
+  return SimpleNamespace(execute=lambda:None)
+
+ def signup_table(name):
+  assert name=='company_scoped_accounts'
+  return SimpleNamespace(insert=save_scoped_account)
+
  def record_signup(_client, **values):
   assert values['user_id']==SIGNUP_USER and values['invitation_token']==invitation.token
-  signup_path.write_text(json.dumps({'name':values['organization_name'],'verified':False}))
+  signup=json.loads(signup_path.read_text())
+  assert signup['login_email']==values['email'] and signup['scope_saved']
+  signup.update(name=values['organization_name'],verified=False)
+  signup_path.write_text(json.dumps(signup))
   return SIGNUP_ATTEMPT
 
  def send_code(email, name, code):
   signup=json.loads(signup_path.read_text())
   signup.update(email=email,code=code)
-  assert signup['name']==name
+  assert signup['name']==name and signup['issued_code']==code
   signup_path.write_text(json.dumps(signup))
 
  def pending_signup(_client, attempt, token_hash):
   if attempt!=SIGNUP_ATTEMPT or token_hash!=auth.invite_token_hash(invitation.token) or not signup_path.exists():
    return None
   signup=json.loads(signup_path.read_text())
-  return {'user_id':SIGNUP_USER,'email':SIGNUP_ALIAS,'represented_organization_name':signup['name']}
-
- def read_user(user_id):
-  assert user_id==SIGNUP_USER
-  signup=json.loads(signup_path.read_text())
-  return SimpleNamespace(user=SimpleNamespace(id=SIGNUP_USER,email=SIGNUP_ALIAS,app_metadata={
-   auth.CONTACT_EMAIL_CLAIM:signup['email'],auth.SIGNUP_CODE_LENGTH_CLAIM:len(signup['code']),
-  }))
+  return {'user_id':SIGNUP_USER,'email':signup['login_email'],'represented_organization_name':signup['name']}
 
  auth.require_public_invitation_request=lambda:None
  auth.invitation_from_url=lambda:invitation
  auth.legal_consent_enabled=lambda:True
  auth.company_mail_configured=lambda:True
  auth.current_legal_documents=lambda _client:object()
- auth._server_client=lambda:SimpleNamespace(auth=SimpleNamespace(admin=SimpleNamespace(get_user_by_id=read_user)))
- auth.reserve_company_mail=lambda *_:True
- auth.provision_company_credentials=lambda *_:(SIGNUP_USER,SIGNUP_ALIAS,'012345')
- auth.renew_company_signup_code=lambda *_:'06543210'
- auth.record_signup_code_format=lambda *_:None
+ admin=SyncGoTrueAdminAPI(url='https://auth.fixture.invalid',http_client=httpx.Client(transport=httpx.MockTransport(auth_response)))
+ auth._server_client=lambda:SimpleNamespace(auth=SimpleNamespace(admin=admin),rpc=signup_rpc,table=signup_table)
  auth.record_pending_registration=record_signup
  auth.pending_registration_for_invitation=pending_signup
  auth.send_company_confirmation=send_code

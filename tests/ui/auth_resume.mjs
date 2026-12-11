@@ -127,7 +127,11 @@ try{
  await codeInput.waitFor();
  const codeCells=signupCore.locator('.auth-signup-code-cells > span');
  await codeCells.first().waitFor();
- assert.equal(await codeCells.count(),6);
+ assert.equal(await codeCells.count(),8);
+ const pendingSignup=JSON.parse(readFileSync(statePath('auth-signup.json'),'utf8'));
+ assert.equal(pendingSignup.scope_saved,true);
+ assert.equal(pendingSignup.app_metadata.costerly_signup_code_length,8);
+ assert.equal(pendingSignup.code,'01234567');
  const resendButton=signupCore.getByRole('button',{name:'send a new code',exact:true});
  const confirmButton=signupCore.getByRole('button',{name:'Confirm Email',exact:true});
  const delivery=await signupCore.getByText('Enter the code sent to owner@example.invalid',{exact:true}).boundingBox();
@@ -143,7 +147,7 @@ try{
  assert.equal(new URL(signupPage.url()).pathname,invitePath);
  await signupPage.reload();
  await codeInput.waitFor();
- await codeInput.fill('111111');
+ await codeInput.fill('11111111');
  await confirmButton.click();
  await signupCore.getByText('That code is invalid or expired. Try again or request a new one',{exact:true}).waitFor();
  await resendButton.click();
