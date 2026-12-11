@@ -1,6 +1,7 @@
 """Run production UI/handlers against synthetic local data, never production services."""
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import uuid4
 from base64 import b64encode
 import json
 from copy import deepcopy
@@ -38,6 +39,17 @@ objects.report_runtime_failure = _report_fixture_failure
 import os
 STATE = Path(os.environ['COSTERLY_UI_STATE_DIR'])
 STATE.mkdir(parents=True, exist_ok=True)
+
+
+def write_object_names(names):
+ temporary = STATE / f'.object-names-{uuid4().hex}.tmp'
+ try:
+  temporary.write_text(json.dumps(names))
+  temporary.replace(STATE / 'object-names.json')
+ finally:
+  temporary.unlink(missing_ok=True)
+
+
 sample = json.loads((Path(__file__).parent / 'fixtures/saved_estimate.json').read_text())
 # V5.4 pair scenario exercises real shared Project/session cache behaviour.
 fixture_config = json.loads((STATE/'scenario.json').read_text()) if (STATE/'scenario.json').exists() else {}
@@ -283,7 +295,7 @@ def save_review_name(**kwargs):
   from use_cases.rfq_processing import FileReviewNameConflict
   raise FileReviewNameConflict(current)
  values[kwargs['object_id']]=kwargs['object_name'].strip()
- (STATE/'object-names.json').write_text(json.dumps(values))
+ write_object_names(values)
  return values[kwargs['object_id']]
 file_review.save_file_review_object_name=save_review_name
 file_review.load_file_review_data = lambda _: {
@@ -790,7 +802,6 @@ company_profile.list_material_jobs=lambda *_args:[]
 company_auth.create_company_join_url=lambda *_args,**_kwargs:'https://fixture.invalid/join'
 
 from use_cases import machinery as machinery_use_case
-from uuid import uuid4
 db_path=(STATE / 'profile-db.json')
 if not db_path.exists():
  db_path.write_text(json.dumps({
@@ -1015,11 +1026,11 @@ if scenario().get('late_project_naming') and st.session_state.get('screen') in {
  class ControlledNaming(Future):
   def done(self):
    if not super().done() and (STATE/'release-project-naming').exists():
-    (STATE/'object-names.json').write_text(json.dumps({'object-001':'Late named bench'}))
+    write_object_names({'object-001':'Late named bench'})
     record('late-naming-durable-write')
     self.set_result({'status':'succeeded'})
    return super().done()
- (STATE/'object-names.json').write_text(json.dumps({'object-001':'Object 1'}))
+ write_object_names({'object-001':'Object 1'})
  st.session_state.current_naming_future=ControlledNaming()
  st.session_state.file_review_deferred_work={'run_id':run_id,'naming':True,'preview':False}
  st.session_state._fixture_late_naming_setup=True
