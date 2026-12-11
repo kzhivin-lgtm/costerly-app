@@ -738,6 +738,11 @@ original_company_access=company_access
 def company_access(**kwargs):
  access=original_company_access(**kwargs)
  if access is None: return None
+ if scenario().get('multi_company'):
+  return company_auth._company_access_for_memberships(access.user_id,access.email,access.access_token,[
+   {'company_id':company_id,'role':'owner','joined_at':'2026-12-10'},
+   {'company_id':'002','role':'member','joined_at':'2026-12-11'},
+  ])
  return company_auth.CompanyAccess(access.user_id,access.email,access.company_id,scenario().get('role','owner'),access.access_token)
 app.current_company_access=company_access
 original_sign_out=company_auth.sign_out
@@ -806,6 +811,11 @@ def write_db(data):
  temporary=db_path.with_suffix('.tmp')
  temporary.write_text(json.dumps(data))
  temporary.replace(db_path)
+if scenario().get('multi_company'):
+ fixture_db=read_db()
+ if not any(row['company_id']=='002' for row in fixture_db['companies']):
+  fixture_db['companies'].append({'company_id':'002','company_name':'Second Workshop','bank_name':'Second Bank'})
+  write_db(fixture_db)
 class ProfileQuery:
  def __init__(self,name):
   self.name=name;self.filters={};self.operation='select';self.payload=None

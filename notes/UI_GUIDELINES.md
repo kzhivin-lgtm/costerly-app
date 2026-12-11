@@ -178,6 +178,13 @@ selected version shows a tick by its filename. Keep the count and availability
 of Combine Estimates visible during selection. Expanding a sibling preserves
 selection, and a failed submission restores it for retry.
 
+Use the same verified account for each invited company. Company Profile
+provides a named selector when the account has multiple memberships.
+Check the destination membership and load its own role, settings and
+saved work. Switch with the current browser login and a fresh product
+context. Resume the selected company only after verifying membership.
+Creation and member invites remain one-time and use the existing Terms gate.
+
 ## All Projects V6, owner approved 11 December 2026
 
 Keep the approved All Projects hierarchy. Align the bottom and right card insets

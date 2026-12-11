@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -74,6 +75,7 @@ class CompanyAccess:
     company_id: str | None
     role: str | None
     access_token: str
+    memberships: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -87,7 +89,7 @@ class ExistingLoginPasswordError(ValueError):
 
 
 EXISTING_EMAIL_REGISTRATION_MESSAGE = (
-    "This email already has a login. Sign in or use another email"
+    "This email already has a login. Sign in to continue"
 )
 
 
@@ -547,7 +549,7 @@ def _abandon_password_recovery() -> None:
     _clear_password_recovery(updated=False)
 
 
-def clear_auth_session() -> None:
+def _clear_session_state(*, keep=()) -> None:
     profile_reads = st.session_state.get("company_profile_preload")
     if isinstance(profile_reads, dict):
         for entry in profile_reads.get("entries", {}).values():
@@ -558,8 +560,24 @@ def clear_auth_session() -> None:
             "_runtime_session_id",
             "_runtime_trace_id",
             "_runtime_run_sequence",
-        }:
+        } and key not in keep:
             del st.session_state[key]
+
+
+def clear_auth_session() -> None:
+    _clear_session_state()
+
+
+def activate_company(company_id: str) -> None:
+    """Start a new product context while retaining the signed-in browser session."""
+    _clear_session_state(keep={
+        "auth_user_id", "auth_access_token", "auth_refresh_token", "auth_expires_at",
+        "_browser_auth_initialized", "_browser_auth_pending", "_browser_auth_latest_write",
+    })
+    st.session_state.auth_company_id = company_id
+    st.session_state.screen = "account"
+    st.session_state._reset_scroll_on_ready = True
+    st.query_params.clear()
 
 
 def sign_in(email: str, password: str) -> None:
@@ -800,8 +818,6 @@ def _submit_company_creation(
         access = current_company_access()
         if access is None:
             raise RuntimeError("Sign-in session was not returned.")
-        if access.company_id is not None:
-            raise ExistingLoginPasswordError(EXISTING_EMAIL_REGISTRATION_MESSAGE)
     except ExistingLoginPasswordError:
         _set_registration_form_errors(
             "company_creation_error",
@@ -841,10 +857,8 @@ def _submit_company_creation(
         return
     try:
         show_company_creation_started()
-        create_company_for_user(access, company_name, invitation.token)
-        st.session_state.screen = "account"
-        if "invite" in st.query_params:
-            del st.query_params["invite"]
+        company_id = create_company_for_user(access, company_name, invitation.token)
+        activate_company(company_id)
     except Exception:
         st.session_state.pending_company_name = company_name.strip()
         st.session_state.company_setup_error = (
@@ -889,9 +903,8 @@ def _submit_company_join(
         access = current_company_access()
         if access is None:
             raise RuntimeError("Sign-in session was not returned.")
-        join_company_for_user(access, invitation.token)
-        if "invite" in st.query_params:
-            del st.query_params["invite"]
+        company_id = join_company_for_user(access, invitation.token)
+        activate_company(company_id)
     except ExistingLoginPasswordError:
         _set_registration_form_errors(
             "company_join_error",
@@ -1087,8 +1100,21 @@ def _token_email_claim(access_token: str) -> str:
         return ""
 
 
+def _company_access_for_memberships(user_id, email, access_token, rows) -> CompanyAccess:
+    memberships = tuple(
+        (str(row["company_id"]), str(row["role"]))
+        for row in sorted(rows, key=lambda row: (str(row.get("joined_at") or ""), str(row["company_id"])))
+    )
+    preferred = st.session_state.get("auth_company_id") or st.query_params.get("company")
+    company_id, role = next(
+        ((company_id, role) for company_id, role in memberships if company_id == preferred),
+        memberships[0] if memberships else (None, None),
+    )
+    return CompanyAccess(user_id, email, company_id, role, access_token, memberships)
+
+
 def _company_access_via_rls(access_token: str, *, trace=None) -> CompanyAccess:
-    """Validate the JWT and read its own membership in one PostgREST request."""
+    """Validate the JWT and read its own memberships in one PostgREST request."""
     if trace is None:
         client = _auth_client()
     else:
@@ -1098,8 +1124,7 @@ def _company_access_via_rls(access_token: str, *, trace=None) -> CompanyAccess:
     if trace is None:
         rows = (
             client.table("company_members")
-            .select("user_id,company_id,role")
-            .limit(1)
+            .select("user_id,company_id,role,joined_at")
             .execute()
         ).data or []
         user_id, email = _verified_token_identity(access_token)
@@ -1107,31 +1132,14 @@ def _company_access_via_rls(access_token: str, *, trace=None) -> CompanyAccess:
         with trace.span("server.auth.rls_membership_lookup"):
             rows = (
                 client.table("company_members")
-                .select("user_id,company_id,role")
-                .limit(1)
+                .select("user_id,company_id,role,joined_at")
                 .execute()
             ).data or []
         with trace.span("server.auth.token_claim_parse"):
             user_id, email = _verified_token_identity(access_token)
-    membership = rows[0] if rows else {}
-    member_user_id = membership.get("user_id")
-    if member_user_id is not None and str(member_user_id) != user_id:
+    if any(str(row.get("user_id")) != user_id for row in rows):
         raise PermissionError("Company membership identity does not match the session.")
-    return CompanyAccess(
-        user_id=user_id,
-        email=email,
-        company_id=(
-            str(membership["company_id"])
-            if membership.get("company_id") is not None
-            else None
-        ),
-        role=(
-            str(membership["role"])
-            if membership.get("role") is not None
-            else None
-        ),
-        access_token=access_token,
-    )
+    return _company_access_for_memberships(user_id, email, access_token, rows)
 
 
 def current_company_access(*, trace=None) -> CompanyAccess | None:
@@ -1232,28 +1240,20 @@ def current_company_access(*, trace=None) -> CompanyAccess | None:
     if trace is None:
         members = (
             _server_client().table("company_members")
-            .select("company_id,role")
+            .select("company_id,role,joined_at")
             .eq("user_id", str(user.id))
-            .limit(1)
             .execute()
         )
     else:
         with trace.span("server.auth.membership_fallback_lookup"):
             members = (
                 _server_client().table("company_members")
-                .select("company_id,role")
+                .select("company_id,role,joined_at")
                 .eq("user_id", str(user.id))
-                .limit(1)
                 .execute()
             )
-    company_id = str(members.data[0]["company_id"]) if members.data else None
-    role = str(members.data[0]["role"]) if members.data else None
-    return CompanyAccess(
-        user_id=str(user.id),
-        email=str(user.email or ""),
-        company_id=company_id,
-        role=role,
-        access_token=str(access_token),
+    return _company_access_for_memberships(
+        str(user.id), str(user.email or ""), str(access_token), members.data or [],
     )
 
 
@@ -1297,11 +1297,9 @@ def create_company_for_user(
     name = display_name.strip()
     if not name:
         raise ValueError("Company name is required.")
-    if access.company_id is not None:
-        raise ValueError("This user already belongs to a company.")
     # Revalidate the user and membership before privileged writes.
     fresh = current_company_access()
-    if fresh is None or fresh.user_id != access.user_id or fresh.company_id:
+    if fresh is None or fresh.user_id != access.user_id:
         raise PermissionError("Company access changed. Please sign in again.")
     # The existing companies table accepts exactly three numeric characters.
     # RPC creation is transactional; a duplicate company ID leaves the invite
@@ -1328,17 +1326,20 @@ def create_company_for_user(
 
 def join_company_for_user(access: CompanyAccess, invite_token: str) -> str:
     require_public_invitation_request()
-    if access.company_id is not None:
-        raise PermissionError("This user already belongs to a company.")
     fresh = current_company_access()
-    if fresh is None or fresh.user_id != access.user_id or fresh.company_id is not None:
+    if fresh is None or fresh.user_id != access.user_id:
         raise PermissionError("Company access changed. Please sign in again.")
     if not valid_invite_token(invite_token):
         raise ValueError("Invalid company link.")
-    result = _server_client().rpc("join_company_by_one_time_invite", {
-        "p_token_hash": invite_token_hash(invite_token),
-        "p_user_id": fresh.user_id,
-    }).execute()
+    try:
+        result = _server_client().rpc("join_company_by_one_time_invite", {
+            "p_token_hash": invite_token_hash(invite_token),
+            "p_user_id": fresh.user_id,
+        }).execute()
+    except APIError as exc:
+        if exc.message == "This account already belongs to this company":
+            raise PermissionError(exc.message) from exc
+        raise
     return str(result.data)
 
 
@@ -1396,7 +1397,8 @@ def render_login_or_signup(invitation: InvitationContext | None) -> None:
     if st.session_state.get("auth_confirmation_error"):
         render_email_confirmation_error()
         return
-    if invitation is not None and invitation.kind == "create":
+    registration = invitation is not None and not st.session_state.get("_invite_sign_in")
+    if registration and invitation.kind == "create":
         _render_auth_heading("Create Your Company Account")
         legal_documents = None
         if legal_consent_enabled():
@@ -1451,9 +1453,10 @@ def render_login_or_signup(invitation: InvitationContext | None) -> None:
                 args=(invitation, legal_documents),
             )
         install_auth_form_interactions()
+        st.button("Sign in with an existing account", key="create_invite_sign_in", on_click=_show_invite_sign_in)
         return
 
-    if invitation is not None and invitation.kind == "join":
+    if registration and invitation.kind == "join":
         _render_auth_heading("Join your company")
         legal_documents = None
         if legal_consent_enabled():
@@ -1505,6 +1508,7 @@ def render_login_or_signup(invitation: InvitationContext | None) -> None:
                 args=(invitation, legal_documents),
             )
         install_auth_form_interactions()
+        st.button("Sign in with an existing account", key="join_invite_sign_in", on_click=_show_invite_sign_in)
         return
 
     _render_auth_heading("Sign in")
@@ -1668,6 +1672,45 @@ def render_password_reset() -> None:
         st.rerun()
 
 
+def _show_invite_sign_in() -> None:
+    st.session_state._invite_sign_in = True
+
+
+def _switch_company(user_id: str) -> None:
+    company_id = st.session_state.get("profile_company_selector")
+    st.session_state.pop("_company_access_cache", None)
+    fresh = current_company_access()
+    if fresh is None or fresh.user_id != user_id or company_id not in dict(fresh.memberships):
+        st.session_state.company_switch_error = "This company is no longer available to your account."
+        return
+    activate_company(company_id)
+
+
+def render_company_selector(access: CompanyAccess) -> None:
+    if error := st.session_state.pop("company_switch_error", None):
+        st.error(error)
+    if len(access.memberships) < 2:
+        return
+    company_ids = [company_id for company_id, _ in access.memberships]
+    rows = (
+        _server_client().table("companies").select("company_id,company_name")
+        .in_("company_id", company_ids).execute().data or []
+    )
+    names = {str(row["company_id"]): row["company_name"] for row in rows}
+    name_counts = Counter(names.values())
+    st.selectbox(
+        "Company", company_ids,
+        index=company_ids.index(access.company_id),
+        format_func=lambda company_id: (
+            f"{names[company_id]} ({company_id})" if name_counts[names.get(company_id)] > 1
+            else names.get(company_id) or company_id
+        ),
+        key="profile_company_selector",
+        on_change=_switch_company,
+        args=(access.user_id,),
+    )
+
+
 def render_company_setup(
     access: CompanyAccess, invitation: InvitationContext | None
 ) -> None:
@@ -1694,10 +1737,8 @@ def render_company_setup(
             submit = st.form_submit_button("Continue", use_container_width=True)
         if submit:
             try:
-                create_company_for_user(access, name, invitation.token)
-                st.session_state.screen = "account"
-                if "invite" in st.query_params:
-                    del st.query_params["invite"]
+                company_id = create_company_for_user(access, name, invitation.token)
+                activate_company(company_id)
                 st.rerun()
             except PermissionError as exc:
                 st.session_state.company_setup_error = str(exc)
@@ -1710,7 +1751,7 @@ def render_company_setup(
     else:
         _render_auth_heading("Join your company")
         with st.form("join_company"):
-            st.caption("Your company is set by this link. No company selection is needed")
+            st.caption("Accept the invitation to add this company to your account.")
             join_error = str(st.session_state.pop("company_join_setup_error", "") or "")
             if join_error:
                 st.error(join_error)
@@ -1721,9 +1762,8 @@ def render_company_setup(
             )
         if join:
             try:
-                join_company_for_user(access, invitation.token)
-                if "invite" in st.query_params:
-                    del st.query_params["invite"]
+                company_id = join_company_for_user(access, invitation.token)
+                activate_company(company_id)
                 st.rerun()
             except PermissionError as exc:
                 st.session_state.company_join_setup_error = str(exc)
@@ -1733,6 +1773,9 @@ def render_company_setup(
                     "This company link is no longer valid"
                 )
                 st.rerun()
+    if access.company_id is not None:
+        st.button("Back to Company Profile", key="setup_cancel",
+                  on_click=activate_company, args=(access.company_id,))
     st.button(
         "Sign out",
         key="setup_sign_out",

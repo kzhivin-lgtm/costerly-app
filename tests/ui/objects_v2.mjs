@@ -862,7 +862,8 @@ try{
  for(const width of [1440,390]) {
   await page.setViewportSize({width,height:1000});
   for(const track of ['.projects-version-date','.projects-total','.projects-pdf-link','.projects-version-menu']){
-   const short=await shortRow.locator(track).boundingBox(), long=await longRow.locator(track).boundingBox();
+   const cell=':scope > .projects-version-meta > '+track;
+   const short=await shortRow.locator(cell).boundingBox(), long=await longRow.locator(cell).boundingBox();
    assert(Math.abs(short.x+short.width-long.x-long.width)<1,track+' stays on the same axis');
   }
   for(const row of [shortRow,longRow]) {
