@@ -3886,7 +3886,7 @@ def test_invited_visitor_sees_registration_form():
     assert any(input_.key == "signup_email" for input_ in app.text_input)
     assert any(input_.key == "signup_company_name" for input_ in app.text_input)
     assert any(input_.key == "signup_password_confirm" for input_ in app.text_input)
-    assert not any(button.label.startswith("Already have a login?") for button in app.button)
+    assert [button.label for button in app.button] == ["Create Company Account"]
 
 
 def test_interrupted_creation_uses_existing_login_without_recreating_user(monkeypatch):
@@ -3921,7 +3921,7 @@ def test_existing_email_with_wrong_password_gets_actionable_error(monkeypatch):
         company_auth.authenticate_invited_creator("owner@example.com", "Wrong123", company_auth.InvitationContext("create", new_invite_token()))
 
 
-def test_existing_login_error_is_shown_at_email_without_extra_button(monkeypatch):
+def test_existing_login_error_is_shown_at_password_without_extra_button(monkeypatch):
     def wrong_existing_password(*_args):
         raise company_auth.ExistingLoginPasswordError(
             "This email already has a login. Enter the password from your first attempt."
@@ -3937,9 +3937,82 @@ def test_existing_login_error_is_shown_at_email_without_extra_button(monkeypatch
     rendered = "\n".join(item.value for item in app.markdown)
     assert company_auth.EXISTING_EMAIL_REGISTRATION_MESSAGE in rendered
     assert 'data-auth-feedback-id="company-form-1"' in rendered
-    assert any('data-auth-field="email"' in item.value for item in app.markdown)
-    assert not any('data-auth-field="password"' in item.value for item in app.markdown)
-    assert not any(button.label.startswith("Already have a login?") for button in app.button)
+    assert any('data-auth-field="password"' in item.value for item in app.markdown)
+    assert not any('data-auth-field="email"' in item.value for item in app.markdown)
+    assert [button.label for button in app.button] == ["Create Company Account"]
+
+
+@pytest.mark.parametrize("password", ["Current123", "legacy"])
+def test_verified_invitation_creates_company_with_existing_login_in_one_submit(monkeypatch, password):
+    documents = object()
+    access = company_auth.CompanyAccess("user-1", "owner@example.invalid", "001", "owner", "test-token")
+    monkeypatch.setattr(company_auth, "legal_consent_enabled", lambda: True)
+    monkeypatch.setattr(company_auth, "current_legal_documents", lambda _: documents)
+    monkeypatch.setattr(company_auth, "_server_client", object)
+    monkeypatch.setattr(company_auth, "current_company_access", lambda: access)
+    monkeypatch.setattr(company_auth, "invitation_from_url", lambda: invitation)
+    calls = []
+
+    def existing_email(*_args, **_kwargs):
+        calls.append("signup")
+        raise company_auth.ExistingLoginPasswordError(company_auth.EXISTING_EMAIL_REGISTRATION_MESSAGE)
+
+    def sign_in(email, entered_password, *, invitation_documents):
+        assert (email, entered_password, invitation_documents) == (access.email, password, documents)
+        company_auth.clear_auth_session()
+        calls.append("sign-in")
+
+    def create_company(owner, name, token):
+        assert (owner, name, token) == (access, "Second Workshop", invitation.token)
+        calls.append("create")
+        return "002"
+
+    monkeypatch.setattr(company_auth, "begin_verified_sign_up", existing_email)
+    monkeypatch.setattr(company_auth, "sign_in", sign_in)
+    monkeypatch.setattr(company_auth, "create_company_for_user", create_company)
+    monkeypatch.setattr(company_auth, "show_company_creation_started", lambda: None)
+    monkeypatch.setattr(company_auth, "activate_company", lambda company: calls.append(company))
+
+    def render():
+        from state import company_auth
+        company_auth.render_login_or_signup(company_auth.InvitationContext("create", "A" * 43))
+
+    invitation = company_auth.InvitationContext("create", "A" * 43)
+    app = AppTest.from_function(render).run()
+    app.text_input(key="signup_company_name").set_value("Second Workshop")
+    app.text_input(key="signup_email").set_value(access.email)
+    app.text_input(key="signup_password").set_value(password)
+    app.text_input(key="signup_password_confirm").set_value(password)
+    app.checkbox(key="company_creation_terms_accepted").check()
+    app.button[0].click().run()
+    assert not app.exception
+    expected_auth = ["signup", "sign-in"] if password == "Current123" else ["sign-in"]
+    assert calls == [*expected_auth, "create", "002"]
+
+
+def test_invited_sign_in_checks_terms_before_storing_the_session(monkeypatch):
+    documents = object()
+    session = SimpleNamespace(access_token="verified-test-token")
+    access = company_auth.CompanyAccess("user-1", "owner@example.invalid", "001", "owner", session.access_token)
+    client = SimpleNamespace(auth=SimpleNamespace(sign_in_with_password=lambda _params: SimpleNamespace(session=session)))
+    events = []
+    monkeypatch.setattr(company_auth, "_auth_client", lambda: client)
+    monkeypatch.setattr(company_auth, "_company_access_via_rls", lambda token: access if token == session.access_token else None)
+    monkeypatch.setattr(company_auth, "clear_auth_session", lambda: events.append("clear"))
+    monkeypatch.setattr(company_auth, "_store_auth_session", lambda stored: events.append(stored))
+
+    def record_terms(confirmed_access, accepted_documents):
+        assert confirmed_access == access and accepted_documents is documents
+        events.append("terms")
+        if events == ["terms"]:
+            raise ValueError("The Terms of Service have changed.")
+
+    monkeypatch.setattr(company_auth, "_record_invitation_terms", record_terms)
+    with pytest.raises(ValueError, match="Terms of Service have changed"):
+        company_auth.sign_in(access.email, "Current123", invitation_documents=documents)
+    assert events == ["terms"]
+    company_auth.sign_in(access.email, "Current123", invitation_documents=documents)
+    assert events == ["terms", "terms", "clear", session]
 
 
 def test_obvious_email_error_marks_field_and_shows_actionable_text():

@@ -300,8 +300,8 @@ def test_invited_registration_callbacks_avoid_post_submit_reruns():
         '_render_auth_heading("Sign in")', 1
     )[0]
 
-    assert "on_click=_submit_company_creation" in create_branch
-    assert "on_click=_submit_company_join" in join_branch
+    assert "on_click=_submit_invited_registration" in create_branch
+    assert "on_click=_submit_invited_registration" in join_branch
     assert "st.rerun()" not in create_branch
     assert "st.rerun()" not in join_branch
 
@@ -322,6 +322,10 @@ def test_existing_email_stays_on_registration_form_with_actionable_error(monkeyp
         raise company_auth.ExistingLoginPasswordError("existing")
 
     monkeypatch.setattr(company_auth, "begin_verified_sign_up", reject_existing)
+    def reject_password(*_args, **_kwargs):
+        raise company_auth.AuthApiError("Invalid login credentials", 400, "invalid_credentials")
+
+    monkeypatch.setattr(company_auth, "sign_in", reject_password)
     app = AppTest.from_function(_render_company_registration).run()
     app.text_input(key="signup_company_name").set_value("Workshop")
     app.text_input(key="signup_email").set_value("owner@example.com")
@@ -331,9 +335,10 @@ def test_existing_email_stays_on_registration_form_with_actionable_error(monkeyp
     next(b for b in app.button if b.label == "Create Company Account").click().run()
 
     assert not app.exception
-    assert any(b.label == "Create Company Account" for b in app.button)
+    assert [button.label for button in app.button] == ["Create Company Account"]
     rendered = "\n".join(item.value for item in app.markdown)
-    assert "This email already has a login. Sign in or use another email" in rendered
+    assert company_auth.EXISTING_EMAIL_REGISTRATION_MESSAGE in rendered
+    assert 'data-auth-field="password"' in rendered
     assert 'data-auth-feedback-id="company-form-1"' in rendered
     assert "Check your email to verify your account" not in rendered
     assert legal_loads == ["load", "load"]
@@ -343,7 +348,7 @@ def test_existing_email_stays_on_registration_form_with_actionable_error(monkeyp
 
     assert not app.exception
     rendered = "\n".join(item.value for item in app.markdown)
-    assert "This email already has a login. Sign in or use another email" in rendered
+    assert company_auth.EXISTING_EMAIL_REGISTRATION_MESSAGE in rendered
     assert 'data-auth-feedback-id="company-form-2"' in rendered
     assert "Check your email to verify your account" not in rendered
     assert legal_loads == ["load", "load", "load"]
@@ -389,7 +394,10 @@ def test_confirmation_error_returns_through_public_app_wrapper(monkeypatch):
     assert 'href="/" target="_top"' not in rendered
 
 
-def test_every_company_setup_state_uses_the_shared_auth_template():
+def test_every_company_setup_state_uses_the_shared_auth_template(monkeypatch):
+    monkeypatch.setattr(company_auth, "legal_consent_enabled", lambda: True)
+    monkeypatch.setattr(company_auth, "current_legal_documents", lambda _client: _documents())
+    monkeypatch.setattr(company_auth, "_server_client", object)
     missing = AppTest.from_function(_render_missing_invitation_setup).run()
     create = AppTest.from_function(_render_create_company_setup).run()
     join = AppTest.from_function(_render_join_company_setup).run()
@@ -399,10 +407,10 @@ def test_every_company_setup_state_uses_the_shared_auth_template():
     join_markup = "\n".join(item.value for item in join.markdown)
     assert "Invitation required" in missing_markup
     assert "auth-message-card" in missing_markup
-    assert "Finish creating your company" in create_markup
+    assert "Create Your Company Account" in create_markup
     assert "Join your company" in join_markup
-    assert any(button.label == "Continue" for button in create.button)
-    assert any(button.label == "Join company" for button in join.button)
+    assert [button.label for button in create.button] == ["Create Company Account"]
+    assert [button.label for button in join.button] == ["Join company"]
     assert all(not app.exception for app in (missing, create, join))
 
 
@@ -419,7 +427,6 @@ def test_auth_screen_inventory_uses_one_heading_renderer():
         "This verification link is invalid or has expired",
         "Reset password",
         "Updated Terms of Service",
-        "Finish creating your company",
         "Invitation required",
     }
     for heading in expected_headings:

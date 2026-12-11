@@ -134,7 +134,8 @@ def install_auth_form_interactions() -> None:
             if (field === 'company') return value.trim().length > 0;
             if (field === 'email') return validEmail(value);
             if (field === 'password') {
-              if (formHasAction(target.input.closest('div[data-testid="stForm"]'), 'Sign in')) {
+              const form = target.input.closest('div[data-testid="stForm"]');
+              if (['Sign in', 'Create Company Account', 'Create account'].some((label) => formHasAction(form, label))) {
                 return value.length > 0;
               }
               return value.length >= 8 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value);
