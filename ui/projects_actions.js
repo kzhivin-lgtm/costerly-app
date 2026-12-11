@@ -37,17 +37,7 @@
                 : !files.length || !canExtend(new Set(files)));
         }
         const ready = selected.length >= 2 && !combined.has(key(selectedFiles));
-        const selectedGroups = new Set(selected.map(input => input.closest('.projects-file')));
-        for (const marker of project.querySelectorAll('.projects-file-selected')) {
-            marker.hidden = !selectedGroups.has(marker.closest('.projects-file'));
-        }
-        const actions = project.querySelector('.projects-combine-actions');
-        actions.hidden = !selected.length;
-        const count = actions.querySelector('.projects-combine-count');
-        const label = selected.length + ' selected';
-        if (count.textContent !== label) count.textContent = label;
-        const button = actions.querySelector('.projects-combine');
-        button.disabled = !ready || button.hasAttribute('aria-busy');
+        project.querySelector('.projects-combine-actions').hidden = !ready;
         return ready ? selected.map(input => input.dataset.versionId) : [];
     }
     function change(event) {

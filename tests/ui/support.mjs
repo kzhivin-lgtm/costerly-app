@@ -14,19 +14,14 @@ export const fixturePath = name => fileURLToPath(new URL('./fixtures/' + name, i
 
 export async function checkInputAxes(core){
  const audit=await core.locator('body').evaluate(body=>[...body.querySelectorAll(
-  'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]), textarea, select, [contenteditable="true"][role="textbox"]'
+  'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]), select, [contenteditable="true"][role="textbox"]'
  )].flatMap(node=>{
   const box=node.getBoundingClientRect(),style=getComputedStyle(node);
   if(box.width<12||box.height<10||style.visibility==='hidden')return [];
-  const field=node.getAttribute('aria-label')||node.dataset.field||node.name||node.className;
-  const formattedProfileNumber=node.closest('.st-key-company_profile_tab') &&
-   (/\((m|mm|t|kW|°C)\)\s*\*?$|wage|^operator rate|^(monthly salary|employment factor|total monthly cost|hourly rate|average hours per month|total hourly cost)$|^(source )?price \(/i.test(field));
-  const centered=Boolean(node.matches('select,input[type="number"],[inputmode="numeric"],[inputmode="decimal"],[aria-label="QTY"]')||formattedProfileNumber);
-  const result={field,align:style.textAlign,centered};
+  const result={field:node.getAttribute('aria-label')||node.dataset.field||node.name||node.className,align:style.textAlign,metadata:!!node.closest('[class*="st-key-file_review_metadata_row_"]'),reviewName:node.getAttribute('aria-label')==='Object name'&&!!node.closest('[class*="st-key-file_review_object_main_"]')};
   if(node.isContentEditable&&node.textContent.trim()){
    const range=document.createRange();range.selectNodeContents(node);const text=range.getBoundingClientRect();
-   const expectedX=centered?box.x+box.width/2:box.x+parseFloat(style.paddingLeft)+parseFloat(style.borderLeftWidth);
-   result.x=Math.abs((centered?text.x+text.width/2:text.x)-expectedX);
+   result.x=Math.abs(text.x+text.width/2-box.x-box.width/2);
    result.y=Math.abs(text.y+text.height/2-box.y-box.height/2);
   } else if(['INPUT','SELECT'].includes(node.tagName)){
    result.paddingX=Math.abs(parseFloat(style.paddingLeft)-parseFloat(style.paddingRight));
@@ -35,7 +30,7 @@ export async function checkInputAxes(core){
   return [result];
  }));
  for(const field of audit){
-  assert.equal(field.align,field.centered?'center':'left',JSON.stringify(field));
+  assert.equal(field.align,field.metadata||field.reviewName?'left':'center',JSON.stringify(field));
   if(field.x!=null)assert.ok(field.x<1&&field.y<2,JSON.stringify(field));
   if(field.paddingX!=null)assert.ok(field.paddingX<1&&field.paddingY<1,JSON.stringify(field));
  }
@@ -121,16 +116,12 @@ export async function checkHeaderButtonTypography(core,baseline=null){
 export async function checkBrandAlignment(core,screen){
  const result=await core.locator(screen==='profile'?'.company-profile-heading':screen==='projects'?'.projects-title':screen==='object'?'.object-detail-title.workflow-title':'.post-upload-shell:has(> #costerly-file-review-screen-active) h1').first().evaluate(async(node,screen)=>{
   await document.fonts.ready;
-  const section=screen==='profile'||screen==='projects';
-  const image=node.querySelector(section?'.costerly-section-mark svg':'.workflow-title-mark img');
-  const title=node.querySelector(section?'h1':'.workflow-title-text');
-  const r=image.getBoundingClientRect(),text=title.getBoundingClientRect();
+  const image=node.querySelector(screen==='profile'?'.company-profile-mark svg':'.workflow-title-mark img');
+  const r=image.getBoundingClientRect(),text=node.querySelector(screen==='profile'?'h1':'.workflow-title-text').getBoundingClientRect();
   const axis=screen==='profile'?document.querySelector('.st-key-company_metrics_card'):screen==='object'?document.querySelector('.object-detail-header-card'):screen==='projects'?document.querySelector('.projects-table-card'):document.querySelector('.file-review-summary-card-marker').closest('[data-testid="stVerticalBlock"]');
   const a=axis.getBoundingClientRect();
-  const rail=node.closest('.st-key-costerly_screen_header_primary')?.querySelector('[class*="st-key-costerly_header_controls"]')?.getBoundingClientRect();
   return {inkLeft:r.left+r.width*19.4823/120,axis:a.left,gap:text.left-r.left-r.width*105/120,
-   expectedGap:section?8+r.width*15/120:parseFloat(getComputedStyle(node).fontSize)*.4,
-   titleTop:text.top, titleHeight:text.height, markTop:r.top, railTop:rail?.top};
+   expectedGap:screen==='profile'?8+r.width*15/120:parseFloat(getComputedStyle(node).fontSize)*.4};
  },screen);
  assert(Math.abs(result.inkLeft-result.axis)<1.1,JSON.stringify({screen,...result}));
  assert(Math.abs(result.gap-result.expectedGap)<1,JSON.stringify({screen,...result}));

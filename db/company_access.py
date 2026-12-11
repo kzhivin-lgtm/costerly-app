@@ -35,7 +35,6 @@ def assert_company_owner(client: Client, user_id: str, company_id: str) -> None:
         client.table("company_members")
         .select("company_id,role")
         .eq("user_id", user_id)
-        .eq("company_id", company_id)
         .limit(1)
         .execute()
     ).data or []

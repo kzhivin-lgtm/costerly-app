@@ -16,9 +16,8 @@ Empty numeric editors retain a centered native caret and unchanged empty/zero se
 Preserve the existing border, focus ring, radius, padding and outer size for
 empty/0/88, including after reopening a saved0. Required and bare editors keep
 their own existing padding; the empty line box fits inside that same height.
-File Review Project Name, Partner and Client retain the existing 16px padding
-and left alignment, including Hebrew. All Projects V7 defines the shared input
-alignment on text and numeric fields.
+Only File Review Project Name, Partner and Client restore left alignment with the
+existing16px padding, including Hebrew. Other input axes remain centered.
 Project actions/stages use Save Prices then Save Project; confirmed current prices
 are required before issuance. Generate the immutable proposal on Save project,
 show Download Proposal only after accepted success, retain errors and first download.
@@ -164,26 +163,6 @@ through their existing foreground cost path; read-only preparation and pristine
 historical restored drafts retain their frozen cost basis. Historical snapshots,
 PDF/XLS remain immutable. Restored File Review must load without an OCR-cycle
 timing receipt, as restoration performs no fresh recognition.
-
-## All Projects V7, owner approved 11 December 2026
-
-All Projects uses the Company Profile header geometry. Hide the invisible
-Streamlit wrappers that would add space, and keep the fixed Privacy Policy.
-Editable text is left-aligned, with numeric values centered, including
-formatted amounts. Keep vertical centering, input dimensions and edit behavior.
-The date, total, PDF and menu occupy consistent columns in file headers.
-One file per project may be open. Each checkbox remains in its version row.
-Use a pale filled square for a disabled checkbox. A collapsed file with a
-selected version shows a tick by its filename. Keep the count and availability
-of Combine Estimates visible during selection. Expanding a sibling preserves
-selection, and a failed submission restores it for retry.
-
-Use the same verified account for each invited company. Company Profile
-provides a named selector when the account has multiple memberships.
-Check the destination membership and load its own role, settings and
-saved work. Switch with the current browser login and a fresh product
-context. Resume the selected company only after verifying membership.
-Creation and member invites remain one-time and use the existing Terms gate.
 
 ## All Projects V6, owner approved 11 December 2026
 

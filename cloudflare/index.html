@@ -167,7 +167,7 @@
       })();
     </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="all-projects-v7-b20261211111411-company-switch" />
+    <meta name="costerly-wrapper-version" content="all-projects-v6-b20261211114953-rollback" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -365,7 +365,7 @@
         initialStatus.className = 'costerly-workflow-status';
         initialStatus.innerHTML = 'Loading<span class="costerly-waiting-dots">…</span>';
         initialMask.replaceChildren(initialStatus);
-        const BUILD_VERSION = "all-projects-v7-b20261211111411-company-switch";
+        const BUILD_VERSION = "all-projects-v6-b20261211114953-rollback";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
@@ -394,8 +394,6 @@
         const routeKeys = ["screen", "run_id", "estimate_id", "object_id", "route_token"];
         const outerParams = new URLSearchParams(window.location.search);
         appUrl.searchParams.set("obs_trace", traceId);
-        const company = outerParams.get("company");
-        if (/^\d{3}$/.test(company || "")) appUrl.searchParams.set("company", company);
         routeKeys.forEach((key) => {
           const value = outerParams.get(key);
           if (value) appUrl.searchParams.set(key, value);
@@ -510,13 +508,6 @@
 
           const requestedScreen = safeRouteValue(route && route.screen);
           const screen = requestedScreen || safeRouteValue(renderedScreen);
-          const activeCompany = String(route?.company || "");
-          if (/^\d{3}$/.test(activeCompany)) nextUrl.searchParams.set("company", activeCompany);
-          else if (!["company_setup", "terms_acceptance"].includes(renderedScreen)) nextUrl.searchParams.delete("company");
-          if (screen === "account") {
-            nextUrl.searchParams.delete("invite");
-            if (/^\/(?:start|join)\/[A-Za-z0-9_-]{43}\/?$/.test(nextUrl.pathname)) nextUrl.pathname = "/";
-          }
           if (screen === "account") {
             nextUrl.searchParams.set("screen", "account");
           } else if (["admin", "projects"].includes(screen)) {

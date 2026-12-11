@@ -200,8 +200,8 @@ def test_combined_history_reuses_the_collapsed_file_group_and_prices():
         'objects': [{'name': 'Wardrobe', 'quantity': 1, 'sale_price_unit': 4137, 'sale_price_total': 4137}],
     })
     html = _projects_table(data)
-    group = ('<details class="projects-file" name="projects-files-p"><summary data-projects-disclosure>'
-             '<span class="projects-file-name" data-disclosure-title><span>' + name + '</span>')
+    group = ('<details class="projects-file"><summary data-projects-disclosure>'
+             '<span class="projects-file-name" data-disclosure-title>' + name + '</span>')
     assert html.index('data-source-file-id="file-b"') < html.index(group)
     body = html.split(group, 1)[1].split('</table>', 1)[0]
     assert 'data-version-id="combined"' in body and '<table class="projects-objects">' in body
