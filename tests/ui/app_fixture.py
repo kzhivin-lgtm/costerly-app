@@ -102,6 +102,8 @@ class Client:
  def order(self, *_args, **_kwargs): return self
  def limit(self, _): return self
  def execute(self):
+  if scenario().get('multi_company') and self.filters.get('company_id')=='002':
+   return SimpleNamespace(data=[])
   assert self.filters.get('company_id')==company_id
   if self.name=='agent_usage_events':
    return SimpleNamespace(data=[{'run_id':run_id}])
@@ -228,7 +230,7 @@ app.sync_browser_auth_session = lambda **_: True
 app.invitation_from_url = lambda: None
 app.legal_consent_enabled = lambda: False
 app.get_supabase_client = Client
-app.get_company_id = lambda: company_id
+app.get_company_id = lambda: str(st.session_state.auth_company_id) if scenario().get('multi_company') else company_id
 app._header_client = lambda _: Client()
 app.take_prefetched_header_access = lambda **_: None
 app.load_platform_access = lambda *_: None
@@ -738,6 +740,11 @@ original_company_access=company_access
 def company_access(**kwargs):
  access=original_company_access(**kwargs)
  if access is None: return None
+ if scenario().get('multi_company'):
+  return company_auth._company_access_for_memberships(access.user_id,access.email,access.access_token,[
+   {'company_id':company_id,'role':'owner','joined_at':'2026-12-10'},
+   {'company_id':'002','role':'member','joined_at':'2026-12-11'},
+  ])
  return company_auth.CompanyAccess(access.user_id,access.email,access.company_id,scenario().get('role','owner'),access.access_token)
 app.current_company_access=company_access
 original_sign_out=company_auth.sign_out
@@ -806,6 +813,11 @@ def write_db(data):
  temporary=db_path.with_suffix('.tmp')
  temporary.write_text(json.dumps(data))
  temporary.replace(db_path)
+if scenario().get('multi_company'):
+ fixture_db=read_db()
+ if not any(row['company_id']=='002' for row in fixture_db['companies']):
+  fixture_db['companies'].append({'company_id':'002','company_name':'Second Workshop','bank_name':'Second Bank'})
+  write_db(fixture_db)
 class ProfileQuery:
  def __init__(self,name):
   self.name=name;self.filters={};self.operation='select';self.payload=None

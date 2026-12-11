@@ -924,6 +924,25 @@ verification remain distinct from synthetic fixture results.
 
 ## Mandatory scenario-first workflow
 
+### All Projects 7.7 company invitations
+
+Use the existing invitation form. The primary button submits the company
+name, account credentials and Terms acceptance. An authenticated account
+uses the same form with its existing session.
+
+| Scenario | Visible result |
+| --- | --- |
+| Missing or invalid input | Keep the form, mark the relevant field and retain the company name. |
+| Existing email and current password | Create the invited company, open its Company Profile and make both companies available in the selector. |
+| Existing email and incorrect password | Mark the password, keep the form and allow correction and retry. |
+| New email and valid registration | Show the existing email verification screen. Resume creation after verification. |
+| Authenticated account and valid invitation | Create the company from the form and open its profile. |
+| Invalid or used invitation, or service failure | Show the relevant error and preserve recoverable input. |
+
+Use the existing pending feedback and keep one submit action. The invitation
+is consumed together with company creation. Opening a different company
+verifies membership and reloads its role and settings.
+
 Do not begin an interface layout or interaction revision from the happy path
 alone. Before implementation, create one compact table with every reachable
 input combination, action, local validation result, asynchronous result,

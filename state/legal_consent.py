@@ -220,8 +220,11 @@ def complete_pending_registration(server_client, user_id: str) -> str:
     raise RuntimeError("No available company ID was allocated. Contact support")
 
 
-def terms_acceptance_required(server_client, user_id: str) -> bool:
-    documents = current_legal_documents(server_client)
+def terms_acceptance_required(
+    server_client, user_id: str, *, documents: LegalDocumentSet | None = None,
+) -> bool:
+    if documents is None:
+        documents = current_legal_documents(server_client)
     rows = (
         server_client.table("legal_acceptance_events")
         .select("event_id")

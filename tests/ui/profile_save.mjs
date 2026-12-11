@@ -291,6 +291,30 @@ try{
  writeFileSync(reportPath('profile-ready-regressions.json'),JSON.stringify(readyCases,null,2));
  console.log('Profile ready regressions',JSON.stringify(readyCases));
 
+ const multi=await boot({multi_company:true},'?screen=account');
+ const companyPicker=multi.core.getByRole('combobox',{name:'Company',exact:true});
+ await companyPicker.waitFor();
+ assert.equal(await companyPicker.inputValue(),'Lev1 workshop');
+ await companyPicker.click();
+ await multi.core.getByRole('option',{name:'Second Workshop',exact:true}).click();
+ await multi.page.waitForURL(url=>url.searchParams.get('company')==='002');
+ await companyPicker.waitFor();
+ assert.equal(await companyPicker.inputValue(),'Second Workshop');
+ await tab(multi,'Bank Details');
+ await multi.core.getByText('Second Bank',{exact:true}).waitFor();
+ assert.equal(await multi.core.getByRole('button',{name:'Save Bank Details',exact:true}).count(),0);
+ await multi.page.reload();
+ await multi.page.locator('iframe.is-ready').waitFor();
+ const recoveredFrame=await (await multi.page.locator('#costerly-app-frame').elementHandle()).contentFrame();
+ await recoveredFrame.waitForFunction(()=>window.__costerlyWorkflowTransition?.enabled());
+ await companyPicker.waitFor();
+ assert.equal(await companyPicker.inputValue(),'Second Workshop');
+ await tab({...multi,frame:recoveredFrame},'Bank Details');
+ await multi.core.getByText('Second Bank',{exact:true}).waitFor();
+ assert.equal(new URL(multi.page.url()).searchParams.get('company'),'002');
+ await multi.page.close();
+ results.push({companySwitch:'owner to member, isolated settings and reload'});
+
 }catch(error){
  for (const context of browser.contexts()) for (const page of context.pages()) {
   await page.screenshot({path:reportPath('profile_save-failure.png')}).catch(()=>{});

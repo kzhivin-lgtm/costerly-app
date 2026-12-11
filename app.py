@@ -21,6 +21,7 @@ from observability.runtime import (
 from state.session import init_state, get_company_id
 from ui.screen_transition import screen_transition_marker_html
 from state.company_auth import (
+    activate_company,
     company_auth_enabled,
     current_company_access,
     invitation_from_url,
@@ -310,12 +311,15 @@ def _signal_ready(trace, screen: str, *, company_id: str | None = None) -> None:
         screen_transition_marker_html(screen, build_version=trace.build_version, render_id=trace.run_id),
         unsafe_allow_html=True,
     )
+    route = _browser_route(screen, company_id=company_id)
+    if company_id and st.session_state.get("_has_multiple_companies"):
+        route["company"] = company_id
     signal_app_ready_to_embed(
         screen,
         trace_id=trace.trace_id,
         run_id=trace.run_id,
         metrics=trace.summary(),
-        route=_browser_route(screen, company_id=company_id),
+        route=route,
         reset_scroll=bool(st.session_state.pop("_reset_scroll_on_ready", False)),
     )
     trace.event("server.run_complete")
@@ -585,9 +589,15 @@ def main() -> None:
                 render_company_setup(access, invitation)
             _signal_ready(trace, "company_setup")
             return
+        previous_company = st.session_state.get("auth_company_id")
+        if previous_company and previous_company != access.company_id:
+            activate_company(access.company_id)
+            st.session_state._company_access_cache = access
+            st.rerun()
         st.session_state.auth_company_id = access.company_id
         st.session_state.auth_user_id = access.user_id
         st.session_state.auth_access_token = access.access_token
+        st.session_state._has_multiple_companies = len(access.memberships) > 1
         requested_screen = st.query_params.get("screen")
         if requested_screen == "account":
             st.session_state.screen = "account"
@@ -621,6 +631,14 @@ def main() -> None:
                 return
         elif legal_consent_enabled():
             trace.event("server.legal_terms_gate_resume_skip")
+        if invitation is not None:
+            with trace.span("server.app_header_render"):
+                render_app_header()
+            trace.set_screen("company_setup")
+            with trace.span("server.company_setup_render"):
+                render_company_setup(access, invitation)
+            _signal_ready(trace, "company_setup")
+            return
         platform_user_id = str(access.user_id)
         platform_cached = (
             st.session_state.get("_platform_access_user_id") == platform_user_id

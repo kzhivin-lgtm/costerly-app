@@ -821,8 +821,9 @@ def test_only_creator_role_can_edit_company_wide_settings():
         assert_company_owner(_Client([{"company_id": "company-b", "role": "owner"}]), "user-3", "company-a")
 
 
-def test_company_creation_uses_three_digit_ids_and_retries_unique_collision(monkeypatch):
-    access = company_auth.CompanyAccess("user-1", "owner@example.com", None, None, "token")
+@pytest.mark.parametrize("existing_company", [None, "003"])
+def test_company_creation_uses_three_digit_ids_and_retries_unique_collision(monkeypatch, existing_company):
+    access = company_auth.CompanyAccess("user-1", "owner@example.com", existing_company, "owner", "token")
     monkeypatch.setattr(company_auth, "current_company_access", lambda: access)
     generated = iter([0, 1])
     monkeypatch.setattr(company_auth.secrets, "randbelow", lambda _n: next(generated))
@@ -995,9 +996,10 @@ def test_one_time_member_invite_migration_is_atomic_and_expires():
     assert "the company owner cannot be removed" in sql
 
 
-def test_join_company_consumes_hashed_one_time_invite(monkeypatch):
-    ownerless = company_auth.CompanyAccess(
-        "user-2", "member@example.com", None, None, "token"
+@pytest.mark.parametrize("existing_company", [None, "company-b"])
+def test_join_company_consumes_hashed_one_time_invite(monkeypatch, existing_company):
+    access = company_auth.CompanyAccess(
+        "user-2", "member@example.com", existing_company, "member", "token"
     )
     token = new_invite_token()
     calls = []
@@ -1012,10 +1014,10 @@ def test_join_company_consumes_hashed_one_time_invite(monkeypatch):
             return RpcQuery()
 
     monkeypatch.setattr(company_auth, "require_public_invitation_request", lambda: None)
-    monkeypatch.setattr(company_auth, "current_company_access", lambda: ownerless)
+    monkeypatch.setattr(company_auth, "current_company_access", lambda: access)
     monkeypatch.setattr(company_auth, "_server_client", lambda: RpcClient())
 
-    assert company_auth.join_company_for_user(ownerless, token) == "company-a"
+    assert company_auth.join_company_for_user(access, token) == "company-a"
     assert calls == [(
         "join_company_by_one_time_invite",
         {"p_token_hash": invite_token_hash(token), "p_user_id": "user-2"},
@@ -3076,8 +3078,9 @@ def test_labor_list_renders_before_editor_and_uses_profile_fonts():
     assert ".company-profile-users th" in css
     assert "font-family: var(--font-mono) !important" in css
     assert ".company-profile-users td strong" in css
-    assert ".company-profile-mark {" in css
-    assert "transform: translateY(3px);" in css
+    shared_css = (Path(__file__).parents[1] / "styles/base.py").read_text()
+    assert ".costerly-section-mark { transform: translateY(3px); }" in shared_css
+    assert 'mark_class="company-profile-mark"' in source
     assert ".st-key-company_profile_actions {" in css
     assert "transform: translateY(10px);" in css
     assert '.st-key-company_profile_actions div[data-testid="stButton"] button {' in css
@@ -3883,7 +3886,7 @@ def test_invited_visitor_sees_registration_form():
     assert any(input_.key == "signup_email" for input_ in app.text_input)
     assert any(input_.key == "signup_company_name" for input_ in app.text_input)
     assert any(input_.key == "signup_password_confirm" for input_ in app.text_input)
-    assert not any(button.label.startswith("Already have a login?") for button in app.button)
+    assert [button.label for button in app.button] == ["Create Company Account"]
 
 
 def test_interrupted_creation_uses_existing_login_without_recreating_user(monkeypatch):
@@ -3918,7 +3921,7 @@ def test_existing_email_with_wrong_password_gets_actionable_error(monkeypatch):
         company_auth.authenticate_invited_creator("owner@example.com", "Wrong123", company_auth.InvitationContext("create", new_invite_token()))
 
 
-def test_existing_login_error_is_shown_at_email_without_extra_button(monkeypatch):
+def test_existing_login_error_is_shown_at_password_without_extra_button(monkeypatch):
     def wrong_existing_password(*_args):
         raise company_auth.ExistingLoginPasswordError(
             "This email already has a login. Enter the password from your first attempt."
@@ -3934,9 +3937,82 @@ def test_existing_login_error_is_shown_at_email_without_extra_button(monkeypatch
     rendered = "\n".join(item.value for item in app.markdown)
     assert company_auth.EXISTING_EMAIL_REGISTRATION_MESSAGE in rendered
     assert 'data-auth-feedback-id="company-form-1"' in rendered
-    assert any('data-auth-field="email"' in item.value for item in app.markdown)
-    assert not any('data-auth-field="password"' in item.value for item in app.markdown)
-    assert not any(button.label.startswith("Already have a login?") for button in app.button)
+    assert any('data-auth-field="password"' in item.value for item in app.markdown)
+    assert not any('data-auth-field="email"' in item.value for item in app.markdown)
+    assert [button.label for button in app.button] == ["Create Company Account"]
+
+
+@pytest.mark.parametrize("password", ["Current123", "legacy"])
+def test_verified_invitation_creates_company_with_existing_login_in_one_submit(monkeypatch, password):
+    documents = object()
+    access = company_auth.CompanyAccess("user-1", "owner@example.invalid", "001", "owner", "test-token")
+    monkeypatch.setattr(company_auth, "legal_consent_enabled", lambda: True)
+    monkeypatch.setattr(company_auth, "current_legal_documents", lambda _: documents)
+    monkeypatch.setattr(company_auth, "_server_client", object)
+    monkeypatch.setattr(company_auth, "current_company_access", lambda: access)
+    monkeypatch.setattr(company_auth, "invitation_from_url", lambda: invitation)
+    calls = []
+
+    def existing_email(*_args, **_kwargs):
+        calls.append("signup")
+        raise company_auth.ExistingLoginPasswordError(company_auth.EXISTING_EMAIL_REGISTRATION_MESSAGE)
+
+    def sign_in(email, entered_password, *, invitation_documents):
+        assert (email, entered_password, invitation_documents) == (access.email, password, documents)
+        company_auth.clear_auth_session()
+        calls.append("sign-in")
+
+    def create_company(owner, name, token):
+        assert (owner, name, token) == (access, "Second Workshop", invitation.token)
+        calls.append("create")
+        return "002"
+
+    monkeypatch.setattr(company_auth, "begin_verified_sign_up", existing_email)
+    monkeypatch.setattr(company_auth, "sign_in", sign_in)
+    monkeypatch.setattr(company_auth, "create_company_for_user", create_company)
+    monkeypatch.setattr(company_auth, "show_company_creation_started", lambda: None)
+    monkeypatch.setattr(company_auth, "activate_company", lambda company: calls.append(company))
+
+    def render():
+        from state import company_auth
+        company_auth.render_login_or_signup(company_auth.InvitationContext("create", "A" * 43))
+
+    invitation = company_auth.InvitationContext("create", "A" * 43)
+    app = AppTest.from_function(render).run()
+    app.text_input(key="signup_company_name").set_value("Second Workshop")
+    app.text_input(key="signup_email").set_value(access.email)
+    app.text_input(key="signup_password").set_value(password)
+    app.text_input(key="signup_password_confirm").set_value(password)
+    app.checkbox(key="company_creation_terms_accepted").check()
+    app.button[0].click().run()
+    assert not app.exception
+    expected_auth = ["signup", "sign-in"] if password == "Current123" else ["sign-in"]
+    assert calls == [*expected_auth, "create", "002"]
+
+
+def test_invited_sign_in_checks_terms_before_storing_the_session(monkeypatch):
+    documents = object()
+    session = SimpleNamespace(access_token="verified-test-token")
+    access = company_auth.CompanyAccess("user-1", "owner@example.invalid", "001", "owner", session.access_token)
+    client = SimpleNamespace(auth=SimpleNamespace(sign_in_with_password=lambda _params: SimpleNamespace(session=session)))
+    events = []
+    monkeypatch.setattr(company_auth, "_auth_client", lambda: client)
+    monkeypatch.setattr(company_auth, "_company_access_via_rls", lambda token: access if token == session.access_token else None)
+    monkeypatch.setattr(company_auth, "clear_auth_session", lambda: events.append("clear"))
+    monkeypatch.setattr(company_auth, "_store_auth_session", lambda stored: events.append(stored))
+
+    def record_terms(confirmed_access, accepted_documents):
+        assert confirmed_access == access and accepted_documents is documents
+        events.append("terms")
+        if events == ["terms"]:
+            raise ValueError("The Terms of Service have changed.")
+
+    monkeypatch.setattr(company_auth, "_record_invitation_terms", record_terms)
+    with pytest.raises(ValueError, match="Terms of Service have changed"):
+        company_auth.sign_in(access.email, "Current123", invitation_documents=documents)
+    assert events == ["terms"]
+    company_auth.sign_in(access.email, "Current123", invitation_documents=documents)
+    assert events == ["terms", "terms", "clear", session]
 
 
 def test_obvious_email_error_marks_field_and_shows_actionable_text():
@@ -4284,7 +4360,58 @@ def test_company_access_uses_one_rls_request_for_valid_token(monkeypatch):
         company_id="company-a",
         role="member",
         access_token=access_token,
+        memberships=(("company-a", "member"),),
     )
+
+
+@pytest.mark.parametrize(("requested_company", "expected_company", "expected_role"), [
+    ("002", "002", "member"),
+    ("003", "001", "owner"),
+    (None, "001", "owner"),
+])
+def test_company_route_prefers_only_a_current_membership(monkeypatch, requested_company, expected_company, expected_role):
+    monkeypatch.setattr(company_auth.st, "session_state", {})
+    monkeypatch.setattr(company_auth.st, "query_params", {"company": requested_company})
+    access = company_auth._company_access_for_memberships("user", "email@example.invalid", "token", [
+        {"company_id": "002", "role": "member", "joined_at": "2026-12-11"},
+        {"company_id": "001", "role": "owner", "joined_at": "2026-12-10"},
+    ])
+    assert (access.company_id, access.role) == (expected_company, expected_role)
+    assert access.memberships == (("001", "owner"), ("002", "member"))
+
+
+def test_company_switch_clears_workflow_and_preserves_signed_in_browser_session(monkeypatch):
+    state = company_auth.st.session_state
+    state.clear()
+    state.update({
+        "auth_user_id": "user",
+        "auth_company_id": "001",
+        "auth_access_token": "token",
+        "auth_refresh_token": "refresh",
+        "_browser_auth_initialized": True,
+        "current_run_id": "old-run",
+        "current_estimate_id": "old-estimate",
+        "profile_contacts_draft": "old-company draft",
+        "profile_company_selector": "002",
+    })
+    params = {"screen": "objects", "estimate_id": "old-estimate"}
+    monkeypatch.setattr(company_auth.st, "query_params", params)
+    access = company_auth.CompanyAccess(
+        "user", "email@example.invalid", "001", "owner", "token", (("001", "owner"), ("002", "member")),
+    )
+    monkeypatch.setattr(company_auth, "current_company_access", lambda: access)
+    try:
+        company_auth._switch_company("user")
+        assert state.auth_company_id == "002"
+        assert state.screen == "account" and not params
+        assert state.auth_access_token == "token" and state.auth_refresh_token == "refresh"
+        assert state._browser_auth_initialized is True
+        assert not {"current_run_id", "current_estimate_id", "profile_contacts_draft"} & set(state.keys())
+        state.profile_company_selector = "003"
+        company_auth._switch_company("user")
+        assert state.auth_company_id == "002" and state.company_switch_error
+    finally:
+        state.clear()
 
 
 def test_company_access_reuses_verified_rls_access_for_unchanged_session_token(monkeypatch):

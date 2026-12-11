@@ -5811,6 +5811,9 @@ def render_company_profile(
 
     render_screen_header(render_profile_title, render_header_controls)
     finish_phase("server.company_profile_header", "p_header_ms")
+    from state.company_auth import render_company_selector
+
+    render_company_selector(access)
 
     with st.container(key="company_profile_feedback_bridge"):
         install_company_profile_save_feedback(str(access.company_id), numeric_field_suffixes=sorted({
