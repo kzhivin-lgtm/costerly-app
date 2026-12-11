@@ -121,7 +121,9 @@ def _combine_draft(client, company, project, versions, run, estimate):
         snapshot = version["snapshot"]
         calc = snapshot["calculation"]
         source = snapshot["document"]["source"]
-        name = source["file_name"]
+        saved_plan = calc["material_plan"]["plan_payload"]
+        combined_source = saved_plan.get("combined_estimate") or {}
+        name = combined_source.get("name") or source["file_name"]
         source_names.append(name)
         source_ids.append(version["version_id"])
         parts = _source_report(client, company, version)
@@ -135,7 +137,7 @@ def _combine_draft(client, company, project, versions, run, estimate):
         by_object = {item["object_id"]: item for item in source_inputs}
         if not source_map.keys() <= by_object.keys():
             raise ValueError("A selected object's saved inputs are unavailable")
-        plans.append(_object_refs(calc["material_plan"]["plan_payload"], source_map))
+        plans.append(_object_refs(saved_plan, source_map))
         for old_oid, oid in source_map.items():
             obj = next(item for item in calc["objects"] if item["object_id"] == old_oid)
             evidence_row = deepcopy(evidence[old_oid])
@@ -166,17 +168,19 @@ def _combine_draft(client, company, project, versions, run, estimate):
                            "input_payload": {**payload, "run_id": run,
                                              "object": {**payload["object"], "object_id": oid}}})
             reports[oid] = _object_refs(parts["objects"][old_oid], source_map)
-            object_sources[oid] = {"version_id": version["version_id"], "source_file_id": version["source_file_id"],
-                                   "name": name, "run_id": version["run_id"], "estimate_id": version["estimate_id"],
-                                   "object_id": old_oid, "original": source, "sale_price_unit": saved_price,
-                                   "overlay_revision": parts.get("overlay_revision")}
+            original = (combined_source.get("objects") or {}).get(old_oid)
+            if original is None:
+                original = {"version_id": version["version_id"], "source_file_id": version["source_file_id"],
+                            "name": name, "run_id": version["run_id"], "estimate_id": version["estimate_id"],
+                            "object_id": old_oid, "original": source, "overlay_revision": parts.get("overlay_revision")}
+            object_sources[oid] = {**original, "sale_price_unit": saved_price}
+            sheet_map[oid] = (parts.get("source_sheets_by_object") or {}).get(old_oid, parts.get("sheets") or [])
         line_ids = {**source_map, version["estimate_id"]: estimate}
         for line in calc["lines"]:
             if line["object_id"] in source_map:
                 lines.append(_object_refs(line, line_ids))
         norms.extend(_object_refs(calc.get("norm_overrides") or [], source_map))
         purchases.extend(_object_refs(calc.get("purchase_overrides") or [], source_map))
-        sheet_map.update({oid: parts.get("sheets") or [] for oid in source_map.values()})
 
     plan = merge_material_plans(plans)
     input_ids = [item["input_id"] for item in inputs]
@@ -194,7 +198,8 @@ def _combine_draft(client, company, project, versions, run, estimate):
     report = {**parts_source, "stage": "parts_check", "objects": reports, "sheets": [],
               "source_sheets_by_object": sheet_map, "source_inventory_verified": True, "scope": "combined_project"}
     digest = _store_report(client, report=report, company_id=company, run_id=run, estimate_id=estimate)
-    return {"run": {**header, "project_name": project["name"], "file_name": combined["name"]},
+    return {"run": {**header, "project_name": project["name"], "file_name": combined["name"],
+                    "client": project.get("client_name") or "unknown"},
             "estimate": {**versions[0]["snapshot"]["calculation"]["estimate"], "created_at": now, "updated_at": now},
             "objects": objects, "detected": detected, "lines": lines, "inputs": inputs, "prices": prices,
             "norms": norms, "purchases": purchases,
@@ -204,19 +209,19 @@ def _combine_draft(client, company, project, versions, run, estimate):
 
 def combine_project_versions(*, company_id, version_ids, request_id):
     version_ids = [str(UUID(str(value))) for value in version_ids]
-    if len(version_ids) < 2 or len(set(version_ids)) != len(version_ids) or not re.fullmatch(r"[0-9a-f]{32}",str(request_id)):
+    if not 2 <= len(version_ids) <= 100 or len(set(version_ids)) != len(version_ids) or not re.fullmatch(r"[0-9a-f]{32}",str(request_id)):
         raise ValueError("Choose two or more versions of different files")
     client = get_supabase_client()
-    rows = (client.table("project_versions").select("version_id,project_id,source_file_id,run_id,estimate_id,approved_at,snapshot")
-            .eq("company_id", company_id).eq("status", "final").is_("deleted_at", "null")
+    rows = (client.table("project_history_visible").select("version_id,project_id,source_file_id,file_ids,run_id,estimate_id,approved_at,snapshot")
+            .eq("company_id", company_id)
             .in_("version_id", version_ids).execute().data or [])
     by_id = {row["version_id"]: row for row in rows}
     projects = {row["project_id"] for row in rows}
-    files = {row["source_file_id"] for row in rows}
-    if len(by_id) != len(version_ids) or len(projects) != 1 or len(files) != len(rows) or None in files:
+    files = [file_id for row in rows for file_id in row["file_ids"]]
+    if len(by_id) != len(version_ids) or len(projects) != 1 or len(files) != len(set(files)) or any(not row["file_ids"] for row in rows):
         raise ValueError("Choose one version per file within the same project")
     project_id, = projects
-    project, = (client.table("projects").select("project_id,name").eq("company_id", company_id)
+    project, = (client.table("project_history_projects").select("project_id,name,client_name").eq("company_id", company_id)
                 .eq("project_id", project_id).limit(1).execute().data or [])
     run = "run_combined_" + request_id
     estimate = run + "_estimate"
@@ -228,8 +233,13 @@ def combine_project_versions(*, company_id, version_ids, request_id):
         if not existing_plan or existing_plan[0]["plan_payload"]["combined_estimate"]["version_ids"] != version_ids:
             raise ValueError("This combination request has different source versions")
         return {"run_id": run, "estimate_id": estimate, "project_id": project_id}
+    duplicate = (client.table("project_history_visible").select("version_id")
+                 .eq("company_id", company_id).eq("project_id", project_id)
+                 .eq("file_ids", "{" + ",".join(sorted(files)) + "}").limit(1).execute().data or [])
+    if duplicate:
+        raise ValueError("These files have already been combined")
     draft = _combine_draft(client,company_id,project,[by_id[vid] for vid in version_ids],run,estimate)
-    result = client.rpc("create_combined_project_estimate", {"p_company_id": company_id, "p_project_id": project_id,
+    result = client.rpc("create_combined_project_estimate_v5", {"p_company_id": company_id, "p_project_id": project_id,
         "p_versions": version_ids, "p_request": request_id, "p_draft": draft}).execute().data
     if not isinstance(result,dict) or result.get("estimate_id") != estimate:
         raise RuntimeError("The combined calculation could not be created")

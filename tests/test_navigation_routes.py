@@ -942,6 +942,38 @@ def test_file_review_metadata_commit_updates_cache_and_preserves_empty_transient
     assert st.session_state[widget_key] == "Studio Oak"
 
 
+def test_selecting_project_prefills_its_client_and_keeps_manual_edit(monkeypatch):
+    st.session_state.clear()
+    monkeypatch.setattr(file_review, 'get_company_id', lambda: 'company')
+    st.session_state.file_review_run_metadata = {'partner': 'Studio', 'project_name': 'New', 'client': 'unknown'}
+    st.session_state.file_review_suggestion_catalogs = {'company:run': {
+        'organizations': [{'organization_id': 'studio', 'name': 'Studio'}],
+        'projects': [
+            {'project_id': 'office', 'name': 'Office', 'partner_organization_id': 'studio', 'client_name': 'Company Office'},
+            {'project_id': 'annex', 'name': 'Annex', 'partner_organization_id': 'studio', 'client_name': 'Another Company'},
+        ],
+        'clients': [{'name': 'Company Office'}],
+    }}
+    saved = []
+    def save(*, run_id, values):
+        saved.append(values)
+        return values
+    monkeypatch.setattr(file_review, 'save_file_review_run_metadata', save)
+    project_key = 'file_review_run_metadata.project_name'
+    client_key = 'file_review_run_metadata.client'
+    st.session_state[project_key] = 'office'
+    file_review._commit_run_metadata('run', 'project_name', project_key)
+    assert saved == [{'project_name': 'Office', 'client': 'Company Office'}]
+    assert st.session_state[client_key] == 'Company Office'
+    st.session_state[client_key] = 'Different client'
+    file_review._commit_run_metadata('run', 'client', client_key)
+    st.session_state[project_key] = 'Annex'
+    file_review._commit_run_metadata('run', 'project_name', project_key)
+    assert saved[-1] == {'project_name': 'Annex'}
+    assert st.session_state[client_key] == 'Different client'
+    st.session_state.clear()
+
+
 @pytest.mark.parametrize("kind,outcome", [
     ("metadata", "empty"), ("metadata", "saved"), ("metadata", "failed"),
     ("name", "empty"), ("name", "saved"), ("name", "failed"), ("name", "echo"),

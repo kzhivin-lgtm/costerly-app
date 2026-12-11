@@ -1,4 +1,6 @@
-:is(.object-detail-material-save[data-saving], .costerly-workflow-button[aria-busy="true"])::before {
+:is(.object-detail-material-save[data-saving], .costerly-workflow-button[aria-busy="true"],
+    .st-key-objects_set_prices button[aria-busy="true"],
+    [class*="st-key-objects_generate_proposal_"] button[aria-busy="true"])::before {
     content: "";
     display: inline-block;
     width: 14px;
@@ -11,7 +13,8 @@
 }
 @keyframes object-detail-saving-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-    .costerly-workflow-button[aria-busy="true"]::before { animation: none; }
+    :is(.costerly-workflow-button, .st-key-objects_set_prices button,
+        [class*="st-key-objects_generate_proposal_"] button)[aria-busy="true"]::before { animation: none; }
 }
 
 .object-detail-discard-modal {

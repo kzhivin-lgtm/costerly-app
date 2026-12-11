@@ -7,27 +7,45 @@
     const choices = project => [...project.querySelectorAll('.projects-combine-choice')];
     function update(project) {
         const inputs = choices(project);
+        const sources = new Map(inputs.map(input => [input, JSON.parse(input.dataset.fileIds)]));
         const selected = inputs.filter(input => input.checked);
-        const files = new Set(selected.map(input => input.dataset.fileId));
-        inputs.forEach(input => {
-            input.disabled = !input.checked && files.has(input.dataset.fileId);
-            input.closest('.projects-version').classList.toggle('projects-choice-locked', input.disabled);
-        });
-        project.querySelector('.projects-combine-actions').hidden = files.size < 2;
-        return selected.map(input => input.dataset.versionId);
+        const selectedFiles = new Set(selected.flatMap(input => sources.get(input)));
+        const key = files => [...files].sort().join(',');
+        const available = new Map();
+        const combined = new Set();
+        for (const files of sources.values()) {
+            if (files.length) available.set(key(files), files);
+            if (files.length > 1) combined.add(key(files));
+        }
+        const memo = new Map();
+        function canExtend(files) {
+            const current = key(files);
+            if (!memo.has(current)) {
+                memo.set(current, [...available.values()].some(other => canAdd(files, other)));
+            }
+            return memo.get(current);
+        }
+        function canAdd(files, other) {
+            if (!other.length || other.some(file => files.has(file))) return false;
+            const union = new Set([...files, ...other]);
+            return !combined.has(key(union)) || canExtend(union);
+        }
+        for (const input of inputs) {
+            const files = sources.get(input);
+            input.disabled = !input.checked && (selected.length
+                ? !canAdd(selectedFiles, files)
+                : !files.length || !canExtend(new Set(files)));
+        }
+        const ready = selected.length >= 2 && !combined.has(key(selectedFiles));
+        project.querySelector('.projects-combine-actions').hidden = !ready;
+        return ready ? selected.map(input => input.dataset.versionId) : [];
     }
     function change(event) {
         if (event.target.matches('.projects-combine-choice')) update(event.target.closest('.projects-project'));
     }
     function click(event) {
         protectOpenDisclosure(event);
-        const box = event.target.closest('.projects-combine-choice');
         const menu = event.target.closest('.projects-version-menu');
-        if (event.target.closest('.projects-version-menu > summary') && event.target.closest('.projects-version > summary')) {
-            event.preventDefault();
-            menu.open = !menu.open;
-        }
-        if (box) event.stopPropagation();
         doc.querySelectorAll('.projects-version-menu[open]').forEach(other => {
             if (other !== menu) other.open = false;
         });
@@ -82,6 +100,7 @@
             update(project);
         }
     }
+    doc.querySelectorAll('.projects-project').forEach(update);
     doc.addEventListener('change',change);
     doc.addEventListener('click',click,true);
     doc.addEventListener('costerly:combine-estimates', submitCombination);

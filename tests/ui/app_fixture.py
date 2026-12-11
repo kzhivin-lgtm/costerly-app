@@ -681,12 +681,17 @@ def history_workspace():
    'proposal_pdf_url':'http://127.0.0.1:8798/'+('generated-proposal.pdf' if n==1 else f'generated-proposal-v{n}.pdf')})
  if scenario().get('history_restore'):
   versions.append({**deepcopy(versions[0]),'version_id':'history-revision','base_version_id':'history-1',
-                   'version_number':99,'version_display_number':'1.1','revision_number':1})
+                   'version_number':99,'version_display_number':'1','revision_number':0})
+  versions = [row for row in versions if row['version_id'] != 'history-1']
   versions.append({**deepcopy(versions[0]),'version_id':'history-combined','source_file_id':None,
+                   'file_ids':['source-a','source-b'],
                    'combined_name':'Furniture 2.pdf + Furniture detailed revision with installation and material drawings for all rooms.pdf',
                    'version_display_number':'1',
                    'summary':{'total':25561},'objects':[{'name':'Wardrobe','quantity':1,
                    'sale_price_unit':4137,'sale_price_total':4137}]})
+  if scenario().get('history_third_file'):
+   versions.append({**deepcopy(versions[0]),'version_id':'history-4','source_file_id':'source-c',
+                    'source_file_name':'Third.pdf','version_number':1})
  history_path=STATE/'generated-proposal-history.json'
  for saved in json.loads(history_path.read_text()) if history_path.exists() else []:
   n=saved['version_number']
@@ -703,7 +708,9 @@ def history_workspace():
   'projects':[{'project_id':'history-project','partner_organization_id':'partner-1','name':'Version workspace','client_organization_id':'buyer'},
               {'project_id':'generated-project','partner_organization_id':'partner-1','name':'Generated project'},
               {'project_id':'partnerless','partner_organization_id':None,'name':None}],
-  'files':[{'file_id':'source-a','project_id':'history-project','file_name':'Drawing.pdf'},
+  'files':([{'file_id':'source-c','project_id':'history-project','file_name':'Third.pdf'}]
+           if scenario().get('history_third_file') else []) + [
+           {'file_id':'source-a','project_id':'history-project','file_name':'Drawing.pdf'},
            {'file_id':'source-b','project_id':'history-project','file_name':'Drawing.pdf'},
            {'file_id':'generated-source','project_id':'generated-project','file_name':'Current drawing.pdf'}], 'versions':versions}
 projects.load_projects_workspace=lambda *_args: guarded_load('projects',
@@ -733,6 +740,21 @@ def sign_out_fixture():
  original_sign_out()
  status_path.write_text('expired')
 company_auth.sign_out=sign_out_fixture
+
+_original_persisted_objects_state = objects._persisted_objects_state
+
+def _observed_persisted_objects_state(*args, **kwargs):
+    marker = STATE / 'save-prices-response'
+    if marker.exists():
+        response = marker.read_text()
+        marker.unlink()
+        sleep(.6)
+        if response == 'error':
+            raise RuntimeError('Controlled price confirmation failure')
+    return _original_persisted_objects_state(*args, **kwargs)
+
+objects._persisted_objects_state = _observed_persisted_objects_state
+
 
 def projection_jobs(*_args,**kwargs):
  settings=scenario()

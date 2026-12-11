@@ -78,12 +78,12 @@ def test_history_escapes_names_and_rejects_active_url_schemes():
 
 @pytest.mark.parametrize('paired',[False,True])
 def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_names(monkeypatch,paired):
-    data=sample();tables={'organizations':data['organizations'],'projects':data['projects'],
-                         'project_files':data['files'],'project_versions':data['versions']}
-    tables['project_versions'].append({**deepcopy(data['versions'][0]),'version_id':'bad','proposal_pdf_path':'foreign/p/bad.pdf'})
+    data=sample();tables={'organizations':data['organizations'],'project_history_projects':data['projects'],
+                         'project_files':data['files'],'project_history_visible':data['versions']}
+    tables['project_history_visible'].append({**deepcopy(data['versions'][0]),'version_id':'bad','proposal_pdf_path':'foreign/p/bad.pdf'})
     if paired:
         from use_cases.proposal_summary import SUMMARY_TEMPLATE
-        for version in tables['project_versions']:version['summary_template']=SUMMARY_TEMPLATE
+        for version in tables['project_history_visible']:version['summary_template']=SUMMARY_TEMPLATE
     reads=[];signs=[]
     class Query:
         def __init__(self,name):self.name=name;self.start=0;self.filters={}
@@ -110,7 +110,7 @@ def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_nam
     monkeypatch.setattr('use_cases.projects.get_supabase_client',Client)
     result=load_projects_workspace('c')
     assert len(result['versions'])==4 and len(result['files'])==2
-    assert ('project_versions',2) in reads
+    assert ('project_history_visible',2) in reads
     assert len(signs)==1 and len(signs[0])==(6 if paired else 3)
     for version in result['versions']:
         if version['version_id']=='bad':assert version['proposal_pdf_url'] is None;continue
@@ -167,13 +167,13 @@ def test_empty_projects_and_their_partner_groups_are_hidden():
     assert len(data['projects']) == 2
 
 
-def test_revisions_nest_under_their_base_and_leaf_versions_have_no_disclosure():
+def test_historical_revision_and_base_render_at_the_same_level():
     data=sample()
     data['versions'][1].update(base_version_id='v1',revision_number=1,version_display_number='1.1')
     before=deepcopy(data)
     html=_projects_table(data)
-    assert '<details class="projects-version" data-version-number="1" data-version-id="v1">' in html
-    assert '<div class="projects-subversions">' in html
+    assert '<div class="projects-version projects-version-leaf" data-version-number="1" data-version-id="v1">' in html
+    assert 'projects-subversions' not in html
     assert '<div class="projects-version projects-version-leaf" data-version-number="1.1" data-version-id="v2">' in html
     assert '<div class="projects-version projects-version-leaf" data-version-number="3" data-version-id="v3">' in html
     assert html.count('Open Project')==3
@@ -196,7 +196,7 @@ def test_combined_history_reuses_the_collapsed_file_group_and_prices():
     name = 'Furniture 2.pdf + Furniture.pdf'
     data['versions'].append({
         **data['versions'][0], 'version_id': 'combined', 'source_file_id': None,
-        'combined_name': name, 'version_number': 4, 'summary': {'total': 25561},
+        'combined_name': name, 'file_ids': ['file-a','file-b'], 'version_number': 4, 'summary': {'total': 25561},
         'objects': [{'name': 'Wardrobe', 'quantity': 1, 'sale_price_unit': 4137, 'sale_price_total': 4137}],
     })
     html = _projects_table(data)
@@ -206,7 +206,8 @@ def test_combined_history_reuses_the_collapsed_file_group_and_prices():
     body = html.split(group, 1)[1].split('</table>', 1)[0]
     assert 'data-version-id="combined"' in body and '<table class="projects-objects">' in body
     assert '₪25\u00a0561' in body and '₪4\u00a0137' in body
-    assert 'projects-combine-choice' not in body
+    assert 'class="projects-combine-choice" type="checkbox" disabled' in body
+    assert 'data-file-ids="[&quot;file-a&quot;, &quot;file-b&quot;]"' in body
 
 
 def test_restore_uses_selected_frozen_preview_and_copies_only_after_ownership(monkeypatch):

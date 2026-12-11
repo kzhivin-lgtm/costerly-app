@@ -497,7 +497,19 @@ try{
   return button&&getComputedStyle(button).backgroundColor===expected;
  },unconfirmedColor,{timeout:1000});
  assert.notEqual(await set().evaluate(n=>getComputedStyle(n).backgroundColor),confirmedColor,'Editing revokes the confirmed green');
- await set().click();
+ const priceSaving=core.getByRole('button',{name:'Saving Prices…',exact:true});
+ async function observeSavingPrices(mode) {
+  writeFileSync(statePath('save-prices-response'),mode);
+  await set().click();
+  await priceSaving.waitFor({timeout:500});
+  assert(await priceSaving.isDisabled());
+  assert.equal(await priceSaving.evaluate(n=>getComputedStyle(n,'::before').animationName),'object-detail-saving-spin');
+ }
+ await observeSavingPrices('error');
+ await core.getByText('Controlled price confirmation failure',{exact:true}).waitFor();
+ await set().waitFor();
+ assert(await set().isEnabled());
+ await observeSavingPrices('success');
  await frame.waitForFunction(()=>{const button=document.querySelector('[class*="st-key-objects_generate_proposal_"] button');return button&&!button.disabled;});
  writeFileSync(statePath('generation-failure'),'fail');await generate().click();await core.getByText('Controlled proposal failure',{exact:true}).waitFor();assert(await generate().isEnabled());
  rmSync(statePath('generation-failure'));
@@ -505,7 +517,9 @@ try{
  const firstDownloadPromise=page.waitForEvent('download',{timeout:10000});
  await generate().click();
  await core.getByRole('button',{name:'SAVING PROJECT…',exact:true}).waitFor({timeout:500});
- assert(await core.getByRole('button',{name:'SAVING PROJECT…',exact:true}).isDisabled());
+ const projectSaving=core.getByRole('button',{name:'SAVING PROJECT…',exact:true});
+ assert(await projectSaving.isDisabled());
+ assert.equal(await projectSaving.evaluate(n=>getComputedStyle(n,'::before').animationName),'object-detail-saving-spin');
  const firstDownload=await firstDownloadPromise;
  rmSync(statePath('proposal-delay'));
  assert.equal(await firstDownload.failure(),null);
@@ -743,10 +757,9 @@ try{
  const restoreProject=core.locator('[data-project-id="history-project"]');
  await clickDisclosure(restoreProject.locator(':scope > summary'));
  const restoreFile=restoreProject.locator('[data-source-file-id="source-a"]');await clickDisclosure(restoreFile.locator(':scope > summary'));
- const revisionParent=restoreFile.locator('[data-version-number="1"]');await clickDisclosure(revisionParent.locator(':scope > summary'));
- const revisionLeaf=restoreFile.locator('[data-version-number="1.1"]');
+ const revisionLeaf=restoreFile.locator('[data-version-id="history-revision"]');
  assert.equal(await revisionLeaf.locator(':scope > summary').count(),0);
- const indent=await revisionLeaf.evaluate(n=>getComputedStyle(n.closest('.projects-subversions')).marginLeft);assert.equal(indent,'22px');
+ const indent=await revisionLeaf.evaluate(n=>getComputedStyle(n.closest('.projects-version-list')).marginLeft);assert.equal(indent,'22px');
  await revisionLeaf.locator('.projects-version-menu > summary').click();
  const opening=await revisionLeaf.locator('.projects-open-project').evaluate(n=>{n.click();const label=document.querySelector('#costerly-workflow-transition .costerly-workflow-status');const dots=label?.querySelector('.costerly-waiting-dots');return {text:label?.textContent,animation:dots&&getComputedStyle(dots).animationName};});
  assert.deepEqual(opening,{text:'Opening Project…',animation:'costerly-waiting-dots'});
@@ -755,8 +768,7 @@ try{
  const retryProject=core.locator('[data-project-id="history-project"]');
  if(!(await retryProject.evaluate(n=>n.open)))await clickDisclosure(retryProject.locator(':scope > summary'));
  const retryFile=retryProject.locator('[data-source-file-id="source-a"]');if(!(await retryFile.evaluate(n=>n.open)))await clickDisclosure(retryFile.locator(':scope > summary'));
- const retryParent=retryFile.locator('[data-version-number="1"]');if(!(await retryParent.evaluate(n=>n.open)))await clickDisclosure(retryParent.locator(':scope > summary'));
- const retryLeaf=retryFile.locator('[data-version-number="1.1"]');
+ const retryLeaf=retryFile.locator('[data-version-id="history-revision"]');
  await retryLeaf.locator('.projects-version-menu > summary').click();
  await retryLeaf.locator('.projects-open-project').click();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
@@ -839,11 +851,36 @@ try{
  const columnWidths = source => combineProject.locator(`[data-source-file-id="${source}"] .projects-objects`).first()
   .locator('th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
  assert.deepEqual(await columnWidths('source-a'),await columnWidths('source-b'),'Object length does not move price columns');
- await checkDisclosureHitAreas(combineProject.locator('details[data-version-id="history-1"]'));
- await combineProject.locator('.projects-combine-choice[data-version-id="history-2"]').check();
- assert(await combineProject.locator('.projects-combine-choice[data-version-id="history-1"]').isDisabled());
+ const checkbox = (version) => combineProject.locator(`.projects-combine-choice[data-version-id="${version}"]`);
+ await clickDisclosure(savedCombination.locator(':scope > summary'));
+ for (const version of ['history-revision','history-2','history-3','history-combined']) {
+  assert(await checkbox(version).isVisible(), `Checkbox remains in place for ${version}`);
+  assert(await checkbox(version).isDisabled(), `No new combination is available for ${version}`);
+ }
+ writeFileSync(config,JSON.stringify({objects_v2:true,project_history:true,history_restore:true,history_third_file:true}));
+ await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
+ await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
+ await core.getByRole('button',{name:'All Projects',exact:true}).click();
+ await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
+ await clickDisclosure(combinePartner.locator(':scope > summary'));
+ await clickDisclosure(combineProject.locator(':scope > summary'));
+ for (const source of ['source-a','source-b','source-c']) {
+  await clickDisclosure(combineProject.locator(`[data-source-file-id="${source}"] > summary`));
+ }
+ await clickDisclosure(savedCombination.locator(':scope > summary'));
+ for (const version of ['history-revision','history-2','history-3','history-combined','history-4']) {
+  assert(await checkbox(version).isEnabled(), `Third file gives ${version} a valid combination`);
+ }
+ await checkbox('history-combined').check();
+ assert(await checkbox('history-2').isDisabled() && await checkbox('history-3').isDisabled());
+ assert(await checkbox('history-4').isEnabled());
+ await checkbox('history-combined').uncheck();
+ await checkbox('history-2').check();
+ assert(await checkbox('history-revision').isDisabled());
  assert(!(await combineProject.getByRole('button',{name:'Combine Estimates'}).isVisible()));
- await combineProject.locator('.projects-combine-choice[data-version-id="history-3"]').check();
+ await checkbox('history-3').check();
+ assert(!(await combineProject.getByRole('button',{name:'Combine Estimates'}).isVisible()));
+ await checkbox('history-4').check();
  const combineButton=combineProject.locator('.projects-combine');
  const buttonStyle=()=>combineButton.evaluate(n=>{const s=getComputedStyle(n);return {height:s.minHeight,border:s.borderColor,bg:s.backgroundColor};});
  const normal=await buttonStyle();
@@ -859,7 +896,7 @@ try{
  await core.getByText('Could not combine these estimates. Please try again',{exact:true}).waitFor();
  await combineCover.waitFor({state:'hidden'});
  await combineProject.locator('.projects-combine-choice[data-version-id="history-2"]:checked').waitFor();
- assert(await combineProject.locator('.projects-combine-choice[data-version-id="history-1"]').isDisabled());
+ assert(await checkbox('history-revision').isDisabled());
  assert(await combineButton.isEnabled());
  const combinedReceipt=page.waitForRequest(request=>request.url().endsWith('/api/runtime-events') &&
   request.postDataJSON()?.some(event=>event.event_name==='browser.transition_ready' &&
@@ -872,7 +909,7 @@ try{
  await combineCover.waitFor({state:'hidden',timeout:15000});
  await core.locator('.objects-pricing-table').waitFor();
  await combinedReceipt;
- assert.deepEqual(JSON.parse(readFileSync(statePath('history-combine-selected.json'))).sort(),['history-2','history-3']);
+ assert.deepEqual(JSON.parse(readFileSync(statePath('history-combine-selected.json'))).sort(),['history-2','history-3','history-4']);
  assert.equal(readFileSync(statePath('browser-journal'),'utf8').match(/history-combine-request/g).length,2);
  report.historyRestore.combinationUsesNativeBridge=true;
  report.historyRestore.slowCombinationCompletesWithoutReload=true;

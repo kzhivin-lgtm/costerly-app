@@ -57,7 +57,7 @@ def _project_row(
     client_names: dict[str, str],
 ) -> str:
     name = escape(str(project.get("name") or "Project"))
-    client = client_names.get(str(project.get("client_organization_id") or ""), "").strip()
+    client = str(project.get("client_name") or client_names.get(str(project.get("client_organization_id") or ""), "")).strip()
     client_label = f' <bdi class="projects-client">({escape(client)})</bdi>' if client else ''
     return (
         '<div class="projects-project-row">'
@@ -94,41 +94,30 @@ def _version_actions(version):
 
 
 def _version_rows(versions):
-    by_id = {str(v.get('version_id')):v for v in versions}
-    children = {}
-    roots = []
-    for version in versions:
-        base = str(version.get('base_version_id') or '')
-        if base and base in by_id and base != str(version.get('version_id')):
-            children.setdefault(base,[]).append(version)
-        else:
-            roots.append(version)
-    def render(version, nested=False):
-        descendants=sorted(children.get(str(version.get('version_id')),[]),key=version_sort_key,reverse=True)
-        summary=version.get('summary') or {}
+    rows = []
+    for version in sorted(versions, key=version_sort_key, reverse=True):
+        summary = version.get('summary') or {}
         version_id = escape(str(version.get('version_id') or ''), quote=True)
-        combined_name = str(version.get('combined_name') or '')
-        source_file_id = escape(str(version.get('source_file_id') or ''), quote=True)
-        selectable = bool(version_id and source_file_id and version.get('status', 'final') == 'final')
-        checkbox = f'<input class="projects-combine-choice" type="checkbox" data-version-id="{version_id}" data-file-id="{source_file_id}" aria-label="Select Version">' if selectable else ''
-        version_label = "V" + version_display_number(version)
-        caption = combined_name or version.get('source_file_name')
-        title_marker = ' data-disclosure-title' if descendants else ''
-        row=('<span class="projects-version-label"'+title_marker+'>'+checkbox+'<strong>'+escape(version_label)+'</strong>'
-             +('<small class="projects-version-source">'+escape(str(caption))+'</small>' if caption else '')+'</span>'
-             +'<div class="projects-version-meta"><span class="projects-version-date">'
-             +_calculation_time(version.get('approved_at'),version.get('timezone'))+'</span>'
-             +'<span class="projects-total">'+_money(summary.get('total'))+'</span>'
-             +_pdf_link(version.get('proposal_pdf_url'))+_version_actions(version)+'</div>')
-        attrs=(' data-version-number="'+escape(version_display_number(version),quote=True)+'"'
-               +' data-version-id="'+escape(str(version.get('version_id') or ''),quote=True)+'"')
-        if descendants:
-            return ('<details class="projects-version"'+attrs+'><summary data-projects-disclosure>'+row+'</summary>'
-                    +_objects_table(version)+'<div class="projects-subversions">'
-                    +''.join(render(v,True) for v in descendants)+'</div></details>')
-        return ('<div class="projects-version projects-version-leaf"'+attrs+'><div class="projects-version-row">'
-                +row+'</div>'+_objects_table(version)+'</div>')
-    return ''.join(render(v) for v in sorted(roots,key=version_sort_key,reverse=True))
+        file_ids = version.get('file_ids')
+        if file_ids is None:
+            source = version.get('source_file_id')
+            file_ids = [source] if source else []
+        sources = escape(json.dumps(file_ids), quote=True)
+        checkbox = (f'<input class="projects-combine-choice" type="checkbox" disabled '
+                    f'data-version-id="{version_id}" data-file-ids="{sources}" aria-label="Select Version">')
+        number = escape(version_display_number(version), quote=True)
+        caption = escape(str(version.get('combined_name') or version.get('source_file_name') or ''))
+        rows.append(
+            f'<div class="projects-version projects-version-leaf" data-version-number="{number}" data-version-id="{version_id}">'
+            f'<div class="projects-version-row"><span class="projects-version-label">{checkbox}<strong>V{number}</strong>'
+            + (f'<small class="projects-version-source">{caption}</small>' if caption else '') + '</span>'
+            + '<div class="projects-version-meta"><span class="projects-version-date">'
+            + _calculation_time(version.get('approved_at'), version.get('timezone')) + '</span>'
+            + '<span class="projects-total">' + _money(summary.get('total')) + '</span>'
+            + _pdf_link(version.get('proposal_pdf_url')) + _version_actions(version) + '</div></div>'
+            + _objects_table(version) + '</div>'
+        )
+    return ''.join(rows)
 
 
 def _file_group(name, versions, file_id=None):
@@ -153,10 +142,11 @@ def _project_history(project,versions,files):
         if str(version.get('source_file_id') or '') in file_ids:
             continue
         if name := version.get('combined_name'):
-            combined.setdefault(str(name), []).append(version)
+            key = tuple(version.get('file_ids') or ()) or (str(name),)
+            combined.setdefault(key, []).append(version)
         else:
             legacy.append(version)
-    sections.extend(_file_group(name, items) for name, items in combined.items())
+    sections.extend(_file_group(str(items[0]['combined_name']), items) for items in combined.values())
     # Historical records without a known original remain visible directly;
     # no source-file group is invented for these legacy versions.
     sections.append(_version_rows(legacy))

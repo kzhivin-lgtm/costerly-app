@@ -6,26 +6,30 @@ import re
 
 def canonical_key(value):
     text = re.sub(r"\s+", " ", str(value or "")).strip().casefold()
-    return "" if text in {"", "unknown", "none", "null", "-"} else text
+    return "" if text in {"", "unknown", "none", "null", "-", "—"} else text
 
 
 def load_project_suggestions(client, company_id):
     result = {}
     for table, key, columns in (
-        ("organizations", "organization_id", "organization_id,name,is_partner"),
-        ("projects", "project_id", "project_id,name,partner_organization_id,status"),
+        ("organizations", "organization_id", "organization_id,name,is_partner,is_client"),
+        ("project_history_projects", "project_id", "project_id,name,partner_organization_id,client_name,status"),
     ):
         rows, offset = [], 0
         while True:
             query = client.table(table).select(columns).eq("company_id", str(company_id))
             if table == "organizations":
-                query = query.eq("is_partner", True)
+                query = query.or_("is_partner.eq.true,is_client.eq.true")
             page = query.order(key).range(offset, offset + 999).execute().data or []
             rows.extend(page)
             if len(page) < 1000:
                 break
             offset += len(page)
         result[table] = [row for row in rows if canonical_key(row.get("name"))]
+    organizations = result["organizations"]
+    result["organizations"] = [row for row in organizations if row.get("is_partner")]
+    result["clients"] = [row for row in organizations if row.get("is_client")]
+    result["projects"] = result.pop("project_history_projects")
     return {"company_id": str(company_id), **result}
 
 
