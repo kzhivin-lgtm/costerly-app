@@ -117,7 +117,7 @@ def apply_projects_css() -> None:
         .projects-file[open] > summary .projects-file-name::before,
         .projects-version[open] > summary > [data-disclosure-title]::before { content:"⌄"; }
         .projects-file-name,.projects-version > summary > [data-disclosure-title] { display:inline-flex; align-items:center; gap:16px; min-width:0; }
-        .projects-file-name,.projects-version-source,.projects-object-name { color:var(--color-text-strong); font-weight:700; }
+        .projects-file-name,.projects-version-source,.projects-objects .projects-object-name { color:var(--color-text-strong); font-weight:700; }
         .projects-table-card details[open] > summary[data-projects-disclosure] { cursor:default; }
         .projects-table-card [data-disclosure-title] { cursor:pointer; }
         .projects-calculations,.projects-version-list { margin-left:20px; }
