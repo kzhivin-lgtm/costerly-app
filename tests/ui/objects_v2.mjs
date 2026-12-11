@@ -849,12 +849,23 @@ try{
  assert(Math.abs(compactLayout.vertical-compactLayout.horizontal)<1,JSON.stringify(compactLayout));
 
  const shortGroup=combineProject.locator('[data-source-file-id="source-b"]');
- await clickDisclosure(shortGroup.locator(':scope > summary'));
+ const openGroup=async group=>{
+  if(!(await group.evaluate(n=>n.open))) await clickDisclosure(group.locator(':scope > summary'));
+  assert.equal(await combineProject.locator('.projects-file[open]').count(),1);
+ };
+ const sourceGroup=source=>combineProject.locator(`[data-source-file-id="${source}"]`);
+ await openGroup(shortGroup);
+ assert(!(await savedCombinationTable.isVisible()));
  assert.match(await shortGroup.locator('.projects-price-breakdown').innerText(),/Arch 0%\s+₪0/);
  const shortRow=shortGroup.locator(':scope > summary');
  const longRow=savedCombination.locator(':scope > summary');
  for(const width of [1440,390]) {
   await page.setViewportSize({width,height:1000});
+  for(const track of ['.projects-version-date','.projects-total','.projects-pdf-link','.projects-version-menu']){
+   const cell=':scope > .projects-version-meta > '+track;
+   const short=await shortRow.locator(cell).boundingBox(), long=await longRow.locator(cell).boundingBox();
+   assert(Math.abs(short.x+short.width-long.x-long.width)<1,track+' stays on the same axis');
+  }
   for(const row of [shortRow,longRow]) {
    assert.equal(await row.locator('.projects-version-date').innerText(),'27.11.26 10:00');
    const layout=await row.evaluate(n=>{
@@ -870,6 +881,7 @@ try{
    assert.deepEqual(layout,{dateBeforeTotal:true,controlsFit:true,rightAligned:true,dateMuted:true,fileBold:true});
   }
  }
+ await openGroup(savedCombination);
  await page.setViewportSize({width:320,height:1000});
  assert(await savedCombinationTable.locator('thead th').evaluateAll(cells=>cells.every(cell=>{
   const range=document.createRange();
@@ -885,14 +897,19 @@ try{
   const group=combineProject.locator('[data-source-file-id="'+source+'"]');
   await checkDisclosureHitAreas(group);
  }
- const columnWidths = source => combineProject.locator(`[data-source-file-id="${source}"] .projects-objects`).first()
-  .locator('thead th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
+ const columnWidths = async source => {
+  const group=sourceGroup(source);
+  await openGroup(group);
+  return group.locator('.projects-objects').first().locator('thead th')
+   .evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
+ };
  assert.deepEqual(await columnWidths('source-a'),await columnWidths('source-b'),'Object length does not move price columns');
  const checkbox = (version) => combineProject.locator(`.projects-combine-choice[data-version-id="${version}"]`);
- await clickDisclosure(savedCombination.locator(':scope > summary'));
  for (const version of ['history-revision','history-2','history-3','history-combined']) {
+  await openGroup(checkbox(version).locator('xpath=ancestor::details[contains(@class,"projects-file")][1]'));
   assert(await checkbox(version).isVisible(), `Checkbox remains in place for ${version}`);
   assert(await checkbox(version).isDisabled(), `No new combination is available for ${version}`);
+  assert.equal(await checkbox(version).evaluate(node=>getComputedStyle(node).appearance),'none');
  }
  writeFileSync(config,JSON.stringify({objects_v2:true,project_history:true,history_restore:true,history_third_file:true}));
  await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
@@ -901,10 +918,7 @@ try{
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  await clickDisclosure(combinePartner.locator(':scope > summary'));
  await clickDisclosure(combineProject.locator(':scope > summary'));
- for (const source of ['source-a','source-b','source-c']) {
-  await clickDisclosure(combineProject.locator(`[data-source-file-id="${source}"] > summary`));
- }
- await clickDisclosure(savedCombination.locator(':scope > summary'));
+ await openGroup(savedCombination);
  for (const version of ['history-revision','history-2','history-3','history-combined','history-4']) {
   assert(await checkbox(version).isEnabled(), `Third file gives ${version} a valid combination`);
  }
@@ -912,13 +926,27 @@ try{
  assert(await checkbox('history-2').isDisabled() && await checkbox('history-3').isDisabled());
  assert(await checkbox('history-4').isEnabled());
  await checkbox('history-combined').uncheck();
+ const combineButton=combineProject.locator('.projects-combine');
+ const selectionCount=combineProject.locator('.projects-combine-count');
+ const selectedMarker=group=>group.locator(':scope > summary .projects-file-selected');
+ const renderId=await combineProject.evaluate(node=>node.ownerDocument.querySelector('[data-costerly-render-id]').dataset.costerlyRenderId);
+ await openGroup(sourceGroup('source-a'));
  await checkbox('history-2').check();
  assert(await checkbox('history-revision').isDisabled());
- assert(!(await combineProject.getByRole('button',{name:'Combine Estimates'}).isVisible()));
+ assert.equal(await selectionCount.innerText(),'1 selected');
+ assert(await combineButton.isDisabled());
+ await openGroup(shortGroup);
+ assert(await selectedMarker(sourceGroup('source-a')).isVisible());
+ assert(await checkbox('history-2').isChecked());
  await checkbox('history-3').check();
- assert(!(await combineProject.getByRole('button',{name:'Combine Estimates'}).isVisible()));
+ assert.equal(await selectionCount.innerText(),'2 selected');
+ assert(await combineButton.isDisabled());
+ await openGroup(sourceGroup('source-c'));
  await checkbox('history-4').check();
- const combineButton=combineProject.locator('.projects-combine');
+ assert.equal(await selectionCount.innerText(),'3 selected');
+ assert(await selectedMarker(shortGroup).isVisible());
+ assert(await combineButton.isEnabled());
+ assert.equal(await combineProject.evaluate(node=>node.ownerDocument.querySelector('[data-costerly-render-id]').dataset.costerlyRenderId),renderId);
  const buttonStyle=()=>combineButton.evaluate(n=>{const s=getComputedStyle(n);return {height:s.minHeight,border:s.borderColor,bg:s.backgroundColor};});
  const normal=await buttonStyle();
  assert.equal(normal.height,'56px');assert.equal(normal.bg,'rgb(255, 255, 255)');
@@ -932,7 +960,9 @@ try{
  await combineButton.evaluate(n=>n.click());
  await core.getByText('Could not combine these estimates. Please try again',{exact:true}).waitFor();
  await combineCover.waitFor({state:'hidden'});
- await combineProject.locator('.projects-combine-choice[data-version-id="history-2"]:checked').waitFor();
+ await combineProject.locator('.projects-combine-choice[data-version-id="history-2"]:checked').waitFor({state:'attached'});
+ assert.equal(await selectionCount.innerText(),'3 selected');
+ assert.equal(await combineProject.locator('.projects-file[open]').count(),1);
  assert(await checkbox('history-revision').isDisabled());
  assert(await combineButton.isEnabled());
  const combinedReceipt=page.waitForRequest(request=>request.url().endsWith('/api/runtime-events') &&

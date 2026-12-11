@@ -176,22 +176,25 @@ def _version_rows(versions, *, preview=None):
     return ''.join(rows)
 
 
-def _file_group(name, versions, file_id=None):
+def _file_group(name, versions, *, disclosure_group, file_id=None):
     identifier = f' data-source-file-id="{escape(file_id, quote=True)}"' if file_id else ''
     latest = max(versions, key=lambda v: (v.get('version_number') or 0, str(v.get('approved_at') or '')))
-    return (f'<details class="projects-file"{identifier}><summary data-projects-disclosure>'
-            f'<span class="projects-file-name" data-disclosure-title>{escape(name)}</span>'
+    return (f'<details class="projects-file" name="{disclosure_group}"{identifier}><summary data-projects-disclosure>'
+            f'<span class="projects-file-name" data-disclosure-title><span>{escape(name)}</span>'
+            '<span class="projects-file-selected" role="img" aria-label="Selected version" hidden>✓</span></span>'
             + _version_meta(latest) + '</summary>'
             + '<div class="projects-version-list">' + _version_rows(versions, preview=latest) + '</div></details>')
 
 
-def _project_history(versions, files):
+def _project_history(versions, files, *, project_id):
+    disclosure_group = 'projects-files-' + escape(project_id, quote=True)
     sections=[];file_ids={str(f.get('file_id')) for f in files}
     for source in files:
         file_id=str(source.get('file_id'))
         items=[v for v in versions if str(v.get('source_file_id') or '')==file_id]
         if not items:continue
-        sections.append(_file_group(str(source.get('file_name') or 'File'), items, file_id))
+        sections.append(_file_group(str(source.get('file_name') or 'File'), items,
+                                    disclosure_group=disclosure_group, file_id=file_id))
     combined, legacy = {}, []
     for version in versions:
         if str(version.get('source_file_id') or '') in file_ids:
@@ -201,13 +204,15 @@ def _project_history(versions, files):
             combined.setdefault(key, []).append(version)
         else:
             legacy.append(version)
-    sections.extend(_file_group(str(items[0]['combined_name']), items) for items in combined.values())
+    sections.extend(_file_group(str(items[0]['combined_name']), items,
+                                disclosure_group=disclosure_group) for items in combined.values())
     # Historical records without a known original remain visible directly;
     # no source-file group is invented for these legacy versions.
     sections.append(_version_rows(legacy))
     return ('<div class="projects-history">'+''.join(sections)
-            + '<div class="projects-combine-actions" hidden><button class="projects-combine costerly-workflow-button"'
-              ' kind="secondary" type="button">Combine Estimates</button></div></div>')
+            + '<div class="projects-combine-actions" hidden><span class="projects-combine-count" aria-live="polite"></span>'
+              '<button class="projects-combine costerly-workflow-button" kind="secondary" type="button" disabled>'
+              'Combine Estimates</button></div></div>')
 
 
 def _projects_table(data: dict[str, list[dict[str, Any]]]) -> str:
@@ -225,7 +230,8 @@ def _projects_table(data: dict[str, list[dict[str, Any]]]) -> str:
         files = [f for f in data.get('files') or [] if str(f.get('project_id') or '') == project_id]
         row = _project_row(project, versions, client_names=client_names)
         return ('<details class="projects-project" data-project-id="'+escape(project_id, quote=True)+'">'
-                + '<summary data-projects-disclosure>' + row + '</summary>' + _project_history(versions, files) + '</details>')
+                + '<summary data-projects-disclosure>' + row + '</summary>'
+                + _project_history(versions, files, project_id=project_id) + '</details>')
     def partner_markup(partner_id, name, owned):
         return ('<details class="projects-partner" data-partner-id="'+escape(partner_id,quote=True)+'"><summary data-projects-disclosure><span class="projects-partner-name" data-disclosure-title>'
             +escape(name)+'</span><span class="projects-partner-count">'

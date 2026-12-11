@@ -170,6 +170,10 @@ All Projects and Company Profile share the same header position and dimensions.
 Text inputs align left. Numeric inputs and formatted numeric editors align center.
 Tab and Shift+Tab skip the password visibility control in authentication forms.
 The eye toggles visibility on click and has no focus outline.
+File rows share fixed columns for the date, total, PDF and actions. Opening a
+file closes other files within the same project. Selection persists when files
+close. Closed files show their selection mark and Combine Estimates shows the
+selection count. Unavailable checkboxes remain visible with a subdued style.
 
 ## All Projects V6, owner approved 11 December 2026
 
