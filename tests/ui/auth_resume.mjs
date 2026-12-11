@@ -76,6 +76,35 @@ try{
  assert.equal(deliveries,2);assert.equal(JSON.parse(readFileSync(provider,'utf8')).signins,1);
  assert.equal(await freshCore.getByRole('button',{name:'Fixture sign in',exact:true}).count(),0);
  await freshContext.close();
+ const registration=await browser.newPage();
+ await registration.goto('http://127.0.0.1:8789/?auth_controls_fixture=1');
+ const password=registration.getByLabel('Password',{exact:true});
+ const confirmation=registration.getByLabel('Confirm Password',{exact:true});
+ const eyes=registration.getByRole('button',{name:'Show password',exact:true});
+ await registration.locator('button[aria-label="Show password"][tabindex="-1"]').nth(1).waitFor();
+ for (const field of [registration.getByLabel('Your company name'),registration.getByLabel('Email'),password,confirmation]) {
+  assert.equal(await field.evaluate(input=>getComputedStyle(input).textAlign),'left');
+ }
+ await password.focus();
+ await registration.keyboard.press('Tab');
+ assert.equal(await confirmation.evaluate(input=>document.activeElement===input),true);
+ await registration.keyboard.press('Tab');
+ assert.equal(await registration.locator('.auth-terms-disclosure summary').evaluate(node=>document.activeElement===node),true);
+ await registration.keyboard.press('Shift+Tab');
+ await registration.keyboard.press('Shift+Tab');
+ assert.equal(await password.evaluate(input=>document.activeElement===input),true);
+ await eyes.nth(1).click();
+ assert.equal(await confirmation.getAttribute('type'),'text');
+ const hide=registration.getByRole('button',{name:'Hide password',exact:true});
+ assert.equal(await hide.getAttribute('tabindex'),'-1');
+ assert.deepEqual(await hide.evaluate(button=>{
+  button.focus();
+  const style=getComputedStyle(button);
+  return [style.outlineStyle,style.boxShadow];
+ }),['none','none']);
+ await hide.click();
+ assert.equal(await confirmation.getAttribute('type'),'password');
+ await registration.close();
  const filenameText=await checkFilenameText(browser);
  const memberLogout=await checkMemberLogout(browser,firstBuild);
  writeFileSync(reportPath('auth-resume.json'),JSON.stringify({rounds:report,staleCookieRecoveredFromNewerTabSession:true,revokedSessionRejected:true,freshSignInThenVersionReloadRetained:true,versionFileRequests:versionReads,memberLogout,filenameText},null,2));

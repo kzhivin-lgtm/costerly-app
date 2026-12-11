@@ -178,6 +178,14 @@ try {
   report['projectsBrand_'+cfg.name]=await checkBrandAlignment(core,'projects');
   assert.equal(await frame.evaluate(()=>window.__costerlyWorkflowTransition.traceId),browserTrace);
   await move('Open prepared Profile',button('Profile'),'account');
+  const profileBrand=await checkBrandAlignment(core,'profile');
+  const projectsBrand=report['projectsBrand_'+cfg.name];
+  for(const axis of ['titleTop','titleHeight','markTop','railTop']){
+   assert.ok(Math.abs(profileBrand[axis]-projectsBrand[axis])<1,JSON.stringify({axis,profileBrand,projectsBrand}));
+  }
+  if(cfg.width<=760){
+   assert.ok(profileBrand.railTop>=profileBrand.titleTop+profileBrand.titleHeight);
+  }
   for(const name of ['Machinery','Pricing Cost','Labor Costs','Contacts','Bank Details','Users','Overhead Expenses','Price Lists']){
    await move('Profile tab '+name,core.getByRole('tab',{name,exact:true}),'account');
   }

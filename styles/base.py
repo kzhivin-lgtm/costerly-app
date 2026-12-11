@@ -441,6 +441,19 @@ def apply_base_css() -> None:
             background: var(--color-bg) !important;
         }
 
+        .stApp:has(:is(.company-profile-active, .projects-screen-active)) .block-container {
+            padding-top: 34px !important;
+        }
+
+        .stApp:has(:is(.company-profile-active, .projects-screen-active)) .costerly-app-header,
+        .stApp:has(:is(.company-profile-active, .projects-screen-active))
+        [data-testid="stElementContainer"]:has(.costerly-app-header),
+        .stApp:has(:is(.company-profile-active, .projects-screen-active))
+        [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"]
+        > [data-testid="stElementContainer"]:has(:is(style, .company-profile-active, .projects-screen-active)) {
+            display: none !important;
+        }
+
         /* Closing actions follow content at every zoom. Keep the fixed-Privacy
            reserve; unused viewport space belongs below the complete content. */
         .stApp:is(:has(.st-key-objects_actions), :has(.st-key-file_review_actions))
@@ -540,7 +553,6 @@ def apply_base_css() -> None:
 
         /* Move the complete title, preserving its mark/text gap. Visible SVG
            artwork starts at x=19.4823 in a 120px artboard, scaled to 1.12em. */
-        .projects-title .workflow-title-primary,
         .processing-stage .workflow-title-primary,
         .post-upload-shell:has(> #costerly-file-review-screen-active) .workflow-title-primary,
         .object-detail-shell .workflow-title-primary {
@@ -564,6 +576,31 @@ def apply_base_css() -> None:
             width: 100%;
             height: 100%;
         }
+
+        .costerly-section-heading {
+            /* Align the visible mark, excluding the SVG's left artboard margin. */
+            transform: translateX(-6.818805px);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 56px;
+        }
+        .costerly-section-heading h1 {
+            margin: 0;
+            color: var(--color-text-strong);
+            font-family: var(--font-sans);
+            font-size: clamp(32px, 4vw, 46px);
+            line-height: 1.05;
+            letter-spacing: -0.045em;
+        }
+        .costerly-section-mark,
+        .costerly-section-mark svg {
+            display: block;
+            width: 42px;
+            height: 42px;
+            flex: 0 0 42px;
+        }
+        .costerly-section-mark { transform: translateY(3px); }
 
         .object-detail-object-name {
             color: var(--color-accent) !important;
@@ -675,17 +712,25 @@ def apply_base_css() -> None:
             font-family: var(--font-sans) !important;
         }
 
-        /* Owner rule: every editable value shares both axes of its field. */
-        .stApp input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]),
+        /* Keep the vertical axis for all fields. The horizontal axis follows
+           the value type, including formatted numbers in text controls. */
+        .stApp input:where(:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"])),
         .stApp textarea,
-        .stApp select,
         .stApp [contenteditable="true"][role="textbox"] {
-            text-align: center !important;
+            text-align: left !important;
         }
 
         .stApp [contenteditable="true"][role="textbox"] {
             display: flex;
             align-items: center;
+            justify-content: left;
+        }
+
+        .stApp :is(input[type="number"], select, [inputmode="numeric"], [inputmode="decimal"]) {
+            text-align: center !important;
+        }
+        .stApp [contenteditable="true"][role="textbox"]:is([inputmode="numeric"], [inputmode="decimal"]) {
+            text-align: center !important;
             justify-content: center;
         }
 
@@ -778,6 +823,23 @@ def apply_base_css() -> None:
         }
 
         @media (max-width: 760px) {
+            .costerly-section-heading h1 { font-size: 32px; }
+            .costerly-section-mark,
+            .costerly-section-mark svg { width: 36px; height: 36px; flex-basis: 36px; }
+            .stApp:has(:is(.company-profile-active, .projects-screen-active))
+            .st-key-costerly_screen_header_primary [class*="st-key-costerly_header_controls"] {
+                position: static !important;
+                width: 100% !important;
+                overflow: visible;
+                transform: none !important;
+            }
+            .stApp:has(:is(.company-profile-active, .projects-screen-active))
+            .st-key-costerly_screen_header_primary [class*="st-key-costerly_header_controls"] [data-testid="stHorizontalBlock"] {
+                width: 100% !important;
+                height: auto !important;
+                flex-wrap: wrap;
+            }
+
             :root {
                 --upload-width: min(92vw, 600px);
                 --upload-height: 180px;

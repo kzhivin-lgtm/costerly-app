@@ -1,12 +1,14 @@
 """Production auth/ready code, rotating one-use synthetic tokens, no external IO."""
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 import base64,json,os,socket,time
 import streamlit as st
 from supabase_auth.errors import AuthApiError
 from state import company_auth as auth, session_resume
 from observability.runtime import new_runtime_trace, LABOR_BUILD_VERSION
 from app import _signal_ready
+from styles.base import apply_base_css
 
 _connect=socket.socket.connect
 socket.socket.connect=lambda sock,address: _connect(sock,address) if not isinstance(address,tuple) or address[0] in {'127.0.0.1','::1','localhost'} else (_ for _ in ()).throw(AssertionError('nonlocal auth fixture IO'))
@@ -57,6 +59,11 @@ class MemberClient:
   return SimpleNamespace(data='fixture-member')
 if settings().get('member_logout'):auth._server_client=lambda:MemberClient()
 st.set_page_config(page_title='Auth resume fixture',layout='wide')
+if st.query_params.get('auth_controls_fixture') == '1':
+ apply_base_css()
+ with patch.object(auth, 'current_legal_documents', return_value=object()), patch.object(auth, '_server_client', return_value=object()):
+  auth.render_login_or_signup(auth.InvitationContext('create', 'A' * 43))
+ st.stop()
 st.session_state._runtime_run_sequence=int(st.session_state.get('_runtime_run_sequence',0))+1
 trace=new_runtime_trace(started_at=time.perf_counter(),session_state=st.session_state,requested_trace_id=st.query_params.get('obs_trace'),screen='upload',build_version=settings().get('build',LABOR_BUILD_VERSION))
 if not auth.sync_browser_auth_session(trace_id=trace.trace_id,run_id=trace.run_id,run_sequence=st.session_state._runtime_run_sequence):st.stop()

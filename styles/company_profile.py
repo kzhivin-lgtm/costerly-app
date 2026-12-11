@@ -3,8 +3,11 @@ from __future__ import annotations
 import streamlit as st
 
 
-def apply_company_profile_css() -> None:
+def apply_company_profile_css(*, numeric_field_suffixes=()) -> None:
     """Apply the first production pass of the shared Costerly AI UI system."""
+    numeric_widgets = ['[class*="st-key-price_row_raw_price_"]']
+    for suffix in numeric_field_suffixes:
+        numeric_widgets.extend((f'[class$="_{suffix}"]', f'[class*="_{suffix} "]'))
     st.markdown(
         """
         <style>
@@ -15,57 +18,8 @@ def apply_company_profile_css() -> None:
             color: var(--color-text) !important;
         }
 
-        .stApp:has(.company-profile-active) .costerly-app-header,
-        .stApp:has(.company-profile-active) [data-testid="stElementContainer"]:has(.costerly-app-header) {
-            display: none !important;
-        }
-
-        .stApp:has(.company-profile-active) .block-container {
-            width: min(1120px, calc(100vw - 48px));
-            max-width: 1120px;
-            padding-top: 34px !important;
-            padding-bottom: 80px;
-        }
-
-        .stApp:has(.company-profile-active)
-        [data-testid="stMainBlockContainer"]
-        > [data-testid="stVerticalBlock"]
-        > [data-testid="stElementContainer"]:has(style),
-        .stApp:has(.company-profile-active)
-        [data-testid="stMainBlockContainer"]
-        > [data-testid="stVerticalBlock"]
-        > [data-testid="stElementContainer"]:has(.company-profile-active) {
-            display: none !important;
-        }
-
-        .company-profile-heading {
-            /* Same SVG whitespace, at the established 42px mark size. */
-            transform: translateX(-6.818805px);
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            min-height: 56px;
-        }
-
-        .company-profile-heading h1 {
-            margin: 0;
-            color: var(--color-text-strong);
-            font-family: var(--font-sans);
-            font-size: clamp(32px, 4vw, 46px);
-            line-height: 1.05;
-            letter-spacing: -0.045em;
-        }
-
-        .company-profile-mark,
-        .company-profile-mark svg {
-            display: block;
-            width: 42px;
-            height: 42px;
-            flex: 0 0 42px;
-        }
-
-        .company-profile-mark {
-            transform: translateY(3px);
+        .stApp .st-key-company_profile_tab .stTextInput:is(__NUMERIC_PROFILE_WIDGETS__) input {
+            text-align: center !important;
         }
 
         .stApp:has(.company-profile-active) div[data-testid="stHorizontalBlock"]:has(.company-profile-heading) {
@@ -3332,20 +3286,6 @@ def apply_company_profile_css() -> None:
         }
 
         @media (max-width: 760px) {
-            .stApp:has(.company-profile-active) .block-container {
-                width: min(100% - 28px, 1120px);
-                padding-top: 28px;
-                padding-bottom: 48px;
-            }
-
-            .company-profile-heading h1 { font-size: 32px; }
-            .company-profile-mark,
-            .company-profile-mark svg {
-                width: 36px;
-                height: 36px;
-                flex-basis: 36px;
-            }
-
             .stApp:has(.company-profile-active) div[data-testid="stHorizontalBlock"]:has(.company-profile-heading) {
                 flex-wrap: wrap;
                 gap: 12px;
@@ -3444,6 +3384,6 @@ def apply_company_profile_css() -> None:
             }
         }
         </style>
-        """,
+        """.replace("__NUMERIC_PROFILE_WIDGETS__", ", ".join(numeric_widgets)),
         unsafe_allow_html=True,
     )

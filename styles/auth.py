@@ -421,6 +421,12 @@ def install_auth_form_interactions() -> None:
           }
 
           function refresh() {
+            doc.querySelectorAll(
+              '.stApp:has(.auth-screen-active) [data-testid="stTextInput"] '
+              + 'button:is([aria-label="Show password"], [aria-label="Hide password"])'
+            ).forEach((button) => {
+              if (button.tabIndex !== -1) button.tabIndex = -1;
+            });
             doc.querySelectorAll('.auth-form-feedback').forEach((feedback) => {
               const container = feedback.closest('[data-testid="stElementContainer"]');
               if (!container) return;
@@ -717,13 +723,12 @@ def apply_auth_css() -> None:
             color: #51475B !important;
         }
 
-        /* Native password visibility controls must stay light even when the
-           browser or Streamlit selects a dark theme. Keep their behavior. */
-        .stApp:has(.auth-screen-active) [data-testid="stTextInput"] button,
-        .stApp:has(.auth-screen-active) [data-testid="stTextInput"] button:is(:hover, :focus, :focus-visible, :active) {
+        .stApp:has(.auth-screen-active) [data-testid="stTextInput"] button:is([aria-label="Show password"], [aria-label="Hide password"]) {
             color-scheme: light !important;
             background: #FFFFFF !important;
             color: #51475B !important;
+            outline: none !important;
+            box-shadow: none !important;
         }
 
         .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInput"]:focus-within [data-testid="stTextInputRootElement"],

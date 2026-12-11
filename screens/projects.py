@@ -14,7 +14,7 @@ import streamlit as st
 
 from db.supabase_client import get_supabase_client
 from styles.projects import apply_projects_css
-from ui.layout import render_screen_header, _workflow_title_html
+from ui.layout import render_screen_header, section_heading_html
 from ui.js_guards import _CONFIRMATION_DIALOG_JS, _DISCLOSURE_JS
 from use_cases.project_suggestions import canonical_key
 from use_cases.projects import load_projects_workspace
@@ -251,7 +251,7 @@ def render_projects_screen(
     apply_projects_css()
     st.markdown('<div class="projects-screen-active"></div>', unsafe_allow_html=True)
     render_screen_header(
-        lambda: st.markdown('<h1 class="projects-title workflow-title">'+_workflow_title_html('All Projects')+'</h1>', unsafe_allow_html=True),
+        lambda: st.markdown(section_heading_html('All Projects', heading_class="projects-title"), unsafe_allow_html=True),
         render_header_controls,
     )
     try:

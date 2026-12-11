@@ -39,6 +39,18 @@ def _workflow_title_html(title: str, *, align_mark_left: bool = False, waiting: 
     )
 
 
+def section_heading_html(title: str, *, heading_class: str, mark_class: str = "") -> str:
+    try:
+        mark = Path("assets/brand/costelry_mark_indigo.svg").read_text()
+    except OSError:
+        mark = ""
+    return (
+        f'<div class="costerly-section-heading {heading_class}">'
+        f'<div class="costerly-section-mark {mark_class}" aria-hidden="true">{mark}</div>'
+        f'<h1>{html.escape(title)}</h1></div>'
+    )
+
+
 def post_upload_header_html(
     title: str,
     subtitle: str | None = None,

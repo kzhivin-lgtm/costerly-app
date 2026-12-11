@@ -7,23 +7,6 @@ def apply_projects_css() -> None:
     st.markdown(
         """
         <style>
-        .projects-screen-active { display: none; }
-        .stApp:has(.projects-screen-active) .costerly-app-header { display: none !important; }
-        .stApp:has(.projects-screen-active) .block-container {
-            width: min(1180px, calc(100vw - 48px));
-            max-width: 1180px;
-            padding-top: 42px !important;
-            padding-bottom: 80px;
-        }
-        .projects-title {
-            margin: 0 0 30px;
-            color: var(--color-text-strong);
-            font-family: var(--font-sans);
-            font-size: clamp(34px, 4vw, 48px);
-            line-height: 1.05;
-            letter-spacing: -0.04em;
-        }
-        .st-key-costerly_screen_header { margin-bottom: 30px; }
         .projects-table-card {
             --projects-edge: 22px;
             background: var(--color-surface);

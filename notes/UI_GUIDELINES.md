@@ -164,6 +164,13 @@ historical restored drafts retain their frozen cost basis. Historical snapshots,
 PDF/XLS remain immutable. Restored File Review must load without an OCR-cycle
 timing receipt, as restoration performs no fresh recognition.
 
+## All Projects 7.7, owner approved 11 December 2026
+
+All Projects and Company Profile share the same header position and dimensions.
+Text inputs align left. Numeric inputs and formatted numeric editors align center.
+Tab and Shift+Tab skip the password visibility control in authentication forms.
+The eye toggles visibility on click and has no focus outline.
+
 ## All Projects V6, owner approved 11 December 2026
 
 Keep the approved All Projects hierarchy. Align the bottom and right card insets
