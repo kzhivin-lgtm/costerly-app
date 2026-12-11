@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
+from supabase_auth.errors import AuthApiError
 
 from state import company_auth, legal_consent
 
@@ -227,7 +228,7 @@ def test_one_accepted_signup_advances_directly_to_verification(monkeypatch):
 
     def begin(*_args, **_kwargs):
         calls.append("signup")
-        st.session_state.pending_verification_email = "owner@example.com"
+        st.session_state.signup_confirmation = _signup_confirmation()
 
     monkeypatch.setattr(company_auth, "begin_verified_sign_up", begin)
     app = AppTest.from_function(_render_company_registration).run()
@@ -240,19 +241,14 @@ def test_one_accepted_signup_advances_directly_to_verification(monkeypatch):
 
     assert calls == ["signup"]
     rendered = "\n".join(item.value for item in app.markdown)
-    assert "Check your email to verify your account" in rendered
+    assert "Confirm your email" in rendered
+    assert app.text_input(key="signup_verification_code").value == ""
     assert not any(b.label == "Create Company Account" for b in app.button)
 
 
-def test_existing_email_is_rejected_before_pending_registration(monkeypatch):
+def test_missing_code_delivery_never_creates_a_pending_registration(monkeypatch):
     invitation = company_auth.InvitationContext("create", "A" * 43)
     pending_calls = []
-    auth = SimpleNamespace(
-        sign_up=lambda _payload: SimpleNamespace(
-            user=SimpleNamespace(id="obfuscated-user", identities=[]),
-            session=None,
-        )
-    )
 
     monkeypatch.setattr(company_auth, "require_public_invitation_request", lambda: None)
     monkeypatch.setattr(company_auth, "invitation_from_url", lambda: invitation)
@@ -263,22 +259,14 @@ def test_existing_email_is_rejected_before_pending_registration(monkeypatch):
             AssertionError("Preloaded legal documents must be reused")
         ),
     )
-    monkeypatch.setattr(company_auth, "_server_client", lambda: object())
-    monkeypatch.setattr(
-        company_auth,
-        "_auth_client",
-        lambda: SimpleNamespace(auth=auth),
-    )
+    monkeypatch.setattr(company_auth, "company_mail_configured", lambda: False)
     monkeypatch.setattr(
         company_auth,
         "record_pending_registration",
         lambda *_args, **_kwargs: pending_calls.append("pending"),
     )
 
-    with pytest.raises(
-        company_auth.ExistingLoginPasswordError,
-        match="This email already has a login",
-    ):
+    with pytest.raises(RuntimeError, match="Signup code delivery is unavailable"):
         company_auth.begin_verified_sign_up(
             "owner@example.com",
             "Strong123",
@@ -288,7 +276,77 @@ def test_existing_email_is_rejected_before_pending_registration(monkeypatch):
         )
 
     assert pending_calls == []
-    assert "pending_verification_email" not in st.session_state
+    assert "signup_confirmation" not in st.session_state
+
+
+def _signup_confirmation() -> company_auth.SignupConfirmation:
+    return company_auth.SignupConfirmation(
+        "00000000-0000-0000-0000-000000000041", company_auth.invite_token_hash("A" * 43),
+        "signup-user", "signup@accounts.costerly.ai", "owner@example.com", "Workshop",
+    )
+
+
+def test_confirmation_rejects_wrong_codes_and_stores_only_the_pending_users_session(monkeypatch):
+    signup = _signup_confirmation()
+    state = st.session_state
+    state.clear()
+    state.signup_confirmation = signup
+    calls = []
+    accepted_session = object()
+    sessions = []
+
+    def verify_otp(payload):
+        calls.append(payload)
+        if payload["token"] == "111111":
+            raise AuthApiError("Token has expired or is invalid", 403, "otp_expired")
+        user_id = signup.user_id if payload["token"] == "012345" else "different-user"
+        return SimpleNamespace(user=SimpleNamespace(id=user_id), session=accepted_session)
+
+    monkeypatch.setattr(company_auth, "_auth_client", lambda: SimpleNamespace(auth=SimpleNamespace(verify_otp=verify_otp)))
+    monkeypatch.setattr(company_auth, "_store_auth_session", sessions.append)
+    state.signup_verification_code = "123"
+    company_auth._submit_signup_code()
+    assert not calls
+    assert "six-digit" in state.signup_confirmation_error
+    state.signup_verification_code = "111111"
+    company_auth._submit_signup_code()
+    assert "invalid or expired" in state.signup_confirmation_error
+    state.signup_verification_code = "222222"
+    company_auth._submit_signup_code()
+    assert not sessions and state.signup_confirmation == signup
+    state.signup_verification_code = "012345"
+    company_auth._submit_signup_code()
+    assert calls[-1] == {"email": signup.login_email, "token": "012345", "type": "email"}
+    assert sessions == [accepted_session]
+    assert state.screen == "account" and "signup_confirmation" not in state
+
+
+def test_resend_keeps_the_pending_identity_and_respects_the_cooldown(monkeypatch):
+    signup = _signup_confirmation()
+    state = st.session_state
+    state.clear()
+    state.signup_confirmation = signup
+    state.signup_verification_code = "012345"
+    reservations = iter([False, True])
+    events = []
+
+    def generate(payload):
+        events.append(payload)
+        return SimpleNamespace(user=SimpleNamespace(id=signup.user_id), properties=SimpleNamespace(email_otp="065432"))
+
+    server = SimpleNamespace(auth=SimpleNamespace(admin=SimpleNamespace(generate_link=generate)))
+    monkeypatch.setattr(company_auth, "_server_client", lambda: server)
+    monkeypatch.setattr(company_auth, "reserve_company_mail", lambda _server, kind, scope: next(reservations))
+    monkeypatch.setattr(company_auth, "send_company_confirmation", lambda *args: events.append(args))
+    company_auth._resend_signup_code()
+    assert not events and "Wait a minute" in state.signup_confirmation_error
+    company_auth._resend_signup_code()
+    assert events == [
+        {"type": "signup", "email": signup.login_email},
+        (signup.contact_email, signup.organization_name, "065432"),
+    ]
+    assert state.signup_confirmation == signup and state.signup_verification_code == ""
+    assert state.signup_confirmation_notice == "We sent a new verification code"
 
 
 @pytest.mark.parametrize("kind", ["create", "join"])
@@ -303,7 +361,7 @@ def test_existing_contact_can_register_separate_company_credentials(monkeypatch,
         generated_links.append(payload)
         return SimpleNamespace(
             user=SimpleNamespace(id=f"new-user-{len(generated_links)}"),
-            properties=SimpleNamespace(action_link="https://auth.example.com/verification"),
+            properties=SimpleNamespace(email_otp="012345"),
         )
 
     def insert(row, *, returning):
@@ -320,9 +378,9 @@ def test_existing_contact_can_register_separate_company_credentials(monkeypatch,
     monkeypatch.setattr(company_auth, "invitation_from_url", lambda: invitation)
     monkeypatch.setattr(company_auth, "company_mail_configured", lambda: True)
     monkeypatch.setattr(company_auth, "_server_client", lambda: server)
-    monkeypatch.setattr(company_auth, "company_accounts_for_email", lambda *_: [{"company_id": "055"}])
     monkeypatch.setattr(company_auth, "reserve_company_mail", lambda *_: True)
-    monkeypatch.setattr(company_auth, "record_pending_registration", lambda _, **kw: events.append(("terms", kw)))
+    monkeypatch.setattr(company_credentials, "company_accounts_for_email", lambda *_: [{"company_id": "existing"}])
+    monkeypatch.setattr(company_auth, "record_pending_registration", lambda _, **kw: events.append(("terms", kw)) or _signup_confirmation().attempt)
     monkeypatch.setattr(company_credentials, "_send_company_messages", lambda messages: events.append(("mail", messages)))
 
     for new_password in ("NewCompany123", "Different456"):
@@ -342,10 +400,45 @@ def test_existing_contact_can_register_separate_company_credentials(monkeypatch,
         assert terms["user_id"] == contact["user_id"]
         assert terms["invitation_kind"] == kind
         assert messages[0]["to"] == ["Shared@example.com"]
-    assert st.session_state.pending_verification_email == "Shared@example.com"
+        assert "012345" in messages[0]["text"]
+        assert "https://" not in messages[0]["text"]
+    assert st.session_state.signup_confirmation.contact_email == "Shared@example.com"
 
 
-def test_company_login_uses_only_selected_company_and_recovery_labels_each_link(monkeypatch):
+def test_first_company_registration_uses_the_contact_email(monkeypatch):
+    from state import company_credentials
+
+    events = []
+    user = SimpleNamespace(id="new-user")
+
+    def create_user(payload):
+        events.append(payload)
+        return SimpleNamespace(user=user)
+
+    def generate_link(payload):
+        events.append(payload)
+        return SimpleNamespace(user=user, properties=SimpleNamespace(email_otp="012345"))
+
+    admin = SimpleNamespace(create_user=create_user, generate_link=generate_link)
+    server = SimpleNamespace(auth=SimpleNamespace(admin=admin))
+    monkeypatch.setattr(company_credentials, "company_accounts_for_email", lambda *_: [])
+
+    email = "owner@example.com"
+    assert company_credentials.provision_company_credentials(server, "Owner@example.com", "Example123") == (
+        user.id, email, "012345",
+    )
+    assert events == [
+        {
+            "email": email,
+            "password": "Example123",
+            "email_confirm": False,
+            "app_metadata": {company_credentials.CONTACT_EMAIL_CLAIM: email},
+        },
+        {"type": "signup", "email": email},
+    ]
+
+
+def test_password_selects_the_company_and_recovery_labels_each_link(monkeypatch):
     from state import company_credentials
 
     email = "shared@example.com"
@@ -365,27 +458,38 @@ def test_company_login_uses_only_selected_company_and_recovery_labels_each_link(
             action_link=f"https://auth.example.com/link-{len(recovery_links)}"
         ))
 
+    def sign_in_with_password(payload):
+        sign_ins.append(payload)
+        expected = {email: "OriginalCompany123", accounts[1]["login_email"]: "SecondCompany123"}
+        if payload["password"] != expected[payload["email"]]:
+            raise AuthApiError("Invalid login credentials", 400, "invalid_credentials")
+        return SimpleNamespace(session=payload["email"])
+
+    sessions = []
     auth = SimpleNamespace(
         admin=SimpleNamespace(generate_link=generate_recovery),
-        sign_in_with_password=lambda payload: sign_ins.append(payload) or SimpleNamespace(session=None),
+        sign_in_with_password=sign_in_with_password,
     )
     server = SimpleNamespace(auth=auth)
     monkeypatch.setattr(company_auth, "_server_client", lambda: server)
     monkeypatch.setattr(company_auth, "_auth_client", lambda: server)
-    monkeypatch.setattr(company_auth, "_store_auth_session", lambda _: None)
+    monkeypatch.setattr(company_auth, "_store_auth_session", sessions.append)
     monkeypatch.setattr(company_auth, "company_mail_configured", lambda: True)
     monkeypatch.setattr(company_auth, "company_accounts_for_email", lambda *_: accounts)
     monkeypatch.setattr(company_credentials, "_send_company_messages", emails.extend)
     monkeypatch.setattr(company_credentials, "reserve_company_mail", lambda *_: True)
 
-    company_auth.sign_in(email, "SecondCompany123", company_code="042")
-    with pytest.raises(ValueError, match="company code"):
-        company_auth.sign_in(email, "SecondCompany123", company_code="043")
+    company_auth.sign_in(email, "SecondCompany123")
     company_auth.sign_in(email, "OriginalCompany123")
+    assert sessions == [accounts[1]["login_email"], email]
     assert sign_ins == [
+        {"email": email, "password": "SecondCompany123"},
         {"email": accounts[1]["login_email"], "password": "SecondCompany123"},
         {"email": email, "password": "OriginalCompany123"},
     ]
+    with pytest.raises(AuthApiError, match="Invalid login credentials"):
+        company_auth.sign_in(email, "WrongPassword123")
+    assert len(sessions) == 2
 
     company_auth.request_password_recovery(email)
     assert recovery_links == [account["login_email"] for account in accounts]
@@ -393,7 +497,7 @@ def test_company_login_uses_only_selected_company_and_recovery_labels_each_link(
     for index, (account, message) in enumerate(zip(accounts, emails), start=1):
         assert message["to"] == [email]
         assert account["company_name"] in message["subject"]
-        assert account["company_id"] in message["text"]
+        assert "Company code" not in message["text"]
         assert f"https://auth.example.com/link-{index}" in message["text"]
 
 

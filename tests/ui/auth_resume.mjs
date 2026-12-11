@@ -14,7 +14,8 @@ settings({build:firstBuild});
 const server=createServer((req,res)=>{
  if(req.url.startsWith('/api/'))return res.writeHead(202).end();
  if(req.url.startsWith('/version.json')){versionReads++;return res.writeHead(404).end();}
- if(new URL(req.url,'http://localhost').pathname!=='/')return res.writeHead(204).end();
+ const requestPath=new URL(req.url,'http://localhost').pathname;
+ if(requestPath!=='/'&&!/^\/start\/[A-Za-z0-9_-]{43}$/.test(requestPath))return res.writeHead(204).end();
  deliveries++;
  const build=JSON.parse(readFileSync(config,'utf8')).build;
  const html=source.replaceAll(firstBuild,build).replace('data-src="https://core.costerly.ai/?embed=true"','data-src="http://127.0.0.1:8789/?embed=true"');
@@ -107,7 +108,41 @@ try{
  await registration.close();
  const filenameText=await checkFilenameText(browser);
  const memberLogout=await checkMemberLogout(browser,firstBuild);
- writeFileSync(reportPath('auth-resume.json'),JSON.stringify({rounds:report,staleCookieRecoveredFromNewerTabSession:true,revokedSessionRejected:true,freshSignInThenVersionReloadRetained:true,versionFileRequests:versionReads,memberLogout,filenameText},null,2));
+
+ settings({build:firstBuild,signup_code_flow:true});
+ const signupContext=await browser.newContext({viewport:{width:1280,height:900}});
+ const signupPage=await signupContext.newPage();
+ const signupCore=signupPage.frameLocator('#costerly-app-frame');
+ const invitePath='/start/'+'A'.repeat(43);
+ await signupPage.goto('http://127.0.0.1:8797'+invitePath);
+ await signupCore.getByLabel('Your company name',{exact:true}).fill('Fixture workshop');
+ await signupCore.getByLabel('Email',{exact:true}).fill('owner@example.invalid');
+ await signupCore.getByLabel('Password',{exact:true}).fill('Example123');
+ await signupCore.getByLabel('Confirm Password',{exact:true}).fill('Example123');
+ const termsLabel='I have read and agree to the Terms of Service';
+ await signupCore.getByText(termsLabel,{exact:true}).click();
+ assert.equal(await signupCore.getByRole('checkbox',{name:termsLabel}).isChecked(),true);
+ await signupCore.getByRole('button',{name:'Create Company Account',exact:true}).click();
+ const codeInput=signupCore.getByLabel('Verification code',{exact:true});
+ await codeInput.waitFor();
+ await signupCore.locator('#costerly-auth-sign-in-shell').waitFor({state:'detached',timeout:2000});
+ await signupPage.waitForURL(url=>Boolean(url.searchParams.get('signup_attempt')));
+ assert.equal(new URL(signupPage.url()).pathname,invitePath);
+ await signupPage.reload();
+ await codeInput.waitFor();
+ await codeInput.fill('111111');
+ await signupCore.getByRole('button',{name:'Confirm email',exact:true}).click();
+ await signupCore.getByText('That code is invalid or expired. Try again or request a new one',{exact:true}).waitFor();
+ await signupCore.getByRole('button',{name:'Send a new code',exact:true}).click();
+ await signupCore.getByText('We sent a new verification code',{exact:true}).waitFor();
+ await codeInput.fill('065432');
+ await signupCore.getByRole('button',{name:'Confirm email',exact:true}).click();
+ await signupCore.getByRole('heading',{name:'Company Profile',exact:true}).waitFor();
+ await signupPage.waitForURL(url=>url.pathname==='/'&&url.searchParams.get('screen')==='account');
+ assert.equal(signupContext.pages().length,1);
+ assert.equal(JSON.parse(readFileSync(statePath('auth-signup.json'),'utf8')).confirmed,true);
+ await signupContext.close();
+ writeFileSync(reportPath('auth-resume.json'),JSON.stringify({rounds:report,staleCookieRecoveredFromNewerTabSession:true,revokedSessionRejected:true,freshSignInThenVersionReloadRetained:true,versionFileRequests:versionReads,memberLogout,filenameText,sameTabSignupCode:true},null,2));
  console.log(JSON.stringify(report));
 }catch(error){await page.screenshot({path:reportPath('auth-resume-failure.png')}).catch(()=>{});console.error(await core.locator('body').innerText().catch(()=>'(navigating)'));throw error;}
 finally{await browser.close();await new Promise(r=>server.close(r));}

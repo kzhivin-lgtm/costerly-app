@@ -10,6 +10,7 @@ import re
 import secrets
 import time
 from urllib.parse import urlsplit, urlunsplit
+from uuid import UUID
 
 import streamlit as st
 from supabase import create_client
@@ -54,6 +55,7 @@ from state.company_credentials import (
     company_mail_configured,
     provision_company_credentials,
     reserve_company_mail,
+    renew_company_signup_code,
     send_company_confirmation,
     send_company_recovery,
 )
@@ -67,8 +69,8 @@ from state.legal_consent import (
     SUPPORT_EMAIL,
     TERMS_CHECKBOX_TEXT,
     current_legal_documents,
-    email_confirmation_url,
     legal_consent_enabled,
+    pending_registration_for_invitation,
     pending_registration_for_user,
     record_current_terms_acceptance,
     record_pending_registration,
@@ -90,6 +92,16 @@ class CompanyAccess:
 class InvitationContext:
     kind: str  # "create" or "join"
     token: str
+
+
+@dataclass(frozen=True)
+class SignupConfirmation:
+    attempt: str
+    invite_hash: str
+    user_id: str
+    login_email: str
+    contact_email: str
+    organization_name: str | None
 
 
 class ExistingLoginPasswordError(ValueError):
@@ -578,21 +590,28 @@ def clear_auth_session() -> None:
             del st.session_state[key]
 
 
-def sign_in(email: str, password: str, *, company_code: str = "") -> None:
+def _password_sign_in(email: str, password: str):
+    auth = _auth_client().auth
+    try:
+        return auth.sign_in_with_password({"email": email, "password": password})
+    except AuthApiError as original_error:
+        if original_error.code not in {"invalid_credentials", "email_not_confirmed", "email_not_verified"}:
+            raise
+        for account in company_accounts_for_email(_server_client(), email):
+            if not account["scoped"]:
+                continue
+            try:
+                return auth.sign_in_with_password({"email": account["login_email"], "password": password})
+            except AuthApiError as scoped_error:
+                if scoped_error.code != "invalid_credentials":
+                    raise
+        raise
+
+
+def sign_in(email: str, password: str) -> None:
     started_at = time.perf_counter()
     try:
-        login_email = email.strip()
-        code = company_code.strip()
-        if code:
-            if not re.fullmatch(r"[0-9]{3}", code):
-                raise ValueError("Check your email, password, and company code")
-            accounts = company_accounts_for_email(_server_client(), login_email)
-            login_email = next((account["login_email"] for account in accounts if account["company_id"] == code), "")
-            if not login_email:
-                raise ValueError("Check your email, password, and company code")
-        response = _auth_client().auth.sign_in_with_password(
-            {"email": login_email, "password": password}
-        )
+        response = _password_sign_in(email.strip(), password)
     except Exception:
         st.session_state._runtime_completed_action = {
             "action": "auth_sign_in",
@@ -638,31 +657,21 @@ def begin_verified_sign_up(
     require_public_invitation_request()
     if not valid_invite_token(invitation.token) or invitation_from_url() != invitation:
         raise PermissionError("A valid invitation link is required.")
+    if not company_mail_configured():
+        raise RuntimeError("Signup code delivery is unavailable")
+    server = _server_client()
     if documents is None:
-        documents = current_legal_documents(_server_client())
+        documents = current_legal_documents(server)
     contact_email = email.strip()
     if contact_email.lower().endswith(f"@{SCOPED_AUTH_DOMAIN}"):
         raise ValueError("Enter your contact email address")
-    redirect_to = email_confirmation_url()
-    scoped_enabled = company_mail_configured()
-    server = _server_client()
-    accounts = company_accounts_for_email(server, contact_email) if scoped_enabled else []
-    response = None
-    if not accounts:
-        response = _sign_up_with_contact_email(contact_email, password, redirect_to)
-    confirmation_link = None
-    login_email = contact_email
-    if response is None:
-        if not scoped_enabled:
-            raise ExistingLoginPasswordError(EXISTING_EMAIL_REGISTRATION_MESSAGE)
-        if not reserve_company_mail(server, "company_signup", invite_token_hash(invitation.token)):
-            raise ValueError("Wait a minute before requesting another verification email")
-        user_id, login_email, confirmation_link = provision_company_credentials(
-            server, contact_email, password, redirect_to
-        )
-    else:
-        user_id = str(response.user.id)
-    record_pending_registration(
+    token_hash = invite_token_hash(invitation.token)
+    if not reserve_company_mail(server, "company_signup", token_hash):
+        raise ValueError("Wait a minute before requesting another verification email")
+    # Each invitation uses its own Auth identity. A new attempt cannot change
+    # the password or confirmation token for a different company account.
+    user_id, login_email, code = provision_company_credentials(server, contact_email, password)
+    attempt = record_pending_registration(
         server,
         user_id=user_id,
         email=login_email,
@@ -671,32 +680,104 @@ def begin_verified_sign_up(
         organization_name=organization_name,
         documents=documents,
     )
-    if confirmation_link:
-        send_company_confirmation(contact_email, organization_name, confirmation_link)
-    st.session_state.pending_verification_email = contact_email
-
-
-def _sign_up_with_contact_email(contact_email: str, password: str, redirect_to: str):
+    st.session_state.signup_confirmation = SignupConfirmation(
+        attempt, token_hash, user_id, login_email, contact_email, organization_name,
+    )
+    st.query_params["signup_attempt"] = attempt
     try:
-        response = _auth_client().auth.sign_up({
-            "email": contact_email,
-            "password": password,
-            "options": {
-                "email_redirect_to": redirect_to,
-                "data": {"costerly_registration": True},
-            },
-        })
-    except AuthApiError as exc:
-        if exc.code not in {"email_exists", "user_already_exists"}:
-            raise
+        send_company_confirmation(contact_email, organization_name, code)
+    except Exception:
+        st.session_state.signup_confirmation_error = "We couldn't send the code. Request a new one in a moment"
+
+
+def _signup_confirmation(invitation: InvitationContext | None) -> SignupConfirmation | None:
+    if invitation is None:
+        st.session_state.pop("signup_confirmation", None)
         return None
-    user = response.user if response else None
-    if user is None or not getattr(user, "id", None):
-        raise RuntimeError("Supabase did not return the pending user")
-    if getattr(response, "session", None) is not None:
-        raise RuntimeError("Email verification is not enabled for new accounts")
-    identities = getattr(user, "identities", None)
-    return None if identities is not None and len(identities) == 0 else response
+    token_hash = invite_token_hash(invitation.token)
+    signup = st.session_state.get("signup_confirmation")
+    if isinstance(signup, SignupConfirmation) and signup.invite_hash == token_hash:
+        return signup
+    st.session_state.pop("signup_confirmation", None)
+    raw_attempt = str(st.query_params.get("signup_attempt") or "")
+    if not raw_attempt:
+        return None
+    try:
+        attempt = str(UUID(raw_attempt))
+    except ValueError:
+        return None
+    server = _server_client()
+    pending = pending_registration_for_invitation(server, attempt, token_hash)
+    if pending is None:
+        return None
+    user_id = str(pending["user_id"])
+    user = server.auth.admin.get_user_by_id(user_id).user
+    login_email = str(pending["email"])
+    contact_email = (getattr(user, "app_metadata", None) or {}).get(CONTACT_EMAIL_CLAIM)
+    if not contact_email or str(getattr(user, "email", "")).casefold() != login_email.casefold():
+        return None
+    signup = SignupConfirmation(
+        attempt, token_hash, user_id, login_email, contact_email,
+        pending.get("represented_organization_name"),
+    )
+    st.session_state.signup_confirmation = signup
+    return signup
+
+
+def _submit_signup_code() -> None:
+    signup = st.session_state.get("signup_confirmation")
+    if not isinstance(signup, SignupConfirmation):
+        return
+    st.session_state.pop("signup_confirmation_error", None)
+    st.session_state.pop("signup_confirmation_notice", None)
+    code = str(st.session_state.get("signup_verification_code") or "").strip()
+    if not re.fullmatch(r"[0-9]{6}", code):
+        st.session_state.signup_confirmation_error = "Enter the six-digit code from your email"
+        return
+    try:
+        response = _auth_client().auth.verify_otp({
+            "email": signup.login_email,
+            "token": code,
+            "type": "email",
+        })
+        if response.session is None or response.user is None or str(response.user.id) != signup.user_id:
+            raise RuntimeError("Verified session did not match the registration")
+    except AuthApiError as exc:
+        if exc.code in {"otp_expired", "invalid_otp"}:
+            st.session_state.signup_confirmation_error = "That code is invalid or expired. Try again or request a new one"
+        elif exc.code in {"over_request_rate_limit", "too_many_requests"}:
+            st.session_state.signup_confirmation_error = "Too many attempts. Try again in a moment"
+        else:
+            st.session_state.signup_confirmation_error = "We couldn't verify the code. Try again in a moment"
+        return
+    except Exception:
+        st.session_state.signup_confirmation_error = "We couldn't verify the code. Try again in a moment"
+        return
+    clear_auth_session()
+    _store_auth_session(response.session)
+    st.session_state.screen = "account"
+    if "signup_attempt" in st.query_params:
+        del st.query_params["signup_attempt"]
+
+
+def _resend_signup_code() -> None:
+    signup = st.session_state.get("signup_confirmation")
+    if not isinstance(signup, SignupConfirmation):
+        return
+    st.session_state.pop("signup_confirmation_error", None)
+    st.session_state.pop("signup_confirmation_notice", None)
+    try:
+        server = _server_client()
+        if not reserve_company_mail(server, "company_signup", signup.invite_hash):
+            st.session_state.signup_confirmation_error = "Wait a minute before requesting another code"
+            return
+        code = renew_company_signup_code(server, signup.user_id, signup.login_email)
+        send_company_confirmation(signup.contact_email, signup.organization_name, code)
+    except Exception:
+        st.session_state.signup_confirmation_error = "We couldn't send a new code. Try again in a moment"
+        return
+    st.session_state.signup_verification_code = ""
+    st.session_state.signup_confirmation_notice = "We sent a new verification code"
 
 
 def _render_registration_terms(documents, *, key: str) -> bool:
@@ -727,6 +808,26 @@ def render_email_verification_pending() -> None:
         '</div>',
         unsafe_allow_html=True,
     )
+
+
+def render_signup_confirmation(signup: SignupConfirmation) -> None:
+    _render_auth_heading("Confirm your email")
+    with st.form("signup_confirmation_code"):
+        st.caption(f"Enter the code sent to {signup.contact_email}")
+        st.text_input(
+            "Verification code",
+            key="signup_verification_code",
+            max_chars=6,
+            autocomplete="one-time-code",
+        )
+        error = st.session_state.get("signup_confirmation_error")
+        notice = st.session_state.get("signup_confirmation_notice")
+        render_auth_form_feedback(error or notice, kind="error" if error else "notice")
+        st.form_submit_button(
+            "Confirm email", type="primary", use_container_width=True,
+            on_click=_submit_signup_code,
+        )
+        st.form_submit_button("Send a new code", on_click=_resend_signup_code)
 
 
 def render_email_confirmation_error() -> None:
@@ -1008,7 +1109,6 @@ def _submit_login() -> None:
     submitted_at = time.perf_counter()
     email = str(st.session_state.get("login_email") or "")
     password = str(st.session_state.get("login_password") or "")
-    company_code = str(st.session_state.get("login_company_code") or "").strip()
     st.session_state.auth_feedback_id = secrets.token_urlsafe(8)
     st.session_state.pop("company_login_error", None)
     st.session_state.pop("company_login_email_error", None)
@@ -1030,10 +1130,7 @@ def _submit_login() -> None:
         return
     terms_executor = None
     try:
-        if company_code:
-            sign_in(email, password, company_code=company_code)
-        else:
-            sign_in(email, password)
+        sign_in(email, password)
         password_auth_ms = float(
             (st.session_state.get("_runtime_completed_action") or {}).get(
                 "duration_ms", 0.0
@@ -1451,6 +1548,16 @@ def remove_company_member(access: CompanyAccess, member_user_id: str) -> None:
 
 def render_login_or_signup(invitation: InvitationContext | None) -> None:
     install_auth_form_interactions()
+    if st.session_state.get("signup_confirmation") or st.query_params.get("signup_attempt"):
+        try:
+            signup = _signup_confirmation(invitation)
+        except Exception:
+            _render_auth_heading("Confirm your email")
+            st.error("We couldn't load your registration. Reload the page and try again")
+            return
+        if signup is not None:
+            render_signup_confirmation(signup)
+            return
     if st.session_state.get("pending_verification_email"):
         render_email_verification_pending()
         return
@@ -1620,16 +1727,10 @@ def render_login_or_signup(invitation: InvitationContext | None) -> None:
         )
         if "password" in login_invalid_fields:
             render_auth_field_marker("password")
-        if company_mail_configured():
-            st.text_input("Company code (optional)", key="login_company_code", max_chars=3)
         feedback_message = str(recovery_request_error or login_email_error or "")
         feedback_kind = "error" if feedback_message else ""
         if not feedback_message and login_error:
-            feedback_message = (
-                "Check your email, password, and company code"
-                if st.session_state.get("login_company_code")
-                else "Check your email and password"
-            )
+            feedback_message = "Check your email and password"
             feedback_kind = "error"
         elif not feedback_message and recovery_request_complete:
             feedback_message = (

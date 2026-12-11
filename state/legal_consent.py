@@ -197,6 +197,19 @@ def pending_registration_for_user(server_client, user_id: str) -> dict[str, obje
     return dict(rows[0]) if rows else None
 
 
+def pending_registration_for_invitation(server_client, attempt: str, token_hash: str) -> dict[str, object] | None:
+    rows = (
+        server_client.table("pending_legal_registrations")
+        .select("user_id,email,represented_organization_name")
+        .eq("acceptance_event_id", attempt)
+        .eq("invitation_token_hash", token_hash)
+        .is_("completed_at", "null")
+        .limit(1)
+        .execute()
+    ).data or []
+    return dict(rows[0]) if rows else None
+
+
 def complete_pending_registration(server_client, user_id: str) -> str:
     """Atomically consume the saved invitation after Supabase verified email."""
     attempted_ids: set[str] = set()

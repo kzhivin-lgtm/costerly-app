@@ -164,6 +164,15 @@ historical restored drafts retain their frozen cost basis. Historical snapshots,
 PDF/XLS remain immutable. Restored File Review must load without an OCR-cycle
 timing receipt, as restoration performs no fresh recognition.
 
+## All Projects V8, owner approved 11 December 2026
+
+Registration and joining by invitation use the six-digit code sent to the
+contact email. The existing tab displays the code field, invalid or expired
+codes support retry, and the same registration can resume after a reload.
+Confirmation opens Company Profile after the existing membership transaction.
+Sign in has Email and Password. The existing password recovery continues to
+identify the company in each email. Previously sent confirmation links remain valid.
+
 ## All Projects 7.7, owner approved 11 December 2026
 
 All Projects and Company Profile share the same header position and dimensions.

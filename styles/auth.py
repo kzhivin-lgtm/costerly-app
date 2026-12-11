@@ -420,6 +420,24 @@ def install_auth_form_interactions() -> None:
             });
           }
 
+          function bindSignupConfirmation() {
+            const form = doc.querySelector('div[data-testid="stForm"]:has(input[aria-label="Verification code"])');
+            if (!form) return;
+            doc.getElementById('costerly-auth-sign-in-shell')?.remove();
+            for (const button of form.querySelectorAll('div[data-testid="stFormSubmitButton"] button')) {
+              if (button.dataset.costerlyLoadingBound === '1') continue;
+              const label = button.textContent.trim();
+              const confirming = label === 'Confirm email';
+              if (!confirming && label !== 'Send a new code') continue;
+              button.dataset.costerlyLoadingBound = '1';
+              button.addEventListener('click', () => {
+                const code = form.querySelector('input[aria-label="Verification code"]')?.value.trim() || '';
+                if (confirming && !/^[0-9]{6}$/.test(code)) return;
+                window.setTimeout(() => beginAuthOperation(button, confirming ? 'Confirming email...' : 'Sending code...'), 0);
+              });
+            }
+          }
+
           function refresh() {
             doc.querySelectorAll(
               '.stApp:has(.auth-screen-active) [data-testid="stTextInput"] '
@@ -494,6 +512,7 @@ def install_auth_form_interactions() -> None:
             bindPasswordRecoveryRequest();
             bindSignInEnter();
             bindPasswordUpdate();
+            bindSignupConfirmation();
             bindTermsAcceptance();
           }
 

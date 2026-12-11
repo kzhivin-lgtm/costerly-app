@@ -350,7 +350,7 @@ def test_cloudflare_wrapper_emits_non_blocking_correlated_timeline():
     assert '"staging.costerly.ai": "https://core.costerly.ai/?embed=true"' in wrapper
     assert "const appOrigin = appUrl.origin" in wrapper
     assert 'appUrl.searchParams.set("obs_trace", traceId)' in wrapper
-    assert 'const routeKeys = ["screen", "run_id", "estimate_id", "object_id", "route_token"]' in wrapper
+    assert 'const routeKeys = ["screen", "run_id", "estimate_id", "object_id", "route_token", "signup_attempt"]' in wrapper
     assert "appUrl.searchParams.set(key, value)" in wrapper
     assert "function syncOuterRoute(route, renderedScreen)" in wrapper
     assert 'else if (["admin", "projects"].includes(screen))' in wrapper

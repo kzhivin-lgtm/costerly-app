@@ -293,6 +293,9 @@ def _browser_route(screen: str, *, company_id: str | None = None) -> dict[str, s
             route["object_id"] = object_id
         return route
 
+    if screen == "login" and st.session_state.get("signup_confirmation"):
+        return {"screen": "login", "signup_attempt": st.session_state.signup_confirmation.attempt}
+
     # Processing cannot survive a destroyed Python session yet. Auth,
     # registration, and company setup are derived from verified auth/invite state.
     return {"screen": "upload"}

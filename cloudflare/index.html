@@ -167,7 +167,7 @@
       })();
     </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="all-projects-v7.7-b20261211150610-project-selection" />
+    <meta name="costerly-wrapper-version" content="all-projects-v8-b20261211155532-signup-code" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -365,7 +365,7 @@
         initialStatus.className = 'costerly-workflow-status';
         initialStatus.innerHTML = 'Loading<span class="costerly-waiting-dots">…</span>';
         initialMask.replaceChildren(initialStatus);
-        const BUILD_VERSION = "all-projects-v7.7-b20261211150610-project-selection";
+        const BUILD_VERSION = "all-projects-v8-b20261211155532-signup-code";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
@@ -391,7 +391,7 @@
         const startupProbe = new URLSearchParams(window.location.search).get("startup_probe");
         const appUrl = new URL(frame.dataset.src);
         const appOrigin = appUrl.origin;
-        const routeKeys = ["screen", "run_id", "estimate_id", "object_id", "route_token"];
+        const routeKeys = ["screen", "run_id", "estimate_id", "object_id", "route_token", "signup_attempt"];
         const outerParams = new URLSearchParams(window.location.search);
         appUrl.searchParams.set("obs_trace", traceId);
         routeKeys.forEach((key) => {
@@ -495,6 +495,7 @@
 
         function syncOuterRoute(route, renderedScreen) {
           const nextUrl = new URL(window.location.href);
+          const wasConfirmingSignup = nextUrl.searchParams.has("signup_attempt");
           routeKeys.forEach((key) => nextUrl.searchParams.delete(key));
           // Old Profile URLs may still carry a selected-tab hint. Profile
           // navigation is intentionally screen-level only, so discard it.
@@ -508,8 +509,15 @@
 
           const requestedScreen = safeRouteValue(route && route.screen);
           const screen = requestedScreen || safeRouteValue(renderedScreen);
+          const signupAttempt = safeRouteValue(route && route.signup_attempt);
           if (screen === "account") {
+            if (wasConfirmingSignup) {
+              nextUrl.pathname = "/";
+              nextUrl.searchParams.delete("invite");
+            }
             nextUrl.searchParams.set("screen", "account");
+          } else if (screen === "login" && inviteToken && /^[0-9a-f-]{36}$/.test(signupAttempt)) {
+            nextUrl.searchParams.set("signup_attempt", signupAttempt);
           } else if (["admin", "projects"].includes(screen)) {
             // Keep a durable outer history entry for header destinations. Without
             // it, Projects from Upload leaves the URL at `/`, so browser Back
@@ -543,7 +551,11 @@
           const nextPath = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
           const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
           if (nextPath !== currentPath) {
-            window.history.pushState({costerlyRoute: true}, "", nextPath);
+            if (wasConfirmingSignup || nextUrl.searchParams.has("signup_attempt")) {
+              window.history.replaceState({costerlyRoute: true}, "", nextPath);
+            } else {
+              window.history.pushState({costerlyRoute: true}, "", nextPath);
+            }
           }
         }
 

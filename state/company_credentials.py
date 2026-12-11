@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from hashlib import sha256
+import re
 import secrets
 
 import httpx
+from supabase_auth.errors import AuthApiError
 
 from config import get_optional_secret
 
@@ -32,15 +34,37 @@ def reserve_company_mail(client, kind: str, scope_hash: str) -> bool:
     }).execute().data)
 
 
-def provision_company_credentials(client, email: str, password: str, redirect_to: str):
+def _signup_verification_code(signup) -> str:
+    code = signup.properties.email_otp
+    if not re.fullmatch(r"[0-9]{6}", code or ""):
+        raise RuntimeError("Supabase did not return a signup code")
+    return code
+
+
+def provision_company_credentials(client, email: str, password: str) -> tuple[str, str, str]:
     contact_email = email.strip().lower()
+    if not company_accounts_for_email(client, contact_email):
+        try:
+            created = client.auth.admin.create_user({
+                "email": contact_email,
+                "password": password,
+                "email_confirm": False,
+                "app_metadata": {CONTACT_EMAIL_CLAIM: contact_email},
+            })
+        except AuthApiError as exc:
+            if exc.code not in {"email_exists", "user_already_exists"}:
+                raise
+        else:
+            user_id = str(created.user.id)
+            return user_id, contact_email, renew_company_signup_code(client, user_id, contact_email)
+
     login_email = f"{secrets.token_hex(24)}@{SCOPED_AUTH_DOMAIN}"
     signup = client.auth.admin.generate_link({
         "type": "signup",
         "email": login_email,
         "password": password,
-        "options": {"redirect_to": redirect_to},
     })
+    code = _signup_verification_code(signup)
     user_id = str(signup.user.id)
     client.auth.admin.update_user_by_id(user_id, {
         "app_metadata": {CONTACT_EMAIL_CLAIM: contact_email},
@@ -49,7 +73,14 @@ def provision_company_credentials(client, email: str, password: str, redirect_to
         "user_id": user_id,
         "contact_email": contact_email,
     }, returning="minimal").execute()
-    return user_id, login_email, signup.properties.action_link
+    return user_id, login_email, code
+
+
+def renew_company_signup_code(client, user_id: str, login_email: str) -> str:
+    signup = client.auth.admin.generate_link({"type": "signup", "email": login_email})
+    if str(signup.user.id) != user_id:
+        raise RuntimeError("Signup did not match the pending account")
+    return _signup_verification_code(signup)
 
 
 def _send_company_messages(messages: list[dict]) -> None:
@@ -69,14 +100,15 @@ def _send_company_messages(messages: list[dict]) -> None:
                 raise RuntimeError("Company email delivery failed")
 
 
-def send_company_confirmation(email: str, organization_name: str | None, action_link: str) -> None:
+def send_company_confirmation(email: str, organization_name: str | None, code: str) -> None:
     action = f"create {organization_name.strip()}" if organization_name else "join your company"
     _send_company_messages([{
         "to": [email.strip()],
         "subject": "Verify your email for Costerly AI",
         "text": (
             f"Confirm your email to {action} in Costerly AI.\n\n"
-            f"{action_link}\n\nAfter confirming, find your company code in Company Profile.\n\n"
+            f"Your verification code is {code}.\n\n"
+            "Enter this code in the Costerly AI tab where you started registration.\n\n"
             "You can ignore this email if you did not request this account."
         ),
     }])
@@ -99,7 +131,7 @@ def send_company_recovery(client, email: str, accounts: list[dict], redirect_to:
             "to": [contact_email],
             "subject": f"Reset your Costerly AI password for {company_name}",
             "text": (
-                f"Company: {company_name}\nCompany code: {account['company_id']}\n\n"
+                f"Company: {company_name}\n\n"
                 f"Reset the password for this company: {link.properties.action_link}\n\n"
                 "You can ignore this email if you did not request a password reset."
             ),
