@@ -675,6 +675,7 @@ def history_workspace():
  for n in [1,2,3]:
   versions.append({'version_id':f'history-{n}','project_id':'history-project',
    'source_file_id':'source-a' if n<3 else 'source-b','estimate_id':'calc-a' if n<3 else 'calc-b',
+   'source_file_name':'Drawing.pdf',
    'version_number':n,'approved_at':'2026-11-27T10:00:00Z','summary':{'total':n*100},
    'project_metadata':{'project_name':'Furniture'},'objects':[{'name':'Chair','quantity':n,'sale_price_unit':100,'sale_price_total':n*100}],
    'proposal_pdf_url':'http://127.0.0.1:8798/'+('generated-proposal.pdf' if n==1 else f'generated-proposal-v{n}.pdf')})
@@ -682,7 +683,8 @@ def history_workspace():
   versions.append({**deepcopy(versions[0]),'version_id':'history-revision','base_version_id':'history-1',
                    'version_number':99,'version_display_number':'1.1','revision_number':1})
   versions.append({**deepcopy(versions[0]),'version_id':'history-combined','source_file_id':None,
-                   'combined_name':'Furniture 2.pdf + Furniture.pdf','version_display_number':'1',
+                   'combined_name':'Furniture 2.pdf + Furniture detailed revision with installation and material drawings for all rooms.pdf',
+                   'version_display_number':'1',
                    'summary':{'total':25561},'objects':[{'name':'Wardrobe','quantity':1,
                    'sale_price_unit':4137,'sale_price_total':4137}]})
  history_path=STATE/'generated-proposal-history.json'
@@ -696,8 +698,9 @@ def history_workspace():
   'approved_at':'2026-11-26T12:00:00Z','summary':{'total':100},'objects':[{'name':'Legacy object','quantity':1}], 'proposal_pdf_url':None})
  deleted={row['version_id'] for row in read_db().get('project_versions',[]) if row['deleted_at']}
  versions=[version for version in versions if version['version_id'] not in deleted]
- return {'organizations':[{'organization_id':'partner-1','name':'Lev1 Partner'}], 'clients':[],
-  'projects':[{'project_id':'history-project','partner_organization_id':'partner-1','name':'Version workspace'},
+ return {'organizations':[{'organization_id':'partner-1','name':'Lev1 Partner'}],
+  'clients':[{'organization_id':'buyer','name':'Customer & Co'}],
+  'projects':[{'project_id':'history-project','partner_organization_id':'partner-1','name':'Version workspace','client_organization_id':'buyer'},
               {'project_id':'generated-project','partner_organization_id':'partner-1','name':'Generated project'},
               {'project_id':'partnerless','partner_organization_id':None,'name':None}],
   'files':[{'file_id':'source-a','project_id':'history-project','file_name':'Drawing.pdf'},

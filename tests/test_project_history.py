@@ -37,14 +37,23 @@ def test_history_keeps_distinct_source_files_without_an_extra_calculation_level(
 
 def test_project_row_contains_identity_and_optional_client_only():
     data = sample()
+    assert 'projects-client' not in _projects_table(data)
     data['projects'][0]['client_organization_id'] = 'buyer'
     data['clients'].append({'organization_id': 'buyer', 'name': 'Customer & Co'})
     html = _projects_table(data)
     root = html.split('class="projects-project-row"', 1)[1].split('</summary>', 1)[0]
-    assert 'Current project' in root and 'Customer &amp; Co' in root
+    assert '<bdi>Current project</bdi> <bdi class="projects-client">(Customer &amp; Co)</bdi>' in root
     assert 'projects-project-head' not in html
     assert 'projects-total' not in root and 'projects-pdf-link' not in root and '2026' not in root
     assert html.count('class="projects-total"') == len(data['versions'])
+
+
+def test_version_row_keeps_local_time_in_compact_format_and_emphasizes_object_name():
+    data = sample()
+    data['versions'][0].update(approved_at='2026-12-10T23:34:00Z', timezone='Asia/Jerusalem')
+    html = _projects_table(data)
+    assert '<span class="projects-version-date">11.12.26 01:34</span>' in html
+    assert '<strong class="projects-object-name">Chair</strong>' in html
 
 
 def test_optional_partner_has_unknown_display_group_without_inventing_source_metadata():

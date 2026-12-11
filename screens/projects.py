@@ -37,7 +37,7 @@ def _calculation_time(value: object, timezone: str | None = None) -> str:
         return escape(str(value))
     if timezone and parsed.tzinfo is not None:
         parsed=parsed.astimezone(ZoneInfo(timezone))
-    return parsed.strftime("%d %b %Y, %H:%M")
+    return parsed.strftime("%d.%m.%y %H:%M")
 
 
 def _pdf_link(value: object) -> str:
@@ -56,12 +56,13 @@ def _project_row(
     *,
     client_names: dict[str, str],
 ) -> str:
-    client = client_names.get(str(project.get("client_organization_id") or ""))
-    client_label = f'<div class="projects-client">Client <bdi>{escape(client)}</bdi></div>' if client else ''
+    name = escape(str(project.get("name") or "Project"))
+    client = client_names.get(str(project.get("client_organization_id") or ""), "").strip()
+    client_label = f' <bdi class="projects-client">({escape(client)})</bdi>' if client else ''
     return (
         '<div class="projects-project-row">'
-        f'<div class="projects-project-name" data-disclosure-title>{escape(str(project.get("name") or "Project"))}</div>'
-        f'{client_label}</div>'
+        '<div class="projects-project-name" data-disclosure-title>'
+        f'<bdi>{name}</bdi>{client_label}</div></div>'
     )
 
 
@@ -71,7 +72,8 @@ def _objects_table(version):
         name=escape(object_display_name(obj.get('name') or 'Object'))
         material=escape(str(obj.get('materials') or ''))
         quantity=escape(str(obj.get('quantity') if obj.get('quantity') is not None else '—'))
-        rows.append('<tr><td dir="auto">'+name+('<small>'+material+'</small>' if material else '')+'</td>'
+        rows.append('<tr><td dir="auto"><strong class="projects-object-name">'+name+'</strong>'
+                    +('<small>'+material+'</small>' if material else '')+'</td>'
                     +'<td>'+quantity+'</td><td>'+_money(obj.get('sale_price_unit'))+'</td>'
                     +'<td>'+_money(obj.get('sale_price_total'))+'</td></tr>')
     if not rows:return ''
@@ -114,9 +116,10 @@ def _version_rows(versions):
         title_marker = ' data-disclosure-title' if descendants else ''
         row=('<span class="projects-version-label"'+title_marker+'>'+checkbox+'<strong>'+escape(version_label)+'</strong>'
              +('<small class="projects-version-source">'+escape(str(caption))+'</small>' if caption else '')+'</span>'
-             +'<span>'+_calculation_time(version.get('approved_at'),version.get('timezone'))+'</span>'
+             +'<div class="projects-version-meta"><span class="projects-version-date">'
+             +_calculation_time(version.get('approved_at'),version.get('timezone'))+'</span>'
              +'<span class="projects-total">'+_money(summary.get('total'))+'</span>'
-             +_pdf_link(version.get('proposal_pdf_url'))+_version_actions(version))
+             +_pdf_link(version.get('proposal_pdf_url'))+_version_actions(version)+'</div>')
         attrs=(' data-version-number="'+escape(version_display_number(version),quote=True)+'"'
                +' data-version-id="'+escape(str(version.get('version_id') or ''),quote=True)+'"')
         if descendants:

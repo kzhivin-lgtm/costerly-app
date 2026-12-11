@@ -678,6 +678,7 @@ try{
  await clickDisclosure(core.locator('.projects-partner:not([data-partner-id="unknown"]) > summary'));
  const historyProject=core.locator('[data-project-id="history-project"]');
  await clickDisclosure(historyProject.locator(':scope > summary'));
+ assert.equal(await historyProject.locator('.projects-project-name').innerText(),'Version workspace (Customer & Co)');
  assert.equal(await historyProject.locator('.projects-file').count(),2,'Different contents with the same filename stay distinct');
  const sourceA=historyProject.locator('[data-source-file-id="source-a"]');
  await clickDisclosure(sourceA.locator(':scope > summary'));
@@ -691,6 +692,7 @@ try{
  assert.equal(readFileSync(await historyDownload.path(),'utf8'),readFileSync(await firstDownload.path(),'utf8'),'Historical PDF remains the issued bytes');
  const generatedProject=core.locator('[data-project-id="generated-project"]');
  await clickDisclosure(generatedProject.locator(':scope > summary'));
+ assert.equal(await generatedProject.locator('.projects-project-name').innerText(),'Generated project');
  await clickDisclosure(generatedProject.locator('.projects-file > summary'));
  assert.equal(await generatedProject.locator('.projects-version').count(),4,'Every generated proposal is visible in All Projects');
  const issuedFirst=generatedProject.locator('[data-version-number="1"]');
@@ -798,13 +800,37 @@ try{
  await checkDisclosureHitAreas(combineProject);
  assert.equal(await combineProject.locator(':scope > summary .projects-total, :scope > summary a').count(),0);
  assert.equal(await core.locator('.projects-project-head').count(),0);
- const savedCombination=combineProject.locator('.projects-file').filter({hasText:'Furniture 2.pdf + Furniture.pdf'});
+ const savedCombination=combineProject.locator('.projects-file').filter({hasText:'Furniture 2.pdf + Furniture detailed revision'});
  const savedCombinationTable=savedCombination.locator('.projects-objects');
  assert.equal(await savedCombination.evaluate(n=>n.open),false);
  assert.equal(await savedCombinationTable.isVisible(),false);
  await clickDisclosure(savedCombination.locator(':scope > summary'));
  assert.match(await savedCombinationTable.innerText(),/₪4\s137/);
  assert.match(await savedCombination.innerText(),/₪25\s561/);
+ const shortGroup=combineProject.locator('[data-source-file-id="source-b"]');
+ await clickDisclosure(shortGroup.locator(':scope > summary'));
+ const shortRow=shortGroup.locator('.projects-version-row');
+ const longRow=savedCombination.locator('.projects-version-row');
+ for(const width of [1440,390]) {
+  await page.setViewportSize({width,height:1000});
+  for(const row of [shortRow,longRow]) {
+   assert.equal(await row.locator('.projects-version-date').innerText(),'27.11.26 10:00');
+   const layout=await row.evaluate(n=>{
+    const date=n.querySelector('.projects-version-date'), total=n.querySelector('.projects-total');
+    const file=n.querySelector('.projects-version-source');
+    const bounds=element=>element.getBoundingClientRect();
+    return {dateBeforeTotal:bounds(date).right<=bounds(total).left,
+      controlsFit:bounds(n.querySelector('.projects-version-menu')).right<=bounds(n).right+1,
+      rightAligned:bounds(date).left>bounds(n).left,
+      dateMuted:getComputedStyle(date).color!==getComputedStyle(file).color,
+      fileBold:Number(getComputedStyle(file).fontWeight)>=700};
+   });
+   assert.deepEqual(layout,{dateBeforeTotal:true,controlsFit:true,rightAligned:true,dateMuted:true,fileBold:true});
+  }
+ }
+ await page.setViewportSize({width:1440,height:1000});
+ assert(await savedCombination.locator('.projects-object-name').evaluate(n=>Number(getComputedStyle(n).fontWeight)>=700));
+ assert(await savedCombination.locator('.projects-file-name').evaluate(n=>Number(getComputedStyle(n).fontWeight)>=700));
  await clickDisclosure(savedCombination.locator(':scope > summary'));
  for (const source of ['source-a','source-b']) {
   const group=combineProject.locator('[data-source-file-id="'+source+'"]');
