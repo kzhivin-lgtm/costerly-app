@@ -100,6 +100,8 @@ try{
   await ctx.core.getByRole('button',{name:'Sign in',exact:true}).waitFor();
   if(screen==='projects'){
    const password=ctx.core.getByLabel('Password',{exact:true});
+   assert.equal(await password.evaluate(input=>getComputedStyle(input).textAlign),'left');
+   assert.equal(await ctx.core.getByLabel('Email',{exact:true}).evaluate(input=>getComputedStyle(input).textAlign),'left');
    const field=ctx.core.locator('[data-testid="stTextInput"]').filter({has:password});
    const eye=field.getByRole('button');
    await password.fill('local visibility fixture');

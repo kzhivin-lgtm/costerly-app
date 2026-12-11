@@ -301,13 +301,6 @@ def _optional(value: object) -> str | None:
     return cleaned or None
 
 
-def _brand_mark() -> str:
-    try:
-        return Path("assets/brand/costelry_mark_indigo.svg").read_text()
-    except OSError:
-        return ""
-
-
 IN_HOUSE_PRICING_OPTIONS = {
     "unknown": ("Not provided", "unknown", None),
     "hourly": ("Per machine hour", "hourly", None),
@@ -5792,7 +5785,11 @@ def render_company_profile(
             trace.annotate(**{summary_key: round(duration_ms, 3)})
         phase_started_at = finished_at
 
-    apply_company_profile_css()
+    numeric_field_suffixes = sorted({
+        field.key for spec in PROFILE_MACHINE_SPECS for field in spec.fields if field.kind == "number"
+    } | {"operator_rate", "gross_monthly_salary", "gross_hourly_rate", "total_monthly_cost",
+         "total_hourly_cost", "monthly_hours", "employment_factor"})
+    apply_company_profile_css(numeric_field_suffixes=numeric_field_suffixes)
     apply_object_detail_css()
     st.markdown(
         '<div class="company-profile-active" style="display:none"></div>',
@@ -5802,21 +5799,17 @@ def render_company_profile(
 
     def render_profile_title() -> None:
         st.markdown(
-            f'<div class="company-profile-heading"><div class="company-profile-mark">{_brand_mark()}</div>'
-            '<h1>Company Profile</h1></div>',
+            section_heading_html("Company Profile", heading_class="company-profile-heading", mark_class="company-profile-mark"),
             unsafe_allow_html=True,
         )
 
-    from ui.layout import render_screen_header
+    from ui.layout import render_screen_header, section_heading_html
 
     render_screen_header(render_profile_title, render_header_controls)
     finish_phase("server.company_profile_header", "p_header_ms")
 
     with st.container(key="company_profile_feedback_bridge"):
-        install_company_profile_save_feedback(str(access.company_id), numeric_field_suffixes=sorted({
-            field.key for spec in PROFILE_MACHINE_SPECS for field in spec.fields if field.kind == "number"
-        } | {"operator_rate", "gross_monthly_salary", "gross_hourly_rate", "total_monthly_cost",
-             "total_hourly_cost", "monthly_hours", "employment_factor"}))
+        install_company_profile_save_feedback(str(access.company_id), numeric_field_suffixes=numeric_field_suffixes)
     _render_profile_tabs(access, trace=trace, render_ready=render_ready)
 
 

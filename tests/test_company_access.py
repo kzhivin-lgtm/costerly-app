@@ -3076,8 +3076,9 @@ def test_labor_list_renders_before_editor_and_uses_profile_fonts():
     assert ".company-profile-users th" in css
     assert "font-family: var(--font-mono) !important" in css
     assert ".company-profile-users td strong" in css
-    assert ".company-profile-mark {" in css
-    assert "transform: translateY(3px);" in css
+    shared_css = (Path(__file__).parents[1] / "styles/base.py").read_text()
+    assert ".costerly-section-mark { transform: translateY(3px); }" in shared_css
+    assert 'mark_class="company-profile-mark"' in source
     assert ".st-key-company_profile_actions {" in css
     assert "transform: translateY(10px);" in css
     assert '.st-key-company_profile_actions div[data-testid="stButton"] button {' in css

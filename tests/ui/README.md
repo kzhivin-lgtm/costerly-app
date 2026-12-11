@@ -1,3 +1,9 @@
+All Projects V7 checks shared Profile header geometry, left-aligned text,
+centered numbers and stable file metadata columns at desktop and mobile widths.
+The existing Projects fixture checks one expanded file, visible disabled
+checkboxes, selection across file switches without a rerun, and selection
+retention on combine failure and retry. Login checks email and password axes.
+
 Labor 7.3 retains every existing suite, assertion and deadline. The Python selection adds common code-issued Part IDs, native-node critical geometry, partial callout ownership, independent projection conflict rejection and packing with linear fittings. Offline Furniture1/2 preservation and Ada source composition are separate from fresh recognition and owner acceptance.
 
 Labor7.2.2 preserves every suite/deadline and input style. Stage labels use Save Prices / Save Project. Python regressions cover persisted JSON hours in price-only saves, shared document units through the actual first-launch handoff, typographic quote variants, local uncertainty, wrong-source/value/owner rejection and unchanged Labor/Coating. Offline archived-response acceptance is separate from fresh recognition.
