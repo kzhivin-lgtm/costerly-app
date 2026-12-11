@@ -102,6 +102,8 @@ class Client:
  def order(self, *_args, **_kwargs): return self
  def limit(self, _): return self
  def execute(self):
+  if scenario().get('multi_company') and self.filters.get('company_id')=='002':
+   return SimpleNamespace(data=[])
   assert self.filters.get('company_id')==company_id
   if self.name=='agent_usage_events':
    return SimpleNamespace(data=[{'run_id':run_id}])
@@ -228,7 +230,7 @@ app.sync_browser_auth_session = lambda **_: True
 app.invitation_from_url = lambda: None
 app.legal_consent_enabled = lambda: False
 app.get_supabase_client = Client
-app.get_company_id = lambda: company_id
+app.get_company_id = lambda: str(st.session_state.auth_company_id) if scenario().get('multi_company') else company_id
 app._header_client = lambda _: Client()
 app.take_prefetched_header_access = lambda **_: None
 app.load_platform_access = lambda *_: None

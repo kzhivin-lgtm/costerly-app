@@ -292,12 +292,14 @@ try{
  console.log('Profile ready regressions',JSON.stringify(readyCases));
 
  const multi=await boot({multi_company:true},'?screen=account');
- const selector=multi.core.locator('.st-key-profile_company_selector');
- await selector.getByText('Lev1 workshop',{exact:true}).waitFor();
- await selector.getByRole('combobox').click();
+ const companyPicker=multi.core.getByRole('combobox',{name:'Company',exact:true});
+ await companyPicker.waitFor();
+ assert.equal(await companyPicker.inputValue(),'Lev1 workshop');
+ await companyPicker.click();
  await multi.core.getByRole('option',{name:'Second Workshop',exact:true}).click();
  await multi.page.waitForURL(url=>url.searchParams.get('company')==='002');
- await selector.getByText('Second Workshop',{exact:true}).waitFor();
+ await companyPicker.waitFor();
+ assert.equal(await companyPicker.inputValue(),'Second Workshop');
  await tab(multi,'Bank Details');
  await multi.core.getByText('Second Bank',{exact:true}).waitFor();
  assert.equal(await multi.core.getByRole('button',{name:'Save Bank Details',exact:true}).count(),0);
@@ -305,7 +307,8 @@ try{
  await multi.page.locator('iframe.is-ready').waitFor();
  const recoveredFrame=await (await multi.page.locator('#costerly-app-frame').elementHandle()).contentFrame();
  await recoveredFrame.waitForFunction(()=>window.__costerlyWorkflowTransition?.enabled());
- await selector.getByText('Second Workshop',{exact:true}).waitFor();
+ await companyPicker.waitFor();
+ assert.equal(await companyPicker.inputValue(),'Second Workshop');
  await tab({...multi,frame:recoveredFrame},'Bank Details');
  await multi.core.getByText('Second Bank',{exact:true}).waitFor();
  assert.equal(new URL(multi.page.url()).searchParams.get('company'),'002');
