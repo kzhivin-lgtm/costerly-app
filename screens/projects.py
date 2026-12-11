@@ -16,6 +16,7 @@ from db.supabase_client import get_supabase_client
 from styles.projects import apply_projects_css
 from ui.layout import render_screen_header, _workflow_title_html
 from ui.js_guards import _CONFIRMATION_DIALOG_JS, _DISCLOSURE_JS
+from use_cases.project_suggestions import canonical_key
 from use_cases.projects import load_projects_workspace
 from use_cases.proposal_versions import version_display_number, version_sort_key
 from uuid import uuid4
@@ -51,14 +52,37 @@ def _pdf_link(value: object) -> str:
     )
 
 
-def _project_row(
-    project: dict[str, Any],
-    *,
-    client_names: dict[str, str],
-) -> str:
+def _same_client_label(first: str, second: str) -> bool:
+    """Allow one letter edit in a display label, including a missing letter."""
+    if first == second:
+        return True
+    if len(first) == len(second):
+        edits = [(a, b) for a, b in zip(first, second) if a != b]
+        return len(edits) == 1 and all(letter.isalpha() for letter in edits[0])
+    if len(first) > len(second):
+        first, second = second, first
+    if len(second) != len(first) + 1:
+        return False
+    index = next((i for i, (a, b) in enumerate(zip(first, second)) if a != b), len(first))
+    return second[index].isalpha() and first[index:] == second[index + 1:]
+
+
+def _project_row(project, versions, *, client_names):
     name = escape(str(project.get("name") or "Project"))
-    client = str(project.get("client_name") or client_names.get(str(project.get("client_organization_id") or ""), "")).strip()
-    client_label = f' <bdi class="projects-client">({escape(client)})</bdi>' if client else ''
+    saved = project.get("client_name") or client_names.get(str(project.get("client_organization_id") or ""))
+    labels = []
+    keys = []
+    candidates = [saved] + [
+        (version.get("project_metadata") or {}).get("client") or version.get("issued_client")
+        for version in sorted(versions, key=lambda v: v.get("version_number") or 0, reverse=True)
+    ]
+    for client in candidates:
+        key = canonical_key(client)
+        if key and not any(_same_client_label(key, prior) for prior in keys):
+            keys.append(key)
+            labels.append(str(client).strip())
+    client = escape(" / ".join(labels))
+    client_label = f' <bdi class="projects-client">({client})</bdi>' if client else ''
     return (
         '<div class="projects-project-row">'
         '<div class="projects-project-name" data-disclosure-title>'
@@ -67,25 +91,50 @@ def _project_row(
 
 
 def _objects_table(version):
-    rows=[]
+    rows = []
     for obj in version.get('objects') or []:
-        name=escape(object_display_name(obj.get('name') or 'Object'))
-        material=escape(str(obj.get('materials') or ''))
-        quantity=escape(str(obj.get('quantity') if obj.get('quantity') is not None else '—'))
-        rows.append('<tr><td dir="auto"><strong class="projects-object-name">'+name+'</strong>'
-                    +('<small>'+material+'</small>' if material else '')+'</td>'
-                    +'<td>'+quantity+'</td><td>'+_money(obj.get('sale_price_unit'))+'</td>'
-                    +'<td>'+_money(obj.get('sale_price_total'))+'</td></tr>')
-    if not rows:return ''
-    return ('<table class="projects-objects"><thead><tr><th>Object</th><th>Qty</th><th>Unit price</th><th>Total</th></tr></thead>'
-            +'<tbody>'+''.join(rows)+'</tbody></table>')
+        name = escape(object_display_name(obj.get('name') or 'Object'))
+        quantity = escape(str(obj.get('quantity') if obj.get('quantity') is not None else '—'))
+        rows.append(
+            f'<tr><th scope="row" dir="auto" class="projects-object-name">{name}</th><td>{quantity}</td>'
+            f'<td>{_money(obj.get("sale_price_unit"))}</td><td>{_money(obj.get("sale_price_total"))}</td></tr>'
+        )
+    if not rows:
+        return ''
+    return (
+        '<div class="projects-objects-frame"><table class="projects-objects"><thead><tr>'
+        '<th scope="col">Object</th><th scope="col" aria-label="Quantity">'
+        '<span class="projects-quantity-full">Quantity</span><span class="projects-quantity-short" aria-hidden="true">Qty</span></th>'
+        '<th scope="col">Unit price excl. VAT</th><th scope="col">Total excl. VAT</th></tr></thead>'
+        + '<tbody>' + ''.join(rows) + '</tbody></table></div>'
+    )
+
+
+def _price_breakdown(version):
+    summary = version.get('summary') or {}
+    services = {
+        line.get('object_key'): line.get('sale_price_unit') for line in version.get('project_costs') or []
+    }
+    percentage = float(version.get('architectural_percent') or 0)
+    architect = sum(float(summary.get(key) or 0) for key in ('architectural_items_net', 'architectural_installation_net'))
+    items = [
+        ('Delivery', services.get('delivery')),
+        ('Installation', services.get('installation')),
+        (f'Arch {percentage:g}%', architect),
+        ('VAT', summary.get('vat')),
+    ]
+    return (
+        '<dl class="projects-price-breakdown">'
+        + ''.join(f'<div><dt>{label}</dt><dd>{_money(value)}</dd></div>' for label, value in items)
+        + f'<div class="projects-grand-total"><dt>Total incl. VAT</dt><dd>{_money(summary.get("total"))}</dd></div></dl>'
+    )
 
 
 def _version_actions(version):
     version_id = escape(str(version.get('version_id') or ''), quote=True)
     if not version_id:
         return ''
-    return ('<details class="projects-version-menu"><summary aria-label="Estimate Actions">⋯</summary>'
+    return (f'<details class="projects-version-menu" data-menu-version="{version_id}"><summary aria-label="Estimate Actions">⋯</summary>'
             '<div class="projects-version-menu-panel">'
             f'<button class="projects-open-project" type="button" data-streamlit-bridge-key="project_version_{version_id}">Open Project</button>'
             + _pdf_link(version.get('proposal_pdf_url')) + _summary_link(version.get('proposal_summary_url'))
@@ -93,10 +142,19 @@ def _version_actions(version):
             '</div></details>')
 
 
-def _version_rows(versions):
+def _version_meta(version):
+    summary = version.get('summary') or {}
+    return (
+        '<div class="projects-version-meta"><span class="projects-version-date">'
+        + _calculation_time(version.get('approved_at'), version.get('timezone')) + '</span>'
+        + '<span class="projects-total">' + _money(summary.get('total')) + '</span>'
+        + _pdf_link(version.get('proposal_pdf_url')) + _version_actions(version) + '</div>'
+    )
+
+
+def _version_rows(versions, *, preview=None):
     rows = []
     for version in sorted(versions, key=version_sort_key, reverse=True):
-        summary = version.get('summary') or {}
         version_id = escape(str(version.get('version_id') or ''), quote=True)
         file_ids = version.get('file_ids')
         if file_ids is None:
@@ -107,30 +165,27 @@ def _version_rows(versions):
                     f'data-version-id="{version_id}" data-file-ids="{sources}" aria-label="Select Version">')
         number = escape(version_display_number(version), quote=True)
         caption = escape(str(version.get('combined_name') or version.get('source_file_name') or ''))
+        objects = _objects_table(version)
         rows.append(
             f'<div class="projects-version projects-version-leaf" data-version-number="{number}" data-version-id="{version_id}">'
             f'<div class="projects-version-row"><span class="projects-version-label">{checkbox}<strong>V{number}</strong>'
             + (f'<small class="projects-version-source">{caption}</small>' if caption else '') + '</span>'
-            + '<div class="projects-version-meta"><span class="projects-version-date">'
-            + _calculation_time(version.get('approved_at'), version.get('timezone')) + '</span>'
-            + '<span class="projects-total">' + _money(summary.get('total')) + '</span>'
-            + _pdf_link(version.get('proposal_pdf_url')) + _version_actions(version) + '</div></div>'
-            + _objects_table(version) + '</div>'
+            + (_version_meta(version) if version is not preview else '')
+            + '</div>' + objects + (_price_breakdown(version) if objects else '') + '</div>'
         )
     return ''.join(rows)
 
 
 def _file_group(name, versions, file_id=None):
     identifier = f' data-source-file-id="{escape(file_id, quote=True)}"' if file_id else ''
+    latest = max(versions, key=lambda v: (v.get('version_number') or 0, str(v.get('approved_at') or '')))
     return (f'<details class="projects-file"{identifier}><summary data-projects-disclosure>'
-            f'<span class="projects-file-name" data-disclosure-title>{escape(name)}</span></summary>'
-            + '<div class="projects-version-list">' + _version_rows(versions) + '</div></details>')
+            f'<span class="projects-file-name" data-disclosure-title>{escape(name)}</span>'
+            + _version_meta(latest) + '</summary>'
+            + '<div class="projects-version-list">' + _version_rows(versions, preview=latest) + '</div></details>')
 
 
-def _project_history(project,versions,files):
-    project_id=str(project.get('project_id') or '')
-    versions=[v for v in versions if str(v.get('project_id') or '')==project_id]
-    files=[f for f in files if str(f.get('project_id') or '')==project_id]
+def _project_history(versions, files):
     sections=[];file_ids={str(f.get('file_id')) for f in files}
     for source in files:
         file_id=str(source.get('file_id'))
@@ -158,14 +213,19 @@ def _project_history(project,versions,files):
 def _projects_table(data: dict[str, list[dict[str, Any]]]) -> str:
     partners=data['organizations'];versions=data['versions']
     client_names={str(row.get('organization_id')):str(row.get('name') or '') for row in data['clients']}
-    visible_project_ids = {str(version.get('project_id') or '') for version in versions}
-    projects = [project for project in data['projects'] if str(project.get('project_id') or '') in visible_project_ids]
+    by_project = {}
+    for version in versions:
+        by_project.setdefault(str(version.get('project_id') or ''), []).append(version)
+    projects = [project for project in data['projects'] if str(project.get('project_id') or '') in by_project]
     if not projects:
         return '<div class="projects-empty">Projects will appear here after the first proposal is generated</div>'
     def project_markup(project):
-        row=_project_row(project,client_names=client_names)
-        return ('<details class="projects-project" data-project-id="'+escape(str(project.get('project_id') or ''),quote=True)+'">'
-                +'<summary data-projects-disclosure>'+row+'</summary>'+_project_history(project,versions,data.get('files') or [])+'</details>')
+        project_id = str(project.get('project_id') or '')
+        versions = by_project[project_id]
+        files = [f for f in data.get('files') or [] if str(f.get('project_id') or '') == project_id]
+        row = _project_row(project, versions, client_names=client_names)
+        return ('<details class="projects-project" data-project-id="'+escape(project_id, quote=True)+'">'
+                + '<summary data-projects-disclosure>' + row + '</summary>' + _project_history(versions, files) + '</details>')
     def partner_markup(partner_id, name, owned):
         return ('<details class="projects-partner" data-partner-id="'+escape(partner_id,quote=True)+'"><summary data-projects-disclosure><span class="projects-partner-name" data-disclosure-title>'
             +escape(name)+'</span><span class="projects-partner-count">'

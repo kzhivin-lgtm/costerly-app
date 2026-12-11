@@ -46,6 +46,12 @@
     function click(event) {
         protectOpenDisclosure(event);
         const menu = event.target.closest('.projects-version-menu');
+        if (menu && event.target.closest('.projects-version-menu > summary') &&
+            menu.closest('.projects-file > summary')) {
+            // The nested menu and file disclosure have independent activation.
+            event.preventDefault();
+            menu.open = !menu.open;
+        }
         doc.querySelectorAll('.projects-version-menu[open]').forEach(other => {
             if (other !== menu) other.open = false;
         });

@@ -164,6 +164,18 @@ historical restored drafts retain their frozen cost basis. Historical snapshots,
 PDF/XLS remain immutable. Restored File Review must load without an OCR-cycle
 timing receipt, as restoration performs no fresh recognition.
 
+## All Projects V6, owner approved 11 December 2026
+
+Keep the approved All Projects hierarchy. Align the bottom and right card insets
+and start the object table on the version checkbox axis. The file header keeps
+the most recently issued total, date, PDF and actions available in both states.
+The PDF and menu operate independently of disclosure. Show Quantity, Unit price
+excl. VAT and Total excl. VAT in a compact single-line table header. Show the
+object name without its material caption. Use frozen delivery, installation,
+architect fee, VAT and total values. The architect label carries its saved
+percentage and shows Arch 0% when absent. Group client spellings with a single
+letter edit for display within the project and list distinct names with a slash.
+
 ## All Projects V5, owner approved 11 December 2026
 
 Partner → Project → File → Versions. Show the optional client in parentheses

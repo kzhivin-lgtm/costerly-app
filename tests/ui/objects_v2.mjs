@@ -695,6 +695,18 @@ try{
  assert.equal(await historyProject.locator('.projects-project-name').innerText(),'Version workspace (Customer & Co)');
  assert.equal(await historyProject.locator('.projects-file').count(),2,'Different contents with the same filename stay distinct');
  const sourceA=historyProject.locator('[data-source-file-id="source-a"]');
+ const collapsedHeader=sourceA.locator(':scope > summary');
+ assert.equal(await sourceA.evaluate(n=>n.open),false);
+ const collapsedMenu=collapsedHeader.locator('.projects-version-menu > summary');
+ await collapsedMenu.press('Enter');
+ assert.equal(await collapsedMenu.evaluate(node=>node.parentElement.open),true);
+ assert.equal(await sourceA.evaluate(n=>n.open),false,'The estimate menu keeps the file collapsed');
+ await collapsedMenu.click();
+ assert.equal(await collapsedMenu.evaluate(node=>node.parentElement.open),false);
+ const quickDownload=page.waitForEvent('download',{timeout:10000});
+ await collapsedHeader.getByRole('link',{name:'PDF',exact:true}).click();
+ assert.equal((await quickDownload).suggestedFilename(),'Proposal_V2.pdf');
+ assert.equal(await sourceA.evaluate(n=>n.open),false,'Downloading from the header keeps the file collapsed');
  await clickDisclosure(sourceA.locator(':scope > summary'));
  assert.equal(await sourceA.locator('.projects-calculation').count(),0,'No extra Calculation group');
  assert.equal(await sourceA.locator('.projects-version').count(),2,'One calculation retains all issued versions');
@@ -760,17 +772,18 @@ try{
  const revisionLeaf=restoreFile.locator('.projects-version[data-version-id="history-revision"]');
  assert.equal(await revisionLeaf.locator(':scope > summary').count(),0);
  const indent=await revisionLeaf.evaluate(n=>getComputedStyle(n.closest('.projects-version-list')).marginLeft);assert.equal(indent,'22px');
- await revisionLeaf.locator('.projects-version-menu > summary').click();
- const opening=await revisionLeaf.locator('.projects-open-project').evaluate(n=>{n.click();const label=document.querySelector('#costerly-workflow-transition .costerly-workflow-status');const dots=label?.querySelector('.costerly-waiting-dots');return {text:label?.textContent,animation:dots&&getComputedStyle(dots).animationName};});
+ const revisionMenu=restoreFile.locator('[data-menu-version="history-revision"]');
+ await revisionMenu.locator(':scope > summary').click();
+ const opening=await revisionMenu.locator('.projects-open-project').evaluate(n=>{n.click();const label=document.querySelector('#costerly-workflow-transition .costerly-workflow-status');const dots=label?.querySelector('.costerly-waiting-dots');return {text:label?.textContent,animation:dots&&getComputedStyle(dots).animationName};});
  assert.deepEqual(opening,{text:'Opening Project…',animation:'costerly-waiting-dots'});
  await core.getByText('This saved project could not be opened. Please try again.',{exact:true}).waitFor();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const retryProject=core.locator('[data-project-id="history-project"]');
  if(!(await retryProject.evaluate(n=>n.open)))await clickDisclosure(retryProject.locator(':scope > summary'));
  const retryFile=retryProject.locator('[data-source-file-id="source-a"]');if(!(await retryFile.evaluate(n=>n.open)))await clickDisclosure(retryFile.locator(':scope > summary'));
- const retryLeaf=retryFile.locator('.projects-version[data-version-id="history-revision"]');
- await retryLeaf.locator('.projects-version-menu > summary').click();
- await retryLeaf.locator('.projects-open-project').click();
+ const retryMenu=retryFile.locator('[data-menu-version="history-revision"]');
+ await retryMenu.locator(':scope > summary').click();
+ await retryMenu.locator('.projects-open-project').click();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  await core.locator('.objects-pricing-table').waitFor();
  await core.getByRole('button',{name:'Back to File Review',exact:true}).click();
@@ -819,17 +832,35 @@ try{
  await clickDisclosure(savedCombination.locator(':scope > summary'));
  assert.match(await savedCombinationTable.innerText(),/₪4\s137/);
  assert.match(await savedCombination.innerText(),/₪25\s561/);
+ const savedBreakdown=savedCombination.locator('.projects-price-breakdown');
+ assert.match(await savedBreakdown.innerText(),/Arch 20%\s+₪3\s610/);
+ assert.equal(await savedCombination.getByText('Visible panels: MDF').count(),0);
+ const compactLayout=await savedCombination.evaluate(node=>{
+  const body=node.closest('.projects-project');
+  const table=node.querySelector('.projects-objects');
+  const check=node.querySelector('.projects-combine-choice');
+  const footer=node.querySelector('.projects-price-breakdown');
+  const bounds=element=>element.getBoundingClientRect();
+  return {axis:Math.abs(bounds(table).left-bounds(check).left),
+    vertical:bounds(body).bottom-bounds(footer).bottom,
+    horizontal:bounds(body).right-bounds(footer).right,
+    header:bounds(table.tHead).height};
+ });
+ assert(compactLayout.axis<1 && compactLayout.header<36);
+ assert(Math.abs(compactLayout.vertical-compactLayout.horizontal)<1,JSON.stringify(compactLayout));
+
  const shortGroup=combineProject.locator('[data-source-file-id="source-b"]');
  await clickDisclosure(shortGroup.locator(':scope > summary'));
- const shortRow=shortGroup.locator('.projects-version-row');
- const longRow=savedCombination.locator('.projects-version-row');
+ assert.match(await shortGroup.locator('.projects-price-breakdown').innerText(),/Arch 0%\s+₪0/);
+ const shortRow=shortGroup.locator(':scope > summary');
+ const longRow=savedCombination.locator(':scope > summary');
  for(const width of [1440,390]) {
   await page.setViewportSize({width,height:1000});
   for(const row of [shortRow,longRow]) {
    assert.equal(await row.locator('.projects-version-date').innerText(),'27.11.26 10:00');
    const layout=await row.evaluate(n=>{
     const date=n.querySelector('.projects-version-date'), total=n.querySelector('.projects-total');
-    const file=n.querySelector('.projects-version-source');
+    const file=n.querySelector('.projects-file-name');
     const bounds=element=>element.getBoundingClientRect();
     return {dateBeforeTotal:bounds(date).right<=bounds(total).left,
       controlsFit:bounds(n.querySelector('.projects-version-menu')).right<=bounds(n).right+1,
@@ -849,7 +880,7 @@ try{
   await checkDisclosureHitAreas(group);
  }
  const columnWidths = source => combineProject.locator(`[data-source-file-id="${source}"] .projects-objects`).first()
-  .locator('th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
+  .locator('thead th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
  assert.deepEqual(await columnWidths('source-a'),await columnWidths('source-b'),'Object length does not move price columns');
  const checkbox = (version) => combineProject.locator(`.projects-combine-choice[data-version-id="${version}"]`);
  await clickDisclosure(savedCombination.locator(':scope > summary'));

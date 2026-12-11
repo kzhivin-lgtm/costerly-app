@@ -2,7 +2,7 @@ import pytest
 from copy import deepcopy
 from urllib.parse import parse_qs,urlsplit
 
-from screens.projects import _projects_table
+from screens.projects import _price_breakdown, _projects_table
 from use_cases.projects import load_projects_workspace
 
 
@@ -53,7 +53,7 @@ def test_version_row_keeps_local_time_in_compact_format_and_emphasizes_object_na
     data['versions'][0].update(approved_at='2026-12-10T23:34:00Z', timezone='Asia/Jerusalem')
     html = _projects_table(data)
     assert '<span class="projects-version-date">11.12.26 01:34</span>' in html
-    assert '<strong class="projects-object-name">Chair</strong>' in html
+    assert 'class="projects-object-name">Chair</th>' in html
 
 
 def test_optional_partner_has_unknown_display_group_without_inventing_source_metadata():
@@ -201,13 +201,57 @@ def test_combined_history_reuses_the_collapsed_file_group_and_prices():
     })
     html = _projects_table(data)
     group = ('<details class="projects-file"><summary data-projects-disclosure>'
-             '<span class="projects-file-name" data-disclosure-title>' + name + '</span></summary>')
+             '<span class="projects-file-name" data-disclosure-title>' + name + '</span>')
     assert html.index('data-source-file-id="file-b"') < html.index(group)
     body = html.split(group, 1)[1].split('</table>', 1)[0]
     assert 'data-version-id="combined"' in body and '<table class="projects-objects">' in body
-    assert '₪25\u00a0561' in body and '₪4\u00a0137' in body
+    header, opened = body.split('<div class="projects-version-list">', 1)
+    assert '₪25\u00a0561' in header and 'data-menu-version="combined"' in header
+    assert '₪4\u00a0137' in opened and 'projects-version-meta' not in opened
     assert 'class="projects-combine-choice" type="checkbox" disabled' in body
     assert 'data-file-ids="[&quot;file-a&quot;, &quot;file-b&quot;]"' in body
+
+
+def test_project_client_list_keeps_distinct_names_and_collapses_one_letter_edits():
+    data = sample()
+    data['projects'][0]['client_name'] = 'Company Office'
+    data['versions'][0]['issued_client'] = 'Company Office'
+    data['versions'][1]['project_metadata']['client'] = 'Company Off'
+    data['versions'][2]['project_metadata']['client'] = 'company  OficE'
+    html = _projects_table(data)
+    assert '(Company Office / Company Off)' in html
+    assert 'OficE' not in html
+
+
+@pytest.mark.parametrize('percent,net,vat,total', [
+    (None, 0, 306, 2006),
+    (3, 51, 315.18, 2066.18),
+    (20, 340, 367.2, 2407.2),
+])
+def test_breakdown_uses_frozen_arch_percent_and_net_amount(percent, net, vat, total):
+    version = {
+        'architectural_percent': percent,
+        'summary': {'vat': vat, 'total': total, 'architectural_items_net': net * .8,
+                    'architectural_installation_net': net * .2},
+        'project_costs': [{'object_key': 'delivery', 'sale_price_unit': 600},
+                          {'object_key': 'installation', 'sale_price_unit': 100}],
+    }
+    result = _price_breakdown(version)
+    assert f'<dt>Arch {percent or 0}%</dt><dd>₪{net}</dd>' in result
+    assert '<dt>Delivery</dt><dd>₪600</dd>' in result
+    assert '<dt>Installation</dt><dd>₪100</dd>' in result
+    assert f'<dt>VAT</dt><dd>₪{vat:,.0f}</dd>' in result
+    formatted_total = f'{total:,.0f}'.replace(',', '\u00a0')
+    assert f'<dt>Total incl. VAT</dt><dd>₪{formatted_total}</dd>' in result
+
+
+def test_table_omits_material_caption_and_uses_unit_and_total_excluding_vat():
+    data = sample()
+    data['versions'][0]['objects'][0]['materials'] = 'Visible panels: MDF'
+    html = _projects_table(data)
+    assert 'Visible panels' not in html
+    assert 'Unit price excl. VAT</th>' in html
+    assert 'Total excl. VAT</th>' in html
 
 
 def test_restore_uses_selected_frozen_preview_and_copies_only_after_ownership(monkeypatch):

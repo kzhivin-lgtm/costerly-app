@@ -687,7 +687,12 @@ def history_workspace():
                    'file_ids':['source-a','source-b'],
                    'combined_name':'Furniture 2.pdf + Furniture detailed revision with installation and material drawings for all rooms.pdf',
                    'version_display_number':'1',
-                   'summary':{'total':25561},'objects':[{'name':'Wardrobe','quantity':1,
+                   'summary':{'total':25561,'vat':3899.14,'architectural_items_net':2888.25,
+                              'architectural_installation_net':722.06},
+                   'architectural_percent':20,
+                   'project_costs':[{'object_key':'delivery','sale_price_unit':600},
+                                    {'object_key':'installation','sale_price_unit':1239.50}],
+                   'objects':[{'name':'Wardrobe','materials':'Visible panels: MDF','quantity':1,
                    'sale_price_unit':4137,'sale_price_total':4137}]})
   if scenario().get('history_third_file'):
    versions.append({**deepcopy(versions[0]),'version_id':'history-4','source_file_id':'source-c',
