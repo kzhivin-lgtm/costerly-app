@@ -168,10 +168,11 @@ timing receipt, as restoration performs no fresh recognition.
 
 Registration and joining by invitation use the numeric code sent to the
 contact email. One field displays a centered row of tall cells. Each large
-purple digit is centered in its cell and uses the project typeface. Paste
-can fill the entire code. Send a new code sits at the left below the cells.
-Confirm Email uses the Sign in button style. Enter in the field confirms
-the code. The current tab supports retry and reload.
+black digit is centered in its cell and uses the project typeface. Paste
+can fill the entire code. The muted, lowercase “send a new code” sits to the
+right of the delivery address and can wrap on narrow screens. Confirm Email
+uses the Sign in button style. Enter in the field confirms the code. The
+current tab supports retry and reload.
 Confirmation opens Company Profile after the existing membership transaction.
 Sign in has Email and Password. The existing password recovery continues to
 identify the company in each email. Previously sent confirmation links remain valid.

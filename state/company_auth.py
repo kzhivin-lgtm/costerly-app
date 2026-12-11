@@ -825,7 +825,11 @@ def render_email_verification_pending() -> None:
 def render_signup_confirmation(signup: SignupConfirmation) -> None:
     _render_auth_heading("Confirm Your Email")
     with st.form("signup_confirmation_code", enter_to_submit=False):
-        st.caption(f"Enter the code sent to {signup.contact_email}")
+        delivery, resend = st.columns([3, 1], gap="small", vertical_alignment="center")
+        with delivery:
+            st.caption(f"Enter the code sent to {signup.contact_email}")
+        with resend:
+            st.form_submit_button("send a new code", on_click=_resend_signup_code)
         st.markdown(f'<span data-signup-code-length="{signup.code_length}" hidden></span>', unsafe_allow_html=True)
         st.text_input(
             "Verification code",
@@ -834,10 +838,10 @@ def render_signup_confirmation(signup: SignupConfirmation) -> None:
             autocomplete="one-time-code",
             label_visibility="collapsed",
         )
-        st.form_submit_button("Send a new code", on_click=_resend_signup_code)
         error = st.session_state.get("signup_confirmation_error")
         notice = st.session_state.get("signup_confirmation_notice")
-        render_auth_form_feedback(error or notice, kind="error" if error else "notice")
+        if error or notice:
+            render_auth_form_feedback(error or notice, kind="error" if error else "notice")
         st.form_submit_button(
             "Confirm Email", type="primary", use_container_width=True,
             on_click=_submit_signup_code,

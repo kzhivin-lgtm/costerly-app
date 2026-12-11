@@ -128,10 +128,16 @@ try{
  const codeCells=signupCore.locator('.auth-signup-code-cells > span');
  await codeCells.first().waitFor();
  assert.equal(await codeCells.count(),6);
- const resendButton=signupCore.getByRole('button',{name:'Send a new code',exact:true});
+ const resendButton=signupCore.getByRole('button',{name:'send a new code',exact:true});
  const confirmButton=signupCore.getByRole('button',{name:'Confirm Email',exact:true});
- assert.ok((await codeInput.boundingBox()).y < (await resendButton.boundingBox()).y);
- assert.ok((await resendButton.boundingBox()).y < (await confirmButton.boundingBox()).y);
+ const delivery=await signupCore.getByText('Enter the code sent to owner@example.invalid',{exact:true}).boundingBox();
+ const resend=await resendButton.boundingBox();
+ const cells=await codeCells.first().boundingBox();
+ const confirm=await confirmButton.boundingBox();
+ assert.ok(resend.x > delivery.x && Math.abs(resend.y+resend.height/2-delivery.y-delivery.height/2)<5);
+ const confirmGap=confirm.y-cells.y-cells.height;
+ assert.ok(cells.y > resend.y && confirmGap >= 20 && confirmGap < 30);
+ assert.equal(await resendButton.locator('p').evaluate(el=>getComputedStyle(el).color),'rgb(107, 111, 118)');
  await signupCore.locator('#costerly-auth-sign-in-shell').waitFor({state:'detached',timeout:2000});
  await signupPage.waitForURL(url=>Boolean(url.searchParams.get('signup_attempt')));
  assert.equal(new URL(signupPage.url()).pathname,invitePath);
@@ -140,7 +146,7 @@ try{
  await codeInput.fill('111111');
  await confirmButton.click();
  await signupCore.getByText('That code is invalid or expired. Try again or request a new one',{exact:true}).waitFor();
- await signupCore.getByRole('button',{name:'Send a new code',exact:true}).click();
+ await resendButton.click();
  await signupCore.getByText('We sent a new verification code',{exact:true}).waitFor();
  await signupPage.reload();
  await codeCells.nth(7).waitFor();
@@ -150,7 +156,7 @@ try{
  await codeInput.press('ControlOrMeta+V');
  assert.equal(await codeInput.inputValue(),'06543210');
  assert.deepEqual(await codeCells.allTextContents(),Array.from('06543210'));
- assert.equal(await codeCells.nth(0).evaluate(el=>getComputedStyle(el).color),'rgb(128, 73, 198)');
+ assert.equal(await codeCells.nth(0).evaluate(el=>getComputedStyle(el).color),'rgb(23, 25, 28)');
  const firstCell=await codeCells.nth(0).boundingBox();
  const secondCell=await codeCells.nth(1).boundingBox();
  assert.ok(firstCell.width < firstCell.height);

@@ -467,9 +467,9 @@ def install_auth_form_interactions() -> None:
             syncSignupCodeDigits(input, field?.querySelectorAll('.auth-signup-code-cells > span') || []);
             for (const button of form.querySelectorAll('div[data-testid="stFormSubmitButton"] button')) {
               if (button.dataset.costerlyLoadingBound === '1') continue;
-              const label = button.textContent.trim();
-              const confirming = label === 'Confirm Email';
-              if (!confirming && label !== 'Send a new code') continue;
+              const kind = button.getAttribute('kind');
+              const confirming = kind === 'primaryFormSubmit';
+              if (!confirming && kind !== 'secondaryFormSubmit') continue;
               button.dataset.costerlyLoadingBound = '1';
               button.addEventListener('click', () => {
                 const code = form.querySelector('input[autocomplete="one-time-code"]')?.value.trim() || '';
@@ -828,9 +828,16 @@ def apply_auth_css() -> None:
             display: none !important;
         }
 
+        .stApp:has(.auth-screen-active) [data-testid="stTextInput"]:has(.auth-signup-code-cells) {
+            container-type: inline-size;
+        }
+
         .stApp:has(.auth-screen-active) div[data-testid="stForm"] [data-testid="stTextInputRootElement"]:has(> .auth-signup-code-cells) {
             --signup-code-gap: clamp(4px, 1.1vw, 12px);
-            --signup-code-cell: clamp(18px, calc(59vw / var(--signup-code-length)), 53px);
+            --signup-code-cell: min(
+                clamp(18px, calc(59vw / var(--signup-code-length)), 53px),
+                calc((100cqw + var(--signup-code-gap)) / var(--signup-code-length) - var(--signup-code-gap))
+            );
             position: relative;
             width: calc((var(--signup-code-cell) + var(--signup-code-gap)) * var(--signup-code-length) - var(--signup-code-gap)) !important;
             height: 64px !important;
@@ -856,7 +863,7 @@ def apply_auth_css() -> None:
             border: 1px solid #CEC5D1;
             border-radius: 9px;
             background: #FFF;
-            color: #8049C6;
+            color: #17191C;
             font-family: var(--font-sans);
             font-size: clamp(18px, 5.4vw, 28px);
             font-weight: 700;
@@ -903,11 +910,40 @@ def apply_auth_css() -> None:
         }
 
         .stApp:has(.auth-screen-active) div[data-testid="stForm"]:has([data-signup-code-length]) {
-            padding-bottom: 19px !important;
+            width: min(100%, 548px) !important;
+            margin-inline: auto !important;
+            padding: 24px clamp(18px, 4vw, 26px) 19px !important;
         }
 
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"]:has([data-signup-code-length]) [data-testid="stHorizontalBlock"] {
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 2px 12px;
+        }
+
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"]:has([data-signup-code-length]) [data-testid="stColumn"]:first-child {
+            flex: 1 1 180px !important;
+            min-width: 0 !important;
+            width: auto !important;
+            overflow-wrap: anywhere;
+        }
+
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"]:has([data-signup-code-length]) [data-testid="stColumn"]:last-child {
+            flex: 0 0 auto !important;
+            width: auto !important;
+            margin-inline-start: auto;
+        }
+
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"]:has([data-signup-code-length]) button[kind="secondaryFormSubmit"],
         .stApp:has(.auth-screen-active) div[data-testid="stForm"]:has([data-signup-code-length]) button[kind="secondaryFormSubmit"] p {
+            color: var(--color-text-muted) !important;
             font-size: 13px !important;
+            font-weight: 500 !important;
+            white-space: nowrap;
+        }
+
+        .stApp:has(.auth-screen-active) div[data-testid="stForm"]:has([data-signup-code-length]) button[kind="primaryFormSubmit"] {
+            margin-top: 7px !important;
         }
 
         .stApp:has(.auth-screen-active) div[data-testid="stForm"] input:-webkit-autofill,
