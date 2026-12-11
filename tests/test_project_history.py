@@ -59,6 +59,7 @@ def test_history_escapes_names_and_rejects_active_url_schemes():
 def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_names(monkeypatch,paired):
     data=sample();tables={'organizations':data['organizations'],'projects':data['projects'],
                          'project_files':data['files'],'project_history_visible':data['versions']}
+    tables['projects'].append({'project_id':'deleted-only','name':'Deleted project'})
     tables['project_history_visible'].append({**deepcopy(data['versions'][0]),'version_id':'bad','proposal_pdf_path':'foreign/p/bad.pdf'})
     if paired:
         from use_cases.proposal_summary import SUMMARY_TEMPLATE
@@ -88,6 +89,8 @@ def test_workspace_reads_every_page_and_batch_signs_all_versions_with_frozen_nam
     monkeypatch.setattr('use_cases.projects.get_supabase_client',Client)
     result=load_projects_workspace('c')
     assert len(result['versions'])==4 and len(result['files'])==2
+    assert [project['project_id'] for project in result['projects']] == ['p']
+    assert 'Deleted project' not in _projects_table(result)
     assert ('project_history_visible',2) in reads
     assert len(signs)==1 and len(signs[0])==(6 if paired else 3)
     for version in result['versions']:

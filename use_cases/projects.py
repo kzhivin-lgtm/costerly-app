@@ -34,6 +34,8 @@ def load_projects_workspace(company_id: str) -> dict[str, list[dict[str, Any]]]:
         files_future=executor.submit(read_all,'project_files','file_id,project_id,file_name,content_sha256,created_at','file_id')
         organizations=organizations_future.result();projects=projects_future.result()
         versions=versions_future.result();files=files_future.result()
+    visible_project_ids = {version['project_id'] for version in versions}
+    projects = [project for project in projects if project['project_id'] in visible_project_ids]
     organizations.sort(key=lambda r:str(r.get('name') or '').casefold())
     projects.sort(key=lambda r:str(r.get('updated_at') or ''),reverse=True)
     versions.sort(key=version_sort_key,reverse=True)
