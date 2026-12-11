@@ -737,11 +737,10 @@ try{
  await page.setViewportSize({width:390,height:1000});assert(await oldVersion.getByRole('link',{name:'PDF',exact:true}).isVisible());
  report.allProjects={twoSameNameSources:true,allVersionsVisible:true,oldInputsRetained:true,downloadUnchanged:true,noRerun:true,partnerless:true,unknownSeparate:true,mobile:true};
  await page.setViewportSize({width:1440,height:1000});
- await core.getByRole('button',{name:'New Estimate',exact:true}).click();
- await core.getByRole('button',{name:'Last Estimate',exact:true}).click();
- await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
- await core.getByRole('button',{name:/continue to project/i}).click();
- await completedDownload.waitFor();await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
+ await move(core.getByRole('button',{name:'New Estimate',exact:true}),'upload');
+ await move(core.getByRole('button',{name:'Last Estimate',exact:true}),'file_review');
+ await move(core.getByRole('button',{name:/continue to project/i}),'objects');
+ await completedDownload.waitFor();
  await core.getByRole('button',{name:'Back to File Review',exact:true}).click();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const objectName=core.getByRole('textbox',{name:'Object name',exact:true});
