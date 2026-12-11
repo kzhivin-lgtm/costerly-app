@@ -68,7 +68,7 @@ def final_approval(
             snapshot['document'] = capture_proposal_document(client=client,company_id=company_id,run_id=run_id,snapshot=snapshot)
     with trace.span('server.proposal_freeze') if trace else nullcontext():
         response = client.rpc(
-            "finalize_project_estimate_v5",
+            "finalize_project_estimate_v6",
             {
                 "p_company_id": company_id,
                 "p_run_id": run_id,

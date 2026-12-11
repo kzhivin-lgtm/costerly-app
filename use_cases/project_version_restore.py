@@ -78,6 +78,22 @@ def restored_calculation_context(client, *, company_id, run_id):
     return rows[0].get('raw_usage') if rows else None
 
 
+def issued_project_pricing(client, *, company_id, version_id):
+    rows = (
+        client.table("project_versions")
+        .select("summary,rows:snapshot->rows,project_costs:snapshot->project_costs,"
+                "pricing_overrides:snapshot->calculation->pricing_overrides,"
+                "production_time_working_days:snapshot->production_time_working_days,"
+                "architectural_percent:snapshot->architectural_percent,"
+                "advance_payment_percent:snapshot->advance_payment_percent")
+        .eq("company_id", str(company_id))
+        .eq("version_id", str(version_id))
+        .limit(1)
+        .execute()
+    ).data or []
+    return rows[0] if rows else {}
+
+
 def restored_calculation_unchanged(context, *, estimate_id, objects, plan_row):
     """Read-only opening must not apply today's norms to an issued calculation."""
     from decimal import Decimal

@@ -97,7 +97,7 @@ def test_final_approval_freezes_fresh_priced_snapshot(monkeypatch):
     result = final_approval(company_id="001", run_id="run-1", estimate_id="estimate-1")
 
     assert result["version_id"] == "version-1"
-    assert client.calls[0][0] == "finalize_project_estimate_v5"
+    assert client.calls[0][0] == "finalize_project_estimate_v6"
     payload = client.calls[0][1]
     assert payload["p_snapshot"]["rows"][0]["sale_price_total"] == 130.5
     assert payload["p_snapshot"]["summary"]["total"] == 158.62

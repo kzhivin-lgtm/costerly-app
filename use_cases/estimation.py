@@ -523,7 +523,7 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
         company_id = str(objects_df.iloc[0].get("company_id") or "")
         if company_id:
             settings = _first_row(fetch_company_overhead_settings(client, company_id))
-    from use_cases.project_version_restore import restored_calculation_context, restored_calculation_unchanged
+    from use_cases.project_version_restore import issued_project_pricing, restored_calculation_context, restored_calculation_unchanged
     restored = restored_calculation_context(client, company_id=company_id,
         run_id=str(objects_df.iloc[0].get('run_id') or '') if not objects_df.empty else '')
     if restored:
@@ -534,7 +534,7 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
     vat_percent = _number(settings.get("vat_percent"), 18)
     markup_percent = _number(settings.get("sale_price_markup_percent"), 30)
     combined = material_plan.get('combined_estimate') or {}
-    if not pristine and not combined:
+    if not restored and not combined:
         if _upgrade_live_sheet_costs(client, estimate_id=estimate_id, company_id=company_id, plan=material_plan):
             objects_df = fetch_rfq_object_estimates(client, estimate_id)
         _ensure_full_object_costs(client, estimate_id=estimate_id, objects=objects_df,
@@ -594,6 +594,32 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
         installation_minimum=_number(settings.get("installation_minimum"), 0),
         architectural_percent=arch_percent if arch_enabled else 0,
     )
+    production_days = production_time_from_overrides(overrides_df)
+    advance_percent = _optional_advance_payment(settings)
+    if pristine and restored.get("version_id"):
+        from pandas import DataFrame
+
+        issued = issued_project_pricing(client, company_id=company_id, version_id=restored["version_id"])
+        issued_overrides = DataFrame(issued.get("pricing_overrides") or [])
+        issued_rows = {str(row.get("object_key")): row for row in issued.get("rows") or []}
+        if (
+            isinstance(issued.get("summary"), dict)
+            and issued["summary"].get("total") is not None
+            and isinstance(issued.get("project_costs"), list)
+            and issued_rows.keys() == {str(row.get("object_key")) for row in rows}
+            and _pricing_overrides_by_object(issued_overrides) == sale_price_overrides
+            and production_time_from_overrides(issued_overrides) == production_days
+            and _project_integer_term(issued_overrides, "architectural_percent", minimum=0, maximum=100) == arch_percent
+        ):
+            for row in rows:
+                saved = issued_rows[str(row["object_key"])]
+                for key in ("sale_price_unit", "sale_price_total"):
+                    if key in saved:
+                        row[key] = saved[key]
+            project_costs, summary = issued["project_costs"], issued["summary"]
+            production_days = issued.get("production_time_working_days", production_days)
+            arch_percent = issued.get("architectural_percent", arch_percent)
+            advance_percent = issued.get("advance_payment_percent", advance_percent)
     run = {}
     project_name = ''
     if (not objects_df.empty and objects_df.iloc[0].get('run_id')
@@ -616,10 +642,10 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
                 "combined_version_ids": combined["version_ids"]} if combined else {}),
             "settings": {k: v for k, v in settings.items() if k not in {'updated_at', 'created_at'}},
         },
-        "production_time_working_days": production_time_from_overrides(overrides_df),
+        "production_time_working_days": production_days,
         "architectural_percent": arch_percent,
         "architectural_percent_enabled": arch_enabled,
-        "advance_payment_percent": _optional_advance_payment(settings),
+        "advance_payment_percent": advance_percent,
         "company_id": str(objects_df.iloc[0].get("company_id") or "") if not objects_df.empty else "",
         "project_costs": project_costs,
         "summary": summary,
@@ -987,12 +1013,11 @@ def load_object_detail_data(
         )
         settings = _first_row(settings_future.result())
         preview_url = preview_future.result()
-    from use_cases.project_version_restore import restored_calculation_context, restored_calculation_unchanged
+    from use_cases.project_version_restore import restored_calculation_context
     restored=restored_calculation_context(client,company_id=str(object_row.get('company_id') or ''),run_id=str(object_row.get('run_id') or ''))
     if restored:
         settings={**settings,**(restored.get('pricing_settings') or {})}
-        if restored_calculation_unchanged(restored,estimate_id=estimate_id,objects=objects_df.to_dict('records'),plan_row=material_plan_row):
-            refresh_costs=False
+        refresh_costs = False
     vat_percent = _number(settings.get("vat_percent"), 18)
     employer_load_percent = _number(settings.get("employer_load_percent"), 25)
     if not refresh_costs:

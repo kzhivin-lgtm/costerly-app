@@ -56,6 +56,53 @@ def test_commercial_refresh_reads_saved_inputs_without_cost_or_material_rebuild(
     assert original==before
 
 
+@pytest.mark.parametrize("draft_was_edited", [False, True])
+def test_opening_restored_project_never_writes_costs(monkeypatch, draft_was_edited):
+    from pandas import DataFrame
+    from use_cases import estimation, project_version_restore
+
+    original = {
+        "object_id": "one", "company_id": "c", "run_id": "run_revision_saved",
+        "quantity": 1, "self_cost_ex_vat": 100, "vat_amount": 18, "self_cost_total": 118,
+        "approved": True, "status": "completed",
+    }
+    draft = {**original, "self_cost_ex_vat": 110 if draft_was_edited else 100}
+    restore = {"version_id": "v", "estimate_id": "e", "object_basis": [original],
+               "pricing_settings": {"vat_percent": 18, "sale_price_markup_percent": 30},
+               "advance_payment_percent": 70}
+    issued = {
+        "summary": {"project_price": 133, "total": 156.94},
+        "rows": [{"object_key": "one", "sale_price_unit": 123, "sale_price_total": 123}],
+        "project_costs": [{"object_key": "delivery", "sale_price_unit": 10}],
+        "advance_payment_percent": 70,
+    }
+    monkeypatch.setattr(estimation, "get_supabase_client", object)
+    monkeypatch.setattr(estimation, "_assert_screen_estimate_access", lambda *args: None)
+    monkeypatch.setattr(estimation, "fetch_rfq_object_estimates", lambda *args: DataFrame([draft]))
+    monkeypatch.setattr(estimation, "fetch_rfq_estimate_pricing_overrides", lambda *args: DataFrame())
+    monkeypatch.setattr(estimation, "fetch_rfq_estimate_material_plan", lambda *args: DataFrame())
+    monkeypatch.setattr(estimation, "fetch_rfq_run", lambda *args: DataFrame())
+    monkeypatch.setattr(estimation, "fetch_company_overhead_settings",
+                        lambda *args: DataFrame([{"vat_percent": 20, "sale_price_markup_percent": 80}]))
+    monkeypatch.setattr(project_version_restore, "restored_calculation_context", lambda *args, **kwargs: restore)
+    monkeypatch.setattr(project_version_restore, "issued_project_pricing", lambda *args, **kwargs: issued)
+
+    def forbid_rebuild(*args, **kwargs):
+        raise AssertionError("Opening a restored project attempted to rebuild costs")
+
+    monkeypatch.setattr(estimation, "_ensure_full_object_costs", forbid_rebuild)
+    monkeypatch.setattr(estimation, "_upgrade_live_sheet_costs", forbid_rebuild)
+    result = estimation.load_objects_estimation_data("e")
+    assert result["advance_payment_percent"] == 70
+    if draft_was_edited:
+        assert result["rows"][0]["self_cost_unit"] == 110
+        assert result["rows"][0]["sale_price_unit"] == 143
+    else:
+        assert result["rows"][0]["sale_price_unit"] == 123
+        assert result["project_costs"] == issued["project_costs"]
+        assert result["summary"] == issued["summary"]
+
+
 @pytest.mark.parametrize("source", ["cache", "prefetch"])
 def test_review_rejects_stale_quantity_snapshot_and_keeps_other_cards(monkeypatch, source):
     from concurrent.futures import Future
