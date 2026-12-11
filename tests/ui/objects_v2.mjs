@@ -870,6 +870,13 @@ try{
    assert.deepEqual(layout,{dateBeforeTotal:true,controlsFit:true,rightAligned:true,dateMuted:true,fileBold:true});
   }
  }
+ await page.setViewportSize({width:320,height:1000});
+ assert(await savedCombinationTable.locator('thead th').evaluateAll(cells=>cells.every(cell=>{
+  const range=document.createRange();
+  range.selectNodeContents(cell);
+  const text=range.getBoundingClientRect(), column=cell.getBoundingClientRect();
+  return text.left>=column.left && text.right<=column.right;
+ })), 'Each compact header stays in its column at 320px');
  await page.setViewportSize({width:1440,height:1000});
  assert(await savedCombination.locator('.projects-object-name').evaluate(n=>Number(getComputedStyle(n).fontWeight)>=700));
  assert(await savedCombination.locator('.projects-file-name').evaluate(n=>Number(getComputedStyle(n).fontWeight)>=700));

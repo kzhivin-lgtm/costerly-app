@@ -167,9 +167,9 @@ def apply_projects_css() -> None:
             .projects-version-meta { gap:6px 10px; }
             .projects-objects { font-size:11px; min-width:300px; }
             .projects-objects th,.projects-objects td { padding-inline:4px; }
-            .projects-objects th:nth-child(2) { width:12%; }
-            .projects-objects th:nth-child(3) { width:38%; }
-            .projects-objects th:nth-child(4) { width:31%; }
+            .projects-objects th:nth-child(2) { width:23px; }
+            .projects-objects th:nth-child(3) { width:113px; }
+            .projects-objects th:nth-child(4) { width:90px; }
             .projects-quantity-full { display:none; }
             .projects-quantity-short { display:inline; }
         }
