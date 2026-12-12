@@ -291,7 +291,7 @@ def _run_optional_ocr(
             file_bytes=file_bytes,
             bounded_delivery=True,
             expected_page_count=expected_page_count,
-            annotate_page_images=comparison is None,
+            annotate_page_images=True,
             **({"on_rendered_page": comparison.submit_page} if comparison else {}),
         )
     except Exception as exc:
@@ -750,45 +750,31 @@ def process_uploaded_rfq(
     initial_page_count = _initial_pdf_page_count(
         file_name=file_name, file_bytes=file_bytes,
     )
-    comparison = None
+    comparison = OCRComparison.for_document(file_bytes, company_id, file_name, initial_page_count, client)
     if use_page_images:
         emit_progress("Preparing document pages", initial_page_count)
         page_images, page_image_diagnostics = render_detection_pdf_pages(file_bytes)
-        ocr_package = {
-            "provider": "none",
-            "model": "none",
-            "contract_version": "jpeg_pages_v1",
-            "status": "skipped_for_large_jpeg_route",
-            "file_name": file_name,
-            "page_count": len(page_images),
-            "processing_seconds": 0.0,
-            "started_at": cycle_started_at,
-            "finished_at": datetime.now(UTC).isoformat(),
-            "pages": [],
-            "evidence": {"text_blocks": [], "literal_items": []},
-            "usage": {},
-        }
-        detection_ocr_package = None
-    else:
-        emit_progress("OCR reading document", initial_page_count)
-        comparison = OCRComparison.for_document(file_bytes, company_id, file_name, initial_page_count, client)
-        ocr_package, detection_ocr_package = _run_optional_ocr(
-            file_name=file_name,
-            file_bytes=file_bytes,
-            expected_page_count=initial_page_count,
-            **({"comparison": comparison} if comparison else {}),
+    emit_progress("OCR reading document", initial_page_count)
+    ocr_package, detection_ocr_package = _run_optional_ocr(
+        file_name=file_name,
+        file_bytes=file_bytes,
+        expected_page_count=initial_page_count,
+        **({"comparison": comparison} if comparison else {}),
+    )
+    if runtime_trace is not None:
+        runtime_trace.event(
+            "server.ocr_delivery",
+            status="error" if ocr_package.get("status") == "failed" else "ok",
+            duration_ms=1000 * float(ocr_package.get("processing_seconds") or 0),
+            metadata={
+                "page_count": initial_page_count or (ocr_package.get("ocr_delivery") or {}).get("page_count"),
+                "ocr_page_count": len(ocr_package.get("pages") or []),
+            },
+            ocr_delivery=ocr_package.get("ocr_delivery"),
         )
-        if runtime_trace is not None:
-            runtime_trace.event(
-                "server.ocr_delivery",
-                status="error" if ocr_package.get("status") == "failed" else "ok",
-                duration_ms=1000 * float(ocr_package.get("processing_seconds") or 0),
-                metadata={
-                    "page_count": initial_page_count or (ocr_package.get("ocr_delivery") or {}).get("page_count"),
-                    "ocr_page_count": len(ocr_package.get("pages") or []),
-                },
-                ocr_delivery=ocr_package.get("ocr_delivery"),
-            )
+    if detection_ocr_package is None and ocr_package.get("status") == "failed":
+        # Even a failed Mistral delivery may have usable Google page reads.
+        detection_ocr_package = ocr_package
     detection_context = build_detection_ocr_context(detection_ocr_package)
     if page_images:
         page_count = len(page_images)

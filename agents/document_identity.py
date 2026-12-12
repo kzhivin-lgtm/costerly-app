@@ -702,6 +702,10 @@ def _validate_identity_field(field, item, allowed_pages, allowed_corners):
         source_label, re.I,
     ):
         raise ValueError("Project location cites the issuing organisation's contact details")
+    if field == "design_partner":
+        value = re.sub(r"(?<!\w)[A-Za-z]+(?!\w)", lambda word: (
+            word[0].capitalize() if word[0].islower() else word[0]
+        ), value)
     return {
         "value": value,
         "source_page": source_page,
@@ -744,6 +748,14 @@ def validate_document_identity(
         errors.append("Unexpected document identity fields")
     if errors:
         raise ValueError("; ".join(errors))
+    author = normalized["author"]
+    if (normalized["design_partner"]["value"] == "unknown" and author["value"] != "unknown"
+            and re.fullmatch(r"designer|design architect|interior designer|дизайнер|дизайнер интерьера|ה?מעצב[ת]?",
+                             author["source_label"].strip(" :").casefold())):
+        partner, _ = _validate_identity_field("design_partner", author, allowed_pages, allowed_corners)
+        normalized["design_partner"] = partner
+        if field_audit is not None:
+            field_audit["design_partner"].update(decision="explicit_designer_credit", validated_value=partner["value"])
     return normalized
 
 

@@ -1222,7 +1222,14 @@ def create_claude_message_streamed(
     request_id: str | None = None
 
     prepared = _prepare_claude_request(kwargs, preserve_model=preserve_model)
+    from agents.detection_membership_wire import compact_membership_reference_enums, validate_compact_membership_references
     receipt = {}
+    allowed_facts = {}
+    if membership_stage in {"primary", "focused"}:
+        config = prepared["output_config"]
+        wire, allowed_facts = compact_membership_reference_enums(config["format"]["schema"])
+        if allowed_facts:
+            prepared = {**prepared, "output_config": {**config, "format": {**config["format"], "schema": wire}}}
     if membership_stage is not None:
         schema = prepared["output_config"]["format"]["schema"]
         receipt = {
@@ -1291,16 +1298,21 @@ def create_claude_message_streamed(
                 "compiled grammar is too large", "schema is too complex for compilation",
             ))
             if grammar_error and membership_stage in {"primary", "focused"}:
-                return retry_membership_with_smaller_grammar(
+                fallback_response, fallback_usage = retry_membership_with_smaller_grammar(
                     client, rejection, kwargs, max_stream_seconds=max_stream_seconds,
                     preserve_model=preserve_model, on_stream_phase=on_stream_phase,
                     cancel_requested=cancel_requested,
                 )
+                if allowed_facts and fallback_response.stop_reason == "end_turn":
+                    validate_compact_membership_references(json.loads(extract_text_from_claude_response(fallback_response)), allowed_facts)
+                return fallback_response, fallback_usage
             raise rejection from exc
         raise RuntimeError(
             f"Claude API returned HTTP {exc.status_code}: {exc.message}"
         ) from exc
 
+    if allowed_facts and response.stop_reason == "end_turn":
+        validate_compact_membership_references(json.loads(extract_text_from_claude_response(response)), allowed_facts)
     total_seconds = time.perf_counter() - started
     finished_at = _utc_now_iso()
     generation_seconds = (
@@ -10760,6 +10772,7 @@ class DetectionRegistryHooks(NamedTuple):
     count_input_tokens: Callable[..., int | None]
     render_review_stream: Callable[..., Any] | None = None
     verify_render_roles: bool = False
+    view_crop_builder: Callable[..., Any] | None = None
 
 
 def run_anthropic_detection_visual_registry_agent(
@@ -11997,7 +12010,8 @@ def run_anthropic_detection_visual_registry_agent(
     proposal_for_review, _ = _validate_and_apply_visual_registry_classifications(
         proposal_discovery_payload, page_frames=review_coordinate_frames,
     )
-    membership_crops, membership_crop_audit = build_detection_v5_membership_view_crops(
+    crop_builder = hooks.view_crop_builder or build_detection_v5_membership_view_crops
+    membership_crops, membership_crop_audit = crop_builder(
         page_images=page_images, visual_groups=proposal_for_review["visual_groups"],
         coordinate_frames=review_coordinate_frames,
     )
@@ -12606,8 +12620,8 @@ def run_anthropic_detection_visual_registry_agent(
     for row in pair_results:
         token = row.get("pair")
         if token in cross:
-            cross_answers[token] = ({"verdict":"unresolved","witness":"duplicate answer"} if token in cross_answers
-                                    else {"verdict":row["verdict"],"witness":row["witness"]})
+            cross_answers[token] = ({"verdict":"unresolved","response_status":"duplicate","witness":"duplicate answer"} if token in cross_answers
+                                    else {"verdict":row["verdict"],"response_status":"answered","witness":row["witness"]})
     annotation_proposals = (
         review_raw_payload.pop("annotation_assignments", [])
         if isinstance(review_raw_payload, dict) else []
@@ -13957,7 +13971,7 @@ def run_anthropic_detection_visual_registry_agent(
         diagnostics["shared_source_review"] = local_zone_audit
         diagnostics["cross_sheet_review"] = {"printed_item_marks":item_marks,"fully_scored":fully_scored, "pairs":[
             {**row,"a":canonical.get(row["a"],row["a"]),"b":canonical.get(row["b"],row["b"]),
-             **cross_answers.get(token, {"verdict":"unresolved","witness":"missing answer"})}
+             **cross_answers.get(token, {"verdict":"unresolved","response_status":"missing","witness":"missing answer"})}
             for token,row in cross.items()]}
         if zone_contract:
             diagnostics["source_zones"] = zone_contract

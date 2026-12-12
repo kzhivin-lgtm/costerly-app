@@ -1,4 +1,4 @@
-"""Observe a paired OCR run without putting experimental reads on the File Review path."""
+"""Collect page evidence from both OCR providers for this RFQ."""
 
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
@@ -9,7 +9,6 @@ import gzip
 from hashlib import sha256
 from io import BytesIO
 import json
-import os
 from time import monotonic
 from uuid import uuid4
 
@@ -25,8 +24,6 @@ from db.repositories import insert_agent_usage_event
 from use_cases.estimation_originals import persist_estimation_original
 
 
-# Initial owner-approved benchmark. An empty allowlist disables the experiment.
-PILOT_SHA256 = "24190b7da1f05bf4ce6fd67f19a243aa5ba726e5d19c5af4b86d03bd79fc0775"
 PRIMARY = ThreadPoolExecutor(max_workers=2, thread_name_prefix="vision-page")
 REREADS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ocr-reread")
 COLLECT = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ocr-comparison")
@@ -45,17 +42,13 @@ def _error_code(exc):
 class OCRComparison:
     @classmethod
     def for_document(cls, data, company_id, file_name, page_count, client):
-        allowed = os.getenv("GOOGLE_VISION_COMPARISON_SHA256", PILOT_SHA256).lower().split(",")
-        digest = sha256(data).hexdigest()
-        if digest not in {value.strip() for value in allowed}:
-            return None
-        return cls(digest, company_id, file_name, page_count, client)
+        return cls(sha256(data).hexdigest(), company_id, file_name, page_count, client)
 
     def __init__(self, digest, company_id, file_name, page_count, client):
         self.digest = digest
         self.company_id = company_id
         self.file_name = file_name
-        self.page_count = page_count
+        self.page_count = page_count if file_name.lower().endswith(".pdf") else 1
         self.client = client
         self.run_id = f"run_{uuid4().hex}"
         self.key = get_secret("GOOGLE_VISION_API_KEY")
@@ -210,6 +203,9 @@ class OCRComparison:
         except Exception as exc:
             summary["error"] = _error_code(exc)
             print(f"[OCR comparison] {self.run_id} manifest: {summary['error']}")
-            self._event("ocr_comparison_manifest", "paired-ocr", summary, "failed")
+            try:
+                self._event("ocr_comparison_manifest", "paired-ocr", summary, "failed")
+            except Exception as ledger_exc:
+                print(f"[OCR comparison] {self.run_id} manifest persistence: {_error_code(ledger_exc)}")
         finally:
             self.inputs.clear()

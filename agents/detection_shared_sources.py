@@ -176,13 +176,20 @@ def publish_zones(contract, registry, visual_map):
         return
     groups = {gid:obj for obj in registry["objects"] for gid in obj["visual_group_ids"]}
     sources = contract["sources"]
-    rows = contract.pop("proposals")
+    rows = sorted(contract.pop("proposals"), key=lambda row: (
+        row["source_id"], row["mark"], row["role"], tuple(row["bbox"][key] for key in KEYS),
+        row.get("anchor") or "", row["witness"],
+    ))
     marks = defaultdict(set)
     def mark_key(row):
         return (sources[row["source_id"]]["page_number"], row["mark"].lstrip("0"))
     for row in [*rows,*contract.get("anchor_marks",())]:
         if row["anchor"] in groups and row["mark"]:
             marks[mark_key(row)].add(groups[row["anchor"]]["object_id"])
+    # Resolve reference-only uses after a distinct physical depiction has survived
+    # the same split, footprint and owner checks as a publishable product.
+    outline_sources = defaultdict(list)
+    pending_references = []
     by_source = defaultdict(list)
     for row in rows:
         parent = groups.get(row["anchor"])
@@ -191,7 +198,7 @@ def publish_zones(contract, registry, visual_map):
             continue
         matches = marks[mark_key(row)]
         if not parent and not matches and row["role"] == "reference":
-            contract["unresolved"].append({**row,"reason":"reference_without_owner"})
+            pending_references.append(row)
             continue
         if not parent and len(matches)>1:
             contract["unresolved"].append({**row,"reason":"ambiguous_mark"})
@@ -228,6 +235,21 @@ def publish_zones(contract, registry, visual_map):
     if unusable:
         contract["unresolved"].extend({**row,"reason":"ambiguous_footprint"} for _,row in accepted if row["source_id"] in unusable)
         accepted = [(o,row) for o,row in accepted if row["source_id"] not in unusable]
+    for owner, row in accepted:
+        if row["role"] == "depiction" and row.get("target_basis") == "outline":
+            outline_sources[mark_key(row)].append((owner, row["source_id"]))
+    for row in pending_references:
+        sid = row["source_id"]
+        matches = outline_sources[mark_key(row)]
+        parent = groups.get(sid)
+        has_other_views = parent and set(parent["visual_group_ids"]) - {sid}
+        if (row.get("target_basis") == "matching_projection" and len(matches) == 1
+                and matches[0][1] != sid and sid not in unusable and sid not in invalid_sources
+                and (not has_other_views or parent["object_id"] == matches[0][0])):
+            accepted.append((matches[0][0], row))
+        else:
+            reason = "ambiguous_mark" if len(matches) > 1 else "reference_without_owner"
+            contract["unresolved"].append({**row, "reason": reason})
     objects = {obj["object_id"]:obj for obj in registry["objects"]}
     replaced = {row["source_id"] for _,row in accepted}
     for obj in objects.values():

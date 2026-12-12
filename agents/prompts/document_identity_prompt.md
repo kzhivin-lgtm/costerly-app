@@ -41,7 +41,11 @@ Use one short sentence grounded in the supplied document.
   proper name and the role "design studio", "architects" or its local equivalent
   explicitly credits that practice, including when these appear on adjacent
   lines. Return the name and its role words together as printed. An icon
-  alone or an individual contact is insufficient.
+  alone or an individual contact is insufficient. If no practice is identified and an
+individual is explicitly credited as the designer or issuing architect, that person
+may be both author and design_partner. A drafting credit alone is insufficient.
+Capitalize words in lowercase Latin partner names while retaining established brand
+case and acronyms. Preserve original-script names and source quotations.
 - `author` is only an explicitly credited person, for example Architect,
   Chief Architect, Drawn by, or Author. A firm is not an author.
 - `document_date` is only a value explicitly labelled Date, Issue Date,

@@ -58,7 +58,7 @@ def test_comparison_persists_late_partial_pages_and_identical_crops(monkeypatch)
     digest = sha256(doc).hexdigest()
     monkeypatch.setenv("GOOGLE_VISION_COMPARISON_SHA256", digest)
     monkeypatch.setenv("GOOGLE_VISION_API_KEY", "fixture")
-    assert paired.OCRComparison.for_document(b"other bytes", "co", "same.pdf", 2, None) is None
+    assert paired.OCRComparison.for_document(b"other bytes", "co", "same.pdf", 2, None).digest != digest
     run = paired.OCRComparison.for_document(doc, "co", "renamed.pdf", 2, None)
     events, blobs, images = [], [], {}
     monkeypatch.setattr(paired, "insert_agent_usage_event", lambda _, event: events.append(event))

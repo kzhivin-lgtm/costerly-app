@@ -56,17 +56,12 @@ PAIR_RULE = (
     "Compare features across elevations, plans and sections with allowance for the difference in viewpoint. "
     "Find visually corresponding components even when the two crops show different overall silhouettes."
 )
-LOCAL_RULE = (
-    "\nFor this sheet, prioritize each View marked for another look in the handoff. Compare it with every "
-    "other technical View on its page. First locate concrete shared construction in both crops, allowing "
-    "for different projection directions. Look for the same distinctive feature sequence, a matching "
-    "cut or return, or a measured outline that corresponds to the same physical part. A standalone View "
-    "can depict an independent object. Keep it separate when the visual link is uncertain. Return only "
-    "positively evidenced pairs involving at least one marked View. Cite the two registry_view source "
-    "IDs for the inspected crops. Compare matching object-specific features and their position in each crop. "
-    "An author section mark can corroborate a match if it points to that same drawn feature. "
-    "Do not describe unavailable evidence in topology or geometry. Leave that field empty."
-)
+LOCAL_RULE = """Resolve only the listed pairs, using the page as context and each supplied crop as a fixed view.
+Return one row per requested pair. Use same, different, reference or unresolved.
+For same, describe distinctive corresponding topology or geometry in both crops and cite both exact view references.
+For a reference explain the callout. Different requires a specific contradiction; unresolved means evidence is insufficient.
+Dimensions on different physical axes can differ. A shared plan can reference multiple items.
+Keep independent products separate. Never infer ownership from a shared page or a single number."""
 ABSENT_PROOF = re.compile(
     r"\b(?:no|without)\s+(?:visible\s+)?(?:matching|shared|common|corresponding)\b"
     r"|\b(?:no|insufficient)\s+(?:positive\s+)?evidence\b"
@@ -144,6 +139,38 @@ def inventory_of(request):
         for line in blocks[-1]["text"].splitlines() if (match := QUEUE_ROW.fullmatch(line))
     }
     return views, queue
+
+
+def focused_page_questions(usage, views, canonical, queue, components):
+    """Select unresolved, evidenced questions over the frozen same-sheet queue."""
+    owners = {view: index for index, group in enumerate(components) for view in group}
+    dimensions = {tuple(sorted(edge_endpoints(row))): row for row in usage["dimension_graph_audit"]["dimension_similarity_candidates"]}
+    marks = (usage.get("cross_sheet_review") or {}).get("printed_item_marks", {})
+    blocked = {tuple(sorted(edge_endpoints(row))) for row in (usage.get("v7_14_conflict_membership") or {}).get("decisions", [])
+               if row["disposition"] == "different_objects"}
+    questions = defaultdict(dict)
+    for left, right in sorted(sorted(pair) for pair in queue):
+        a, b = canonical.get(left), canonical.get(right)
+        if a not in owners or b not in owners or owners[a] == owners[b]:
+            continue
+        endpoints = tuple(sorted((a, b)))
+        if endpoints in blocked:
+            continue
+        page, kind = views[left]
+        other_page, other_kind = views[right]
+        if page != other_page or "presentation_render" in (kind, other_kind):
+            continue
+        row = dimensions.get(endpoints, {})
+        if row.get("dimension_similarity_score", 0) >= 25:
+            reason = "Corresponding measured spans"
+        elif row.get("pixel_outline", {}).get("match") or row.get("pixel_horizontal_span", {}).get("match"):
+            reason = "Corresponding drawn outline"
+        elif len(marks.get(page, marks.get(str(page), []))) == 1 and kind != other_kind:
+            reason = "Single printed product mark and complementary projections"
+        else:
+            continue
+        questions[page][(left, right)] = reason
+    return questions
 
 
 def same_sheet_render_ids(request):
@@ -429,13 +456,24 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             token_counts[request_hash(request)].append(count)
         return count
 
+    # Page images belong to this RFQ. Recompilation reuses crops only when the
+    # entire view inventory and its coordinate frames match the first pass.
+    crop_cache = {}
+    def frozen_crops(*, page_images, visual_groups, coordinate_frames):
+        key = adapter._canonical_json([visual_groups, coordinate_frames])
+        if key not in crop_cache:
+            crop_cache[key] = adapter.build_detection_v5_membership_view_crops(
+                page_images=page_images, visual_groups=visual_groups, coordinate_frames=coordinate_frames,
+            )
+        return deepcopy(crop_cache[key])
+
     original_semantics = adapter.compile_detection_v5_semantic_facts
     original_merge = adapter.compile_detection_v5_merge_edges
     primary = run_registry(
         stage_callback=stage_callback,
         review_hooks=adapter.DetectionRegistryHooks(
             observe, capture_ids, original_semantics, original_merge, count_input_tokens,
-            render_review_stream=observe, verify_render_roles=True,
+            render_review_stream=observe, verify_render_roles=True, view_crop_builder=frozen_crops,
         ),
     )
     if not memberships:
@@ -483,30 +521,41 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             stage_callback=None,
             review_hooks=adapter.DetectionRegistryHooks(
                 replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, compile_merge, replay_input_count,
-                render_review_stream=replay, verify_render_roles=True,
+                render_review_stream=replay, verify_render_roles=True, view_crop_builder=frozen_crops,
             ),
         )
         if any(queues.values()) or any(count_queues.values()):
             raise RegistryReplayError("Registry recompilation did not use all current-run replies.")
         return result
 
-    def review(stage, pages, marked=None, usage=None):
+    focused_decisions = []
+    def review(page, questions, usage):
+        pages = {page}
+        marked = {view for pair in questions for view in pair}
+        requested = {frozenset(pair) for pair in questions}
+        prepared = batch_request(request, pages, views)
+        content = prepared["messages"][0]["content"]
+        images = []
+        for label, image in zip(content[:-1:2], content[1:-1:2], strict=True):
+            crop = VIEW_IMAGE_LABEL.fullmatch(label["text"])
+            if not crop or crop[1] in marked:
+                images.extend((label, image))
+        lines = [line for line in content[-1]["text"].splitlines() if not QUEUE_ROW.fullmatch(line)]
+        lines.extend(f"Compare {a} and {b}: {reason}." for (a, b), reason in questions.items())
+        lines.append(dimensional_review_context(usage, canonical_ids, views, requested, page, marked))
+        prepared["messages"][0]["content"] = [*images, {"type": "text", "text": "\n".join(lines)}]
+        prepared["system"] = [{"type": "text", "text": LOCAL_RULE}]
+        schema = prepared["output_config"]["format"]["schema"]
+        witnesses = schema["properties"]["same_page_witnesses"]
+        fields = witnesses["items"]
+        fields["properties"]["verdict"] = {"type": "string", "enum": ["same", "different", "reference", "unresolved"]}
+        fields["required"].append("verdict")
+        schema["properties"] = {"same_page_witnesses": witnesses}
+        schema["required"] = ["same_page_witnesses"]
+        decisions = {pair: {"page": page, "views": list(pair), "reason": reason, "status": "missing"}
+                     for pair, reason in questions.items()}
         try:
-            prepared = batch_request(request, pages, views)
-            if marked:
-                page = min(pages)
-                improve_local_crops(prepared, file_bytes, ocr_package, usage, page)
-                prepared["system"][0]["text"] += LOCAL_RULE
-                prepared["messages"][0]["content"][-1]["text"] += (
-                    "\nViews marked for another look: " + ", ".join(sorted(marked))
-                )
-                dimension_context = dimensional_review_context(usage, canonical_ids, views, queue, page, marked)
-                if dimension_context:
-                    prepared["messages"][0]["content"][-1]["text"] += (
-                        "\nSame-page OCR dimension comparisons, normalized to millimeters. "
-                        "Check which feature the dimension spans in each crop. Matching numbers alone do not establish identity.\n"
-                        + dimension_context
-                    )
+            improve_local_crops(prepared, file_bytes, ocr_package, usage, page)
             response, diagnostics = adapter.create_claude_message_streamed(adapter.get_anthropic_client(), **prepared)
             content = prepared["messages"][0]["content"]
             summary = adapter.summarize_detection_provider_call(
@@ -516,21 +565,42 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 image_bytes=sum(len(block["source"]["data"]) * 3 // 4 for block in content if block["type"] == "image"),
             )
             with lock:
-                calls.append({"stage": stage, "pages": sorted(pages), "message_id": response.id, **summary})
+                calls.append({"stage": "focused_pair_review", "pages": sorted(pages), "message_id": response.id, **summary})
             if response.stop_reason != "end_turn":
+                for decision in decisions.values():
+                    decision.update(status="incomplete")
                 return []
             data = json.loads(adapter.extract_text_from_claude_response(response))
-            hypotheses = candidate_hypotheses(data, pages if marked else pages & missing, views, queue)
-            if marked:
-                return normalize_local_membership_hypotheses(hypotheses, marked, review_aliases)
-            return hypotheses
+            positive = {}
+            for row in data["same_page_witnesses"]:
+                pair = tuple(sorted(v.removeprefix("registry_view:") for v in row["view_ids"]))
+                if pair not in decisions:
+                    continue
+                decision = decisions[pair]
+                if decision["status"] != "missing":
+                    decision.update(status="duplicate", verdict="unresolved")
+                    positive.pop(pair, None)
+                    continue
+                witness = (row["topology"] or row["geometry"]).strip()
+                if row["verdict"] in {"different", "reference"} and not witness:
+                    decision.update(status="incomplete", verdict="unresolved")
+                    continue
+                decision.update(status="answered", verdict=row["verdict"], witness=witness)
+                if row["verdict"] == "same":
+                    positive[pair] = row
+            hypotheses = candidate_hypotheses({"same_page_witnesses": list(positive.values())}, pages, views, requested)
+            return normalize_local_membership_hypotheses(hypotheses, marked, review_aliases)
         except (RuntimeError, ValueError, KeyError) as exc:
-            failure = {"stage": stage, "pages": sorted(pages), "error_type": type(exc).__name__}
+            failure = {"stage": "focused_pair_review", "pages": [page], "error_type": type(exc).__name__}
             if isinstance(exc, adapter.MembershipRequestRejected):
                 failure.update(membership_request=exc.receipt, output_schema=exc.schema)
             with lock:
                 failures.append(failure)
             return []
+
+        finally:
+            with lock:
+                focused_decisions.extend(decisions.values())
 
     final = primary
     final_recipe = (deepcopy(payload), original_semantics, original_merge)
@@ -555,8 +625,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         return original_merge(dimension_edges, semantics, **kwargs, dimension_anchor_pairs=anchor_pairs)
 
     accepted_recovery = []
-    missing = set()
-    unresolved = defaultdict(set)
+    unresolved = {}
     try:
         if anchor_pairs:
             old_groups = {
@@ -577,43 +646,24 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             if final is primary:
                 anchor_pairs = set()
 
-        final_usage = audit(final)
-        pages_with_merge = {
-            final_usage["page_local_view_labels"][group]["page_number"]
-            for component in technical_components(final_usage) if len(component) > 1
-            for group in component
-        }
-        counts = Counter(page for page, role in views.values() if role != "presentation_render")
-        missing = {page for page, count in counts.items() if count > 1} - pages_with_merge
-        pages = sorted(counts)
-        batches = [set(pages[offset:offset+BATCH_SIZE]) for offset in range(0, len(pages), BATCH_SIZE)]
-        active = [batch for batch in batches if batch & missing]
-        if active:
-            with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
-                additional = [h for rows in pool.map(lambda batch: review("same_page_supplement", batch), active) for h in rows]
-            covered_pages = {views[h["group_ids"][0]][0] for h in additional}
-            if covered_pages:
-                payload["object_hypotheses"] = [
-                    hypothesis for hypothesis in payload["object_hypotheses"]
-                    if not any(all(group in views and views[group][0] == page for group in hypothesis["group_ids"])
-                               for page in covered_pages)
-                ] + sorted(additional, key=lambda hypothesis: -len(hypothesis["evidence"]))
-                final = recompile(payload, compile_merge=merge_with_dimensions)
-                final_recipe = (deepcopy(payload), original_semantics, merge_with_dimensions)
-
         intermediate_usage = audit(final)
         components = technical_components(intermediate_usage)
-        singleton_ids = {row[0] for row in components if len(row) == 1}
-        for view_id, (page, role) in views.items():
-            if counts[page] > 1 and role != "presentation_render" and canonical_ids.get(view_id) in singleton_ids:
-                unresolved[page].add(view_id)
+        unresolved = focused_page_questions(intermediate_usage, views, canonical_ids, queue, components)
         if unresolved:
+            if stage_callback:
+                stage_callback("Focused membership pair review")
             def review_local(item):
-                page, marked = item
-                return review("local_membership_recovery", {page}, marked, intermediate_usage)
+                page, questions = item
+                return review(page, questions, intermediate_usage)
 
+            # Bound each answer without dropping candidates from the document queue.
+            jobs = []
+            for page, questions in sorted(unresolved.items()):
+                pairs = sorted(questions)
+                for start in range(0, len(pairs), 6):
+                    jobs.append((page, {pair: questions[pair] for pair in pairs[start:start+6]}))
             with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
-                local = list(pool.map(review_local, sorted(unresolved.items())))
+                local = list(pool.map(review_local, jobs))
             facts = []
             for rows in local:
                 for hypothesis in rows:
@@ -719,10 +769,30 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     blocked = forbidden | {
         edge_endpoints(row) for row in conflict_verdicts if row["disposition"] == "different_objects"
     }
+    blocked.update(tuple(sorted(canonical_ids[vid] for vid in row["views"])) for row in focused_decisions
+                   if row.get("status") == "answered" and row.get("verdict") in {"different", "reference"})
+    answered = {tuple(sorted(canonical_ids[vid] for vid in row["views"]))
+                for row in focused_decisions if row["status"] == "answered"}
+    remaining = [row for row in final_audit["dimension_graph_audit"]["dimension_similarity_candidates"]
+                 if tuple(sorted(edge_endpoints(row))) not in answered]
     selected, deferred = select_split_candidates(
-        components, final_audit["dimension_graph_audit"]["dimension_similarity_candidates"], crops,
+        components, remaining, crops,
         threshold=95, same_page=True, blocked_pairs=blocked,
     )
+    # Only revisit an explicitly nominated inter-sheet pair when its answer was
+    # missing and it has strong independent dimensional or author evidence.
+    nominations = {tuple(sorted((row["a"], row["b"]))): row
+                   for row in (final_audit.get("cross_sheet_review") or {}).get("pairs", [])
+                   if row.get("response_status") in {"missing", "duplicate"}}
+    missing_cross = []
+    for row in final_audit["dimension_graph_audit"]["dimension_similarity_candidates"]:
+        item = nominations.get(tuple(sorted(edge_endpoints(row))))
+        if item and (item.get("author_mark") or row["dimension_similarity_score"] >= 95):
+            missing_cross.append(row)
+    extra, pending = select_split_candidates(components, missing_cross, crops, threshold=0,
+                                             same_page=False, blocked_pairs=blocked)
+    selected.extend(extra)
+    deferred.extend(pending)
     printed_conflicts, _ = reconcile_anchor_ownership(
         final_audit.get("source_zones"), [*final_audit["accepted_merge_edges"], *selected],
         (final_audit.get("cross_sheet_review") or {}).get("printed_item_marks", {}),
@@ -737,8 +807,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     )
     if provider:
         calls.append({"stage": "strong_dimension_pair_review",
-                      "pages": sorted({row["page_a"] for row in selected}), **provider})
-    pair_review = {"scope": "same_sheet", "decisions": [*printed_rejections, *pair_decisions], "deferred": deferred}
+                      "pages": sorted({page for row in selected for page in (row["page_a"], row["page_b"])}), **provider})
+    pair_review = {"scope": "same_and_missing_cross_sheet", "decisions": [*printed_rejections, *pair_decisions], "deferred": deferred}
     if proof:
         saved_payload, saved_semantics, saved_merge = final_recipe
         validated = []
@@ -787,7 +857,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     raw["ordinary_haiku_membership_recovery"] = {
         "primary_group_count": len(prior_components),
         "primary_object_hypotheses": json.loads(original_text.text).get("object_hypotheses", []),
-        "revisited_pages": sorted(missing),
+        "revisited_pages": [],
+        "focused_decisions": sorted(focused_decisions, key=lambda row: (row["page"], row["views"])),
         "local_review_pages": sorted(unresolved),
         "provider_calls": sorted(calls, key=lambda row: (row["stage"], row["pages"])),
         "dimension_anchor_pairs": sorted(anchor_pairs),

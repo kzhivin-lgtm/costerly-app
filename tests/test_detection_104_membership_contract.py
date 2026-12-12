@@ -147,3 +147,28 @@ def test_printed_codes_at_repeated_title_positions_restore_only_unambiguous_mark
     result = source_drawing_indices_by_page({"pages": pages, "page_title_fields": titles,
                                              "evidence": {"text_blocks": blocks}})
     assert result == {1: "N57", 2: "N60", 3: "N56"}
+
+
+def test_focused_same_sheet_review_requires_a_signal_and_a_split():
+    from agents.detection_ordinary_membership import focused_page_questions
+
+    views = {"a": (1, "plan"), "b": (1, "elevation"), "c": (1, "elevation")}
+    ids = {k:k for k in views}
+    queue = {frozenset(p) for p in (("a","b"), ("a","c"), ("b","c"))}
+    audit = {"dimension_graph_audit":{"dimension_similarity_candidates":[]}}
+    groups = [["a","b"], ["c"]]
+    assert not focused_page_questions(audit, views, ids, queue, groups)
+    audit["cross_sheet_review"] = {"printed_item_marks":{"1":[{"mark":"M9"}]}}
+    assert list(focused_page_questions(audit, views, ids, queue, groups)[1]) == [("a","c")]
+
+
+def test_identity_partner_uses_explicit_designer_credit_and_preserves_brand_case():
+    result = unknown_document_identity()
+    result["author"] = dict(value="masha McKay", source_page=1, source_corner="bottom_right", source_label="Designer")
+    def partner():
+        return validate_document_identity(result, allowed_pages={1}, allowed_corners={"bottom_right"})["design_partner"]
+    assert partner()["value"] == "Masha McKay"
+    result["author"]["source_label"] = "Drawn by"
+    assert partner()["value"] == "unknown"
+    result["design_partner"] = {**result["author"], "value":"ROOMS design studio", "source_label":"Design studio"}
+    assert partner()["value"] == "ROOMS Design Studio"

@@ -108,3 +108,27 @@ def test_distinct_anchor_marks_block_direct_and_transitive_joins():
     assert [(e["group_id_a"],e["group_id_b"]) for e in added] == [("v2","v3")]
     assert [f["source_view_id"] for f in added[0]["evidence_facts"]] == ["v2","v3"]
     assert not reconcile_anchor_ownership(contract,[edge("v1","v2")],{})[0]
+
+
+def test_reference_finds_unique_physical_depiction_in_every_row_order():
+    from itertools import permutations
+    sources = {v: dict(group_id=v, page_number=3, bbox=box(0, 0, 100, 100),
+                       representation_kind=k) for v, k in (("plan", "plan_view"), ("front", "front_elevation"))}
+    rows = [dict(source_id=sid, mark=mark, bbox=box(x, 10, x+25, 95), role=role,
+                 target_basis=basis, anchor=None, witness="A local projection of the marked cabinet")
+            for sid, role, basis in (("plan", "reference", "matching_projection"), ("front", "depiction", "outline"))
+            for x, mark in ((5, "07"), (55, "32"))]
+    reference = None
+    for order in permutations(rows):
+        contract = dict(proposals=list(order), sources=sources, unresolved=[])
+        registry = {"objects": [dict(object_id=sid, visual_group_ids=[sid],
+                                     estimation_evidence_pages=[3], identity_pages=[3]) for sid in sources]}
+        publish_zones(contract, registry, {})
+        assert not contract["unresolved"] and len(registry["objects"]) == 2
+        for obj in registry["objects"]:
+            uses = [z for z in contract["zones"] if z["object_id"] == obj["object_id"]]
+            assert len({z["mark"] for z in uses}) == 1
+            assert {z["role"] for z in uses} == {"reference", "depiction"}
+        if reference is None:
+            reference = (contract["zones"], registry)
+        assert (contract["zones"], registry) == reference

@@ -950,6 +950,14 @@ def run_detection_agent(
         page_count=len(registry_images),
         page_dimensions=_source_dimensions_by_page(ocr_package),
     )
+    if source_capability["route_eligible"] and ocr_package is not None:
+        from agents.ocr_comparison import ACTIVE_COMPARISON
+        comparison = ACTIVE_COMPARISON.get()
+        if comparison is not None:
+            # A renderer or Mistral error may precede the primary page callback.
+            for number, image in enumerate(registry_images, 1):
+                comparison.submit_page(number, image)
+            comparison.enrich(ocr_package, [], build_detection_page_evidence_inventory(ocr_package))
     route = classify_detection_document(
         ocr_package=routing_ocr,
         source_capability=source_capability,

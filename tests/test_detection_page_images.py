@@ -80,7 +80,7 @@ def test_detection_request_combines_jpeg_pages_without_index_anchor():
     assert all(block["type"] != "document" for block in blocks)
 
 
-def test_large_route_skips_mistral_and_keeps_haiku_default(monkeypatch):
+def test_large_route_uses_paired_ocr_and_keeps_page_images(monkeypatch):
     captured = {}
     monkeypatch.setattr(
         rfq_processing, "should_use_detection_page_images", lambda **_kwargs: True
@@ -93,7 +93,7 @@ def test_large_route_skips_mistral_and_keeps_haiku_default(monkeypatch):
     monkeypatch.setattr(
         rfq_processing,
         "_run_optional_ocr",
-        lambda **_kwargs: (_ for _ in ()).throw(AssertionError("Mistral must not run")),
+        lambda **kw: ({"pages": []}, {"pages": [], "paired_run": kw["comparison"].run_id}),
     )
 
     def fake_detection(**kwargs):
@@ -120,7 +120,7 @@ def test_large_route_skips_mistral_and_keeps_haiku_default(monkeypatch):
     )
 
     assert captured["page_images"] == [b"page-1"]
-    assert captured["ocr_package"] is None
+    assert captured["ocr_package"]["paired_run"].startswith("run_")
     assert captured["model"] is None
     assert result["timings"]["ocr_seconds"] == 0.0
     assert result["timings"]["document_route"] == "jpeg_pages_200dpi_haiku_4_5"
