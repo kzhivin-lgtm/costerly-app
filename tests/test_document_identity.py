@@ -296,3 +296,62 @@ def test_document_identity_does_not_treat_one_order_label_as_document_project():
     })
 
     assert result["identity"]["project_name"]["value"] == "unknown"
+
+
+@pytest.mark.parametrize("outcome", ["accepted", "bad_label", "truncated"])
+def test_deferred_identity_records_evidence_and_decisions_on_both_outcomes(monkeypatch, outcome):
+    import json
+    from types import SimpleNamespace
+
+    from agents import document_identity as reader
+    from use_cases import rfq_processing as processing
+
+    raw = unknown_document_identity()
+    for row in raw.values():
+        row["evidence_note"] = "No labelled value on the supplied page."
+    raw["project_name"].update(value="Y", source_page=1, source_corner="overview",
+                               source_label="File name" if outcome == "bad_label" else "Project",
+                               evidence_note="Cover heading reads Project Y.")
+    raw["client"].update(source_page=1, source_corner="overview")
+    raw["design_partner"].update(value="Example Studio", source_page=1, source_corner="overview",
+                                 source_label="Design studio", evidence_note="Issuing design studio imprint.")
+    calls, events, writes = [], [], []
+
+    def reply(_, **request):
+        calls.append(request)
+        data = '{"project_name":' if outcome == "truncated" else json.dumps(raw)
+        return SimpleNamespace(model="claude-haiku-4-5", stop_reason="max_tokens" if outcome == "truncated" else "end_turn",
+                               usage=SimpleNamespace(input_tokens=300, output_tokens=220),
+                               content=[SimpleNamespace(type="text", text=data)])
+
+    monkeypatch.setattr(reader, "get_secret", lambda name, default: default)
+    monkeypatch.setattr(reader, "get_anthropic_client", lambda: object())
+    monkeypatch.setattr(reader, "create_claude_message", reply)
+    monkeypatch.setattr(processing, "insert_agent_usage_event", lambda _, event: events.append(event))
+    monkeypatch.setattr(processing, "update_rfq_run_field_if_unchanged", lambda _, **kw: writes.append(kw) or True)
+    result = processing._run_deferred_document_identity(client=None, company_id="test", run_id="test",
+        file_name="sample.png", ocr_package={}, page_images=[_page_image()])
+    assert len(calls) == len(events) == 1
+    assert "evidence_note" in calls[0]["output_config"]["format"]["schema"]["properties"]["client"]["required"]
+    usage = events[0]["raw_usage"]
+    diagnostics = usage["field_diagnostics"]
+    assert usage["input_tokens"] == 300 and usage["output_tokens"] == 220
+    if outcome == "truncated":
+        assert diagnostics["stage"] == "decode_response" and diagnostics["stop_reason"] == "max_tokens"
+        assert result["status"] == "failed" and not writes and not diagnostics["fields"]
+        return
+    fields = diagnostics["fields"]
+    assert fields["client"]["decision"] == "unknown with citation removed"
+    assert fields["client"]["source_page"] == 1 and fields["client"]["validated_value"] == "unknown"
+    assert fields["design_partner"]["decision"] == "accepted"
+    assert fields["design_partner"]["evidence_note"] == raw["design_partner"]["evidence_note"]
+    if outcome == "bad_label":
+        assert result["status"] == "failed" and not writes
+        assert "project_name" in result["error"]
+        assert fields["project_name"]["decision"] == "rejected" and "non-identity" in fields["project_name"]["error"]
+    else:
+        assert result["status"] == "succeeded" and diagnostics["stage"] == "validated"
+        assert fields["project_name"]["decision"] == "accepted"
+        assert usage["identity"]["client"] == unknown_document_identity()["client"]
+        assert "evidence_note" not in usage["identity"]["design_partner"]
+        assert {w["field"] for w in writes} == {"project_name", "design_partner"}

@@ -21,7 +21,7 @@ from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.document_boilerplate import is_document_boilerplate, is_software_brand_name
 
 
-DOCUMENT_IDENTITY_VERSION = "document_identity_v10_1_all_languages"
+DOCUMENT_IDENTITY_VERSION = "document_identity_v10_3_field_evidence"
 DOCUMENT_IDENTITY_PROMPT_PATH = Path(__file__).parent / "prompts" / "document_identity_prompt.md"
 _FIELDS = ("project_name", "client", "design_partner", "author", "document_date")
 _CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
@@ -36,12 +36,13 @@ DOCUMENT_IDENTITY_RESULT_SCHEMA: dict[str, Any] = {
         field: {
             "type": "object",
             "additionalProperties": False,
-            "required": ["value", "source_page", "source_corner", "source_label"],
+            "required": ["value", "source_page", "source_corner", "source_label", "evidence_note"],
             "properties": {
                 "value": {"type": "string"},
                 "source_page": {"type": "integer", "minimum": 0},
                 "source_corner": {"type": "string"},
                 "source_label": {"type": "string"},
+                "evidence_note": {"type": "string"},
             },
         }
         for field in _FIELDS
@@ -665,57 +666,82 @@ def build_document_identity_title_block_crops(
     return crops, audit
 
 
+def _validate_identity_field(field, item, allowed_pages, allowed_corners):
+    if not isinstance(item, dict) or set(item) - {"evidence_note"} != {
+        "value", "source_page", "source_corner", "source_label",
+    }:
+        raise ValueError("Document identity field is invalid")
+    value = " ".join(str(item.get("value") or "").split())
+    source_label = " ".join(str(item.get("source_label") or "").split())
+    source_corner = str(item.get("source_corner") or "")
+    try:
+        source_page = int(item.get("source_page"))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Document identity source page is invalid") from exc
+    if not value or len(value) > 160:
+        raise ValueError("Document identity value is invalid")
+    if re.search(r"</?(?:table|tr|td|th|br)\b", value, re.I) or is_document_boilerplate(value):
+        return unknown_document_identity()[field], "document boilerplate or markup"
+    if value.casefold() == "unknown":
+        discarded = bool(source_page or source_corner or source_label)
+        reason = "unknown with citation removed" if discarded else "unknown"
+        return unknown_document_identity()[field], reason
+    if source_page not in allowed_pages or source_corner not in allowed_corners or not source_label:
+        raise ValueError("Document identity populated value needs visible title-block evidence")
+    non_identity_labels = ("file name", "drawing name", "sheet no", "revision")
+    administrative_role = re.match(
+        r"^(?:paper\s+(?:size|format)|sheet\s+(?:size|format)|format|формат|scale|масштаб|software|программа)\b",
+        source_label, re.I,
+    )
+    if administrative_role or any(marker in source_label.casefold() for marker in non_identity_labels):
+        raise ValueError("Document identity value cites a non-identity title-block label")
+    return {
+        "value": value,
+        "source_page": source_page,
+        "source_corner": source_corner,
+        "source_label": source_label,
+    }, "accepted"
+
+
 def validate_document_identity(
     result: object,
     *,
     allowed_pages: set[int],
     allowed_corners: set[str],
+    field_audit: dict | None = None,
 ) -> dict[str, dict[str, Any]]:
-    if not isinstance(result, dict) or set(result) != set(_FIELDS):
+    if not isinstance(result, dict):
         raise ValueError("Document identity result is invalid")
-    normalized: dict[str, dict[str, Any]] = {}
+    normalized, errors = {}, []
     for field in _FIELDS:
         item = result.get(field)
-        if not isinstance(item, dict) or set(item) != {
-            "value", "source_page", "source_corner", "source_label",
-        }:
-            raise ValueError("Document identity field is invalid")
-        value = " ".join(str(item.get("value") or "").split())
-        source_label = " ".join(str(item.get("source_label") or "").split())
-        source_corner = str(item.get("source_corner") or "")
+        supplied = item if isinstance(item, dict) else {}
+        # Keep only bounded document evidence in telemetry. The field note never enters metadata.
+        row = {k: v[:240] if isinstance(v, str) else v for k, v in supplied.items()
+               if k in {"value", "source_page", "source_corner", "source_label", "evidence_note"}
+               and isinstance(v, (int, str))}
         try:
-            source_page = int(item.get("source_page"))
-        except (TypeError, ValueError) as exc:
-            raise ValueError("Document identity source page is invalid") from exc
-        if not value or len(value) > 160:
-            raise ValueError("Document identity value is invalid")
-        if re.search(r"</?(?:table|tr|td|th|br)\b", value, re.I) or is_document_boilerplate(value):
-            normalized[field] = unknown_document_identity()[field]
-            continue
-        if value.casefold() == "unknown":
-            # An absent value has no citation, even if the reader cited where it looked.
-            normalized[field] = unknown_document_identity()[field]
-            continue
-        if source_page not in allowed_pages or source_corner not in allowed_corners or not source_label:
-            raise ValueError("Document identity populated value needs visible title-block evidence")
-        non_identity_labels = ("file name", "drawing name", "sheet no", "revision")
-        administrative_role = re.match(
-            r"^(?:paper\s+(?:size|format)|sheet\s+(?:size|format)|format|формат|scale|масштаб|software|программа)\b",
-            source_label, re.I,
-        )
-        if administrative_role or any(marker in source_label.casefold() for marker in non_identity_labels):
-            raise ValueError("Document identity value cites a non-identity title-block label")
-        normalized[field] = {
-            "value": value,
-            "source_page": source_page,
-            "source_corner": source_corner,
-            "source_label": source_label,
-        }
+            value, decision = _validate_identity_field(field, item, allowed_pages, allowed_corners)
+        except ValueError as exc:
+            row.update(decision="rejected", error=str(exc))
+            errors.append(f"{field}: {exc}")
+        else:
+            normalized[field] = value
+            row.update(decision=decision, validated_value=value["value"])
+        if field_audit is not None:
+            field_audit[field] = row
+    if result.keys() - set(_FIELDS):
+        errors.append("Unexpected document identity fields")
+    if errors:
+        raise ValueError("; ".join(errors))
     return normalized
 
 
-def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, file_bytes=b"", file_name="") -> dict[str, Any]:
+def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, file_bytes=b"", file_name="",
+                               call_audit: dict | None = None) -> dict[str, Any]:
     """Extract document-level roles after object boundaries are locked."""
+    audit = {} if call_audit is None else call_audit
+    audit.update(stage="prepare_evidence", fields={})
     if not page_images and file_bytes:
         if file_name.lower().endswith(".pdf"):
             import pymupdf
@@ -770,24 +796,31 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
             }},
         ])
     started = time.perf_counter()
+    audit.update(stage="provider_request", model=model)
     response = create_claude_message(
-        get_anthropic_client(), model=model, max_tokens=1024, temperature=0,
+        get_anthropic_client(), model=model, max_tokens=1536, temperature=0,
         system=load_document_identity_prompt(),
         messages=[{"role": "user", "content": content}],
         output_config={"format": {"type": "json_schema", "schema": strip_schema_for_claude(DOCUMENT_IDENTITY_RESULT_SCHEMA)}},
     )
+    usage = getattr(response, "usage", None)
+    audit.update(stage="decode_response", stop_reason=getattr(response, "stop_reason", None),
+                 model=str(getattr(response, "model", None) or model),
+                 input_tokens=int(getattr(usage, "input_tokens", 0) or 0),
+                 output_tokens=int(getattr(usage, "output_tokens", 0) or 0))
     raw = json.loads(extract_text_from_claude_response(response))
+    audit["stage"] = "validate_fields"
     identity = validate_document_identity(
-        raw,
+        raw, field_audit=audit["fields"],
         allowed_pages=set(snippets) | {int(crop["page_number"]) for crop in crops},
         allowed_corners=({"ocr_rows"} if snippets else set()) | {str(crop["corner"]) for crop in crops},
     )
-    usage = getattr(response, "usage", None)
+    audit["stage"] = "validated"
     return {
-        "model": str(getattr(response, "model", None) or model),
+        "model": audit["model"],
         "duration_seconds": round(time.perf_counter() - started, 3),
-        "input_tokens": int(getattr(usage, "input_tokens", 0) or 0),
-        "output_tokens": int(getattr(usage, "output_tokens", 0) or 0),
+        "input_tokens": audit["input_tokens"],
+        "output_tokens": audit["output_tokens"],
         "identity": identity,
         "crop_audit": crop_audit,
     }

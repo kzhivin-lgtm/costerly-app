@@ -521,9 +521,10 @@ def _run_deferred_document_identity(
     started_at = datetime.now(UTC).isoformat()
     started = time.perf_counter()
     persistence_audit: list[dict[str, Any]] = []
+    call_audit = {}
     try:
         result = run_document_identity_call(page_images=page_images or [], ocr_package=ocr_package,
-                                            file_bytes=file_bytes, file_name=file_name)
+                                            file_bytes=file_bytes, file_name=file_name, call_audit=call_audit)
         identity = result["identity"]
         fallback_audit: dict[str, Any] = {"applied": False, "wait_seconds": 0.0}
         if (str(identity["project_name"].get("value") or "unknown").casefold() == "unknown"
@@ -576,7 +577,7 @@ def _run_deferred_document_identity(
             raw_usage={
                 "input_tokens": result["input_tokens"], "output_tokens": result["output_tokens"],
                 "identity": identity, "project_name_fallback": fallback_audit,
-                "crop_audit": result["crop_audit"], "model_call_succeeded": True,
+                "field_diagnostics": call_audit, "crop_audit": result["crop_audit"], "model_call_succeeded": True,
                 "persistence_audit": persistence_audit,
                 "deferred": True,
             },
@@ -593,12 +594,14 @@ def _run_deferred_document_identity(
             company_id=company_id,
             run_id=run_id,
             file_name=file_name,
-            model="unknown",
+            model=call_audit.get("model", "unknown"),
             prompt_version=DOCUMENT_IDENTITY_VERSION,
             started_at=started_at,
             finished_at=datetime.now(UTC).isoformat(),
             duration_seconds=duration_seconds,
-            raw_usage={"deferred": True, "error": error, "persistence_audit": persistence_audit},
+            raw_usage={"deferred": True, "error": error, "persistence_audit": persistence_audit,
+                       "field_diagnostics": call_audit, "input_tokens": call_audit.get("input_tokens", 0),
+                       "output_tokens": call_audit.get("output_tokens", 0)},
             status="failed",
         )
         try:

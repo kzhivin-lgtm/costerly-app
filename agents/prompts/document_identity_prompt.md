@@ -13,7 +13,10 @@ entry.
 Return `unknown` for a field unless the role and value are visibly explicit.
 For each unknown field set source_page to 0 and both source_corner and source_label
 to empty strings. For every populated field, cite the page, crop corner, and exact visible field
-label or role in `source_label`.
+label or role in `source_label`. For every field give a short `evidence_note`:
+quote the visible words that identify the role, or state what is missing or
+ambiguous (e.g. a studio imprint is visible but no client is identified).
+Use one short sentence grounded in the supplied document.
 
 - `project_name` prefers a value explicitly labelled Project, Project Name, or
   an unambiguous local-language equivalent. The only unlabelled exception is
