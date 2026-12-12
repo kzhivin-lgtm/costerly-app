@@ -6,7 +6,9 @@ instance owns the document's single corrective-call budget across request paths.
 """
 from copy import deepcopy
 
-VERSION = "labor_v5_17_discovery_geometry_v1"
+VERSION = "discovery_geometry_normalized_v2"
+CORRECTION_COORDINATE_MAX = 1000
+CORRECTION_FRAME = {axis: CORRECTION_COORDINATE_MAX for axis in ("width", "height")}
 MAX_CORRECTIVE_CALLS = 1
 CONTEXT_ENVELOPE_MARGIN_PX = 2
 CONTEXT_ENVELOPE_KINDS = frozenset({"presentation_render", "table"})
@@ -40,15 +42,66 @@ def dimensions(frame):
     return (frame or {}).get("fusion_dimensions") or frame or {}
 
 
+def valid_source_size(frame):
+    size = dimensions(frame)
+    return all(type(size.get(axis)) is int and size[axis] > 0 for axis in ("width", "height"))
+
+
 def on_page(box, frame):
     size = dimensions(frame)
-    return (valid_box(box) and type(size.get("width")) is int and type(size.get("height")) is int
+    return (valid_box(box) and valid_source_size(frame)
             and box["bottom_right_x"] <= size["width"] and box["bottom_right_y"] <= size["height"])
+
+
+
+def scale_box(box, source_size, target_size):
+    return {
+        key: round(box[key] * target_size[axis] / source_size[axis])
+        for key, axis in zip(BOX_KEYS, ("width", "height") * 2, strict=True)
+    }
+
+
+def correction_context(payload, issues, candidates, frames):
+    """Only show grounded hints, all in the same coordinate frame as the answer."""
+    issue_by_id = {row["group_id"]: row["error"] for row in issues}
+    pages = {row["page_number"] for row in issues}
+
+    def normalized_geometry(row, fields):
+        frame = frames[row["page_number"]]
+        return {
+            key: scale_box(row[key], dimensions(frame), CORRECTION_FRAME)
+            for key in fields if on_page(row.get(key), frame)
+        }
+
+    invalid, neighbours = [], []
+    for group in payload["visual_groups"]:
+        if group["page_number"] not in pages:
+            continue
+        row = {key: group[key] for key in (
+            "group_id", "page_number", "representation_kind", "visual_description", "location_hint",
+        ) if key in group}
+        row.update(normalized_geometry(group, ("bbox", "core_bbox")))
+        if group["group_id"] in issue_by_id:
+            invalid.append({**row, "issue": issue_by_id[group["group_id"]]})
+        else:
+            neighbours.append(row)
+    sources = []
+    for candidate in candidates:
+        if candidate.get("page_number") not in pages:
+            continue
+        geometry = normalized_geometry(candidate, ("bbox",))
+        if geometry:
+            sources.append({key: candidate[key] for key in ("candidate_region_id", "page_number", "basis")
+                            if key in candidate} | geometry)
+    return {"version": VERSION, "coordinates": CORRECTION_FRAME, "invalid_groups": invalid,
+            "source_candidates": sources, "neighbouring_groups": neighbours}
 
 
 def correction_schema(group_ids):
     """One shared identity/count contract for request, binder and tests."""
-    box = {"type": "object", "properties": {k: {"type": "integer", "minimum": 0} for k in BOX_KEYS},
+    box = {"type": "object", "properties": {
+        key: {"type": "integer", "minimum": 0, "maximum": CORRECTION_COORDINATE_MAX} for key in BOX_KEYS
+    },
            "required": list(BOX_KEYS), "additionalProperties": False}
     item = {"type": "object", "properties": {"group_id": {"type": "string", "enum": list(group_ids)},
             "bbox": box, "core_bbox": deepcopy(box)},
@@ -58,7 +111,7 @@ def correction_schema(group_ids):
             "required": ["repairs"], "additionalProperties": False}
 
 
-def bind_correction(raw, payload, group_ids):
+def bind_correction(raw, payload, group_ids, frames):
     rows = raw.get("repairs") if isinstance(raw, dict) and set(raw) == {"repairs"} else None
     if not isinstance(rows, list) or len(rows) != len(group_ids):
         raise DiscoveryGeometryError("Geometry correction must return every requested group exactly once")
@@ -71,7 +124,14 @@ def bind_correction(raw, payload, group_ids):
         if not isinstance(ident, str) or ident not in group_ids or ident in seen:
             raise DiscoveryGeometryError("Geometry correction has foreign or duplicate group identity")
         seen.add(ident)
-        by_id[ident].update(bbox=deepcopy(row["bbox"]), core_bbox=deepcopy(row["core_bbox"]))
+        group = by_id[ident]
+        for key in ("bbox", "core_bbox"):
+            if not on_page(row[key], CORRECTION_FRAME):
+                raise DiscoveryGeometryError(
+                    f"Geometry correction {key} for {ident} must have positive area within "
+                    f"the 0–{CORRECTION_COORDINATE_MAX} image frame"
+                )
+            group[key] = scale_box(row[key], CORRECTION_FRAME, dimensions(frames[group["page_number"]]))
     return result
 
 
@@ -170,15 +230,22 @@ class DiscoveryGeometryGuard:
             if issues:
                 if correct is None or self.corrective_calls >= MAX_CORRECTIVE_CALLS:
                     raise DiscoveryGeometryError("Discovery geometry remains invalid; corrective-call budget exhausted or unavailable")
-                if any(type(i["page_number"]) is not int or i["page_number"] not in frames for i in issues):
+                if any(
+                    type(i["page_number"]) is not int or not valid_source_size(frames.get(i["page_number"]))
+                    for i in issues
+                ):
                     raise DiscoveryGeometryError("Cannot correct geometry without a declared source-page frame")
                 self.corrective_calls += 1
                 entry["correction_attempted"] = True
                 ids = [i["group_id"] for i in issues]
                 before_correction = deepcopy(result)
                 raw = correct(deepcopy(result), deepcopy(issues), correction_schema(ids))
-                result = bind_correction(raw, result, ids)
-                entry["corrected_coordinates"] = [deepcopy(g) for g in raw["repairs"]]
+                entry["normalized_repairs"] = deepcopy(raw.get("repairs")) if isinstance(raw, dict) else None
+                result = bind_correction(raw, result, ids, frames)
+                entry["corrected_coordinates"] = [
+                    {key: deepcopy(group[key]) for key in ("group_id", "bbox", "core_bbox")}
+                    for group in result["visual_groups"] if group["group_id"] in ids
+                ]
                 entry["source_repairs"].extend(self.recover_sources(result, candidates, frames))
                 issues = self.inspect(result, frames)
                 if issues:

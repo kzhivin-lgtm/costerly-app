@@ -11,7 +11,8 @@ from agents.anthropic_adapter import (
     run_anthropic_detection_visual_registry_agent, DetectionVisualRegistryValidationError,
 )
 from agents.detection_geometry_guard import (
-    DiscoveryGeometryGuard, DiscoveryGeometryError, bind_correction, correction_schema,
+    CORRECTION_COORDINATE_MAX, CORRECTION_FRAME, DiscoveryGeometryGuard, DiscoveryGeometryError,
+    bind_correction, correction_context, correction_schema, scale_box,
 )
 
 
@@ -100,9 +101,17 @@ def test_bounded_context_envelope_does_not_claim_neighbour():
         guard().reconcile(p, candidates=[], frames=FRAMES, phase="test")
 
 
+def relative(bbox):
+    return scale_box(bbox, FRAMES[1]["fusion_dimensions"], CORRECTION_FRAME)
+
+
+def repair_row(group_id, envelope, core):
+    return {"group_id": group_id, "bbox": relative(envelope), "core_bbox": relative(core)}
+
+
 def repaired(p,issues,schema):
     assert schema['properties']['repairs']['maxItems']==len(issues)
-    return {'repairs':[{'group_id':i['group_id'],'bbox':box(),'core_bbox':box(110,110,290,280)} for i in issues]}
+    return {'repairs':[repair_row(i['group_id'], box(), box(110,110,290,280)) for i in issues]}
 
 
 def test_one_corrective_call_is_shared_across_phases_and_all_repaired_fields_are_scoped():
@@ -116,7 +125,8 @@ def test_repeated_invalid_answer_stops_without_a_third_call():
     g=guard();calls=[];p=payload()
     def repeat(*args):
         calls.append(args)
-        return {'repairs':[{k:p['visual_groups'][0][k] for k in ('group_id','bbox','core_bbox')}]}
+        view=p['visual_groups'][0]
+        return {'repairs':[repair_row(view['group_id'],view['bbox'],view['core_bbox'])]}
     with pytest.raises(DiscoveryGeometryError,match='single corrective'):g.reconcile(p,candidates=[],frames=FRAMES,phase='single',correct=repeat)
     assert len(calls)==1 and g.corrective_calls==1 and g.audit[0]['final_issues']
 
@@ -127,7 +137,7 @@ def test_repeated_invalid_answer_stops_without_a_third_call():
     {'repairs':[{'group_id':'front','bbox':box(),'core_bbox':box()}],'new_objects':[]},
 ])
 def test_correction_cannot_omit_identity_or_change_scope(raw):
-    with pytest.raises(DiscoveryGeometryError):bind_correction(raw,payload(),['front'])
+    with pytest.raises(DiscoveryGeometryError):bind_correction(raw,payload(),['front'],FRAMES)
 
 
 def test_many_invalid_groups_use_the_same_shared_count_contract():
@@ -136,7 +146,7 @@ def test_many_invalid_groups_use_the_same_shared_count_contract():
     assert len(result['visual_groups'])==2
     assert correction_schema(['front','second'])['properties']['repairs']['minItems']==2
     duplicate={'repairs':[{'group_id':'front','bbox':box(),'core_bbox':box()}]*2}
-    with pytest.raises(DiscoveryGeometryError):bind_correction(duplicate,p,['front','second'])
+    with pytest.raises(DiscoveryGeometryError):bind_correction(duplicate,p,['front','second'],FRAMES)
 
 
 @pytest.mark.parametrize('field,value',[
@@ -160,7 +170,7 @@ def test_pipeline_reconciles_before_membership_and_accounts_for_the_bounded_call
     replies=[json.dumps(p)]
     if outcome!='source':
         ident='v641-b01-001' if batched else 'front'
-        replies.append(json.dumps({'repairs':[{'group_id':ident,'bbox':p['visual_groups'][0]['bbox'] if outcome=='repeated_invalid' else box(),'core_bbox':p['visual_groups'][0]['core_bbox']}]}))
+        replies.append(json.dumps({'repairs':[repair_row(ident, p['visual_groups'][0]['bbox'] if outcome=='repeated_invalid' else box(), p['visual_groups'][0]['core_bbox'])]}))
     replies.append(json.dumps({'object_hypotheses':[],'presentation_render_decisions':[]}))
     def stream(*args,**kwargs):requests.append(kwargs);return response,dict(times)
     monkeypatch.setattr(a,'get_anthropic_client',lambda:object())
@@ -194,7 +204,7 @@ def test_pipeline_reconciles_before_membership_and_accounts_for_the_bounded_call
 def test_corrector_cannot_move_invalid_view_onto_another_physical_core():
     p=payload();p['visual_groups'].append({'group_id':'other','page_number':1,'bbox':box(350,350,450,450),'core_bbox':box(360,360,440,440)})
     g=guard()
-    def claim(*_):return {'repairs':[{'group_id':'front','bbox':box(100,100,450,450),'core_bbox':box(110,110,290,280)}]}
+    def claim(*_):return {'repairs':[repair_row('front',box(100,100,450,450),box(110,110,290,280))]}
     with pytest.raises(DiscoveryGeometryError,match='neighbouring physical core'):
         g.reconcile(p,candidates=[],frames=FRAMES,phase='single',correct=claim)
     assert g.corrective_calls==1 and g.audit[0]['new_spatial_claims']==[{'group_id':'front','neighbour_id':'other'}]
@@ -216,7 +226,7 @@ def test_source_degraded_inventory_uses_same_guard_before_pairwise_audit(monkeyp
     p=payload(bad=outcome!='valid');requests=[]
     replies=[{'visual_groups':p['visual_groups'],'page_coverage':[{'page_number':1,'visual_group_ids':['front']}]}]
     if outcome!='valid':
-        replies.append({'repairs':[{'group_id':'front','bbox':p['visual_groups'][0]['bbox'] if outcome=='repeated_invalid' else box(),'core_bbox':p['visual_groups'][0]['core_bbox']}]})
+        replies.append({'repairs':[repair_row('front', p['visual_groups'][0]['bbox'] if outcome=='repeated_invalid' else box(), p['visual_groups'][0]['core_bbox'])]})
     replies.append({'roles':[{'group_id':'view-001','visual_role':'assembly_view','owner_group_id':'','classification_reason':'Complete independently fabricable cabinet.'}],'pair_ledger':[]})
     times={'request_started_at':'2026-12-04T08:00:00+00:00','request_finished_at':'2026-12-04T08:00:01+00:00'}
     def stream(*args,**kwargs):
@@ -237,3 +247,43 @@ def test_source_degraded_inventory_uses_same_guard_before_pairwise_audit(monkeyp
         assert len(result['registry']['objects'])==1
         assert result['discovery_visual_groups'][0]['bbox']==box()
         assert len(usage['raw_usage']['geometry_provider_calls'])==(0 if outcome=='valid' else 1)
+
+
+@pytest.mark.parametrize("width,height", [(4000, 3000), (3000, 4000)])
+def test_normalized_correction_maps_to_each_page_without_reusing_bad_coordinates(width, height):
+    frames = {1: {"fusion_dimensions": {"width": width, "height": height},
+                  "review_dimensions": {"width": 1600, "height": 1200}}}
+    view = payload(bad=False)
+    view["visual_groups"][0].update(bbox=box(1200, 1600, 7000, 8000),
+                                     core_bbox=box(1300, 1800, 6800, 7900))
+    g = guard()
+
+    def correct(current, issues, schema):
+        context = correction_context(current, issues, [SOURCE], frames)
+        invalid = context["invalid_groups"][0]
+        assert invalid["visual_description"] == "cabinet"
+        assert "bbox" not in invalid and "core_bbox" not in invalid
+        assert "fusion_dimensions" not in json.dumps(context)
+        assert context["coordinates"] == CORRECTION_FRAME
+        assert context["source_candidates"][0]["bbox"]["bottom_right_x"] == round(310 * 1000 / width)
+        fields = schema["properties"]["repairs"]["items"]["properties"]["bbox"]["properties"]
+        assert all(field["maximum"] == CORRECTION_COORDINATE_MAX for field in fields.values())
+        return {"repairs": [{"group_id": "front", "bbox": box(100, 200, 700, 800),
+                             "core_bbox": box(150, 250, 650, 750)}]}
+
+    result = g.reconcile(view, candidates=[SOURCE], frames=frames, phase="coverage_recovery", correct=correct)
+    assert result["visual_groups"][0]["bbox"] == box(width // 10, height // 5, 7 * width // 10, 4 * height // 5)
+    assert result["classifications"] == view["classifications"]
+    assert g.audit[0]["corrective_calls_used"] == 1
+
+
+@pytest.mark.parametrize("right,accepted", [(999, True), (1000, True), (1001, False), (True, False)])
+def test_correction_normalized_boundary_is_enforced_before_projection(right, accepted):
+    raw = {"repairs": [{"group_id": "front", "bbox": box(0, 0, right, 1000),
+                       "core_bbox": box(10, 10, 500, 900)}]}
+    if accepted:
+        result = bind_correction(raw, payload(), ["front"], FRAMES)
+        assert result["visual_groups"][0]["bbox"]["bottom_right_x"] == round(right * 500 / 1000)
+    else:
+        with pytest.raises(DiscoveryGeometryError, match="image frame"):
+            bind_correction(raw, payload(), ["front"], FRAMES)
