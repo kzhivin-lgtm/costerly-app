@@ -5,6 +5,12 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection V10.4, опубликован 12 декабря 2026
+
+[verified] Railway подтвердил выкладку в 16:36 по Израилю. Коммит `96748f6c` с заголовком `Detection 10.4: Review strong view pairs and separate complex Membership responses` прошёл обязательный шлюз и 11 браузерных сценариев. В чистом Chrome на app.costerly.ai открылась форма входа, Core и оболочка показали `detection-v10.4-b20261212160500-membership-review`. Cloudflare Pages завершился успешно. Отдельная проверка Workers Builds кандидата вернула failure. [GitHub CI](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48985574432/job/150670246905) · [Railway](https://railway.com/project/c285a53b-498c-40d3-9805-91880443ec0d/service/75eec217-756a-4ee0-bd3e-0c6d53554778?id=4ff409c0-cd44-42dd-ad9f-0768e3e05679&environmentId=c24e8b5b-69a2-44f4-b71e-e5075145a4cb)
+
+Владелец согласовал выпуск для своих прогонов. Локальные Ada и HSL 07 прошли проверку состава, 2/2 и 9/9. На HSL 06 разделение позволило пройти компиляцию грамматики. Первый полный опыт остановился на проверке неизвестной межлистовой пары. В опубликованном кандидате список пар снова строгий. Сквозная приёмка HSL 06 и остальные прогоны владельца ожидаются. [Разбор 10.4](DETECTION_10_4_VALIDATION_2026_12_12.md)
+
 ## Detection V10.3, опубликован 12 декабря 2026
 
 [verified] В 14:56 по Израилю Railway подтвердил развёртывание `c2bc7594`. В чистом Chrome на app.costerly.ai открылась форма входа. Оболочка и загруженный Core показали `detection-v10.3-b20261212143114-membership-receipts`. Для этого коммита прошли Python-проверки и все 11 браузерных сценариев. Перед публикацией проверена защита main. Cloudflare Pages завершился успешно. Отдельная проверка Workers Builds на ветке вернула ошибку. [GitHub CI](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48976067278/job/150639663878) · [Railway](https://railway.com/project/c285a53b-498c-40d3-9805-91880443ec0d/service/75eec217-756a-4ee0-bd3e-0c6d53554778?id=707022d5-3064-460a-88fb-2ece9f850eb2&environmentId=c24e8b5b-69a2-44f4-b71e-e5075145a4cb)
