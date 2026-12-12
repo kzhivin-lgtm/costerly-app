@@ -270,7 +270,7 @@ DETECTION_V8411_DISCOVERY_RECOVERY_PAGES_PER_CALL = 4
 # The estimate uses the provider's documented image heuristic, then adds a
 # deliberately conservative allowance for source facts and repeated framing.
 DETECTION_V641_DISCOVERY_BATCH_PROMPT_VERSION = (
-    "detection_v10_5_page_discovery_tasks"
+    "detection_v10_6_local_page_discovery"
 )
 DETECTION_V641_DISCOVERY_NORMAL_ESTIMATE_TOKENS = 150_000
 DETECTION_V641_DISCOVERY_BATCH_ESTIMATE_TOKENS = 105_000
@@ -2520,15 +2520,17 @@ def build_detection_page_tasks(
     ]
 
 
-def select_detection_page_task_evidence(page_numbers, candidate_regions, candidate_pairs, baskets):
-    """Include all comparisons incident to the primary pages, with both endpoints."""
-    local_ids = {row["candidate_region_id"] for row in candidate_regions if row["page_number"] in page_numbers}
-    pairs = [row for row in candidate_pairs if local_ids.intersection((row["group_id_a"], row["group_id_b"]))]
-    groups = [basket for basket in baskets if len(basket) > 1 and local_ids.intersection(basket)]
-    referenced = {row[key] for row in pairs for key in ("group_id_a", "group_id_b")}
-    referenced.update(candidate_id for basket in groups for candidate_id in basket)
-    context = [row for row in candidate_regions if row["candidate_region_id"] in referenced - local_ids]
-    return pairs, groups, context
+def select_detection_page_task_evidence(
+    page_candidates: list[dict[str, Any]],
+    candidate_pairs: list[dict[str, Any]],
+    baskets: list[list[str]],
+) -> tuple[list[dict[str, Any]], list[list[str]]]:
+    """Scope geometry hints to a page while preserving the global Membership inputs."""
+    local_ids = {row["candidate_region_id"] for row in page_candidates}
+    pairs = [row for row in candidate_pairs
+             if row["group_id_a"] in local_ids and row["group_id_b"] in local_ids]
+    groups = [basket for basket in baskets if len(basket) > 1 and local_ids.issuperset(basket)]
+    return pairs, groups
 
 
 def _notify_detection_stage(
@@ -11157,10 +11159,7 @@ def run_anthropic_detection_visual_registry_agent(
         len(candidate_graph_seeds),
     )
     if v641_budgeted_discovery_active:
-        all_groups: list[dict[str, Any]] = []
-        all_classifications: list[dict[str, Any]] = []
-        all_exceptions: list[dict[str, Any]] = []
-        all_coverage: list[dict[str, Any]] = []
+        task_results: dict[int, dict[str, Any]] = {}
         client = get_anthropic_client()
         proposal_response: Any | None = None
         proposal_diagnostics: dict[str, Any] | None = None
@@ -11187,8 +11186,8 @@ def run_anthropic_detection_visual_registry_agent(
             batch_output_config = {"format": {"type": "json_schema", "schema": (
                 strip_schema_for_claude(batch_proposal_schema)
             )}}
-            batch_pairs, batch_baskets, related_regions = select_detection_page_task_evidence(
-                page_set, candidate_regions, candidate_pair_queue, candidate_dimension_baskets,
+            batch_pairs, batch_baskets = select_detection_page_task_evidence(
+                batch_candidates, candidate_pair_queue, candidate_dimension_baskets,
             )
             batch_frames = {
                 page_number: review_coordinate_frames[page_number]
@@ -11205,16 +11204,6 @@ def run_anthropic_detection_visual_registry_agent(
             batch_user_text += "\n\n" + format_detection_candidate_pair_queue(
                 batch_pairs, batch_baskets,
             )
-            if related_regions:
-                related_fact_ids = {fact_id for region in related_regions for fact_id in region.get("source_fact_ids", [])}
-                batch_user_text += "\n\n" + (
-                    "Related sheets supply comparison context. Return visual groups, exceptions and coverage "
-                    "only for the primary page image. Compare ownership later in Membership.\n"
-                    + format_detection_fusion_candidate_regions(related_regions) + "\n"
-                    + format_detection_page_evidence_inventory([
-                        row for row in source_facts if row.get("fact_id") in related_fact_ids
-                    ])
-                )
             batch_user_text += "\n\n" + format_detection_document_dimension_unit_profile(
                 document_dimension_unit_profile,
             )
@@ -11342,13 +11331,9 @@ def run_anthropic_detection_visual_registry_agent(
             # before crops/Membership. Do not truncate physical cores per batch.
             geometry_retry_error = ""
             core_geometry_repairs = []
-            batch_payload = _v641_reindex_batch_discovery_payload(
-                batch_payload, batch_number=batch_number,
+            task_results[page_numbers[0]] = _v641_reindex_batch_discovery_payload(
+                batch_payload, batch_number=page_numbers[0],
             )
-            all_groups.extend(batch_payload["visual_groups"])
-            all_classifications.extend(batch_payload["classifications"])
-            all_exceptions.extend(batch_payload["candidate_region_exceptions"])
-            all_coverage.extend(batch_payload["page_coverage"])
             for attempt_number, attempt in enumerate(batch_attempts, start=1):
                 v641_proposal_attempt_summaries.append({
                     "batch_number": batch_number,
@@ -11406,11 +11391,10 @@ def run_anthropic_detection_visual_registry_agent(
             proposal_response, proposal_diagnostics = batch_response, batch_diagnostics
         if proposal_response is None or proposal_diagnostics is None:
             raise RuntimeError("V6.41 has no full-page Discovery batch to run")
+        results_in_page_order = [task_results[page] for page in sorted(task_results)]
         proposal_raw_payload = {
-            "visual_groups": all_groups,
-            "classifications": all_classifications,
-            "candidate_region_exceptions": all_exceptions,
-            "page_coverage": sorted(all_coverage, key=lambda row: row["page_number"]),
+            field: [row for result in results_in_page_order for row in result[field]]
+            for field in ("visual_groups", "classifications", "candidate_region_exceptions", "page_coverage")
         }
         if document_scope_enabled:
             # A page-local Discovery call cannot truthfully assert one
