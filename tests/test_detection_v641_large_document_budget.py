@@ -12,43 +12,14 @@ from agents.anthropic_adapter import (
     _v641_validate_batch_page_coverage,
     _v8411_discovery_recovery_pages,
     _v8411_replace_discovery_pages,
-    build_detection_page_tasks,
     build_detection_v641_full_page_discovery_batches,
     build_detection_registry_content_blocks,
     run_detection_v845_global_batched_assembly_scope,
     select_detection_v641_discovery_overflow_target,
     select_detection_v641_review_page_context_images,
-    select_detection_page_task_evidence,
     should_use_detection_v845_global_batched_assembly_scope,
     should_use_detection_v641_budgeted_discovery,
 )
-
-
-def test_discovery_tasks_only_see_local_hints_at_any_transport_budget():
-    images = [b"page" * 200, b"next page" * 200, b"remote page" * 200]
-    facts = [{"page_number": 1, "text": "12"}]
-    pages = build_detection_page_tasks(page_images=images, source_facts=facts)
-    candidates = [{"candidate_region_id": key, "page_number": page}
-                  for page, key in enumerate(("A", "B", "C"), 1)]
-    candidates.append({"candidate_region_id": "D", "page_number": 1})
-    local = {"group_id_a": "A", "group_id_b": "D"}
-    crossing = {"group_id_a": "A", "group_id_b": "C"}
-    queue = [crossing, local]
-    baskets = [["A", "D"], ["A", "C"]]
-
-    for target in (10_001, 200_000):
-        packets, _ = build_detection_v641_full_page_discovery_batches(
-            page_images=images, source_facts=facts, target_tokens=target,
-        )
-        dispatch_order = [page for packet in reversed(packets) for page in packet["page_numbers"]]
-        jobs = {page: select_detection_page_task_evidence(
-            [row for row in candidates if row["page_number"] == page], queue, baskets,
-        ) for page in dispatch_order}
-        assert [job["page_numbers"] for job in pages] == [[1], [2], [3]]
-        assert jobs[1] == ([local], [["A", "D"]])
-        assert jobs[2] == jobs[3] == ([], [])
-        assert queue == [crossing, local]
-        assert baskets == [["A", "D"], ["A", "C"]]
 
 
 def test_v641_batches_keep_every_full_page_once() -> None:

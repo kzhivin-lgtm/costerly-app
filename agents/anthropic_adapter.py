@@ -252,7 +252,7 @@ DETECTION_V611_SCOPE_OBSERVATION_MAX_CHARS = 180
 DETECTION_V634_ADA_DISCOVERY_MODEL = "claude-haiku-4-5-20251001"
 DETECTION_V627_SCOPE_SCOUT_PROMPT_VERSION = "detection_v6_27_scope_scout"
 DETECTION_V75_CONFLICT_RESOLVER_PROMPT_VERSION = (
-    "detection_v10_5_visual_conflict_reference_plans"
+    "detection_v7_5_independent_visual_conflict_resolver"
 )
 # V5.0 keeps one Haiku call. Registry returns Islands, classifications, and
 # sparse positive semantic facts. Runtime owns every graph and package decision.
@@ -270,7 +270,7 @@ DETECTION_V8411_DISCOVERY_RECOVERY_PAGES_PER_CALL = 4
 # The estimate uses the provider's documented image heuristic, then adds a
 # deliberately conservative allowance for source facts and repeated framing.
 DETECTION_V641_DISCOVERY_BATCH_PROMPT_VERSION = (
-    "detection_v10_6_local_page_discovery"
+    "detection_v6_41_budgeted_full_page_discovery"
 )
 DETECTION_V641_DISCOVERY_NORMAL_ESTIMATE_TOKENS = 150_000
 DETECTION_V641_DISCOVERY_BATCH_ESTIMATE_TOKENS = 105_000
@@ -2507,30 +2507,6 @@ def build_detection_v641_full_page_discovery_batches(
         for row in page_estimates
     )
     return batches, full_estimate
-
-
-def build_detection_page_tasks(
-    *, page_images: list[bytes], source_facts: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Freeze the recognition unit before scheduling or retrying the requests."""
-    return [
-        {"page_numbers": [row["page_number"]],
-         "estimated_tokens": 10_000 + row["image_tokens"] + row["source_fact_tokens"]}
-        for row in _v641_page_discovery_estimates(page_images=page_images, source_facts=source_facts)
-    ]
-
-
-def select_detection_page_task_evidence(
-    page_candidates: list[dict[str, Any]],
-    candidate_pairs: list[dict[str, Any]],
-    baskets: list[list[str]],
-) -> tuple[list[dict[str, Any]], list[list[str]]]:
-    """Scope geometry hints to a page while preserving the global Membership inputs."""
-    local_ids = {row["candidate_region_id"] for row in page_candidates}
-    pairs = [row for row in candidate_pairs
-             if row["group_id_a"] in local_ids and row["group_id_b"] in local_ids]
-    groups = [basket for basket in baskets if len(basket) > 1 and local_ids.issuperset(basket)]
-    return pairs, groups
 
 
 def _notify_detection_stage(
@@ -11123,8 +11099,9 @@ def run_anthropic_detection_visual_registry_agent(
                 "exact_input_budget" if v641_single_pass_exact_input_tokens is not None
                 else "complete_estimate_fallback"
             )
-    if v641_budgeted_discovery_active:
-        v641_batches = build_detection_page_tasks(page_images=page_images, source_facts=source_facts)
+            v641_batches, _ = build_detection_v641_full_page_discovery_batches(
+                page_images=page_images, source_facts=source_facts, target_tokens=v641_batch_target,
+            )
     planned_discovery_batches = (
         v641_batches
         if v641_budgeted_discovery_active
@@ -11150,7 +11127,6 @@ def run_anthropic_detection_visual_registry_agent(
         },
     )
     v641_batch_audit: list[dict[str, Any]] = []
-    discovery_task_requests: dict[int, dict[str, Any]] = {}
     v641_proposal_attempt_summaries: list[dict[str, Any]] = []
     # The ordinary single-pass route has the same response shape as a V6.41
     # batch. Plan capacity from candidate count before the provider call rather
@@ -11159,7 +11135,10 @@ def run_anthropic_detection_visual_registry_agent(
         len(candidate_graph_seeds),
     )
     if v641_budgeted_discovery_active:
-        task_results: dict[int, dict[str, Any]] = {}
+        all_groups: list[dict[str, Any]] = []
+        all_classifications: list[dict[str, Any]] = []
+        all_exceptions: list[dict[str, Any]] = []
+        all_coverage: list[dict[str, Any]] = []
         client = get_anthropic_client()
         proposal_response: Any | None = None
         proposal_diagnostics: dict[str, Any] | None = None
@@ -11186,9 +11165,18 @@ def run_anthropic_detection_visual_registry_agent(
             batch_output_config = {"format": {"type": "json_schema", "schema": (
                 strip_schema_for_claude(batch_proposal_schema)
             )}}
-            batch_pairs, batch_baskets = select_detection_page_task_evidence(
-                batch_candidates, candidate_pair_queue, candidate_dimension_baskets,
-            )
+            batch_candidate_ids = {
+                str(candidate["candidate_region_id"]) for candidate in batch_candidates
+            }
+            batch_pairs = [
+                pair for pair in candidate_pair_queue
+                if str(pair.get("group_id_a") or "") in batch_candidate_ids
+                and str(pair.get("group_id_b") or "") in batch_candidate_ids
+            ]
+            batch_baskets = [
+                basket for basket in candidate_dimension_baskets
+                if len(basket) > 1 and set(basket).issubset(batch_candidate_ids)
+            ]
             batch_frames = {
                 page_number: review_coordinate_frames[page_number]
                 for page_number in page_numbers
@@ -11219,10 +11207,6 @@ def run_anthropic_detection_visual_registry_agent(
                 regions=[],
             )
             batch_messages = [{"role": "user", "content": batch_content}]
-            if len(page_numbers) == 1:
-                discovery_task_requests[page_numbers[0]] = {
-                    "messages": batch_messages, "output_config": batch_output_config,
-                }
             exact_input_tokens = count_input_tokens(
                 client=client,
                 model=discovery_model,
@@ -11235,7 +11219,8 @@ def run_anthropic_detection_visual_registry_agent(
                 and exact_input_tokens > DETECTION_V641_DISCOVERY_MAX_EXACT_INPUT_TOKENS
             ):
                 raise RuntimeError(
-                    f"Discovery task for page {page_numbers[0]} exceeds its safe input budget"
+                    "V6.41 Discovery batch exceeds its safe input budget. "
+                    "Reduce the batch target before retrying this file."
                 )
             batch_initial_max_tokens = select_detection_v645_discovery_output_max_tokens(
                 len(batch_candidates),
@@ -11331,9 +11316,13 @@ def run_anthropic_detection_visual_registry_agent(
             # before crops/Membership. Do not truncate physical cores per batch.
             geometry_retry_error = ""
             core_geometry_repairs = []
-            task_results[page_numbers[0]] = _v641_reindex_batch_discovery_payload(
-                batch_payload, batch_number=page_numbers[0],
+            batch_payload = _v641_reindex_batch_discovery_payload(
+                batch_payload, batch_number=batch_number,
             )
+            all_groups.extend(batch_payload["visual_groups"])
+            all_classifications.extend(batch_payload["classifications"])
+            all_exceptions.extend(batch_payload["candidate_region_exceptions"])
+            all_coverage.extend(batch_payload["page_coverage"])
             for attempt_number, attempt in enumerate(batch_attempts, start=1):
                 v641_proposal_attempt_summaries.append({
                     "batch_number": batch_number,
@@ -11358,10 +11347,6 @@ def run_anthropic_detection_visual_registry_agent(
             v641_batch_audit.append({
                 "batch_number": batch_number,
                 "page_numbers": page_numbers,
-                "task_id": f"discovery:P{page_numbers[0]}",
-                "task_input_sha256": _sha256_text(_canonical_json({
-                    "system": proposal_system, "messages": batch_messages, "output_config": batch_output_config,
-                })),
                 "estimated_input_tokens": int(batch["estimated_tokens"]),
                 "exact_input_tokens": exact_input_tokens,
                 "source_fact_count": len(batch_facts),
@@ -11391,10 +11376,11 @@ def run_anthropic_detection_visual_registry_agent(
             proposal_response, proposal_diagnostics = batch_response, batch_diagnostics
         if proposal_response is None or proposal_diagnostics is None:
             raise RuntimeError("V6.41 has no full-page Discovery batch to run")
-        results_in_page_order = [task_results[page] for page in sorted(task_results)]
         proposal_raw_payload = {
-            field: [row for result in results_in_page_order for row in result[field]]
-            for field in ("visual_groups", "classifications", "candidate_region_exceptions", "page_coverage")
+            "visual_groups": all_groups,
+            "classifications": all_classifications,
+            "candidate_region_exceptions": all_exceptions,
+            "page_coverage": sorted(all_coverage, key=lambda row: row["page_number"]),
         }
         if document_scope_enabled:
             # A page-local Discovery call cannot truthfully assert one
@@ -11787,7 +11773,7 @@ def run_anthropic_detection_visual_registry_agent(
                                                               -len(coverage_gaps[p]["clipped"]), p))[:4]
         recovery_pages = sorted(omitted_discovery_pages | set(recall_recovery_pages) | set(geometry_pages))
         verified_recovery_pages: set[int] = set()
-        page_limit = 1 if v641_budgeted_discovery_active else DETECTION_V8411_DISCOVERY_RECOVERY_PAGES_PER_CALL
+        page_limit = DETECTION_V8411_DISCOVERY_RECOVERY_PAGES_PER_CALL
         for offset in range(0, len(recovery_pages), page_limit):
             pages = recovery_pages[offset:offset + page_limit]
             page_set = set(pages)
@@ -11822,21 +11808,16 @@ def run_anthropic_detection_visual_registry_agent(
             )
             recovery_audit: dict[str, Any] = {"pages": pages, "recovered_pages": []}
             discovery_recovery_audit.append(recovery_audit)
-            request = {
-                "messages": [{"role": "user", "content": content}],
-                "output_config": {"format": {"type": "json_schema", "schema": strip_schema_for_claude(recovery_schema)}},
-            }
-            retry_same_task = len(pages) == 1 and pages[0] in omitted_discovery_pages and pages[0] in discovery_task_requests
-            if retry_same_task:
-                request = discovery_task_requests[pages[0]]
-                recovery_audit["retried_task_id"] = f"discovery:P{pages[0]}"
             if stage_callback:
                 stage_callback("Discovery coverage recovery")
             try:
                 response, recovery_diagnostics = stream_message(
                     get_anthropic_client(), model=discovery_model, max_tokens=DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS,
                     temperature=DETECTION_VISUAL_REGISTRY_TEMPERATURE,
-                    system=proposal_system, **request,
+                    system=proposal_system, messages=[{"role": "user", "content": content}],
+                    output_config={"format": {"type": "json_schema", "schema": strip_schema_for_claude(
+                        recovery_schema,
+                    )}},
                     **discovery_options,
                 )
                 recovery_audit["provider"] = {
@@ -11893,7 +11874,7 @@ def run_anthropic_detection_visual_registry_agent(
                     recovery_audit["disputed_regions"] = disputed
                     recovery_audit["aligned_after"] = {p:coverage_after.get(p,{}).get("matched",[]) for p in disputed}
                 replacement = _v641_reindex_batch_discovery_payload(
-                    replacement, batch_number=pages[0] if retry_same_task else len(v641_batches) + offset // page_limit + 1,
+                    replacement, batch_number=len(v641_batches) + offset // page_limit + 1,
                 )
                 _v8411_replace_discovery_pages(
                     proposal_raw_payload, replacement, pages=improved_pages,
