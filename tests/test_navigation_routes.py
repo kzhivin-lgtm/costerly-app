@@ -1103,7 +1103,7 @@ def test_file_review_publishes_persisted_naming_once_without_reloading_review():
     })
     assert ">308s</strong>" in forecast_markup
     assert "(F:" not in forecast_markup
-    assert 'data-costerly-forecast-seconds="295"' in forecast_markup
+    assert "data-costerly-forecast-seconds" not in forecast_markup
     assert file_review._publish_persisted_naming(
         run_id,
         {"status": "succeeded", "names": {object_id: "Different name"}},

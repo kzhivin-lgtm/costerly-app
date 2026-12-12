@@ -4363,7 +4363,6 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                                 0, Number(preUpload?.highestPercent || 0)
                             ),
                             lastUpdatedAtMs: Date.now(),
-                            uiForecastSeconds: 0,
                             observedStageId: '',
                             observedStageStartedAtElapsed: 0,
                             observedCompletedSeconds: 0,
@@ -4507,24 +4506,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     const completedDuration = stageDurations
                         .slice(0, activeStageIndex)
                         .reduce((sum, value) => sum + value, 0);
-                    const serverPreFusion = plan.stages.find(
-                        (item) => String(item.id || '') === 'pre_fusion'
-                    );
-                    const serverPreFusionSeconds = Math.max(
-                        0, Number(serverPreFusion?.expected_seconds || 0)
-                    );
                     const fullLapElapsedSeconds = browserElapsedSeconds();
-                    // The internal forecast describes the user-visible lap. The server plan starts
-                    // only after file transfer and the Streamlit handoff, so
-                    // add that already-observed interval exactly once.
-                    if (!state.uiForecastSeconds) {
-                        state.uiForecastSeconds = Math.max(
-                            1,
-                            Number(plan.forecast_seconds || totalDuration) + Math.max(
-                                0, fullLapElapsedSeconds - serverPreFusionSeconds
-                            )
-                        );
-                    }
                     // A completed stage is evidence about this file's actual
                     // provider speed. It may extend the remaining forecast,
                     // never reset the bar or pull it backwards. This keeps a
@@ -4552,13 +4534,6 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                                 state.observedCompletedSeconds / expectedCompleted
                             ))
                             : 1;
-                        const remainingExpected = stageDurations
-                            .slice(activeStageIndex)
-                            .reduce((sum, value) => sum + value, 0);
-                        state.uiForecastSeconds = Math.max(
-                            state.uiForecastSeconds,
-                            fullLapElapsedSeconds + remainingExpected * observedMultiplier
-                        );
                         state.stageExpectedSeconds = stageDurations[activeStageIndex] * observedMultiplier;
                         state.stageDisplayFloor = Math.max(
                             100 * completedDuration / totalDuration,
@@ -4622,15 +4597,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 function applyFinalElapsed(seconds) {
                     if (!Number.isFinite(seconds)) return;
                     document.querySelectorAll('[data-costerly-total-lap]').forEach((node) => {
-                        const state = window[STAGE_PROGRESS_STATE_KEY];
-                        const forecast = Number(
-                            state?.uiForecastSeconds || node.dataset.costerlyForecastSeconds || 0
-                        );
-                        const label = Math.round(seconds) + 's' + (
-                            Number.isFinite(forecast) && forecast > 0
-                                ? ` (F ${Math.round(forecast)}s)`
-                                : ''
-                        );
+                        const label = Math.round(seconds) + 's';
                         if (node.textContent !== label) node.textContent = label;
                     });
                 }

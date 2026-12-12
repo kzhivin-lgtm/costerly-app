@@ -234,3 +234,22 @@ pdf_page_inspection.inspect_native_pdf_pages = lambda *args, **kwargs: StalledRe
     assert result["sources"]["error"] == "inspection timeout"
     assert result["worker_telemetry"]["last_phase"] == "transfer"
     assert result["worker_telemetry"]["marks"]["transfer"]["stage"] == "sending_result"
+
+
+def test_rotated_page_frame_and_image_placement_use_the_displayed_pdf_grid():
+    import pymupdf
+    from agents.ocr_rendering import extract_native_pdf_graphic_regions
+
+    with pymupdf.open(stream=_sample_pdf(), filetype="pdf") as source:
+        page = source[1]
+        source_box = page.get_image_rects(page.get_images()[0][0])[0]
+        for degrees in (0, 90, 180, 270):
+            page.set_rotation(degrees)
+            rendered = source_box * page.rotation_matrix
+            expected = dict(zip(("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y"), map(round, rendered)))
+            inspection = inspect_native_pdf_pages(source.tobytes(), dpi=72)
+            profile = inspection["page_profiles"][1]
+            assert profile["page_size_points"] == {"width": page.rect.width, "height": page.rect.height}
+            for region in [inspection["graphic_regions"][0], extract_native_pdf_graphic_regions(source.tobytes(), dpi=72)[0]]:
+                assert region["bbox"] == expected
+                assert (region["source_page_width_points"],region["source_page_height_points"]) == (page.rect.width,page.rect.height)

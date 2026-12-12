@@ -76,7 +76,7 @@ export async function checkFileReviewLayout(core, frame, width) {
   assert.equal(geometry.markerSize,'28px');
   assert(!geometry.timingText.includes('background') && !geometry.timingText.includes('(F'));
   assert(geometry.timingText.includes('Naming') && geometry.timingText.includes('48s'));
-  assert.equal(geometry.forecast,'83','Keep internal forecast metadata');
+  assert.equal(geometry.forecast,null,'Retired forecast stays out of the DOM');
   assert.equal(await core.getByRole('textbox',{name:'Project name',exact:true}).inputValue(),'Unknown');
   assert.equal(await core.getByRole('textbox',{name:'Partner',exact:true}).inputValue(),'Unknown');
   assert.equal(await core.getByRole('textbox',{name:'Client',exact:true}).inputValue(),'Unknown');
@@ -92,7 +92,8 @@ export async function checkFileReviewLayout(core, frame, width) {
   const before=existsSync(metadataPath)?readFileSync(metadataPath,'utf8'):null;
   for(const name of ['Project name','Partner','Client']) {
     const field=core.getByRole('textbox',{name,exact:true});
-    await field.focus();assert.equal(await field.inputValue(),'','Focus clears the visible value');
+    await field.focus();assert.equal(await field.inputValue(),'Unknown','Focus preserves the visible value');
+    await field.fill('');
     await field.press('Tab');assert.equal(await field.inputValue(),'Unknown','Empty blur restores the value');
     await field.focus();await field.fill('Cancelled draft');await field.press('Escape');
     assert.equal(await field.inputValue(),'Unknown','Escape restores the prior canonical value');
@@ -126,7 +127,7 @@ export async function checkFileReviewLayout(core, frame, width) {
   await core.locator('#costerly-file-review-options').getByRole('option',{name:'Tverskaya',exact:true}).click();
   await acknowledgedProjectName('Tverskaya');
   assert.equal(await project.inputValue(),'Tverskaya','Explicit option commits the canonical name');
-  await project.focus();assert.equal(await project.inputValue(),'','A real prior name also clears on focus');
+  await project.focus();assert.equal(await project.inputValue(),'Tverskaya','A saved name remains editable in place');
   await project.press('Escape');assert.equal(await project.inputValue(),'Tverskaya','Escape restores a real name');
   await project.focus();await project.fill('Unknown');await project.press('Enter');
   await acknowledgedProjectName('Unknown');

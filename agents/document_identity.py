@@ -21,7 +21,7 @@ from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.document_boilerplate import is_document_boilerplate, is_software_brand_name
 
 
-DOCUMENT_IDENTITY_VERSION = "document_identity_v7_repeated_subject_not_sheet_metadata"
+DOCUMENT_IDENTITY_VERSION = "document_identity_v10_1_all_languages"
 DOCUMENT_IDENTITY_PROMPT_PATH = Path(__file__).parent / "prompts" / "document_identity_prompt.md"
 _FIELDS = ("project_name", "client", "design_partner", "author", "document_date")
 _CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
@@ -689,7 +689,7 @@ def validate_document_identity(
             raise ValueError("Document identity source page is invalid") from exc
         if not value or len(value) > 160:
             raise ValueError("Document identity value is invalid")
-        if is_document_boilerplate(value):
+        if re.search(r"</?(?:table|tr|td|th|br)\b", value, re.I) or is_document_boilerplate(value):
             normalized[field] = unknown_document_identity()[field]
             continue
         if value.casefold() == "unknown":
@@ -715,15 +715,41 @@ def validate_document_identity(
     return normalized
 
 
-def run_document_identity_call(*, page_images: list[bytes]) -> dict[str, Any]:
+def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, file_bytes=b"", file_name="") -> dict[str, Any]:
     """Extract document-level roles after object boundaries are locked."""
+    if not page_images and file_bytes:
+        if file_name.lower().endswith(".pdf"):
+            import pymupdf
+
+            with pymupdf.open(stream=file_bytes, filetype="pdf") as pdf:
+                page_images = [b""] * len(pdf)
+                for number in _sample_page_numbers(len(pdf)):
+                    page = pdf[number - 1]
+                    scale = min(2, 2200 / max(page.rect.width, page.rect.height))
+                    page_images[number - 1] = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale)).tobytes("jpeg")
+        else:
+            page_images = [file_bytes]
     crops, crop_audit = build_document_identity_title_block_crops(page_images)
-    if not crops:
-        return {
-            "model": "deterministic", "duration_seconds": 0.0,
-            "input_tokens": 0, "output_tokens": 0,
-            "identity": unknown_document_identity(), "crop_audit": crop_audit,
-        }
+    snippets = {}
+    for page, rows in _ocr_rows(ocr_package or {}):
+        lines = snippets.setdefault(page, [])
+        for cells in rows:
+            line = " ".join(cells)[:240]
+            if line and line not in lines and len(lines) < 24:
+                lines.append(line)
+    if page_images:
+        for page in _sample_page_numbers(len(page_images)):
+            if not page_images[page - 1]:
+                continue
+            from PIL import Image
+            with Image.open(BytesIO(page_images[page - 1])) as source:
+                overview = source.convert("RGB")
+                overview.thumbnail((1200, 1200))
+                output = BytesIO()
+                overview.save(output, "JPEG", quality=83)
+            crops.append({"page_number": page, "corner": "overview", "bytes": output.getvalue()})
+            crop_audit.append({"page_number": page, "corner": "overview"})
+
     model = str(
         get_secret("CLAUDE_DOCUMENT_IDENTITY_MODEL", DEFAULT_CLAUDE_DETECTION_MODEL)
         or DEFAULT_CLAUDE_DETECTION_MODEL
@@ -732,6 +758,8 @@ def run_document_identity_call(*, page_images: list[bytes]) -> dict[str, Any]:
         "type": "text",
         "text": "Return only schema JSON for document-level identity. The supplied images are title-block candidate crops.",
     }]
+    if snippets:
+        content.append({"type": "text", "text": json.dumps({"ocr_rows": snippets}, ensure_ascii=False)})
     for crop in crops:
         content.extend([
             {"type": "text", "text": json.dumps({
@@ -752,8 +780,8 @@ def run_document_identity_call(*, page_images: list[bytes]) -> dict[str, Any]:
     raw = json.loads(extract_text_from_claude_response(response))
     identity = validate_document_identity(
         raw,
-        allowed_pages={int(crop["page_number"]) for crop in crops},
-        allowed_corners={str(crop["corner"]) for crop in crops},
+        allowed_pages=set(snippets) | {int(crop["page_number"]) for crop in crops},
+        allowed_corners=({"ocr_rows"} if snippets else set()) | {str(crop["corner"]) for crop in crops},
     )
     usage = getattr(response, "usage", None)
     return {

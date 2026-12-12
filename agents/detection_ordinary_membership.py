@@ -115,6 +115,9 @@ def primary_request(request):
             + ". Apply the render rule above only to the remaining render IDs."
         )
     schema = prepared["output_config"]["format"]["schema"]
+    if "source_zones" in schema["properties"]:
+        from agents.detection_shared_sources import INSTRUCTION
+        prompt += "\n" + INSTRUCTION
     if "annotation_assignments" in schema["properties"]:
         prompt += "\n\n" + ANNOTATION_MEMBERSHIP_INSTRUCTION
     if "conflict_pair_decisions" in schema["properties"]:
@@ -521,6 +524,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             return []
 
     final = primary
+    final_recipe = (deepcopy(payload), original_semantics, original_merge)
     technical_ids = {
         canonical_ids[group] for group, (_, role) in views.items()
         if group in canonical_ids and role != "presentation_render"
@@ -559,6 +563,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 new_components = [row["visual_group_ids"] for row in audit(candidate)["proof_graph_components"]]
                 if all(len({old_groups[g] for g in component if g in old_groups}) <= 1 for component in new_components):
                     final = candidate
+                    final_recipe = (deepcopy(payload), original_semantics, merge_with_dimensions)
                     break
             if final is primary:
                 anchor_pairs = set()
@@ -585,6 +590,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                                for page in covered_pages)
                 ] + sorted(additional, key=lambda hypothesis: -len(hypothesis["evidence"]))
                 final = recompile(payload, compile_merge=merge_with_dimensions)
+                final_recipe = (deepcopy(payload), original_semantics, merge_with_dimensions)
 
         intermediate_usage = audit(final)
         components = technical_components(intermediate_usage)
@@ -631,8 +637,63 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                     return [edge for edge in base if edge_endpoints(edge) not in recovered_pairs] + accepted_recovery, ledger
 
                 final = recompile(payload, compile_semantics=validate_local, compile_merge=merge_local)
+                final_recipe = (deepcopy(payload), validate_local, merge_local)
     except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError) as exc:
         failures.append({"stage": "recompile", "error_type": type(exc).__name__})
+
+    from agents.detection_item_review import RULE, review_split_items
+
+    def read_mark(images, handoff, pages, schema):
+        from anthropic import APIError
+        try:
+            response, diagnostics = adapter.create_claude_message_streamed(
+                adapter.get_anthropic_client(), model=request["model"], max_tokens=2300, temperature=0,
+                system=[{"type":"text","text":RULE}],
+                messages=[{"role":"user","content":[*images, {"type":"text","text":handoff}]}],
+                output_config={"format":{"type":"json_schema","schema":schema}},
+                **{k:request[k] for k in ("max_stream_seconds","cancel_requested") if k in request},
+            )
+        except APIError as exc:
+            raise RuntimeError(type(exc).__name__) from exc
+        summary = adapter.summarize_detection_provider_call(
+            response=response, diagnostics=diagnostics, requested_model=request["model"],
+            prompt_characters=len(RULE), context_characters=len(handoff), image_count=len(images)//2,
+            image_bytes=sum(len(b["source"]["data"])*3//4 for b in images if b["type"]=="image"),
+        )
+        with lock:
+            calls.append({"stage":"printed_item_review","pages":pages,"message_id":response.id,**summary})
+        answer = (json.loads(adapter.extract_text_from_claude_response(response)).get("item_views",[])
+                  if response.stop_reason=="end_turn" else [])
+        return answer, {"status":response.stop_reason}
+
+    item_edges, item_audit = review_split_items(usage=audit(final), request=request, views=views,
+                                               canonical=canonical_ids, call=read_mark,
+                                               directions=(((ocr_package or {}).get("evidence") or {}).get("paired_ocr") or {}).get("directions"))
+    from agents.detection_shared_sources import reconcile_anchor_ownership
+    forbidden, owner_edges = reconcile_anchor_ownership(
+        audit(final).get("source_zones"), [*audit(final)["accepted_merge_edges"], *item_edges],
+        (audit(final).get("cross_sheet_review") or {}).get("printed_item_marks", {}),
+    )
+    item_edges.extend(owner_edges)
+    if item_edges or forbidden:
+        saved_payload, saved_semantics, saved_merge = final_recipe
+        def merge_item_edges(dimensions, semantics, **kwargs):
+            base, ledger = saved_merge(dimensions, semantics, **kwargs)
+            base = [e for e in base if e["relationship"] != "same_object_view" or edge_endpoints(e) not in forbidden]
+            prior = {edge_endpoints(e) for e in base if e["relationship"]=="same_object_view"}
+            added = [e for e in item_edges if edge_endpoints(e) not in prior | forbidden]
+            return [*base, *added], {**ledger, "printed_item_edges":added}
+
+        try:
+            candidate = recompile(saved_payload, compile_semantics=saved_semantics, compile_merge=merge_item_edges)
+            previous = {edge_endpoints(e) for e in audit(final)["accepted_merge_edges"]}
+            current = {edge_endpoints(e) for e in audit(candidate)["accepted_merge_edges"]}
+            if previous - forbidden <= current and not forbidden & current:
+                final = candidate
+            else:
+                failures.append({"stage":"printed_item_review","reason":"previous_proof_lost"})
+        except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError) as exc:
+            failures.append({"stage":"printed_item_review","error_type":type(exc).__name__})
 
     usage = final[2]
     raw = audit(final)
@@ -643,6 +704,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         "provider_calls": sorted(calls, key=lambda row: (row["stage"], row["pages"])),
         "dimension_anchor_pairs": sorted(anchor_pairs),
         "local_proven_edges": [edge_endpoints(edge) for edge in accepted_recovery],
+        "printed_item_review": item_audit,
+        "incompatible_mark_edges": sorted(forbidden),
         "failures": failures,
     }
     if calls:

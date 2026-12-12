@@ -30,9 +30,6 @@ from agents.schemas.detection_schema import DETECTION_COVERAGE_WARNING_PREFIX
 from agents.document_boilerplate import is_document_boilerplate, project_name_from_objects
 from agents.document_identity import (
     DOCUMENT_IDENTITY_VERSION,
-    document_identity_multilingual_signal,
-    derive_document_identity_from_ocr,
-    merge_document_identity_fallback,
     run_document_identity_call,
 )
 from agents.detection_page_images import (
@@ -51,7 +48,7 @@ from agents.naming_lab import (
     ensure_unique_object_ids,
     run_naming_lab_call,
 )
-from agents.ocr_comparison import OCRComparison
+from agents.ocr_comparison import ACTIVE_COMPARISON, OCRComparison
 from agents.ocr_rendering import (
     run_mistral_document_evidence_ocr,
 )
@@ -294,7 +291,7 @@ def _run_optional_ocr(
             file_bytes=file_bytes,
             bounded_delivery=True,
             expected_page_count=expected_page_count,
-            annotate_page_images=True,
+            annotate_page_images=comparison is None,
             **({"on_rendered_page": comparison.submit_page} if comparison else {}),
         )
     except Exception as exc:
@@ -516,6 +513,7 @@ def _run_deferred_document_identity(
     file_name: str,
     ocr_package: dict[str, Any],
     page_images: list[bytes] | None = None,
+    file_bytes: bytes = b"",
     naming_future: Future | None = None,
     detected_objects: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -524,21 +522,9 @@ def _run_deferred_document_identity(
     started = time.perf_counter()
     persistence_audit: list[dict[str, Any]] = []
     try:
-        result = derive_document_identity_from_ocr(ocr_package)
+        result = run_document_identity_call(page_images=page_images or [], ocr_package=ocr_package,
+                                            file_bytes=file_bytes, file_name=file_name)
         identity = result["identity"]
-        visual_fallback: dict[str, Any] | None = None
-        fallback_error = ""
-        language_signal = document_identity_multilingual_signal(ocr_package)
-        if page_images and bool(language_signal["eligible"]):
-            try:
-                visual_fallback = run_document_identity_call(page_images=page_images)
-                identity = merge_document_identity_fallback(
-                    identity, visual_fallback["identity"],
-                )
-            except Exception as exc:
-                # Identity is supplementary metadata. A visual fallback cannot
-                # invalidate Detection or discard the deterministic fields.
-                fallback_error = str(exc)
         fallback_audit: dict[str, Any] = {"applied": False, "wait_seconds": 0.0}
         if (str(identity["project_name"].get("value") or "unknown").casefold() == "unknown"
                 or identity["project_name"].get("source_label") == "ADDRESS_AS_PROJECT_FALLBACK"):
@@ -582,32 +568,15 @@ def _run_deferred_document_identity(
             company_id=company_id,
             run_id=run_id,
             file_name=file_name,
-            model=str((visual_fallback or result)["model"]),
+            model=str(result["model"]),
             prompt_version=DOCUMENT_IDENTITY_VERSION,
             started_at=started_at,
             finished_at=datetime.now(UTC).isoformat(),
-            duration_seconds=(
-                float(result["duration_seconds"])
-                + float((visual_fallback or {}).get("duration_seconds") or 0)
-            ),
+            duration_seconds=round(time.perf_counter() - started, 3),
             raw_usage={
-                "input_tokens": (
-                    int(result["input_tokens"])
-                    + int((visual_fallback or {}).get("input_tokens") or 0)
-                ),
-                "output_tokens": (
-                    int(result["output_tokens"])
-                    + int((visual_fallback or {}).get("output_tokens") or 0)
-                ),
-                "identity": identity,
-                "project_name_fallback": fallback_audit,
-                "crop_audit": (visual_fallback or result)["crop_audit"],
-                "visual_fallback": {
-                    "attempted": visual_fallback is not None or bool(fallback_error),
-                    "succeeded": visual_fallback is not None,
-                    "error": fallback_error,
-                    "language_signal": language_signal,
-                },
+                "input_tokens": result["input_tokens"], "output_tokens": result["output_tokens"],
+                "identity": identity, "project_name_fallback": fallback_audit,
+                "crop_audit": result["crop_audit"], "model_call_succeeded": True,
                 "persistence_audit": persistence_audit,
                 "deferred": True,
             },
@@ -816,6 +785,7 @@ def process_uploaded_rfq(
         page_count = initial_page_count or (len(pages) if isinstance(pages, list) and pages else None)
     emit_progress("Fusion and route started", page_count)
     detection_started = time.perf_counter()
+    comparison_token = ACTIVE_COMPARISON.set(comparison)
     try:
         detection_result = run_detection_agent(
             file_name=file_name,
@@ -846,6 +816,8 @@ def process_uploaded_rfq(
         if comparison:
             comparison.finish(ocr_package, [])
         raise
+    finally:
+        ACTIVE_COMPARISON.reset(comparison_token)
     detection_seconds = round(time.perf_counter() - detection_started, 3)
     naming_annotated_pages = detection_result.pop("_naming_annotated_pages", None)
     naming_source_crops = detection_result.pop("_naming_source_crops", None)
@@ -894,7 +866,15 @@ def process_uploaded_rfq(
         original_object_ids, (item["object_id"] for item in detection_result["detected_objects"]), strict=True,
     ))
     for usage_event in usage_events:
-        drawing_text = (usage_event.get("raw_usage") or {}).get("drawing_text")
+        raw = usage_event.get("raw_usage") or {}
+        contract = raw.get("source_zones")
+        if contract:
+            for zone in contract.get("zones", []):
+                zone["object_id"] = object_id_mapping[zone["object_id"]]
+            if "published_objects" in contract:
+                contract["published_objects"] = {object_id_mapping[oid]:views for oid,views in contract["published_objects"].items()}
+            ocr_package.setdefault("evidence", {})["source_zones"] = contract
+        drawing_text = raw.get("drawing_text")
         if drawing_text:
             ocr_package.setdefault("evidence", {})["drawing_text"] = {
                 key: [
@@ -955,18 +935,17 @@ def process_uploaded_rfq(
             if isinstance(naming_source_crops, dict) else None,
             provisional_project_name=str(detection_result["rfq_run"].get("project_name") or ""),
         )
-    if ocr_package or detection_result["detected_objects"]:
-        document_identity_future = _NAMING_EXECUTOR.submit(
-            _run_deferred_document_identity,
-            client=client,
-            company_id=company_id,
-            run_id=run_id,
-            file_name=file_name,
-            ocr_package=deepcopy(ocr_package),
-            page_images=deepcopy(page_images),
-            naming_future=naming_future,
-            detected_objects=deepcopy(detection_result["detected_objects"]),
-        )
+    document_identity_future = _NAMING_EXECUTOR.submit(
+        _run_deferred_document_identity,
+        client=client,
+        company_id=company_id,
+        run_id=run_id,
+        file_name=file_name,
+        ocr_package=deepcopy(ocr_package),
+        page_images=page_images, file_bytes=file_bytes,
+        naming_future=naming_future,
+        detected_objects=deepcopy(detection_result["detected_objects"]),
+    )
 
     ocr_seconds = float(ocr_package.get("processing_seconds") or 0)
     render_seconds = float(page_image_diagnostics.get("render_seconds") or 0)

@@ -83,9 +83,12 @@ def proof_digest(audit):
         if isinstance(value, list):
             return [normalized(v) for v in value]
         return value
-    return snapshot_digest(normalized({k: audit.get(k) for k in (
+    proof = {k: audit.get(k) for k in (
         'view_evidence_packages', 'dimension_inventory', 'coordinate_dimension_audit',
-        'v5_9_coordinate_frame_audit', 'document_dimension_unit_profile', 'dimension_graph_audit')}))
+        'v5_9_coordinate_frame_audit', 'document_dimension_unit_profile', 'dimension_graph_audit')}
+    if audit.get('source_zones'):
+        proof['source_zones'] = audit['source_zones']
+    return snapshot_digest(normalized(proof))
 
 
 def build_registry(*, company_id, run_id, source_sha256, audit):
@@ -106,6 +109,15 @@ def build_registry(*, company_id, run_id, source_sha256, audit):
             readings.append(fact)
             if fact.get('fact_id'):
                 memberships.setdefault(fact['fact_id'], set()).update([vid] if vid else [])
+    zones = {}
+    if contract := audit.get("source_zones"):
+        from agents.detection_shared_sources import zone_packages
+        zones = zone_packages(contract,audit.get("view_evidence_packages", ()),
+                              {f["page_number"]:f for f in audit.get("v5_9_coordinate_frame_audit",())},
+                              coordinate, readings)
+        for zone_id,zone in zones.items():
+            for fact in zone["source_facts"]:
+                memberships.setdefault(fact["fact_id"],set()).add(zone_id)
     issues = []
     for fact in readings:
         token = fact.get('fact_id')
@@ -163,6 +175,13 @@ def build_registry(*, company_id, run_id, source_sha256, audit):
             if missing:
                 record['reason'] = dict(code='unknown_source_reference', references=missing)
             measurements.append(record)
+    # Keep one canonical measurement and its aliases. The object adapter projects it
+    # into the owner's crop only when all its printed sources belong to that zone.
+    for record in measurements if zones else ():
+        refs = record["source_ids"]
+        if refs and all(ref in memberships for ref in refs):
+            eligible = set.intersection(*(memberships[ref] for ref in refs))
+            record["view_ids"] = sorted(set(record["view_ids"]) | (eligible & zones.keys()))
     by_id = {}
     for record in measurements:
         existing = by_id.get(record['id'])
@@ -178,7 +197,9 @@ def build_registry(*, company_id, run_id, source_sha256, audit):
                 source_sha256=source_sha256, revision=1, detection_proof_sha256=proof_digest(audit),
                 coordinate_frames=deepcopy(audit.get('v5_9_coordinate_frame_audit') or []),
                 views=[{k:deepcopy(p.get(k)) for k in ('visual_group_id','page_number','bbox')}
-                       for p in audit.get('view_evidence_packages', ())],
+                       for p in audit.get('view_evidence_packages', ())] + [
+                    {k:deepcopy(z[k]) for k in ('visual_group_id','page_number','bbox','source_id','role','object_id')}
+                    for z in zones.values()],
                 unit_context=unit_context,
                 observations=list(observations.values()), measurements=measurements, issues=issues)
 
@@ -216,6 +237,10 @@ def object_measurements(snapshot, obj):
     owned = {v['island_id'] for v in obj.get('islands', ())}
     source_map = obj.get('source_fact_mapping', {})
     result = []
+    islands_by_id = {i["island_id"]:i for i in obj.get("islands", ())}
+    observations = {r["id"]:r for r in snapshot.get("observations", ())} if any(
+        i.get("source_island_id") for i in islands_by_id.values()
+    ) else {}
     for record in snapshot.get('measurements', ()):
         views = owned.intersection(record.get('view_ids', ()))
         if not views or record.get('status') not in {'unbound', 'applied'} or record.get('value_mm') is None:
@@ -223,8 +248,17 @@ def object_measurements(snapshot, obj):
         refs = [source_map[s] for s in record['source_ids'] if s in source_map]
         if len(refs) != len(record['source_ids']):
             continue
-        result.append({**deepcopy(record), 'object_id': obj['object_id'], 'view_id': sorted(views)[0],
-                       'source_refs': refs})
+        view = sorted(views)[0]
+        reading = {**deepcopy(record), 'object_id': obj['object_id'], 'view_id': view, 'source_refs': refs}
+        island = islands_by_id[view]
+        if island.get("source_island_id") and reading.pop("normalized_bbox", None):
+            from agents.detection_shared_sources import KEYS, inside, rectangle
+            box = observations.get(record["source_ids"][0],{}).get("bbox")
+            if inside(box,island["bbox"]):
+                x,y,r,b = rectangle(island["bbox"])
+                reading["normalized_bbox"] = {k:(box[k]-origin)/size for k,origin,size in
+                                               zip(KEYS,(x,y)*2,(r-x,b-y)*2,strict=True)}
+        result.append(reading)
     return result
 
 

@@ -287,11 +287,6 @@ def render_processing_screen(company_id: str, *, trace=None) -> None:
         st.rerun()
 
     processing_plan = phase_state.get("progress_plan")
-    if isinstance(processing_plan, dict):
-        result.setdefault("timings", {})["forecast_seconds"] = int(
-            processing_plan["forecast_seconds"]
-        )
-
     # This marker intentionally starts before cache seeding and the existing
     # transition handshake. It lets File Review record the complete server-side
     # handoff without making either deferred worker part of this path.

@@ -1,5 +1,11 @@
 # Costerly AI Architecture
 
+## Document orientation
+
+Rotating the same source document, page, scan or drawing fragment must preserve its interpretation throughout Costerly. This applies across languages and supported input formats, including mixed orientations within a sheet. Text, dimensions and units, project identity, item ownership, references, quantities and estimating evidence should describe the same physical work. Screen-relative axes can change. A displayed box, polygon or leader must map back to the same source feature. Source orientation metadata and physical directions specified by the author remain part of the evidence.
+
+Verify this property with equivalent inputs at 0°, 90°, 180° and 270°, including PDF rotation metadata, rotated pixels and rotated regions on otherwise upright sheets. Compare the recognized content and ownership as well as the coordinates mapped back to the original. Distinguish deterministic coordinate checks from fresh provider recognition and downstream product verification.
+
 Costerly AI Streamlit should stay a thin UI shell.
 
 ```text

@@ -72,6 +72,14 @@ def targeted_region(page, evidence, fixed_views, google_words, raster_size):
                 and item.get("coordinate_basis") != "unlocalized" and _box(item.get("bbox"))]
     anchors = [(item["text"], _box(item.get("bbox"))) for item in evidence.get("numeric_labels", [])
                if item.get("page_number") == number and _box(item.get("bbox"))]
+    for item in evidence.get("text_blocks", []):
+        text = str(item.get("text") or "").strip()
+        position = _box(item.get("bbox"))
+        if item.get("page_number") == number and NUMBER.fullmatch(text) and position:
+            if item.get("source") == "native_pdf_text":
+                anchors.append((text,position))
+            else:
+                literals.append((text,position))
     for view in fixed_views:
         bounds = _box(view.get("bbox"))
         if view.get("page_number") != number or not bounds:
@@ -84,6 +92,9 @@ def targeted_region(page, evidence, fixed_views, google_words, raster_size):
             if value in other:
                 continue
             corroborated = any(v == value and _same_position(box, position) for v, position in anchors)
+            anchor_values = {v for v,position in anchors if _same_position(box,position)}
+            if anchor_values - {value}:
+                other.update(anchor_values - {value})
             if other or corroborated:
                 return {"reason": "conflicting_readings" if other else "missing_local_dimension_candidate",
                         "bbox": box, "view_id": view.get("visual_group_id"), "text": value,

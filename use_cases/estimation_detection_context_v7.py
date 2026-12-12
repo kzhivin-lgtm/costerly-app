@@ -148,11 +148,23 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
     objects, owned = [], set()
     packages_by_id = {p["visual_group_id"]: p for p in packages}
     frames = {f["page_number"]: f for f in audit.get("v5_9_coordinate_frame_audit", [])}
+    zone_contract = audit.get("source_zones")
+    zones = {}
+    replaced = set()
+    if zone_contract:
+        from agents.detection_shared_sources import zone_packages
+        zones = zone_packages(zone_contract, packages, frames, audit.get("coordinate_dimension_audit"),
+                              (audit.get("drawing_text") or {}).get("page_readings", ()))
+        replaced = set(zone_contract.get("replaced_sources", ()))
+        packages_by_id.update(zones)
     for row in inputs:
         payload = row["input_payload"]
+        oid = payload["object"]["object_id"]
+        candidates = [p for p in packages if p["visual_group_id"] not in replaced]
+        candidates.extend(p for p in zones.values() if p["object_id"] == oid and p["role"] == "depiction")
         islands = []
         for local in build_dimension_graph(input_row=row)["views"]:
-            matches = [p for p in packages if p["page_number"] == local["page_number"] and p["bbox"] == local["bbox"]]
+            matches = [p for p in candidates if p["page_number"] == local["page_number"] and p["bbox"] == local["bbox"]]
             if len(matches) != 1:
                 raise ValueError("missing/ambiguous exact island mapping")
             p = matches[0]
@@ -162,6 +174,9 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
             owned.add(sid)
             island = dict(island_id=sid, local_view_id=local["view_id"],
                           page_number=local["page_number"], bbox=deepcopy(local["bbox"]))
+            if sid in zones:
+                island.update(source_island_id=p["source_id"], source_bbox=deepcopy(p["source_bbox"]),
+                              detection_view_kind=p["representation_kind"], local_witness=p["witness"])
             if sid in view_kinds:
                 island["detection_view_kind"] = view_kinds[sid]
             frame = frames.get(local["page_number"])
@@ -175,6 +190,8 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
                 raise ValueError("published Detection island has no verified coordinate frame")
             islands.append(island)
         members = {i["island_id"] for i in islands}
+        if {p["visual_group_id"] for p in zones.values() if p["object_id"] == oid and p["role"] == "depiction"} - members:
+            raise ValueError("Published product is missing its Detection zone")
         selected = [deepcopy(h) for h in hypotheses if set(h["group_ids"]) <= members]
         covered = set().union(*(set(h["group_ids"]) for h in selected)) if selected else set()
         render_audit = (audit.get("semantic_ledger_audit") or {}).get("v7_11_presentation_render") or {}
@@ -214,11 +231,18 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
                             presentation_render_decisions=render_decisions,
                             source_fact_mapping={k:v for k,v in source_fact_mapping.items() if v in refs},
                             observation_aliases={k: v for k, v in aliases.items() if v in members}))
+        if zone_contract:
+            objects[-1]["source_references"] = [
+                {k:deepcopy(p[k]) for k in ("visual_group_id","page_number","bbox","source_id","source_bbox",
+                                           "representation_kind","role","mark","witness")}
+                for p in zones.values() if p["object_id"] == oid and p["role"] == "reference"]
     result = dict(contract_version=VERSION, run_id=event["run_id"], detection_event_id=event["id"],
                 source_audit_sha256=digest(audit),
                 compiler_version=(audit.get("v5_merge_audit") or {}).get("compiler_version"),
                 authority="Frozen membership; prior model observations support interpretation and must be checked against source pixels/text.",
                 objects=objects)
+    if zone_contract:
+        result["source_zone_version"] = zone_contract["contract_version"]
     if include_measurements:
         available = audit.get("dimension_inventory_valid") and isinstance(audit.get("dimension_inventory"), list)
         if not available and not published_partition:

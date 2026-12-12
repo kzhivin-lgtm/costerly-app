@@ -165,7 +165,7 @@ def _native_text_blocks_for_page(page: Any, *, page_number: int, dpi: int) -> li
 
 def _native_image_regions_for_page(page: Any, *, page_number: int, dpi: int) -> list[dict[str, Any]]:
     scale = dpi / 72
-    rotated_page = page.rect * page.rotation_matrix
+    rotated_page = page.rect
     seen_placements: set[tuple[int, float, float, float, float]] = set()
     regions: list[dict[str, Any]] = []
     for image_index, image in enumerate(page.get_images(full=True), start=1):
@@ -320,7 +320,7 @@ def inspect_native_pdf_pages(
         for page_index in range(1, page_count + 1):
             mark("read", "loading_page", page_number=page_index)
             page = document[page_index - 1]
-            page_rect = page.rect * page.rotation_matrix
+            page_rect = page.rect
             page_width, page_height = float(page_rect.width), float(page_rect.height)
 
             page_sources: dict[str, dict[str, Any]] = {}

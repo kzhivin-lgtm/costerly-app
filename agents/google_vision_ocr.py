@@ -34,3 +34,31 @@ def words(response):
                     polygon = [(v.get("x", 0), v.get("y", 0)) for v in vertices] if len(vertices) == 4 else []
                     yield {"text": "".join(s.get("text", "") for s in word.get("symbols", [])),
                            "polygon": polygon, "confidence": word.get("confidence")}
+
+
+def caption_lines(response):
+    """Keep caption text spanning multiple words, including author marks in RTL scripts."""
+    for page in response.get("fullTextAnnotation", {}).get("pages", ()):
+        for block in page.get("blocks", ()):
+            for paragraph in block.get("paragraphs", ()):
+                line = []
+                words_in_paragraph = paragraph.get("words", ())
+                for index, word in enumerate(words_in_paragraph):
+                    chars = word.get("symbols", ())
+                    if not chars:
+                        continue
+                    line.append(word)
+                    ending = chars[-1].get("property", {}).get("detectedBreak", {}).get("type")
+                    if index + 1 < len(words_in_paragraph) and ending not in {"EOL_SURE_SPACE", "LINE_BREAK"}:
+                        continue
+                    if len(line) > 1:
+                        reading = " ".join("".join(c.get("text","") for c in w["symbols"]) for w in line)
+                        if any(c.isalpha() for c in reading):
+                            polys = [w.get("boundingBox",{}).get("vertices",[]) for w in line]
+                            polygon = []
+                            if all(len(poly)==4 for poly in polys):
+                                xs = [v.get("x",0) for poly in polys for v in poly]
+                                ys = [v.get("y",0) for poly in polys for v in poly]
+                                polygon = [(min(xs),min(ys)),(max(xs),min(ys)),(max(xs),max(ys)),(min(xs),max(ys))]
+                            yield {"text":reading, "polygon":polygon,"confidence":None}
+                    line = []

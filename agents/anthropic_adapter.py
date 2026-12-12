@@ -28,6 +28,7 @@ from use_cases.cycle_facts.references import (
 )
 from use_cases.cycle_facts.units import decimal_length_factors
 
+from agents.detection_detail import PARENT_SCHEMA, verify_detail_parents, read_detail_batch
 from agents.detection_dimension_chains import PageDimensionSpans, build_dimension_chain_matches
 from agents.detection_pixel_outlines import measure_view_outlines, same_page_outline_context
 from agents.multilingual_evidence import multilingual_fallback_signal
@@ -294,7 +295,8 @@ DETECTION_V69_RECONCILIATION_MAX_ISLANDS = 10
 DETECTION_V5_MEMBERSHIP_CROP_MAX_SIDE = 768
 DETECTION_V627_SCOPE_SCOUT_MAX_TOKENS = 480
 DETECTION_V75_CONFLICT_RESOLVER_MAX_TOKENS = 2_048
-DETECTION_V75_CONFLICT_RESOLVER_MAX_TARGETS_PER_REQUEST = 12
+DETECTION_V75_CONFLICT_RESOLVER_TRUNCATION_RETRY_TOKENS = 4_096
+DETECTION_V75_CONFLICT_RESOLVER_MAX_TARGETS_PER_REQUEST = 3
 DETECTION_V75_CONFLICT_RESOLVER_CROP_MAX_SIDE = 1_200
 DETECTION_V75_CONFLICT_RESOLVER_CONTEXT_MAX_SIDE = 512
 DETECTION_V5_MEMBERSHIP_PAGE_CONTEXT_MAX_SIDE = 1024
@@ -432,6 +434,7 @@ DETECTION_VISUAL_REGISTRY_VISUAL_GROUPS_SCHEMA["items"]["properties"]["core_bbox
         "bottom_right_y": {"type": "integer", "minimum": 1},
     },
 }
+DETECTION_VISUAL_REGISTRY_VISUAL_GROUPS_SCHEMA["items"]["properties"]["detail_parent"] = PARENT_SCHEMA
 DETECTION_VISUAL_CLASSIFICATIONS_SCHEMA: dict[str, Any] = {
     "type": "array", "items": {"type": "object", "additionalProperties": False,
         "required": ["group_id", "evidence_class", "classification_reason"],
@@ -1471,7 +1474,7 @@ def build_detection_ocr_context(
 
 
 def build_detection_page_evidence_inventory(
-    ocr_package: dict[str, Any] | None,
+    ocr_package: dict[str, Any] | None, *, include_paired=True,
 ) -> list[dict[str, Any]]:
     """Create immutable, coordinate-bearing source facts for Registry.
 
@@ -1562,6 +1565,10 @@ def build_detection_page_evidence_inventory(
                 bbox=reading.get("bbox"), text=reading.get("text"),
                 kind=reading.get("kind") or f'literal:{reading.get("category") or "other"}',
             )
+    if include_paired:
+        for item in (evidence.get("paired_ocr") or {}).get("readings", ()):
+            add_fact(page_number=item["page_number"], source=item["source"], bbox=item["bbox"], text=item["text"],
+                     kind="text", image_context=({"coordinate_basis":"unlocalized"} if not item["bbox"] else None))
     return facts
 
 
@@ -3558,6 +3565,7 @@ def run_detection_v75_conflict_resolver(
     coordinate_frames: dict[int, dict[str, Any]],
     model: str,
     retry_invalid_targets: bool = True,
+    truncated_retry: bool = False,
     stream_message: Callable[..., Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Resolve a bounded conflict batch without exposing its provenance."""
@@ -3585,8 +3593,8 @@ legends, navigation references, generic whole-level plans, or other document
 administration. State the visual discriminator in `visual_witness`.
 
 Use `unresolved` only when the supplied pixels cannot support either result.
-For an admission, return a newly observed bbox and core_bbox in the declared
-FUSION page frame. Never copy a crop boundary merely because it was supplied.
+For an admission, return a newly observed bbox and core_bbox in the supplied
+target-crop pixel frame, with its own top-left at zero. Never copy a crop boundary merely because it was supplied.
 Return only schema JSON.
 """.strip()
     all_decisions: list[dict[str, Any]] = []
@@ -3668,6 +3676,9 @@ Return only schema JSON.
         invalid_target_errors: dict[str, str] = {}
         batch_diagnostics: list[str] = []
         retry_audit: dict[str, Any] | None = None
+        response_budget = (DETECTION_V75_CONFLICT_RESOLVER_TRUNCATION_RETRY_TOKENS
+                           if truncated_retry else DETECTION_V75_CONFLICT_RESOLVER_MAX_TOKENS)
+        stop_reason = None
         if crops:
             try:
                 content = _v75_conflict_resolver_content_blocks(
@@ -3676,7 +3687,7 @@ Return only schema JSON.
                 response, request_diagnostics = send(
                     get_anthropic_client(),
                     model=model,
-                    max_tokens=DETECTION_V75_CONFLICT_RESOLVER_MAX_TOKENS,
+                    max_tokens=response_budget,
                     temperature=DETECTION_VISUAL_REGISTRY_TEMPERATURE,
                     system=build_detection_system_content(prompt=prompt),
                     messages=[{"role": "user", "content": content}],
@@ -3684,6 +3695,7 @@ Return only schema JSON.
                         DETECTION_V75_CONFLICT_RESOLVER_SCHEMA,
                     )}},
                 )
+                stop_reason = getattr(response, "stop_reason", None)
                 provider_summary = summarize_detection_provider_call(
                     response=response,
                     diagnostics=request_diagnostics,
@@ -3733,7 +3745,7 @@ Return only schema JSON.
                 targets=retry_targets,
                 coordinate_frames=coordinate_frames,
                 model=model,
-                retry_invalid_targets=False,
+                retry_invalid_targets=False, stream_message=send, truncated_retry=stop_reason == "max_tokens",
             )
             decisions.extend(retry_decisions)
             invalid_target_errors = {
@@ -3758,6 +3770,7 @@ Return only schema JSON.
         all_decisions.extend(normalized)
         batches.append({
             "target_ids": [str(target["target_id"]) for target in batch_targets],
+            "max_tokens": response_budget, "stop_reason": stop_reason,
             "crop_audit": crop_audit,
             "provider": provider_summary,
             "error": batch_error,
@@ -9958,6 +9971,7 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
     geometry_guard = DiscoveryGeometryGuard(_normalize_registry_group_bboxes, _normalize_registry_group_core_bboxes)
     geometry_provider_calls = []
 
+    detail_checks, detail_calls = [], []
     if native_graphic_anchor_route:
         inventory_payload = {
             "visual_groups": native_graphic_anchor_inventory["raw_visual_groups"],
@@ -10020,6 +10034,11 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
                 model=selected_model, stream_message=create_claude_message_streamed,
                 count_input_tokens=_v641_count_input_tokens, provider_calls=geometry_provider_calls,
                 phase="source_degraded_inventory")
+            detail_checks, detail_calls = verify_detail_parents(
+                inventory_payload["visual_groups"], page_images, page_frames,
+                lambda content, ids: read_detail_batch(content, ids, model=selected_model,
+                                                       stream=create_claude_message_streamed),
+            )
             _page_coverage, inventory_visual_groups, _group_id_mapping = (
                 _prepare_detection_v5_source_degraded_visual_inventory(
                     raw_visual_groups=inventory_payload["visual_groups"],
@@ -10054,7 +10073,7 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
                     "error_message": str(exc),
                 },
             )
-            _add_geometry_call_usage(failure_usage, geometry_provider_calls)
+            _add_geometry_call_usage(failure_usage, [*geometry_provider_calls, *detail_calls])
             failure_usage["status"] = "failed"
             failure_usage["error_message"] = str(exc)
             raise DetectionVisualRegistryValidationError(
@@ -10253,7 +10272,7 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
                 "error_message": str(exc),
             },
         )
-        _add_geometry_call_usage(failure_usage, geometry_provider_calls)
+        _add_geometry_call_usage(failure_usage, [*geometry_provider_calls, *detail_calls])
         failure_usage["status"] = "failed"
         failure_usage["error_message"] = str(exc)
         raise DetectionVisualRegistryValidationError(
@@ -10309,6 +10328,8 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
         "representation_kind_normalization_audit": source_degraded_kind_audit,
         "discovery_geometry": geometry_guard.audit,
         "geometry_provider_calls": geometry_provider_calls,
+        "detail_parent_checks": detail_checks,
+        "detail_parent_provider_calls": detail_calls,
         "pairwise_audit": audit_summary,
         "full_page_review_input": (
             "full_rendered_pages_plus_immutable_native_graphic_anchor_overlays"
@@ -10333,7 +10354,7 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
         "rejected_positive_relation_edges": compiled["rejected_positive_relation_edges"],
         "positive_relation_edges": compiled["positive_relation_edges"],
     }
-    for call in geometry_provider_calls:
+    for call in [*geometry_provider_calls, *detail_calls]:
         provider = call.get("provider") or {}
         for key in ("input_tokens", "output_tokens"):
             audit[key] += int(provider.get(key) or 0)
@@ -10649,7 +10670,9 @@ def run_anthropic_detection_visual_registry_agent(
     document_dimension_unit_profile = (
         extract_detection_document_dimension_unit_profile(ocr_package)
     )
-    source_facts = build_detection_page_evidence_inventory(ocr_package)
+    source_facts = (build_detection_page_evidence_inventory(ocr_package, include_paired=False)
+                    if (ocr_package or {}).get("evidence", {}).get("paired_ocr")
+                    else build_detection_page_evidence_inventory(ocr_package))
     review_coordinate_frames, review_coordinate_frame_audit = (
         build_detection_v5_review_coordinate_frames(
             ocr_package=ocr_package,
@@ -11595,6 +11618,10 @@ def run_anthropic_detection_visual_registry_agent(
         }
         if proposal_retry_reason:
             truncated_pages.update(range(1, len(page_images) + 1))
+        from agents.detection_view_coverage import repair_review_scale
+        scale_repairs = repair_review_scale(proposal_raw_payload, candidate_regions, review_coordinate_frames)
+        if scale_repairs:
+            discovery_recovery_audit.append({"frame_repairs":scale_repairs,"pages":[r["page"] for r in scale_repairs],"recovered_pages":[]})
         classified_proposal, _ = _validate_and_apply_visual_registry_classifications(
             proposal_raw_payload, page_frames=review_coordinate_frames,
         )
@@ -11602,7 +11629,16 @@ def run_anthropic_detection_visual_registry_agent(
             classified_proposal, candidate_regions=candidate_regions,
             truncated_pages=truncated_pages,
         )
-        recovery_pages = sorted(omitted_discovery_pages | set(recall_recovery_pages))
+        from agents.detection_view_coverage import view_coverage, better_coverage
+        coverage_before = view_coverage(classified_proposal, candidate_regions)
+        coverage_gaps = {
+            page:row for page,row in coverage_before.items()
+            if set(row["combined"]) - set(row["matched"]) or row["clipped"]
+        }
+        # Keep supplemental discovery bounded; omitted pages retain the existing recovery path.
+        geometry_pages = sorted(coverage_gaps, key=lambda p: (-len(coverage_gaps[p]["combined"]),
+                                                              -len(coverage_gaps[p]["clipped"]), p))[:4]
+        recovery_pages = sorted(omitted_discovery_pages | set(recall_recovery_pages) | set(geometry_pages))
         verified_recovery_pages: set[int] = set()
         page_limit = DETECTION_V8411_DISCOVERY_RECOVERY_PAGES_PER_CALL
         for offset in range(0, len(recovery_pages), page_limit):
@@ -11620,6 +11656,15 @@ def run_anthropic_detection_visual_registry_agent(
                 "sections and details from rendered images, even when they depict the same item. "
                 "Use brief factual labels and give each distinct depiction its own box.",
             ))
+            disputed = {p:{k:coverage_gaps[p][k] for k in ("combined","clipped")}
+                        for p in pages if p in geometry_pages}
+            if disputed:
+                recovery_text += ("\nCheck the source regions below against the sheet pixels. A single coarse box may "
+                    "span several separately captioned drawings. Inspect each region, including adjoining returns or "
+                    "partial views outside the coarse box. Separate projections or disconnected drawing fragments when "
+                    "visually supported. Preserve the remaining original views. An inset or a feature of a single "
+                    "projection is not another view. Source IDs nominate areas; they do not specify how many views exist.\n"
+                    + json.dumps(disputed))
             recovery_schema = _bind_discovery_page_coverage(
                 bind_detection_candidate_region_exception_ids(proposal_schema, candidate_regions=local_candidates),
                 pages=pages,
@@ -11685,6 +11730,16 @@ def run_anthropic_detection_visual_registry_agent(
                     page for page in returned_pages
                     if page in omitted_discovery_pages or after[page] > before[page]
                 }
+                if disputed:
+                    coverage_after = view_coverage(classified_replacement, local_candidates)
+                    for page in disputed:
+                        if page in omitted_discovery_pages:
+                            continue
+                        improved_pages.discard(page)
+                        if better_coverage(coverage_before[page], coverage_after.get(page)):
+                            improved_pages.add(page)
+                    recovery_audit["disputed_regions"] = disputed
+                    recovery_audit["aligned_after"] = {p:coverage_after.get(p,{}).get("matched",[]) for p in disputed}
                 replacement = _v641_reindex_batch_discovery_payload(
                     replacement, batch_number=len(v641_batches) + offset // page_limit + 1,
                 )
@@ -11811,6 +11866,12 @@ def run_anthropic_detection_visual_registry_agent(
         page_images=page_images, visual_groups=proposal_for_review["visual_groups"],
         coordinate_frames=review_coordinate_frames,
     )
+    from agents.ocr_comparison import ACTIVE_COMPARISON
+    comparison = ACTIVE_COMPARISON.get()
+    if comparison is not None and ocr_package is not None:
+        comparison.enrich(ocr_package, proposal_for_review["visual_groups"], source_facts)
+    if (ocr_package or {}).get("evidence", {}).get("paired_ocr"):
+        source_facts = build_detection_page_evidence_inventory(ocr_package)
     sheet_annotations = annotation_regions(proposal_for_review["visual_groups"], source_facts)
     page_readings = classify_page_readings(proposal_for_review["visual_groups"], sheet_annotations, source_facts)
     page_annotation_receipts = summarize_page_annotation_receipts(ocr_package)
@@ -11825,6 +11886,15 @@ def run_anthropic_detection_visual_registry_agent(
             for group in groups:
                 if correction := role_corrections.get(group["group_id"]):
                     group["representation_kind"] = normalize_detection_view_kind(correction["role"])
+    detail_checks, detail_calls = verify_detail_parents(
+        proposal_for_review["visual_groups"], page_images, review_coordinate_frames,
+        lambda content, ids: read_detail_batch(content, ids, model=review_model, stream=stream_message),
+    )
+    detail_kinds = {row["view"]: row["kind"] for row in detail_checks}
+    for group in proposal_discovery_payload["visual_groups"]:
+        group.pop("detail_parent", None)
+        if group["group_id"] in detail_kinds:
+            group["representation_kind"] = detail_kinds[group["group_id"]]
     (
         v714_required_conflict_pairs,
         v714_conflict_membership_audit,
@@ -11977,6 +12047,23 @@ def run_anthropic_detection_visual_registry_agent(
         dict(row, visual_group_id=review_aliases[row["visual_group_id"]])
         if row.get("visual_group_id") in review_aliases else row for row in source_facts
     ] if review_aliases else source_facts
+    from agents.detection_shared_sources import add_review_schema, source_catalog, freeze_zones, INSTRUCTION
+    from agents.detection_cross_sheet import cross_sheet_pairs, add_authored_pairs, printed_item_marks
+    # Run on the primary ordinary Membership route, once the views have fixed frames.
+    scoped_review = (document_category == "ordinary_object_set" and not split_membership
+                     and not v635_ada_pair_local_membership_active and not v69_criteria_reconciliation_active)
+    zone_sources = source_catalog(review_groups) if scoped_review else {}
+    cross, fully_scored = {}, 0
+    if scoped_review and len({row["page_number"] for row in object_views}) > 1:
+        technical = [row for row in review_groups if row["evidence_class"] == "object_evidence"
+                     and not requires_technical_attachment(row.get("representation_kind"))]
+        packages = build_detection_view_evidence_packages(visual_groups=technical, source_facts=review_source_facts,
+                     group_bboxes={row["group_id"]:row["bbox"] for row in technical})
+        unit, _ = infer_detection_v5_bare_dimension_unit(packages, document_unit=document_dimension_unit_profile.get("unit") or "unknown")
+        inventory = build_detection_v5_dimension_fingerprints(packages, document_unit=unit, inventory_namespace="source")
+        pairs, fully_scored = cross_sheet_pairs(inventory, technical)
+        pairs = add_authored_pairs(pairs, page_readings, technical, review_aliases)
+        cross = {f"X{i}":row for i,row in enumerate(pairs,1)}
     review_pairs = [
         (review_aliases.get(left, left), review_aliases.get(right, right))
         for left, right in required_same_page_pairs
@@ -12004,7 +12091,23 @@ def run_anthropic_detection_visual_registry_agent(
     )
     if supplemental_handoff:
         review_handoff += "\n" + supplemental_handoff
-    review_prompt_with_membership_contract = review_prompt
+    item_marks = printed_item_marks(page_readings) if scoped_review else {}
+    if item_marks:
+        review_handoff += "\nAUTHOR ITEM-NUMBER FIELDS (candidate values, verify against page and crops):\n"
+        for page, marks in sorted(item_marks.items()):
+            review_handoff += f"P{page}: " + ", ".join(f"{m['mark']} [{m['label_ref']} {m['value_ref']}]" for m in marks) + "\n"
+        review_handoff += ("Where the same item number recurs on two sheets, inspect the corresponding item depictions. "
+                           "On a sheet with multiple item numbers identify each product and its depicted zones. "
+                           "If the products share all depictions use their distinct item marks with blank anchors. "
+                           "Record unresolved zones for marks that cannot be located. Do not invent an extra item from a view letter.")
+    if zone_sources:
+        review_handoff += "\nSOURCE RECTANGLES (page pixels; S IDs identify sources only):\n" + "\n".join(
+            f"{token} {row['group_id']} P{row['page_number']} {row['representation_kind']} {list(row['bbox'].get(k) for k in ('top_left_x','top_left_y','bottom_right_x','bottom_right_y'))}"
+            for token,row in zone_sources.items())
+    if cross:
+        review_handoff += "\nREQUIRED CROSS-SHEET PAIRS:\n" + "\n".join(
+            f"{token} {row['a']} {row['b']} fingerprint={row['score']} mark={row.get('author_mark','')}" for token,row in cross.items())
+    review_prompt_with_membership_contract = review_prompt + ("\n" + INSTRUCTION if zone_sources else "")
     if v637_ada_covered_pair_local_membership_active:
         review_prompt_with_membership_contract += (
             "\n\nV6.37 ADA COVERED PAIR-LOCAL MEMBERSHIP CONTRACT:\n"
@@ -12124,6 +12227,7 @@ def run_anthropic_detection_visual_registry_agent(
         if row["evidence_class"] == "object_evidence"
         and requires_technical_attachment(row.get("representation_kind"))
     )
+    add_review_schema(membership_review_schema, zone_sources, fixed_view_ids, cross)
     if fixed_view_ids:
         hypothesis_properties = membership_review_schema["properties"]["object_hypotheses"]["items"]["properties"]
         hypothesis_properties["group_ids"]["items"]["enum"] = fixed_view_ids
@@ -12339,6 +12443,21 @@ def run_anthropic_detection_visual_registry_agent(
     ]
     # An annotation response can be absent or malformed without invalidating the
     # independent object-partition response. Every annotation is still audited.
+    zone_proposals = review_raw_payload.pop("source_zones", []) if isinstance(review_raw_payload, dict) else []
+    local_zone_audit = []
+    if any(len(marks)>1 for marks in item_marks.values()):
+        from agents.detection_shared_sources import review_missing_zones, refined_zones
+        supplements, local_zone_audit = review_missing_zones(sources=zone_sources,marks_by_page=item_marks,
+            existing=zone_proposals, crops=review_crops,pages=review_page_context_images,model=review_model,
+            stream=stream_message,client=get_anthropic_client(),frames=review_coordinate_frames,aliases=review_aliases)
+        zone_proposals = refined_zones(zone_proposals, supplements)
+    pair_results = review_raw_payload.pop("cross_sheet_results", []) if isinstance(review_raw_payload, dict) else []
+    cross_answers = {}
+    for row in pair_results:
+        token = row.get("pair")
+        if token in cross:
+            cross_answers[token] = ({"verdict":"unresolved","witness":"duplicate answer"} if token in cross_answers
+                                    else {"verdict":row["verdict"],"witness":row["witness"]})
     annotation_proposals = (
         review_raw_payload.pop("annotation_assignments", [])
         if isinstance(review_raw_payload, dict) else []
@@ -12695,6 +12814,8 @@ def run_anthropic_detection_visual_registry_agent(
         ),
         "v5_9_review_crop_audit": membership_crop_audit,
         "presentation_role_review": role_review_audit,
+        "detail_parent_checks": detail_checks,
+        "detail_parent_provider_calls": detail_calls,
         "v5_9_review_page_context_audit": review_page_context_audit,
         "v6_41_review_context_transport": v641_review_context_audit,
         "v8_4_5_global_batched_assembly_scope": copy.deepcopy(
@@ -13376,6 +13497,25 @@ def run_anthropic_detection_visual_registry_agent(
                 for row in presentation_render_decision_audit
             ]
             render_ledger["accepted_edge_count"] += len(recovered_edges)
+        zone_contract = None
+        if zone_proposals:
+            canonical = {**group_id_mapping, **{alias:group_id_mapping[raw] for raw,alias in review_aliases.items()
+                                                if raw in group_id_mapping}}
+            zone_contract = freeze_zones(zone_sources, zone_proposals, review_aliases, canonical, item_marks)
+            # Quarantine reference edges before connected components: a path through a
+            # shared drawing otherwise joins the owners even if Membership kept them apart.
+            by_source = {}
+            for z in zone_contract["proposals"]:
+                by_source.setdefault(z["source_id"],set()).add(z["anchor"] or ("mark",z["mark"]))
+            shared_ids = {sid for sid,owners in by_source.items() if len(owners)>1}
+            reference_pairs = {frozenset((z["source_id"],z["anchor"])) for z in zone_contract["proposals"]
+                               if z["role"] == "reference" and z["anchor"]}
+            def shared_edge(edge):
+                endpoints = frozenset((edge["group_id_a"],edge["group_id_b"]))
+                return bool(shared_ids & endpoints or endpoints in reference_pairs)
+            zone_contract["excluded_merge_edges"] = [e for e in accepted_merge_edges if shared_edge(e)]
+            accepted_merge_edges = [e for e in accepted_merge_edges if not shared_edge(e)]
+            positive_relation_edges = [e for e in positive_relation_edges if not shared_edge(e)]
         reference_links = []
         rejected_relation_candidates = list(semantic_ledger_audit["rejected"])
         dimension_package_candidate_components = (
@@ -13610,7 +13750,7 @@ def run_anthropic_detection_visual_registry_agent(
             finished_at=diagnostics["request_finished_at"],
             request_diagnostics=failure_diagnostics,
         )
-        _add_geometry_call_usage(failure_usage, geometry_provider_calls)
+        _add_geometry_call_usage(failure_usage, [*geometry_provider_calls, *detail_calls])
         failure_usage["status"] = "failed"
         failure_usage["error_message"] = str(exc)
         raise DetectionVisualRegistryValidationError(
@@ -13627,6 +13767,17 @@ def run_anthropic_detection_visual_registry_agent(
                 group_id_mapping.get(view, view) if isinstance(view, str) else view
                 for view in proposal["view_ids"]
             ]
+    if scoped_review:
+        inverse_alias = {alias:raw for raw,alias in review_aliases.items()}
+        canonical = dict(group_id_mapping)
+        canonical.update({alias:group_id_mapping[raw] for alias,raw in inverse_alias.items() if raw in group_id_mapping})
+        diagnostics["shared_source_review"] = local_zone_audit
+        diagnostics["cross_sheet_review"] = {"printed_item_marks":item_marks,"fully_scored":fully_scored, "pairs":[
+            {**row,"a":canonical.get(row["a"],row["a"]),"b":canonical.get(row["b"],row["b"]),
+             **cross_answers.get(token, {"verdict":"unresolved","witness":"missing answer"})}
+            for token,row in cross.items()]}
+        if zone_contract:
+            diagnostics["source_zones"] = zone_contract
     diagnostics["drawing_text"] = {
         "view_ocr": [],
         "page_readings": page_readings,
@@ -13756,12 +13907,14 @@ def run_anthropic_detection_visual_registry_agent(
         diagnostics["single_page_coverage_reconciled_object_ids"] = reconciled_object_ids
     usage = build_agent_usage_event(agent_name="detection",operation="rfq_detection_visual_registry",company_id=company_id,run_id=None,file_name=file_name,object_id=None,object_name=None,model=review_model,prompt_version=prompt_version,response=review_response,started_at=diagnostics["request_started_at"],finished_at=diagnostics["request_finished_at"],request_diagnostics=diagnostics)
     provider_call_usages = [
+        *(entry["provider"] for entry in local_zone_audit if "provider" in entry),
         *diagnostics["v6_13_proposal_truncation_retry"]["attempts"],
         *diagnostics["v6_41_review_truncation_retry"]["attempts"],
         *(entry["provider"] for entry in discovery_recovery_audit if "provider" in entry),
     ]
     if same_sheet_review is not None:
         provider_call_usages.append(same_sheet_review["provider"])
+    provider_call_usages.extend(row["provider"] for row in detail_calls if "provider" in row)
     provider_call_usages.extend(row["provider"] for row in role_review_audit if "provider" in row)
     provider_call_usages.extend(
         row["provider"] for row in diagnostics.get("same_sheet_render_review", {}).get("sheets", [])

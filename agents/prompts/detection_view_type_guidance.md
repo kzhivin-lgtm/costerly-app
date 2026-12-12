@@ -34,10 +34,16 @@ type. Keep the Island even when its type is unknown.
 - `assembly_view`: a drawing specifically explaining component connections or assembly.
 - `exploded_view`: components visibly separated to explain how they assemble.
 - `technical_drawing`: construction drawing whose projection cannot be established.
-- `detail`: an explicitly enlarged/local connection or part clarification when
-  a more specific projection is not supported. It needs local-detail evidence,
-  such as a detail marker or a focused joint. A smaller drawing, material
-  callouts or placement beside another item do not establish a detail relation.
+- `detail`: a particular part of a larger depicted assembly, shown with additional
+  construction information. Identify the parent view, the specific physical region
+  it depicts, and what the child clarifies there. A matching callout or distinctive
+  joint geometry can locate the part. A different orientation, section, enlarged
+  whole plan or the word "detail" alone cannot establish nesting. If the parent
+  or added information is unclear, use the supported projection or `technical_drawing`.
+  For a proposed detail include `detail_parent` when the output schema supports it:
+  the parent PDF page (1-based), area [left,top,right,bottom] in that whole page's
+  0..1000 frame, the shared feature, the added construction information, and the
+  child's best projection if nesting is unconfirmed. Omit this field for other views.
 - `interior_view`: inside viewpoint when no more specific projection is supported.
 - `exterior_view`: outside viewpoint when no more specific projection is supported.
 - `presentation_render`: photograph or photographic appearance visualization;

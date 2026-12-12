@@ -85,7 +85,7 @@ def test_project_fallback_is_short_and_never_a_transport_or_notice(names, expect
 def _worker(monkeypatch, *, project='unknown', source_label='', future=None, objects=None, saved='unknown'):
     identity = unknown_document_identity()
     identity['project_name'].update(value=project, source_label=source_label)
-    monkeypatch.setattr(rfq_processing, 'derive_document_identity_from_ocr', lambda _: {
+    monkeypatch.setattr(rfq_processing, 'run_document_identity_call', lambda **_: {
         'identity': identity, 'model': 'test', 'duration_seconds': 0, 'input_tokens': 0, 'output_tokens': 0, 'crop_audit': [],
     })
     state = {'project_name': saved}

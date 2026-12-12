@@ -121,7 +121,7 @@ def extract_native_pdf_graphic_regions(
         regions: list[dict[str, Any]] = []
         for page_index, page in enumerate(document):
             scale = dpi / 72
-            rotated_page = page.rect * page.rotation_matrix
+            rotated_page = page.rect
             seen_placements: set[tuple[int, float, float, float, float]] = set()
             for image_index, image in enumerate(page.get_images(full=True), start=1):
                 xref = int(image[0])
@@ -665,7 +665,7 @@ def run_mistral_document_evidence_ocr(
             if not rendered_page_sizes:
                 raise RuntimeError("PDF contains no renderable pages")
             recognized = (
-                delivery.collect(allow_partial=annotate_page_images) if delivery is not None
+                delivery.collect(allow_partial=annotate_page_images or on_rendered_page is not None) if delivery is not None
                 else [future.result() for future in as_completed(ocr_futures)]
             )
     except Exception:

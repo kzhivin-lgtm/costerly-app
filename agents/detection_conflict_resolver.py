@@ -154,6 +154,10 @@ def build_detection_conflict_targets(
         if (bbox := _bbox(group.get("bbox"))) is not None:
             object_boxes.append((page_number, bbox))
 
+    from agents.detection_view_coverage import view_coverage, area, overlap, rectangle
+    coverage = view_coverage(dict(visual_groups=visual_groups,classifications=classifications),candidate_regions)
+    combined = {key for row in coverage.values() if set(row["combined"])-set(row["matched"])
+                for key in row["combined"]}
     targets: list[dict[str, Any]] = []
     for candidate in candidate_regions:
         if not isinstance(candidate, dict):
@@ -166,13 +170,21 @@ def build_detection_conflict_targets(
         candidate_id = str(candidate.get("candidate_region_id") or "")
         if not candidate_id or bbox is None:
             continue
-        has_object_evidence = any(
-            object_page == page_number and _overlaps(bbox, object_bbox)
-            for object_page, object_bbox in object_boxes
-        )
-        if has_object_evidence:
+        def covered(other):
+            if candidate.get("basis") != "mistral_graphic_region":
+                return _overlaps(bbox, other)
+            first, second = rectangle(bbox), rectangle(other)
+            if not first or not second:
+                return False
+            intersect = overlap(first, second)
+            return intersect >= .30 * area(first) or intersect >= .65 * area(second)
+        has_object_evidence = any(object_page == page_number and covered(object_bbox)
+                                  for object_page, object_bbox in object_boxes)
+        if candidate_id in combined:
+            trigger = "contained_independent_regions"
+        elif has_object_evidence:
             continue
-        if candidate.get("role") == "coverage_only":
+        elif candidate.get("role") == "coverage_only":
             trigger = "coverage_only_without_object_evidence"
         elif candidate.get("basis") == "mistral_graphic_region":
             trigger = "graphic_region_without_object_evidence"
@@ -327,4 +339,30 @@ def apply_detection_conflict_admissions(
             })
             audit_row["admitted_group_id"] = group_id
         audit.append(audit_row)
+    # Only replace the coarse parent after independent reads verify every contained source.
+    from agents.detection_view_coverage import area, overlap, rectangle
+    parents = {}
+    for g in payload["visual_groups"]:
+        parent = rectangle(g.get("bbox"))
+        if not parent:
+            continue
+        parts = [t for t in targets if t["trigger"]=="contained_independent_regions"
+                 and t["page_number"]==g["page_number"] and overlap(parent,rectangle(t["bbox"])) >= .82*area(rectangle(t["bbox"]))]
+        if len(parts)>=2:
+            parents[g["group_id"]] = parts
+    discard = set()
+    rows = {a["target_id"]:a for a in audit}
+    for gid, parts in parents.items():
+        confirmed = [rows[t["target_id"]] for t in parts if t["target_id"] in rows and rows[t["target_id"]].get("admitted_group_id")]
+        if len(confirmed)==len(parts):
+            discard.add(gid)
+            for row in confirmed:
+                row["replaced_coarse_view"] = gid
+        else:
+            for row in confirmed:
+                discard.add(row["admitted_group_id"])
+                row["retained_coarse_view"] = gid
+    if discard:
+        for key in ("visual_groups","classifications"):
+            result[key] = [g for g in result[key] if g["group_id"] not in discard]
     return result, audit

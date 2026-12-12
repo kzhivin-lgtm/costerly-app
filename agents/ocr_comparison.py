@@ -1,6 +1,9 @@
 """Observe a paired OCR run without putting experimental reads on the File Review path."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
+
+ACTIVE_COMPARISON = ContextVar("active_paired_ocr", default=None)
 from datetime import UTC, datetime
 import gzip
 from hashlib import sha256
@@ -57,11 +60,12 @@ class OCRComparison:
         self.run_id = f"run_{uuid4().hex}"
         self.key = get_secret("GOOGLE_VISION_API_KEY")
         self.inputs = {}
+        self.fusion = None
 
     def _event(self, operation, model, metadata, status, cost=None):
         event = {"company_id": self.company_id, "run_id": self.run_id, "file_name": self.file_name,
                  "agent_name": "ocr_comparison", "operation": operation, "model": model,
-                 "prompt_version": "detection_v10_paired_ocr", "status": status,
+                 "prompt_version": "detection_v10_1_fused_ocr", "status": status,
                  "input_tokens": 0, "output_tokens": 0, "total_cost_usd": cost,
                  "raw_usage": {"source_sha256": self.digest, "cost_category": "detection", **metadata}}
         insert_agent_usage_event(self.client, event)
@@ -83,9 +87,15 @@ class OCRComparison:
                 cost = GOOGLE_UNIT_USD
                 readings = list(vision.words(response))
                 meta["word_count"] = len(readings)
+                readings.extend(vision.caption_lines(response))
                 meta["cost_basis"] = "list_estimate_before_monthly_allowance"
             else:
                 response = run_mistral_ocr(file_name="crop.png", file_bytes=data, profile=OCR_PROFILE_VIEW)
+                pages = response.get("pages") or []
+                dims = pages[0].get("dimensions", {}) if pages else {}
+                readings = [{**item,"reading_size":(dims["width"],dims["height"])}
+                            for item in (response.get("evidence") or {}).get("literal_items", ())
+                            if dims.get("width") and dims.get("height")]
                 units = int(response.get("usage", {}).get("pages_processed", 0))
                 cost = calculate_ocr_page_cost_usd(model=model, pages_processed=units,
                                                    annotated_pages=units)["total_cost_usd"]
@@ -115,14 +125,29 @@ class OCRComparison:
             return
         self.inputs[number] = (data, PRIMARY.submit(self._read, "google", "page", number, data, monotonic()))
 
+    def enrich(self, package, groups, base_facts):
+        if self.fusion is None:
+            from agents.ocr_pair_fusion import merge_readings
+            views = [{**g,"visual_group_id":g["group_id"]} for g in groups if g["evidence_class"] == "object_evidence"]
+            rows = []
+            self._finish(package.get("pages", []),package.get("evidence") or {},
+                         package.get("ocr_delivery") or {},views,rows)
+            self.fusion = merge_readings(rows,base_facts)
+        package.setdefault("evidence", {})["paired_ocr"] = self.fusion
+
     def finish(self, package, usage_events):
+        if self.fusion is not None:
+            package.setdefault("evidence", {})["paired_ocr"] = self.fusion
+            return
+
         views = next(((e.get("raw_usage") or {}).get("view_evidence_packages", []) for e in usage_events
                       if e.get("operation") == "rfq_detection_visual_registry"), [])
         # Read only stable source sections. Later runtime stages add other evidence to the package.
         return COLLECT.submit(self._finish, package.get("pages", []), package.get("evidence") or {},
                               package.get("ocr_delivery") or {}, views)
 
-    def _finish(self, pages, evidence, delivery, views):
+    def _finish(self, pages, evidence, delivery, views, rows=None):
+        from agents.ocr_pair_fusion import project_readings
         summary = {"expected_pages": self.page_count, "rendered_pages": sorted(self.inputs),
                    "mistral_delivery_outcome": delivery.get("outcome"), "pages": [], "rereads": []}
         try:
@@ -142,6 +167,14 @@ class OCRComparison:
                 row["identical_primary_pixels"] = any(r["image_sha256"] == google["image_sha256"] for r in successes)
                 row["annotation_profile_delivered"] = any(r["profile"] == "annotated_page_evidence" for r in successes)
                 summary["pages"].append(row)
+                if rows is not None and google.get("raster_size"):
+                    dims = (page or {}).get("dimensions") or {}
+                    size = (dims.get("width"), dims.get("height"))
+                    if all(size):
+                        rows.extend(project_readings("google","page",number,readings,size,google["raster_size"]))
+                    else:
+                        rows.extend(dict(page_number=number,text=r["text"],bbox=None,source="google_page",
+                                         coordinate_basis="unlocalized") for r in readings if r.get("text"))
                 if page and google.get("raster_size"):
                     region = targeted_region(page, evidence, views, readings, google["raster_size"])
                     if region:
@@ -158,7 +191,15 @@ class OCRComparison:
                 crop = output.getvalue()
                 for provider in ("google", "mistral"):
                     futures.append(REREADS.submit(self._read, provider, "crop", number, crop, monotonic(), region))
-            summary["rereads"] = [future.result()[0] for future in futures]
+            for future in futures:
+                receipt, readings = future.result()
+                summary["rereads"].append(receipt)
+                if rows is not None and readings:
+                    number = receipt["page_number"]
+                    dims = by_page[number]["dimensions"]
+                    size = summary["pages"][sorted(self.inputs).index(number)]["google"]["raster_size"]
+                    rows.extend(project_readings(receipt["provider"],"crop",number,readings,
+                                (dims["width"],dims["height"]),size,receipt["region"]["page_pixels"]))
             summary["deferred_reread_pages"] = [n for _, n, _ in sorted(candidates)[MAX_REREADS:]]
             summary["missing_rendered_pages"] = sorted(set(range(1, (self.page_count or len(pages)) + 1)) - self.inputs.keys())
             receipts = [row["google"] for row in summary["pages"]] + summary["rereads"]

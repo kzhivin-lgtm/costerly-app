@@ -106,6 +106,12 @@ def build_estimation_input(
     pages = tuple(ref["page_number"] for ref in page_refs)
     evidence = dict(ocr_package.get("evidence") or {})
     drawing_text = evidence.get("drawing_text") or {}
+    contract = evidence.get("source_zones") or {}
+    zones_by_page = {}
+    for zone in contract.get("zones", ()):
+        page_number = contract["sources"][zone["source_id"]]["page_number"]
+        zones_by_page.setdefault(page_number, []).append(zone)
+    physical_boxes = {page["page_number"]:page["regions"] for page in page_refs}
     annotation_ids_by_source: dict[tuple, set[str]] = {}
 
     def text_key(item):
@@ -128,6 +134,15 @@ def build_estimation_input(
             if owners is not None and object_id not in owners:
                 continue
             page_number = int(item["page_number"])
+            if page_number in zones_by_page and owners is None:
+                from agents.detection_shared_sources import inside
+                box = item.get("bbox")
+                zones = zones_by_page[page_number]
+                owned = physical_boxes[page_number]
+                if not any(inside(box, region) for region in owned) or any(
+                    z["role"] == "depiction" and z["object_id"] != object_id and inside(box,z["bbox"]) for z in zones
+                ):
+                    continue
             items.append({
                 **dict(item),
                 "block_ref": ocr_source_ref(ocr_event_id, page_number, ref_prefix, item_index),

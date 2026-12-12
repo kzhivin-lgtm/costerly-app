@@ -1,0 +1,72 @@
+"""Reproject both OCR providers into the frozen page frame and retain disagreements."""
+from collections import defaultdict
+from math import isfinite, atan2, degrees
+import re
+
+from agents.detection_shared_sources import KEYS, rectangle
+
+
+def project_readings(provider, stage, number, readings, page_size, raster_size, window=None):
+    pw, ph = page_size
+    w, h = raster_size
+    left, top, right, bottom = window or (0, 0, w, h)
+    result = []
+    for item in readings:
+        value = str(item.get("text") or "").strip()
+        if not value:
+            continue
+        polygon = item.get("polygon", [])
+        if polygon:
+            xs, ys = zip(*polygon)
+            bounds = [min(xs), min(ys), max(xs), max(ys)]
+        else:
+            bounds = rectangle(item.get("bbox"))
+        iw, ih = item.get("reading_size") or (right-left, bottom-top)
+        box = None
+        if (bounds and iw and ih and all(isfinite(v) for v in bounds) and
+                0 <= bounds[0]<bounds[2]<=iw and 0<=bounds[1]<bounds[3]<=ih):
+            box = dict(zip(KEYS, [round((base + v*extent/size)*page/raster) for base,v,extent,size,page,raster in
+                           zip((left,top)*2,bounds,(right-left,bottom-top)*2,(iw,ih)*2,(pw,ph)*2,(w,h)*2,strict=True)]))
+            if not rectangle(box):
+                box = None
+        result.append(dict(page_number=number,text=value,bbox=box,source=provider+"_"+stage,
+                           coordinate_basis="page_pixels" if box else "unlocalized"))
+        if (box and provider == "google" and stage == "page" and len(polygon)==4
+                and item.get("confidence") is not None and sum(c.isalpha() for c in value)>=3):
+            dx,dy = (polygon[1][i]-polygon[0][i] for i in (0,1))
+            angle = degrees(atan2(dy,dx))
+            quadrant = round(angle/90)
+            if (dx or dy) and abs(angle-90*quadrant)<12:
+                result[-1]["reading_quarter_turn"] = quadrant % 4
+    return result
+
+
+def merge_readings(rows, base_facts):
+    # An exact token at approximately the same location can corroborate an existing source.
+    # Use size-sensitive overlap so a paragraph cannot absorb an arbitrary word.
+    by_text = defaultdict(list)
+    def key(row):
+        return row["page_number"], " ".join(row["text"].split()).casefold()
+    def same(a, b):
+        if not a or not b:
+            return False
+        overlap = max(0,min(a[2],b[2])-max(a[0],b[0]))*max(0,min(a[3],b[3])-max(a[1],b[1]))
+        return overlap >= .55*max((a[2]-a[0])*(a[3]-a[1]),(b[2]-b[0])*(b[3]-b[1]))
+    for fact in base_facts:
+        by_text[key(fact)].append((rectangle(fact.get("bbox")), fact["fact_id"]))
+    kept, corroboration = [], defaultdict(set)
+    for row in rows:
+        bbox = rectangle(row.get("bbox"))
+        matches = [ref for pos,ref in by_text[key(row)] if same(pos,bbox)]
+        if len(matches) == 1:
+            corroboration[matches[0]].add(row["source"])
+            continue
+        ref = f"paired-{len(kept)+1}"
+        kept.append({**row,"reading_id":ref})
+        by_text[key(row)].append((bbox,ref))
+    directions=defaultdict(list)
+    for r in rows:
+        if "reading_quarter_turn" in r:
+            b=rectangle(r["bbox"])
+            directions[str(r["page_number"])].append([(b[0]+b[2])/2,(b[1]+b[3])/2,r["reading_quarter_turn"]])
+    return {"directions":dict(directions),"readings":kept, "corroboration":{r:sorted(lanes) for r,lanes in corroboration.items()}}

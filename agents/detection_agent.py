@@ -1199,6 +1199,16 @@ def run_detection_agent(
         == "conflicting_caption_quantities_preserved_default"
         and str(item.get("object_id") or "")
     }
+    if raw_registry_usage.get("source_zones") and not assembly_set_audit.get("applied"):
+        from agents.detection_shared_sources import publish_zones
+        contract = raw_registry_usage["source_zones"]
+        publish_zones(contract, registry, _visual_map)
+        if contract.get("zones") and drawing_text:
+            published_views = [*_visual_map["visual_groups"], *_visual_map.get("_registry_owned_evidence", ())]
+            drawing_text["annotation_bindings"] = bind_sheet_annotations(
+                drawing_text["annotation_regions"], drawing_text["annotation_proposals"], registry, published_views)
+        if contract.get("zones"):
+            contract["published_objects"] = {o["object_id"]:list(o["visual_group_ids"]) for o in registry["objects"]}
     registry = _enforce_shared_track_door_system_quantity(registry)
     _validate_registry_evidence_pages(registry, page_count=len(registry_images))
     presentation_visual_map, presentation_evidence_audit = (
