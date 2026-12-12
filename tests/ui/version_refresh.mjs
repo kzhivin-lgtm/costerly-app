@@ -108,13 +108,29 @@ try{
  await rfqFrame.evaluate(() => top.postMessage({type:'costerly:detection-progress', value:65}, '*'));
  await tab.waitForFunction(t => document.title === t + ' 65%', visibleTitle);
  await rfqFrame.evaluate(build => render('file_review', build), initialBuild);
- await tab.waitForFunction(t => document.title === t + ' ✓', visibleTitle);
+ await tab.waitForFunction(t => document.title === t + ' ✅', visibleTitle);
  await visibility(false);
  assert.equal(await tab.title(), visibleTitle);
  await visibility(true);
  assert.equal(await tab.title(), visibleTitle);
+ // A failed Processing receipt can immediately be followed by File Review.
+ // Its red cross survives the handoff and is acknowledged only on return.
+ await rfqFrame.evaluate(() => {
+   top.postMessage({type:'costerly:rfq-upload-selected',cycleId:'next'}, '*');
+   top.postMessage({type:'costerly:detection-progress',value:'failed'}, '*');
+   render('file_review');
+ });
+ await tab.waitForFunction(t => document.title === t + ' ❌', visibleTitle);
+ await visibility(false);
+ await visibility(true);
+ assert.equal(await tab.title(), visibleTitle);
+ await rfqFrame.evaluate(()=>render('objects'));
+ for (const [value, suffix] of [['47','47%'], ['failed','❌'], ['12','12%'], ['complete','✅']]) {
+   await rfqFrame.evaluate(value=>top.postMessage({type:'costerly:calculation-progress',estimateId:'test',value},'*'),value);
+   await tab.waitForFunction(t=>document.title===t,visibleTitle+' '+suffix);
+ }
  await tab.close();
- passed("Background title tracks integer progress, then completion until return");
+ passed("Background tab reports progress, success and failure for both stages");
  let delayed=await browser.newPage();lastPage=delayed;scenario='delayed_ready';deliveries=0;publishedBuild=serverBuild=initialBuild;
  await delayed.goto('http://127.0.0.1:8797/');
  assert.equal(await delayed.locator('#app-loading-mask').getAttribute('role'),'status');

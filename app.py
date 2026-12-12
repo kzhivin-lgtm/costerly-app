@@ -318,7 +318,8 @@ def _signal_ready(trace, screen: str, *, company_id: str | None = None) -> None:
         screen,
         trace_id=trace.trace_id,
         run_id=trace.run_id,
-        metrics=trace.summary(),
+        metrics={**trace.summary(), **({"rfq_processing_failed": True}
+                 if screen == "file_review" and st.session_state.get("processing_error") else {})},
         route=_browser_route(screen, company_id=company_id),
         reset_scroll=bool(st.session_state.pop("_reset_scroll_on_ready", False)),
     )

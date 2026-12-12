@@ -167,7 +167,7 @@
       })();
     </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="detection-v10.10-b20261213001237-membership-plans" />
+    <meta name="costerly-wrapper-version" content="detection-v10.10-b20261213003308-tab-status" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -365,7 +365,7 @@
         initialStatus.className = 'costerly-workflow-status';
         initialStatus.innerHTML = 'Loading<span class="costerly-waiting-dots">…</span>';
         initialMask.replaceChildren(initialStatus);
-        const BUILD_VERSION = "detection-v10.10-b20261213001237-membership-plans";
+        const BUILD_VERSION = "detection-v10.10-b20261213003308-tab-status";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
@@ -429,42 +429,51 @@
         let calculationTab = {id: "", progress: null};
         const iconLinks = [...document.querySelectorAll('link[rel~="icon"]')];
         const originalIcon = iconLinks[0].getAttribute("href");
-        let iconImage, lastIconValue;
+        const successMark = "✅";
+        const failureMark = "❌";
+        function terminalTabValue(value) {
+          return value === successMark || value === failureMark;
+        }
+        let lastIconValue = null;
         function drawTabIcon(value) {
           if (value === lastIconValue) return;
-          if (!value) {
-            for (const link of iconLinks) {
-              link.type = "image/svg+xml";
-              link.href = originalIcon;
-            }
-          } else {
-            if (!iconImage) {
-              iconImage = new Image();
-              iconImage.onload = drawTabTitle;
-              iconImage.src = originalIcon;
-            }
-            if (!iconImage.naturalWidth) return;
+          let href = originalIcon;
+          if (value) {
             const canvas = document.createElement("canvas");
             canvas.width = canvas.height = 64;
             const ctx = canvas.getContext("2d");
-            ctx.drawImage(iconImage, 10, 10, 44, 44);
-            ctx.lineWidth = 6;
-            ctx.strokeStyle = "#7E47C4";
-            ctx.beginPath();
-            const fraction = value === "✓" ? 1 : parseInt(value, 10) / 100;
-            ctx.arc(32, 32, 28, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * fraction);
-            ctx.stroke();
-            const url = canvas.toDataURL();
-            for (const link of iconLinks) {
-              link.type = "image/png";
-              link.href = url;
+            // A tab favicon is usually 16px. Use the whole square for the
+            // two digits. The adjacent title retains the readable percent sign.
+            if (terminalTabValue(value)) {
+              ctx.strokeStyle = value === successMark ? "#188038" : "#D93025";
+              ctx.lineWidth = 10;
+              ctx.lineCap = ctx.lineJoin = "round";
+              ctx.beginPath();
+              if (value === successMark) {
+                ctx.moveTo(9, 33); ctx.lineTo(25, 49); ctx.lineTo(55, 14);
+              } else {
+                ctx.moveTo(14, 14); ctx.lineTo(50, 50);
+                ctx.moveTo(50, 14); ctx.lineTo(14, 50);
+              }
+              ctx.stroke();
+            } else {
+              ctx.font = "bold 55px Arial, sans-serif";
+              ctx.fillStyle = "#7E47C4";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText(value.slice(0, -1), 32, 34, 63);
             }
+            href = canvas.toDataURL("image/png");
+          }
+          for (const link of iconLinks) {
+            link.type = value ? "image/png" : "image/svg+xml";
+            link.href = href;
           }
           lastIconValue = value;
         }
         function drawTabTitle() {
-          if (!document.hidden && tabProgress === "✓") tabProgress = null;
-          if (!document.hidden && calculationTab.progress === "✓") calculationTab.progress = null;
+          if (!document.hidden && terminalTabValue(tabProgress)) tabProgress = null;
+          if (!document.hidden && terminalTabValue(calculationTab.progress)) calculationTab.progress = null;
           const progress = lastReadyScreen === "objects" ? calculationTab.progress : tabProgress;
           const visible = document.hidden ? progress : null;
           document.title = visible === null ? normalTabTitle : normalTabTitle + " " + visible;
@@ -851,15 +860,20 @@
             if (typeof estimateId !== "string" || !estimateId) return;
             if (calculationTab.id !== estimateId) calculationTab = {id: estimateId, progress: null};
             if (typeof value === "string" && /^(?:0|[1-9][0-9]?)$/.test(value)) calculationTab.progress = value + "%";
-            else if (value === "complete" && calculationTab.progress !== null) calculationTab.progress = "✓";
-            else if (value === "failed" || value === "idle") calculationTab.progress = null;
+            else if (value === "complete" && calculationTab.progress !== null) calculationTab.progress = successMark;
+            else if (value === "failed" && calculationTab.lastValue !== "failed") calculationTab.progress = failureMark;
+            else if (value === "idle") calculationTab.progress = null;
+            calculationTab.lastValue = value;
             drawTabTitle();
             return;
           }
           if (event.origin === appOrigin && event.source === frame.contentWindow &&
               event.data?.type === "costerly:detection-progress") {
             const value = event.data.value;
-            if (value === null) tabProgress = null;
+            if (value === "failed") {
+              if (!processingTitleFinished || tabProgress === successMark) tabProgress = failureMark;
+              processingTitleFinished = true;
+            } else if (value === null && !processingTitleFinished) tabProgress = null;
             else if (!processingTitleFinished && Number.isInteger(value) && value >= 0 && value <= 99)
               tabProgress = value + "%";
             drawTabTitle();
@@ -907,11 +921,6 @@
           }
           if (event.origin === appOrigin && event.data?.type === "costerly:runtime-failure" &&
               event.data.traceId === traceId) {
-            if (lastReadyScreen === "processing") {
-              tabProgress = null;
-              processingTitleFinished = true;
-              drawTabTitle();
-            }
             reportBrowserFailure(event.data);
             return;
           }
@@ -940,7 +949,7 @@
           ) {
             uploadSelectionPending = false;
             processingTitleFinished = true;
-            tabProgress = null;
+            tabProgress = failureMark;
             drawTabTitle();
             mark("browser.upload_callback_timeout", {
               status: "timeout",
@@ -1203,7 +1212,9 @@
             if (runId) readyRunIds.add(runId);
             const screen = event.data.screen || "unknown";
             if (screen === "file_review") {
-              if (!processingTitleFinished && tabProgress !== null) tabProgress = "✓";
+              if (event.data.metrics?.rfq_processing_failed) {
+                if (!processingTitleFinished || tabProgress === successMark) tabProgress = failureMark;
+              } else if (!processingTitleFinished && tabProgress !== null) tabProgress = successMark;
               processingTitleFinished = true;
             } else if (screen === "processing") {
               processingTitleFinished = false;

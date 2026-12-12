@@ -4601,7 +4601,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     const stage = activeProcessingStage();
                     if (!stage) {
                         if (processingErrorIsActive()) {
-                            publishTabProgress(null);
+                            publishTabProgress('failed');
                             finalizeElapsed(seconds);
                             removeShell();
                             return;
@@ -4610,7 +4610,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         return;
                     }
                     if (stage.dataset.processingFailed === 'true') {
-                        publishTabProgress(null);
+                        publishTabProgress('failed');
                         finalizeElapsed(seconds);
                         removeShell();
                         return;
@@ -5017,7 +5017,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         applyFinalElapsed(Number(window[LAST_ELAPSED_SECONDS_KEY]));
                     }
                     if (processingErrorIsActive()) {
-                        publishTabProgress(null);
+                        publishTabProgress('failed');
                         const startedAt = Number(window[ELAPSED_STARTED_AT_KEY] || 0);
                         if (startedAt) {
                             finalizeElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
