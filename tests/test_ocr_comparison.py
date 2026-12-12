@@ -9,7 +9,7 @@ from PIL import Image
 import pytest
 
 from agents import google_vision_ocr as vision, ocr_comparison as paired
-from agents.ocr_reread import targeted_region
+from agents.ocr_reread import repeated_region, targeted_region
 from agents.detection_view_text import format_supplemental_membership
 from config import calculate_ocr_page_cost_usd
 
@@ -128,3 +128,15 @@ def test_marked_captions_survive_prior_context_assignment_and_pricing_distinguis
     assert 'P11 [SF8] (1, 9, 22, 11) "חזית A [08]"' in handoff
     assert calculate_ocr_page_cost_usd(model="mistral-ocr-4-1", pages_processed=13,
                                        annotated_pages=11)["total_cost_usd"] == "0.063000"
+
+def test_repeated_uneven_grid_is_reread_only_when_positions_repeat():
+    def item(x, y):
+        return {"text": "100", "category": "dimension", "bbox_1000": {"x1": x, "y1": y}}
+
+    items = [item(x, y) for x in (1, 4, 19, 55) for y in (5, 13, 60, 80)]
+    page = {"images": [{**box(1, 1, 160, 90), "image_annotation": {"literal_items": items}}]}
+    assert repeated_region(page) is None
+    items.extend(items[:5])
+    decision = repeated_region(page)
+    assert decision["text"] == "100" and decision["count"] == 21
+    assert len(items) == 21

@@ -12,8 +12,13 @@ NUMBER = re.compile(r"[Ø⌀R]?\d+(?:[.,]\d+)?", re.I)
 
 
 def _regular_run(points):
-    """At least four distinct evenly spaced origins on a row, column or diagonal."""
+    """Check a regularly stepped line or a repeated Cartesian grid of numeric labels."""
+    total = len(points)
     points = sorted(set(points))
+    xs = {x for x, _ in points}
+    ys = {y for _, y in points}
+    if min(len(xs), len(ys)) >= 4 and len(points) == len(xs) * len(ys) and total > len(points):
+        return True
     steps = [(b[0] - a[0], b[1] - a[1]) for a, b in pairwise(points)]
     return any(steps[i] == steps[i + 1] == steps[i + 2] for i in range(len(steps) - 2))
 
