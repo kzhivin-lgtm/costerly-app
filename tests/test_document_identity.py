@@ -56,6 +56,18 @@ def test_document_identity_requires_an_explicit_visible_label_for_known_value():
         )
 
 
+def test_citation_on_an_absent_role_keeps_other_supported_document_fields():
+    identity = unknown_document_identity()
+    identity["project_name"] = dict(value="Project Y", source_page=1, source_corner="overview", source_label="Project")
+    identity["design_partner"] = dict(value="Example Design Studio", source_page=1, source_corner="ocr_rows",
+                                      source_label="design studio")
+    identity["client"] = dict(value="Unknown", source_page=1, source_corner="overview", source_label="Client")
+    result = validate_document_identity(identity, allowed_pages={1}, allowed_corners={"overview", "ocr_rows"})
+    assert result["client"] == unknown_document_identity()["client"]
+    assert result["project_name"] == identity["project_name"]
+    assert result["design_partner"] == identity["design_partner"]
+
+
 def test_visual_identity_fallback_fills_only_unknown_deterministic_fields():
     deterministic = unknown_document_identity()
     deterministic["project_name"] = {

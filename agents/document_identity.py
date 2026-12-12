@@ -693,8 +693,7 @@ def validate_document_identity(
             normalized[field] = unknown_document_identity()[field]
             continue
         if value.casefold() == "unknown":
-            if source_page != 0 or source_corner or source_label:
-                raise ValueError("Unknown document identity cannot cite a source")
+            # An absent value has no citation, even if the reader cited where it looked.
             normalized[field] = unknown_document_identity()[field]
             continue
         if source_page not in allowed_pages or source_corner not in allowed_corners or not source_label:

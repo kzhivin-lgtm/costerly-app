@@ -11,7 +11,8 @@ only when its label or role and value are visibly bound in the same title-block
 entry.
 
 Return `unknown` for a field unless the role and value are visibly explicit.
-For every populated field, cite the page, crop corner, and exact visible field
+For each unknown field set source_page to 0 and both source_corner and source_label
+to empty strings. For every populated field, cite the page, crop corner, and exact visible field
 label or role in `source_label`.
 
 - `project_name` prefers a value explicitly labelled Project, Project Name, or

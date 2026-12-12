@@ -92,8 +92,7 @@ export async function checkFileReviewLayout(core, frame, width) {
   const before=existsSync(metadataPath)?readFileSync(metadataPath,'utf8'):null;
   for(const name of ['Project name','Partner','Client']) {
     const field=core.getByRole('textbox',{name,exact:true});
-    await field.focus();assert.equal(await field.inputValue(),'Unknown','Focus preserves the visible value');
-    await field.fill('');
+    await field.click();assert.equal(await field.inputValue(),'','Clicking the Unknown default starts an empty editor');
     await field.press('Tab');assert.equal(await field.inputValue(),'Unknown','Empty blur restores the value');
     await field.focus();await field.fill('Cancelled draft');await field.press('Escape');
     assert.equal(await field.inputValue(),'Unknown','Escape restores the prior canonical value');
@@ -128,7 +127,11 @@ export async function checkFileReviewLayout(core, frame, width) {
   await acknowledgedProjectName('Tverskaya');
   assert.equal(await project.inputValue(),'Tverskaya','Explicit option commits the canonical name');
   await project.focus();assert.equal(await project.inputValue(),'Tverskaya','A saved name remains editable in place');
+  await project.press('Home');await project.press('ArrowRight');await project.press('X');
+  assert.equal(await project.inputValue(),'TXverskaya','A real name can be edited at the caret');
   await project.press('Escape');assert.equal(await project.inputValue(),'Tverskaya','Escape restores a real name');
+  await project.focus();await project.fill('');await project.press('Tab');
+  assert.equal(await project.inputValue(),'Tverskaya','An empty blur restores the previous real name');
   await project.focus();await project.fill('Unknown');await project.press('Enter');
   await acknowledgedProjectName('Unknown');
   return geometry;
