@@ -428,3 +428,41 @@ def test_page_delivery_journal_precedes_detection_even_when_detection_fails(monk
             file_name="drawing.pdf", file_bytes=b"original PDF", company_id="fixture", runtime_trace=trace,
             progress_callback=lambda label, count, _metadata: progress.append((label, count)),
         )
+
+
+@pytest.mark.parametrize("slow_first", [True, False])
+def test_stalled_headers_get_at_most_one_identical_annotated_request(monkeypatch, slow_first):
+    bodies = []
+
+    async def handler(request):
+        bodies.append(request.content)
+        if slow_first and len(bodies) == 1:
+            await asyncio.sleep(1)
+        return ocr_response()
+
+    install_mock(monkeypatch, handler)
+    monkeypatch.setattr(delivery, "_HEADER_HEDGE_SECONDS", 0.02)
+    with delivery.MistralOCRStage(1, 1) as stage:
+        stage.submit(0, "p.png", b"page", delivery.OCR_PROFILE_ANNOTATED_PAGE)
+        assert len(stage.collect()) == 1
+    assert len(set(bodies)) == 1
+    assert stage.delivery["request_count"] == len(bodies) == (2 if slow_first else 1)
+    if slow_first:
+        receipt = stage.delivery["attempts"][0]["pages"][0]
+        assert receipt["hedge"]["winner"] == "duplicate"
+        assert receipt["hedge"]["other_request"]["outcome"] == "cancelled"
+        assert receipt["profile"] == delivery.OCR_PROFILE_ANNOTATED_PAGE
+
+
+def test_slow_body_after_headers_is_not_duplicated(monkeypatch):
+    class SlowBody(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            await asyncio.sleep(.05)
+            yield ocr_response().content
+
+    install_mock(monkeypatch, lambda req: httpx.Response(200, stream=SlowBody()))
+    monkeypatch.setattr(delivery, "_HEADER_HEDGE_SECONDS", .01)
+    with delivery.MistralOCRStage(1, 1) as stage:
+        stage.submit(0, "p.png", b"page", delivery.OCR_PROFILE_ANNOTATED_PAGE)
+        assert len(stage.collect()) == 1
+    assert stage.delivery["request_count"] == 1

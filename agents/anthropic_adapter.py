@@ -1230,6 +1230,23 @@ def create_claude_message_streamed(
         wire, allowed_facts = compact_membership_reference_enums(config["format"]["schema"])
         if allowed_facts:
             prepared = {**prepared, "output_config": {**config, "format": {**config["format"], "schema": wire}}}
+    def validate_response(response, diagnostics):
+        if not allowed_facts or response.stop_reason != "end_turn":
+            return response, diagnostics
+        payload = json.loads(extract_text_from_claude_response(response))
+        if (membership_stage == "focused" and set(payload) == {"same_page_witnesses"}
+                and "verdict" in schema["properties"]["same_page_witnesses"]["items"]["properties"]):
+            from agents.detection_membership_wire import isolate_invalid_pair_references
+            rejected = isolate_invalid_pair_references(payload, allowed_facts)
+            if rejected:
+                block = next(b for b in response.content if b.type == "text")
+                response = response.model_copy(update={"content": [
+                    block.model_copy(update={"text": json.dumps(payload, ensure_ascii=False)})]})
+                diagnostics["invalid_reference_rows"] = rejected
+        else:
+            validate_compact_membership_references(payload, allowed_facts)
+        return response, diagnostics
+
     if membership_stage is not None:
         schema = prepared["output_config"]["format"]["schema"]
         receipt = {
@@ -1303,16 +1320,12 @@ def create_claude_message_streamed(
                     preserve_model=preserve_model, on_stream_phase=on_stream_phase,
                     cancel_requested=cancel_requested,
                 )
-                if allowed_facts and fallback_response.stop_reason == "end_turn":
-                    validate_compact_membership_references(json.loads(extract_text_from_claude_response(fallback_response)), allowed_facts)
-                return fallback_response, fallback_usage
+                return validate_response(fallback_response, fallback_usage)
             raise rejection from exc
         raise RuntimeError(
             f"Claude API returned HTTP {exc.status_code}: {exc.message}"
         ) from exc
 
-    if allowed_facts and response.stop_reason == "end_turn":
-        validate_compact_membership_references(json.loads(extract_text_from_claude_response(response)), allowed_facts)
     total_seconds = time.perf_counter() - started
     finished_at = _utc_now_iso()
     generation_seconds = (
@@ -1321,7 +1334,7 @@ def create_claude_message_streamed(
         else None
     )
 
-    return response, {
+    return validate_response(response, {
         **({"membership_request": {**receipt, "provider_request_id": request_id}} if receipt else {}),
         "request_id": request_id,
         "request_started_at": started_at,
@@ -1339,7 +1352,7 @@ def create_claude_message_streamed(
         "stream_event_count": stream_event_count,
         "text_delta_count": text_delta_count,
         "streaming": True,
-    }
+    })
 
 
 def retry_membership_with_smaller_grammar(client, rejection, request, **stream_options):

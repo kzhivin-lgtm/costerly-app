@@ -6,6 +6,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from uuid import uuid4
 from copy import deepcopy
 from datetime import UTC, datetime
+from decimal import Decimal
 from hashlib import sha256
 from typing import Any
 import json
@@ -151,6 +152,12 @@ def _runtime_event(
             input_tokens=int(usage.get("input_tokens") or 0),
             output_tokens=int(usage.get("output_tokens") or 0),
         )
+        attempts = usage.get("provider_attempts") if agent_name == "naming" else None
+        if attempts and len(attempts) > 1:
+            charges = [calculate_llm_cost_usd(model=model, input_tokens=row["input_tokens"],
+                                             output_tokens=row["output_tokens"]) for row in attempts]
+            costs = {key: str(sum(Decimal(row[key]) for row in charges)) if
+                     all(row[key] is not None for row in charges) else None for key in costs}
     elif agent_name == "ocr":
         provider_usage = usage.get("provider_usage")
         if not isinstance(provider_usage, dict):
@@ -1010,10 +1017,17 @@ def process_uploaded_rfq(
     ocr_cost = _usage_cost_total([ocr_event])
     tc1 = round((detection_token_cost or 0) + (ocr_cost or 0), 6)
     ocr_event_id = None
+    receipt = {"status": "pending", "estimated_cost_usd": ocr_event.get("total_cost_usd"),
+               "page_count": len(ocr_package.get("pages") or [])}
+    cycle_event["raw_usage"]["primary_ocr_persistence"] = receipt
     try:
         ocr_event_id = insert_agent_usage_event_returning_id(client, ocr_event)
     except Exception as exc:
+        receipt.update(status="failed", error_type=type(exc).__name__,
+                       code=str(getattr(exc, "code", ""))[:80])
         print(f"[Estimation] Could not persist OCR handoff event: {exc}")
+    else:
+        receipt["status"] = "saved" if ocr_event_id else "missing_id"
     original = None
     original_wait_started = time.perf_counter()
     try:

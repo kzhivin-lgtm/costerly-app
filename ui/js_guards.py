@@ -4372,11 +4372,19 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     return state;
                 }
 
+                let lastTabProgress = null;
+                function publishTabProgress(value) {
+                    if (value === lastTabProgress) return;
+                    lastTabProgress = value;
+                    window.top.postMessage({type: 'costerly:detection-progress', value}, '*');
+                }
+
                 function writeProgress(percent) {
                     const progressNode = visibleProgressNode(null);
                     if (!progressNode) return;
                     const width = Math.max(0, Math.min(100, Number(percent || 0))).toFixed(2) + '%';
                     if (progressNode.style.width !== width) progressNode.style.width = width;
+                    publishTabProgress(Math.max(0, Math.min(99, Math.floor(Number(percent) || 0))));
                 }
 
                 function advanceProgress(state, targetPercent) {
@@ -4578,6 +4586,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     const stage = activeProcessingStage();
                     if (!stage) {
                         if (processingErrorIsActive()) {
+                            publishTabProgress(null);
                             finalizeElapsed(seconds);
                             removeShell();
                             return;
@@ -4586,6 +4595,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         return;
                     }
                     if (stage.dataset.processingFailed === 'true') {
+                        publishTabProgress(null);
                         finalizeElapsed(seconds);
                         removeShell();
                         return;
@@ -4992,6 +5002,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         applyFinalElapsed(Number(window[LAST_ELAPSED_SECONDS_KEY]));
                     }
                     if (processingErrorIsActive()) {
+                        publishTabProgress(null);
                         const startedAt = Number(window[ELAPSED_STARTED_AT_KEY] || 0);
                         if (startedAt) {
                             finalizeElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));

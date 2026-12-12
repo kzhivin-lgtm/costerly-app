@@ -89,6 +89,32 @@ async function boot(mode='matching',initialScreen='upload'){
 }
 function passed(message){results.push(message);console.log('Passed scenario',results.length,message);}
 try{
+ const tab = await boot('matching', 'processing');
+ await matched(tab);
+ const rfqFrame = await coreFrame(tab);
+ const visibleTitle = await tab.title();
+ async function visibility(hidden) {
+   await tab.evaluate(value => {
+     Object.defineProperty(document, 'hidden', {configurable:true, value});
+     document.dispatchEvent(new Event('visibilitychange'));
+   }, hidden);
+ }
+ await rfqFrame.evaluate(() => top.postMessage({type:'costerly:detection-progress', value:47}, '*'));
+ await visibility(true);
+ await tab.waitForFunction(t => document.title === t + ' 47%', visibleTitle);
+ await visibility(false);
+ assert.equal(await tab.title(), visibleTitle);
+ await visibility(true);
+ await rfqFrame.evaluate(() => top.postMessage({type:'costerly:detection-progress', value:65}, '*'));
+ await tab.waitForFunction(t => document.title === t + ' 65%', visibleTitle);
+ await rfqFrame.evaluate(build => render('file_review', build), initialBuild);
+ await tab.waitForFunction(t => document.title === t + ' ✓', visibleTitle);
+ await visibility(false);
+ assert.equal(await tab.title(), visibleTitle);
+ await visibility(true);
+ assert.equal(await tab.title(), visibleTitle);
+ await tab.close();
+ passed("Background title tracks integer progress, then completion until return");
  let delayed=await browser.newPage();lastPage=delayed;scenario='delayed_ready';deliveries=0;publishedBuild=serverBuild=initialBuild;
  await delayed.goto('http://127.0.0.1:8797/');
  assert.equal(await delayed.locator('#app-loading-mask').getAttribute('role'),'status');

@@ -167,7 +167,7 @@
       })();
     </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="detection-v10.8-b20261212230446-paired-membership" />
+    <meta name="costerly-wrapper-version" content="detection-v10.9-b20261212234630-pair-receipts" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -365,7 +365,7 @@
         initialStatus.className = 'costerly-workflow-status';
         initialStatus.innerHTML = 'Loading<span class="costerly-waiting-dots">…</span>';
         initialMask.replaceChildren(initialStatus);
-        const BUILD_VERSION = "detection-v10.8-b20261212230446-paired-membership";
+        const BUILD_VERSION = "detection-v10.9-b20261212234630-pair-receipts";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
@@ -423,6 +423,15 @@
         let resumePending = !navigator.onLine;
         let offlineCover = null;
         let uploadSelectionPending = false;
+        const normalTabTitle = document.title;
+        let tabProgress = null;
+        let processingTitleFinished = false;
+        function drawTabTitle() {
+          if (!document.hidden && tabProgress === "✓") tabProgress = null;
+          document.title = document.hidden && tabProgress !== null
+            ? normalTabTitle + " " + tabProgress : normalTabTitle;
+        }
+        document.addEventListener("visibilitychange", drawTabTitle);
         let deployRefreshBlocked = false;
         const deployRefreshKey = "costerly.deploy-refresh.v1";
         let pendingServerBuild = "";
@@ -798,6 +807,15 @@
 
         window.addEventListener("message", (event) => {
           if (event.origin === appOrigin && event.source === frame.contentWindow &&
+              event.data?.type === "costerly:detection-progress") {
+            const value = event.data.value;
+            if (value === null) tabProgress = null;
+            else if (!processingTitleFinished && Number.isInteger(value) && value >= 0 && value <= 99)
+              tabProgress = value + "%";
+            drawTabTitle();
+            return;
+          }
+          if (event.origin === appOrigin && event.source === frame.contentWindow &&
               event.data?.type === "costerly:public-entry" && typeof event.data.path === "string" &&
               event.data.path.startsWith("/") && !event.data.path.startsWith("//")) {
             const entry = new URL(event.data.path, location.origin);
@@ -839,6 +857,11 @@
           }
           if (event.origin === appOrigin && event.data?.type === "costerly:runtime-failure" &&
               event.data.traceId === traceId) {
+            if (lastReadyScreen === "processing") {
+              tabProgress = null;
+              processingTitleFinished = true;
+              drawTabTitle();
+            }
             reportBrowserFailure(event.data);
             return;
           }
@@ -847,6 +870,9 @@
             event.data &&
             event.data.type === "costerly:rfq-upload-selected"
           ) {
+            processingTitleFinished = false;
+            tabProgress = "0%";
+            drawTabTitle();
             uploadSelectionPending = true;
             mark("browser.rfq_upload_selected", {
               metadata: {
@@ -863,6 +889,9 @@
             event.data.type === "costerly:upload-callback-timeout"
           ) {
             uploadSelectionPending = false;
+            processingTitleFinished = true;
+            tabProgress = null;
+            drawTabTitle();
             mark("browser.upload_callback_timeout", {
               status: "timeout",
               metadata: {
@@ -1123,6 +1152,16 @@
             if (runId && readyRunIds.has(runId)) return;
             if (runId) readyRunIds.add(runId);
             const screen = event.data.screen || "unknown";
+            if (screen === "file_review") {
+              if (!processingTitleFinished && tabProgress !== null) tabProgress = "✓";
+              processingTitleFinished = true;
+            } else if (screen === "processing") {
+              processingTitleFinished = false;
+            } else if (!(screen === "upload" && uploadSelectionPending)) {
+              tabProgress = null;
+              processingTitleFinished = false;
+            }
+            drawTabTitle();
             lastReadyScreen = screen;
             lastReadyRunId = runId;
             if (screen !== "upload") {

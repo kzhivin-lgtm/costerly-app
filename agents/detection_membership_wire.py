@@ -38,3 +38,15 @@ def validate_compact_membership_references(payload, allowed):
         if any(not isinstance(value, str) or value not in permitted for value in values(payload, path)):
             field = ".".join(segment for segment in path if segment is not None)
             raise ValueError(f"Membership returned an unauthorized reference in {field}")
+
+
+def isolate_invalid_pair_references(payload, allowed):
+    """Validate focused pairs independently. Keep the row index for the caller's audit."""
+    rejected = []
+    for index, row in enumerate(payload["same_page_witnesses"]):
+        try:
+            validate_compact_membership_references({"same_page_witnesses": [row]}, allowed)
+        except ValueError:
+            rejected.append(index)
+            row.update(source_fact_ids=[], topology="", geometry="", verdict="unresolved")
+    return rejected

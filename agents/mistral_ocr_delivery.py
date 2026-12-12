@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+from contextlib import nullcontext
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -35,6 +36,7 @@ _SINGLE_PAGE_FIRST_ATTEMPT_SECONDS = 12
 # annotated request was cancelled by the old 20s first-attempt deadline.
 _MULTIPAGE_FIRST_ATTEMPT_SECONDS = 60
 _PAGE_RETRY_SECONDS = 14
+_HEADER_HEDGE_SECONDS = 10
 _RETRYABLE_HTTP_STATUSES = {408, 500, 502, 503, 504}
 
 _TRANSPORT_PHASES = {
@@ -136,9 +138,10 @@ class MistralOCRStage:
             await self._client.aclose()
         self._client = httpx.AsyncClient(
             timeout=None,  # Each page attempt has one budget across all HTTP phases.
-            limits=httpx.Limits(max_connections=self.workers, max_keepalive_connections=self.workers),
+            limits=httpx.Limits(max_connections=self.workers + 1, max_keepalive_connections=self.workers),
         )
         self._slots = asyncio.Semaphore(self.workers)
+        self._hedge_slot = asyncio.Semaphore(1)
 
     def submit(self, index: int, name: str, data: bytes, profile: str) -> None:
         queued_at = perf_counter()
@@ -148,11 +151,59 @@ class MistralOCRStage:
         if len(self.budgets) > 1:
             self._retry_input[index] = page
         self._submitted[index] = self._launch(
-            self._read_page(page, queued_at, self.budgets[0], 1),
+            self._first_read(page, queued_at),
         )
 
-    async def _read_page(self, page: _OCRPage, queued_at: float, timeout_seconds: float, attempt: int) -> _PageResult:
-        audit: dict[str, Any] = {
+    async def _first_read(self, page: _OCRPage, queued_at: float) -> _PageResult:
+        budget = self.budgets[0]
+        if page.profile != OCR_PROFILE_ANNOTATED_PAGE or len(self.budgets) == 1:
+            return await self._read_page(page, queued_at, budget, 1)
+        sent = asyncio.Event()
+        primary_audit, hedge_audit = {}, {}
+        primary = asyncio.create_task(self._read_page(page, queued_at, budget, 1, audit=primary_audit, sent=sent))
+
+        async def hedge_if_stalled():
+            await sent.wait()
+            await asyncio.sleep(_HEADER_HEDGE_SECONDS)
+            async with self._hedge_slot:
+                if primary.done() or primary_audit["response_headers_received"]:
+                    return None
+                return await self._read_page(page, perf_counter(), _PAGE_RETRY_SECONDS, 1,
+                                             audit=hedge_audit, speculative=True)
+
+        hedge = asyncio.create_task(hedge_if_stalled())
+        try:
+            pending = {primary, hedge}
+            winner = None
+            while pending:
+                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                for task in (primary, hedge):
+                    if task not in done:
+                        continue
+                    result = task.result()
+                    if result and result.package is not None:
+                        winner = result
+                        break
+                if winner or (primary in done and (not hedge_audit or not primary.result().retryable)):
+                    break
+            result = winner or primary.result()
+        finally:
+            for task in (primary, hedge):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(primary, hedge, return_exceptions=True)
+        if hedge_audit:
+            other = primary_audit if result.audit is hedge_audit else hedge_audit
+            result.audit["hedge"] = {"winner": ("duplicate" if result.audit is hedge_audit else
+                                                "primary") if result.package is not None else None,
+                                     "other_request": other, "after_seconds": _HEADER_HEDGE_SECONDS}
+        return result
+
+    async def _read_page(self, page: _OCRPage, queued_at: float, timeout_seconds: float, attempt: int,
+                         *, audit=None, sent=None, speculative=False) -> _PageResult:
+        if audit is None:
+            audit = {}
+        audit.update({
             "page_number": page.index + 1,
             "attempt": attempt,
             "profile": page.profile,
@@ -167,7 +218,7 @@ class MistralOCRStage:
             "request_dispatched": False,
             "response_headers_received": False,
             "response_bytes": 0,
-        }
+        })
         request_started: float | None = None
 
         def elapsed() -> float:
@@ -183,7 +234,7 @@ class MistralOCRStage:
         try:
             if not self._api_key:
                 raise RuntimeError("MISTRAL_API_KEY is missing. Add it to Streamlit secrets.")
-            async with self._slots:
+            async with (nullcontext() if speculative else self._slots):
                 audit["worker_acquired_seconds"] = elapsed()
                 audit["phase"] = "request_encoding"
                 encoded = base64.standard_b64encode(page.data).decode("ascii")
@@ -203,6 +254,8 @@ class MistralOCRStage:
                 async with asyncio.timeout(timeout_seconds):
                     audit["phase"] = "waiting_for_connection"
                     audit["request_dispatched"] = True
+                    if sent is not None:
+                        sent.set()
                     response = await self._client.send(request, stream=True)
                     try:
                         audit["response_headers_received"] = True
@@ -234,6 +287,9 @@ class MistralOCRStage:
             )
             if not package["pages"]:
                 raise ValueError("Mistral OCR returned no pages")
+        except asyncio.CancelledError:
+            audit["outcome"] = "cancelled"
+            raise
         except Exception as exc:
             audit["error_type"] = type(exc).__name__
             timeout = isinstance(exc, (TimeoutError, httpx.TimeoutException))
@@ -318,7 +374,8 @@ class MistralOCRStage:
             "recovered_pages": recovered,
             "missing_pages": missing,
             "completed_pages": [index + 1 for index in sorted(recognized)],
-            "request_count": sum(page["request_dispatched"] for row in attempts for page in row["pages"]),
+            "request_count": sum(int(page["request_dispatched"]) + int(page.get("hedge", {}).get("other_request", {}).get("request_dispatched", False))
+                                 for row in attempts for page in row["pages"]),
             "attempts": attempts,
         }
         if missing and not allow_partial:

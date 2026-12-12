@@ -221,6 +221,11 @@ class DiscoveryGeometryGuard:
         result = deepcopy(payload)
         entry = {"version": VERSION, "phase": phase, "max_corrective_calls": MAX_CORRECTIVE_CALLS,
                  "initial_issues": [], "source_repairs": [], "correction_attempted": False}
+        groups = payload.get("visual_groups") if isinstance(payload, dict) else None
+        if isinstance(groups, list):
+            entry["input_views"] = [
+                {key: group.get(key) for key in ("group_id", "page_number", "region_class", "representation_kind", "bbox", "core_bbox")}
+                for group in groups if isinstance(group, dict)]
         self.audit.append(entry)
         try:
             issues = self.inspect(result, frames)

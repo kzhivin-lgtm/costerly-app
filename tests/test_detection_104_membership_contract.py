@@ -172,3 +172,27 @@ def test_identity_partner_uses_explicit_designer_credit_and_preserves_brand_case
     assert partner()["value"] == "unknown"
     result["design_partner"] = {**result["author"], "value":"ROOMS design studio", "source_label":"Design studio"}
     assert partner()["value"] == "ROOMS Design Studio"
+
+
+def test_invalid_reference_only_invalidates_its_own_pair():
+    from agents.detection_membership_wire import isolate_invalid_pair_references
+    allowed = {("same_page_witnesses", None, "source_fact_ids", None): {"A", "B"}}
+    good = {"view_ids": ["a", "b"], "verdict": "same", "source_fact_ids": ["A", "B"]}
+    bad = {"view_ids": ["a", "c"], "verdict": "same", "source_fact_ids": ["A", "invented"]}
+    payload = {"same_page_witnesses": [good.copy(), bad.copy()]}
+    assert isolate_invalid_pair_references(payload, allowed) == [1]
+    assert payload["same_page_witnesses"][0] == good
+    assert payload["same_page_witnesses"][1]["verdict"] == "unresolved"
+    assert payload["same_page_witnesses"][1]["source_fact_ids"] == []
+
+
+def test_naming_retry_prices_each_short_request_separately(monkeypatch):
+    import config
+    from use_cases.rfq_processing import _runtime_event
+    monkeypatch.setattr(config, "get_optional_secret", lambda *args: None)
+    attempts = [{"input_tokens": 60772, "output_tokens": n} for n in (4096, 4516)]
+    event = _runtime_event(agent_name="naming", operation="naming", company_id="test", run_id="run",
+        file_name="f", model=config.CLAUDE_HAIKU_MODEL, prompt_version="test", started_at="",
+        finished_at="", duration_seconds=1, raw_usage={"input_tokens":121544, "output_tokens":8612,
+                                                       "provider_attempts":attempts})
+    assert event["total_cost_usd"] == "0.016460"

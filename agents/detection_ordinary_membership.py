@@ -58,6 +58,8 @@ PAIR_RULE = (
 )
 LOCAL_RULE = """Resolve only the listed pairs, using the page as context and each supplied crop as a fixed view.
 Return one row per requested pair. Use same, different, reference or unresolved.
+Use the issued view tokens on its Compare line when available. Copy only issued source IDs exactly.
+If you cannot support a verdict, return unresolved with an empty source_fact_ids list.
 For same, describe distinctive corresponding topology or geometry in both crops and cite both exact view references.
 For a reference explain the callout. Different requires a specific contradiction; unresolved means evidence is insufficient.
 Dimensions on different physical axes can differ. A shared plan can reference multiple items.
@@ -541,7 +543,11 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             if not crop or crop[1] in marked:
                 images.extend((label, image))
         lines = [line for line in content[-1]["text"].splitlines() if not QUEUE_ROW.fullmatch(line)]
-        lines.extend(f"Compare {a} and {b}: {reason}." for (a, b), reason in questions.items())
+        fields = prepared["output_config"]["format"]["schema"]["properties"]["same_page_witnesses"]["items"]
+        issued = set(fields["properties"]["source_fact_ids"]["items"]["enum"])
+        for (a, b), reason in questions.items():
+            citations = [ref for view in (a, b) if (ref := f"registry_view:{view}") in issued]
+            lines.append(f"Compare {a} and {b}: {reason}. Issued view evidence: {', '.join(citations)}.")
         lines.append(dimensional_review_context(usage, canonical_ids, views, requested, page, marked))
         prepared["messages"][0]["content"] = [*images, {"type": "text", "text": "\n".join(lines)}]
         prepared["system"] = [{"type": "text", "text": LOCAL_RULE}]
@@ -554,9 +560,12 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         schema["required"] = ["same_page_witnesses"]
         decisions = {pair: {"page": page, "views": list(pair), "reason": reason, "status": "missing"}
                      for pair, reason in questions.items()}
+        step = "render_crops"
         try:
             improve_local_crops(prepared, file_bytes, ocr_package, usage, page)
+            step = "request_or_response_validation"
             response, diagnostics = adapter.create_claude_message_streamed(adapter.get_anthropic_client(), **prepared)
+            step = "record_response"
             content = prepared["messages"][0]["content"]
             summary = adapter.summarize_detection_provider_call(
                 response=response, diagnostics=diagnostics, requested_model=prepared["model"],
@@ -570,9 +579,11 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 for decision in decisions.values():
                     decision.update(status="incomplete")
                 return []
+            step = "decode_pair_rows"
             data = json.loads(adapter.extract_text_from_claude_response(response))
+            rejected = set(diagnostics.get("invalid_reference_rows", ()))
             positive = {}
-            for row in data["same_page_witnesses"]:
+            for index, row in enumerate(data["same_page_witnesses"]):
                 pair = tuple(sorted(v.removeprefix("registry_view:") for v in row["view_ids"]))
                 if pair not in decisions:
                     continue
@@ -581,6 +592,9 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                     decision.update(status="duplicate", verdict="unresolved")
                     positive.pop(pair, None)
                     continue
+                if index in rejected:
+                    decision.update(status="invalid_reference", verdict="unresolved")
+                    continue
                 witness = (row["topology"] or row["geometry"]).strip()
                 if row["verdict"] in {"different", "reference"} and not witness:
                     decision.update(status="incomplete", verdict="unresolved")
@@ -588,10 +602,13 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 decision.update(status="answered", verdict=row["verdict"], witness=witness)
                 if row["verdict"] == "same":
                     positive[pair] = row
+            step = "validate_pair_proof"
             hypotheses = candidate_hypotheses({"same_page_witnesses": list(positive.values())}, pages, views, requested)
             return normalize_local_membership_hypotheses(hypotheses, marked, review_aliases)
         except (RuntimeError, ValueError, KeyError) as exc:
-            failure = {"stage": "focused_pair_review", "pages": [page], "error_type": type(exc).__name__}
+            failure = {"stage": "focused_pair_review", "step": step, "pages": [page],
+                       "pairs": sorted(questions), "error_type": type(exc).__name__,
+                       "error": str(exc)[:240], "request_sha256": request_hash(prepared)}
             if isinstance(exc, adapter.MembershipRequestRejected):
                 failure.update(membership_request=exc.receipt, output_schema=exc.schema)
             with lock:
@@ -654,7 +671,17 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 stage_callback("Focused membership pair review")
             def review_local(item):
                 page, questions = item
-                return review(page, questions, intermediate_usage)
+                try:
+                    return review(page, questions, intermediate_usage)
+                except (ValueError, KeyError, RuntimeError) as exc:
+                    with lock:
+                        failures.append({"stage": "focused_pair_review", "step": "prepare_pairs",
+                                         "pages": [page], "pairs": sorted(questions),
+                                         "error_type": type(exc).__name__, "error": str(exc)[:240]})
+                        focused_decisions.extend({"page": page, "views": list(pair), "reason": reason,
+                                                  "status": "prepare_failed"}
+                                                 for pair, reason in questions.items())
+                    return []
 
             # Bound each answer without dropping candidates from the document queue.
             jobs = []
@@ -853,9 +880,16 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
 
     usage = final[2]
     raw = audit(final)
+    owner_groups = technical_components(raw)
+    for decision in focused_decisions:
+        endpoints = {canonical_ids.get(view, view) for view in decision["views"]}
+        decision["together_in_published_graph"] = any(endpoints <= set(group) for group in owner_groups)
     raw["split_membership_followup"] = pair_review
     raw["ordinary_haiku_membership_recovery"] = {
         "primary_group_count": len(prior_components),
+        "primary_view_inventory": [{"id": view, "page": page, "role": role, "canonical_id": canonical_ids.get(view)}
+                                   for view, (page, role) in sorted(views.items())],
+        "primary_components": sorted(sorted(component) for component in prior_components),
         "primary_object_hypotheses": json.loads(original_text.text).get("object_hypotheses", []),
         "revisited_pages": [],
         "focused_decisions": sorted(focused_decisions, key=lambda row: (row["page"], row["views"])),
