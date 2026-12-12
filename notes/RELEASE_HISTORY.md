@@ -5,6 +5,12 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection V10.2, опубликован 12 декабря 2026
+
+[verified] В 13:27 Railway развернул `34b89420`. Chrome открыл Sign in через публичную оболочку. Оболочка и Core показали `detection-v10.2-b20261212131840-detail-parent`. Обязательные проверки точного коммита прошли, включая 11 браузерных сценариев. Отдельная интеграция Workers Builds вновь вернула failure. Статус Cloudflare Pages успешный. [GitHub CI](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48967895582/job/150613652614). [Railway](https://railway.com/project/c285a53b-498c-40d3-9805-91880443ec0d/service/75eec217-756a-4ee0-bd3e-0c6d53554778?id=09c4c15b-90fd-4541-88c4-a74e1e6bd047&environmentId=c24e8b5b-69a2-44f4-b71e-e5075145a4cb).
+
+Для `detail` требуется привязка к физической зоне родителя с дополнительными сведениями о конструкции. На исходном PDF квартиры повторные виды марки 02 сошлись по восьми позиционно подтверждённым размерам при общем номере изделия и независимых фасадах. В свежем изолированном прогоне получены 11 карточек, 8 полных пакетов, сопоставлены 27 из 28 видов. Открыты 08, 09 и 10, проверка реквизитов и приёмка через UI владельцем. [Разбор и контроль пакетов](</Users/qb/Documents/ChatGPT/Costerly/research/DETECTION_V10_GOOGLE_MISTRAL_MEMBERSHIP_AB_2026_12_12.md>).
+
 ## Detection V10, опубликован 12 декабря 2026
 
 [verified] В 10:45 Railway развернул `d44ef488`. Рабочая оболочка и Core показали в Chrome `detection-v10-b20261212102744-paired-ocr`. На входе видна ссылка `forgot password?`. Итоговый коммит прошёл локально и в GitHub, включая 2 530 Python-проверок, 6 subtests и 11 браузерных сценариев. Дополнительный Cloudflare Workers Build завершился ошибкой также у предыдущего релиза. Основной Cloudflare Pages и Railway опубликовали V10. [GitHub CI](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48952710076/job/150565492964) · [Railway](https://railway.com/project/c285a53b-498c-40d3-9805-91880443ec0d/service/75eec217-756a-4ee0-bd3e-0c6d53554778?id=dadd13d8-80c9-4a5d-bebc-27af31042443&environmentId=c24e8b5b-69a2-44f4-b71e-e5075145a4cb)
