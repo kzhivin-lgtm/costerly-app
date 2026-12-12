@@ -296,3 +296,59 @@ def test_membership_uses_code_issued_view_ids_and_derives_visual_strength():
     rejected, audit = compile_detection_v5_semantic_facts([wrong_case], visual_groups=groups, source_facts=sources)
     assert not rejected
     assert audit["rejected"][0]["reason"] == "unknown_source_fact"
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["current", "saved_legacy_package"])
+def test_unlocated_ocr_keeps_parent_context_without_dimension_or_identity_proof(legacy):
+    from agents.anthropic_adapter import (
+        build_detection_dimension_candidates, build_detection_page_evidence_inventory,
+        build_detection_view_evidence_packages,
+    )
+    from use_cases.cycle_facts.registry import build_registry
+
+    first, second = group("A", box(0, 0, 100, 100)), group("B", box(110, 0, 200, 100))
+    images = []
+    for image_id, frame, value, glyph in [
+        ("facade", first["bbox"], "99", dict(x1=9600, y1=9600, x2=9630, y2=9620)),
+        ("section", second["bbox"], "99", dict(x1=300, y1=400, x2=350, y2=450)),
+        ("shared", box(0, 0, 200, 100), "H=60", None),
+        ("sheet", {}, "unplaced note", None),
+    ]:
+        images.append({"id": image_id, **frame, "image_annotation": {"literal_items": [
+            {"text": value, "category": "text", "bbox_1000": glyph}
+        ]}})
+    evidence = build_ocr_evidence([{"page_number": 1, "images": images}])
+    unlocated = [i for i in evidence["literal_items"] if i["coordinate_basis"] == "unlocalized"]
+    assert len(unlocated) == 3 and all(i["bbox"] is None for i in unlocated)
+    if legacy:
+        for item in unlocated:
+            item.update(coordinate_basis="source_image_bbox_legacy", bbox=item["source_image_bbox"])
+        evidence["declared_dimension_literals"][0]["source_bbox"] = box(0, 0, 200, 100)
+    package = {"evidence": evidence}
+    facts = build_detection_page_evidence_inventory(package)
+    readings = classify_page_readings([first, second], [], facts)
+    coarse = {r["source_image_id"]: r for r in readings if r.get("coordinate_basis") == "unlocalized"}
+    assert coarse["facade"]["visual_group_id"] == "A"
+    assert coarse["shared"]["location"] == "image_context" and coarse["shared"]["visual_group_id"] is None
+    assert coarse["sheet"]["location"] == "page_context" and coarse["sheet"]["visual_group_id"] is None
+    assert all(not r["bbox"] for r in coarse.values())
+    assert "A image=facade (context only" in format_supplemental_membership(readings, [])
+    candidates = build_detection_dimension_candidates(package)
+    assert next(c for c in candidates if c["value"] == "99")["bbox"] == box(137, 40, 142, 45)
+    packages = build_detection_view_evidence_packages(
+        visual_groups=[first, second], group_bboxes={"A": first["bbox"], "B": second["bbox"]}, source_facts=facts,
+    )
+    assert packages[0]["source_facts"] == []
+    assert [f["text"] for f in packages[1]["source_facts"]] == ["99"]
+    semantic, audit = compile_detection_v5_semantic_facts([{
+        "group_id_a": "A", "group_id_b": "B", "evidence_type": "explicit_document_relation",
+        "strength": "direct", "observation": "Both drawings reference the same identifier.",
+        "source_fact_ids": [coarse["facade"]["fact_id"]],
+    }], visual_groups=[first, second], source_facts=facts)
+    assert semantic == [] and audit["rejected"]
+    snapshot = build_registry(company_id="1", run_id="demo", source_sha256="a" * 64, audit={
+        "view_evidence_packages": packages, "drawing_text": {"page_readings": readings},
+    })
+    observation = next(o for o in snapshot["observations"] if o["id"] == coarse["facade"]["fact_id"])
+    assert observation["source_image_bbox"] == first["bbox"] and observation["context_view_id"] == "A"
+    assert observation["view_ids"] == [] and not snapshot["measurements"]

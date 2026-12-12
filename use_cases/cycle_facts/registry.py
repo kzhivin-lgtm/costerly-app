@@ -112,6 +112,11 @@ def build_registry(*, company_id, run_id, source_sha256, audit):
         if not token or not isinstance(fact.get('text'), str):
             continue
         source = {k: deepcopy(fact.get(k)) for k in ('fact_id', 'page_number', 'text', 'bbox', 'kind', 'source')}
+        if fact.get("coordinate_basis") == "unlocalized":
+            source.update({key: deepcopy(fact[key]) for key in (
+                "coordinate_basis", "source_image_id", "source_image_bbox", "location"
+            ) if key in fact})
+            source["context_view_id"] = fact.get("visual_group_id")
         previous = observations.get(token)
         if previous and any(previous.get(k) != source.get(k) for k in ('page_number', 'text', 'bbox')):
             issues.append(dict(code='conflicting_source_identity', source_id=token, candidate=source))
@@ -128,6 +133,8 @@ def build_registry(*, company_id, run_id, source_sha256, audit):
         document_unit = 'unknown'
     measurements = []
     for source in observations.values():
+        if source.get("coordinate_basis") == "unlocalized":
+            continue
         for claim in text_measurements(source['text'], document_unit=document_unit):
             if source['status'] == 'conflict':
                 claim['status'] = 'conflict'

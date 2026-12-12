@@ -51,6 +51,7 @@ from agents.naming_lab import (
     ensure_unique_object_ids,
     run_naming_lab_call,
 )
+from agents.ocr_comparison import OCRComparison
 from agents.ocr_rendering import (
     run_mistral_document_evidence_ocr,
 )
@@ -161,9 +162,15 @@ def _runtime_event(
             pages_processed = int(provider_usage.get("pages_processed") or 0)
         except (TypeError, ValueError):
             pages_processed = -1
+        result = usage.get("ocr_result") or {}
+        receipts = [page for attempt in (result.get("ocr_delivery") or {}).get("attempts", [])
+                    for page in attempt.get("pages", []) if page.get("outcome") == "succeeded"]
+        annotated = (sum(int(page.get("pages_processed") or 0) for page in receipts
+                         if page.get("profile") in {"annotated_page_evidence", "view_literals"})
+                     if receipts else pages_processed if result.get("profile") in {"annotated_page_evidence", "view_literals"} else 0)
         costs = calculate_ocr_page_cost_usd(
             model=model,
-            pages_processed=pages_processed,
+            pages_processed=pages_processed, annotated_pages=annotated,
         )
     return {
         "company_id": company_id,
@@ -276,6 +283,7 @@ def _run_optional_ocr(
     file_name: str,
     file_bytes: bytes,
     expected_page_count: int | None = None,
+    comparison: OCRComparison | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Return stored OCR diagnostics plus OCR evidence for Detection when available."""
     started_at = datetime.now(UTC).isoformat()
@@ -287,6 +295,7 @@ def _run_optional_ocr(
             bounded_delivery=True,
             expected_page_count=expected_page_count,
             annotate_page_images=True,
+            **({"on_rendered_page": comparison.submit_page} if comparison else {}),
         )
     except Exception as exc:
         finished_at = datetime.now(UTC).isoformat()
@@ -630,9 +639,9 @@ def _run_deferred_document_identity(
         return {"status": "failed", "error": error}
 
 
-def assign_server_run_id(detection_result: dict[str, Any]) -> str:
+def assign_server_run_id(detection_result: dict[str, Any], run_id: str | None = None) -> str:
     """Replace a model-generated RFQ key with a globally unique server key."""
-    run_id = f"run_{uuid4().hex}"
+    run_id = run_id or f"run_{uuid4().hex}"
     detection_result["rfq_run"]["run_id"] = run_id
     for detected_object in detection_result["detected_objects"]:
         detected_object["run_id"] = run_id
@@ -760,6 +769,7 @@ def process_uploaded_rfq(
     initial_page_count = _initial_pdf_page_count(
         file_name=file_name, file_bytes=file_bytes,
     )
+    comparison = None
     if use_page_images:
         emit_progress("Preparing document pages", initial_page_count)
         page_images, page_image_diagnostics = render_detection_pdf_pages(file_bytes)
@@ -780,10 +790,12 @@ def process_uploaded_rfq(
         detection_ocr_package = None
     else:
         emit_progress("OCR reading document", initial_page_count)
+        comparison = OCRComparison.for_document(file_bytes, company_id, file_name, initial_page_count, client)
         ocr_package, detection_ocr_package = _run_optional_ocr(
             file_name=file_name,
             file_bytes=file_bytes,
             expected_page_count=initial_page_count,
+            **({"comparison": comparison} if comparison else {}),
         )
         if runtime_trace is not None:
             runtime_trace.event(
@@ -820,6 +832,8 @@ def process_uploaded_rfq(
             ),
         )
     except DetectionVisualRegistryValidationError as exc:
+        if comparison:
+            comparison.finish(ocr_package, [])
         try:
             insert_agent_usage_event(client, exc.usage_event)
         except Exception as telemetry_exc:
@@ -827,6 +841,10 @@ def process_uploaded_rfq(
                 "[Detection] Could not persist visual-registry validation audit: "
                 f"{telemetry_exc}"
             )
+        raise
+    except Exception:
+        if comparison:
+            comparison.finish(ocr_package, [])
         raise
     detection_seconds = round(time.perf_counter() - detection_started, 3)
     naming_annotated_pages = detection_result.pop("_naming_annotated_pages", None)
@@ -839,7 +857,10 @@ def process_uploaded_rfq(
     # mint it on the server before any service-role upsert can overwrite another
     # company's RFQ with the same model-generated value.
     from state.company_auth import company_auth_enabled
-    if company_auth_enabled():
+    if comparison:
+        assign_server_run_id(detection_result, comparison.run_id)
+        comparison.finish(ocr_package, usage_events)
+    elif company_auth_enabled():
         assign_server_run_id(detection_result)
     # Detection records its usage before authenticated persistence mints the
     # server run ID. Keep every later stage on the same correlation key.

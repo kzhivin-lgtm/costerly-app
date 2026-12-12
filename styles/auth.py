@@ -198,7 +198,7 @@ def install_auth_form_interactions() -> None:
             );
             if (button) {
               const sent = Boolean(form.querySelector('.auth-recovery-sent'));
-              if (sent && button.dataset.costerlyOriginalLabel === 'Forgot password?') {
+              if (sent && button.dataset.costerlyOriginalLabel === 'forgot password?') {
                 const container = button.closest('div[data-testid="stFormSubmitButton"]');
                 (container || button).style.display = 'none';
               } else {
@@ -231,7 +231,7 @@ def install_auth_form_interactions() -> None:
               'Sign in',
               'Create Company Account',
               'Create account',
-              'Forgot password?',
+              'forgot password?',
               'Reset password'
             ].includes(originalLabel)) {
               const oldShell = doc.getElementById('costerly-auth-sign-in-shell');
@@ -367,7 +367,7 @@ def install_auth_form_interactions() -> None:
           function bindPasswordRecoveryRequest() {
             const button = Array.from(
               doc.querySelectorAll('div[data-testid="stFormSubmitButton"] button')
-            ).find((node) => node.textContent.trim() === 'Forgot password?');
+            ).find((node) => node.textContent.trim() === 'forgot password?');
             if (!button || button.dataset.costerlyLoadingBound === '1') return;
             button.classList.add('costerly-forgot-password-button');
             button.dataset.costerlyLoadingBound = '1';

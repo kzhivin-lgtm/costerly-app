@@ -416,18 +416,17 @@ def build_ocr_evidence(
                 if not text:
                     continue
                 category = str(raw_item.get("category") or "other")
-                region = str(raw_item.get("region") or "center")
                 item_bbox = _annotation_bbox_to_page_bbox(
                     raw_item.get("bbox_1000"), source_image_bbox=image_bbox,
                 )
+                region = str(raw_item.get("region") or ("center" if item_bbox else "unknown"))
                 coordinate_basis = (
                     "mistral_annotation_bbox_1000" if item_bbox is not None
-                    else "source_image_bbox_legacy"
+                    else "unlocalized"
                 )
-                item_bbox = item_bbox or image_bbox
                 key = (
                     page_number, image_item.get("id"), text, category, region,
-                    tuple(item_bbox.get(key) for key in (
+                    tuple((item_bbox or {}).get(key) for key in (
                         "top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y",
                     )),
                 )
@@ -493,7 +492,7 @@ def build_ocr_evidence(
             page_number=item["page_number"],
             source_kind="image_annotation",
             source_id=str(item.get("source_image_id") or "") or None,
-            source_bbox=item.get("bbox") or item.get("source_image_bbox") or {},
+            source_bbox=item.get("bbox") or {},
             text=str(item["text"]),
         ))
     deduplicated_literals: list[dict[str, Any]] = []

@@ -2215,7 +2215,8 @@ def compile_detection_v5_semantic_facts(
         str(group.get("group_id") or "") for group in visual_groups
         if group.get("evidence_class") == "object_evidence"
     }
-    source_ids = {str(fact.get("fact_id") or "") for fact in source_facts}
+    source_ids = {str(fact.get("fact_id") or "") for fact in source_facts
+                  if fact.get("coordinate_basis") != "unlocalized"}
     accepted: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     source_id_normalizations: list[dict[str, Any]] = []
@@ -2388,7 +2389,8 @@ def compile_detection_v5_visual_dimension_conflicts(
         str(group.get("group_id") or "") for group in visual_groups
         if group.get("evidence_class") == "object_evidence"
     }
-    source_ids = {str(fact.get("fact_id") or "") for fact in source_facts}
+    source_ids = {str(fact.get("fact_id") or "") for fact in source_facts
+                  if fact.get("coordinate_basis") != "unlocalized"}
     accepted: dict[tuple[str, str], str] = {}
     rejected: list[dict[str, Any]] = []
     normalizations: list[dict[str, Any]] = []
@@ -2482,7 +2484,8 @@ def compile_detection_v5_nested_duplicate_islands(
         for group in visual_groups
         if group.get("evidence_class") == "object_evidence"
     }
-    source_ids = {str(fact.get("fact_id") or "") for fact in source_facts}
+    source_ids = {str(fact.get("fact_id") or "") for fact in source_facts
+                  if fact.get("coordinate_basis") != "unlocalized"}
     accepted: dict[str, str] = {}
     rejected: list[dict[str, Any]] = []
 
@@ -2909,7 +2912,8 @@ def validate_detection_v5_final_result(
         visual_group_ids=object_group_ids,
         object_evidence_group_ids=object_group_ids,
     )
-    source_ids = {str(fact.get("fact_id") or "") for fact in source_facts}
+    source_ids = {str(fact.get("fact_id") or "") for fact in source_facts
+                  if fact.get("coordinate_basis") != "unlocalized"}
     for edge in graph_edges:
         left = str(edge.get("group_id_a") or "")
         right = str(edge.get("group_id_b") or "")

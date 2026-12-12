@@ -468,12 +468,15 @@ def run_mistral_document_evidence_ocr(
     bounded_delivery: bool = False,
     expected_page_count: int | None = None,
     annotate_page_images: bool = False,
+    on_rendered_page: Callable[[int, bytes], None] | None = None,
 ) -> dict[str, Any]:
     """Render and OCR PDF pages concurrently with an overlapping pipeline."""
     ocr_profile = OCR_PROFILE_ANNOTATED_PAGE if annotate_page_images else OCR_PROFILE_EVIDENCE
     coordinate_ocr = CoordinateOCR()
     if Path(file_name).suffix.lower() != ".pdf":
         started = time.perf_counter()
+        if on_rendered_page:
+            on_rendered_page(1, file_bytes)
         coordinate_ocr.submit(1, file_bytes)
         try:
             if bounded_delivery:
@@ -636,6 +639,8 @@ def run_mistral_document_evidence_ocr(
 
             ocr_futures = []
             for page_index, page_bytes in page_stream:
+                if on_rendered_page:
+                    on_rendered_page(page_index + 1, page_bytes)
                 coordinate_ocr.submit(page_index + 1, page_bytes)
                 if provider_started is None:
                     if not bounded_delivery:

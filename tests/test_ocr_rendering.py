@@ -36,6 +36,7 @@ def test_direct_pdf_mode_uses_one_original_document_request():
 
 def test_pdf_pages_are_ocrd_in_order_and_combined():
     rendered = [b"page one", b"page two"]
+    observed = {}
 
     def renderer(file_bytes, *, dpi):
         assert file_bytes == b"source pdf"
@@ -63,8 +64,10 @@ def test_pdf_pages_are_ocrd_in_order_and_combined():
         file_bytes=b"source pdf",
         renderer=renderer,
         page_ocr=page_ocr,
+        on_rendered_page=lambda number, payload: observed.update({number: payload}),
     )
 
+    assert observed == {1: rendered[0], 2: rendered[1]}
     assert package["page_count"] == 2
     assert [page["page_number"] for page in package["pages"]] == [1, 2]
     assert package["rendering"]["dpi"] == 200

@@ -1744,7 +1744,7 @@ def render_login_or_signup(invitation: InvitationContext | None) -> None:
         with recovery_action:
             if not recovery_request_complete:
                 st.form_submit_button(
-                    "Forgot password?",
+                    "forgot password?",
                     on_click=_submit_password_recovery_request,
                 )
         st.text_input(

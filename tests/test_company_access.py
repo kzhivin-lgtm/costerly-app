@@ -394,14 +394,14 @@ def test_forgot_password_uses_neutral_response_and_existing_auth_layout(monkeypa
     app = AppTest.from_function(_render_login_test).run()
     assert [field.label for field in app.text_input] == ["Email", "Password"]
     assert [button.label for button in app.button] == [
-        "Forgot password?", "Sign in",
+        "forgot password?", "Sign in",
     ]
     app.text_input(key="login_email").set_value("owner@example.com")
-    next(button for button in app.button if button.label == "Forgot password?").click().run()
+    next(button for button in app.button if button.label == "forgot password?").click().run()
     assert requested == ["owner@example.com"]
     markup = "".join(item.value for item in app.markdown)
     assert 'class="auth-recovery-sent"' in markup
-    assert not any(button.label == "Forgot password?" for button in app.button)
+    assert not any(button.label == "forgot password?" for button in app.button)
     assert not any(button.label == "Reset link sent" for button in app.button)
     assert "If an account exists for this email, we sent a password reset link" in markup
     assert "auth-form-feedback-notice" in markup
@@ -464,7 +464,7 @@ def test_successful_recovery_request_clears_stale_login_field_errors(monkeypatch
     app.text_input(key="login_email").set_value("owner@example.com")
     app.text_input(key="login_password").set_value("anything")
     next(button for button in app.button if button.label == "Sign in").click().run()
-    next(button for button in app.button if button.label == "Forgot password?").click().run()
+    next(button for button in app.button if button.label == "forgot password?").click().run()
 
     markup = "".join(item.value for item in app.markdown)
     assert requested == ["owner@example.com"]
@@ -527,7 +527,7 @@ def test_auth_loading_restores_only_the_trigger_button():
     assert ".auth-recovery-sent, .auth-form-feedback" in interactions
     assert "costerlyDismissedFeedbackId" in interactions
     assert "container.style.removeProperty('display')" in interactions
-    assert "button.dataset.costerlyOriginalLabel === 'Forgot password?'" in interactions
+    assert "button.dataset.costerlyOriginalLabel === 'forgot password?'" in interactions
     assert "Reset link sent" not in interactions
     assert "auth-form-feedback-notice').forEach" not in interactions
 
@@ -541,7 +541,7 @@ def test_forgot_password_requires_email_without_leaving_sign_in(monkeypatch):
         ),
     )
     app = AppTest.from_function(_render_login_test).run()
-    next(button for button in app.button if button.label == "Forgot password?").click().run()
+    next(button for button in app.button if button.label == "forgot password?").click().run()
     assert [field.label for field in app.text_input] == ["Email", "Password"]
     assert any("Sign in" in item.value for item in app.markdown)
     assert 'data-auth-field="email"' in "".join(

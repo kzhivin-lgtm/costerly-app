@@ -12,6 +12,11 @@ ANNOTATION_REVIEW_LIMIT = 24
 _KEYS = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
 _ANNOTATION = re.compile(r"\b(?:annotations?|notes?|specifications?|text(?:[ _-]+(?:blocks?|boxes?|notes?))?)\b", re.I)
 _ADMINISTRATIVE = re.compile(r"\b(?:title[ _-]+block|legend|schedule|revision[ _-]+table|cover[ _-]+sheet|sheet[ _-]+index)\b", re.I)
+# Short authored view captions carrying an explicit item reference, including RTL drawings.
+_MARKED_VIEW = re.compile(
+    r"(?=.*(?:\[\s*\d+[A-Za-z]?\s*\]|(?:item|unit|פריט)\s*[-#:]?\s*\d+))"
+    r"(?=.*(?:elevation|section|detail|plan|view|חזית|חתך|מבט|תכנית|תוכנית|פרט))", re.I,
+)
 _DOCUMENT_WIDE = re.compile(
     r"\b(?:all (?:items|units|objects|cabinets|furniture)|each (?:item|unit|object|cabinet))\b"
     r"|(?:לכל|כל)\s+(?:הפריטים|הארונות|הרהיטים)", re.I,
@@ -168,6 +173,19 @@ def classify_page_readings(groups, annotations, page_facts):
             "sheet_annotation" if annotation_ids else "inside_view" if owner
             else "overlaps_views" if candidates else "outside_views" if bbox else "unlocalized"
         )
+        if fact.get("coordinate_basis") == "unlocalized":
+            # Associate the source image only if it is contained in one view and
+            # touches no other view. Its contents still have no glyph location.
+            image_box = _box(fact.get("source_image_bbox"))
+            scope = "image_context" if image_box else "page_context"
+            owner = None
+            if image_box:
+                overlaps = [
+                    (gid, fraction) for gid, view_box in by_page[fact["page_number"]]
+                    if (fraction := _overlap_fraction(image_box, view_box)) > 0
+                ]
+                if len(overlaps) == 1 and overlaps[0][1] == 1:
+                    owner = overlaps[0][0]
         readings.append({
             **fact,
             "visual_group_id": owner,
@@ -225,6 +243,22 @@ def format_supplemental_membership(page_readings, annotations, *, aliases=None, 
             shown.add(fact_id)
         return True
 
+    # Reserve a small part of the existing budget for marked captions across the document.
+    # Keep their actual positions even if another handoff already showed the text.
+    caption_budget = 2400
+    for fact in page_readings:
+        text = " ".join(fact["text"].split())
+        box = _box(fact.get("bbox"))
+        if not box or len(text) > 100 or not _MARKED_VIEW.search(text):
+            continue
+        if caption_budget == 2400:
+            append("MARKED VIEW CAPTIONS (page pixels). Trace a plan mark or section arrow to the caption "
+                   "and depicted part before grouping. Account for captions outside a crop and shared plans.")
+        line = f'P{fact["page_number"]} [{fact["fact_id"]}] {box} {json.dumps(text, ensure_ascii=False)}'
+        if len(line) > caption_budget:
+            break
+        append(line, fact["fact_id"])
+        caption_budget -= len(line)
     if annotations:
         append("SHEET ANNOTATIONS (context and ownership only):")
     for annotation in annotations[:ANNOTATION_REVIEW_LIMIT]:
@@ -245,6 +279,8 @@ def format_supplemental_membership(page_readings, annotations, *, aliases=None, 
         view_id = fact["visual_group_id"]
         scope = aliases.get(view_id, view_id) if view_id else f'P{fact["page_number"]}'
         source_id = fact["fact_id"]
+        if fact.get("coordinate_basis") == "unlocalized":
+            scope += f' image={fact.get("source_image_id") or "?"} (context only; text position unknown)'
         if not append(f'{scope} [{source_id}] {fact["kind"]} {text}', source_id):
             result.append("Additional readings are retained in the source record.")
             break

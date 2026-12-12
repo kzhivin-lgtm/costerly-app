@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from agents.ocr_contract import is_unlocated_image_reading
 from agents.document_boilerplate import is_document_boilerplate, is_software_brand_name
 
 from agents.anthropic_adapter import (
@@ -187,7 +188,7 @@ def relevant_ocr_snippets(
             page = int(item.get("page_number"))
         except (TypeError, ValueError):
             continue
-        item_bbox = item.get("bbox") or item.get("source_image_bbox")
+        item_bbox = None if is_unlocated_image_reading(item) else item.get("bbox")
         is_local = any(
             _bbox_contains_centre(region, item_bbox)
             for region in regions_by_page.get(page, [])

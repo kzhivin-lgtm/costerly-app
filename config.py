@@ -124,24 +124,29 @@ def calculate_ocr_page_cost_usd(
     *,
     model: str,
     pages_processed: int,
+    annotated_pages: int = 0,
 ) -> dict[str, str | None]:
     """Calculate a page-priced OCR request from provider-reported pages."""
-    if pages_processed < 0:
+    if not 0 <= annotated_pages <= pages_processed:
         return {"input_cost_usd": None, "output_cost_usd": None, "total_cost_usd": None}
 
+    override = {}
     pricing = DEFAULT_MISTRAL_OCR_PAGE_PRICING
     raw = get_optional_secret("MISTRAL_OCR_PAGE_PRICING_JSON")
     if raw:
         try:
-            override: dict[str, Any] = json.loads(raw)
+            override = json.loads(raw)
             pricing = {**DEFAULT_MISTRAL_OCR_PAGE_PRICING, **override}
         except Exception:
+            override = {}
             pricing = DEFAULT_MISTRAL_OCR_PAGE_PRICING
 
     per_page = pricing.get(model) or pricing.get("default")
     if per_page is None:
         return {"input_cost_usd": None, "output_cost_usd": None, "total_cost_usd": None}
-    total = Decimal(str(pages_processed)) * Decimal(str(per_page))
+    annotated_rate = override.get(f"{model}:annotated") or override.get(model) or override.get("default") or "0.005"
+    total = (Decimal(pages_processed - annotated_pages) * Decimal(str(per_page))
+             + Decimal(annotated_pages) * Decimal(str(annotated_rate)))
     money = str(total.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP))
     return {"input_cost_usd": None, "output_cost_usd": None, "total_cost_usd": money}
 

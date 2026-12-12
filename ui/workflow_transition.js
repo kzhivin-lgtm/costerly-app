@@ -389,7 +389,7 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
                 : name === "last_estimate" ? "Opening Last Estimate…"
                     : local ? "Loading…" : "Opening " + names[target] + "…";
         if (name === "combine_estimates") status.textContent = "Combining Estimates…";
-        if (name === "signup_confirmation") status.textContent = "Confirming email…";
+        if (name === "signup_confirmation") status.textContent = "Confirming Email…";
         const waitingText = status.textContent;
         if (name !== "object_detail_approve_to_objects" && /(?:…|\.\.\.)$/.test(waitingText)) {
             status.textContent = waitingText.replace(/(?:…|\.\.\.)$/, "");

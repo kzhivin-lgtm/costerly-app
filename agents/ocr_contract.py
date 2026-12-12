@@ -11,6 +11,16 @@ OCR_PROFILES = {
     OCR_PROFILE_ANNOTATED_PAGE,
 }
 
+def is_unlocated_image_reading(item: dict) -> bool:
+    """Handle fresh readings and saved OCR packages that used the parent as a fallback."""
+    basis = item.get("coordinate_basis")
+    if basis in {"source_image_bbox_legacy", "unlocalized"}:
+        return True
+    return not basis and ("source_image_id" in item or "source_image_bbox" in item) and (
+        not item.get("bbox") or item["bbox"] == item.get("source_image_bbox")
+    )
+
+
 def build_mistral_ocr_request(
     *,
     model: str,
@@ -49,7 +59,7 @@ def build_mistral_ocr_request(
             "infer values or complete illegible text. Use one entry per label, note line "
             "or dimension mark, in reading order."
         )
-        bbox = {key: {"type": "integer"} for key in ("x1", "y1", "x2", "y2")}
+        bbox = {key: {"type": "integer", "minimum": 0, "maximum": 1000} for key in ("x1", "y1", "x2", "y2")}
         payload["bbox_annotation_format"] = {
             "type": "json_schema",
             "json_schema": {"name": "drawing_literals", "schema": {
@@ -60,10 +70,10 @@ def build_mistral_ocr_request(
                         "text": {"type": "string", "description": "Verbatim printed text, preserving units."},
                         "category": {"type": "string", "enum": ["text", "dimension"]},
                         "bbox_1000": {
-                            "type": "object", "properties": bbox, "required": list(bbox),
+                            "type": ["object", "null"], "properties": bbox, "required": list(bbox),
                             "description": (
                                 "Box enclosing only these glyphs. Coordinates from 0 to 1000 "
-                                "relative to this extracted image, with origin at upper left."
+                                "relative to this extracted image, with origin at upper left. Return null if the glyphs cannot be located."
                             ),
                         },
                     },

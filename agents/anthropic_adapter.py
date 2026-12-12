@@ -31,6 +31,7 @@ from use_cases.cycle_facts.units import decimal_length_factors
 from agents.detection_dimension_chains import PageDimensionSpans, build_dimension_chain_matches
 from agents.detection_pixel_outlines import measure_view_outlines, same_page_outline_context
 from agents.multilingual_evidence import multilingual_fallback_signal
+from agents.ocr_contract import is_unlocated_image_reading
 from agents.detection_view_text import (
     ANNOTATION_MEMBERSHIP_INSTRUCTION,
     ANNOTATION_REVIEW_LIMIT,
@@ -1406,9 +1407,11 @@ def build_detection_ocr_context(
             lines.append(f"P{page_number or '?'} R={region_id or '?'} B={bbox or '?'}")
             for item in items:
                 exact_text = json.dumps(str(item.get("text") or ""), ensure_ascii=False)
+                region = item.get("region") or "center"
+                hint = " (image context; text position unknown)" if is_unlocated_image_reading(item) else ""
                 lines.append(
-                    f'E={item.get("category") or "other"}|{item.get("region") or "center"}|'
-                    f'{item.get("occurrences", 1)}|{exact_text}'
+                    f'E={item.get("category") or "other"}|{region}|'
+                    f'{item.get("occurrences", 1)}|{exact_text}{hint}'
                 )
         for literal in evidence.get("declared_dimension_literals") or []:
             if not isinstance(literal, dict):
@@ -1482,7 +1485,7 @@ def build_detection_page_evidence_inventory(
 
     def add_fact(
         *, page_number: object, source: object, bbox: object, text: object,
-        kind: str,
+        kind: str, image_context: dict | None = None,
     ) -> None:
         if not isinstance(page_number, int) or page_number < 1:
             return
@@ -1493,7 +1496,8 @@ def build_detection_page_evidence_inventory(
             (bbox or {}).get(key) if isinstance(bbox, dict) else None
             for key in ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
         )
-        fact_key = (page_number, str(source or "unknown"), compact_bbox, value)
+        fact_key = (page_number, str(source or "unknown"), compact_bbox, value,
+                    (image_context or {}).get("source_image_id"), image_context is not None)
         if fact_key in seen_fact_keys:
             return
         seen_fact_keys.add(fact_key)
@@ -1504,6 +1508,7 @@ def build_detection_page_evidence_inventory(
             "bbox": copy.deepcopy(bbox) if isinstance(bbox, dict) else {},
             "text": value,
             "kind": kind,
+            **(image_context or {}),
         })
 
     for block in evidence.get("text_blocks") or []:
@@ -1514,13 +1519,22 @@ def build_detection_page_evidence_inventory(
             source=block.get("source", block.get("block_type", "text")),
             bbox=block.get("bbox"), text=block.get("text"), kind="text",
         )
+    image_contexts = {}
     for item in evidence.get("literal_items") or []:
         if not isinstance(item, dict):
             continue
+        context = None
+        if is_unlocated_image_reading(item):
+            context = {
+                "coordinate_basis": "unlocalized",
+                "source_image_id": item.get("source_image_id"),
+                "source_image_bbox": copy.deepcopy(item.get("source_image_bbox") or {}),
+            }
+            image_contexts[(item.get("page_number"), item.get("source_image_id"))] = context
         add_fact(
             page_number=item.get("page_number"),
             source=item.get("source", "mistral_ocr"),
-            bbox=item.get("bbox") or item.get("source_image_bbox"), text=item.get("text"),
+            bbox=None if context else item.get("bbox"), text=item.get("text"), image_context=context,
             kind=f"literal:{item.get('category') or 'other'}",
         )
     for literal in evidence.get("declared_dimension_literals") or []:
@@ -1528,10 +1542,15 @@ def build_detection_page_evidence_inventory(
             continue
         symbol = str(literal.get("symbol") or "").strip()
         value = str(literal.get("value") or "").strip()
+        context = None
+        if literal.get("source_kind") == "image_annotation":
+            context = image_contexts.get((literal.get("page_number"), literal.get("source_id")))
+        if context and literal.get("source_bbox") and literal["source_bbox"] != context["source_image_bbox"]:
+            context = None
         if symbol and value:
             add_fact(
                 page_number=literal.get("page_number"), source="mistral_ocr",
-                bbox=literal.get("source_bbox"), text=f"{symbol}={value}",
+                bbox=None if context else literal.get("source_bbox"), text=f"{symbol}={value}", image_context=context,
                 kind="declared_dimension_literal",
             )
     # Historical Labor 7.1.3 OCR events stored technical crop readings outside
@@ -1565,9 +1584,12 @@ def format_detection_page_evidence_inventory(
         "Use source facts only after visually locating a distinct island. Facts never create, split or merge islands.",
     ]
     for fact in facts:
+        context = ""
+        if fact.get("coordinate_basis") == "unlocalized":
+            context = f"CONTEXT_ONLY|IMAGE={fact.get('source_image_id') or '?'}|IMAGE_B={compact_bbox(fact.get('source_image_bbox'))}|"
         lines.append(
             f"{fact['fact_id']}|P{fact['page_number']}|S={fact['source']}|"
-            f"B={compact_bbox(fact['bbox'])}|"
+            f"B={compact_bbox(fact['bbox'])}|{context}"
             f"T={json.dumps(fact['text'], ensure_ascii=False)}"
         )
     return "\n".join(lines)[:max_chars]
@@ -1651,13 +1673,13 @@ def build_detection_dimension_candidates(
 
     # Mistral image annotations may not expose word-level boxes. They still
     # remain a literal source and therefore enter the same candidate census.
-    for item in evidence.get("literal_items") or []:
-        if not isinstance(item, dict):
-            continue
+    # Prefer a located reading when the same number also occurs in image-only context.
+    items = (item for item in evidence.get("literal_items") or [] if isinstance(item, dict))
+    for item in sorted(items, key=is_unlocated_image_reading):
         add_tokens(
             page_number=item.get("page_number"),
             source=item.get("source", "mistral_ocr"),
-            bbox=item.get("bbox") or item.get("source_image_bbox"),
+            bbox=None if is_unlocated_image_reading(item) else item.get("bbox"),
             text=item.get("text"),
             native=False,
         )
@@ -12113,8 +12135,9 @@ def run_anthropic_detection_visual_registry_agent(
         # Reference identity does not become free text for larger inventories
         # or split Membership. Keep every visible code-issued token selectable.
         proof_refs = hypothesis_properties["evidence"]["items"]["properties"]["source_fact_ids"]
+        context_only_ids = {row["fact_id"] for row in source_facts if row.get("coordinate_basis") == "unlocalized"}
         proof_refs["items"]["enum"] = sorted(
-            set(fixed_view_ids) | shown_fact_ids
+            set(fixed_view_ids) | (shown_fact_ids - context_only_ids)
             | {f"registry_view:{view_id}" for view_id in fixed_view_ids}
         )
     if annotation_ids and not v69_criteria_reconciliation_active:

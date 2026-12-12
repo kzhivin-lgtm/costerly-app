@@ -195,7 +195,7 @@ try{
  const confirmationCover=signupCore.locator('#costerly-workflow-transition');
  await signupCore.getByRole('heading',{name:'Company Profile',exact:true}).waitFor();
  await confirmationCover.waitFor({state:'detached'});
- assert.deepEqual(await signupFrame.evaluate(()=>window.signupCoverReceipt),{text:'Confirming email…',dots:true});
+ assert.deepEqual(await signupFrame.evaluate(()=>window.signupCoverReceipt),{text:'Confirming Email…',dots:true});
  await signupPage.waitForURL(url=>url.pathname==='/'&&url.searchParams.get('screen')==='account');
  assert.equal(signupContext.pages().length,1);
  const completedSignup=JSON.parse(readFileSync(statePath('auth-signup.json'),'utf8'));

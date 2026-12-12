@@ -161,6 +161,7 @@ class MistralOCRStage:
             "host": "api.mistral.ai",
             "model": self._model,
             "page_bytes": len(page.data),
+            "image_sha256": sha256(page.data).hexdigest(),
             "phase": "waiting_for_worker",
             "phases": {},
             "request_dispatched": False,
