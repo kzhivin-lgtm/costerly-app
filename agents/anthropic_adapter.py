@@ -10070,7 +10070,7 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
         raise ValueError("source-degraded structural-admission Registry requires a Haiku model")
     source_facts = build_detection_page_evidence_inventory(ocr_package)
     source_capability = assess_detection_source_capability(
-        source_facts=build_detection_page_evidence_inventory(plain_ocr_routing_package(ocr_package)),
+        source_facts=build_detection_page_evidence_inventory(plain_ocr_routing_package(ocr_package), include_paired=False),
         page_count=len(page_images),
         page_dimensions=_source_dimensions_by_page(ocr_package),
     )
@@ -10087,6 +10087,12 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
         *(f"P{page_number}|{frame['width']}x{frame['height']}"
           for page_number, frame in sorted(page_frames.items())),
     ])
+    if (ocr_package or {}).get("evidence", {}).get("paired_ocr") and source_facts:
+        # This route uses a rendered coordinate frame. Supply OCR as page context
+        # without interpreting OCR pixel positions as rendered-image positions.
+        text_context = [{**fact, "bbox": {}, "coordinate_basis": "unlocalized",
+                         "source_image_bbox": {}} for fact in source_facts]
+        coordinate_context += "\n" + format_detection_page_evidence_inventory(text_context)
     native_graphic_anchor_inventory = build_detection_v535_native_graphic_anchor_inventory(
         ocr_package=ocr_package,
         page_frames=page_frames,

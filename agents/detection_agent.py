@@ -946,7 +946,7 @@ def run_detection_agent(
         raise ValueError("Detection registry requires rendered PDF pages.")
     routing_ocr = plain_ocr_routing_package(ocr_package)
     source_capability = assess_detection_source_capability(
-        source_facts=build_detection_page_evidence_inventory(routing_ocr),
+        source_facts=build_detection_page_evidence_inventory(routing_ocr, include_paired=False),
         page_count=len(registry_images),
         page_dimensions=_source_dimensions_by_page(ocr_package),
     )
