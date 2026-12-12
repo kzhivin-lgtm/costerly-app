@@ -111,7 +111,7 @@ def build_estimation_input(
     for zone in contract.get("zones", ()):
         page_number = contract["sources"][zone["source_id"]]["page_number"]
         zones_by_page.setdefault(page_number, []).append(zone)
-    physical_boxes = {page["page_number"]:page["regions"] for page in page_refs}
+    physical_boxes = {page["page_number"]: page.get("regions", ()) for page in page_refs}
     annotation_ids_by_source: dict[tuple, set[str]] = {}
 
     def text_key(item):
