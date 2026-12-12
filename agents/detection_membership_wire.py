@@ -52,20 +52,37 @@ def isolate_invalid_pair_references(payload, allowed):
     return rejected
 
 
-def isolate_invalid_hypothesis_evidence(payload, allowed):
+def isolate_invalid_hypothesis_evidence(payload, allowed, *, view_pages=None, facts=None):
     """Quarantine unsupported assertions before they can produce any merge edges."""
     path = ("object_hypotheses", None, "evidence", None, "source_fact_ids", None)
     permitted = allowed.get(path)
-    if permitted is None:
+    if permitted is None and view_pages is None:
         return []
     rejected = []
     kept = []
     for index, hypothesis in enumerate(payload.get("object_hypotheses", [])):
         evidence = []
         issues = []
+        members = hypothesis.get("group_ids", [])
         for offset, row in enumerate(hypothesis["evidence"]):
-            invalid = [ref for ref in row.get("source_fact_ids", [])
-                       if not isinstance(ref, str) or ref not in permitted]
+            eligible_views = set(members)
+            witness = row.get("structural_witness") or {}
+            if witness.get("witness_view_id") in (view_pages or {}):
+                eligible_views.add(witness["witness_view_id"])
+            pages = {(view_pages or {}).get(view) for view in eligible_views} - {None}
+            invalid = []
+            for ref in row.get("source_fact_ids", []):
+                if not isinstance(ref, str) or (permitted is not None and ref not in permitted):
+                    invalid.append(ref)
+                elif view_pages is not None and ref.startswith("registry_view:"):
+                    if ref.removeprefix("registry_view:") not in eligible_views:
+                        invalid.append(ref)
+                elif pages and ref in (facts or {}):
+                    fact = facts[ref]
+                    if fact.get("page_number") not in pages or (
+                        fact.get("visual_group_id") in view_pages and fact["visual_group_id"] not in eligible_views
+                    ):
+                        invalid.append(ref)
             if invalid:
                 issues.append({"evidence_index": offset, "invalid_ids": [str(ref)[:120] for ref in invalid]})
             else:

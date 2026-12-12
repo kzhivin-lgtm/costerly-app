@@ -90,6 +90,22 @@ def _coordinate_measurements(audit, islands, event_id, *, halo=False):
     return inventory
 
 
+def resolve_frozen_view(local, candidates, published_ids):
+    """A published ID fixes identity. Geometry still has to agree with its source."""
+    if "source_view_id" not in local:
+        matches = [p for p in candidates if p["page_number"] == local["page_number"] and p["bbox"] == local["bbox"]]
+    else:
+        from math import isclose
+        source_id = local["source_view_id"]
+        if source_id not in published_ids:
+            raise ValueError("Detection view was not published for this object")
+        matches = [p for p in candidates if p["visual_group_id"] == source_id and p["page_number"] == local["page_number"]
+                   and all(isclose(local["bbox"][key], p["bbox"][key], rel_tol=0, abs_tol=1e-9) for key in _BOX_KEYS)]
+    if len(matches) != 1:
+        raise ValueError("missing/ambiguous exact island mapping")
+    return matches[0]
+
+
 def build_context(*, inputs, event, ocr_package=None, include_measurements=False, published_partition=False, registry_snapshot=None):
     """Support the saved hypothesis-review route; fail explicitly on other routes.
 
@@ -104,6 +120,10 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
     if run_ids != {event.get("run_id")} or companies != {str(event.get("company_id"))}:
         raise ValueError("Detection event belongs to another run/company")
     audit = event["raw_usage"]
+    from agents.detection_page_receipts import review_pages
+    pending = review_pages(audit)
+    if pending:
+        raise ValueError(f"Drawing views require review on PDF pages {pending}")
     source_fact_mapping = {}
     for row in inputs:
         source_fact_mapping.update(row["input_payload"].get("evidence", {}).get("cycle_facts_scope", {}))
@@ -137,6 +157,9 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
     view_kinds = {}
     for group in (audit.get("registry_decision_audit") or {}).get("visual_groups", []):
         matches = [p for p in packages if p["page_number"] == group["page_number"] and p["bbox"] == group["bbox"]]
+        issued_id = audit.get("issued_view_ids", {}).get(group["group_id"])
+        if issued_id:
+            matches = [p for p in matches if p["visual_group_id"] == issued_id]
         if published_partition and not matches:
             continue
         if len(matches) != 1:
@@ -164,16 +187,13 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
         candidates.extend(p for p in zones.values() if p["object_id"] == oid and p["role"] == "depiction")
         islands = []
         for local in build_dimension_graph(input_row=row)["views"]:
-            matches = [p for p in candidates if p["page_number"] == local["page_number"] and p["bbox"] == local["bbox"]]
-            if len(matches) != 1:
-                raise ValueError("missing/ambiguous exact island mapping")
-            p = matches[0]
+            p = resolve_frozen_view(local, candidates, audit.get("published_view_ids", {}).get(oid, ()))
             sid = p["visual_group_id"]
             if sid in owned:
                 raise ValueError("Detection island assigned to multiple objects")
             owned.add(sid)
             island = dict(island_id=sid, local_view_id=local["view_id"],
-                          page_number=local["page_number"], bbox=deepcopy(local["bbox"]))
+                          page_number=local["page_number"], bbox=deepcopy(p["bbox"]))
             if sid in zones:
                 island.update(source_island_id=p["source_id"], source_bbox=deepcopy(p["source_bbox"]),
                               detection_view_kind=p["representation_kind"], local_witness=p["witness"])

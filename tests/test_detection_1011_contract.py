@@ -1,0 +1,132 @@
+from copy import deepcopy
+
+import pytest
+
+from agents.detection_page_receipts import decode_sheet_inventory, sheet_inventory_schema
+from agents.detection_membership_wire import isolate_invalid_hypothesis_evidence
+from agents.anthropic_adapter import detection_v5_discovery_json_schema
+from agents.naming_lab import validate_locked_name_mapping
+from use_cases.rfq_processing import _calculation_source_receipt, _discovery_review_pages
+from use_cases.estimation_detection_context_v7 import build_context
+from use_cases.estimation_dimension_graph import _views
+from use_cases.estimation_evidence import _page_refs
+
+
+def view(left, right, role="object_evidence"):
+    box = dict(top_left_x=left, top_left_y=1, bottom_right_x=right, bottom_right_y=30)
+    return dict(bbox=box, core_bbox=box, evidence_class=role, classification_reason="drawing",
+                visual_description="elevation", representation_kind="elevation", location_hint="centre")
+
+
+def test_sheet_wire_owns_references_over_order_batch_and_empty_pages():
+    rows = [{"page_number":5, "views":[view(12,20),view(1,8)]},{"page_number":3,"views":[]}]
+    result, issues = decode_sheet_inventory({"sheets":rows}, [3,5])
+    reversed_rows = deepcopy(rows[::-1])
+    reversed_rows[-1]["views"].reverse()
+    assert (result,issues) == decode_sheet_inventory({"sheets":reversed_rows},[3,5])
+    assert not issues
+    assert result["page_coverage"][0] == {"page_number":3,"visual_group_ids":[]}
+    assert result["visual_groups"] == decode_sheet_inventory({"sheets":[rows[0]]},[5])[0]["visual_groups"]
+    assert [g["group_id"] for g in result["visual_groups"]] == [c["group_id"] for c in result["classifications"]]
+    base = detection_v5_discovery_json_schema(include_document_scope=False)
+    schema = sheet_inventory_schema(base, list(range(1,61)))
+    import json
+    assert json.dumps(schema).count('"classification_reason"') == 2
+    card = schema["properties"]["sheets"]["items"]["properties"]["views"]["items"]
+    assert not {"group_id","page_number"}.intersection(card["properties"])
+
+
+def test_bad_card_and_unsupplied_sheet_do_not_drop_valid_views():
+    data={"sheets":[{"page_number":3,"views":[view(1,8),{"evidence_class":"mistyped"}]},
+                    {"page_number":5,"views":[view(10,20)]},{"page_number":99,"views":[view(2,9)]}]}
+    result, issues = decode_sheet_inventory(data,[3,5])
+    assert [i["page_number"] for i in result["visual_groups"]]==[3,5]
+    assert [row["page_number"] for row in result["page_coverage"]]==[5]
+    assert {i["reason"] for i in issues}=={"invalid_sheet_card","unexpected_sheet"}
+
+
+def test_local_proof_cannot_take_another_objects_view_or_fact():
+    proof=lambda refs: {"source_fact_ids":refs}
+    payload={"object_hypotheses":[{"group_ids":["A","B"],"evidence":[proof(["registry_view:C"]),proof(["F4"]),proof(["registry_view:A","registry_view:B"])]}]}
+    issues=isolate_invalid_hypothesis_evidence(payload,{},view_pages={"A":1,"B":2,"C":4},facts={"F4":{"page_number":4}})
+    assert len(issues[0]["issues"])==2
+    assert len(payload["object_hypotheses"][0]["evidence"])==1
+    payload["object_hypotheses"][0]["evidence"]=[{**proof(["F4"]), "structural_witness":{"witness_view_id":"C"}}]
+    assert not isolate_invalid_hypothesis_evidence(payload,{},view_pages={"A":1,"B":2,"C":4},facts={"F4":{"page_number":4}})
+
+
+def test_named_rows_bind_by_identity_and_duplicates_still_fail():
+    locked=[{"object_id":i, "object_index":""} for i in ("A","B")]
+    payload={"names":[{"object_id":"B","name_en":"Door","name_original":""},
+                      {"object_id":"A","name_en":"Shelf","name_original":""}]}
+    validate_locked_name_mapping(locked,payload)
+    assert [v["name_en"] for v in payload["names"]]==["Shelf","Door"]
+    with pytest.raises(ValueError):
+        validate_locked_name_mapping(locked,{"names":[payload["names"][0]]*2})
+
+
+def test_disputed_views_are_visible_and_block_automatic_input():
+    audit={"discovery_coverage_gaps":{"review_pages":[5,4]},"view_evidence_packages":[{}]}
+    event={"id":"E","company_id":"C","run_id":"R","raw_usage":audit,
+           "status":"succeeded","operation":"rfq_detection_visual_registry"}
+    assert _calculation_source_receipt([event]) is False and _discovery_review_pages([event])==[4,5]
+    with pytest.raises(ValueError,match="4, 5"):
+        build_context(inputs=[{"input_payload":{"company_id":"C","run_id":"R"}}],event=event)
+    assert _calculation_source_receipt([{**event,"raw_usage":{"view_evidence_packages":[{}]}}]) is True
+
+
+def test_saved_view_id_survives_handoff_legacy_still_supported():
+    page={"page_number":1,"regions":[view(1,8)["bbox"]],"source_view_ids":["view-1"]}
+    def views(p):
+        refs=_page_refs({"evidence_page_refs":[p]})
+        return _views({"object":{"evidence_pages":list(refs)}})
+    assert views(page)[0]["source_view_id"]=="view-1"
+    assert "source_view_id" not in views({k:v for k,v in page.items() if k!="source_view_ids"})[0]
+    with pytest.raises(ValueError,match="source view IDs"):
+        views({**page,"source_view_ids":[]})
+
+
+@pytest.mark.parametrize(("role", "kind", "confirmed"), [
+    ("document_context", "title_block", True),
+    ("document_context", "plan", False),
+    ("object_evidence", "section", False),
+])
+def test_bad_geometry_preserves_other_views_and_checks_technical_receipts(role, kind, confirmed):
+    from agents.detection_page_receipts import isolate_geometry
+    bad = {**view(20, 30, role), "representation_kind": kind}
+    payload, _ = decode_sheet_inventory({"sheets": [{"page_number": 1, "views": [view(1, 8), bad]}]}, [1])
+    retained, rejected = payload["visual_groups"]
+    issue = {"page_number": 1, "group_id": rejected["group_id"]}
+    cleaned, disputed, withheld = isolate_geometry(payload, [issue], {1})
+    assert cleaned["visual_groups"] == [retained]
+    assert bool(cleaned["page_coverage"]) is confirmed
+    assert disputed == (set() if confirmed else {1})
+    assert withheld[0]["visual_description"] == bad["visual_description"]
+    assert isolate_geometry(payload, [{**issue, "page_number": 2}], {1}) is None
+    assert isolate_geometry(payload, [issue, {**issue, "group_id": retained["group_id"]}], {1}) is None
+
+
+def test_conflicting_candidate_exemptions_leave_the_source_candidate_available():
+    from agents.detection_page_receipts import scoped_candidate_exceptions
+    def row(key, reason):
+        return {"candidate_region_id": key, "reason": reason}
+    valid, issues = scoped_candidate_exceptions([
+        row("A", "stamp"), row("A", "stamp"), row("B", "stamp"), row("B", "window"), row("foreign", "cover"),
+    ], {"A", "B"})
+    assert valid == [row("A", "stamp")]
+    assert {issue["reason"] for issue in issues} == {"conflicting_candidate_exceptions", "invalid_candidate_exception"}
+
+
+def test_same_box_different_identity_requires_issued_owner():
+    from use_cases.estimation_detection_context_v7 import resolve_frozen_view
+    box = view(1, 8)["bbox"]
+    packages = [{"page_number": 1, "bbox": box, "visual_group_id": key} for key in ("A", "B")]
+    local = {"page_number": 1, "bbox": {**box, "top_left_x": 1.00000000001}, "source_view_id": "A"}
+    assert resolve_frozen_view(local, packages, ["A"]) == packages[0]
+    with pytest.raises(ValueError, match="was not published"):
+        resolve_frozen_view({**local, "source_view_id": "B"}, packages, ["A"])
+    for wrong in ({"bbox": {**box, "top_left_x": 2}}, {"page_number": 2}):
+        with pytest.raises(ValueError, match="missing/ambiguous"):
+            resolve_frozen_view({**local, **wrong}, packages, ["A"])
+    with pytest.raises(ValueError, match="missing/ambiguous"):
+        resolve_frozen_view({"page_number": 1, "bbox": box}, packages, ["A"])

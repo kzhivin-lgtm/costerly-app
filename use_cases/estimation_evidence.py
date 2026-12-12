@@ -58,6 +58,8 @@ def _page_refs(detected_object: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
             # deliberately retained, while the UI-only preview box is not.
             "regions": [dict(region) for region in item.get("regions") or [] if isinstance(region, Mapping)],
         }
+        if "source_view_ids" in item:
+            row["source_view_ids"] = list(item["source_view_ids"])
         result.append(row)
     return tuple(sorted(result, key=lambda item: (item["page_number"], item["source_label"])))
 

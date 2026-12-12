@@ -872,6 +872,16 @@ def process_uploaded_rfq(
     ))
     for usage_event in usage_events:
         raw = usage_event.get("raw_usage") or {}
+        if usage_event.get("operation") == "rfq_detection_visual_registry":
+            from agents.detection_page_receipts import review_pages
+            if pages := review_pages(raw):
+                ocr_package.setdefault("evidence", {})["discovery_review_pages"] = pages
+            raw["published_view_ids"] = {
+                obj["object_id"]: [view for ref in obj.get("evidence_page_refs", [])
+                                    for view in ref.get("source_view_ids", [])]
+                for obj in detection_result["detected_objects"]
+                if any("source_view_ids" in ref for ref in obj.get("evidence_page_refs", []))
+            }
         contract = raw.get("source_zones")
         if contract:
             for zone in contract.get("zones", []):
@@ -915,6 +925,7 @@ def process_uploaded_rfq(
         detection_result["rfq_run"]["project_name"] = "unknown"
     upsert_rfq_detection_result(client, detection_result)
     detection_result["_calculation_source_ready"] = _calculation_source_receipt(usage_events)
+    detection_result["_discovery_review_pages"] = _discovery_review_pages(usage_events)
     preview_future = None
     if detection_result["detected_objects"]:
         preview_future = _PREVIEW_EXECUTOR.submit(
@@ -1134,13 +1145,23 @@ def load_file_review_data(run_id: str) -> dict[str, Any]:
         "objects": [_normalize_object(item) for item in objects],
         "timings": timings,
         "source": _persisted_estimation_original(usage_df),
+        "discovery_review_pages": _discovery_review_pages(usage_df.to_dict("records")),
         "calculation_source_ready": _calculation_source_receipt(usage_df.to_dict("records"))
         if not restored else None,
     }
 
 
+def _discovery_review_pages(events):
+    from agents.detection_page_receipts import review_pages
+    return sorted({page for e in events if e.get("operation") == "rfq_detection_visual_registry"
+                   for page in review_pages(e.get("raw_usage"))})
+
+
 def _calculation_source_receipt(usage_events: Iterable[dict[str, Any]]) -> bool | None:
     """Use the same published Registry evidence prerequisite as Parts Check."""
+    usage_events = list(usage_events)
+    if _discovery_review_pages(usage_events):
+        return False
     known_detection = False
     for event in usage_events:
         operation = str(event.get("operation") or "")
@@ -1372,6 +1393,7 @@ def build_file_review_data(
         "timings": dict(timings or {}),
         "source": stored_original_metadata(original) if original is not None else None,
         "calculation_source_ready": detection_result.get("_calculation_source_ready"),
+        "discovery_review_pages": detection_result.get("_discovery_review_pages", []),
     }
 
 

@@ -754,6 +754,7 @@ def _registry_to_detection_result(
         if not object_id or not evidence_pages:
             continue
         regions_by_page: dict[int, list[dict]] = {}
+        view_ids_by_page: dict[int, list[str]] = {}
         for group_id in item.get("visual_group_ids") or []:
             group = visual_groups_by_id.get(str(group_id) or "")
             bbox = _registry_group_bbox(group)
@@ -763,6 +764,7 @@ def _registry_to_detection_result(
                 continue
             if page_number in evidence_pages and bbox is not None:
                 regions_by_page.setdefault(page_number, []).append(bbox)
+                view_ids_by_page.setdefault(page_number, []).append(str(group_id))
         presentation_group = _select_presentation_view(
             item,
             visual_groups_by_id=visual_groups_by_id,
@@ -788,6 +790,7 @@ def _registry_to_detection_result(
                     "page_number": page,
                     "source_label": f"P{page}",
                     "regions": regions_by_page.get(page, []),
+                    **({"source_view_ids": view_ids_by_page[page]} if page in view_ids_by_page else {}),
                     **(
                         {"presentation_preview_bbox": presentation_bbox}
                         if page == presentation_page and presentation_bbox is not None

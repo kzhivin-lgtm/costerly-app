@@ -1367,6 +1367,7 @@ def render_file_review_screen(
         run_id=str(run_id),
         objects=data["objects"],
         source=data.get("source"),
+        **({"discovery_review_pages": data["discovery_review_pages"]} if data.get("discovery_review_pages") else {}),
         **({"calculation_source_ready": False} if data.get("calculation_source_ready") is False else {}),
         **({"parallel_reads": True} if restore_reads else {}),
     ) if saved_estimate_checked else None
@@ -1647,6 +1648,7 @@ def _prepare_objects_launch_plan(
     source: object = None,
     parallel_reads: bool = False,
     calculation_source_ready: bool | None = None,
+    discovery_review_pages: list[int] | None = None,
 ) -> dict[str, object] | None:
     """Create the complete Objects readiness bundle used by the next screen.
 
@@ -1655,6 +1657,14 @@ def _prepare_objects_launch_plan(
     rows and route tokens here. In both cases the callback only swaps a
     ready-made state and never does an additional read or plan build.
     """
+    if discovery_review_pages:
+        st.session_state.objects_estimation_launch_plan = None
+        pages = ", ".join(map(str, discovery_review_pages))
+        st.session_state[f"objects_estimation_readiness_error.{run_id}"] = (
+            f"Drawing views require review on PDF pages {pages}. The detected items are available here. "
+            "Automatic calculation is paused for this file."
+        )
+        return None
     _sync_object_edits_from_widget_values(objects)
     object_edits = _object_edits_snapshot()
     ignored_object_ids = _ignored_object_ids(object_edits)

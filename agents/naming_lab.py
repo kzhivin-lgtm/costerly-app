@@ -459,16 +459,16 @@ def validate_locked_name_mapping(
     if not isinstance(names, list):
         raise ValueError("Naming result must contain a names array")
     actual_ids = [str(item.get("object_id") or "") for item in names if isinstance(item, dict)]
-    if len(actual_ids) != len(names) or actual_ids != expected_ids:
+    if (len(actual_ids) != len(names) or any(not isinstance(item.get("object_id"), str) for item in names)
+            or len(set(actual_ids)) != len(names)
+            or len(names) != len(expected_ids) or set(actual_ids) != set(expected_ids)):
         raise ValueError(
             f"Naming object_id sequence changed: expected {expected_ids}, got {actual_ids}"
         )
 
-    locked_by_id = {
-        str(item.get("object_id") or ""): item
-        for item in locked_objects
-        if isinstance(item, dict)
-    }
+    by_id = {item["object_id"]:item for item in names}
+    names = result["names"] = [by_id[oid] for oid in expected_ids]
+    locked_by_id = {item["object_id"]:item for item in locked_objects}
     kitchen_cues = {
         "sink", "faucet_mixer_tap", "dishwasher", "refrigerator_freezer",
         "built_in_oven", "microwave", "cooktop", "range_hood", "other",

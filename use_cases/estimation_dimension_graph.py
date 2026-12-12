@@ -78,11 +78,17 @@ def _views(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
             page_number = int(page.get("page_number"))
         except (TypeError, ValueError):
             continue
-        for index, region in enumerate(page.get("regions") or [], start=1):
+        regions = page.get("regions") or []
+        source_ids = page.get("source_view_ids")
+        if source_ids is not None and (not isinstance(source_ids, list) or len(source_ids) != len(regions)
+                or not all(isinstance(v,str) and v for v in source_ids) or len(set(source_ids)) != len(source_ids)):
+            raise ValueError("Invalid Detection source view IDs for evidence page")
+        for index, region in enumerate(regions, start=1):
             box = _bbox(region)
             if box is None:
                 continue
-            views.append({"view_id": f"p{page_number}-view-{index:03d}", "page_number": page_number, "bbox": box})
+            views.append({"view_id": f"p{page_number}-view-{index:03d}", "page_number": page_number, "bbox": box,
+                          **({"source_view_id":source_ids[index-1]} if source_ids is not None else {})})
     return views
 
 

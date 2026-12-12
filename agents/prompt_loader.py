@@ -95,9 +95,10 @@ object or a quantity decision."""
     coverage_rule = ("""
 
 Inspect every supplied PDF page, including pages without Candidate Regions.
-For each original page number in page_coverage, report the integer count of all visual_groups
-on that page, including document context. Zero confirms an inspected page with no islands.
-Report each island and its source page once in visual_groups.""" if count_page_coverage else """ `page_coverage` contains IDs only.
+Return one sheets entry per supplied original PDF page. Put each depiction in that page’s
+views with its geometry, type, evidence_class and classification_reason. Include document
+context. Use an empty views array only after inspecting a sheet without any depictions.
+Runtime issues all view IDs and computes counts from the cards.""" if count_page_coverage else """ `page_coverage` contains IDs only.
 
 Return exactly one compact `page_coverage` record for every supplied page.
 Reference every returned Island exactly once on its source page. A page cannot

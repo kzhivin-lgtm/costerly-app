@@ -98,7 +98,7 @@ def kind_of(request):
     return "discovery"
 
 
-def primary_request(request):
+def primary_request(request, *, views=None, conflict_matrix=None):
     prepared = deepcopy(request)
     blocks = prepared["messages"][0]["content"]
     image_pairs = list(zip(blocks[:-1:2], blocks[1:-1:2], strict=True))
@@ -108,7 +108,7 @@ def primary_request(request):
         block for pair in image_pairs for block in pair
     ] + [{"type": "text", "text": inventory}]
     prompt = load_detection_v5_review_prompt() + "\n\n" + PRIMARY_RULE
-    local_renders = same_sheet_render_ids(prepared)
+    local_renders = same_sheet_render_ids(prepared, views=views)
     if local_renders:
         prompt += (
             "\n\nSame-sheet render ownership is handled in its own visual comparison. "
@@ -124,13 +124,13 @@ def primary_request(request):
         prompt += "\n\n" + ANNOTATION_MEMBERSHIP_INSTRUCTION
     if "conflict_pair_decisions" in schema["properties"]:
         marker = "V7.14 TARGETED CONFLICT-ADMISSION MEMBERSHIP MATRIX:"
-        existing = "\n".join(block["text"] for block in request["system"])
-        _, separator, remaining = existing.partition(marker)
-        if not separator:
+        if conflict_matrix is None:  # Legacy callers only.
+            existing = "\n".join(block["text"] for block in request["system"])
+            _, _, remaining = existing.partition(marker)
+            conflict_matrix = remaining.partition("V7.11 PRESENTATION RENDER DECISIONS:")[0].partition(ANNOTATION_MEMBERSHIP_INSTRUCTION)[0]
+        if not conflict_matrix:
             raise ValueError("Conflict decision schema is missing its required matrix.")
-        matrix, _, _ = remaining.partition("V7.11 PRESENTATION RENDER DECISIONS:")
-        matrix, _, _ = matrix.partition(ANNOTATION_MEMBERSHIP_INSTRUCTION)
-        prompt += "\n\n" + marker + matrix.rstrip()
+        prompt += "\n\n" + marker + "\n" + conflict_matrix.rstrip()
     prepared["system"] = [{"type": "text", "text": prompt}]
     return prepared
 
@@ -180,8 +180,9 @@ def focused_page_questions(usage, views, canonical, queue, components):
     return questions
 
 
-def same_sheet_render_ids(request):
-    views, _ = inventory_of(request)
+def same_sheet_render_ids(request, *, views=None):
+    if views is None:
+        views, _ = inventory_of(request)
     crop_ids = {
         match[1] for block in request["messages"][0]["content"][:-1:2]
         if (match := VIEW_IMAGE_LABEL.fullmatch(block["text"]))
@@ -205,7 +206,7 @@ def batch_request(request, pages, views):
             continue
         if (context := CONTEXT_ROW.match(line)) and int(context[1]) not in pages:
             continue
-        if (pair := QUEUE_ROW.fullmatch(line)) and not all(views[g][0] in pages for g in pair.groups()):
+        if (pair := QUEUE_ROW.fullmatch(line)) and not all(g in views and views[g][0] in pages for g in pair.groups()):
             continue
         lines.append(line)
     images = [
@@ -405,6 +406,9 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     records = defaultdict(list)
     token_counts = defaultdict(list)
     memberships = []
+    structured = {}
+    def capture_inventory(views, queue, matrix):
+        structured.update(views=views, queue=queue, matrix=matrix)
     canonical_ids = {}
     lock = Lock()
     calls = []
@@ -428,10 +432,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                         ROLE_RULE + "For each supplied target crop, decide only", 1,
                     )
             if stage == "membership":
-                prepared = primary_request(request)
+                prepared = primary_request(request, views=structured["views"], conflict_matrix=structured["matrix"])
         response, diagnostics = adapter.create_claude_message_streamed(client, **prepared)
         if stage == "membership" and response.stop_reason == "end_turn":
-            local_renders = same_sheet_render_ids(prepared)
+            local_renders = same_sheet_render_ids(prepared, views=structured["views"])
             if local_renders:
                 text = next((block for block in response.content if block.type == "text"), None)
                 try:
@@ -481,6 +485,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         review_hooks=adapter.DetectionRegistryHooks(
             observe, capture_ids, original_semantics, original_merge, count_input_tokens,
             render_review_stream=observe, verify_render_roles=True, view_crop_builder=frozen_crops,
+            membership_inventory=capture_inventory,
         ),
     )
     if not memberships:
@@ -490,7 +495,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     multilingual = audit(primary).get("v6_42_multilingual_evidence_fallback") or {}
     if multilingual.get("language_signal", {}).get("eligible"):
         return primary
-    views, queue = inventory_of(request)
+    views, queue = structured["views"], structured["queue"]
     review_aliases = audit(primary).get("membership_view_labels", {})
     canonical_ids.update({
         label: canonical_ids[raw_id]
@@ -597,7 +602,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                     decision.update(status="duplicate", verdict="unresolved")
                     positive.pop(pair, None)
                     continue
-                if index in rejected:
+                foreign_citations = [ref for ref in row["source_fact_ids"]
+                                     if not isinstance(ref, str) or (ref.startswith("registry_view:")
+                                         and ref.removeprefix("registry_view:") not in pair)]
+                if index in rejected or foreign_citations:
                     decision.update(status="invalid_reference", verdict="unresolved")
                     continue
                 witness = (row["topology"] or row["geometry"]).strip()

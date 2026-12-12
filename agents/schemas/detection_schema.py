@@ -53,6 +53,7 @@ DETECTION_RESULT_JSON_SCHEMA: dict[str, Any] = {
                             "page_number": {"type": "integer", "minimum": 1},
                             "source_label": {"type": "string"},
                             "regions": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": sorted(_BBOX_KEYS), "properties": {key: {"type": "number", "minimum": 0} for key in _BBOX_KEYS}}},
+                            "source_view_ids": {"type":"array", "items":{"type":"string"}},
                             "presentation_preview_bbox": {"type": "object", "additionalProperties": False, "required": sorted(_BBOX_KEYS), "properties": {key: {"type": "number", "minimum": 0} for key in _BBOX_KEYS}},
                         },
                     }},
@@ -105,9 +106,14 @@ def validate_detection_result(result: dict[str, Any]) -> dict[str, Any]:
         if not refs: raise DetectionSchemaError(f"{name}.evidence_page_refs must not be empty")
         for ref_index, raw_ref in enumerate(refs):
             ref_name, ref = f"{name}.evidence_page_refs[{ref_index}]", _dict(raw_ref, f"{name}.evidence_page_refs[{ref_index}]")
-            allowed = {"page_number", "source_label", "regions", "presentation_preview_bbox"}
+            allowed = {"page_number", "source_label", "regions", "presentation_preview_bbox", "source_view_ids"}
             if {"page_number", "source_label", "regions"} - set(ref) or set(ref) - allowed: raise DetectionSchemaError(f"{ref_name} has invalid keys")
             if not isinstance(ref["page_number"], int) or ref["page_number"] < 1 or not isinstance(ref["source_label"], str): raise DetectionSchemaError(f"{ref_name} is invalid")
             for region_index, region in enumerate(_list(ref["regions"], f"{ref_name}.regions")): _bbox(region, f"{ref_name}.regions[{region_index}]")
+            if "source_view_ids" in ref:
+                ids = ref["source_view_ids"]
+                if (not isinstance(ids, list) or len(ids) != len(ref["regions"])
+                        or not all(isinstance(v,str) and v for v in ids) or len(set(ids)) != len(ids)):
+                    raise DetectionSchemaError(f"{ref_name} has invalid source view IDs")
             if "presentation_preview_bbox" in ref: _bbox(ref["presentation_preview_bbox"], f"{ref_name}.presentation_preview_bbox")
     return result

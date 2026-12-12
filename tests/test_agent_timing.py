@@ -1490,6 +1490,7 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
         "request_finished_at": "2026-10-16T00:00:01+00:00",
     }
     recover_last_page = recovery_outcome in {"recovered", "wrong_count"}
+    partial = recovery_outcome == "lost_view"
     recovery = discovery(view_pages=[11], covered_pages=[11]) if recover_last_page else discovery(
         view_pages=[], covered_pages=[],
     )
@@ -1531,9 +1532,6 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
         patch("agents.anthropic_adapter.build_detection_conflict_targets", return_value=[]),
         patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=responses) as stream,
         patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=replies),
-        (nullcontext() if recover_last_page else pytest.raises(
-            DetectionVisualRegistryValidationError, match="could not verify every page",
-        )) as failure,
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
@@ -1541,21 +1539,23 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
             model="claude-haiku-5-5", document_category="ordinary_object_set",
         )
 
-    assert stream.call_count == retry_index + 1 + int(recover_last_page)
+    assert stream.call_count == retry_index + 2
     expected_batches = [list(range(1, 7)), list(range(7, 12))] if batched else [list(range(1, 12))]
     for call, pages in zip(stream.call_args_list[:retry_index + 1], [*expected_batches, [11]], strict=True):
-        schema = call.kwargs["output_config"]["format"]["schema"]["properties"]["page_coverage"]
-        assert schema["required"] == [str(page) for page in pages]
-        assert all(item == {"type": "integer"} for item in schema["properties"].values())
+        schema = call.kwargs["output_config"]["format"]["schema"]["properties"]["sheets"]["items"]
+        assert schema["properties"]["page_number"]["enum"] == pages
+        assert set(schema["required"]) == {"page_number", "views"}
         assert call.kwargs["thinking"] == {"type": "disabled"}
     retry_content = stream.call_args_list[retry_index].kwargs["messages"][0]["content"]
     assert sum(block["type"] == "image" for block in retry_content) == 1
     assert any("page 11" in block.get("text", "").lower() for block in retry_content)
-    if recover_last_page:
+    if recover_last_page or partial:
         assert sorted(obj["identity_pages"] for obj in registry["objects"]) == [[3], [10], [11]]
     else:
-        usage = failure.value.usage_event
+        assert sorted(obj["identity_pages"] for obj in registry["objects"]) == [[3], [10]]
     gaps = usage["raw_usage"]["discovery_coverage_gaps"]
+    if not recover_last_page:
+        assert gaps.pop("review_pages") == [11]
     if recovery_outcome in {"wrong_count", "lost_view"}:
         assert gaps.pop("receipt_issues")[0]["reason"] == "island_count_mismatch"
     assert gaps == {
@@ -1622,9 +1622,6 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
         patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=[
             (reply, {**diagnostics, "request_id": f"request-{i}"}) for i, reply in enumerate(replies)
         ]) as stream,
-        (nullcontext() if recovery_has_text else pytest.raises(
-            DetectionVisualRegistryValidationError, match="could not verify every page",
-        )) as failure,
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
@@ -1632,13 +1629,14 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
             model="claude-haiku-5-5", document_category="ordinary_object_set",
         )
 
-    assert stream.call_count == retry_index + 1 + int(recovery_has_text)
+    assert stream.call_count == retry_index + 2
     retry_content = stream.call_args_list[retry_index].kwargs["messages"][0]["content"]
     assert sum(block["type"] == "image" for block in retry_content) == len(initial_pages)
     if recovery_has_text:
         assert sorted(obj["identity_pages"] for obj in registry["objects"]) == [[1], [2], [3]]
     else:
-        usage = failure.value.usage_event
+        assert [obj["identity_pages"] for obj in registry["objects"]] == [[3]]
+        assert usage["raw_usage"]["discovery_coverage_gaps"]["review_pages"] == [1,2]
     audit = usage["raw_usage"]
     assert audit["discovery_coverage_gaps"]["unresolved_pages"] == ([] if recovery_has_text else [1, 2])
     assert audit["empty_discovery_responses"][0] == {
@@ -1649,7 +1647,6 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
     if batched:
         attempts = (
             audit["v6_13_proposal_truncation_retry"]["attempts"]
-            if recovery_has_text else audit["discovery_attempts"]
         )
         assert not attempts[0]["accepted"]
     if not recovery_has_text:
