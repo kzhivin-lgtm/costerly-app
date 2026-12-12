@@ -130,14 +130,20 @@ def freeze_zones(catalog, proposals, aliases, group_ids, printed_marks=None):
                 continue
         mark_key = mark.lstrip("0") if mark.isdigit() else mark
         self_anchor = anchor_id == source_id and mark_key in verified.get(source["page_number"],set())
+        # A confirmed callout on a context plan may reach the later unique-owner
+        # resolver. It can never introduce a physical product by itself.
+        deferred_reference = (role == "reference" and source.get("class") == "document_context"
+                              and mark_key in verified.get(source["page_number"], set()))
         zone = dict(source_id=source_id, mark=mark, role=role, witness=witness)
         if (role not in {"depiction","reference"} or not witness or
                 (anchor and (not anchor_id or (anchor_id == source_id and not self_anchor))) or
-                (not anchor and (not mark or role != "depiction")) or
+                (not anchor and (not mark or (role != "depiction" and not deferred_reference))) or
                 not isinstance(coords,list) or len(coords)!=4 or
                 not all(type(v) is int and 0<=v<=1000 for v in coords) or
                 not (coords[0]<coords[2] and coords[1]<coords[3]) or (role == "depiction" and coords==[0,0,1000,1000])):
-            issues.append({**zone,"reason":"unresolved_local_scope"})
+            issues.append({**zone, "reason":"unresolved_local_scope", "submitted_anchor":anchor,
+                           "resolved_anchor":anchor_id, "target_basis":basis,
+                           "valid_bounds":valid_bounds(coords), "verified_mark":mark_key in verified.get(source["page_number"],set())})
             continue
         x,y,r,b = rectangle(source["bbox"])
         def scale(values):

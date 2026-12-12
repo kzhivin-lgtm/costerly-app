@@ -132,3 +132,24 @@ def test_reference_finds_unique_physical_depiction_in_every_row_order():
         if reference is None:
             reference = (contract["zones"], registry)
         assert (contract["zones"], registry) == reference
+
+
+@pytest.mark.parametrize("corroborated", [False, True])
+def test_anchorless_plan_callout_needs_independently_confirmed_owner(corroborated):
+    sources = {"S1": dict(group_id="floor", page_number=3, bbox=box(0,0,100,100),
+                          representation_kind="floor_plan", **{"class":"document_context"}),
+               "S2": dict(group_id="front", page_number=3, bbox=box(0,0,100,100),
+                          representation_kind="front_elevation", **{"class":"object_evidence"})}
+    rows = [dict(source="S1", anchor="", role="reference", mark="07", target_basis="label_only",
+                 label_bounds=[10,10,150,130], bounds=[], witness="printed arrow 07")]
+    if corroborated:
+        rows.append(dict(source="S2", anchor="front", role="depiction", mark="07",
+                         bounds=[10,10,900,980], witness="07 printed on front"))
+    z = freeze_zones(sources, rows, {}, {"front":"front"}, {3:[{"mark":"7"}]})
+    registry = {"objects":[dict(object_id="cabinet",visual_group_ids=["front"],identity_pages=[3],
+                                estimation_evidence_pages=[3],quantity=1)]}
+    publish_zones(z,registry,{})
+    assert len(registry["objects"]) == 1 and registry["objects"][0]["visual_group_ids"] == ["front"]
+    assert [row["object_id"] for row in z["zones"]] == (["cabinet"] if corroborated else [])
+    if not corroborated:
+        assert z["unresolved"][0]["reason"] == "reference_without_owner"
