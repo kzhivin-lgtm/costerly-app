@@ -550,6 +550,15 @@ def _run_deferred_document_identity(
                     "source_corner": "object_names", "source_label": "CANONICAL_OBJECT_NAMES_FALLBACK",
                 }
                 fallback_audit.update(applied=True, names=names)
+        project_address = result.get("project_address") or {}
+        address = str(project_address.get("value") or "unknown").strip()
+        if address.casefold() != "unknown" and address:
+            project = identity["project_name"]
+            name = str(project.get("value") or "unknown").strip()
+            if name.casefold() == "unknown":
+                identity["project_name"] = {**project_address, "source_label": "ADDRESS_AS_PROJECT_FALLBACK"}
+            elif address.casefold() not in {part.strip().casefold() for part in name.split(" · ")}:
+                identity["project_name"] = {**project, "value": f"{name} · {address}"}
         for field, evidence in identity.items():
             value = str(evidence.get("value") or "unknown")
             if value == "unknown":
@@ -576,7 +585,7 @@ def _run_deferred_document_identity(
             duration_seconds=round(time.perf_counter() - started, 3),
             raw_usage={
                 "input_tokens": result["input_tokens"], "output_tokens": result["output_tokens"],
-                "identity": identity, "project_name_fallback": fallback_audit,
+                "identity": identity, "project_address": project_address, "project_name_fallback": fallback_audit,
                 "field_diagnostics": call_audit, "crop_audit": result["crop_audit"], "model_call_succeeded": True,
                 "persistence_audit": persistence_audit,
                 "deferred": True,

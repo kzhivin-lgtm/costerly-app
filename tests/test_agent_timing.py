@@ -552,8 +552,10 @@ def test_membership_receipt_matches_provider_request_and_retains_rejected_schema
     from observability import runtime
 
     schema = {"type": "object", "properties": {
-        "id": {"type": "string", "enum": [f"view-{n:03}" for n in range(80)]}
-    }, "additionalProperties": False, "required": ["id"]}
+        "source_fact_ids": {"type": "array", "items": {
+            "type": "string", "enum": [f"SF{n:05}" for n in range(120)],
+        }},
+    }, "additionalProperties": False, "required": ["source_fact_ids"]}
     request = dict(model="claude-sonnet-4-6", max_tokens=128, messages=[
         {"role": "user", "content": "private document sentinel"}
     ], output_config={"format": {"type": "json_schema", "schema": schema}})
@@ -582,9 +584,13 @@ def test_membership_receipt_matches_provider_request_and_retains_rejected_schema
     runtime.report_runtime_failure("rfq_processing.review", rejected.value)
     event, = logged
     assert event["metadata"]["output_schema"] == schema
-    assert event["metadata"]["membership_request"] == {
-        **receipt, "provider_request_id": "req_failure", "http_status": 400,
-    }
+    stored = event["metadata"]["membership_request"]
+    retry = stored["retry_rejection"]
+    assert stored == {**receipt, "provider_request_id": "req_failure", "http_status": 400,
+                      "retry_rejection": retry}
+    assert retry["schema_sha256"] != stored["schema_sha256"]
+    retry_schema = client.messages.stream.call_args.kwargs["output_config"]["format"]["schema"]
+    assert "enum" not in retry_schema["properties"]["source_fact_ids"]["items"]
     assert event["build_version"] == runtime.LABOR_BUILD_VERSION
     assert "private document sentinel" not in json.dumps(event)
 

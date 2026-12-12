@@ -1,6 +1,6 @@
 """Run the verified ordinary Haiku membership recovery inside a single RFQ."""
 
-from base64 import standard_b64encode
+from base64 import b64decode, standard_b64encode
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
@@ -315,8 +315,8 @@ def edge_endpoints(edge):
     return edge["group_id_a"], edge["group_id_b"]
 
 
-def unambiguous_recovery_edges(edges, components):
-    """Allow direct additions around one anchor while preserving existing groups."""
+def unambiguous_recovery_edges(edges, components, *, allow_complete_clique=False):
+    """Accept a shared anchor or an explicitly corroborated complete component."""
     roots = {member: members[0] for members in components for member in members}
     protected = {members[0] for members in components if len(members) > 1}
     projected = []
@@ -336,7 +336,12 @@ def unambiguous_recovery_edges(edges, components):
         members = set(cluster)
         rows = [(original, set(edge_endpoints(edge))) for original, edge in zip(originals, projected, strict=True)
                 if set(edge_endpoints(edge)) <= members]
-        if rows and len(members & protected) <= 1 and set.intersection(*(endpoints for _, endpoints in rows)):
+        if not rows or len(members & protected) > 1:
+            continue
+        shares_anchor = bool(set.intersection(*(endpoints for _, endpoints in rows)))
+        complete = (allow_complete_clique
+                    and len({frozenset(endpoints) for _, endpoints in rows}) == len(members) * (len(members) - 1) // 2)
+        if shares_anchor or complete:
             accepted.extend(original for original, _ in rows)
     return accepted
 
@@ -699,8 +704,86 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError) as exc:
             failures.append({"stage":"printed_item_review","error_type":type(exc).__name__})
 
+    from agents.detection_membership_followup import review_split_candidates, select_split_candidates
+
+    final_audit = audit(final)
+    components = technical_components(final_audit)
+    technical_members = {view for component in components for view in component}
+    crops = {}
+    for label, image in zip(request["messages"][0]["content"][:-1:2], request["messages"][0]["content"][1:-1:2], strict=True):
+        match = VIEW_IMAGE_LABEL.fullmatch(label["text"])
+        view = canonical_ids.get(match[1]) if match else None
+        if view in technical_members:
+            crops[view] = b64decode(image["source"]["data"])
+    conflict_verdicts = (final_audit.get("v7_14_conflict_membership") or {}).get("decisions", [])
+    blocked = forbidden | {
+        edge_endpoints(row) for row in conflict_verdicts if row["disposition"] == "different_objects"
+    }
+    selected, deferred = select_split_candidates(
+        components, final_audit["dimension_graph_audit"]["dimension_similarity_candidates"], crops,
+        threshold=95, same_page=True, blocked_pairs=blocked,
+    )
+    printed_conflicts, _ = reconcile_anchor_ownership(
+        final_audit.get("source_zones"), [*final_audit["accepted_merge_edges"], *selected],
+        (final_audit.get("cross_sheet_review") or {}).get("printed_item_marks", {}),
+    )
+    blocked |= printed_conflicts
+    printed_rejections = [{"pair": row, "status": "blocked_by_printed_marks"}
+                          for row in selected if edge_endpoints(row) in printed_conflicts]
+    selected = [row for row in selected if edge_endpoints(row) not in printed_conflicts]
+    proof, pair_decisions, provider = review_split_candidates(
+        selected, crops, final_audit["view_evidence_packages"], model=request["model"],
+        stream=lambda **request: adapter.run_detection_split_pair_request(adapter.get_anthropic_client(), **request),
+    )
+    if provider:
+        calls.append({"stage": "strong_dimension_pair_review",
+                      "pages": sorted({row["page_a"] for row in selected}), **provider})
+    pair_review = {"scope": "same_sheet", "decisions": [*printed_rejections, *pair_decisions], "deferred": deferred}
+    if proof:
+        saved_payload, saved_semantics, saved_merge = final_recipe
+        validated = []
+
+        def validate_pairs(facts, **kwargs):
+            base, ledger = saved_semantics(facts, **kwargs)
+            accepted, validation = original_semantics(proof, **kwargs)
+            validated[:] = accepted
+            pair_review["validation"] = validation
+            return base, ledger
+
+        def merge_pairs(dimension_edges, semantics, **kwargs):
+            base, ledger = saved_merge(dimension_edges, semantics, **kwargs)
+            pairs = {edge_endpoints(fact) for fact in validated}
+            graph, _ = original_merge(
+                [edge for edge in dimension_edges if edge_endpoints(edge) in pairs], validated,
+                **{**kwargs, "allow_batch_confirmation": False},
+            )
+            supported = unambiguous_recovery_edges(
+                [edge for edge in graph if edge["relationship"] == "same_object_view"], components,
+                allow_complete_clique=True,
+            )
+            existing = {edge_endpoints(edge) for edge in base if edge["relationship"] == "same_object_view"}
+            new_edges = [edge for edge in supported if edge_endpoints(edge) not in existing | blocked]
+            pair_review["proposed_edges"] = [edge_endpoints(edge) for edge in new_edges]
+            return [*base, *new_edges], ledger
+
+        try:
+            candidate = recompile(saved_payload, compile_semantics=validate_pairs, compile_merge=merge_pairs)
+            blocked |= {edge_endpoints(entry["pair"]) for entry in pair_decisions
+                        if entry["status"] == "reviewed" and entry["decision"]["verdict"] == "different"}
+            previous_edges = {edge_endpoints(edge) for edge in final_audit["accepted_merge_edges"]}
+            current_edges = {edge_endpoints(edge) for edge in audit(candidate)["accepted_merge_edges"]}
+            new_components = [set(row["visual_group_ids"]) for row in audit(candidate)["proof_graph_components"]]
+            if previous_edges <= current_edges and not any(set(pair) <= group for pair in blocked for group in new_components):
+                final = candidate
+                pair_review["applied"] = sorted(current_edges - previous_edges)
+            else:
+                pair_review["reason"] = "existing_proof_or_negative_conflict"
+        except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError) as exc:
+            pair_review["reason"] = type(exc).__name__
+
     usage = final[2]
     raw = audit(final)
+    raw["split_membership_followup"] = pair_review
     raw["ordinary_haiku_membership_recovery"] = {
         "primary_group_count": len(prior_components),
         "primary_object_hypotheses": json.loads(original_text.text).get("object_hypotheses", []),

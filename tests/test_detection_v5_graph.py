@@ -247,7 +247,7 @@ def test_a_single_position_gets_the_strongest_short_fingerprint_weight():
             assert bonus is None
         else:
             assert bonus["shorter_position_count"] == position_count
-            expected = 22.2 if position_count == 1 else round(25.6 / position_count, 3)
+            expected = 37.2 if position_count == 1 else round(51.2 / position_count, 3)
             assert bonus["added_points"] == expected
 
 
@@ -282,10 +282,10 @@ def test_one_large_near_match_needs_two_independent_peers_in_one_confirmed_group
         ]
 
     (edge, witness), = verify()
-    assert edge["dimension_similarity_score"] == 40
+    assert edge["dimension_similarity_score"] == 50
     assert witness["short_position_count"] == 1
-    assert witness["base_score"] == 35
-    assert witness["added_points"] == 5
+    assert witness["base_score"] == 50
+    assert witness["added_points"] == 0
     assert witness["supporting_pairs"] == [["a", "plan"], ["b", "plan"]]
     assert [match["peer_source_fact_ids"] for match in witness["single_position_matches"]] == [
         ["a-source-0"], ["b-source-0"],
@@ -358,10 +358,11 @@ def test_short_fingerprint_promotes_same_page_exact_match_to_support_only():
         inventory, visual_groups=views, allowed_pairs={pair},
     )
     assert len(edges) == 1
-    assert edges[0]["dimension_similarity_score"] == 25.6
+    assert edges[0]["dimension_similarity_score"] == 38.4
+    assert edges[0]["dimension_batch_score"] == 25.6
     assert audit["dimension_similarity_candidates"][0]["short_fingerprint_bonus"] == {
         "shorter_position_count": 2, "exact_matched_positions": 1,
-        "base_score": 12.8, "added_points": 12.8,
+        "base_score": 12.8, "added_points": 25.6, "review_only_points": 12.8,
     }
     # Even an existing identity edge at one endpoint must not turn this
     # single shared dimension into a batch merge.

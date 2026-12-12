@@ -17,8 +17,10 @@ separate Islands, even if they may later prove to be views of one product.
 Classify each Island as `object_evidence` only when it directly depicts or
 specifies a fabricated item. Classify title blocks, generic room or level plans,
 legends, schedules, navigation references, covers, and administrative material
-as `document_context`. A sparse but dimensioned construction detail remains
-object evidence. Candidate Regions are a recall aid only. Account for a Region
+as `document_context`. A grid of numbered cells may be a sheet or revision
+index. Admit a gridded region as a fabrication View only when identifiable
+object geometry or an object-specific fabrication specification is visible.
+A sparse but dimensioned construction detail remains object evidence. Candidate Regions are a recall aid only. Account for a Region
 you do not use with a concrete exception.
 
 Do not let a common title, project name, material, dimension, page layout, or

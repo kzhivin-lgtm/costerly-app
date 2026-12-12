@@ -21,9 +21,11 @@ from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.document_boilerplate import is_document_boilerplate, is_software_brand_name
 
 
-DOCUMENT_IDENTITY_VERSION = "document_identity_v10_3_field_evidence"
+DOCUMENT_IDENTITY_VERSION = "document_identity_v10_4_site_address"
 DOCUMENT_IDENTITY_PROMPT_PATH = Path(__file__).parent / "prompts" / "document_identity_prompt.md"
 _FIELDS = ("project_name", "client", "design_partner", "author", "document_date")
+_PROJECT_ADDRESS_FIELD = "project_address"
+_MODEL_FIELDS = (*_FIELDS, _PROJECT_ADDRESS_FIELD)
 _CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
 _ORDER_LABEL_RE = re.compile(r"(?:order|заказ)(?:\s+(?:no\.?|number|№))?", re.I)
 _ORDER_VALUE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_/-]{1,63}$")
@@ -31,7 +33,7 @@ _ORDER_VALUE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_/-]{1,63}$")
 DOCUMENT_IDENTITY_RESULT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": list(_FIELDS),
+    "required": list(_MODEL_FIELDS),
     "properties": {
         field: {
             "type": "object",
@@ -45,7 +47,7 @@ DOCUMENT_IDENTITY_RESULT_SCHEMA: dict[str, Any] = {
                 "evidence_note": {"type": "string"},
             },
         }
-        for field in _FIELDS
+        for field in _MODEL_FIELDS
     },
 }
 
@@ -681,11 +683,11 @@ def _validate_identity_field(field, item, allowed_pages, allowed_corners):
     if not value or len(value) > 160:
         raise ValueError("Document identity value is invalid")
     if re.search(r"</?(?:table|tr|td|th|br)\b", value, re.I) or is_document_boilerplate(value):
-        return unknown_document_identity()[field], "document boilerplate or markup"
+        return unknown_document_identity()["project_name"], "document boilerplate or markup"
     if value.casefold() == "unknown":
         discarded = bool(source_page or source_corner or source_label)
         reason = "unknown with citation removed" if discarded else "unknown"
-        return unknown_document_identity()[field], reason
+        return unknown_document_identity()["project_name"], reason
     if source_page not in allowed_pages or source_corner not in allowed_corners or not source_label:
         raise ValueError("Document identity populated value needs visible title-block evidence")
     non_identity_labels = ("file name", "drawing name", "sheet no", "revision")
@@ -713,7 +715,9 @@ def validate_document_identity(
     if not isinstance(result, dict):
         raise ValueError("Document identity result is invalid")
     normalized, errors = {}, []
-    for field in _FIELDS:
+    for field in _MODEL_FIELDS:
+        if field == _PROJECT_ADDRESS_FIELD and field not in result:
+            continue
         item = result.get(field)
         supplied = item if isinstance(item, dict) else {}
         # Keep only bounded document evidence in telemetry. The field note never enters metadata.
@@ -724,13 +728,14 @@ def validate_document_identity(
             value, decision = _validate_identity_field(field, item, allowed_pages, allowed_corners)
         except ValueError as exc:
             row.update(decision="rejected", error=str(exc))
-            errors.append(f"{field}: {exc}")
+            if field != _PROJECT_ADDRESS_FIELD:
+                errors.append(f"{field}: {exc}")
         else:
             normalized[field] = value
             row.update(decision=decision, validated_value=value["value"])
         if field_audit is not None:
             field_audit[field] = row
-    if result.keys() - set(_FIELDS):
+    if result.keys() - set(_MODEL_FIELDS):
         errors.append("Unexpected document identity fields")
     if errors:
         raise ValueError("; ".join(errors))
@@ -798,7 +803,7 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
     started = time.perf_counter()
     audit.update(stage="provider_request", model=model)
     response = create_claude_message(
-        get_anthropic_client(), model=model, max_tokens=1536, temperature=0,
+        get_anthropic_client(), model=model, max_tokens=1792, temperature=0,
         system=load_document_identity_prompt(),
         messages=[{"role": "user", "content": content}],
         output_config={"format": {"type": "json_schema", "schema": strip_schema_for_claude(DOCUMENT_IDENTITY_RESULT_SCHEMA)}},
@@ -821,6 +826,7 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
         "duration_seconds": round(time.perf_counter() - started, 3),
         "input_tokens": audit["input_tokens"],
         "output_tokens": audit["output_tokens"],
+        "project_address": identity.pop(_PROJECT_ADDRESS_FIELD, {}),
         "identity": identity,
         "crop_audit": crop_audit,
     }

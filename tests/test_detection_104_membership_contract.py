@@ -1,0 +1,149 @@
+import pytest
+
+from agents.detection_membership_wire import compact_membership_reference_enums, validate_compact_membership_references
+from agents.detection_membership_followup import review_split_candidates, select_split_candidates
+from agents.document_identity import validate_document_identity, unknown_document_identity
+from agents.naming_lab import compose_name_preview
+
+
+def test_compact_wire_rejects_foreign_evidence_and_keeps_long_pair_allowlists():
+    ids = [f"SF{i:05}" for i in range(120)]
+    pairs = [f"C{i:03}" for i in range(115)]
+    objects = {"type": "array", "items": {"type": "object", "properties": {
+        "source_fact_ids": {"type": "array", "items": {"type": "string", "enum": ids}},
+        "pair": {"type": "string", "enum": pairs},
+    }}}
+    original = {"type": "object", "properties": {"objects": objects}}
+    wire, allowed = compact_membership_reference_enums(original)
+    properties = wire["properties"]["objects"]["items"]["properties"]
+    assert properties["source_fact_ids"]["items"] == {"type": "string"}
+    assert properties["pair"]["enum"] == pairs
+    assert objects["items"]["properties"]["source_fact_ids"]["items"]["enum"] == ids
+    validate_compact_membership_references({"objects": [{"source_fact_ids": ids[:2]}]}, allowed)
+    with pytest.raises(ValueError, match="objects.source_fact_ids"):
+        validate_compact_membership_references({"objects": [{"source_fact_ids": ["SF00999"]}]}, allowed)
+
+
+def test_admitted_split_pairs_need_a_local_witness_and_preserve_negative_links():
+    crops = {key: b"jpeg" for key in ("a", "b", "c", "d")}
+    row = {"group_id_a": "b", "group_id_b": "c", "same_page": False, "dimension_similarity_score": 61.25}
+    owners = [["a", "b"], ["c", "d"]]
+    assert select_split_candidates(owners, [row], crops, threshold=60, same_page=False)[0] == [row]
+    assert not select_split_candidates(owners, [row], crops, threshold=60, same_page=False, blocked_pairs=[("a", "d")])[0]
+
+    verdict = {"verdict": "same", "feature": "matching_topology", "visible_a": "three bays",
+               "visible_b": "three bays in plan", "reason": "The same left return and span",
+               "refs_a": ["registry_view:b"], "refs_b": ["registry_view:c"]}
+    valid, audit, _ = review_split_candidates([row], crops, [], model="sonnet", stream=lambda **_: ({"P1": verdict}, {}))
+    assert valid[0]["source_fact_ids"] == ["registry_view:b", "registry_view:c"]
+    assert audit[0]["status"] == "reviewed"
+    verdict["refs_b"] = ["registry_view:b"]
+    invalid, audit, _ = review_split_candidates([row], crops, [], model="sonnet", stream=lambda **_: ({"P1": verdict}, {}))
+    assert invalid == []
+    assert audit[0]["status"] == "invalid_references"
+
+
+def test_naming_keeps_the_confirmed_mark_once_and_keeps_distinct_suffixes():
+    locked = [{"object_id": "a", "object_index": "N56"}, {"object_id": "b", "object_index": "N56B"}]
+    result = {"names": [{"object_id": "a", "name_en": "n56 N56 Kitchen"},
+                        {"object_id": "b", "name_en": "N56B Shelving unit"}]}
+    assert [row["display_name"] for row in compose_name_preview(locked, result)] == ["N56 Kitchen", "N56B Shelving unit"]
+
+
+def test_project_address_keeps_its_own_evidence_and_invalid_address_does_not_drop_identity():
+    known = {"source_page": 2, "source_corner": "bottom_left", "source_label": "PROJECT", "value": "ROOMS"}
+    result = {**unknown_document_identity(), "project_name": known,
+              "project_address": {**known, "source_label": "Site address", "value": "Hasselelim"}}
+    normalized = validate_document_identity(result, allowed_pages={2}, allowed_corners={"bottom_left"})
+    assert normalized["project_name"]["value"] == "ROOMS"
+    assert normalized["project_address"]["source_label"] == "Site address"
+
+    result["project_address"]["source_page"] = 8
+    fields = {}
+    normalized = validate_document_identity(result, allowed_pages={2}, allowed_corners={"bottom_left"}, field_audit=fields)
+    assert normalized["project_name"]["value"] == "ROOMS"
+    assert fields["project_address"]["decision"] == "rejected"
+    assert "project_address" not in normalized
+
+
+def test_conflict_retry_reassembles_required_sections_and_keeps_the_original_allowlist(monkeypatch):
+    import json
+    from anthropic.types import Message, TextBlock, Usage
+    from agents import anthropic_adapter as adapter
+    from observability.runtime import MembershipRequestRejected
+
+    ids = [f"SF{i:05}" for i in range(120)]
+    schema = {"type": "object", "required": ["source_fact_ids", "conflict_pair_decisions"], "properties": {
+        "source_fact_ids": {"type": "array", "items": {"type": "string", "enum": ids}},
+        "conflict_pair_decisions": {"type": "array", "items": {"type": "string"}},
+    }}
+    rejection = MembershipRequestRejected("grammar rejected", {"stage": "primary"}, schema)
+    wire_calls = []
+
+    def send(client, **kwargs):
+        shape = kwargs["output_config"]["format"]["schema"]
+        wire_calls.append((kwargs["membership_stage"], shape))
+        payload = {"source_fact_ids": [ids[0]]} if "source_fact_ids" in shape["properties"] else {"conflict_pair_decisions": ["witness"]}
+        return Message(
+            id="msg_test", type="message", role="assistant", model="claude-haiku-5-5",
+            stop_reason="end_turn", usage=Usage(input_tokens=20, output_tokens=10),
+            content=[TextBlock(type="text", text=json.dumps(payload))],
+        ), {}
+
+    monkeypatch.setattr(adapter, "create_claude_message_streamed", send)
+    result, audit = adapter.retry_membership_with_smaller_grammar(
+        object(), rejection, {"model": "claude-haiku-5-5",
+                              "output_config": {"format": {"type": "json_schema", "schema": schema}}},
+    )
+    assert json.loads(result.content[0].text) == {"source_fact_ids": [ids[0]], "conflict_pair_decisions": ["witness"]}
+    assert [stage for stage, _ in wire_calls] == ["primary", "conflict_pairs"]
+    assert list(wire_calls[0][1]["properties"]) == ["source_fact_ids"]
+    assert list(wire_calls[1][1]["properties"]) == ["conflict_pair_decisions"]
+    assert audit["membership_grammar_retry"]["conflict_call"]["input_tokens"] == 20
+
+
+def test_fifty_point_short_fingerprint_does_not_join_a_confirmed_group_by_score_alone():
+    from agents.schemas.detection_registry_schema import compile_detection_v5_dimension_graph, compile_detection_v5_merge_edges
+
+    groups = [{"group_id": view, "page_number": 1} for view in ("a", "b", "c")]
+    fingerprints = [
+        {"group_id": view, "occurrences": [
+            {"occurrence_id": f"{view}{i}", "value_mm": value, "source_fact_ids": [f"{view}{i}"]}
+            for i, value in enumerate(values)
+        ]}
+        for view, values in (("a", (410, 6000, 7100)), ("b", (410, 25000, 28000)))
+    ]
+    distances, _ = compile_detection_v5_dimension_graph(fingerprints, visual_groups=groups,
+                                                       allowed_pairs={("a", "b")})
+    assert distances[0]["dimension_similarity_score"] == 50
+    assert distances[0]["dimension_batch_score"] == 35
+    confirmed = [{"group_id_a": "a", "group_id_b": "c", "evidence_type": "explicit_document_relation",
+                  "strength": "direct", "observation": "Explicit author reference", "source_fact_ids": ["a0"]}]
+    edges, _ = compile_detection_v5_merge_edges(distances, confirmed, visual_groups=groups)
+    assert {tuple((e["group_id_a"], e["group_id_b"])) for e in edges
+            if e["relationship"] == "same_object_view"} == {("a", "c")}
+
+
+def test_three_independently_confirmed_views_can_form_one_component():
+    from agents.detection_ordinary_membership import unambiguous_recovery_edges
+
+    edges = [{"group_id_a": a, "group_id_b": b} for a, b in (("a", "b"), ("a", "c"), ("b", "c"))]
+    assert unambiguous_recovery_edges(edges, [["a"], ["b"], ["c"]], allow_complete_clique=True) == edges
+    assert not unambiguous_recovery_edges(edges, [["a"], ["b"], ["c"]])
+
+
+def test_printed_codes_at_repeated_title_positions_restore_only_unambiguous_marks():
+    from agents.naming_lab import source_drawing_indices_by_page
+
+    def box(page, x, code):
+        return {"page_number": page, "text": code, "source": "mistral_ocr",
+                "bbox": {"top_left_x": x - 5, "top_left_y": 920, "bottom_right_x": x + 5, "bottom_right_y": 930}}
+
+    pages = [{"page_number": n, "dimensions": {"width": 1000, "height": 1000}} for n in range(1, 6)]
+    titles = [{"page_number": n, "value": c, "field_type": "drawing_sheet_code", "status": "verified"}
+              for n, c in ((1, "N57"), (2, "N60"))]
+    blocks = [box(1, 945, "N57"), box(2, 965, "N60"), box(3, 955, "N56"), box(4, 600, "N68"),
+              box(5, 947, "N76"), box(5, 955, "N76B")]
+    result = source_drawing_indices_by_page({"pages": pages, "page_title_fields": titles,
+                                             "evidence": {"text_blocks": blocks}})
+    assert result == {1: "N57", 2: "N60", 3: "N56"}

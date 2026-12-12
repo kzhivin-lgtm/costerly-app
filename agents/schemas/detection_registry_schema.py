@@ -2579,7 +2579,11 @@ def compile_detection_v5_merge_edges(
     for edge in dimension_edges:
         pair = (str(edge["group_id_a"]), str(edge["group_id_b"]))
         row = by_pair.setdefault(pair, {"dimension_score": 0.0, "semantic_facts": [], "dimension_facts": []})
-        row["dimension_score"] = max(row["dimension_score"], float(edge.get("dimension_similarity_score") or 0))
+        score = float(edge.get("dimension_similarity_score") or 0)
+        row["dimension_score"] = max(row["dimension_score"], score)
+        row["dimension_batch_score"] = max(
+            row.get("dimension_batch_score", 0.0), float(edge.get("dimension_batch_score", score)),
+        )
         row["dimension_facts"].extend(edge.get("evidence_facts") or [])
     for fact in semantic_facts:
         pair = (str(fact["group_id_a"]), str(fact["group_id_b"]))
@@ -2715,6 +2719,8 @@ def compile_detection_v5_merge_edges(
                 else "V5 deterministic merge policy"
             ),
             "dimension_similarity_score": row["dimension_score"],
+            **({"dimension_batch_score": row["dimension_batch_score"]}
+               if row.get("dimension_batch_score", row["dimension_score"]) < row["dimension_score"] else {}),
             **({"pixel_horizontal_span": horizontal_span} if merge and horizontal_corroboration else {}),
             "edge_score": edge_score,
         })
@@ -2761,7 +2767,7 @@ def compile_detection_v5_merge_edges(
                 for fact in edge["evidence_facts"]
             )
             if not anchored or (
-                edge["dimension_similarity_score"] < _V5_DIMENSION_BATCH_MIN_SCORE and not semantic_support
+                edge.get("dimension_batch_score", edge["dimension_similarity_score"]) < _V5_DIMENSION_BATCH_MIN_SCORE and not semantic_support
             ):
                 continue
             components[right_root] = left_root
@@ -2935,8 +2941,9 @@ _V5_COMMON_DIMENSIONS_MM = frozenset({300, 400, 450, 500, 600, 800, 900, 1000, 1
 _V5_SHORT_FINGERPRINT_MAX_POSITIONS = 4
 _V5_SINGLE_POSITION_LARGE_DIMENSION_MM = Decimal("2200")
 _V5_DIMENSION_BATCH_MIN_SCORE = 40.0
-# Keep a coverage bonus below the dimension-only batch confirmation gate.
-_V5_SHORT_FINGERPRINT_SUPPORT_CEILING = 35.0
+# Short records rank higher for review. Their old support remains the batch-merge input.
+_V5_SHORT_FINGERPRINT_SUPPORT_CEILING = 50.0
+_V5_SHORT_FINGERPRINT_BATCH_SUPPORT_CEILING = 35.0
 
 
 def compile_detection_v5_dimension_graph(
@@ -3099,12 +3106,14 @@ def compile_detection_v5_dimension_graph(
         singleton_matches = single_position_matches(left_id, right_id, matched)
         if singleton_matches and score < _V5_SHORT_FINGERPRINT_SUPPORT_CEILING:
             points_added = min(3 * score, _V5_SHORT_FINGERPRINT_SUPPORT_CEILING - score)
+            batch_points = min(points_added, max(0.0, _V5_SHORT_FINGERPRINT_BATCH_SUPPORT_CEILING - score))
             coverage_bonus = {
                 "shorter_position_count": 1,
                 "matched_positions": 1,
                 "exact_matched_positions": exact_positions,
                 "base_score": round(score, 3),
                 "added_points": round(points_added, 3),
+                "review_only_points": round(points_added - batch_points, 3),
             }
             score += points_added
         elif (
@@ -3116,13 +3125,17 @@ def compile_detection_v5_dimension_graph(
         ):
             coverage = exact_positions / shorter_count
             points_added = min(
-                exact_points * 2 * coverage, _V5_SHORT_FINGERPRINT_SUPPORT_CEILING - score,
+                exact_points * 4 * coverage, _V5_SHORT_FINGERPRINT_SUPPORT_CEILING - score,
+            )
+            batch_points = min(
+                exact_points * 2 * coverage, max(0.0, _V5_SHORT_FINGERPRINT_BATCH_SUPPORT_CEILING - score),
             )
             coverage_bonus = {
                 "shorter_position_count": shorter_count,
                 "exact_matched_positions": exact_positions,
                 "base_score": round(score, 3),
                 "added_points": round(points_added, 3),
+                "review_only_points": round(points_added - batch_points, 3),
             }
             score += points_added
         chain_matches = (dimension_chain_matches or {}).get((left_id, right_id), ())
@@ -3235,6 +3248,10 @@ def compile_detection_v5_dimension_graph(
                 "commercial_inseparability": "V5 dimension support",
                 "dimension_similarity_score": score,
             }
+            if coverage_bonus:
+                edge["dimension_batch_score"] = round(
+                    score - coverage_bonus["review_only_points"], 3,
+                )
             if allowed_pairs is not None and candidate["same_page"]:
                 for group_id in (left_id, right_id):
                     if position_counts[group_id] == 1:

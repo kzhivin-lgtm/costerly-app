@@ -1282,11 +1282,21 @@ def create_claude_message_streamed(
         raise RuntimeError("Claude rate limit reached. Try again later.") from exc
     except anthropic.APIStatusError as exc:
         if receipt and exc.status_code == 400:
-            raise MembershipRequestRejected(
+            rejection = MembershipRequestRejected(
                 f"Claude API returned HTTP {exc.status_code}: {exc.message}",
                 {**receipt, "http_status": exc.status_code, "provider_request_id": exc.request_id},
                 schema,
-            ) from exc
+            )
+            grammar_error = any(message in exc.message.casefold() for message in (
+                "compiled grammar is too large", "schema is too complex for compilation",
+            ))
+            if grammar_error and membership_stage in {"primary", "focused"}:
+                return retry_membership_with_smaller_grammar(
+                    client, rejection, kwargs, max_stream_seconds=max_stream_seconds,
+                    preserve_model=preserve_model, on_stream_phase=on_stream_phase,
+                    cancel_requested=cancel_requested,
+                )
+            raise rejection from exc
         raise RuntimeError(
             f"Claude API returned HTTP {exc.status_code}: {exc.message}"
         ) from exc
@@ -1318,6 +1328,80 @@ def create_claude_message_streamed(
         "text_delta_count": text_delta_count,
         "streaming": True,
     }
+
+
+def retry_membership_with_smaller_grammar(client, rejection, request, **stream_options):
+    from agents.detection_membership_wire import (
+        compact_membership_reference_enums,
+        validate_compact_membership_references,
+    )
+
+    compact, allowed = compact_membership_reference_enums(rejection.schema)
+    conflict_schema = compact["properties"].pop("conflict_pair_decisions", None)
+    if not allowed and not conflict_schema:
+        raise rejection
+    stage = rejection.receipt["stage"]
+    if conflict_schema:
+        compact["required"].remove("conflict_pair_decisions")
+
+    def run_shape(schema, *, instruction="", phase=stage):
+        system = request.get("system", "")
+        if instruction:
+            system = [{"type": "text", "text": system}] if isinstance(system, str) else list(system)
+            system = [*system, {"type": "text", "text": instruction}]
+        wire_format = {**request["output_config"]["format"], "schema": schema}
+        wire_config = {**request["output_config"], "format": wire_format}
+        return create_claude_message_streamed(
+            client, **{**request, "system": system, "output_config": wire_config},
+            membership_stage=phase, **stream_options,
+        )
+
+    try:
+        response, diagnostics = run_shape(
+            compact, instruction=(
+                "Return all schema sections. Conflict pair decisions are collected in a separate call."
+                if conflict_schema else ""
+            ),
+        )
+        retry = {"initial_rejection": rejection.receipt, "validated_reference_fields": len(allowed)}
+        diagnostics["membership_grammar_retry"] = retry
+        if response.stop_reason != "end_turn":
+            return response, diagnostics
+        original_payload = json.loads(extract_text_from_claude_response(response))
+        if conflict_schema:
+            section = "conflict_pair_decisions"
+            conflict_response, conflict_diagnostics = run_shape(
+                {"type": "object", "properties": {section: conflict_schema},
+                 "required": [section], "additionalProperties": False},
+                instruction="Only return the required conflict pair decisions from the conflict matrix. "
+                            "Include evidence and structural witnesses as requested. Other sections are collected separately.",
+                phase="conflict_pairs",
+            )
+            retry["conflict_call"] = summarize_detection_provider_call(
+                response=conflict_response, diagnostics=conflict_diagnostics,
+                requested_model=request["model"], prompt_characters=0, context_characters=0,
+                image_count=0, image_bytes=0,
+            )
+            if conflict_response.stop_reason != "end_turn":
+                raise RuntimeError("Claude did not complete Membership's required conflict pair decisions")
+            decisions = json.loads(extract_text_from_claude_response(conflict_response))
+            original_payload[section] = decisions[section]
+            block = next(block for block in response.content if block.type == "text")
+            response = response.model_copy(update={"content": [
+                block.model_copy(update={"text": json.dumps(original_payload, ensure_ascii=False)})
+            ]})
+        validate_compact_membership_references(original_payload, allowed)
+    except MembershipRequestRejected as retry_error:
+        rejection.receipt["retry_rejection"] = retry_error.receipt
+        raise rejection from retry_error
+    except (KeyError, ValueError) as validation_error:
+        recovered = MembershipRequestRejected(
+            f"Membership recovery failed validation: {validation_error}",
+            {**rejection.receipt, "retry_validation_error": str(validation_error)},
+            rejection.schema,
+        )
+        raise recovered from validation_error
+    return response, diagnostics
 
 
 def strip_schema_for_claude(schema: dict[str, Any]) -> dict[str, Any]:
@@ -5549,6 +5633,8 @@ def summarize_detection_provider_call(
         pass
     return {
         **({"membership_request": diagnostics["membership_request"]} if "membership_request" in diagnostics else {}),
+        **({"membership_grammar_retry": diagnostics["membership_grammar_retry"]}
+           if "membership_grammar_retry" in diagnostics else {}),
         "model": effective_model,
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
@@ -5561,6 +5647,26 @@ def summarize_detection_provider_call(
         "image_count": image_count,
         "image_bytes": image_bytes,
     }
+
+def run_detection_split_pair_request(client, *, stream=None, **request):
+    stream = stream or create_claude_message_streamed
+    reply, diagnostics = stream(
+        client, max_stream_seconds=DETECTION_V713_MEMBERSHIP_REVIEW_MAX_STREAM_SECONDS, **request,
+    )
+    content = request["messages"][0]["content"]
+    provider = summarize_detection_provider_call(
+        response=reply, diagnostics=diagnostics, requested_model=request["model"],
+        prompt_characters=len(request["system"]),
+        context_characters=sum(len(block["text"]) for block in content if block["type"] == "text"),
+        image_count=sum(block["type"] == "image" for block in content),
+        image_bytes=sum(len(block["source"]["data"]) * 3 // 4 for block in content if block["type"] == "image"),
+    )
+    try:
+        payload = json.loads(extract_text_from_claude_response(reply)) if reply.stop_reason == "end_turn" else None
+    except (json.JSONDecodeError, RuntimeError):
+        payload = None
+    return payload, provider
+
 
 def run_detection_same_sheet_review(
     client: Any,
@@ -13403,6 +13509,7 @@ def run_anthropic_detection_visual_registry_agent(
         )
         semantic_ledger_audit["object_hypotheses"] = object_hypothesis_audit
         v637_accepted_components: list[list[str]] = []
+        followup_provider = None
         if v637_ada_covered_pair_local_membership_active:
             supporting_relation_edges, v5_merge_audit = compile_merge_edges(
                 dimension_relation_edges, accepted_semantic_facts,
@@ -13422,6 +13529,38 @@ def run_anthropic_detection_visual_registry_agent(
             membership_evidence_normalization_audit["coverage_rejections"] = copy.deepcopy(
                 membership_audit["rejected"]
             )
+            from agents.detection_membership_followup import review_split_candidates, select_split_candidates
+
+            crops_by_id = {group_id_mapping[crop["group_id"]]: crop["bytes"]
+                           for crop in membership_crops if crop["group_id"] in group_id_mapping}
+            blocked_pairs = [(group_id_mapping[row["group_id_a"]], group_id_mapping[row["group_id_b"]])
+                             for row in (same_sheet_review or {}).get("decisions", [])
+                             if row["decision"] == "different"]
+            selected, deferred = select_split_candidates(
+                v637_accepted_components, dimension_graph_audit["dimension_similarity_candidates"], crops_by_id,
+                threshold=60, same_page=False, blocked_pairs=blocked_pairs, max_pairs=1,
+            )
+            proof, decisions, followup_provider = review_split_candidates(
+                selected, crops_by_id, view_evidence_packages, model=review_model,
+                stream=lambda **request: run_detection_split_pair_request(
+                    get_anthropic_client(), stream=stream_message, **request,
+                ),
+            )
+            followup = {"scope": "cross_sheet", "decisions": decisions, "deferred": deferred}
+            if proof:
+                accepted, followup_validation = compile_semantic_facts(
+                    proof, visual_groups=semantic_validation_groups, source_facts=semantic_source_facts,
+                    require_pair_endpoint_visual_sources=True, reject_document_relation_for_merge=True,
+                )
+                followup["validation"] = followup_validation
+                if accepted:
+                    endpoints = {accepted[0]["group_id_a"], accepted[0]["group_id_b"]}
+                    affected = [component for component in v637_accepted_components if endpoints.intersection(component)]
+                    v637_accepted_components = [
+                        component for component in v637_accepted_components if component not in affected
+                    ] + [sorted(view for component in affected for view in component)]
+                    followup["merged_components"] = affected
+            diagnostics["split_membership_followup"] = followup
             positive_relation_edges = [
                 *supporting_relation_edges,
                 *presentation_render_edges,
@@ -13937,6 +14076,13 @@ def run_anthropic_detection_visual_registry_agent(
     ]
     if same_sheet_review is not None:
         provider_call_usages.append(same_sheet_review["provider"])
+    if followup_provider is not None:
+        provider_call_usages.append(followup_provider)
+    provider_call_usages.extend(
+        attempt["membership_grammar_retry"]["conflict_call"]
+        for attempt in diagnostics["v6_41_review_truncation_retry"]["attempts"]
+        if (attempt.get("membership_grammar_retry") or {}).get("conflict_call")
+    )
     provider_call_usages.extend(row["provider"] for row in detail_calls if "provider" in row)
     provider_call_usages.extend(row["provider"] for row in role_review_audit if "provider" in row)
     provider_call_usages.extend(

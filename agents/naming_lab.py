@@ -21,7 +21,7 @@ from agents.anthropic_adapter import (
 )
 
 
-NAMING_LAB_VERSION = "naming_lab_v18_reject_export_boilerplate"
+NAMING_LAB_VERSION = "naming_lab_v19_confirmed_index_once"
 NAMING_PROMPT_PATH = Path(__file__).parent / "prompts" / "naming_agent_prompt.md"
 _NAMING_MIN_OUTPUT_TOKENS = 2_048
 _NAMING_MAX_OUTPUT_TOKENS = 12_288
@@ -291,8 +291,8 @@ def source_drawing_indices_by_page(ocr_result: dict[str, Any]) -> dict[int, str]
     """Read Fusion-owned literal drawing sheet codes by page.
 
     The compact OCR fallback retains compatibility with packages created before
-    V6.22. New packages must use the explicit page-title facts created during
-    OCR/Fusion, never infer a code from an arbitrary nearby number.
+    V6.22. Explicit page-title facts establish the author's code family and
+    can corroborate a repeated, printed sheet-mark position on other pages.
     """
     result: dict[int, str] = {}
     for field in ocr_result.get("page_title_fields") or []:
@@ -324,7 +324,7 @@ def source_drawing_indices_by_page(ocr_result: dict[str, Any]) -> dict[int, str]
         ]
         if candidates and page_number not in result:
             result[page_number] = candidates[0]
-    return result
+    return _fill_repeated_sheet_marks(ocr_result, result)
 
 
 def _source_identifier_family(identifier: str) -> str:
@@ -345,6 +345,40 @@ def _dominant_source_identifier_family(candidates: dict[int, str]) -> str | None
     family, count = max(families.items(), key=lambda item: (item[1], item[0]))
     total = sum(families.values())
     return family if count >= 2 and count * 2 > total else None
+
+
+def _fill_repeated_sheet_marks(ocr_result: dict[str, Any], codes: dict[int, str]) -> dict[int, str]:
+    """Use literal margin marks at an established author-mark position."""
+    family = _dominant_source_identifier_family(codes)
+    if family is None:
+        return codes
+    frames = {page.get("page_number"): page.get("dimensions") or {}
+              for page in ocr_result.get("pages", []) if isinstance(page, dict)}
+    observations = []
+    for row in _ocr_items(ocr_result):
+        value = str(row.get("text") or "").strip()
+        if not _is_source_identifier(value) or _source_identifier_family(value) != family:
+            continue
+        try:
+            page = int(row["page_number"])
+            frame, box = frames[page], row["bbox"]
+            x = (float(box["top_left_x"]) + float(box["bottom_right_x"])) / (2 * float(frame["width"]))
+            y = (float(box["top_left_y"]) + float(box["bottom_right_y"])) / (2 * float(frame["height"]))
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            continue
+        if 0.78 <= y <= 1 and (0 <= x <= 0.3 or 0.7 <= x <= 1):
+            observations.append((page, value, x, y))
+    authored = [(page, x, y) for page, value, x, y in observations
+                if value.casefold() == codes.get(page, "").casefold()]
+    inferred: dict[int, set[str]] = {}
+    for page, value, x, y in observations:
+        if _source_identifier_family(codes.get(page, "")) == family:
+            continue
+        nearby = {peer for peer, peer_x, peer_y in authored
+                  if peer != page and abs(peer_x - x) <= 0.055 and abs(peer_y - y) <= 0.035}
+        if len(nearby) >= 2:
+            inferred.setdefault(page, set()).add(value)
+    return {**codes, **{page: next(iter(values)) for page, values in inferred.items() if len(values) == 1}}
 
 
 def assign_ocr_drawing_indices(
@@ -441,17 +475,19 @@ def validate_locked_name_mapping(
     }
     violations: list[dict[str, Any]] = []
     for item in names:
-        name_en_words = _word_count(item.get("name_en"))
+        index = locked_by_id[item["object_id"]].get("object_index")
+        category = _without_repeated_index(item.get("name_en"), index)
+        name_en_words = _word_count(category)
         original_words = _word_count(item.get("name_original"))
         if name_en_words < 1 or name_en_words > 3:
             violations.append(
                 {"object_id": item["object_id"], "field": "name_en", "words": name_en_words}
             )
-        elif _is_transport_placeholder(item.get("name_en")):
+        elif _is_transport_placeholder(category):
             violations.append(
                 {"object_id": item["object_id"], "field": "name_en", "reason": "transport_placeholder"}
             )
-        if is_document_boilerplate(item.get("name_en")) or is_software_brand_name(item.get("name_en")):
+        if is_document_boilerplate(category) or is_software_brand_name(category):
             violations.append({
                 "object_id": item["object_id"], "field": "name_en", "reason": "document_boilerplate",
             })
@@ -471,7 +507,7 @@ def validate_locked_name_mapping(
                     "words": original_words,
                 }
             )
-        name = " ".join(str(item.get("name_en") or "").casefold().split())
+        name = category.casefold()
         category_evidence = item.get("category_evidence")
         if name in {"kitchen", "stair railing"}:
             if not isinstance(category_evidence, dict):
@@ -510,6 +546,17 @@ def validate_locked_name_mapping(
     return {"accepted": not violations, "violations": violations}
 
 
+def _without_repeated_index(name: Any, index: Any) -> str:
+    name = " ".join(str(name or "").split())
+    index = " ".join(str(index or "").split())
+    if not index:
+        return name
+    prefix = re.compile(rf"^{re.escape(index)}(?=$|[\s:·,]|[–—]|\s+-)\s*[:·,–—]?\s*", re.IGNORECASE)
+    while match := prefix.match(name):
+        name = name[match.end():].strip()
+    return name
+
+
 def compose_name_preview(
     locked_objects: list[dict[str, Any]],
     result: dict[str, Any],
@@ -519,7 +566,7 @@ def compose_name_preview(
     for item in result["names"]:
         object_id = str(item["object_id"])
         object_index = str(locked_by_id[object_id].get("object_index") or "").strip()
-        name_en = str(item.get("name_en") or "").strip()
+        name_en = _without_repeated_index(item.get("name_en"), object_index)
         base = " ".join(part for part in (object_index, name_en) if part)
         previews.append({"object_id": object_id, "display_name": base})
     return previews
