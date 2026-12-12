@@ -559,6 +559,10 @@ def test_membership_receipt_matches_provider_request_and_retains_rejected_schema
     request = dict(model="claude-sonnet-4-6", max_tokens=128, messages=[
         {"role": "user", "content": "private document sentinel"}
     ], output_config={"format": {"type": "json_schema", "schema": schema}})
+    schema["properties"]["conflict_pair_decisions"] = {"type":"array","items":{"type":"string"}}
+    schema["required"].append("conflict_pair_decisions")
+    monkeypatch.setattr(_Response, "stop_reason", "end_turn", raising=False)
+    monkeypatch.setattr(_Response, "content", [SimpleNamespace(type="text", text='{"source_fact_ids":[],"conflict_pair_decisions":[]}')], raising=False)
     success = _FakeClient()
     with patch.object(success.messages, "stream", wraps=success.messages.stream) as sent:
         _, diagnostics = create_claude_message_streamed(success, membership_stage="primary", **request)
@@ -567,7 +571,9 @@ def test_membership_receipt_matches_provider_request_and_retains_rejected_schema
         return sha256(encoded.encode()).hexdigest()
     receipt = diagnostics["membership_request"]
     assert receipt["request_sha256"] == digest(sent.call_args.kwargs)
-    assert receipt["schema_sha256"] == digest(schema)
+    wire = sent.call_args.kwargs["output_config"]["format"]["schema"]
+    assert "enum" not in wire["properties"]["source_fact_ids"]["items"]
+    assert receipt["schema_sha256"] == digest(wire)
     assert receipt["provider_request_id"] == "req_benchmark_001"
 
     client = MagicMock()
@@ -583,7 +589,7 @@ def test_membership_receipt_matches_provider_request_and_retains_rejected_schema
     monkeypatch.setattr(runtime, "_enqueue", logged.append)
     runtime.report_runtime_failure("rfq_processing.review", rejected.value)
     event, = logged
-    assert event["metadata"]["output_schema"] == schema
+    assert event["metadata"]["output_schema"] == wire
     stored = event["metadata"]["membership_request"]
     retry = stored["retry_rejection"]
     assert stored == {**receipt, "provider_request_id": "req_failure", "http_status": 400,
@@ -1459,6 +1465,7 @@ def test_ordinary_discovery_verifies_source_conflicts_before_membership(recovery
 
 @pytest.mark.parametrize(("recovery_outcome", "batched"), [
     ("recovered", False), ("omitted", False), ("timeout", False), ("recovered", True),
+    ("wrong_count", False), ("wrong_count", True), ("lost_view", True),
 ])
 def test_ordinary_discovery_requires_every_page_before_membership(recovery_outcome, batched):
     def discovery(*, view_pages, covered_pages):
@@ -1474,7 +1481,7 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
         for field in ("object_hypotheses", "semantic_facts", "document_scope"):
             payload.pop(field)
         payload["page_coverage"] = {
-            str(page): [f"view-{page}"] if page in view_pages else [] for page in covered_pages
+            str(page): int(page in view_pages) for page in covered_pages
         }
         return json.dumps(payload)
 
@@ -1482,7 +1489,7 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
         "request_started_at": "2026-10-16T00:00:00+00:00",
         "request_finished_at": "2026-10-16T00:00:01+00:00",
     }
-    recover_last_page = recovery_outcome == "recovered"
+    recover_last_page = recovery_outcome in {"recovered", "wrong_count"}
     recovery = discovery(view_pages=[11], covered_pages=[11]) if recover_last_page else discovery(
         view_pages=[], covered_pages=[],
     )
@@ -1490,6 +1497,15 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
         discovery(view_pages=[3], covered_pages=range(1, 7)),
         discovery(view_pages=[10], covered_pages=range(7, 11)),
     ] if batched else [discovery(view_pages=[3, 10], covered_pages=range(1, 11))]
+    if recovery_outcome in {"wrong_count", "lost_view"}:
+        last = json.loads(discovery_replies[-1])
+        if recovery_outcome == "lost_view":
+            original = json.loads(discovery(view_pages=[11], covered_pages=[11]))
+            last["visual_groups"] += original["visual_groups"]
+            last["classifications"] += original["classifications"]
+            recovery = discovery(view_pages=[], covered_pages=[11])
+        last["page_coverage"]["11"] = 2
+        discovery_replies[-1] = json.dumps(last)
     retry_index = len(discovery_replies)
     replies = [
         *discovery_replies,
@@ -1530,7 +1546,7 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
     for call, pages in zip(stream.call_args_list[:retry_index + 1], [*expected_batches, [11]], strict=True):
         schema = call.kwargs["output_config"]["format"]["schema"]["properties"]["page_coverage"]
         assert schema["required"] == [str(page) for page in pages]
-        assert all(item == {"type": "array", "items": {"type": "string"}} for item in schema["properties"].values())
+        assert all(item == {"type": "integer"} for item in schema["properties"].values())
         assert call.kwargs["thinking"] == {"type": "disabled"}
     retry_content = stream.call_args_list[retry_index].kwargs["messages"][0]["content"]
     assert sum(block["type"] == "image" for block in retry_content) == 1
@@ -1540,6 +1556,8 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
     else:
         usage = failure.value.usage_event
     gaps = usage["raw_usage"]["discovery_coverage_gaps"]
+    if recovery_outcome in {"wrong_count", "lost_view"}:
+        assert gaps.pop("receipt_issues")[0]["reason"] == "island_count_mismatch"
     assert gaps == {
         "expected_pages": list(range(1, 12)),
         "returned_pages": list(range(1, 11)),

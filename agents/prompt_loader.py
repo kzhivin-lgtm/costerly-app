@@ -73,7 +73,7 @@ def load_detection_v5_membership_prompt() -> str:
     return prompt
 
 
-def load_detection_v5_proposal_prompt(*, ada_shaded_render_rule: bool = False) -> str:
+def load_detection_v5_proposal_prompt(*, ada_shaded_render_rule: bool = False, count_page_coverage: bool = False) -> str:
     prompt = DETECTION_V5_PROPOSAL_PROMPT_PATH.read_text(encoding="utf-8").strip()
     if not prompt:
         raise ValueError("Detection V5 proposal prompt is empty")
@@ -92,7 +92,19 @@ line-drawn or dimensioned technical perspective. A presentation render remains
 Object Evidence when it depicts fabrication, but it is not itself a commercial
 object or a quantity decision."""
     )
-    return _with_detection_view_type_guidance(prompt.replace("{{PRESENTATION_RENDER_RULE}}", render_rule))
+    coverage_rule = ("""
+
+Inspect every supplied PDF page, including pages without Candidate Regions.
+For each original page number in page_coverage, report the integer count of all visual_groups
+on that page, including document context. Zero confirms an inspected page with no islands.
+Report each island and its source page once in visual_groups.""" if count_page_coverage else """ `page_coverage` contains IDs only.
+
+Return exactly one compact `page_coverage` record for every supplied page.
+Reference every returned Island exactly once on its source page. A page cannot
+be omitted because it has no Candidate Region: inspect its full PNG before
+returning that page's Island ID list, including an empty list when appropriate.""")
+    return _with_detection_view_type_guidance(prompt.replace("{{PRESENTATION_RENDER_RULE}}", render_rule)
+                                             .replace("{{PAGE_COVERAGE_RULE}}", coverage_rule))
 
 
 def load_detection_v5_review_prompt() -> str:

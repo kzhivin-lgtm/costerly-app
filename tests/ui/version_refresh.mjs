@@ -108,7 +108,12 @@ try{
  await rfqFrame.evaluate(() => top.postMessage({type:'costerly:detection-progress', value:65}, '*'));
  await tab.waitForFunction(t => document.title === t + ' 65%', visibleTitle);
  await rfqFrame.evaluate(build => render('file_review', build), initialBuild);
- await tab.waitForFunction(t => document.title === t + ' ✅', visibleTitle);
+ async function checkStatusIcon(color) {
+   await tab.waitForFunction(({title,color}) => document.title === title &&
+     decodeURIComponent(document.querySelector('link[rel="icon"]').href).includes('stroke="'+color+'"'),
+     {title:visibleTitle,color});
+ }
+ await checkStatusIcon('#188038');
  await visibility(false);
  assert.equal(await tab.title(), visibleTitle);
  await visibility(true);
@@ -120,14 +125,15 @@ try{
    top.postMessage({type:'costerly:detection-progress',value:'failed'}, '*');
    render('file_review');
  });
- await tab.waitForFunction(t => document.title === t + ' ❌', visibleTitle);
+ await checkStatusIcon('#D93025');
  await visibility(false);
  await visibility(true);
  assert.equal(await tab.title(), visibleTitle);
  await rfqFrame.evaluate(()=>render('objects'));
- for (const [value, suffix] of [['47','47%'], ['failed','❌'], ['12','12%'], ['complete','✅']]) {
+ for (const [value, suffix] of [['47','47%'], ['failed','#D93025'], ['12','12%'], ['complete','#188038']]) {
    await rfqFrame.evaluate(value=>top.postMessage({type:'costerly:calculation-progress',estimateId:'test',value},'*'),value);
-   await tab.waitForFunction(t=>document.title===t,visibleTitle+' '+suffix);
+   if(suffix.startsWith('#'))await checkStatusIcon(suffix);
+   else await tab.waitForFunction(t=>document.title===t,visibleTitle+' '+suffix);
  }
  await tab.close();
  passed("Background tab reports progress, success and failure for both stages");

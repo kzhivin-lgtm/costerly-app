@@ -167,7 +167,7 @@
       })();
     </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="detection-v10.10-b20261213003308-tab-status" />
+    <meta name="costerly-wrapper-version" content="detection-v10.10-b20261213004141-discovery-receipts" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -365,7 +365,7 @@
         initialStatus.className = 'costerly-workflow-status';
         initialStatus.innerHTML = 'Loading<span class="costerly-waiting-dots">…</span>';
         initialMask.replaceChildren(initialStatus);
-        const BUILD_VERSION = "detection-v10.10-b20261213003308-tab-status";
+        const BUILD_VERSION = "detection-v10.10-b20261213004141-discovery-receipts";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
@@ -429,8 +429,8 @@
         let calculationTab = {id: "", progress: null};
         const iconLinks = [...document.querySelectorAll('link[rel~="icon"]')];
         const originalIcon = iconLinks[0].getAttribute("href");
-        const successMark = "✅";
-        const failureMark = "❌";
+        const successMark = "completed";
+        const failureMark = "failed";
         function terminalTabValue(value) {
           return value === successMark || value === failureMark;
         }
@@ -439,34 +439,23 @@
           if (value === lastIconValue) return;
           let href = originalIcon;
           if (value) {
-            const canvas = document.createElement("canvas");
-            canvas.width = canvas.height = 64;
-            const ctx = canvas.getContext("2d");
-            // A tab favicon is usually 16px. Use the whole square for the
-            // two digits. The adjacent title retains the readable percent sign.
+            let content;
             if (terminalTabValue(value)) {
-              ctx.strokeStyle = value === successMark ? "#188038" : "#D93025";
-              ctx.lineWidth = 10;
-              ctx.lineCap = ctx.lineJoin = "round";
-              ctx.beginPath();
-              if (value === successMark) {
-                ctx.moveTo(9, 33); ctx.lineTo(25, 49); ctx.lineTo(55, 14);
-              } else {
-                ctx.moveTo(14, 14); ctx.lineTo(50, 50);
-                ctx.moveTo(50, 14); ctx.lineTo(14, 50);
-              }
-              ctx.stroke();
+              const ok = value === successMark;
+              const path = ok ? "M3.5 8.1l2.8 2.8 6.2-6.2" : "M4.5 4.5l7 7m0-7l-7 7";
+              const color = ok ? "#188038" : "#D93025";
+              content = '<path d="' + path + '" fill="none" stroke="' + color +
+                '" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>';
             } else {
-              ctx.font = "bold 55px Arial, sans-serif";
-              ctx.fillStyle = "#7E47C4";
-              ctx.textAlign = "center";
-              ctx.textBaseline = "middle";
-              ctx.fillText(value.slice(0, -1), 32, 34, 63);
+              // Only validated integer progress can reach the numeric favicon.
+              content = '<text x="8" y="12.9" text-anchor="middle" fill="#7E47C4" ' +
+                'font-family="Arial,sans-serif" font-size="14" font-weight="700">' + parseInt(value, 10) + '</text>';
             }
-            href = canvas.toDataURL("image/png");
+            href = "data:image/svg+xml," + encodeURIComponent(
+              '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">' + content + '</svg>');
           }
           for (const link of iconLinks) {
-            link.type = value ? "image/png" : "image/svg+xml";
+            link.type = "image/svg+xml";
             link.href = href;
           }
           lastIconValue = value;
@@ -476,7 +465,7 @@
           if (!document.hidden && terminalTabValue(calculationTab.progress)) calculationTab.progress = null;
           const progress = lastReadyScreen === "objects" ? calculationTab.progress : tabProgress;
           const visible = document.hidden ? progress : null;
-          document.title = visible === null ? normalTabTitle : normalTabTitle + " " + visible;
+          document.title = visible === null || terminalTabValue(visible) ? normalTabTitle : normalTabTitle + " " + visible;
           drawTabIcon(visible);
         }
         document.addEventListener("visibilitychange", drawTabTitle);

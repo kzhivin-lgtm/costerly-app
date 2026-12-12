@@ -7300,27 +7300,22 @@ def _bind_discovery_page_coverage(
                 "additionalProperties": False,
                 "required": page_keys,
                 "properties": {
-                    page: {"type": "array", "items": {"type": "string"}} for page in page_keys
+                    page: {"type": "integer"} for page in page_keys
                 },
             },
         },
     }
 
 
-def _decode_discovery_page_coverage(payload: Any, *, pages: list[int]) -> Any:
-    """Convert provider page keys to the shared coverage representation."""
-    if not isinstance(payload, dict) or not isinstance(payload.get("page_coverage"), dict):
+def _decode_discovery_page_coverage(payload: Any, *, pages: list[int], issues=None, attempt="primary") -> Any:
+    """Compile page membership from the inventory. Only an inspected page can be confirmed."""
+    from agents.detection_page_receipts import compile_page_receipts
+    if not isinstance(payload, dict) or "page_coverage" not in payload:
         return payload
-    coverage = payload["page_coverage"]
-    if not coverage.keys() <= {str(page) for page in pages}:
-        raise ValueError("proposal page coverage has an invalid page")
-    return {
-        **payload,
-        "page_coverage": [
-            {"page_number": page, "visual_group_ids": coverage[str(page)]}
-            for page in pages if str(page) in coverage
-        ],
-    }
+    normalized, problems = compile_page_receipts(payload, pages)
+    if issues is not None:
+        issues.extend({**problem, "attempt": attempt} for problem in problems)
+    return normalized
 
 
 def _v8411_discovery_technical_counts(payload: dict[str, Any]) -> Counter[int]:
@@ -10925,12 +10920,7 @@ def run_anthropic_detection_visual_registry_agent(
     mistral_anchor_text = format_detection_v67_mistral_graphic_anchors(
         candidate_regions,
     ) if mistral_anchor_admission_active else ""
-    proposal_prompt_with_anchor_contract = load_detection_v5_proposal_prompt()
-    if ordinary_haiku_discovery:
-        proposal_prompt_with_anchor_contract += (
-            "\n\nFor page_coverage, list the visual_group_ids for each supplied page number. "
-            "Use an empty list only after inspecting the page and finding no Islands."
-        )
+    proposal_prompt_with_anchor_contract = load_detection_v5_proposal_prompt(count_page_coverage=ordinary_haiku_discovery)
     if document_scope_enabled:
         proposal_prompt_with_anchor_contract += DETECTION_V611_ASSEMBLY_SCOPE_PROMPT
     if mistral_anchor_text:
@@ -11064,6 +11054,7 @@ def run_anthropic_detection_visual_registry_agent(
 
     representation_kind_normalization_audit: list[dict[str, Any]] = []
     empty_discovery_responses: list[dict[str, Any]] = []
+    page_receipt_issues = []
 
     def read_discovery_response(
         response: Any, diagnostics: dict[str, Any], *, pages: list[int], attempt: str,
@@ -11080,11 +11071,13 @@ def run_anthropic_detection_visual_registry_agent(
             })
             return ""
 
-    def parse_discovery_response(raw_text: str, *, pages: list[int]) -> Any:
+    def parse_discovery_response(raw_text: str, *, pages: list[int], attempt="primary") -> Any:
         if raw_text:
             payload, kind_audit = normalize_detection_representation_kinds(json.loads(raw_text))
             representation_kind_normalization_audit.extend(kind_audit)
-            return _decode_discovery_page_coverage(payload, pages=pages) if ordinary_haiku_discovery else payload
+            if ordinary_haiku_discovery:
+                return _decode_discovery_page_coverage(payload, pages=pages, issues=page_receipt_issues, attempt=attempt)
+            return payload
         # No response claims exist. Omitted coverage sends these pages through
         # the same recovery path as any other missing Discovery page.
         return {
@@ -11676,6 +11669,7 @@ def run_anthropic_detection_visual_registry_agent(
                 "expected_pages": proposal_pages,
                 "returned_pages": sorted(returned_pages),
                 "omitted_pages": sorted(omitted_discovery_pages),
+                **({"receipt_issues": page_receipt_issues} if page_receipt_issues else {}),
             }
     else:
         proposal_page_coverage = [{
@@ -11884,19 +11878,15 @@ def run_anthropic_detection_visual_registry_agent(
                 if not recovery_raw_text:
                     recovery_audit["error"] = "Claude returned no text content"
                     continue
-                replacement = parse_discovery_response(recovery_raw_text, pages=pages)
+                replacement = parse_discovery_response(recovery_raw_text, pages=pages, attempt="recovery")
                 if not isinstance(replacement, dict) or set(replacement) != discovery_fields:
                     raise ValueError("Discovery coverage recovery response is invalid")
-                if page_set & omitted_discovery_pages:
-                    returned_coverage = _validate_discovery_page_coverage(
-                        replacement["page_coverage"], visual_groups=replacement["visual_groups"],
-                        expected_pages=page_set, allow_omitted_pages=True,
-                    )
-                    returned_pages = {row["page_number"] for row in returned_coverage}
-                    recovery_audit["unconfirmed_pages"] = sorted(page_set - returned_pages)
-                else:
-                    _v641_validate_batch_page_coverage(replacement, expected_pages=pages)
-                    returned_pages = page_set
+                returned_coverage = _validate_discovery_page_coverage(
+                    replacement["page_coverage"], visual_groups=replacement["visual_groups"],
+                    expected_pages=page_set, allow_omitted_pages=True,
+                )
+                returned_pages = {row["page_number"] for row in returned_coverage}
+                recovery_audit["unconfirmed_pages"] = sorted(page_set - returned_pages)
                 replacement = guarded_geometry(replacement, "coverage_recovery")
                 validate_detection_candidate_region_exceptions(
                     candidate_regions=local_candidates,
@@ -11914,13 +11904,28 @@ def run_anthropic_detection_visual_registry_agent(
                 if disputed:
                     coverage_after = view_coverage(classified_replacement, local_candidates)
                     for page in disputed:
-                        if page in omitted_discovery_pages:
+                        if page in omitted_discovery_pages or page not in returned_pages:
                             continue
                         improved_pages.discard(page)
                         if better_coverage(coverage_before[page], coverage_after.get(page)):
                             improved_pages.add(page)
                     recovery_audit["disputed_regions"] = disputed
                     recovery_audit["aligned_after"] = {p:coverage_after.get(p,{}).get("matched",[]) for p in disputed}
+                # A repaired bookkeeping row cannot erase an earlier physical view.
+                from agents.detection_page_receipts import preserves_page_views
+                lost = {p for p in improved_pages & omitted_discovery_pages
+                        if not preserves_page_views(classified_proposal["visual_groups"],
+                                                    classified_replacement["visual_groups"], p)}
+                for issue in page_receipt_issues:
+                    page = issue.get("page")
+                    if (page in improved_pages and issue["attempt"] == "primary"
+                            and issue.get("reported_count", 0) > 0
+                            and not any(g["page_number"] == page for g in replacement["visual_groups"])):
+                        lost.add(page)
+                if lost:
+                    recovery_audit["unconfirmed_previous_views"] = sorted(lost)
+                    improved_pages -= lost
+                    returned_pages -= lost
                 replacement = _v641_reindex_batch_discovery_payload(
                     replacement, batch_number=len(v641_batches) + offset // page_limit + 1,
                 )
@@ -11939,12 +11944,13 @@ def run_anthropic_detection_visual_registry_agent(
         confirmed_pages = {row["page_number"] for row in proposal_page_coverage}
         confirmed_pages.difference_update(set(recall_recovery_pages) - verified_recovery_pages)
         discovery_coverage_gap_audit.update({
+            **({"receipt_issues": page_receipt_issues} if page_receipt_issues else {}),
             "confirmed_pages": sorted(confirmed_pages),
             "unresolved_pages": sorted(expected_discovery_pages - confirmed_pages),
         })
         unresolved = discovery_coverage_gap_audit["unresolved_pages"]
         if unresolved:
-            message = "Detection could not verify every page of the PDF. Retry the upload."
+            message = f"Detection could not verify every page of the PDF. Unconfirmed pages: {unresolved}."
             failure_usage = build_agent_usage_event(
                 agent_name="detection", operation="rfq_detection_visual_registry",
                 company_id=company_id, run_id=None, file_name=file_name,
