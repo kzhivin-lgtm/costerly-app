@@ -5,6 +5,12 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection V10.5, опубликован 12 декабря 2026
+
+[verified] В 17:54 по Израилю Railway подтвердил работу `3e93dd86`. Заголовок `Detection 10.5: Stabilize discovery tasks and preserve referenced plans`. Для точного коммита пройден обязательный GitHub gate, включая 11 браузерных сценариев. В чистом Chrome вход на app.costerly.ai отобразился с версией `detection-v10.5-b20261212172651-stable-discovery-tasks` в оболочке и Core. Публичный version.json совпал, Core ответил на healthcheck. [GitHub gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48993410010/job/150694985612) · [Railway](https://railway.com/project/c285a53b-498c-40d3-9805-91880443ec0d/service/75eec217-756a-4ee0-bd3e-0c6d53554778?id=4d80caa8-7cc9-47a4-827d-3dc4057facfb&environmentId=c24e8b5b-69a2-44f4-b71e-e5075145a4cb)
+
+Владелец поручил опубликовать локально проверенный кандидат. Его свежий HSL 06 дал 14 предметов при эталоне 13 и 9/13 точных комплектов. N27 собран полностью. Document Identity получил локацию Hasolelim, Tel Aviv из проектной ячейки PROJECT под ROOMS. Прогоны владельца в продакшене ожидаются. [Проверка 10.5](DETECTION_10_4_VALIDATION_2026_12_12.md#свежий-hsl-06-на-кандидате-105)
+
 ## Detection V10.4, опубликован 12 декабря 2026
 
 [verified] Railway подтвердил выкладку в 16:36 по Израилю. Коммит `96748f6c` с заголовком `Detection 10.4: Review strong view pairs and separate complex Membership responses` прошёл обязательный шлюз и 11 браузерных сценариев. В чистом Chrome на app.costerly.ai открылась форма входа, Core и оболочка показали `detection-v10.4-b20261212160500-membership-review`. Cloudflare Pages завершился успешно. Отдельная проверка Workers Builds кандидата вернула failure. [GitHub CI](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48985574432/job/150670246905) · [Railway](https://railway.com/project/c285a53b-498c-40d3-9805-91880443ec0d/service/75eec217-756a-4ee0-bd3e-0c6d53554778?id=4ff409c0-cd44-42dd-ad9f-0768e3e05679&environmentId=c24e8b5b-69a2-44f4-b71e-e5075145a4cb)
