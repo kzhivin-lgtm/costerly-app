@@ -15,7 +15,10 @@ Use an empty anchor only for a clearly distinct fabricated product with no other
 supported by a visible product mark. Use the actual product designation in mark, never projection letters such as A/B/C. Use the same unique mark across its depictions.
 For a callout to a component use reference, tied to the owning product's other view.
 A location plan with ambiguous or absent links remains context. For an unresolved link
-use unresolved. For each confirmed region cite its local geometry, mark or arrow in
+use unresolved. Use a referenced plan to identify the same physical span in different
+views. Lengths along different sides or axes can describe the same product. Keep a
+reference plan as context even when it corroborates these relationships. For each
+confirmed region cite its local geometry, mark or arrow in
 witness. Give [left,top,right,bottom] in 0..1000 relative to the printed S rectangle,
 not the whole page. Return no zone for an ordinary single-product view.
 Read in any orientation. Use label_bounds for the printed identifier or projection arrow. Use bounds for

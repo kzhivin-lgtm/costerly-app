@@ -12,14 +12,37 @@ from agents.anthropic_adapter import (
     _v641_validate_batch_page_coverage,
     _v8411_discovery_recovery_pages,
     _v8411_replace_discovery_pages,
+    build_detection_page_tasks,
     build_detection_v641_full_page_discovery_batches,
     build_detection_registry_content_blocks,
     run_detection_v845_global_batched_assembly_scope,
     select_detection_v641_discovery_overflow_target,
     select_detection_v641_review_page_context_images,
+    select_detection_page_task_evidence,
     should_use_detection_v845_global_batched_assembly_scope,
     should_use_detection_v641_budgeted_discovery,
 )
+
+
+def test_discovery_tasks_keep_cross_page_candidates_and_context_at_any_budget():
+    images = [b"page" * 200, b"next page" * 200, b"remote page" * 200]
+    facts = [{"page_number": 1, "text": "12"}]
+    pages = build_detection_page_tasks(page_images=images, source_facts=facts)
+    candidates = [{"candidate_region_id": key, "page_number": page}
+                  for page, key in enumerate(("A", "B", "C"), 1)]
+    pair = {"group_id_a": "A", "group_id_b": "C"}
+
+    for target in (10_001, 200_000):
+        packets, _ = build_detection_v641_full_page_discovery_batches(
+            page_images=images, source_facts=facts, target_tokens=target,
+        )
+        dispatch_order = [page for packet in reversed(packets) for page in packet["page_numbers"]]
+        jobs = {page: select_detection_page_task_evidence({page}, candidates, [pair], [["A", "C"]])
+                for page in dispatch_order}
+        assert [job["page_numbers"] for job in pages] == [[1], [2], [3]]
+        assert jobs[1] == ([pair], [["A", "C"]], [candidates[2]])
+        assert jobs[3] == ([pair], [["A", "C"]], [candidates[0]])
+        assert jobs[2] == ([], [], [])
 
 
 def test_v641_batches_keep_every_full_page_once() -> None:

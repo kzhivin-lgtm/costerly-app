@@ -14,6 +14,8 @@ structural support, favor the same item unless there is a visible contradiction.
 Use different only for a concrete contradiction, and unresolved where neither
 conclusion can be supported. For same, verify a distinctive shared arrangement
 (topology or direct shared structure) or distinctive corresponding geometry.
+Different lengths are a contradiction only if they describe the same physical
+axis or span. An elevation of a perpendicular side can have a different length.
 State what is visible in each crop and the specific shared feature, or the
 specific contradiction. Cite source IDs from both endpoints. A section marker,
 similar material, or one shared number alone cannot establish ownership. Treat
@@ -99,7 +101,8 @@ def review_split_candidates(candidates, crops, packages, *, model, stream):
                            for refs in (refs_a, refs_b))):
             audit.append({"pair": pair, "status": "invalid_verdict"})
             continue
-        source_a, source_b = set(refs_a), set(refs_b)
+        source_a = {f"registry_view:{a}" if ref == a else ref for ref in refs_a}
+        source_b = {f"registry_view:{b}" if ref == b else ref for ref in refs_b}
         grounded = (bool(source_a and source_b) and source_a <= eligible[a] and source_b <= eligible[b]
                     and source_a.isdisjoint(source_b)
                     and all(isinstance(row.get(key), str) and row[key].strip()
@@ -110,6 +113,6 @@ def review_split_candidates(candidates, crops, packages, *, model, stream):
             proofs.append({
                 "group_id_a": a, "group_id_b": b, "evidence_type": row["feature"], "strength": "standard",
                 "observation": f'{row["visible_a"]} / {row["visible_b"]}. {row["reason"]}',
-                "source_fact_ids": sorted({*refs_a, *refs_b, f"registry_view:{a}", f"registry_view:{b}"}),
+                "source_fact_ids": sorted({*source_a, *source_b, f"registry_view:{a}", f"registry_view:{b}"}),
             })
     return proofs, audit, provider

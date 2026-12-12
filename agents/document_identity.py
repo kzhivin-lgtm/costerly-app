@@ -21,7 +21,7 @@ from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.document_boilerplate import is_document_boilerplate, is_software_brand_name
 
 
-DOCUMENT_IDENTITY_VERSION = "document_identity_v10_4_site_address"
+DOCUMENT_IDENTITY_VERSION = "document_identity_v10_5_project_cell_site"
 DOCUMENT_IDENTITY_PROMPT_PATH = Path(__file__).parent / "prompts" / "document_identity_prompt.md"
 _FIELDS = ("project_name", "client", "design_partner", "author", "document_date")
 _PROJECT_ADDRESS_FIELD = "project_address"
@@ -697,6 +697,11 @@ def _validate_identity_field(field, item, allowed_pages, allowed_corners):
     )
     if administrative_role or any(marker in source_label.casefold() for marker in non_identity_labels):
         raise ValueError("Document identity value cites a non-identity title-block label")
+    if field == _PROJECT_ADDRESS_FIELD and re.search(
+        r"\b(?:studio|architect(?:s|'s)?|designer(?:s|'s)?|issuer|company)\s+(?:contact|office|address)\b",
+        source_label, re.I,
+    ):
+        raise ValueError("Project location cites the issuing organisation's contact details")
     return {
         "value": value,
         "source_page": source_page,

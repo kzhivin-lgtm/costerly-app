@@ -8,8 +8,12 @@ visually observed Island or confirm document context.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from copy import deepcopy
 from typing import Any
+
+from agents.detection_view_coverage import area, overlap, rectangle
+from agents.schemas.detection_visual_map_schema import normalize_detection_view_kind
 
 
 DOCUMENT_CONTEXT_KINDS = {
@@ -296,6 +300,7 @@ def apply_detection_conflict_admissions(
     payload: dict[str, Any],
     targets: list[dict[str, Any]],
     decisions: list[dict[str, Any]],
+    candidate_regions: Sequence[dict[str, Any]] = (),
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Append only visually admitted Islands to the ordinary Discovery ledger."""
     result = deepcopy(payload)
@@ -338,9 +343,26 @@ def apply_detection_conflict_admissions(
                 "classification_reason": decision["visual_witness"],
             })
             audit_row["admitted_group_id"] = group_id
+        elif (decision["disposition"] == "document_context"
+              and decision.get("document_context_kind") == "generic_plan"):
+            source_box = target["bbox"]
+            if not any(group["page_number"] == target["page_number"]
+                       and _same_region(group.get("bbox"), source_box) for group in visual_groups):
+                group_id = f"v75-context-{ordinal:03d}"
+                visual_groups.append({
+                    "group_id": group_id, "page_number": target["page_number"],
+                    "location_hint": "reference plan confirmed in visual conflict review",
+                    "visual_description": decision["visual_witness"],
+                    "representation_kind": "location_plan",
+                    "bbox": deepcopy(source_box), "core_bbox": deepcopy(source_box),
+                })
+                classifications.append({
+                    "group_id": group_id, "evidence_class": "document_context",
+                    "classification_reason": decision["visual_witness"],
+                })
+                audit_row["context_group_id"] = group_id
         audit.append(audit_row)
     # Only replace the coarse parent after independent reads verify every contained source.
-    from agents.detection_view_coverage import area, overlap, rectangle
     parents = {}
     for g in payload["visual_groups"]:
         parent = rectangle(g.get("bbox"))
@@ -362,7 +384,48 @@ def apply_detection_conflict_admissions(
             for row in confirmed:
                 discard.add(row["admitted_group_id"])
                 row["retained_coarse_view"] = gid
+    classes = {row["group_id"]: row["evidence_class"] for row in classifications}
+    verified_sources: dict[int, list[tuple[str, tuple[int, ...]]]] = {}
+    for region in candidate_regions:
+        box = rectangle(region.get("bbox"))
+        if region.get("basis") == "mistral_graphic_region" and box:
+            verified_sources.setdefault(region["page_number"], []).append((region["candidate_region_id"], box))
+    kept = []
+    admitted = {row["admitted_group_id"]: row for row in audit if "admitted_group_id" in row}
+    for group in visual_groups:
+        group_id = group["group_id"]
+        if group_id in discard or classes[group_id] != "object_evidence":
+            continue
+        if group_id in admitted:
+            matches = [other for other in kept if _same_admitted_view(group, other, verified_sources)]
+            if len(matches) == 1:
+                retained = matches[0]["group_id"]
+                admitted[group_id].update(duplicate_of=retained, retained_group_id=retained)
+                admitted[group_id].pop("admitted_group_id")
+                discard.add(group_id)
+                continue
+        kept.append(group)
     if discard:
         for key in ("visual_groups","classifications"):
             result[key] = [g for g in result[key] if g["group_id"] not in discard]
     return result, audit
+
+
+def _same_region(left, right) -> bool:
+    a, b = rectangle(left), rectangle(right)
+    if not a or not b:
+        return False
+    shared = overlap(a, b)
+    return shared >= .94 * (area(a) + area(b) - shared)
+
+
+def _same_admitted_view(group, other, verified_sources) -> bool:
+    if (group["page_number"] != other["page_number"]
+            or normalize_detection_view_kind(group["representation_kind"]) != normalize_detection_view_kind(other["representation_kind"])
+            or not _same_region(group.get("bbox"), other.get("bbox"))
+            or not _same_region(group.get("core_bbox"), other.get("core_bbox"))):
+        return False
+    a, b = rectangle(group["core_bbox"]), rectangle(other["core_bbox"])
+    common = {source for source, box in verified_sources.get(group["page_number"], ())
+              if overlap(a, box) >= .90 * area(a) and overlap(b, box) >= .90 * area(b)}
+    return len(common) == 1

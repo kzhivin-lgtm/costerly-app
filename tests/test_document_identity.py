@@ -68,6 +68,18 @@ def test_citation_on_an_absent_role_keeps_other_supported_document_fields():
     assert result["design_partner"] == identity["design_partner"]
 
 
+@pytest.mark.parametrize(("role", "accepted"), [("PROJECT", True), ("Studio contact address", False)])
+def test_project_location_validates_its_own_role(role, accepted):
+    identity = unknown_document_identity()
+    identity["project_name"] = dict(value="RIVER", source_page=1, source_corner="overview", source_label="PROJECT")
+    identity["project_address"] = dict(value="Maple Avenue", source_page=1, source_corner="overview", source_label=role)
+    audit = {}
+    result = validate_document_identity(identity, allowed_pages={1}, allowed_corners={"overview"}, field_audit=audit)
+    assert result["project_name"]["value"] == "RIVER"
+    assert ("project_address" in result) is accepted
+    assert audit["project_address"]["decision"] == ("accepted" if accepted else "rejected")
+
+
 def test_visual_identity_fallback_fills_only_unknown_deterministic_fields():
     deterministic = unknown_document_identity()
     deterministic["project_name"] = {

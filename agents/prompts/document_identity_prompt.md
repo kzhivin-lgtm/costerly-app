@@ -25,10 +25,16 @@ Use one short sentence grounded in the supplied document.
   words for the project name when the printed name allows it. Preserve the
   exact spelling and the brand's capitalization.
 - `project_address` is a separately sourced address or location explicitly
-  associated with the project site. It may be on another line in the same
-  Project cell or in a labelled site-address field. Cite its own source.
-  A studio or participant's contact address has a different role. Use
-  unknown if you cannot establish the association with the project site.
+  associated with the project site. Read every line in the cell used for
+  `project_name` before looking elsewhere. A street, neighborhood or site name
+  below the project brand inside that cell is sufficient, even without a
+  street number or a separate Address label. Cite the cell and quote the
+  original site line in `evidence_note`. Use the printed local name or the
+  document's own alternate spelling when available. For a mixed-script title,
+  a clear transliteration into the project's naming script is allowed. Use
+  the shortest location that identifies the project site. The issuing firm's
+  contact address belongs to its imprint. It must never populate this field.
+  Return unknown only after checking the project cell and any site field.
 - `client` is only a value explicitly labelled Client, Owner, Customer, or an
   unambiguous equivalent.
 - `design_partner` is the issuing design practice. A repeated written imprint with a

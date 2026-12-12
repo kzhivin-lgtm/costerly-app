@@ -252,7 +252,7 @@ DETECTION_V611_SCOPE_OBSERVATION_MAX_CHARS = 180
 DETECTION_V634_ADA_DISCOVERY_MODEL = "claude-haiku-4-5-20251001"
 DETECTION_V627_SCOPE_SCOUT_PROMPT_VERSION = "detection_v6_27_scope_scout"
 DETECTION_V75_CONFLICT_RESOLVER_PROMPT_VERSION = (
-    "detection_v7_5_independent_visual_conflict_resolver"
+    "detection_v10_5_visual_conflict_reference_plans"
 )
 # V5.0 keeps one Haiku call. Registry returns Islands, classifications, and
 # sparse positive semantic facts. Runtime owns every graph and package decision.
@@ -270,7 +270,7 @@ DETECTION_V8411_DISCOVERY_RECOVERY_PAGES_PER_CALL = 4
 # The estimate uses the provider's documented image heuristic, then adds a
 # deliberately conservative allowance for source facts and repeated framing.
 DETECTION_V641_DISCOVERY_BATCH_PROMPT_VERSION = (
-    "detection_v6_41_budgeted_full_page_discovery"
+    "detection_v10_5_page_discovery_tasks"
 )
 DETECTION_V641_DISCOVERY_NORMAL_ESTIMATE_TOKENS = 150_000
 DETECTION_V641_DISCOVERY_BATCH_ESTIMATE_TOKENS = 105_000
@@ -2509,6 +2509,28 @@ def build_detection_v641_full_page_discovery_batches(
     return batches, full_estimate
 
 
+def build_detection_page_tasks(
+    *, page_images: list[bytes], source_facts: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Freeze the recognition unit before scheduling or retrying the requests."""
+    return [
+        {"page_numbers": [row["page_number"]],
+         "estimated_tokens": 10_000 + row["image_tokens"] + row["source_fact_tokens"]}
+        for row in _v641_page_discovery_estimates(page_images=page_images, source_facts=source_facts)
+    ]
+
+
+def select_detection_page_task_evidence(page_numbers, candidate_regions, candidate_pairs, baskets):
+    """Include all comparisons incident to the primary pages, with both endpoints."""
+    local_ids = {row["candidate_region_id"] for row in candidate_regions if row["page_number"] in page_numbers}
+    pairs = [row for row in candidate_pairs if local_ids.intersection((row["group_id_a"], row["group_id_b"]))]
+    groups = [basket for basket in baskets if len(basket) > 1 and local_ids.intersection(basket)]
+    referenced = {row[key] for row in pairs for key in ("group_id_a", "group_id_b")}
+    referenced.update(candidate_id for basket in groups for candidate_id in basket)
+    context = [row for row in candidate_regions if row["candidate_region_id"] in referenced - local_ids]
+    return pairs, groups, context
+
+
 def _notify_detection_stage(
     stage_callback: Callable[..., None] | None,
     label: str,
@@ -3693,9 +3715,13 @@ For a photorealistic render or photograph that presents a fabricated object,
 admit `object_evidence` with exact `representation_kind=presentation_render`.
 It is visual evidence, not a quantity or a standalone commercial object.
 
-Use `document_context` only for visually identifiable title blocks, schedules,
-legends, navigation references, generic whole-level plans, or other document
-administration. State the visual discriminator in `visual_witness`.
+Use `document_context` for visually identifiable title blocks, schedules,
+legends, navigation and other document administration. For a location sketch,
+wall run or plan with dimension axes, projection marks or callouts that can
+orient other drawings, retain it as `document_context` with
+`document_context_kind=generic_plan`, even if the drawing is small. Describe
+its axes or references in `visual_witness`. If the plan directly depicts a
+fabricated assembly, it is eligible as object evidence.
 
 Use `unresolved` only when the supplied pixels cannot support either result.
 For an admission, return a newly observed bbox and core_bbox in the supplied
@@ -5426,9 +5452,10 @@ def build_detection_v5_membership_content_blocks(
             },
         })
     for crop in view_crops:
+        label = "Reference plan" if crop.get("reference_plan") else "Object View"
         blocks.append({
             "type": "text",
-            "text": f"Object View {crop['group_id']}, PDF page {crop['page_number']}",
+            "text": f"{label} {crop['group_id']}, PDF page {crop['page_number']}",
         })
         blocks.append({
             "type": "image",
@@ -11094,9 +11121,8 @@ def run_anthropic_detection_visual_registry_agent(
                 "exact_input_budget" if v641_single_pass_exact_input_tokens is not None
                 else "complete_estimate_fallback"
             )
-            v641_batches, _ = build_detection_v641_full_page_discovery_batches(
-                page_images=page_images, source_facts=source_facts, target_tokens=v641_batch_target,
-            )
+    if v641_budgeted_discovery_active:
+        v641_batches = build_detection_page_tasks(page_images=page_images, source_facts=source_facts)
     planned_discovery_batches = (
         v641_batches
         if v641_budgeted_discovery_active
@@ -11122,6 +11148,7 @@ def run_anthropic_detection_visual_registry_agent(
         },
     )
     v641_batch_audit: list[dict[str, Any]] = []
+    discovery_task_requests: dict[int, dict[str, Any]] = {}
     v641_proposal_attempt_summaries: list[dict[str, Any]] = []
     # The ordinary single-pass route has the same response shape as a V6.41
     # batch. Plan capacity from candidate count before the provider call rather
@@ -11160,18 +11187,9 @@ def run_anthropic_detection_visual_registry_agent(
             batch_output_config = {"format": {"type": "json_schema", "schema": (
                 strip_schema_for_claude(batch_proposal_schema)
             )}}
-            batch_candidate_ids = {
-                str(candidate["candidate_region_id"]) for candidate in batch_candidates
-            }
-            batch_pairs = [
-                pair for pair in candidate_pair_queue
-                if str(pair.get("group_id_a") or "") in batch_candidate_ids
-                and str(pair.get("group_id_b") or "") in batch_candidate_ids
-            ]
-            batch_baskets = [
-                basket for basket in candidate_dimension_baskets
-                if len(basket) > 1 and set(basket).issubset(batch_candidate_ids)
-            ]
+            batch_pairs, batch_baskets, related_regions = select_detection_page_task_evidence(
+                page_set, candidate_regions, candidate_pair_queue, candidate_dimension_baskets,
+            )
             batch_frames = {
                 page_number: review_coordinate_frames[page_number]
                 for page_number in page_numbers
@@ -11187,6 +11205,16 @@ def run_anthropic_detection_visual_registry_agent(
             batch_user_text += "\n\n" + format_detection_candidate_pair_queue(
                 batch_pairs, batch_baskets,
             )
+            if related_regions:
+                related_fact_ids = {fact_id for region in related_regions for fact_id in region.get("source_fact_ids", [])}
+                batch_user_text += "\n\n" + (
+                    "Related sheets supply comparison context. Return visual groups, exceptions and coverage "
+                    "only for the primary page image. Compare ownership later in Membership.\n"
+                    + format_detection_fusion_candidate_regions(related_regions) + "\n"
+                    + format_detection_page_evidence_inventory([
+                        row for row in source_facts if row.get("fact_id") in related_fact_ids
+                    ])
+                )
             batch_user_text += "\n\n" + format_detection_document_dimension_unit_profile(
                 document_dimension_unit_profile,
             )
@@ -11202,6 +11230,10 @@ def run_anthropic_detection_visual_registry_agent(
                 regions=[],
             )
             batch_messages = [{"role": "user", "content": batch_content}]
+            if len(page_numbers) == 1:
+                discovery_task_requests[page_numbers[0]] = {
+                    "messages": batch_messages, "output_config": batch_output_config,
+                }
             exact_input_tokens = count_input_tokens(
                 client=client,
                 model=discovery_model,
@@ -11214,8 +11246,7 @@ def run_anthropic_detection_visual_registry_agent(
                 and exact_input_tokens > DETECTION_V641_DISCOVERY_MAX_EXACT_INPUT_TOKENS
             ):
                 raise RuntimeError(
-                    "V6.41 Discovery batch exceeds its safe input budget. "
-                    "Reduce the batch target before retrying this file."
+                    f"Discovery task for page {page_numbers[0]} exceeds its safe input budget"
                 )
             batch_initial_max_tokens = select_detection_v645_discovery_output_max_tokens(
                 len(batch_candidates),
@@ -11342,6 +11373,10 @@ def run_anthropic_detection_visual_registry_agent(
             v641_batch_audit.append({
                 "batch_number": batch_number,
                 "page_numbers": page_numbers,
+                "task_id": f"discovery:P{page_numbers[0]}",
+                "task_input_sha256": _sha256_text(_canonical_json({
+                    "system": proposal_system, "messages": batch_messages, "output_config": batch_output_config,
+                })),
                 "estimated_input_tokens": int(batch["estimated_tokens"]),
                 "exact_input_tokens": exact_input_tokens,
                 "source_fact_count": len(batch_facts),
@@ -11768,7 +11803,7 @@ def run_anthropic_detection_visual_registry_agent(
                                                               -len(coverage_gaps[p]["clipped"]), p))[:4]
         recovery_pages = sorted(omitted_discovery_pages | set(recall_recovery_pages) | set(geometry_pages))
         verified_recovery_pages: set[int] = set()
-        page_limit = DETECTION_V8411_DISCOVERY_RECOVERY_PAGES_PER_CALL
+        page_limit = 1 if v641_budgeted_discovery_active else DETECTION_V8411_DISCOVERY_RECOVERY_PAGES_PER_CALL
         for offset in range(0, len(recovery_pages), page_limit):
             pages = recovery_pages[offset:offset + page_limit]
             page_set = set(pages)
@@ -11803,16 +11838,21 @@ def run_anthropic_detection_visual_registry_agent(
             )
             recovery_audit: dict[str, Any] = {"pages": pages, "recovered_pages": []}
             discovery_recovery_audit.append(recovery_audit)
+            request = {
+                "messages": [{"role": "user", "content": content}],
+                "output_config": {"format": {"type": "json_schema", "schema": strip_schema_for_claude(recovery_schema)}},
+            }
+            retry_same_task = len(pages) == 1 and pages[0] in omitted_discovery_pages and pages[0] in discovery_task_requests
+            if retry_same_task:
+                request = discovery_task_requests[pages[0]]
+                recovery_audit["retried_task_id"] = f"discovery:P{pages[0]}"
             if stage_callback:
                 stage_callback("Discovery coverage recovery")
             try:
                 response, recovery_diagnostics = stream_message(
                     get_anthropic_client(), model=discovery_model, max_tokens=DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS,
                     temperature=DETECTION_VISUAL_REGISTRY_TEMPERATURE,
-                    system=proposal_system, messages=[{"role": "user", "content": content}],
-                    output_config={"format": {"type": "json_schema", "schema": strip_schema_for_claude(
-                        recovery_schema,
-                    )}},
+                    system=proposal_system, **request,
                     **discovery_options,
                 )
                 recovery_audit["provider"] = {
@@ -11869,7 +11909,7 @@ def run_anthropic_detection_visual_registry_agent(
                     recovery_audit["disputed_regions"] = disputed
                     recovery_audit["aligned_after"] = {p:coverage_after.get(p,{}).get("matched",[]) for p in disputed}
                 replacement = _v641_reindex_batch_discovery_payload(
-                    replacement, batch_number=len(v641_batches) + offset // page_limit + 1,
+                    replacement, batch_number=pages[0] if retry_same_task else len(v641_batches) + offset // page_limit + 1,
                 )
                 _v8411_replace_discovery_pages(
                     proposal_raw_payload, replacement, pages=improved_pages,
@@ -11973,6 +12013,7 @@ def run_anthropic_detection_visual_registry_agent(
                 payload=proposal_discovery_payload,
                 targets=v75_conflict_targets,
                 decisions=v75_conflict_decisions,
+                candidate_regions=candidate_regions,
             )
             proposal_discovery_payload, kind_audit = normalize_detection_representation_kinds(
                 proposal_discovery_payload,
@@ -12336,7 +12377,21 @@ def run_anthropic_detection_visual_registry_agent(
     annotation_ids = [item["annotation_id"] for item in sheet_annotations[:ANNOTATION_REVIEW_LIMIT]]
     if annotation_ids and not v69_criteria_reconciliation_active:
         review_prompt_with_membership_contract += "\n\n" + ANNOTATION_MEMBERSHIP_INSTRUCTION
-    review_crops = [dict(row, group_id=review_aliases[row["group_id"]]) for row in membership_crops] if review_aliases else membership_crops
+    review_crops = [dict(row, group_id=review_aliases[row["group_id"]]) for row in membership_crops] if review_aliases else list(membership_crops)
+    if zone_sources:
+        reference_plans = [dict(row, evidence_class="object_evidence") for row in review_groups
+                           if row["evidence_class"] == "document_context"
+                           and row["representation_kind"] in {"location_plan", "architectural_plan", "floor_plan", "plan_view"}]
+        if reference_plans:
+            plan_crops, _ = build_detection_v5_membership_view_crops(
+                page_images=page_images, visual_groups=reference_plans, coordinate_frames=review_coordinate_frames,
+            )
+            review_crops.extend({**crop, "reference_plan": True} for crop in plan_crops)
+            effective_review_page_context_images, v641_review_context_audit = (
+                select_detection_v641_review_page_context_images(
+                    view_crops=review_crops, page_context_images=review_page_context_images,
+                )
+            )
     review_content = build_detection_v5_membership_content_blocks(
         user_text=review_handoff, view_crops=review_crops,
         page_context_images=effective_review_page_context_images,

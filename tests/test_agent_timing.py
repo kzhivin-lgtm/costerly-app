@@ -1487,8 +1487,8 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
         view_pages=[], covered_pages=[],
     )
     discovery_replies = [
-        discovery(view_pages=[3], covered_pages=range(1, 7)),
-        discovery(view_pages=[10], covered_pages=range(7, 11)),
+        discovery(view_pages=[page] if page in {3, 10} else [], covered_pages=[page] if page != 11 else [])
+        for page in range(1, 12)
     ] if batched else [discovery(view_pages=[3, 10], covered_pages=range(1, 11))]
     retry_index = len(discovery_replies)
     replies = [
@@ -1526,13 +1526,18 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
         )
 
     assert stream.call_count == retry_index + 1 + int(recover_last_page)
-    expected_batches = [list(range(1, 7)), list(range(7, 12))] if batched else [list(range(1, 12))]
+    expected_batches = [[page] for page in range(1, 12)] if batched else [list(range(1, 12))]
     for call, pages in zip(stream.call_args_list[:retry_index + 1], [*expected_batches, [11]], strict=True):
         schema = call.kwargs["output_config"]["format"]["schema"]["properties"]["page_coverage"]
         assert schema["required"] == [str(page) for page in pages]
         assert all(item == {"type": "array", "items": {"type": "string"}} for item in schema["properties"].values())
         assert call.kwargs["thinking"] == {"type": "disabled"}
     retry_content = stream.call_args_list[retry_index].kwargs["messages"][0]["content"]
+    if batched:
+        initial_task = stream.call_args_list[10].kwargs
+        retry_task = stream.call_args_list[retry_index].kwargs
+        for key in ("system", "messages", "output_config"):
+            assert initial_task[key] == retry_task[key]
     assert sum(block["type"] == "image" for block in retry_content) == 1
     assert any("page 11" in block.get("text", "").lower() for block in retry_content)
     if recover_last_page:
@@ -1579,7 +1584,7 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
             ),
         )
 
-    initial_pages = [1, 2] if batched else [1, 2, 3]
+    initial_pages = [1] if batched else [1, 2, 3]
     batches = [
         {"page_numbers": initial_pages, "estimated_tokens": 100_000},
         {"page_numbers": [3], "estimated_tokens": 100_000},
@@ -1588,7 +1593,7 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
         "request_started_at": "2026-10-16T00:00:00+00:00",
         "request_finished_at": "2026-10-16T00:00:01+00:00",
     }
-    replies = [response(), *([response(discovery([3]))] if batched else [])]
+    replies = [response(), *([response(discovery([2])), response(discovery([3]))] if batched else [])]
     retry_index = len(replies)
     replies += [
         response(discovery(initial_pages)) if recovery_has_text else response(),
@@ -1622,7 +1627,7 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
     else:
         usage = failure.value.usage_event
     audit = usage["raw_usage"]
-    assert audit["discovery_coverage_gaps"]["unresolved_pages"] == ([] if recovery_has_text else [1, 2])
+    assert audit["discovery_coverage_gaps"]["unresolved_pages"] == ([] if recovery_has_text else initial_pages)
     assert audit["empty_discovery_responses"][0] == {
         "page_numbers": initial_pages, "attempt": "initial",
         "request_id": "request-0", "stop_reason": "max_tokens",
