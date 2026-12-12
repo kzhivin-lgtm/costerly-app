@@ -192,8 +192,10 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
             if sid in owned:
                 raise ValueError("Detection island assigned to multiple objects")
             owned.add(sid)
+            # Older frozen graphs use float coordinates in their serialized evidence digest.
+            source_box = p["bbox"] if "source_view_id" in local else local["bbox"]
             island = dict(island_id=sid, local_view_id=local["view_id"],
-                          page_number=local["page_number"], bbox=deepcopy(p["bbox"]))
+                          page_number=local["page_number"], bbox=deepcopy(source_box))
             if sid in zones:
                 island.update(source_island_id=p["source_id"], source_bbox=deepcopy(p["source_bbox"]),
                               detection_view_kind=p["representation_kind"], local_witness=p["witness"])
