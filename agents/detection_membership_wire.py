@@ -50,3 +50,43 @@ def isolate_invalid_pair_references(payload, allowed):
             rejected.append(index)
             row.update(source_fact_ids=[], topology="", geometry="", verdict="unresolved")
     return rejected
+
+
+def isolate_invalid_hypothesis_evidence(payload, allowed):
+    """Quarantine unsupported assertions before they can produce any merge edges."""
+    path = ("object_hypotheses", None, "evidence", None, "source_fact_ids", None)
+    permitted = allowed.get(path)
+    if permitted is None:
+        return []
+    rejected = []
+    kept = []
+    for index, hypothesis in enumerate(payload.get("object_hypotheses", [])):
+        evidence = []
+        issues = []
+        for offset, row in enumerate(hypothesis["evidence"]):
+            invalid = [ref for ref in row.get("source_fact_ids", [])
+                       if not isinstance(ref, str) or ref not in permitted]
+            if invalid:
+                issues.append({"evidence_index": offset, "invalid_ids": [str(ref)[:120] for ref in invalid]})
+            else:
+                evidence.append(row)
+        if not issues:
+            kept.append(hypothesis)
+            continue
+        # Never keep members whose only connection was the rejected proof.
+        # Remaining assertions go through the ordinary semantic and graph checks.
+        members = hypothesis["group_ids"]
+        supported = {value for row in evidence for value in (
+            row.get("group_id_a"), row.get("group_id_b"),
+            *(ref.removeprefix("registry_view:") for ref in row.get("source_fact_ids", [])),
+        ) if value in members}
+        remaining = [member for member in members if member in supported]
+        usable = bool(evidence) and (len(members) == 2 or len(remaining) >= 2)
+        if usable:
+            kept.append({**hypothesis, "group_ids": members if len(members) == 2 else remaining,
+                         "evidence": evidence})
+        rejected.append({"hypothesis_index": index, "group_ids": members, "issues": issues,
+                         "retained_assertions": len(evidence) if usable else 0})
+    if rejected:
+        payload["object_hypotheses"] = kept
+    return rejected

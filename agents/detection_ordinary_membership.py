@@ -26,14 +26,19 @@ ROLE_RULE = (
     "context and must return document_context even with construction dimensions, section marks or furniture outlines. "
     "A cluster or strip of dimensions, numbers, or labels without drawn fabricated parts also returns document_context. "
     "A real cabinet plan, small technical section, or detail showing physical parts can be object evidence even "
-    "when small or dimensioned. A crop's boundary by itself cannot create a new depiction. "
+    "when small or dimensioned. A dimensioned top view centered on a particular fabricated unit remains "
+    "object evidence when room walls or doors also appear. For a room-scale plan with identifiable product "
+    "footprints keep its plan representation so Membership can attach local product evidence. A crop's boundary by itself cannot create a new depiction. "
     "Keep each visual_witness to one sentence of at most 150 characters.\n\n"
 )
 PRIMARY_RULE = """Compare every queued pair using identifiers, topology,
 geometry, dimensions and construction. Check supported cross-page relations.
 For matching_topology, unique_geometry and direct_shared_structure use
 strength standard. A distinctive visual fact can be corroborated by
-independent runtime measurements. Record the strongest facts you can see.
+independent runtime measurements. For source_fact_ids copy only issued technical view IDs,
+their registry_view:<ID> references or localized fact IDs in the inventory. S rectangles,
+X/Q pairs, item numbers, context-only readings and dimension values cannot be cited as proof IDs.
+Record the strongest facts you can see.
 
 Return one presentation_render_decisions row for each attachment-only View.
 Use attach with matching_topology or unique_geometry and a visible shared

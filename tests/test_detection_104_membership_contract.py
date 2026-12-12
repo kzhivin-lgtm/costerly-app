@@ -196,3 +196,20 @@ def test_naming_retry_prices_each_short_request_separately(monkeypatch):
         finished_at="", duration_seconds=1, raw_usage={"input_tokens":121544, "output_tokens":8612,
                                                        "provider_attempts":attempts})
     assert event["total_cost_usd"] == "0.016460"
+
+
+def test_primary_foreign_citation_quarantines_only_the_tainted_assertion():
+    from agents.detection_membership_wire import isolate_invalid_hypothesis_evidence
+    key = ("object_hypotheses", None, "evidence", None, "source_fact_ids", None)
+    allowed = {key: {"registry_view:A", "registry_view:B", "SF1"}}
+    valid = {"source_fact_ids":["registry_view:A", "registry_view:B"]}
+    bad = {"source_fact_ids":["SF1", "foreign"]}
+    independent = {"group_ids":["D","E"], "evidence":[{"source_fact_ids":["SF1"]}]}
+    result = {"object_hypotheses":[{"group_ids":["A","B","C"],"evidence":[valid,bad]},
+                                   {"group_ids":["B","C"],"evidence":[bad]}, independent]}
+    audit = isolate_invalid_hypothesis_evidence(result, allowed)
+    validate_compact_membership_references(result, allowed)
+    assert result["object_hypotheses"] == [{"group_ids":["A","B"],"evidence":[valid]},independent]
+    assert [row["retained_assertions"] for row in audit] == [1,0]
+    assert audit[0]["issues"] == [{"evidence_index":1,"invalid_ids":["foreign"]}]
+    assert isolate_invalid_hypothesis_evidence(result, allowed) == []

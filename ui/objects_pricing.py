@@ -475,6 +475,7 @@ def _pricing_table_html(
     proposal_pdf_url: str | None = None,
     proposal_summary_url: str | None = None,
     cycle_html: str = "",
+    calculation_running: bool = False,
     production_time_working_days: int | None = None,
     architectural_percent: int | None = None,
     architectural_percent_enabled: bool = True,
@@ -499,8 +500,19 @@ def _pricing_table_html(
         estimate_id=estimate_id,
         run_id=run_id,
     )
+    statuses = [_row_status(row) for row in rows]
+    tab_status = "idle"
+    if "failed" in statuses:
+        tab_status = "failed"
+    elif rows and (calculation_running or "running" in statuses):
+        completed = sum(review_action_ready(row) for row in rows)
+        partial = sum(_smooth_progress_percent(row) for row in rows if _row_status(row) == "running")
+        tab_status = str(min(99, (completed * 100 + partial) // len(rows)))
+    elif rows and all(review_action_ready(row) for row in rows):
+        tab_status = "complete"
     return (
-        f'<div class="objects-pricing-card" data-vat-percent="{_number(summary.get("vat_percent"), 18)}">'
+        f'<div class="objects-pricing-card" data-calculation-progress="{tab_status}" '
+        f'data-estimate-id="{_estimate_key(estimate_id)}" data-vat-percent="{_number(summary.get("vat_percent"), 18)}">'
         f'{cycle_html}'
         f'{_pricing_table_header_html()}'
         '<div class="objects-pricing-table">'

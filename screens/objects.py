@@ -569,7 +569,7 @@ def _render_pricing_table(
         objects_workflow.update_header(header_slots, metrics_html=metrics_html, data={**data, "rows": rows, 'project_name': name}, estimate_id=estimate_id)
     st.markdown(
         objects_pricing.pricing_table_html(
-            rows=rows,
+            calculation_running=running, rows=rows,
             project_costs=data["project_costs"],
             summary=data["summary"],
             estimate_id=estimate_id,

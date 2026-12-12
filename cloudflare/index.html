@@ -167,7 +167,7 @@
       })();
     </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="detection-v10.9-b20261212234630-pair-receipts" />
+    <meta name="costerly-wrapper-version" content="detection-v10.10-b20261213001237-membership-plans" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -365,7 +365,7 @@
         initialStatus.className = 'costerly-workflow-status';
         initialStatus.innerHTML = 'Loading<span class="costerly-waiting-dots">…</span>';
         initialMask.replaceChildren(initialStatus);
-        const BUILD_VERSION = "detection-v10.9-b20261212234630-pair-receipts";
+        const BUILD_VERSION = "detection-v10.10-b20261213001237-membership-plans";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
@@ -426,10 +426,49 @@
         const normalTabTitle = document.title;
         let tabProgress = null;
         let processingTitleFinished = false;
+        let calculationTab = {id: "", progress: null};
+        const iconLinks = [...document.querySelectorAll('link[rel~="icon"]')];
+        const originalIcon = iconLinks[0].getAttribute("href");
+        let iconImage, lastIconValue;
+        function drawTabIcon(value) {
+          if (value === lastIconValue) return;
+          if (!value) {
+            for (const link of iconLinks) {
+              link.type = "image/svg+xml";
+              link.href = originalIcon;
+            }
+          } else {
+            if (!iconImage) {
+              iconImage = new Image();
+              iconImage.onload = drawTabTitle;
+              iconImage.src = originalIcon;
+            }
+            if (!iconImage.naturalWidth) return;
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 64;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(iconImage, 10, 10, 44, 44);
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = "#7E47C4";
+            ctx.beginPath();
+            const fraction = value === "✓" ? 1 : parseInt(value, 10) / 100;
+            ctx.arc(32, 32, 28, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * fraction);
+            ctx.stroke();
+            const url = canvas.toDataURL();
+            for (const link of iconLinks) {
+              link.type = "image/png";
+              link.href = url;
+            }
+          }
+          lastIconValue = value;
+        }
         function drawTabTitle() {
           if (!document.hidden && tabProgress === "✓") tabProgress = null;
-          document.title = document.hidden && tabProgress !== null
-            ? normalTabTitle + " " + tabProgress : normalTabTitle;
+          if (!document.hidden && calculationTab.progress === "✓") calculationTab.progress = null;
+          const progress = lastReadyScreen === "objects" ? calculationTab.progress : tabProgress;
+          const visible = document.hidden ? progress : null;
+          document.title = visible === null ? normalTabTitle : normalTabTitle + " " + visible;
+          drawTabIcon(visible);
         }
         document.addEventListener("visibilitychange", drawTabTitle);
         let deployRefreshBlocked = false;
@@ -807,6 +846,17 @@
 
         window.addEventListener("message", (event) => {
           if (event.origin === appOrigin && event.source === frame.contentWindow &&
+              event.data?.type === "costerly:calculation-progress") {
+            const {estimateId, value} = event.data;
+            if (typeof estimateId !== "string" || !estimateId) return;
+            if (calculationTab.id !== estimateId) calculationTab = {id: estimateId, progress: null};
+            if (typeof value === "string" && /^(?:0|[1-9][0-9]?)$/.test(value)) calculationTab.progress = value + "%";
+            else if (value === "complete" && calculationTab.progress !== null) calculationTab.progress = "✓";
+            else if (value === "failed" || value === "idle") calculationTab.progress = null;
+            drawTabTitle();
+            return;
+          }
+          if (event.origin === appOrigin && event.source === frame.contentWindow &&
               event.data?.type === "costerly:detection-progress") {
             const value = event.data.value;
             if (value === null) tabProgress = null;
@@ -1161,8 +1211,9 @@
               tabProgress = null;
               processingTitleFinished = false;
             }
-            drawTabTitle();
+            if (lastReadyScreen === "objects" && screen !== "objects") calculationTab = {id: "", progress: null};
             lastReadyScreen = screen;
+            drawTabTitle();
             lastReadyRunId = runId;
             if (screen !== "upload") {
               uploadSelectionPending = false;

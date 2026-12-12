@@ -1202,6 +1202,22 @@ def create_claude_message(client: anthropic.Anthropic, **kwargs: Any) -> Any:
         ) from exc
 
 
+def _updated_membership_message(response, payload):
+    blocks = [block.model_copy(update={"text": json.dumps(payload, ensure_ascii=False)})
+              if block.type == "text" else block for block in response.content]
+    return response.model_copy(update={"content": blocks})
+
+
+def _isolate_primary_membership_evidence(payload, allowed, stage, diagnostics):
+    from agents.detection_membership_wire import isolate_invalid_hypothesis_evidence
+    if stage != "primary":
+        return []
+    rejected = isolate_invalid_hypothesis_evidence(payload, allowed)
+    if rejected:
+        diagnostics["rejected_hypothesis_evidence"] = rejected
+    return rejected
+
+
 def create_claude_message_streamed(
     client: anthropic.Anthropic,
     *,
@@ -1239,13 +1255,11 @@ def create_claude_message_streamed(
             from agents.detection_membership_wire import isolate_invalid_pair_references
             rejected = isolate_invalid_pair_references(payload, allowed_facts)
             if rejected:
-                block = next(b for b in response.content if b.type == "text")
-                response = response.model_copy(update={"content": [
-                    block.model_copy(update={"text": json.dumps(payload, ensure_ascii=False)})]})
                 diagnostics["invalid_reference_rows"] = rejected
         else:
-            validate_compact_membership_references(payload, allowed_facts)
-        return response, diagnostics
+            rejected = _isolate_primary_membership_evidence(payload, allowed_facts, membership_stage, diagnostics)
+        validate_compact_membership_references(payload, allowed_facts)
+        return (_updated_membership_message(response, payload) if rejected else response), diagnostics
 
     if membership_stage is not None:
         schema = prepared["output_config"]["format"]["schema"]
@@ -1411,11 +1425,10 @@ def retry_membership_with_smaller_grammar(client, rejection, request, **stream_o
                 raise RuntimeError("Claude did not complete Membership's required conflict pair decisions")
             decisions = json.loads(extract_text_from_claude_response(conflict_response))
             original_payload[section] = decisions[section]
-            block = next(block for block in response.content if block.type == "text")
-            response = response.model_copy(update={"content": [
-                block.model_copy(update={"text": json.dumps(original_payload, ensure_ascii=False)})
-            ]})
+        quarantined = _isolate_primary_membership_evidence(original_payload, allowed, stage, diagnostics)
         validate_compact_membership_references(original_payload, allowed)
+        if conflict_schema or quarantined:
+            response = _updated_membership_message(response, original_payload)
     except MembershipRequestRejected as retry_error:
         rejection.receipt["retry_rejection"] = retry_error.receipt
         raise rejection from retry_error
@@ -5664,6 +5677,8 @@ def summarize_detection_provider_call(
         pass
     return {
         **({"membership_request": diagnostics["membership_request"]} if "membership_request" in diagnostics else {}),
+        **({"rejected_hypothesis_evidence": diagnostics["rejected_hypothesis_evidence"]}
+           if "rejected_hypothesis_evidence" in diagnostics else {}),
         **({"membership_grammar_retry": diagnostics["membership_grammar_retry"]}
            if "membership_grammar_retry" in diagnostics else {}),
         "model": effective_model,
@@ -12215,7 +12230,7 @@ def run_anthropic_detection_visual_registry_agent(
         dict(row, visual_group_id=review_aliases[row["visual_group_id"]])
         if row.get("visual_group_id") in review_aliases else row for row in source_facts
     ] if review_aliases else source_facts
-    from agents.detection_shared_sources import add_review_schema, source_catalog, freeze_zones, INSTRUCTION
+    from agents.detection_shared_sources import add_review_schema, source_catalog, freeze_zones, is_context_plan, INSTRUCTION
     from agents.detection_cross_sheet import cross_sheet_pairs, add_authored_pairs, printed_item_marks
     # Run on the primary ordinary Membership route, once the views have fixed frames.
     scoped_review = (document_category == "ordinary_object_set" and not split_membership
@@ -12270,7 +12285,7 @@ def run_anthropic_detection_visual_registry_agent(
                            "Record unresolved zones for marks that cannot be located. Do not invent an extra item from a view letter.")
     if zone_sources:
         review_handoff += "\nSOURCE RECTANGLES (page pixels; S IDs identify sources only):\n" + "\n".join(
-            f"{token} {row['group_id']} P{row['page_number']} {row['representation_kind']} {list(row['bbox'].get(k) for k in ('top_left_x','top_left_y','bottom_right_x','bottom_right_y'))}"
+            f"{token} {row['group_id']} P{row['page_number']} {row['representation_kind']} {row['class']} {list(row['bbox'].get(k) for k in ('top_left_x','top_left_y','bottom_right_x','bottom_right_y'))}"
             for token,row in zone_sources.items())
     if cross:
         review_handoff += "\nREQUIRED CROSS-SHEET PAIRS:\n" + "\n".join(
@@ -12380,7 +12395,7 @@ def run_anthropic_detection_visual_registry_agent(
     if zone_sources:
         reference_plans = [dict(row, evidence_class="object_evidence") for row in review_groups
                            if row["evidence_class"] == "document_context"
-                           and row["representation_kind"] in {"location_plan", "architectural_plan", "floor_plan", "plan_view"}]
+                           and is_context_plan(row)]
         if reference_plans:
             plan_crops, _ = build_detection_v5_membership_view_crops(
                 page_images=page_images, visual_groups=reference_plans, coordinate_frames=review_coordinate_frames,
@@ -12628,7 +12643,7 @@ def run_anthropic_detection_visual_registry_agent(
     # independent object-partition response. Every annotation is still audited.
     zone_proposals = review_raw_payload.pop("source_zones", []) if isinstance(review_raw_payload, dict) else []
     local_zone_audit = []
-    if any(len(marks)>1 for marks in item_marks.values()):
+    if item_marks and zone_sources:
         from agents.detection_shared_sources import review_missing_zones, refined_zones
         supplements, local_zone_audit = review_missing_zones(sources=zone_sources,marks_by_page=item_marks,
             existing=zone_proposals, crops=review_crops,pages=review_page_context_images,model=review_model,
@@ -13714,7 +13729,7 @@ def run_anthropic_detection_visual_registry_agent(
             ]
             render_ledger["accepted_edge_count"] += len(recovered_edges)
         zone_contract = None
-        if zone_proposals:
+        if zone_proposals or any(is_context_plan(source) for source in zone_sources.values()):
             canonical = {**group_id_mapping, **{alias:group_id_mapping[raw] for raw,alias in review_aliases.items()
                                                 if raw in group_id_mapping}}
             zone_contract = freeze_zones(zone_sources, zone_proposals, review_aliases, canonical, item_marks)

@@ -2462,10 +2462,25 @@ def install_objects_price_input_guard(
                 parentDoc.removeEventListener("paste", handlePaste, true);
                 parentDoc.removeEventListener("input", handleInput, true);
                 parentDoc.removeEventListener("focusout", handleBlur, true);
+                tabObserver?.disconnect();
                 const overlay = parentDoc.querySelector(".objects-quantity-saving-overlay");
                 if (overlay) overlay.remove();
                 parentWindow[HANDLER_KEY] = null;
             };
+            const livePricing = parentDoc.querySelector('.st-key-objects_live_pricing');
+            let previousTabValue;
+            function publishCalculationProgress() {
+                const card = livePricing?.querySelector('[data-calculation-progress]');
+                if (!card || card.dataset.estimateId !== ESTIMATE_ID) return;
+                const value = card.dataset.calculationProgress;
+                if (value === previousTabValue) return;
+                previousTabValue = value;
+                parentWindow.top.postMessage({type: "costerly:calculation-progress", estimateId: ESTIMATE_ID, value}, "*");
+            }
+            const tabObserver = livePricing && new MutationObserver(publishCalculationProgress);
+            tabObserver?.observe(livePricing, {childList: true, subtree: true, attributes: true,
+                                               attributeFilter: ["data-calculation-progress"]});
+            publishCalculationProgress();
             seedManualPricesFromDom();
             seedQuantitiesFromDom();
             updateProjectPricing();

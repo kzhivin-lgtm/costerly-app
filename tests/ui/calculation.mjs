@@ -28,6 +28,14 @@ const browser=await chromium.launch(chromeOptions), report={};
 async function boot(value={},width=1280,height=1000,holdPlaceholders=false){
  settings(value);
  const page=await browser.newPage({viewport:{width,height}});
+ if(value.fresh_progress)await page.addInitScript(()=>{
+  if(window!==top)return;
+  window.calculationTabValues=[];
+  addEventListener('message',e=>{
+   if(e.source===document.querySelector('#costerly-app-frame')?.contentWindow&&e.data?.type==='costerly:calculation-progress')
+    calculationTabValues.push(e.data.value);
+  });
+ });
  page.on('pageerror',error=>console.error('browser error',error.message));
  page.setDefaultTimeout(12000);
  let releasePlaceholder;
@@ -1066,6 +1074,9 @@ await materialRowGeometry();
  assert.ok(!readFileSync(journal,'utf8').includes('ERROR ownership read before shell'));
  assert.ok(!readFileSync(journal,'utf8').includes('ERROR active progress waited for object reads'));
  assert.equal(await fresh.core.locator('[data-testid="stException"]').count(),0);
+ await fresh.page.waitForFunction(()=>calculationTabValues.includes('complete'),null,{timeout:8000});
+ assert.ok(new Set((await fresh.page.evaluate(()=>calculationTabValues)).filter(v=>/^\d+$/.test(v))).size>1,
+  'The wrapper receives changing percentages from the calculation fragment');
  await fresh.page.close();
  rmSync(statePath('object-quantities.json'),{force:true});
  // Complete the same worker while File Review is mounted. Returning must

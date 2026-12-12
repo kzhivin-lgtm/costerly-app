@@ -135,13 +135,14 @@ def test_reference_finds_unique_physical_depiction_in_every_row_order():
 
 
 @pytest.mark.parametrize("corroborated", [False, True])
-def test_anchorless_plan_callout_needs_independently_confirmed_owner(corroborated):
+@pytest.mark.parametrize("boxed_label", [False, True])
+def test_anchorless_plan_callout_needs_independently_confirmed_owner(corroborated, boxed_label):
     sources = {"S1": dict(group_id="floor", page_number=3, bbox=box(0,0,100,100),
                           representation_kind="floor_plan", **{"class":"document_context"}),
                "S2": dict(group_id="front", page_number=3, bbox=box(0,0,100,100),
                           representation_kind="front_elevation", **{"class":"object_evidence"})}
     rows = [dict(source="S1", anchor="", role="reference", mark="07", target_basis="label_only",
-                 label_bounds=[10,10,150,130], bounds=[], witness="printed arrow 07")]
+                 label_bounds=[10,10,150,130] if boxed_label else [], bounds=[], witness="printed arrow 07")]
     if corroborated:
         rows.append(dict(source="S2", anchor="front", role="depiction", mark="07",
                          bounds=[10,10,900,980], witness="07 printed on front"))
@@ -152,4 +153,33 @@ def test_anchorless_plan_callout_needs_independently_confirmed_owner(corroborate
     assert len(registry["objects"]) == 1 and registry["objects"][0]["visual_group_ids"] == ["front"]
     assert [row["object_id"] for row in z["zones"]] == (["cabinet"] if corroborated else [])
     if not corroborated:
-        assert z["unresolved"][0]["reason"] == "reference_without_owner"
+        assert z["unresolved"][0]["reason"] == ("reference_without_owner" if boxed_label else "whole_plan_without_unique_corresponding_view")
+    elif not boxed_label:
+        reference, = z["zones"]
+        assert reference["bbox"] == sources["S1"]["bbox"] and reference["role"] == "reference"
+
+
+def test_measured_footprint_on_room_plan_requires_a_separate_physical_owner():
+    from agents.detection_shared_sources import zone_packages
+    source = {"S1":dict(group_id="room", bbox=box(0,0,1000,1000), page_number=1,
+                        representation_kind="floor_plan", **{"class":"document_context"})}
+    row = dict(source="S1", role="depiction", anchor="front", mark="",
+               target_basis="outline", bounds=[20,50,400,700], witness="stepped footprint matches the elevation")
+    registry = {"objects":[dict(object_id="cabinet", visual_group_ids=["front"], quantity=1,
+                                identity_pages=[1], estimation_evidence_pages=[1])]}
+    geometry = freeze_zones(source, [row], {}, {"front":"front"})
+    publish_zones(geometry, registry, {})
+    facts = [dict(page_number=1, bbox=box(x,80,x+20,100), fact_id=fid)
+             for x,fid in ((120,"cabinet-span"),(730,"door-span"))]
+    zones = zone_packages(geometry, [], {1:{"fusion_dimensions":{"width":1000,"height":1000}}},
+                          page_readings=facts)
+    zone, = zones.values()
+    assert [f["fact_id"] for f in zone["source_facts"]] == ["cabinet-span"]
+    assert zone["object_id"] == "cabinet" and zone["source_bbox"] == source["S1"]["bbox"]
+    assert len(registry["objects"]) == registry["objects"][0]["quantity"] == 1
+    for proposals,reason in (([], "plan_not_answered"),
+                             ([{**row,"anchor":""}], "plan_depiction_without_physical_owner"),
+                             ([{**row,"role":"unresolved"}], "plan_without_confirmed_link")):
+        pending = freeze_zones(source, proposals, {}, {"front":"front"})
+        assert pending["sources"] and not pending["proposals"]
+        assert pending["unresolved"][0]["reason"] == reason
