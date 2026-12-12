@@ -23,6 +23,8 @@ from typing import Any, Callable, NamedTuple
 
 import anthropic
 
+from observability.runtime import MembershipRequestRejected
+
 from use_cases.cycle_facts.references import (
     restore_detection_membership_view_ids, source_fact_token, dimension_token,
 )
@@ -1205,6 +1207,7 @@ def create_claude_message_streamed(
     *,
     max_stream_seconds: float | None = None,
     preserve_model: bool = False,
+    membership_stage: str | None = None,
     on_stream_phase: Callable[[str, float], None] | None = None,
     cancel_requested: Callable[[], bool] | None = None,
     **kwargs: Any,
@@ -1218,11 +1221,22 @@ def create_claude_message_streamed(
     text_delta_count = 0
     request_id: str | None = None
 
+    prepared = _prepare_claude_request(kwargs, preserve_model=preserve_model)
+    receipt = {}
+    if membership_stage is not None:
+        schema = prepared["output_config"]["format"]["schema"]
+        receipt = {
+            "stage": membership_stage,
+            "model": prepared["model"],
+            "request_sha256": _sha256_text(_canonical_json(prepared)),
+            "schema_sha256": _sha256_text(_canonical_json(schema)),
+        }
+
     try:
         if cancel_requested is not None and cancel_requested():
             raise RuntimeError("Claude stream was cancelled.")
         with client.messages.stream(
-            **_prepare_claude_request(kwargs, preserve_model=preserve_model),
+            **prepared,
         ) as stream:
             request_id = stream.request_id
             for event in stream:
@@ -1267,6 +1281,12 @@ def create_claude_message_streamed(
     except anthropic.RateLimitError as exc:
         raise RuntimeError("Claude rate limit reached. Try again later.") from exc
     except anthropic.APIStatusError as exc:
+        if receipt and exc.status_code == 400:
+            raise MembershipRequestRejected(
+                f"Claude API returned HTTP {exc.status_code}: {exc.message}",
+                {**receipt, "http_status": exc.status_code, "provider_request_id": exc.request_id},
+                schema,
+            ) from exc
         raise RuntimeError(
             f"Claude API returned HTTP {exc.status_code}: {exc.message}"
         ) from exc
@@ -1280,6 +1300,7 @@ def create_claude_message_streamed(
     )
 
     return response, {
+        **({"membership_request": {**receipt, "provider_request_id": request_id}} if receipt else {}),
         "request_id": request_id,
         "request_started_at": started_at,
         "first_event_seconds": (
@@ -5527,6 +5548,7 @@ def summarize_detection_provider_call(
     except ValueError:
         pass
     return {
+        **({"membership_request": diagnostics["membership_request"]} if "membership_request" in diagnostics else {}),
         "model": effective_model,
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
@@ -5563,7 +5585,7 @@ def run_detection_same_sheet_review(
         },
     }
     response, diagnostics = create_claude_message_streamed(
-        client, model=model, temperature=DETECTION_VISUAL_REGISTRY_TEMPERATURE,
+        client, membership_stage="same_sheet", model=model, temperature=DETECTION_VISUAL_REGISTRY_TEMPERATURE,
         max_tokens=max(2000, min(16384, 150 * len(pairs) + 600)),
         max_stream_seconds=DETECTION_V713_MEMBERSHIP_REVIEW_MAX_STREAM_SECONDS,
         system=DETECTION_V848_SAME_SHEET_REVIEW_PROMPT,
@@ -12302,6 +12324,7 @@ def run_anthropic_detection_visual_registry_agent(
                 "Discovery completed, but this file needs bounded Review batching."
             )
     review_call = dict(
+        membership_stage="primary",
         model=review_model,
         max_tokens=review_initial_max_tokens,
         max_stream_seconds=DETECTION_V713_MEMBERSHIP_REVIEW_MAX_STREAM_SECONDS,

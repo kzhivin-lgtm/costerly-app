@@ -201,6 +201,7 @@ def batch_request(request, pages, views):
     if "presentation_render_decisions" in original:
         schema["properties"]["presentation_render_decisions"] = original["presentation_render_decisions"]
     schema["required"] = list(schema["properties"])
+    prepared["membership_stage"] = "focused"
     for key in CALLBACK_KEYS:
         prepared.pop(key, None)
     return prepared
@@ -519,8 +520,11 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 return normalize_local_membership_hypotheses(hypotheses, marked, review_aliases)
             return hypotheses
         except (RuntimeError, ValueError, KeyError) as exc:
+            failure = {"stage": stage, "pages": sorted(pages), "error_type": type(exc).__name__}
+            if isinstance(exc, adapter.MembershipRequestRejected):
+                failure.update(membership_request=exc.receipt, output_schema=exc.schema)
             with lock:
-                failures.append({"stage": stage, "pages": sorted(pages), "error_type": type(exc).__name__})
+                failures.append(failure)
             return []
 
     final = primary
@@ -699,6 +703,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     raw = audit(final)
     raw["ordinary_haiku_membership_recovery"] = {
         "primary_group_count": len(prior_components),
+        "primary_object_hypotheses": json.loads(original_text.text).get("object_hypotheses", []),
         "revisited_pages": sorted(missing),
         "local_review_pages": sorted(unresolved),
         "provider_calls": sorted(calls, key=lambda row: (row["stage"], row["pages"])),

@@ -20,7 +20,7 @@ logger.setLevel(logging.INFO)
 
 OBSERVABILITY_SCHEMA_VERSION = "runtime_v1"
 DEFAULT_BUILD_VERSION = "3.2.3"
-LABOR_BUILD_VERSION = "detection-v10.2-b20261212131840-detail-parent"
+LABOR_BUILD_VERSION = "detection-v10.3-b20261212143114-membership-receipts"
 _QUEUE: queue.Queue[dict[str, object]] = queue.Queue(maxsize=1000)
 _SINK_LOCK = threading.Lock()
 _SINK_URL: str | None = None
@@ -200,6 +200,15 @@ def _runtime_worker() -> None:
             time.sleep(0.1)
 
 
+class MembershipRequestRejected(RuntimeError):
+    """A provider rejection carrying only the generated output schema and technical identifiers."""
+
+    def __init__(self, message: str, receipt: dict[str, Any], schema: dict[str, Any]) -> None:
+        super().__init__(message)
+        self.receipt = receipt
+        self.schema = schema
+
+
 class RuntimeTrace:
     def __init__(
         self,
@@ -242,10 +251,14 @@ class RuntimeTrace:
         duration_ms: float | None = None,
         metadata: Mapping[str, object] | None = None,
         ocr_delivery: Mapping[str, Any] | None = None,
+        membership_rejection: MembershipRequestRejected | None = None,
     ) -> None:
         safe_metadata = _safe_metadata(metadata)
         if ocr_delivery is not None:
             safe_metadata.update(_ocr_delivery_metadata(ocr_delivery))
+        if membership_rejection is not None:
+            safe_metadata["membership_request"] = membership_rejection.receipt
+            safe_metadata["output_schema"] = membership_rejection.schema
         event: dict[str, object] = {
             "occurred_at": datetime.now(UTC).isoformat(),
             "schema_version": OBSERVABILITY_SCHEMA_VERSION,
@@ -300,7 +313,9 @@ def report_runtime_failure(
             started_at=time.perf_counter(), build_version=LABOR_BUILD_VERSION,
         )
     workflow = {"rfq_run_id": rfq_run_id, "estimate_id": estimate_id, "object_id": object_id}
-    trace.event("server.operation_failed", status="error", metadata={
+    trace.event("server.operation_failed", status="error", **(
+        {"membership_rejection": error} if isinstance(error, MembershipRequestRejected) else {}
+    ), metadata={
         "stage": _safe_name(stage, "unknown"),
         "error_type": _safe_name(type(error).__name__, "Exception"),
         **{key: value for key, value in workflow.items() if isinstance(value, str) and _WORKFLOW_ID.fullmatch(value)},

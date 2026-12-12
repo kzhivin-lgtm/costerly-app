@@ -547,6 +547,48 @@ def test_streamed_message_records_first_token_and_generation_phases():
     assert diagnostics["text_delta_count"] == 1
 
 
+def test_membership_receipt_matches_provider_request_and_retains_rejected_schema(monkeypatch):
+    from hashlib import sha256
+    from observability import runtime
+
+    schema = {"type": "object", "properties": {
+        "id": {"type": "string", "enum": [f"view-{n:03}" for n in range(80)]}
+    }, "additionalProperties": False, "required": ["id"]}
+    request = dict(model="claude-sonnet-4-6", max_tokens=128, messages=[
+        {"role": "user", "content": "private document sentinel"}
+    ], output_config={"format": {"type": "json_schema", "schema": schema}})
+    success = _FakeClient()
+    with patch.object(success.messages, "stream", wraps=success.messages.stream) as sent:
+        _, diagnostics = create_claude_message_streamed(success, membership_stage="primary", **request)
+    def digest(value):
+        encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return sha256(encoded.encode()).hexdigest()
+    receipt = diagnostics["membership_request"]
+    assert receipt["request_sha256"] == digest(sent.call_args.kwargs)
+    assert receipt["schema_sha256"] == digest(schema)
+    assert receipt["provider_request_id"] == "req_benchmark_001"
+
+    client = MagicMock()
+    http_request = httpx.Request("POST", "https://example.invalid/v1/messages")
+    client.messages.stream.side_effect = anthropic.BadRequestError(
+        "The compiled grammar is too large",
+        response=httpx.Response(400, request=http_request, headers={"request-id": "req_failure"}),
+        body=None,
+    )
+    with pytest.raises(runtime.MembershipRequestRejected) as rejected:
+        create_claude_message_streamed(client, membership_stage="primary", **request)
+    logged = []
+    monkeypatch.setattr(runtime, "_enqueue", logged.append)
+    runtime.report_runtime_failure("rfq_processing.review", rejected.value)
+    event, = logged
+    assert event["metadata"]["output_schema"] == schema
+    assert event["metadata"]["membership_request"] == {
+        **receipt, "provider_request_id": "req_failure", "http_status": 400,
+    }
+    assert event["build_version"] == runtime.LABOR_BUILD_VERSION
+    assert "private document sentinel" not in json.dumps(event)
+
+
 def test_message_timeout_is_not_misreported_as_connection_failure():
     with pytest.raises(RuntimeError, match="timed out") as exc_info:
         create_claude_message(_TimeoutClient(), messages=[])
