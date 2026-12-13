@@ -12321,7 +12321,10 @@ def run_anthropic_detection_visual_registry_agent(
             view_crops=membership_crops,
             page_context_images=review_page_context_images,
         )
-    standard_membership_evidence = document_category in {"ordinary_object_set", "assembly_set"} and not (
+    ordinary_groups = (ordinary_haiku_discovery and hooks.membership_inventory is not None
+                       and document_category == "ordinary_object_set" and not split_membership
+                       and not sparse_pair_review and not v69_criteria_reconciliation_active)
+    standard_membership_evidence = ordinary_groups or document_category in {"ordinary_object_set", "assembly_set"} and not (
         split_membership or sparse_pair_review
         or v69_criteria_reconciliation_active or v714_conflict_membership_active
     )
@@ -12386,8 +12389,8 @@ def run_anthropic_detection_visual_registry_agent(
         review_handoff += "\n" + supplemental_handoff
     adjacent = {}
     if scoped_review and ordinary_haiku_discovery:
-        from agents.detection_item_review import exterior_captions
-        adjacent = exterior_captions(page_readings, proposal_for_review["visual_groups"])
+        from agents.detection_item_review import inherited_captions
+        adjacent = inherited_captions(page_readings, proposal_for_review["visual_groups"])
         if adjacent:
             review_handoff += "\nAdjacent projection captions (verify against the drawing):"
             for gid, cap in sorted(adjacent.items()):
@@ -12618,7 +12621,7 @@ def run_anthropic_detection_visual_registry_agent(
         )}},
     )
     # Keep specialized conflict and assembly routes on their existing contracts.
-    pair_mode = (not v714_conflict_membership_active
+    pair_mode = ((ordinary_groups or not v714_conflict_membership_active)
                  and not v69_criteria_reconciliation_active and bool(fixed_view_ids)
                  and (sparse_pair_review or
                       (ordinary_haiku_discovery and hooks.membership_inventory is not None)))
@@ -12632,7 +12635,10 @@ def run_anthropic_detection_visual_registry_agent(
         if set(fixed_render_ids) - local_render_ids:
             pair_mode = False
         else:
-            review_call = technical_request(original, render_ids=local_render_ids)
+            review_call = technical_request(
+                original, render_ids=local_render_ids,
+                conflicts=v714_required_conflict_pairs if v714_conflict_membership_active else (),
+            )
             ownership_call = ownership_request(
                 original, sources=zone_sources, marks=item_marks,
                 annotations=sheet_annotations[:ANNOTATION_REVIEW_LIMIT], views=proposal_for_review["visual_groups"],
@@ -12902,6 +12908,9 @@ def run_anthropic_detection_visual_registry_agent(
             view_pages=issued_pages,
             facts={f["fact_id"]: f for f in source_facts},
         )
+        if ordinary_groups:
+            from agents.detection_membership_v11 import validate_document_claims
+            scoped_reference_issues.extend(validate_document_claims(review_raw_payload, verified_labels, adjacent))
     elif ordinary_haiku_discovery:
         from agents.detection_membership_wire import isolate_invalid_hypothesis_evidence
         scoped_reference_issues = isolate_invalid_hypothesis_evidence(
@@ -13332,7 +13341,13 @@ def run_anthropic_detection_visual_registry_agent(
         ) if not v69_criteria_reconciliation_active else ([], [])
         if presentation_render_facts and not (sparse_pair_review or pair_mode):
             semantic_source_facts.extend(normalized_registry_visual_sources)
-        if v714_conflict_membership_active:
+        if v714_conflict_membership_active and pair_mode:
+            from agents.detection_membership_v11 import local_conflicts
+            v714_conflict_semantic_facts = []
+            v714_conflict_membership_decision_audit = local_conflicts(
+                review_conflict_pair_decisions, v714_required_conflict_pairs, group_id_mapping,
+            )
+        elif v714_conflict_membership_active:
             (
                 v714_conflict_semantic_facts,
                 v714_conflict_membership_decision_audit,
@@ -13835,14 +13850,18 @@ def run_anthropic_detection_visual_registry_agent(
                 } if standard_membership_evidence else None,
             )
             positive_relation_edges.extend(presentation_render_edges)
+        local_negatives = []
         if pair_mode and ordinary_haiku_discovery and not sparse_pair_review:
             from agents.detection_group_evidence import resolve_groups
+            local_negatives = [(r["group_id_a"], r["group_id_b"]) for r in v714_conflict_membership_decision_audit
+                               if r["disposition"] == "different_objects"]
             positive_relation_edges, semantic_ledger_audit["group_support"] = resolve_groups(
                 hypotheses=original_groups, mapping=group_id_mapping, aliases=review_aliases,
                 groups=visual_map["visual_groups"], edges=positive_relation_edges,
                 accepted=accepted_semantic_facts, dimensions=dimension_graph_audit["dimension_similarity_candidates"],
                 captions=bound_captions, marks=item_marks, readings=page_readings, packages=view_evidence_packages,
-                catalog=zone_sources, proposals=zone_proposals,
+                catalog=zone_sources, proposals=zone_proposals, projections=projection_sets,
+                negatives=local_negatives,
             )
         accepted_merge_edges = [
             edge for edge in positive_relation_edges
@@ -13877,11 +13896,11 @@ def run_anthropic_detection_visual_registry_agent(
                     ],
                 )
             )
-        if pair_mode and ordinary_haiku_discovery and dominant_page_edges and verified_labels:
+        if pair_mode and ordinary_haiku_discovery and dominant_page_edges and (verified_labels or local_negatives):
             from agents.detection_group_evidence import protect_partition
             labels = {group_id_mapping[k]:v for k,v in verified_labels.items() if k in group_id_mapping}
             protected = protect_partition(accepted_merge_edges + dominant_page_edges, labels,
-                                          semantic_ledger_audit["group_support"])
+                                          semantic_ledger_audit["group_support"], local_negatives)
             dominant_page_edges = [e for e in dominant_page_edges if e in protected]
         positive_relation_edges.extend(dominant_page_edges)
         accepted_merge_edges.extend(dominant_page_edges)
@@ -14209,7 +14228,7 @@ def run_anthropic_detection_visual_registry_agent(
             for token,row in cross.items()]}
         if zone_contract:
             diagnostics["source_zones"] = zone_contract
-    diagnostics["projection_review"] = {"version": "11.1", "corrections": projection_audit, "comparisons": projection_sets}
+    diagnostics["projection_review"] = {"version": "11.2", "corrections": projection_audit, "comparisons": projection_sets}
     diagnostics["drawing_text"] = {
         "exterior_captions": bound_captions,
         "view_ocr": [],

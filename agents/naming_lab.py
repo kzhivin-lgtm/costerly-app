@@ -240,7 +240,7 @@ def build_locked_naming_input(
             })
         locked.append({
             "object_id": str(item.get("object_id") or ""),
-            "object_index": extract_object_index(item.get("object_name")),
+            "object_index": item.get("_printed_index") or extract_object_index(item.get("object_name")),
             "current_name": str(item.get("object_name") or ""),
             # The OCR code can exist only in this private Naming copy. The
             # compare-and-set write must protect the neutral File Review label.
@@ -385,15 +385,90 @@ def _fill_repeated_sheet_marks(ocr_result: dict[str, Any], codes: dict[int, str]
     return {**codes, **{page: next(iter(values)) for page, values in inferred.items() if len(values) == 1}}
 
 
+def _published_indices(objects, registry):
+    """Resolve product numbers from owned views, never from a shared plan alone."""
+    from collections import defaultdict
+    from agents.detection_group_evidence import verified_fields, grounded_captions
+    text = registry.get("drawing_text") or {}
+    readings = text.get("page_readings", [])
+    facts = {r["fact_id"]: r for r in readings}
+    marks = (registry.get("cross_sheet_review") or {}).get("printed_item_marks", {})
+    fields = verified_fields(readings, marks)
+    pages = {v["visual_group_id"]: v["page_number"] for v in registry.get("view_evidence_packages", [])}
+    labels = grounded_captions(text.get("exterior_captions", {}), readings, fields, pages)
+    items = defaultdict(set)
+    owners = defaultdict(set)
+    claimed = defaultdict(set)
+    for obj in objects:
+        for ref in obj.get("evidence_page_refs") or []:
+            for view in ref.get("source_view_ids", []):
+                if view in pages:
+                    items[obj["object_id"]].add(view)
+                    owners[pages[view]].add(obj["object_id"])
+    for oid, views in items.items():
+        for v in views:
+            page = pages[v]
+            rows = marks.get(page, marks.get(str(page), []))
+            for row in rows:
+                mark = row["mark"]
+                if v in labels:
+                    if labels[v][1] != mark:
+                        continue
+                elif len(rows) != 1 or len(owners[page]) != 1:
+                    continue
+                literal = facts.get(row["value_ref"], {}).get("text", "").strip()
+                if (page, mark) in fields:
+                    literal = literal.strip(" -–[]#")
+                elif not (len(rows) == 1 and len(owners[page]) == 1 and
+                          re.fullmatch(r"[^\W\d_]{1,4}[-–]0*" + re.escape(mark), literal, re.I)
+                          and all(facts.get(row[k], {}).get("page_number") == page
+                                  and facts[row[k]].get("bbox") for k in ("label_ref", "value_ref"))):
+                    continue
+                if literal:
+                    claimed[oid].add(literal)
+    return {oid:next(iter(values)) for oid, values in claimed.items() if len(values) == 1}
+
+
+def _corroborated_sheet_codes(ocr, registry, by_page, family):
+    """Recover a missed title code only if two independent readings support it in the same cell."""
+    if not family:
+        return
+    from agents.detection_shared_sources import inside
+    readings = (registry.get("drawing_text") or {}).get("page_readings", [])
+    for field in ocr.get("page_title_fields", []):
+        page = field.get("page_number")
+        if field.get("field_type") != "drawing_sheet_code" or not field.get("bbox"):
+            continue
+        if _source_identifier_family(by_page.get(page, "")) == family:
+            continue
+        local = [r for r in readings if r.get("page_number") == page and inside(r.get("bbox"), field["bbox"])
+                 and r.get("coordinate_basis") != "unlocalized"]
+        codes = {r["text"].strip() for r in local if _is_source_identifier(r["text"])
+                 and _source_identifier_family(r["text"]) == family
+                 and any(other.get("source") and other["source"] != r.get("source")
+                         and re.search(r"(?<!\w)" + re.escape(r["text"].strip()) + r"(?!\w)", other["text"], re.I)
+                         for other in local)}
+        if len(codes) == 1:
+            by_page[page] = codes.pop()
+
+
 def assign_ocr_drawing_indices(
     detected_objects: list[dict[str, Any]],
     ocr_result: dict[str, Any],
+    *, registry=None,
 ) -> None:
-    """Replace only deterministic Object NN placeholders with page title codes."""
+    """Attach the published product mark first, with the existing drawing code as fallback."""
     by_page = source_drawing_indices_by_page(ocr_result)
     dominant_family = _dominant_source_identifier_family(by_page)
+    authored = _published_indices(detected_objects, registry) if registry else {}
+    if registry:
+        _corroborated_sheet_codes(ocr_result, registry, by_page, dominant_family)
     for item in detected_objects:
         if not re.fullmatch(r"Object\s+\d+", str(item.get("object_name") or ""), re.I):
+            continue
+        if index := authored.get(item.get("object_id")):
+            item["_printed_index"] = index
+            item["object_name"] = index
             continue
         candidates: set[str] = set()
         for ref in item.get("evidence_page_refs") or []:

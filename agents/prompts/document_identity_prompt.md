@@ -32,7 +32,9 @@ Use one short sentence grounded in the supplied document.
   original site line in `evidence_note`. Use the printed local name or the
   document's own alternate spelling when available. For a mixed-script title,
   a clear transliteration into the project's naming script is allowed. Use
-  the shortest location that identifies the project site. The issuing firm's
+  one spelling of the site in the original script. For a full address,
+  retain the printed address as evidence. Prefer the street and building
+  number for the display title. Never list translations of the same address. The issuing firm's
   contact address belongs to its imprint. It must never populate this field.
   Return unknown only after checking the project cell and any site field.
 - `client` is only a value explicitly labelled Client, Owner, Customer, or an
