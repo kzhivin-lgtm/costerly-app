@@ -12087,6 +12087,8 @@ def run_anthropic_detection_visual_registry_agent(
         page_images=page_images, visual_groups=proposal_for_review["visual_groups"],
         coordinate_frames=review_coordinate_frames,
     )
+    # Match the authored captions against the original inventory, before paired OCR.
+    caption_source_facts = source_facts
     from agents.ocr_comparison import ACTIVE_COMPARISON
     comparison = ACTIVE_COMPARISON.get()
     if comparison is not None and ocr_package is not None:
@@ -13548,7 +13550,7 @@ def run_anthropic_detection_visual_registry_agent(
                 },
             ))
         if standard_membership_evidence:
-            for fact in detection_paired_view_caption_facts(raw_groups, source_facts, required_same_page_pairs):
+            for fact in detection_paired_view_caption_facts(raw_groups, caption_source_facts, required_same_page_pairs):
                 semantic_facts.append({
                     **fact,
                     "group_id_a": group_id_mapping[fact["group_id_a"]],
