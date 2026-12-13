@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import base64
 import html
-import os
 import re
 import time
 from pathlib import Path
@@ -772,7 +771,7 @@ def run_naming_lab_call(
         except (json.JSONDecodeError, RuntimeError) as retry_error:
             raise NamingResponseError(retry_error, model=model, attempts=attempts) from retry_error
     duration_seconds = round(time.perf_counter() - started, 3)
-    issues = isolate_naming_rows(locked_objects, result) if os.getenv("COSTERLY_DETECTION_V11") == "1" else []
+    issues = isolate_naming_rows(locked_objects, result)
     result = _bind_visual_cues_to_source_crops(result, object_source_crops_by_id)
     validation = validate_locked_name_mapping(locked_objects, result)
     if issues:

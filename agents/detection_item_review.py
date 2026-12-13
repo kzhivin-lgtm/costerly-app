@@ -39,6 +39,76 @@ ITEM_DESCRIPTION = re.compile(
 CAPTION = re.compile(r"^(?:plan|section|elevation|detail|view|план|разрез|фасад|вид|узел|חתך|חזית|מבט|תכנית|תוכנית|פרט|corte|alzado|coupe|schnitt|ansicht)(?:\s|[:.\-]|$)", re.I)
 
 
+
+def exterior_captions(readings, views):
+    """Bind a projection caption wholly along one edge, at most one text height away."""
+    from agents.detection_shared_sources import rectangle
+
+    frames = defaultdict(list)
+    for view in views:
+        box = rectangle(view.get("bbox"))
+        if box and view.get("evidence_class") == "object_evidence":
+            frames[view["page_number"]].append((view["group_id"], box))
+    by_view = defaultdict(dict)
+    for row in readings:
+        if row.get("location") != "outside_views" or not row.get("fact_id"):
+            continue
+        text = " ".join(row["text"].split())
+        caption = CAPTION.match(text)
+        box = rectangle(row.get("bbox"))
+        if not caption or not box:
+            continue
+        suffix = re.fullmatch(
+            r"([^\W_]{1,4})(?:\s+(?:\[\s*(\d+[A-Za-z]?)\s*\]|(?:item|unit|פריט)\s*[-#:]?\s*(\d+[A-Za-z]?)))?",
+            text[caption.end():].strip(), re.I,
+        )
+        if not suffix:
+            continue
+        x, y, right, bottom = box
+        candidates = []
+        for gid, (l, t, r, b) in frames[row["page_number"]]:
+            if right-x > bottom-y:
+                close = l <= x and right <= r and 0 <= max(t-bottom, y-b) <= bottom-y
+            else:
+                close = t <= y and bottom <= b and 0 <= max(l-right, x-r) <= right-x
+            if close:
+                candidates.append(gid)
+        if len(candidates) == 1:
+            kind = caption.group().strip().casefold()
+            label, mark = suffix[1].casefold(), suffix[2] or suffix[3]
+            by_view[candidates[0]].setdefault((kind, label, mark), {
+                "kind": kind, "label": label, "mark": mark, "fact_id": row["fact_id"],
+                "page": row["page_number"], "text": text,
+            })
+    return {gid: next(iter(options.values())) for gid, options in by_view.items() if len(options) == 1}
+
+
+def caption_relations(captions, accepted, candidates, marks):
+    """Two independent numbered captions may corroborate a visual pair, never a shared plan."""
+    matching = {frozenset((edge["group_id_a"], edge["group_id_b"])) for edge in candidates
+                if edge.get("same_page") and edge.get("pixel_outline", {}).get("match")}
+    result = []
+    for row in accepted:
+        if row["evidence_type"] not in {"unique_geometry", "matching_topology"}:
+            continue
+        a, b = row["group_id_a"], row["group_id_b"]
+        pair = frozenset((a,b))
+        if pair not in matching or not pair <= captions.keys():
+            continue
+        left, right = captions[a], captions[b]
+        mark, page = left["mark"], left["page"]
+        if (not mark or right["mark"] != mark or right["page"] != page
+                or left["kind"] != right["kind"] or left["label"] == right["label"]
+                or left["fact_id"] == right["fact_id"]):
+            continue
+        if sum(r["mark"] == mark for r in marks.get(page, marks.get(str(page), []))) != 1:
+            continue
+        matching.remove(pair)
+        result.append(dict(group_id_a=a, group_id_b=b, evidence_type="explicit_document_relation",
+                           strength="direct", source_fact_ids=[left["fact_id"], right["fact_id"]],
+                           observation=f"Distinct projection captions identify item {mark} on page {page}."))
+    return result
+
 def upright_turn(directions, page, bbox=None):
     from agents.detection_shared_sources import rectangle
     b = rectangle(bbox)
@@ -173,6 +243,7 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
     verified_details = {canonical.get(row["view"], row["view"])
                         for row in usage.get("detail_parent_checks", []) if row["status"] == "verified"}
     by_id = {v["visual_group_id"]: v for v in usage["view_evidence_packages"]}
+    captions = usage.get("drawing_text", {}).get("exterior_captions", {})
     owners = {v: tuple(c["visual_group_ids"]) for c in usage["proof_graph_components"] for v in c["visual_group_ids"]}
     item_pages = defaultdict(set)
     mixed = set()
@@ -234,6 +305,10 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
         if set(members) != visible:
             return [], {**record,"status":"missing_view_pixels"}
         facts = {gid:view_facts(by_id[gid],turns[gid]) for gid in members}
+        for gid in members:
+            if gid in captions:
+                caption = captions[gid]
+                facts[gid][caption["fact_id"]] = {"text": caption["text"], "location": "adjacent projection caption"}
         descriptions = {p:{} for p in sheets}
         for f in usage["drawing_text"]["page_readings"]:
             if f.get("bbox") and f["page_number"] in sheets and len(f["text"]) <= 150:
@@ -252,18 +327,23 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
                     and counterevidence(r,answer,facts)]
         if disputed:
             # At most one recheck per already bounded review. A failed recheck preserves the first answer.
-            instruction = ("Re-examine the disputed ownership below in the original sheet and fixed crops. "
-                           "Compare the authored title and captions with the depicted construction. Where a "
-                           "section serves one component of a composite item, identify that component. If "
-                           "another owner is visible, identify the evidence. Return all rows. Prior conclusions "
-                           "are hypotheses. Independently verify each before assigning a role.")
+            selected = sorted({r["view"] for r in disputed})
+            instruction = (
+                "Recheck only the listed disputed views. Other pictures are comparison context. "
+                "Use projection captions, the item description and visible construction to resolve "
+                "conflicting readings. A room name alone cannot establish ownership. An overall layout "
+                "without a depicted fabrication stays reference. If unclear use uncertain. "
+                "Return exactly one short row per disputed ID and no other rows."
+            )
+            question = {"disputed_views": selected, "prior_rows": disputed,
+                        "answer_only": instruction}
+            retry_schema = owner_schema(selected, [f for v in selected for f in facts[v]])
             try:
-                updated, second = call(images, handoff+"\n"+instruction+"\n"+json.dumps(disputed,ensure_ascii=False),
-                                       sorted(sheets), schema)
-                selected = {r["view"] for r in disputed}
+                updated, second = call(images, handoff+"\n"+json.dumps(question, ensure_ascii=False),
+                                       sorted(sheets), retry_schema)
                 replacements = defaultdict(list)
-                for r in updated:
-                    if isinstance(r,dict) and r.get("view") in selected and r.get("fact") in facts[r["view"]]:
+                for r in (updated if second.get("status") == "end_turn" else []):
+                    if isinstance(r,dict) and r.get("view") in selected and r.get("fact") in facts[r["view"]] and str(r.get("feature") or "").strip():
                         replacements[r["view"]].append(r)
                 answer = [replacements[r["view"]][0] if isinstance(r,dict) and r.get("view") in selected
                           and len(replacements[r["view"]])==1 else r for r in answer]

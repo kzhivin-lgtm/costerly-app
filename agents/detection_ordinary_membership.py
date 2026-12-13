@@ -91,10 +91,7 @@ def request_hash(request):
 
 def is_technical_request(request):
     schema = request.get("output_config", {}).get("format", {}).get("schema", {})
-    if set(schema.get("properties", {})) != {"object_hypotheses"}:
-        return False
-    from agents.detection_membership_v11 import TASK
-    return any(TASK in block.get("text", "") for block in request.get("system", []))
+    return set(schema.get("properties", {})) == {"object_hypotheses"}
 
 
 def kind_of(request):
@@ -106,7 +103,7 @@ def kind_of(request):
     return "discovery"
 
 
-def primary_request(request, *, views=None, conflict_matrix=None):
+def ordered_inventory(request):
     prepared = deepcopy(request)
     blocks = prepared["messages"][0]["content"]
     image_pairs = list(zip(blocks[:-1:2], blocks[1:-1:2], strict=True))
@@ -115,6 +112,12 @@ def primary_request(request, *, views=None, conflict_matrix=None):
     prepared["messages"][0]["content"] = [
         block for pair in image_pairs for block in pair
     ] + [{"type": "text", "text": inventory}]
+    return prepared
+
+
+def primary_request(request, *, views=None, conflict_matrix=None):
+    """Combined review for conflicts or renders with no local technical owner."""
+    prepared = ordered_inventory(request)
     prompt = load_detection_v5_review_prompt() + "\n\n" + PRIMARY_RULE
     local_renders = same_sheet_render_ids(prepared, views=views)
     if local_renders:
@@ -125,9 +128,6 @@ def primary_request(request, *, views=None, conflict_matrix=None):
             + ". Apply the render rule above only to the remaining render IDs."
         )
     schema = prepared["output_config"]["format"]["schema"]
-    if "source_zones" in schema["properties"]:
-        from agents.detection_shared_sources import INSTRUCTION
-        prompt += "\n" + INSTRUCTION
     if "source_links" in schema["properties"]:
         from agents.detection_shared_sources import LINK_INSTRUCTION
         prompt += "\n" + LINK_INSTRUCTION
@@ -135,10 +135,6 @@ def primary_request(request, *, views=None, conflict_matrix=None):
         prompt += "\n\n" + ANNOTATION_MEMBERSHIP_INSTRUCTION
     if "conflict_pair_decisions" in schema["properties"]:
         marker = "V7.14 TARGETED CONFLICT-ADMISSION MEMBERSHIP MATRIX:"
-        if conflict_matrix is None:  # Legacy callers only.
-            existing = "\n".join(block["text"] for block in request["system"])
-            _, _, remaining = existing.partition(marker)
-            conflict_matrix = remaining.partition("V7.11 PRESENTATION RENDER DECISIONS:")[0].partition(ANNOTATION_MEMBERSHIP_INSTRUCTION)[0]
         if not conflict_matrix:
             raise ValueError("Conflict decision schema is missing its required matrix.")
         prompt += "\n\n" + marker + "\n" + conflict_matrix.rstrip()
@@ -496,7 +492,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         review_hooks=adapter.DetectionRegistryHooks(
             observe, capture_ids, original_semantics, original_merge, count_input_tokens,
             render_review_stream=observe, verify_render_roles=True, view_crop_builder=frozen_crops,
-            membership_inventory=capture_inventory,
+            membership_inventory=capture_inventory, defer_render_review=True,
         ),
     )
     if not memberships:
@@ -516,7 +512,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     original_text = next(block for block in membership.content if block.type == "text")
     payload = json.loads(original_text.text)
 
-    def recompile(candidate_payload, *, compile_semantics=original_semantics, compile_merge=original_merge):
+    def recompile(candidate_payload, *, compile_semantics=original_semantics, compile_merge=original_merge,
+                  render_owners=None):
         derived = membership.model_copy(update={"content": [
             original_text.model_copy(update={"text": json.dumps(candidate_payload, ensure_ascii=False)})
         ]})
@@ -540,11 +537,17 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 index, (response, diagnostics) = queue.popleft()
             return (derived if (key, index) == (membership_hash, membership_index) else response), diagnostics
 
+        def verify_inventory(views, queue, matrix):
+            if structured != dict(views=views, queue=queue, matrix=matrix):
+                raise RegistryReplayError("Discovery inventory changed during recompilation.")
+
         result = run_registry(
             stage_callback=None,
             review_hooks=adapter.DetectionRegistryHooks(
                 replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, compile_merge, replay_input_count,
-                render_review_stream=replay, verify_render_roles=True, view_crop_builder=frozen_crops,
+                render_review_stream=(replay if render_owners is None else adapter.create_claude_message_streamed),
+                verify_render_roles=True, view_crop_builder=frozen_crops, membership_inventory=verify_inventory,
+                defer_render_review=render_owners is None, render_owners=render_owners,
             ),
         )
         if any(queues.values()) or any(count_queues.values()):
@@ -803,8 +806,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     item_edges.extend(owner_edges)
     if item_edges or forbidden:
         saved_payload, saved_semantics, saved_merge = final_recipe
-        def merge_item_edges(dimensions, semantics, **kwargs):
-            base, ledger = saved_merge(dimensions, semantics, **kwargs)
+        def merge_item_edges(dimensions, semantics, prior_merge=saved_merge, **kwargs):
+            base, ledger = prior_merge(dimensions, semantics, **kwargs)
             base = [e for e in base if e["relationship"] != "same_object_view" or edge_endpoints(e) not in forbidden]
             prior = {edge_endpoints(e) for e in base if e["relationship"]=="same_object_view"}
             added = [e for e in item_edges if edge_endpoints(e) not in prior | forbidden]
@@ -816,6 +819,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             current = {edge_endpoints(e) for e in audit(candidate)["accepted_merge_edges"]}
             if previous - forbidden <= current and not forbidden & current:
                 final = candidate
+                final_recipe = (saved_payload, saved_semantics, merge_item_edges)
             else:
                 failures.append({"stage":"printed_item_review","reason":"previous_proof_lost"})
         except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError) as exc:
@@ -916,11 +920,26 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             new_components = [set(row["visual_group_ids"]) for row in audit(candidate)["proof_graph_components"]]
             if previous_edges <= current_edges and not any(set(pair) <= group for pair in blocked for group in new_components):
                 final = candidate
+                final_recipe = (saved_payload, validate_pairs, merge_pairs)
                 pair_review["applied"] = sorted(current_edges - previous_edges)
             else:
                 pair_review["reason"] = "existing_proof_or_negative_conflict"
         except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError) as exc:
             pair_review["reason"] = type(exc).__name__
+
+    if technical_only and audit(final).get("render_review_pending"):
+        if stage_callback:
+            stage_callback("Same-sheet render matching started")
+        final_payload, final_semantics, final_merge = final_recipe
+        owners = technical_components(audit(final))
+        try:
+            rendered = recompile(final_payload, compile_semantics=final_semantics, compile_merge=final_merge,
+                                 render_owners=owners)
+            if {frozenset(g) for g in technical_components(audit(rendered))} != {frozenset(g) for g in owners}:
+                raise RegistryReplayError("A render changed the technical item partition.")
+            final = rendered
+        except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError) as exc:
+            failures.append({"stage": "render_review", "error_type": type(exc).__name__})
 
     usage = final[2]
     raw = audit(final)

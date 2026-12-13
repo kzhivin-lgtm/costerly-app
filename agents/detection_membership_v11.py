@@ -97,12 +97,17 @@ def cited_pairs(row, members):
                                    if ref.removeprefix("registry_view:") not in cited]}
 
 
-def localize(payload, *, view_pages, facts):
+def localize(payload, *, view_pages, facts, canonical=None):
     """Quarantine a bad observation without manufacturing another link in its place."""
     issues = []
     kept = []
     for index, group in enumerate(payload["object_hypotheses"]):
         members = set(group["group_ids"])
+        if canonical and not members <= view_pages.keys():
+            endpoints = {e.get(key) for e in group["evidence"] for key in ("group_id_a", "group_id_b")}
+            resolved = {gid if gid in view_pages else canonical.get(gid) for gid in members}
+            if len(resolved) == len(members) and resolved <= view_pages.keys() and resolved == endpoints:
+                members = resolved
         supported = set()
         rows = []
         expanded = ((i, row) for i, src in enumerate(group["evidence"]) for row in cited_pairs(src, members))
@@ -137,7 +142,7 @@ def localize(payload, *, view_pages, facts):
                 continue
             rows.append({**row, "source_fact_ids": list(dict.fromkeys(refs))})
             supported.update(pair)
-        unsupported = sorted(set(group["group_ids"]) - supported)
+        unsupported = sorted(members - supported)
         if unsupported:
             issues.append(dict(group=index, reason="uncovered_views", views=unsupported))
         if rows:

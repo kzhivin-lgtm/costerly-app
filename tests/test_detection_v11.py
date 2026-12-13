@@ -141,3 +141,36 @@ def test_auxiliary_call_is_single_and_cannot_change_technical_groups(monkeypatch
     stream.side_effect = RuntimeError("cancelled")
     with pytest.raises(RuntimeError, match="cancelled"):
         collect_ownership(extra, stream=stream, client=None)
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_exterior_captions_require_unique_adjacent_view_and_matching_visual_evidence(vertical):
+    from agents.detection_item_review import exterior_captions, caption_relations, counterevidence
+
+    def box(x, y, r, b):
+        if vertical:
+            x, y, r, b = y, x, b, r
+        return dict(top_left_x=x, top_left_y=y, bottom_right_x=r, bottom_right_y=b)
+
+    views = [dict(group_id=g, page_number=1, evidence_class="object_evidence",
+                  bbox=box(x, 10, x+100, 110)) for x, g in [(10, "a"), (210, "b")]]
+    rows = [dict(location="outside_views", fact_id=g, page_number=1, text=f"Elevation {g} [4]",
+                 bbox=box(x, 116, x+60, 126)) for x, g in [(20, "a"), (220, "b")]]
+    caps = exterior_captions(rows, views)
+    assert set(caps) == {"a", "b"}
+    assert not exterior_captions(rows, views + [dict(v, group_id="dup") for v in views])
+    assert not exterior_captions([dict(rows[0], bbox=box(20, 130, 80, 140))], views)
+    assert not exterior_captions([dict(rows[0], page_number=2)], views)
+    assert not exterior_captions([dict(rows[0], text="410")], views)
+    pair = dict(group_id_a="a", group_id_b="b")
+    proof = [dict(pair, evidence_type="matching_topology")]
+    matching = [dict(pair, same_page=True, pixel_outline={"match":True})]
+    marks = {1:[{"mark":"4"}]}
+    assert caption_relations(caps, proof, matching, marks)[0]["source_fact_ids"] == ["a","b"]
+    assert not caption_relations(caps, [], matching, marks)
+    assert not caption_relations(caps, proof, [], marks)
+    assert not caption_relations(caps, proof, matching, {1:marks[1]*2})
+    assert not caption_relations(dict(caps, b=dict(caps["b"], mark="5")), proof, matching, marks)
+    facts = {"a":{"a":caps["a"]}}
+    assert counterevidence(dict(view="a",role="reference"), [], facts)
+    assert not counterevidence(dict(view="a",role="depiction"), [], facts)

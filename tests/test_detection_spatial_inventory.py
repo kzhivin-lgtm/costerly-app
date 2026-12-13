@@ -638,7 +638,8 @@ def test_render_ownership_routes_to_same_sheet_only_when_both_crops_exist():
     assert same_sheet_render_ids({"messages": [{"content": content}]}) == {"local-render"}
 
 
-def test_same_sheet_render_review_keeps_primary_matches_and_rejects_off_sheet_targets(monkeypatch):
+@pytest.mark.parametrize("grouped", [False, True])
+def test_same_sheet_render_review_keeps_primary_matches_and_rejects_off_sheet_targets(monkeypatch, grouped):
     inventory = [
         ("already-attached", 1, "presentation_render"),
         ("unmatched", 1, "presentation_render"),
@@ -660,9 +661,12 @@ def test_same_sheet_render_review_keeps_primary_matches_and_rejects_off_sheet_ta
         blocks = request["messages"][0]["content"]
         visible_ids = [block["text"].split(",")[0].removeprefix("Object View ") for block in blocks[:-1:2]]
         if visible_ids[0] == "unmatched":
-            assert visible_ids == ["unmatched", "front"]
+            assert visible_ids == ["unmatched", "front"] + (["side"] if grouped else [])
         else:
-            assert visible_ids == ["omitted", "side"]
+            assert visible_ids == ["omitted", "side"] + (["front"] if grouped else [])
+        if grouped:
+            assert 'Assembled technical items: [["front", "side"]]' in blocks[-1]["text"]
+            assert 'Allowed local anchors: ' + json.dumps([visible_ids[1]]) in blocks[-1]["text"]
         # The first page can link locally. The second gets a forged off-sheet target.
         payload = {"presentation_render_decisions": [{
             "render_group_id": visible_ids[0], "disposition": "attach", "technical_group_id": "front",
@@ -673,6 +677,7 @@ def test_same_sheet_render_review_keeps_primary_matches_and_rejects_off_sheet_ta
         ), {"request_started_at": "2026-11-12T10:00:00+00:00", "request_finished_at": "2026-11-12T10:00:01+00:00"}
 
     facts, audit = anthropic_adapter.review_detection_unattached_renders_on_same_sheet(
+        owners=[[mapping["front"], mapping["side"]]] if grouped else None,
         primary_decisions=[
             {"render_group_id": mapping[group_id], "disposition": disposition}
             for group_id, disposition in (

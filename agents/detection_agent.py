@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -1131,10 +1130,8 @@ def run_detection_agent(
             # Island boundary is known. Review still receives its separately
             # generated post-Discovery View crops.
             regions = []
-            experiment = os.getenv("COSTERLY_DETECTION_V11") == "1"
             run_registry = partial(
                 run_anthropic_detection_visual_registry_agent,
-                **({"membership_v11": True} if experiment else {}),
                 file_name=file_name, company_id=company_id, file_bytes=file_bytes,
                 page_images=registry_images, regions=regions,
                 ocr_package=ocr_package, model=route["registry_model"],
