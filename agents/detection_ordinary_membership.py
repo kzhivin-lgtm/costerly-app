@@ -120,6 +120,9 @@ def primary_request(request, *, views=None, conflict_matrix=None):
     if "source_zones" in schema["properties"]:
         from agents.detection_shared_sources import INSTRUCTION
         prompt += "\n" + INSTRUCTION
+    if "source_links" in schema["properties"]:
+        from agents.detection_shared_sources import LINK_INSTRUCTION
+        prompt += "\n" + LINK_INSTRUCTION
     if "annotation_assignments" in schema["properties"]:
         prompt += "\n\n" + ANNOTATION_MEMBERSHIP_INSTRUCTION
     if "conflict_pair_decisions" in schema["properties"]:
@@ -616,6 +619,17 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 if row["verdict"] == "same":
                     positive[pair] = row
             step = "validate_pair_proof"
+            # A paired reading can cite the two crops directly or cite issued OCR facts
+            # owned by each crop. Resolve both forms to the same checked view witnesses.
+            by_view = {p["visual_group_id"]: set(p.get("source_fact_ids") or ())
+                       for p in usage["view_evidence_packages"]}
+            for pair, witness_row in positive.items():
+                refs = set(witness_row["source_fact_ids"])
+                for view in pair:
+                    ref = "registry_view:" + view
+                    if ref in issued and refs.intersection(by_view.get(canonical_ids[view], ())):
+                        if ref not in refs:
+                            witness_row["source_fact_ids"].append(ref)
             hypotheses = candidate_hypotheses({"same_page_witnesses": list(positive.values())}, pages, views, requested)
             return normalize_local_membership_hypotheses(hypotheses, marked, review_aliases)
         except (RuntimeError, ValueError, KeyError) as exc:
@@ -893,6 +907,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
 
     usage = final[2]
     raw = audit(final)
+    from agents.detection_shared_sources import retain_reviewed_plan_links
+    retain_reviewed_plan_links(raw, focused_decisions, canonical_ids)
     owner_groups = technical_components(raw)
     for decision in focused_decisions:
         endpoints = {canonical_ids.get(view, view) for view in decision["views"]}

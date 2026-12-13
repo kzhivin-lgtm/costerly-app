@@ -498,12 +498,30 @@ try{
  },unconfirmedColor,{timeout:1000});
  assert.notEqual(await set().evaluate(n=>getComputedStyle(n).backgroundColor),confirmedColor,'Editing revokes the confirmed green');
  const priceSaving=core.getByRole('button',{name:'Saving Prices…',exact:true});
+ async function assertSavingLayout(button) {
+  const geometry = await button.evaluate(node => {
+   const label = node.querySelector('p');
+   const text = document.createRange();
+   text.selectNodeContents(label);
+   const rect = text.getBoundingClientRect();
+   const container = node.getBoundingClientRect();
+   const spinner = getComputedStyle(label, '::before');
+   const width = parseFloat(spinner.width);
+   const gap = parseFloat(getComputedStyle(label).columnGap);
+   return {animation:spinner.animationName, width, gap,
+    offset:(rect.left - gap - width + rect.right - container.left - container.right) / 2};
+  });
+  assert.equal(geometry.animation, 'object-detail-saving-spin');
+  assert.equal(geometry.width, 14);
+  assert.equal(geometry.gap, 9);
+  assert.ok(Math.abs(geometry.offset) <= 3, JSON.stringify(geometry));
+ }
  async function observeSavingPrices(mode) {
   writeFileSync(statePath('save-prices-response'),mode);
   await set().click();
   await priceSaving.waitFor({timeout:500});
   assert(await priceSaving.isDisabled());
-  assert.equal(await priceSaving.evaluate(n=>getComputedStyle(n,'::before').animationName),'object-detail-saving-spin');
+  await assertSavingLayout(priceSaving);
  }
  await observeSavingPrices('error');
  await core.getByText('Controlled price confirmation failure',{exact:true}).waitFor();
@@ -519,7 +537,7 @@ try{
  await core.getByRole('button',{name:'SAVING PROJECT…',exact:true}).waitFor({timeout:500});
  const projectSaving=core.getByRole('button',{name:'SAVING PROJECT…',exact:true});
  assert(await projectSaving.isDisabled());
- assert.equal(await projectSaving.evaluate(n=>getComputedStyle(n,'::before').animationName),'object-detail-saving-spin');
+ await assertSavingLayout(projectSaving);
  const firstDownload=await firstDownloadPromise;
  rmSync(statePath('proposal-delay'));
  assert.equal(await firstDownload.failure(),null);

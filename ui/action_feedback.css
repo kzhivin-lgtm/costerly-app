@@ -11,6 +11,32 @@
     border-radius: 50%;
     animation: object-detail-saving-spin 0.8s linear infinite;
 }
+/* The native button's markdown wrapper fills its width. Center the busy label
+   and its spinner together inside that wrapper. */
+:is(.st-key-objects_set_prices, [class*="st-key-objects_generate_proposal_"]) button[aria-busy="true"]::before {
+    content: none;
+}
+:is(.st-key-objects_set_prices, [class*="st-key-objects_generate_proposal_"]) button[aria-busy="true"] p {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+}
+:is(.st-key-objects_set_prices, [class*="st-key-objects_generate_proposal_"]) button[aria-busy="true"] p::before {
+    content: "";
+    width: 14px;
+    height: 14px;
+    box-sizing: border-box;
+    border: 2px solid #BEDDF5;
+    border-top-color: #2196F3;
+    border-radius: 50%;
+    animation: object-detail-saving-spin 0.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+    :is(.st-key-objects_set_prices, [class*="st-key-objects_generate_proposal_"]) button[aria-busy="true"] p::before {
+        animation: none;
+    }
+}
 @keyframes object-detail-saving-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
     :is(.costerly-workflow-button, .st-key-objects_set_prices button,

@@ -27,6 +27,10 @@ _TRANSIENT_ERROR_MARKERS = (
 
 def is_transient_error(exc: Exception) -> bool:
     """Return whether an exception looks like a temporary network/backend issue."""
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None) or getattr(exc, "code", None)
+    if str(status).isdecimal() and len(str(status)) == 3:
+        return int(status) in {408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524}
     message = str(exc).lower()
     return any(marker in message for marker in _TRANSIENT_ERROR_MARKERS)
 

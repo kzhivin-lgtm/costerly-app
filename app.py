@@ -39,6 +39,7 @@ from state.legal_consent import (
     pending_registration_for_user,
 )
 from db.company_access import assert_estimate_owned, assert_run_owned
+from use_cases.retry import read_with_retry
 from db.supabase_client import get_supabase_client
 from db.workflow_routes import (
     ensure_workflow_route_token,
@@ -400,6 +401,15 @@ def _render_screen(
     else:
         st.session_state.screen = "upload"
         st.rerun()
+
+
+def _offer_access_retry(exc, trace):
+    from use_cases.retry import is_transient_error
+    if not is_transient_error(exc):
+        raise exc
+    st.warning("Your project is temporarily unavailable. Reopen it to try again.")
+    st.button("Reopen project", key="retry_workflow_access")
+    _signal_ready(trace, "company_access_retry")
 
 
 def main() -> None:
@@ -788,17 +798,20 @@ def main() -> None:
                 "object_detail": "object",
             }[str(requested_screen)]
             try:
-                resolved_route = resolve_workflow_route_token(
+                resolved_route = read_with_retry(lambda: resolve_workflow_route_token(
                     get_supabase_client(),
                     route_token=requested_route_token,
                     company_id=company_id,
                     expected_scope=expected_scope,
-                )
+                ))
             except (PermissionError, ValueError):
                 st.query_params.clear()
                 st.session_state.screen = "upload"
                 st.error("This workflow link is not available to your company.")
                 _signal_ready(trace, "company_access_error")
+                return
+            except Exception as exc:
+                _offer_access_retry(exc, trace)
                 return
             requested_run_id = resolved_route["run_id"]
             requested_estimate_id = resolved_route.get("estimate_id")
@@ -814,13 +827,16 @@ def main() -> None:
             try:
                 client = get_supabase_client()
                 if requested_run_id:
-                    assert_run_owned(client, requested_run_id, company_id)
+                    read_with_retry(lambda: assert_run_owned(client, requested_run_id, company_id))
                 if requested_estimate_id:
-                    assert_estimate_owned(client, requested_estimate_id, company_id)
+                    read_with_retry(lambda: assert_estimate_owned(client, requested_estimate_id, company_id))
             except PermissionError:
                 st.query_params.clear()
                 st.error("This RFQ or estimate is not available to your company.")
                 _signal_ready(trace, "company_access_error")
+                return
+            except Exception as exc:
+                _offer_access_retry(exc, trace)
                 return
             else:
                 _remember_validated_workflow_access(
@@ -933,7 +949,7 @@ def main() -> None:
                 and run_id
                 and not run_receipt_exists
             ):
-                assert_run_owned(client, str(run_id), company_id)
+                read_with_retry(lambda: assert_run_owned(client, str(run_id), company_id))
                 _remember_validated_workflow_access(
                     company_id=company_id,
                     run_id=run_id,
@@ -948,7 +964,7 @@ def main() -> None:
                     company_id=company_id,
                 )
             ):
-                assert_estimate_owned(client, str(estimate_id), company_id)
+                read_with_retry(lambda: assert_estimate_owned(client, str(estimate_id), company_id))
                 _remember_validated_workflow_access(
                     company_id=company_id,
                     run_id=run_id,
@@ -961,6 +977,9 @@ def main() -> None:
             st.session_state.screen = "upload"
             st.error("The selected RFQ or estimate is not available to your company.")
             _signal_ready(trace, "company_access_error")
+            return
+        except Exception as exc:
+            _offer_access_retry(exc, trace)
             return
         if screen == "admin" and platform_access is None:
             st.session_state.screen = "upload"

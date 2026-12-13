@@ -183,3 +183,77 @@ def test_measured_footprint_on_room_plan_requires_a_separate_physical_owner():
         pending = freeze_zones(source, proposals, {}, {"front":"front"})
         assert pending["sources"] and not pending["proposals"]
         assert pending["unresolved"][0]["reason"] == reason
+
+
+def test_whole_plan_links_survive_order_and_share_no_object_dimensions():
+    from agents.detection_shared_sources import add_link_schema, freeze_source_links, zone_packages
+    schema = {"properties": {}, "required": []}
+    catalog = {"S1": dict(group_id="floor", page_number=2, bbox=box(0,0,900,800),
+                          representation_kind="plan_view", **{"class": "document_context"})}
+    add_link_schema(schema, catalog, ["A","B"], {})
+    fields = schema["properties"]["source_links"]["items"]["properties"]
+    assert set(fields) == {"source","anchor","mark","witness"}
+    links = [dict(source="S1", anchor=anchor, mark=mark, witness="Corresponding numbered elevation")
+             for anchor,mark in (("A","08"),("B","09"))]
+    owners = {"left":"view-001","right":"view-002"}
+    for rows in (links,list(reversed(links))):
+        contract = freeze_source_links(catalog, rows, {"left":"A","right":"B"}, owners)
+        registry = {"objects":[dict(object_id=oid,visual_group_ids=[gid],estimation_evidence_pages=[1])
+                               for oid,gid in (("object-001","view-001"),("object-002","view-002"))]}
+        publish_zones(contract, registry, {})
+        assert [o["estimation_evidence_pages"] for o in registry["objects"]] == [[1,2],[1,2]]
+        assert len(contract["zones"]) == 2
+        packages = zone_packages(contract, [], {2: {"fusion_dimensions":{"width":1000,"height":1000}}})
+        assert {r["source_id"] for r in packages.values()} == {"context-S1"}
+        assert all(r["bbox"] == catalog["S1"]["bbox"] and not r["source_facts"] for r in packages.values())
+
+
+def test_partner_variants_are_unique_and_supported_by_another_word():
+    from use_cases.project_suggestions import confirmed_partner_name
+    original = "מאשה מנוחין"
+    catalog = {"organizations":[{"name":original}]}
+    assert confirmed_partner_name(catalog, "מאשה מונחין") == original
+    assert confirmed_partner_name(catalog, "מאשה מנחין") == original
+    assert confirmed_partner_name(catalog, "מאשה. מנוחין") == original
+    assert confirmed_partner_name(catalog, "מנחין") == "מנחין"
+    query = "מאשה מנחין"
+    ambiguous = {"organizations":[{"name":original},{"name":"מאשה מנחיון"}]}
+    assert confirmed_partner_name(ambiguous, query) == query
+
+
+def test_transient_ownership_read_retries_same_query_and_forbidden_fails_closed(monkeypatch):
+    from postgrest.exceptions import APIError
+    from use_cases.retry import read_with_retry
+    monkeypatch.setattr("use_cases.retry.time.sleep", lambda seconds: None)
+    calls = []
+    def check():
+        calls.append("same-run")
+        if len(calls) == 1:
+            raise APIError({"code":521,"message":"JSON could not be generated","hint":"","details":"HTML"})
+        return "company"
+    assert read_with_retry(check) == "company"
+    assert calls == ["same-run","same-run"]
+    def denied():
+        calls.append("forbidden")
+        raise PermissionError("forbidden")
+    with pytest.raises(PermissionError):
+        read_with_retry(denied)
+    assert calls.count("forbidden") == 1
+
+
+def test_focused_reference_to_a_plan_is_retained_when_primary_omits_it():
+    from agents.detection_shared_sources import retain_reviewed_plan_links
+    plan = box(0,0,800,300)
+    audit = {
+        "view_evidence_packages":[{"page_number":2,"visual_group_id":"v1","bbox":plan},
+                                  {"page_number":2,"visual_group_id":"v2","bbox":box(0,310,800,600)}],
+        "registry_decision_audit":{"visual_groups":[{"group_id":"plan","representation_kind":"plan_view"},
+                                                    {"group_id":"front","representation_kind":"elevation"}]},
+    }
+    decision = dict(status="answered", verdict="reference", witness="Section B arrow to front B",
+                    views=["plan","front"])
+    ids = {"plan":"v1","front":"v2"}
+    for _ in range(2):
+        retain_reviewed_plan_links(audit, [decision], ids)
+    links = audit["source_zones"]["proposals"]
+    assert [(r["source_id"],r["anchor"],r["bbox"]) for r in links] == [("v1","v2",plan)]

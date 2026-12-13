@@ -87,6 +87,101 @@ def add_review_schema(schema, sources, anchors, cross):
             "witness":text})
         schema["required"].append("cross_sheet_results")
 
+LINK_INSTRUCTION = """Compare every listed X pair and return its verdict with evidence.
+Use source_links for a whole plan that locates one or more manufactured items, or a shared
+drawing that depicts multiple distinct products. Give one link per supported owner. Identify
+the source by S token and the owner by its independent view alias, citing the product mark,
+section arrow, matching geometry or other visible physical correspondence. Keep owners
+independent. A reference does not create a merge or change quantity. When distinct items
+are visible only in a shared drawing use distinct printed product marks and empty anchors.
+Omit ungrounded links and ordinary single-product views. A dimensioned top view can locate
+an item even if Discovery called the sheet room context. Read in any orientation.
+For each supported link return source, anchor, mark and witness only."""
+
+
+def add_link_schema(schema, sources, anchors, cross):
+    add_review_schema(schema, {}, anchors, cross)
+    if sources:
+        schema["properties"]["source_links"] = _array({
+            "source": {"type": "string"}, "anchor": {"type": "string"},
+            "mark": {"type": "string"}, "witness": {"type": "string"},
+        })
+        schema["required"].append("source_links")
+
+
+def freeze_source_links(catalog, proposals, aliases, group_ids, printed_marks=None):
+    """Resolve model handles to code-issued source and owner IDs; geometry stays on the source."""
+    inverse = {alias: raw for raw, alias in aliases.items()}
+    marks = {page: {str(m["mark"]).lstrip("0") for m in entries}
+             for page, entries in (printed_marks or {}).items()}
+    sources, grouped, issues = {}, defaultdict(list), []
+    for row in proposals if isinstance(proposals, list) else ():
+        if not isinstance(row, dict):
+            continue
+        token = row.get("source")
+        source = catalog.get(token) if isinstance(token, str) else None
+        alias, mark, witness = (str(row.get(key) or "").strip() for key in ("anchor", "mark", "witness"))
+        anchor = group_ids.get(inverse.get(alias, alias))
+        if not source or not witness or (alias and not anchor):
+            issues.append({"source": token, "reason": "invalid_source_link"})
+            continue
+        sid = group_ids.get(source["group_id"], "context-" + token)
+        if anchor == sid:
+            continue
+        if not anchor and (not mark or mark.lstrip("0") not in marks.get(source["page_number"], set())):
+            issues.append({"source_id": sid, "reason": "unconfirmed_product_mark"})
+            continue
+        sources[sid] = dict(source, group_id=sid)
+        grouped[sid].append(dict(source_id=sid, anchor=anchor, mark=mark, witness=witness,
+                                 bbox=dict(source["bbox"]), role="reference", scope="whole_source"))
+    accepted = []
+    for sid, rows in grouped.items():
+        # An independently marked product may have only one drawing, shared with another
+        # product. Its whole image is available, but its unassigned dimensions are not facts.
+        independent = {row["mark"] for row in rows if not row["anchor"]}
+        for row in rows:
+            if not row["anchor"] and len(independent) >= 2:
+                row["role"] = "depiction"
+            accepted.append(row)
+    return dict(contract_version=VERSION, sources=sources, proposals=accepted,
+                anchor_marks=[], unresolved=issues)
+
+
+def retain_reviewed_plan_links(audit, decisions, issued_ids):
+    """Preserve an answered reference pair even when the document-wide answer omitted it."""
+    pages = {v["visual_group_id"]: v for v in audit.get("view_evidence_packages", ())}
+    groups = {issued_ids.get(g["group_id"]): g for g in
+              audit.get("registry_decision_audit", {}).get("visual_groups", ())}
+    contract = audit.get("source_zones") or dict(contract_version=VERSION, sources={},
+                                                proposals=[], anchor_marks=[], unresolved=[])
+    claimed = {(r["source_id"], r["anchor"]) for r in contract.get("proposals", ())}
+    for d in decisions:
+        if d.get("status") != "answered" or d.get("verdict") != "reference" or not d.get("witness"):
+            continue
+        ids = [issued_ids.get(view) for view in d["views"]]
+        if len(set(ids)) != 2 or not all(gid in groups and gid in pages for gid in ids):
+            continue
+        plans = [gid for gid in ids if groups[gid].get("representation_kind") in
+                 {"plan_view","location_plan","architectural_plan","floor_plan"}]
+        if len(plans) != 1:
+            continue
+        source_id = plans[0]
+        anchor = next(gid for gid in ids if gid != source_id)
+        if (source_id, anchor) in claimed:
+            continue
+        source, other = pages[source_id], pages[anchor]
+        if source["page_number"] != other["page_number"]:
+            continue
+        contract["sources"][source_id] = dict(group_id=source_id, page_number=source["page_number"],
+            bbox=dict(source["bbox"]), representation_kind=groups[source_id]["representation_kind"],
+            **{"class": "object_evidence"})
+        contract["proposals"].append(dict(source_id=source_id, anchor=anchor, mark="", role="reference",
+            witness=d["witness"], bbox=dict(source["bbox"]), scope="whole_source"))
+        claimed.add((source_id, anchor))
+    if claimed:
+        audit["source_zones"] = contract
+
+
 def rectangle(box):
     if not isinstance(box, dict):
         return None
@@ -278,7 +373,7 @@ def publish_zones(contract, registry, visual_map):
     # Never silently assign the same footprint to competing products.
     footprints = defaultdict(set)
     for owner,row in accepted:
-        if row["role"] == "depiction":
+        if row["role"] == "depiction" and row.get("scope") != "whole_source":
             footprints[(row["source_id"],tuple(row["bbox"].values()))].add(owner)
     unusable = {sid for (sid,_), owners in footprints.items() if len(owners)>1}
     if unusable:
@@ -363,12 +458,14 @@ def zone_packages(contract, original_packages, frames, coordinate=None, page_rea
                           source_id=sid, source_bbox=source["bbox"], object_id=owner,
                           representation_kind=source["representation_kind"], role=row["role"],
                           mark=row["mark"], witness=row["witness"], source_facts=[])
+        if row.get("scope") == "whole_source":
+            zones[zid]["scope"] = "whole_source"
         if row.get("target_basis"):
             zones[zid]["target_basis"] = row["target_basis"]
         if row.get("label_bbox"):
             zones[zid]["label_bbox"] = row["label_bbox"]
     for zone in zones.values():
-        if zone["role"] != "depiction":
+        if zone["role"] != "depiction" or zone.get("scope") == "whole_source":
             continue
         source = zone["source_id"]
         facts = [*by_id.get(source,{}).get("source_facts",()), *(coordinate or {}).get("view_readings",{}).get(source,()),

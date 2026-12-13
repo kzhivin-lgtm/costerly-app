@@ -2,11 +2,50 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 
 def canonical_key(value):
     text = re.sub(r"\s+", " ", str(value or "")).strip().casefold()
     return "" if text in {"", "unknown", "none", "null", "-", "—"} else text
+
+
+def _name_tokens(name):
+    text = unicodedata.normalize("NFKC", canonical_key(name))
+    return re.findall(r"[^\W_]+", text, flags=re.UNICODE)
+
+
+def _single_edit(left, right):
+    if len(left) > len(right):
+        left, right = right, left
+    if len(right) - len(left) > 1:
+        return False
+    index = next((i for i, c in enumerate(left) if c != right[i]), len(left))
+    if len(left) != len(right):
+        return left[index:] == right[index + 1:]
+    return (left[index + 1:] == right[index + 1:]
+            or (left[index:index + 2] == right[index:index + 2][::-1]
+                and left[index + 2:] == right[index + 2:]))
+
+
+def confirmed_partner_name(catalog, name):
+    """Only reconcile an OCR suggestion to a unique company-owned partner."""
+    wanted = _name_tokens(name)
+    if not wanted:
+        return name
+    exact, near = [], []
+    for row in catalog.get("organizations", ()):
+        candidate = _name_tokens(row["name"])
+        if wanted == candidate:
+            exact.append(row["name"])
+        elif len(wanted) == len(candidate) and len(wanted) > 1:
+            pairs = list(zip(wanted, candidate))
+            differences = [(a, b) for a, b in pairs if a != b]
+            if (len(differences) == 1 and any(a == b and len(a) >= 3 for a, b in pairs)
+                    and min(map(len, differences[0])) >= 4 and _single_edit(*differences[0])):
+                near.append(row["name"])
+    matches = exact or near
+    return matches[0] if len(matches) == 1 else name
 
 
 def load_project_suggestions(client, company_id):

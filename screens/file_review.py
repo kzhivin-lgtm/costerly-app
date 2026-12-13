@@ -43,7 +43,7 @@ from use_cases.estimation_originals import (
     stored_original_from_metadata,
 )
 from db.supabase_client import get_supabase_client
-from use_cases.project_suggestions import load_project_suggestions, matching_project, canonical_key
+from use_cases.project_suggestions import load_project_suggestions, matching_project, canonical_key, confirmed_partner_name
 
 
 _RUN_METADATA_LABELS = {
@@ -554,6 +554,17 @@ def _render_file_review_metadata_inputs(
         return
     _sync_run_metadata_state(run_id, run)
     edits = st.session_state.file_review_run_metadata
+    partner_attempt = f"file_review_partner_reconciled.{run_id}"
+    if canonical_key(edits.get("partner")) and not st.session_state.get(partner_attempt):
+        catalog = _suggestions_catalog(run_id)
+        if not catalog.get("unavailable"):
+            original = edits["partner"]
+            suggested = confirmed_partner_name(catalog, original)
+            st.session_state[partner_attempt] = True
+            if suggested != original:
+                widget_key = "file_review_run_metadata.partner"
+                st.session_state[widget_key] = suggested
+                _commit_run_metadata(run_id, "partner", widget_key)
     if not canonical_key(edits.get('client')):
         catalog = _suggestions_catalog(run_id)
         project = matching_project(catalog, partner=edits.get('partner'), project=edits.get('project_name'))

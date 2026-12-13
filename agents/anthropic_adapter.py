@@ -12270,7 +12270,7 @@ def run_anthropic_detection_visual_registry_agent(
         dict(row, visual_group_id=review_aliases[row["visual_group_id"]])
         if row.get("visual_group_id") in review_aliases else row for row in source_facts
     ] if review_aliases else source_facts
-    from agents.detection_shared_sources import add_review_schema, source_catalog, freeze_zones, is_context_plan, INSTRUCTION
+    from agents.detection_shared_sources import add_link_schema, source_catalog, freeze_source_links, is_context_plan, LINK_INSTRUCTION
     from agents.detection_cross_sheet import cross_sheet_pairs, add_authored_pairs, printed_item_marks
     # Run on the primary ordinary Membership route, once the views have fixed frames.
     scoped_review = (document_category == "ordinary_object_set" and not split_membership
@@ -12320,9 +12320,9 @@ def run_anthropic_detection_visual_registry_agent(
         for page, marks in sorted(item_marks.items()):
             review_handoff += f"P{page}: " + ", ".join(f"{m['mark']} [{m['label_ref']} {m['value_ref']}]" for m in marks) + "\n"
         review_handoff += ("Where the same item number recurs on two sheets, inspect the corresponding item depictions. "
-                           "On a sheet with multiple item numbers identify each product and its depicted zones. "
+                           "On a sheet with multiple item numbers identify each product and its source views. "
                            "If the products share all depictions use their distinct item marks with blank anchors. "
-                           "Record unresolved zones for marks that cannot be located. Do not invent an extra item from a view letter.")
+                           "Omit links without a physical witness. Do not invent an extra item from a view letter.")
     if zone_sources:
         review_handoff += "\nSOURCE RECTANGLES (page pixels; S IDs identify sources only):\n" + "\n".join(
             f"{token} {row['group_id']} P{row['page_number']} {row['representation_kind']} {row['class']} {list(row['bbox'].get(k) for k in ('top_left_x','top_left_y','bottom_right_x','bottom_right_y'))}"
@@ -12330,7 +12330,7 @@ def run_anthropic_detection_visual_registry_agent(
     if cross:
         review_handoff += "\nREQUIRED CROSS-SHEET PAIRS:\n" + "\n".join(
             f"{token} {row['a']} {row['b']} fingerprint={row['score']} mark={row.get('author_mark','')}" for token,row in cross.items())
-    review_prompt_with_membership_contract = review_prompt + ("\n" + INSTRUCTION if zone_sources else "")
+    review_prompt_with_membership_contract = review_prompt + ("\n" + LINK_INSTRUCTION if zone_sources else "")
     if v637_ada_covered_pair_local_membership_active:
         review_prompt_with_membership_contract += (
             "\n\nV6.37 ADA COVERED PAIR-LOCAL MEMBERSHIP CONTRACT:\n"
@@ -12471,7 +12471,7 @@ def run_anthropic_detection_visual_registry_agent(
         if row["evidence_class"] == "object_evidence"
         and requires_technical_attachment(row.get("representation_kind"))
     )
-    add_review_schema(membership_review_schema, zone_sources, fixed_view_ids, cross)
+    add_link_schema(membership_review_schema, zone_sources, fixed_view_ids, cross)
     if fixed_view_ids:
         hypothesis_properties = membership_review_schema["properties"]["object_hypotheses"]["items"]["properties"]
         hypothesis_properties["group_ids"]["items"]["enum"] = fixed_view_ids
@@ -12688,14 +12688,8 @@ def run_anthropic_detection_visual_registry_agent(
     ]
     # An annotation response can be absent or malformed without invalidating the
     # independent object-partition response. Every annotation is still audited.
-    zone_proposals = review_raw_payload.pop("source_zones", []) if isinstance(review_raw_payload, dict) else []
+    zone_proposals = review_raw_payload.pop("source_links", []) if isinstance(review_raw_payload, dict) else []
     local_zone_audit = []
-    if item_marks and zone_sources:
-        from agents.detection_shared_sources import review_missing_zones, refined_zones
-        supplements, local_zone_audit = review_missing_zones(sources=zone_sources,marks_by_page=item_marks,
-            existing=zone_proposals, crops=review_crops,pages=review_page_context_images,model=review_model,
-            stream=stream_message,client=get_anthropic_client(),frames=review_coordinate_frames,aliases=review_aliases)
-        zone_proposals = refined_zones(zone_proposals, supplements)
     pair_results = review_raw_payload.pop("cross_sheet_results", []) if isinstance(review_raw_payload, dict) else []
     cross_answers = {}
     for row in pair_results:
@@ -13788,7 +13782,7 @@ def run_anthropic_detection_visual_registry_agent(
         if zone_proposals or any(is_context_plan(source) for source in zone_sources.values()):
             canonical = {**group_id_mapping, **{alias:group_id_mapping[raw] for raw,alias in review_aliases.items()
                                                 if raw in group_id_mapping}}
-            zone_contract = freeze_zones(zone_sources, zone_proposals, review_aliases, canonical, item_marks)
+            zone_contract = freeze_source_links(zone_sources, zone_proposals, review_aliases, canonical, item_marks)
             # Quarantine reference edges before connected components: a path through a
             # shared drawing otherwise joins the owners even if Membership kept them apart.
             by_source = {}
