@@ -28,7 +28,7 @@ from agents.anthropic_adapter import (
 )
 from agents.detection_agent import run_detection_agent
 from agents.schemas.detection_schema import DETECTION_COVERAGE_WARNING_PREFIX
-from agents.document_boilerplate import is_document_boilerplate, project_name_from_objects
+from agents.document_boilerplate import is_document_boilerplate, project_name_from_objects, site_project_name
 from agents.document_identity import (
     DOCUMENT_IDENTITY_VERSION,
     run_document_identity_call,
@@ -510,8 +510,11 @@ def _run_deferred_document_identity(
                                             file_bytes=file_bytes, file_name=file_name, call_audit=call_audit)
         identity = result["identity"]
         fallback_audit: dict[str, Any] = {"applied": False, "wait_seconds": 0.0}
-        if (str(identity["project_name"].get("value") or "unknown").casefold() == "unknown"
-                or identity["project_name"].get("source_label") == "ADDRESS_AS_PROJECT_FALLBACK"):
+        project_address = result.get("project_address") or {}
+        if str(project_address.get("value") or "unknown").strip().casefold() not in ("", "unknown"):
+            identity["project_name"] = site_project_name(identity["project_name"], project_address)
+        elif (str(identity["project_name"].get("value") or "unknown").casefold() == "unknown"
+              or identity["project_name"].get("source_label") == "ADDRESS_AS_PROJECT_FALLBACK"):
             names: list[str] = []
             if naming_future is not None:
                 before_wait = time.perf_counter()
@@ -533,15 +536,6 @@ def _run_deferred_document_identity(
                     "source_corner": "object_names", "source_label": "CANONICAL_OBJECT_NAMES_FALLBACK",
                 }
                 fallback_audit.update(applied=True, names=names)
-        project_address = result.get("project_address") or {}
-        address = str(project_address.get("value") or "unknown").strip()
-        if address.casefold() != "unknown" and address:
-            project = identity["project_name"]
-            name = str(project.get("value") or "unknown").strip()
-            if name.casefold() == "unknown":
-                identity["project_name"] = {**project_address, "source_label": "ADDRESS_AS_PROJECT_FALLBACK"}
-            elif address.casefold() not in {part.strip().casefold() for part in name.split(" · ")}:
-                identity["project_name"] = {**project, "value": f"{name} · {address}"}
         for field, evidence in identity.items():
             value = str(evidence.get("value") or "unknown")
             if value == "unknown":
@@ -839,7 +833,12 @@ def process_uploaded_rfq(
             strict=True,
         ):
             source["_persisted_object_name"] = str(persisted.get("object_name") or "")
-        assign_ocr_drawing_indices(naming_source_objects, ocr_package)
+        registry_usage = next((event.get("raw_usage") or {} for event in usage_events
+                               if event.get("operation") == "rfq_detection_visual_registry"), {})
+        assign_ocr_drawing_indices(
+            naming_source_objects, ocr_package, registry=registry_usage,
+            pdf_bytes=file_bytes if file_name.lower().endswith(".pdf") else None,
+        )
         locked_objects = build_locked_naming_input(
             naming_source_objects,
             ocr_package,

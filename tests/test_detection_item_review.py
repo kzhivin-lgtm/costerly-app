@@ -58,6 +58,13 @@ def test_item_field_alone_foreign_citations_and_another_owner_cannot_merge():
     assert not check([row("V1"),row("V2",citation="fV3")])
     assert not check([row("V1"),row("V2","reference")])
     assert len(check([row("V1"),row("V2")])) == 1
+    # The first ID can be a plan subsequently converted to a reference.
+    usage["drawing_text"]["exterior_captions"] = {
+        v: dict(fact_id="caption"+v, text="Elevation "+v) for v in ("V2", "V3")
+    }
+    proofs = check([row(v) for v in names])
+    assert any({e["group_id_a"], e["group_id_b"]} == {"V2", "V3"} for e in proofs)
+    usage["drawing_text"].pop("exterior_captions")
     usage["proof_graph_components"] = [{"visual_group_ids":["V1","V3"]},{"visual_group_ids":["V2"]}]
     assert not check([row("V1"),row("V2"),row("V3","other")])
     usage["drawing_text"]["page_readings"].append(fact("second",1,"8",box(120,20,8,10)))

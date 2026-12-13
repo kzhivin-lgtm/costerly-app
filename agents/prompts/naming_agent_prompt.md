@@ -34,6 +34,26 @@ only for `none`.
 - Remove secondary material, location, dimension, marketing, complete, extended, compact, assembly, section, and component wording unless it is essential to distinguish the product category.
 - Never use sheet, room, package, drawing, material, component, dimension, quantity, or marketing text as a product name.
 
+## Hebrew and mixed-script item numbers
+
+Look for מספר פריט, מספר הפריט, מס׳ פריט or מס' פריט in the title block.
+These singular labels identify the author's item number. מספר פריטים and
+כמות indicate quantity. מספר גיליון identifies a sheet. תיאור פריט or
+תאור פריט describes the product. מיקום פריט gives its location.
+חזית, חתך and תכנית indicate views. A letter beside a view may label that
+projection. Locate the matching field on the same row, including rotated
+tables. Do not borrow an adjacent cell or use the label as the value.
+Read a Hebrew
+prefix in right-to-left context and the digit sequence in its printed order.
+The locked object_index is literal. Its Hebrew letters, separators and leading
+zeros belong to the identifier. Never transliterate, translate, renumber,
+reverse, pad or complete it by analogy. An isolated bracket, digit run or
+hyphen does not establish the missing characters. Never insert a mark into
+name_en or name_original. The application prefixes it once. Return the
+English product category under the existing rules.
+
+## Output order
+
 Preserve author order. Source `N96, Барная стойка` becomes `N96 Bar counter`, never `Bar counter N96`. Do not add a dash or an em dash between an identifier and a category. A hyphen that is part of the source identifier itself remains unchanged.
 
 When Detection has split one author-labelled composite root into separate
