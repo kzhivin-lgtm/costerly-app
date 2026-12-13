@@ -4852,7 +4852,9 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         // of the old Upload shell and the new review screen.
                         window.setTimeout(() => {
                             window.requestAnimationFrame(() => {
-                                window.requestAnimationFrame(removeShell);
+                                window.requestAnimationFrame(() => {
+                                    if (cycleId === window[RFQ_UPLOAD_CYCLE_ID_KEY]) removeShell();
+                                });
                             });
                         }, 160);
                         stop();
@@ -4864,6 +4866,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     report();
                     window.setTimeout(() => {
                         stop();
+                        if (cycleId !== window[RFQ_UPLOAD_CYCLE_ID_KEY]) return;
                         // Never reveal a stale File Review. The timeout may
                         // only release an already-matching completed review.
                         if (fileReviewReady()) {
