@@ -130,3 +130,62 @@ def test_same_box_different_identity_requires_issued_owner():
             resolve_frozen_view({**local, **wrong}, packages, ["A"])
     with pytest.raises(ValueError, match="missing/ambiguous"):
         resolve_frozen_view({"page_number": 1, "bbox": box}, packages, ["A"])
+
+
+@pytest.mark.parametrize(("failures", "committed", "expected_success"), [
+    ([], False, True),
+    (["57014"], False, True),
+    (["lost"], True, True),
+    (["lost"] * 3, True, True),
+    (["57014"] * 3, False, False),
+    (["23514"], False, False),
+])
+def test_registry_write_uses_one_identity_and_never_echoes_evidence(monkeypatch, failures, committed, expected_success):
+    from types import SimpleNamespace
+    import json
+    import httpx
+    from postgrest import SyncPostgrestClient
+    from db.detection_audit import DetectionAuditSaveError
+    from use_cases.rfq_processing import _persist_detection_audit_before_file_review
+
+    monkeypatch.setattr("db.detection_audit.time.sleep", lambda delay: None)
+    audit = {"views": ["sample"], "value": "literal"}
+    event = {"operation": "rfq_detection_visual_registry", "raw_usage": audit,
+             "run_id": "test-run", "company_id": "test-company", "duration_seconds": 2.5}
+    keys, saved = [], {}
+    def dispatch(request):
+        if request.method == "GET":
+            assert request.url.params["select"] == "id"
+            assert request.url.params["id"] == "eq." + keys[0]
+            assert request.url.params["run_id"] == "eq.test-run"
+            assert request.url.params["company_id"] == "eq.test-company"
+            return httpx.Response(200, json=[{"id": k} for k in saved])
+        assert request.url.params["on_conflict"] == "id"
+        assert {"return=minimal", "resolution=ignore-duplicates"} <= set(request.headers["prefer"].split(","))
+        row = json.loads(request.content)
+        assert "duration_seconds" not in row
+        assert row["raw_usage"] == {**audit, "duration_seconds": 2.5}
+        keys.append(row["id"])
+        issue = failures[len(keys)-1] if len(keys) <= len(failures) else None
+        if issue is None or (issue == "lost" and committed):
+            saved.setdefault(row["id"], row)
+        if issue == "lost":
+            raise httpx.ReadTimeout("response unavailable")
+        if issue:
+            return httpx.Response(500 if issue == "57014" else 400,
+                                  json={"code": issue, "message": "fixture", "details": None, "hint": None})
+        return httpx.Response(201)
+    with httpx.Client(base_url="https://database.invalid", transport=httpx.MockTransport(dispatch)) as http:
+        pg = SyncPostgrestClient("https://database.invalid", http_client=http)
+        client = SimpleNamespace(table=pg.from_)
+        if expected_success:
+            _persist_detection_audit_before_file_review(client=client, usage_events=[event])
+            assert len(saved) == 1
+        else:
+            with pytest.raises(DetectionAuditSaveError) as failure:
+                _persist_detection_audit_before_file_review(client=client, usage_events=[event])
+            assert failure.value.diagnostics["error_code"] == failures[-1]
+            assert failure.value.diagnostics["write_attempts"] == len(failures)
+    assert len(set(keys)) == 1
+    assert len(keys) == min(3, len(failures) + int(expected_success))
+    assert event["raw_usage"] == audit

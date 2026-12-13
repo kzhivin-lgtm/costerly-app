@@ -265,9 +265,12 @@ def _persist_detection_audit_before_file_review(
     would leave an apparently successful File Review without an analyzable
     Detection decision.
     """
+    from db.detection_audit import DetectionAuditSaveError
     for event in usage_events:
         try:
             insert_agent_usage_event(client, event)
+        except DetectionAuditSaveError:
+            raise
         except Exception as exc:
             raise RuntimeError(
                 "Detection audit could not be saved; File Review was not shown."

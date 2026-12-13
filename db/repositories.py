@@ -157,6 +157,10 @@ def upsert_rfq_detection_result(client: Client, detection_result: dict) -> None:
 
 def insert_agent_usage_event(client: Client, usage_event: dict) -> None:
     """Persist one LLM usage ledger event for cost-efficiency tracking."""
+    if usage_event.get("operation") == "rfq_detection_visual_registry":
+        from db.detection_audit import persist_detection_audit
+        persist_detection_audit(client, usage_event)
+        return
     try:
         client.table("agent_usage_events").insert(usage_event).execute()
     except Exception as exc:

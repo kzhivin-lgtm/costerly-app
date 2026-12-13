@@ -20,7 +20,7 @@ logger.setLevel(logging.INFO)
 
 OBSERVABILITY_SCHEMA_VERSION = "runtime_v1"
 DEFAULT_BUILD_VERSION = "3.2.3"
-LABOR_BUILD_VERSION = "detection-v10.11-b20261213010345-sheet-inventory"
+LABOR_BUILD_VERSION = "detection-v10.11-b20261213100800-audit-write"
 _QUEUE: queue.Queue[dict[str, object]] = queue.Queue(maxsize=1000)
 _SINK_LOCK = threading.Lock()
 _SINK_URL: str | None = None
@@ -312,12 +312,17 @@ def report_runtime_failure(
             trace_id=str(uuid4()), session_id=None, run_id=str(uuid4()), screen="background",
             started_at=time.perf_counter(), build_version=LABOR_BUILD_VERSION,
         )
+    from db.detection_audit import DetectionAuditSaveError
+    audit_failure = isinstance(error, DetectionAuditSaveError)
+    if audit_failure:
+        rfq_run_id = error.run_id
     workflow = {"rfq_run_id": rfq_run_id, "estimate_id": estimate_id, "object_id": object_id}
     trace.event("server.operation_failed", status="error", **(
         {"membership_rejection": error} if isinstance(error, MembershipRequestRejected) else {}
     ), metadata={
         "stage": _safe_name(stage, "unknown"),
         "error_type": _safe_name(type(error).__name__, "Exception"),
+        **(error.diagnostics if audit_failure else {}),
         **{key: value for key, value in workflow.items() if isinstance(value, str) and _WORKFLOW_ID.fullmatch(value)},
     })
 
