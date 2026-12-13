@@ -339,6 +339,47 @@ def improve_local_crops(request, pdf_bytes, ocr, usage, page_number):
         images_by_id[group_id]["source"]["data"] = standard_b64encode(jpeg).decode("ascii")
 
 
+ITEM_REVIEW_BUDGETS = (4096, 8192)
+
+
+def read_item_views(request, images, handoff, pages, schema, record_call):
+    """Only retry an incomplete generation. Never parse partial evidence."""
+    from anthropic import APIError
+    from agents.detection_item_review import RULE, decode_owner_answer
+    from observability.runtime import MembershipRequestRejected
+
+    for attempt, budget in enumerate(ITEM_REVIEW_BUDGETS, start=1):
+        try:
+            response, diagnostics = adapter.create_claude_message_streamed(
+                adapter.get_anthropic_client(), model=request["model"], max_tokens=budget, temperature=0,
+                membership_stage="printed_item_review",
+                system=[{"type":"text","text":RULE}],
+                messages=[{"role":"user","content":[*images, {"type":"text","text":handoff}]}],
+                output_config={"format":{"type":"json_schema","schema":schema}},
+                **{k:request[k] for k in ("max_stream_seconds","cancel_requested") if k in request},
+            )
+        except MembershipRequestRejected as exc:
+            # Do not resubmit an unchanged rejected schema or discard prior groups.
+            return [], {"status": "request_rejected", "attempts": attempt,
+                        "membership_request": exc.receipt}
+        except APIError as exc:
+            raise RuntimeError(type(exc).__name__) from exc
+        summary = adapter.summarize_detection_provider_call(
+            response=response, diagnostics=diagnostics, requested_model=request["model"],
+            prompt_characters=len(RULE), context_characters=len(handoff), image_count=len(images)//2,
+            image_bytes=sum(len(b["source"]["data"])*3//4 for b in images if b["type"]=="image"),
+        )
+        status = response.stop_reason
+        record_call({"stage": "printed_item_review", "pages": pages, "message_id": response.id,
+                     "attempt": attempt, "max_tokens": budget, "stop_reason": status, **summary})
+        if status == "end_turn":
+            rows, receipt = decode_owner_answer(adapter.extract_text_from_claude_response(response), schema)
+            return rows, {**receipt, "attempts": attempt}
+        if status != "max_tokens":
+            break
+    return [], {"status": status, "attempts": attempt}
+
+
 def audit(result):
     return result[2]["raw_usage"]
 
@@ -835,30 +876,14 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError) as exc:
         failures.append({"stage": "recompile", "error_type": type(exc).__name__})
 
-    from agents.detection_item_review import RULE, review_split_items
+    from agents.detection_item_review import review_split_items
+
+    def record_item_call(summary):
+        with lock:
+            calls.append(summary)
 
     def read_mark(images, handoff, pages, schema):
-        from anthropic import APIError
-        try:
-            response, diagnostics = adapter.create_claude_message_streamed(
-                adapter.get_anthropic_client(), model=request["model"], max_tokens=2300, temperature=0,
-                system=[{"type":"text","text":RULE}],
-                messages=[{"role":"user","content":[*images, {"type":"text","text":handoff}]}],
-                output_config={"format":{"type":"json_schema","schema":schema}},
-                **{k:request[k] for k in ("max_stream_seconds","cancel_requested") if k in request},
-            )
-        except APIError as exc:
-            raise RuntimeError(type(exc).__name__) from exc
-        summary = adapter.summarize_detection_provider_call(
-            response=response, diagnostics=diagnostics, requested_model=request["model"],
-            prompt_characters=len(RULE), context_characters=len(handoff), image_count=len(images)//2,
-            image_bytes=sum(len(b["source"]["data"])*3//4 for b in images if b["type"]=="image"),
-        )
-        with lock:
-            calls.append({"stage":"printed_item_review","pages":pages,"message_id":response.id,**summary})
-        answer = (json.loads(adapter.extract_text_from_claude_response(response)).get("item_views",[])
-                  if response.stop_reason=="end_turn" else [])
-        return answer, {"status":response.stop_reason}
+        return read_item_views(request, images, handoff, pages, schema, record_item_call)
 
     item_edges, item_audit = review_split_items(usage=audit(final), request=request, views=views,
                                                canonical=canonical_ids, call=read_mark,
