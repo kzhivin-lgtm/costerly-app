@@ -160,8 +160,30 @@ try {
   results.push('Matching File Review readiness alone releases completion; stale run stays covered.');
 
   await page.evaluate(upload => { document.querySelector('#review').remove(); document.querySelector('#stage-source').innerHTML = ''; document.body.insertAdjacentHTML('beforeend', upload); }, upload);
+  // Streamlit installs the controller again when the user returns to Upload.
+  await page.evaluate(srcdoc => new Promise(resolve => {
+    const guard = document.createElement('iframe');
+    guard.hidden = true;
+    guard.onload = resolve;
+    guard.srcdoc = srcdoc;
+    document.body.appendChild(guard);
+  }), fixture.script);
   await page.locator('input[type=file]').setInputFiles({ name: 'second.pdf', mimeType: 'application/pdf', buffer: Buffer.from('second fixture') });
+  assert.equal(await page.locator('#costerly-upload-processing-shell').count(), 1, 'Second upload after remount');
   assert.equal(await progress(page), 0);
+  await stage(page, 'pre_fusion');
+  await page.clock.runFor(5000);
+  await stage(page, 'discovery_1');
+  await page.clock.runFor(6000);
+  assert.equal(await page.locator('#costerly-upload-processing-shell').count(), 1, 'Second shell cleared by stale callback');
+  const beforeRerender = await progress(page);
+  assert(beforeRerender > 0);
+  await page.evaluate(() => document.querySelector('#stage-source').replaceChildren());
+  await page.clock.runFor(1500);
+  assert(await progress(page) >= beforeRerender, 'Missing stage must not clear progress');
+  await stage(page, 'membership_review');
+  await page.clock.runFor(2000);
+  assert(await progress(page) >= beforeRerender, 'Stage change must not roll progress back');
   await stage(page, 'failed'); await page.clock.runFor(200);
   assert.equal(await page.locator('#costerly-upload-processing-shell').count(), 0);
   assert.equal(await page.evaluate(() => window.__costerlyProcessingElapsedTimerV5), null);

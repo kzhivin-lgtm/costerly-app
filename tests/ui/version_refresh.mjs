@@ -1,5 +1,7 @@
 // Real wrapper/controller/auth component, with synthetic screen markup only.
 import { reportPath, fixturePath, chromeOptions } from './support.mjs';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -88,7 +90,69 @@ async function boot(mode='matching',initialScreen='upload'){
  return page;
 }
 function passed(message){results.push(message);console.log('Passed scenario',results.length,message);}
+// Use the actual Upload controller inside Core. Synthetic postMessage tests
+// below cannot detect a missing producer after a Streamlit remount.
+async function repeatedDrop() {
+ const python = process.env.VIRTUAL_ENV ? resolve(process.env.VIRTUAL_ENV, 'bin/python') : resolve('.venv/bin/python');
+ const fixture = JSON.parse(execFileSync(python, ['tests/ui/processing_fixture.py'], { encoding: 'utf8' }));
+ const page = await boot();
+ await matched(page);
+ const frame = await coreFrame(page);
+ await page.evaluate(() => {
+   Object.defineProperty(document, 'hidden', {configurable:true, value:true});
+   document.dispatchEvent(new Event('visibilitychange'));
+   window.uploadCycles = [];
+   addEventListener('message', ({data}) => {
+     if (data?.type === 'costerly:rfq-upload-selected') window.uploadCycles.push(data.cycleId);
+   });
+ });
+ for (const attempt of [1, 2]) {
+   await frame.evaluate(async ({script, attempt}) => {
+     const root = document.querySelector('#content');
+     root.innerHTML = '<div class="upload-screen-active"><section data-testid="stFileUploaderDropzone"><input type="file"></section></div><div id="stage"></div>';
+     const guard = document.createElement('iframe');
+     guard.hidden = true;
+     await new Promise(resolve => {
+       guard.onload = resolve;
+       guard.srcdoc = script;
+       root.appendChild(guard);
+     });
+     const files = new DataTransfer();
+     files.items.add(new File(['offline'], 'upload-' + attempt + '.pdf', {type:'application/pdf'}));
+     root.querySelector('section').dispatchEvent(new DragEvent('drop', {bubbles:true, dataTransfer:files}));
+   }, {script:fixture.script, attempt});
+   const shell = frame.locator('#costerly-upload-processing-shell');
+   assert.equal(await shell.count(), 1, 'Missing immediate loading shell on drop ' + attempt);
+   const stage = name => frame.evaluate(html => {
+     document.querySelector('#stage').innerHTML = html;
+     document.querySelector('#stage .post-upload-stage').dataset.processingStageStartedAtMs = String(Date.now());
+   }, fixture.stages[name]);
+   await stage('membership_review');
+   await page.waitForFunction(() => />[1-9][0-9]?<\/text>/.test(decodeURIComponent(document.querySelector('link[rel="icon"]').href)));
+   if (attempt === 1) {
+     await stage('failed');
+     await shell.waitFor({state:'detached'});
+     await page.waitForFunction(() => decodeURIComponent(document.querySelector('link[rel="icon"]').href).includes('#D93025'));
+   } else {
+     await stage('complete');
+     await frame.evaluate(() => {
+       document.querySelector('.upload-screen-active').remove();
+       document.querySelector('#content').insertAdjacentHTML('beforeend',
+         '<div id="costerly-file-review-screen-active"></div><div class="file-review-summary-card-marker" data-file-review-run-id="processing-run-1"></div>' +
+         '<div class="file-review-detected-title">Items</div><div class="st-key-costerly_header_controls"><button>New Estimate</button><button>Profile</button></div>');
+     });
+     await shell.waitFor({state:'detached'});
+     await page.waitForFunction(() => decodeURIComponent(document.querySelector('link[rel="icon"]').href).includes('#188038'));
+   }
+ }
+ const cycles = await page.evaluate(() => window.uploadCycles);
+ assert.equal(cycles.length, 2);
+ assert(cycles[0] && cycles[1] && cycles[0] !== cycles[1]);
+ await page.close();
+ passed('Repeated drops after remount send real progress, failure and matching success to the hidden tab');
+}
 try{
+ await repeatedDrop();
  const tab = await boot('matching', 'processing');
  await matched(tab);
  const rfqFrame = await coreFrame(tab);
