@@ -4370,7 +4370,13 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     // never a shell-to-screen progress reset.
                     if (!runToken) return null;
                     let state = window[STAGE_PROGRESS_STATE_KEY];
-                    if (!state || state.runToken !== runToken) {
+                    // beginUploadCycle resets this state. A remount in the
+                    // current upload must keep its clock and stage anchors.
+                    if (state && state.runToken !== runToken) {
+                        state.runToken = runToken;
+                        state.finalization = null;
+                    }
+                    if (!state) {
                         const preUpload = window[PRE_UPLOAD_PROGRESS_STATE_KEY];
                         state = {
                             runToken,
@@ -4469,7 +4475,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 }
 
                 function phaseProgress(stage) {
-                    if (!stage) return 0;
+                    if (!stage) return window[STAGE_PROGRESS_STATE_KEY]?.highestPercent || 0;
                     const state = progressState(stage);
                     if (!state) {
                         // Upload has been accepted by the browser but has not
@@ -4479,7 +4485,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         const preUpload = window[PRE_UPLOAD_PROGRESS_STATE_KEY] || {
                             highestPercent: 0,
                         };
-                        const target = Math.min(8, elapsed * 0.5);
+                        const target = Math.max(window[STAGE_PROGRESS_STATE_KEY]?.highestPercent || 0, Math.min(8, elapsed * 0.5));
                         preUpload.highestPercent = Math.max(
                             Number(preUpload.highestPercent || 0), target
                         );
@@ -4491,7 +4497,8 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                             ? advanceFinalization(state)
                             : state.highestPercent;
                     }
-                    const plan = processingPlan(stage);
+                    const plan = processingPlan(stage) || state.lastPlan;
+                    if (plan) state.lastPlan = plan;
                     if (!plan) {
                         // Before Fusion the only known file fact is page count.
                         // Fusion has not told us the request shape yet. Give a
@@ -4500,7 +4507,8 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         const startedAt = Number(
                             stage.dataset.processingStageStartedAtMs || Date.now()
                         );
-                        const elapsed = Math.max(0, (Date.now() - startedAt) / 1000);
+                        state.preparationStart ??= startedAt;
+                        const elapsed = Math.max(0, (Date.now() - state.preparationStart) / 1000);
                         const pageCount = Math.max(
                             1, Number(stage.dataset.processingPageCount || 1)
                         );
@@ -4522,13 +4530,49 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     const activeStageIndex = plan.stages.findIndex(
                         (item) => String(item.id || '') === activeStageId
                     );
-                    if (activeStageIndex < 0) return state.highestPercent;
-
                     const stageDurations = plan.stages.map((item) => Math.max(
                         0.1, Number(item.expected_seconds || 0.1)
                     ));
                     const totalDuration = stageDurations.reduce((sum, value) => sum + value, 0);
                     if (!totalDuration) return state.highestPercent;
+
+                    // Registry assembly may be followed by long local readings.
+                    // Keep a single budget from Membership through that work.
+                    // Only actual Registry completion and saving unlock the tail.
+                    const review = plan.stages.findIndex(item => item.id === 'membership_review');
+                    const done = activeStageId === 'registry_done';
+                    if (state.review || (review >= 0 && (activeStageIndex >= review || done))) {
+                        const now = browserElapsedSeconds();
+                        if (!state.review) {
+                            const spent = stageDurations.slice(0, Math.max(0, review)).reduce((a,b) => a+b, 0);
+                            state.review = {
+                                start: now, from: state.highestPercent,
+                                floor: 100 * spent / totalDuration,
+                                seconds: Math.max(1, totalDuration - spent)
+                            };
+                        }
+                        const r = state.review;
+                        const age = Math.max(0, now - r.start);
+                        const floor = Math.max(r.from, Math.min(90, r.floor));
+                        // Catch up in one second for minute-long estimates.
+                        // Give longer documents room to ease into the next stage.
+                        const catchSeconds = Math.max(.75, Math.min(12, (totalDuration / 60) ** 2));
+                        const catchUp = Math.min(1, age / catchSeconds);
+                        const pace = 1 - Math.exp(-age / r.seconds);
+                        let target = r.from + (floor - r.from) * catchUp + (96 - floor) * pace;
+                        if (done && !state.done) state.done = {at: now, from: state.highestPercent};
+                        if (state.done) {
+                            const gap = Math.max(0, 97 - state.done.from);
+                            const elapsed = Math.max(0, now - state.done.at);
+                            target = Math.max(target, state.done.from + gap *
+                                (1 - Math.exp(-elapsed / Math.max(2, gap / 4))));
+                        }
+                        if (activeStageId === 'saving' && !state.saving) state.saving = {at: now, from: state.highestPercent};
+                        if (state.saving) target = Math.max(target, state.saving.from + (98.5 - state.saving.from) *
+                            (1 - Math.exp(-Math.max(0, now - state.saving.at) / 3.2)));
+                        return advanceProgress(state, target);
+                    }
+                    if (activeStageIndex < 0) return state.highestPercent;
 
                     const completedDuration = stageDurations
                         .slice(0, activeStageIndex)
@@ -4562,6 +4606,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                             ))
                             : 1;
                         state.stageExpectedSeconds = stageDurations[activeStageIndex] * observedMultiplier;
+                        state.stageOrigin = state.highestPercent;
                         state.stageDisplayFloor = Math.max(
                             100 * completedDuration / totalDuration,
                             Number(state.highestPercent || 0)
@@ -4580,9 +4625,10 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     const from = Math.max(stageFloor, Number(state.stageDisplayFloor || 0));
                     const age = Math.max(0, fullLapElapsedSeconds - state.observedStageStartedAtElapsed);
                     const approachSeconds = Math.max(1, Number(state.stageExpectedSeconds || 1) * 0.35);
-                    const calculated = from + Math.max(0, stageCeiling - from) * (
+                    const expected = from + Math.max(0, stageCeiling - from) * (
                         age / (age + approachSeconds)
                     );
+                    const calculated = Math.min(expected, state.stageOrigin + age * 3);
                     return advanceProgress(state, calculated);
                 }
 

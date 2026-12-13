@@ -12144,6 +12144,20 @@ def run_anthropic_detection_visual_registry_agent(
         comparison.enrich(ocr_package, proposal_for_review["visual_groups"], source_facts)
     if (ocr_package or {}).get("evidence", {}).get("paired_ocr"):
         source_facts = build_detection_page_evidence_inventory(ocr_package)
+    dispute_audit = {"status": "not_needed", "regions": []}
+    if (ordinary_haiku_discovery and hooks.membership_inventory is not None
+            and document_category == "ordinary_object_set" and (ocr_package or {}).get("evidence", {}).get("paired_ocr")):
+        from agents.detection_disputed_readings import candidates, crop_slots, settle, transcribe
+        conflicts = candidates(source_facts, proposal_for_review["visual_groups"])
+        if conflicts:
+            blocks = crop_slots(conflicts, file_bytes, review_coordinate_frames,
+                                ocr_package["evidence"]["paired_ocr"].get("directions") or {})
+            answers, dispute_audit = transcribe(blocks, review_model, stream_message)
+            excluded, dispute_audit["regions"] = settle(conflicts, blocks, answers)
+            # The immutable OCR inventory still contains all literal variants.
+            # Keep its issued IDs even when some are ineligible for Membership.
+            source_facts = [f for f in source_facts if f["fact_id"] not in excluded]
+            caption_source_facts = [f for f in caption_source_facts if f["fact_id"] not in excluded]
     projection_audit = []
     if ordinary_haiku_discovery and hooks.membership_inventory is not None:
         from agents.detection_projections import prepare_projections
@@ -12189,7 +12203,6 @@ def run_anthropic_detection_visual_registry_agent(
         visual_groups=proposal_for_review["visual_groups"],
         conflict_decisions=v75_conflict_resolver_audit.get("decisions", []),
     )
-    v714_conflict_membership_active = bool(v714_required_conflict_pairs)
     if document_scope_enabled:
         document_scope, document_scope_validation_error = (
             validate_optional_detection_v611_document_scope(
@@ -12209,8 +12222,15 @@ def run_anthropic_detection_visual_registry_agent(
             if group.get("evidence_class") == "object_evidence"
         ]) <= DETECTION_V69_RECONCILIATION_MAX_ISLANDS
     )
+    ordinary_groups = (ordinary_haiku_discovery and hooks.membership_inventory is not None
+                       and document_category == "ordinary_object_set"
+                       and not sparse_pair_review and not v69_criteria_reconciliation_active)
+    # Two recovered views on one sheet are a local question. Their discovery
+    # route must not change the labels, prompt or grammar of ordinary Membership.
+    if ordinary_groups and v714_required_conflict_pairs:
+        v714_conflict_membership_audit["route"] = "focused"
     v714_conflict_membership_active = bool(
-        v714_required_conflict_pairs and not v69_criteria_reconciliation_active
+        v714_required_conflict_pairs and not ordinary_groups and not v69_criteria_reconciliation_active
     )
     v845_global_batched_assembly_scope_active = (
         should_use_detection_v845_global_batched_assembly_scope(
@@ -12321,9 +12341,6 @@ def run_anthropic_detection_visual_registry_agent(
             view_crops=membership_crops,
             page_context_images=review_page_context_images,
         )
-    ordinary_groups = (ordinary_haiku_discovery and hooks.membership_inventory is not None
-                       and document_category == "ordinary_object_set" and not split_membership
-                       and not sparse_pair_review and not v69_criteria_reconciliation_active)
     standard_membership_evidence = ordinary_groups or document_category in {"ordinary_object_set", "assembly_set"} and not (
         split_membership or sparse_pair_review
         or v69_criteria_reconciliation_active or v714_conflict_membership_active
@@ -13187,6 +13204,7 @@ def run_anthropic_detection_visual_registry_agent(
         "representation_kind_normalization_audit": representation_kind_normalization_audit,
         "v5_9_proposal_decision_audit": proposal_model_payload,
         "v5_9_review_decision_audit": copy.deepcopy(review_raw_payload),
+        "ocr_disputes": dispute_audit,
         "membership_view_labels": dict(review_aliases),
         "scoped_reference_issues": scoped_reference_issues,
         "membership_contract": "technical_groups" if pair_mode else "combined_review",
@@ -14373,6 +14391,8 @@ def run_anthropic_detection_visual_registry_agent(
         for attempt in diagnostics["v6_41_review_truncation_retry"]["attempts"]
         if (attempt.get("membership_grammar_retry") or {}).get("conflict_call")
     )
+    if "provider" in dispute_audit:
+        provider_call_usages.append(dispute_audit["provider"])
     provider_call_usages.extend(row["provider"] for row in detail_calls if "provider" in row)
     provider_call_usages.extend(row["provider"] for row in role_review_audit if "provider" in row)
     provider_call_usages.extend(

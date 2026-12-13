@@ -869,7 +869,7 @@
               processingTitleFinished = true;
             } else if (value === null && !processingTitleFinished) tabProgress = null;
             else if (!processingTitleFinished && Number.isInteger(value) && value >= 0 && value <= 99)
-              tabProgress = value + "%";
+              tabProgress = Math.max(value, Number.parseInt(tabProgress, 10) || 0) + "%";
             drawTabTitle();
             return;
           }

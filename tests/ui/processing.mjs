@@ -101,6 +101,25 @@ try {
     await page.close();
   }
 
+  const dense = await boot();
+  await stage(dense, 'pre_fusion'); await dense.clock.runFor(8000);
+  await stage(dense, 'discovery_1'); await dense.clock.runFor(24000);
+  await stage(dense, 'membership_review'); await dense.clock.runFor(8000);
+  let prior = await progress(dense);
+  for (const id of ['registry_assembly', 'pre_fusion', 'registry_assembly', 'registry_done', 'saving']) {
+    await stage(dense, 'membership_review');
+    await dense.evaluate(id => {
+      const node = document.querySelector('#stage-source .post-upload-stage');
+      node.dataset.processingStageId = id;
+      if (id === 'pre_fusion') node.dataset.processingRunToken = 'remount';
+    }, id);
+    await dense.clock.runFor(4000);
+    const now = await progress(dense);
+    assert(now > prior && now < 99, 'Local review or remount stalled/regressed: ' + [id, prior, now]);
+    prior = now;
+  }
+  await dense.close();
+
   const multiple = await boot();
   await stage(multiple, 'pre_fusion'); await multiple.clock.runFor(8000);
   await stage(multiple, 'discovery_1');

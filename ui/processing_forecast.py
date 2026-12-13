@@ -248,6 +248,8 @@ def stage_progress_floor(plan: dict[str, Any] | None, stage_id: str | None) -> f
     total = sum(max(0.0, float(row.get("expected_seconds") or 0)) for row in stages)
     if total <= 0:
         return 0.0
+    if stage_id == "registry_done":
+        stage_id = "saving"
     completed = 0.0
     for row in stages:
         if str(row.get("id") or "") == stage_id:

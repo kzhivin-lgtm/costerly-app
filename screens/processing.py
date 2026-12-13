@@ -152,7 +152,8 @@ def render_processing_screen(company_id: str, *, trace=None) -> None:
                 "Membership review retry 1": "membership_review",
                 "Registry assembly started": "registry_assembly",
                 "Saving results": "saving",
-            }.get(label, "pre_fusion")
+                "Detection Registry completed": "registry_done",
+            }.get(label, phase_state["stage_id"])
 
         def update_phase(
             label: str,

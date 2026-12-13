@@ -65,10 +65,10 @@ PAIR_RULE = (
 LOCAL_RULE = """Resolve only the listed pairs, using the page as context and each supplied crop as a fixed view.
 Check each candidate against every member and the assembled construction together.
 Existing groups are comparison context. Only answer the requested pairs.
-Return one row per requested pair. Use same, different, reference or unresolved.
-Use the issued view tokens on its Compare line when available. Copy only issued source IDs exactly.
-If you cannot support a verdict, return unresolved with an empty source_fact_ids list.
-For same, describe distinctive corresponding topology or geometry in both crops and cite both exact view references.
+Answer each P slot only for its printed pair. Use same, different, reference or unresolved.
+Set both_visible true only when the two endpoint crops themselves show your evidence.
+For same, describe corresponding distinctive topology or geometry in both crops.
+If support is unclear, use unresolved. Do not copy identifiers into the observations.
 For a reference explain the callout. Different requires a specific contradiction; unresolved means evidence is insufficient.
 Dimensions on different physical axes can differ. A shared plan can reference multiple items.
 Keep independent products separate. Never infer ownership from a shared page or a single number."""
@@ -160,6 +160,67 @@ def inventory_of(request):
         for line in blocks[-1]["text"].splitlines() if (match := QUEUE_ROW.fullmatch(line))
     }
     return views, queue
+
+
+FOCUSED_LIMIT = 6
+
+
+def local_admission_questions(questions, usage, views, canonical, components):
+    """A recovered pair is already examined in the primary same-sheet queue.
+    Route only unjoined endpoints to the existing local reader, exactly once.
+    """
+    audit = usage.get("v7_14_conflict_membership", {})
+    if audit.get("route") != "focused":
+        return
+    owners = {v: i for i, group in enumerate(components) for v in group}
+    labels = usage.get("membership_view_labels", {})
+    for row in audit["required_pairs"]:
+        a, b = sorted(labels.get(row[k], row[k]) for k in ("group_id_a", "group_id_b"))
+        if a == b or a not in views or b not in views or views[a][0] != views[b][0]:
+            continue
+        ids = (canonical.get(a), canonical.get(b))
+        if all(x in owners for x in ids) and owners[ids[0]] != owners[ids[1]]:
+            questions.setdefault(views[a][0], {}).setdefault((a, b), "Two recovered technical views")
+
+
+def pair_slots(questions):
+    if not 1 <= len(questions) <= FOCUSED_LIMIT:
+        raise ValueError("Focused review requires a bounded nonempty pair set")
+    slots = {f"P{i}": pair for i, pair in enumerate(questions, 1)}
+    fields = {"verdict": {"type": "string", "enum": ["same", "different", "reference", "unresolved"]},
+              "both_visible": {"type": "boolean"}, "topology": {"type": "string"}, "geometry": {"type": "string"}}
+    answer = {"type": "object", "additionalProperties": False, "required": list(fields), "properties": fields}
+    return slots, {"type": "object", "additionalProperties": False,
+                   "required": list(slots), "properties": dict.fromkeys(slots, answer)}
+
+
+def pair_answers(data, slots, issued, visible, decisions):
+    """Bind the two issued crop references in code only for witnessed observations."""
+    positive = []
+    for key, pair in slots.items():
+        row = data.get(key) if isinstance(data, dict) else None
+        if row is None:
+            continue
+        receipt = decisions[pair]
+        if (not isinstance(row, dict) or set(row) != {"verdict", "both_visible", "geometry", "topology"}
+                or row["verdict"] not in ("same", "different", "reference", "unresolved")
+                or not all(isinstance(row[k], str) for k in ("geometry", "topology"))
+                or type(row["both_visible"]) is not bool):
+            receipt.update(status="invalid_slot", verdict="unresolved")
+            continue
+        witness = row["topology"].strip() or row["geometry"].strip()
+        refs = ["registry_view:" + v for v in pair]
+        if row["verdict"] != "unresolved" and (
+            not row["both_visible"] or not witness or not set(pair) <= visible or not set(refs) <= issued
+            or (row["verdict"] == "same" and ABSENT_PROOF.search(witness))
+        ):
+            receipt.update(status="incomplete", verdict="unresolved")
+            continue
+        receipt.update(status="answered", verdict=row["verdict"], witness=witness, slot=key)
+        if row["verdict"] == "same":
+            positive.append(dict(view_ids=list(pair), source_fact_ids=refs,
+                                 topology=row["topology"], geometry=row["geometry"]))
+    return positive
 
 
 def focused_page_questions(usage, views, canonical, queue, components):
@@ -472,6 +533,18 @@ class RegistryReplayError(RuntimeError):
     """A derived compile requested evidence outside the current RFQ."""
 
 
+def compatible_additions(base, additions, negatives, ledger):
+    """Apply local exclusions to new links, preserving all previously accepted edges."""
+    if not negatives or not additions:
+        return additions
+    from agents.detection_group_evidence import protect_partition
+    trace = []
+    kept = protect_partition([*base, *additions], {}, trace, negatives)
+    ledger.setdefault("local_exclusions", []).extend(trace)
+    accepted = {edge_endpoints(e) for e in kept if e["relationship"] == "same_object_view"}
+    return [e for e in additions if edge_endpoints(e) in accepted]
+
+
 def preserves_components(before, after, blocked):
     """Reject only new conflicts, including indirect joins through another component."""
     old = {v:i for i,g in enumerate(before) for v in g}
@@ -514,7 +587,14 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                     )
             if stage == "membership" and not is_technical_request(request):
                 prepared = primary_request(request, views=structured["views"], conflict_matrix=structured["matrix"])
-        response, diagnostics = adapter.create_claude_message_streamed(client, **prepared)
+        try:
+            response, diagnostics = adapter.create_claude_message_streamed(client, **prepared)
+        except (RuntimeError, OSError, adapter.anthropic.APIError) as exc:
+            # A failed optional reading must remain unavailable during recompilation.
+            if request.get("membership_stage") == "ocr_dispute":
+                with lock:
+                    records[request_hash(request)].append((None, exc))
+            raise
         if stage == "membership" and response.stop_reason == "end_turn":
             local_renders = same_sheet_render_ids(prepared, views=structured["views"])
             if local_renders:
@@ -611,6 +691,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 if not queue:
                     raise RegistryReplayError("A registry request changed during current-run recompilation.")
                 index, (response, diagnostics) = queue.popleft()
+                if response is None and isinstance(diagnostics, Exception):
+                    raise diagnostics
             return (derived if (key, index) == (membership_hash, membership_index) else response), diagnostics
 
         def verify_inventory(views, queue, matrix):
@@ -636,6 +718,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         return result
 
     focused_decisions = []
+    negatives = set()
     deferred_focus = []
     technical_only = is_technical_request(request)
     def review(page, questions, usage):
@@ -660,9 +743,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         lines = [line for line in content[-1]["text"].splitlines() if not QUEUE_ROW.fullmatch(line)]
         fields = prepared["output_config"]["format"]["schema"]["properties"]["same_page_witnesses"]["items"]
         issued = set(fields["properties"]["source_fact_ids"]["items"]["enum"])
-        for (a, b), reason in questions.items():
-            citations = [ref for view in (a, b) if (ref := f"registry_view:{view}") in issued]
-            lines.append(f"Compare {a} and {b}: {reason}. Issued view evidence: {', '.join(citations)}.")
+        slots, schema = pair_slots(questions)
+        visible = {match[1] for label in images[::2] if (match := VIEW_IMAGE_LABEL.fullmatch(label["text"]))}
+        for key, (a, b) in slots.items():
+            lines.append(f"{key}: Compare {a} and {b}: {questions[a, b]}.")
         for group in owners:
             members = sorted(v for v in marked if canonical_ids.get(v) in group)
             if len(members) > 1:
@@ -670,13 +754,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         lines.append(dimensional_review_context(usage, canonical_ids, views, requested, page, marked))
         prepared["messages"][0]["content"] = [*images, {"type": "text", "text": "\n".join(lines)}]
         prepared["system"] = [{"type": "text", "text": LOCAL_RULE}]
-        schema = prepared["output_config"]["format"]["schema"]
-        witnesses = schema["properties"]["same_page_witnesses"]
-        fields = witnesses["items"]
-        fields["properties"]["verdict"] = {"type": "string", "enum": ["same", "different", "reference", "unresolved"]}
-        fields["required"].append("verdict")
-        schema["properties"] = {"same_page_witnesses": witnesses}
-        schema["required"] = ["same_page_witnesses"]
+        prepared["output_config"]["format"]["schema"] = schema
         decisions = {pair: {"page": page, "views": list(pair), "reason": reason, "status": "missing"}
                      for pair, reason in questions.items()}
         step = "render_crops"
@@ -700,43 +778,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 return []
             step = "decode_pair_rows"
             data = json.loads(adapter.extract_text_from_claude_response(response))
-            rejected = set(diagnostics.get("invalid_reference_rows", ()))
-            positive = {}
-            for index, row in enumerate(data["same_page_witnesses"]):
-                pair = tuple(sorted(v.removeprefix("registry_view:") for v in row["view_ids"]))
-                if pair not in decisions:
-                    continue
-                decision = decisions[pair]
-                if decision["status"] != "missing":
-                    decision.update(status="duplicate", verdict="unresolved")
-                    positive.pop(pair, None)
-                    continue
-                foreign_citations = [ref for ref in row["source_fact_ids"]
-                                     if not isinstance(ref, str) or (ref.startswith("registry_view:")
-                                         and ref.removeprefix("registry_view:") not in pair)]
-                if index in rejected or foreign_citations:
-                    decision.update(status="invalid_reference", verdict="unresolved")
-                    continue
-                witness = (row["topology"] or row["geometry"]).strip()
-                if row["verdict"] in {"different", "reference"} and not witness:
-                    decision.update(status="incomplete", verdict="unresolved")
-                    continue
-                decision.update(status="answered", verdict=row["verdict"], witness=witness)
-                if row["verdict"] == "same":
-                    positive[pair] = row
-            step = "validate_pair_proof"
-            # A paired reading can cite the two crops directly or cite issued OCR facts
-            # owned by each crop. Resolve both forms to the same checked view witnesses.
-            by_view = {p["visual_group_id"]: set(p.get("source_fact_ids") or ())
-                       for p in usage["view_evidence_packages"]}
-            for pair, witness_row in positive.items():
-                refs = set(witness_row["source_fact_ids"])
-                for view in pair:
-                    ref = "registry_view:" + view
-                    if ref in issued and refs.intersection(by_view.get(canonical_ids[view], ())):
-                        if ref not in refs:
-                            witness_row["source_fact_ids"].append(ref)
-            hypotheses = candidate_hypotheses({"same_page_witnesses": list(positive.values())}, pages, views, requested)
+            positive = pair_answers(data, slots, issued, visible, decisions)
+            hypotheses = candidate_hypotheses({"same_page_witnesses": positive}, pages, views, requested)
             return normalize_local_membership_hypotheses(hypotheses, marked, review_aliases)
         except (RuntimeError, ValueError, KeyError) as exc:
             failure = {"stage": "focused_pair_review", "step": step, "pages": [page],
@@ -802,6 +845,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         if technical_only:
             from agents.detection_membership_v11 import targeted_questions
             unresolved, deferred_focus = targeted_questions(unresolved, intermediate_usage, views, canonical_ids)
+        local_admission_questions(unresolved, intermediate_usage, views, canonical_ids, components)
         if unresolved:
             if stage_callback:
                 stage_callback("Focused membership pair review")
@@ -823,10 +867,12 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             jobs = []
             for page, questions in sorted(unresolved.items()):
                 pairs = sorted(questions)
-                for start in range(0, len(pairs), 6):
-                    jobs.append((page, {pair: questions[pair] for pair in pairs[start:start+6]}))
+                for start in range(0, len(pairs), FOCUSED_LIMIT):
+                    jobs.append((page, {pair: questions[pair] for pair in pairs[start:start+FOCUSED_LIMIT]}))
             with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
                 local = list(pool.map(review_local, jobs))
+            negatives = {tuple(sorted(canonical_ids[v] for v in row["views"])) for row in focused_decisions
+                         if row.get("status") == "answered" and row.get("verdict") in {"different", "reference"}}
             facts = []
             for rows in local:
                 for hypothesis in rows:
@@ -860,13 +906,12 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                         [edge for edge in local_graph if edge["relationship"] == "same_object_view"],
                         local_components, projection_sets=complete_projection_sets,
                     )
+                    accepted_recovery[:] = compatible_additions(base, accepted_recovery, negatives, ledger)
                     recovered_pairs = {edge_endpoints(edge) for edge in accepted_recovery}
                     ledger["local_membership_recovery"] = accepted_recovery
                     return [edge for edge in base if edge_endpoints(edge) not in recovered_pairs] + accepted_recovery, ledger
 
                 candidate = recompile(payload, compile_semantics=validate_local, compile_merge=merge_local)
-                negatives = {tuple(canonical_ids[v] for v in row["views"]) for row in focused_decisions
-                             if row.get("status") == "answered" and row.get("verdict") in {"different","reference"}}
                 if preserves_components(components, technical_components(audit(candidate)), negatives):
                     final = candidate
                     final_recipe = (deepcopy(payload), validate_local, merge_local)
@@ -901,6 +946,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             base = [e for e in base if e["relationship"] != "same_object_view" or edge_endpoints(e) not in forbidden]
             prior = {edge_endpoints(e) for e in base if e["relationship"]=="same_object_view"}
             added = [e for e in item_edges if edge_endpoints(e) not in prior | forbidden]
+            added = compatible_additions(base, added, negatives | forbidden, ledger)
             return [*base, *added], {**ledger, "printed_item_edges":added}
 
         try:
@@ -932,8 +978,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     blocked = forbidden | {
         edge_endpoints(row) for row in conflict_verdicts if row["disposition"] == "different_objects"
     }
-    blocked.update(tuple(sorted(canonical_ids[vid] for vid in row["views"])) for row in focused_decisions
-                   if row.get("status") == "answered" and row.get("verdict") in {"different", "reference"})
+    blocked.update(negatives)
     answered = {tuple(sorted(canonical_ids[vid] for vid in row["views"]))
                 for row in focused_decisions if row["status"] == "answered"}
     # A deferred comparison is not a new question for a different retry queue.
@@ -1000,13 +1045,14 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             )
             existing = {edge_endpoints(edge) for edge in base if edge["relationship"] == "same_object_view"}
             new_edges = [edge for edge in supported if edge_endpoints(edge) not in existing | blocked]
+            new_edges = compatible_additions(base, new_edges, blocked, ledger)
             pair_review["proposed_edges"] = [edge_endpoints(edge) for edge in new_edges]
             return [*base, *new_edges], ledger
 
         try:
-            candidate = recompile(saved_payload, compile_semantics=validate_pairs, compile_merge=merge_pairs)
             blocked |= {edge_endpoints(entry["pair"]) for entry in pair_decisions
                         if entry["status"] == "reviewed" and entry["decision"]["verdict"] == "different"}
+            candidate = recompile(saved_payload, compile_semantics=validate_pairs, compile_merge=merge_pairs)
             previous_edges = {edge_endpoints(edge) for edge in final_audit["accepted_merge_edges"]}
             current_edges = {edge_endpoints(edge) for edge in audit(candidate)["accepted_merge_edges"]}
             new_components = [set(row["visual_group_ids"]) for row in audit(candidate)["proof_graph_components"]]
