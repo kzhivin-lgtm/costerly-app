@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import base64
 import html
+import os
 import re
 import time
 from pathlib import Path
@@ -257,10 +258,14 @@ def build_locked_naming_input(
     return locked
 
 
-def ensure_unique_object_ids(detected_objects: list[dict[str, Any]]) -> None:
+def ensure_unique_object_ids(detected_objects: list[dict[str, Any]]) -> dict[str, str]:
     """Assign position-locked transport IDs without changing objects or labels."""
+    published_ids = {}
     for position, item in enumerate(detected_objects, start=1):
-        item["object_id"] = f"object-{position:03d}"
+        object_id = f"object-{position:03d}"
+        published_ids[item.get("object_id", "")] = object_id
+        item["object_id"] = object_id
+    return published_ids
 
 
 def ensure_provisional_object_names(detected_objects: list[dict[str, Any]]) -> None:
@@ -448,6 +453,34 @@ def _bind_visual_cues_to_source_crops(
         if group_id and crop_page > 0 and crop_page == evidence_page:
             evidence["visual_group_id"] = group_id
     return result
+
+
+def isolate_naming_rows(locked_objects, result):
+    """Only accept a unique proposal for a published ID. Never match by position."""
+    expected = [item["object_id"] for item in locked_objects]
+    if len(set(expected)) != len(expected) or not all(expected):
+        raise ValueError("Naming requires unique, nonempty published IDs")
+    rows = result.get("names")
+    if not isinstance(rows, list):
+        raise ValueError("Naming result must contain a names array")
+    buckets = {oid: [] for oid in expected}
+    issues = []
+    for position, row in enumerate(rows):
+        oid = row.get("object_id") if isinstance(row, dict) else None
+        if not isinstance(oid, str) or oid not in buckets:
+            issues.append({"row": position, "reason": "unissued_id"})
+        else:
+            buckets[oid].append(row)
+    ordered = []
+    for oid, matches in buckets.items():
+        if len(matches) == 1:
+            ordered.append(matches[0])
+        else:
+            issues.append({"object_id": oid, "reason": "duplicate_id" if matches else "missing_id"})
+            # Existing validation keeps the current user-facing name for an empty category.
+            ordered.append({"object_id": oid, "name_en": "", "name_original": ""})
+    result["names"] = ordered
+    return issues
 
 
 def validate_locked_name_mapping(
@@ -739,8 +772,12 @@ def run_naming_lab_call(
         except (json.JSONDecodeError, RuntimeError) as retry_error:
             raise NamingResponseError(retry_error, model=model, attempts=attempts) from retry_error
     duration_seconds = round(time.perf_counter() - started, 3)
+    issues = isolate_naming_rows(locked_objects, result) if os.getenv("COSTERLY_DETECTION_V11") == "1" else []
     result = _bind_visual_cues_to_source_crops(result, object_source_crops_by_id)
     validation = validate_locked_name_mapping(locked_objects, result)
+    if issues:
+        validation["id_issues"] = issues
+        validation["accepted"] = False
     return {
         "lab_version": NAMING_LAB_VERSION,
         "model": str(getattr(response, "model", None) or model),

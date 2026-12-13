@@ -824,9 +824,10 @@ def process_uploaded_rfq(
     naming_future = None
     document_identity_future = None
     locked_objects = None
-    original_object_ids = [item["object_id"] for item in detection_result["detected_objects"]]
+    object_id_mapping = detection_result.pop("_published_object_ids", None)
     if detection_naming_split_enabled() and detection_result["detected_objects"]:
-        ensure_unique_object_ids(detection_result["detected_objects"])
+        if object_id_mapping is None:
+            object_id_mapping = ensure_unique_object_ids(detection_result["detected_objects"])
         ensure_provisional_object_names(detection_result["detected_objects"])
         # Source codes are useful Naming evidence, but not an interim File
         # Review label. Keep persisted Detection objects neutral until terminal
@@ -843,9 +844,8 @@ def process_uploaded_rfq(
             naming_source_objects,
             ocr_package,
         )
-    object_id_mapping = dict(zip(
-        original_object_ids, (item["object_id"] for item in detection_result["detected_objects"]), strict=True,
-    ))
+    if object_id_mapping is None:
+        object_id_mapping = {obj["object_id"]: obj["object_id"] for obj in detection_result["detected_objects"]}
     for usage_event in usage_events:
         raw = usage_event.get("raw_usage") or {}
         if usage_event.get("operation") == "rfq_detection_visual_registry":

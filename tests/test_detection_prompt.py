@@ -69,17 +69,18 @@ def test_v5_10_11_separates_full_page_discovery_from_membership_review():
     assert "Do\nnot narrate the inspection" in proposal_prompt
     assert "one compact `page_coverage` record for every supplied page" in proposal_prompt
     assert "evidence envelope" in proposal_prompt
-    assert "fixed visual-Island inventory" in review_prompt
-    assert "without brackets" in review_prompt
-    assert "cannot create,\nremove, split, reclassify" in review_prompt
-    assert "registry_view:<View ID>" in review_prompt
+    assert "Group the fixed Views" in review_prompt
+    assert "Keep all IDs, boundaries and classes fixed." in review_prompt
+    assert "Copy the exact ID without display brackets" in review_prompt
+    assert "list the exact View IDs for both endpoints" in review_prompt
+    assert "runtime forms the visual source" in review_prompt
     assert DETECTION_VISUAL_REGISTRY_PROMPT_VERSION == (
         "detection_v6_57_compact_discovery_deterministic_output_budget"
     )
     assert "presentation_render" in proposal_prompt
     assert "solid shaded surfaces" not in proposal_prompt
     assert "solid shaded surfaces" in load_detection_v5_proposal_prompt(ada_shaded_render_rule=True)
-    assert "render-only hypothesis" in review_prompt
+    assert "Omit render-only hypotheses." in " ".join(review_prompt.split())
 
 
 def test_v842_is_the_runtime_label_for_safe_non_render_review_normalization():

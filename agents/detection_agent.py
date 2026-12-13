@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -8,6 +9,7 @@ from uuid import uuid4
 
 from agents.anthropic_adapter import (
     DetectionVisualRegistryValidationError,
+    detection_naming_split_enabled,
     _source_dimensions_by_page,
     build_detection_page_evidence_inventory,
     build_detection_v5_dimension_fingerprints,
@@ -1129,8 +1131,10 @@ def run_detection_agent(
             # Island boundary is known. Review still receives its separately
             # generated post-Discovery View crops.
             regions = []
+            experiment = os.getenv("COSTERLY_DETECTION_V11") == "1"
             run_registry = partial(
                 run_anthropic_detection_visual_registry_agent,
+                **({"membership_v11": True} if experiment else {}),
                 file_name=file_name, company_id=company_id, file_bytes=file_bytes,
                 page_images=registry_images, regions=regions,
                 ocr_package=ocr_package, model=route["registry_model"],
@@ -1242,14 +1246,26 @@ def run_detection_agent(
     )
     result = _normalize_evidence_source_labels(result, ocr_package)
     validated = validate_detection_result(result)
+    naming_registry = registry
+    if detection_naming_split_enabled():
+        from agents.naming_lab import ensure_unique_object_ids
+
+        # Shared plans can remove a standalone card. Issue the final IDs before
+        # painting labels into images, retaining the mapping for OCR and plan links.
+        published_ids = ensure_unique_object_ids(validated["detected_objects"])
+        validated["_published_object_ids"] = published_ids
+        naming_registry = {**registry, "objects": [
+            {**obj, "object_id": published_ids[obj["object_id"]]}
+            for obj in registry["objects"] if obj["object_id"] in published_ids
+        ]}
     naming_annotated_pages, naming_overlay_audit = _build_v619_naming_annotated_pages(
-        registry=registry,
+        registry=naming_registry,
         visual_map=_visual_map,
         ocr_package=ocr_package,
         page_images=registry_images,
     )
     naming_source_crops, naming_crop_audit = _build_v621_naming_source_crops(
-        registry=registry,
+        registry=naming_registry,
         visual_map=_visual_map,
         ocr_package=ocr_package,
         page_images=registry_images,

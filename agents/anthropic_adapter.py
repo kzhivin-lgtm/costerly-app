@@ -10809,6 +10809,7 @@ def run_anthropic_detection_visual_registry_agent(
     document_category: str | None = None,
     stage_callback: Callable[..., None] | None = None,
     review_hooks: DetectionRegistryHooks | None = None,
+    membership_v11: bool = False,
     read_dimension_spans: Callable[[int], PageDimensionSpans | None] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Run Island discovery, then the route-scoped bounded membership review."""
@@ -12519,32 +12520,6 @@ def run_anthropic_detection_visual_registry_agent(
             "page_context_image_count": len(effective_review_page_context_images),
         },
     )
-    if v641_budgeted_discovery_active:
-        review_system = build_detection_system_content(
-            prompt=review_prompt_with_membership_contract,
-        )
-        review_output_config = {"format": {"type": "json_schema", "schema": (
-            strip_schema_for_claude(
-                DETECTION_V610_EVIDENCE_REVIEW_JSON_SCHEMA
-                if v69_criteria_reconciliation_active
-                else membership_review_schema,
-            )
-        )}}
-        v641_review_exact_input_tokens = count_input_tokens(
-            client=get_anthropic_client(),
-            model=review_model,
-            system=review_system,
-            messages=[{"role": "user", "content": review_content}],
-            output_config=review_output_config,
-        )
-        if (
-            v641_review_exact_input_tokens is not None
-            and v641_review_exact_input_tokens > DETECTION_V641_DISCOVERY_MAX_EXACT_INPUT_TOKENS
-        ):
-            raise RuntimeError(
-                "V6.41 Membership Review exceeds its safe input budget. "
-                "Discovery completed, but this file needs bounded Review batching."
-            )
     review_call = dict(
         membership_stage="primary",
         model=review_model,
@@ -12559,6 +12534,45 @@ def run_anthropic_detection_visual_registry_agent(
             else membership_review_schema,
         )}},
     )
+    # Keep specialized conflict and assembly routes on their existing contracts.
+    pair_mode = (membership_v11 and not v714_conflict_membership_active
+                 and not v69_criteria_reconciliation_active and bool(fixed_view_ids)
+                 and (v637_ada_covered_pair_local_membership_active or
+                      (ordinary_haiku_discovery and hooks.membership_inventory is not None)))
+    ownership_call = None
+    if pair_mode:
+        from agents.detection_membership_v11 import technical_request, ownership_request
+        from agents.detection_ordinary_membership import primary_request, same_sheet_render_ids
+        original = primary_request(review_call) if ordinary_haiku_discovery else review_call
+        local_render_ids = same_sheet_render_ids(original) if ordinary_haiku_discovery else set()
+        # Preserve the original cross-sheet render workflow when it is needed.
+        if set(fixed_render_ids) - local_render_ids:
+            pair_mode = False
+        else:
+            review_call = technical_request(original, render_ids=local_render_ids)
+            ownership_call = ownership_request(
+                original, sources=zone_sources, marks=item_marks,
+                annotations=sheet_annotations[:ANNOTATION_REVIEW_LIMIT], views=proposal_for_review["visual_groups"],
+                caption_pairs=detection_paired_view_caption_facts(
+                    proposal_for_review["visual_groups"], caption_source_facts, required_same_page_pairs,
+                ),
+            )
+    if v641_budgeted_discovery_active:
+        v641_review_exact_input_tokens = count_input_tokens(
+            client=get_anthropic_client(),
+            model=review_model,
+            system=review_call["system"],
+            messages=review_call["messages"],
+            output_config=review_call["output_config"],
+        )
+        if (
+            v641_review_exact_input_tokens is not None
+            and v641_review_exact_input_tokens > DETECTION_V641_DISCOVERY_MAX_EXACT_INPUT_TOKENS
+        ):
+            raise RuntimeError(
+                "V6.41 Membership Review exceeds its safe input budget. "
+                "Discovery completed, but this file needs bounded Review batching."
+            )
     same_sheet_review: dict[str, Any] | None = None
     if split_membership:
         visible_ids = {row["group_id"] for row in membership_crops}
@@ -12604,19 +12618,7 @@ def run_anthropic_detection_visual_registry_agent(
                 stage_callback("Membership review retry 1")
             review_response, review_diagnostics = stream_message(
                 get_anthropic_client(),
-                model=review_model,
-                max_tokens=DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS,
-                max_stream_seconds=DETECTION_V713_MEMBERSHIP_REVIEW_MAX_STREAM_SECONDS,
-                temperature=DETECTION_VISUAL_REGISTRY_TEMPERATURE,
-                system=build_detection_system_content(
-                    prompt=review_prompt_with_membership_contract,
-                ),
-                messages=[{"role": "user", "content": review_content}],
-                output_config={"format": {"type": "json_schema", "schema": strip_schema_for_claude(
-                    DETECTION_V610_EVIDENCE_REVIEW_JSON_SCHEMA
-                    if v69_criteria_reconciliation_active
-                    else membership_review_schema,
-                )}},
+                **{**review_call, "max_tokens": DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS},
             )
             review_attempts.append((
                 review_response,
@@ -12673,8 +12675,8 @@ def run_anthropic_detection_visual_registry_agent(
                 response=attempt_response,
                 diagnostics=attempt_diagnostics,
                 requested_model=review_model,
-                prompt_characters=len(review_prompt_with_membership_contract),
-                context_characters=len(review_handoff),
+                prompt_characters=sum(len(block["text"]) for block in review_call["system"]),
+                context_characters=len(review_call["messages"][0]["content"][-1]["text"]),
                 image_count=len(effective_review_page_context_images) + len(membership_crops),
                 image_bytes=(
                     sum(len(page["bytes"]) for page in effective_review_page_context_images)
@@ -12686,10 +12688,21 @@ def run_anthropic_detection_visual_registry_agent(
             review_attempts, start=1,
         )
     ]
+    ownership_audit = []
+    if pair_mode and isinstance(review_raw_payload, dict):
+        if fixed_render_ids:
+            review_raw_payload["presentation_render_decisions"] = []
+        if ownership_call:
+            from agents.detection_membership_v11 import collect_ownership
+            assignments, audit = collect_ownership(
+                ownership_call, stream=stream_message, client=get_anthropic_client(),
+            )
+            ownership_audit.append(audit)
+            review_raw_payload.update(assignments)
     # An annotation response can be absent or malformed without invalidating the
     # independent object-partition response. Every annotation is still audited.
     zone_proposals = review_raw_payload.pop("source_links", []) if isinstance(review_raw_payload, dict) else []
-    local_zone_audit = []
+    local_zone_audit = ownership_audit
     pair_results = review_raw_payload.pop("cross_sheet_results", []) if isinstance(review_raw_payload, dict) else []
     cross_answers = {}
     for row in pair_results:
@@ -12784,7 +12797,15 @@ def run_anthropic_detection_visual_registry_agent(
     if review_aliases:
         review_raw_payload = restore_detection_membership_view_ids(review_raw_payload, review_aliases)
     scoped_reference_issues = []
-    if ordinary_haiku_discovery:
+    if pair_mode:
+        from agents.detection_membership_v11 import localize
+        scoped_reference_issues = localize(
+            review_raw_payload,
+            view_pages={g["group_id"]: g["page_number"] for g in proposal_for_review["visual_groups"]
+                        if g["evidence_class"] == "object_evidence"},
+            facts={f["fact_id"]: f for f in source_facts},
+        )
+    elif ordinary_haiku_discovery:
         from agents.detection_membership_wire import isolate_invalid_hypothesis_evidence
         scoped_reference_issues = isolate_invalid_hypothesis_evidence(
             review_raw_payload, {}, view_pages={g["group_id"]:g["page_number"] for g in proposal_for_review["visual_groups"]},
@@ -13041,8 +13062,8 @@ def run_anthropic_detection_visual_registry_agent(
             summarize_detection_provider_call(
                 response=review_response, diagnostics=review_diagnostics,
                 requested_model=review_model,
-                prompt_characters=len(review_prompt_with_membership_contract),
-                context_characters=len(review_handoff),
+                prompt_characters=sum(len(block["text"]) for block in review_call["system"]),
+                context_characters=len(review_call["messages"][0]["content"][-1]["text"]),
                 image_count=len(effective_review_page_context_images) + len(membership_crops),
                 image_bytes=(sum(len(page["bytes"]) for page in effective_review_page_context_images)
                              + sum(len(crop["bytes"]) for crop in membership_crops)),
@@ -13072,6 +13093,8 @@ def run_anthropic_detection_visual_registry_agent(
         "v5_9_review_decision_audit": copy.deepcopy(review_raw_payload),
         "membership_view_labels": dict(review_aliases),
         "scoped_reference_issues": scoped_reference_issues,
+        "membership_contract": "detection-11" if pair_mode else "legacy",
+        "ownership_review": ownership_audit if not scoped_review else [],
         "membership_visual_strength_normalizations": visual_strength_audit,
         "v7_11_presentation_render_decisions": copy.deepcopy(
             review_presentation_render_decisions,
@@ -13202,12 +13225,11 @@ def run_anthropic_detection_visual_registry_agent(
             normalized_registry_visual_sources.append(normalized_source)
         semantic_source_facts = [
             *source_facts,
-            *(
-                normalized_registry_visual_sources
-                if v635_ada_pair_local_membership_active
-                else registry_visual_sources
-            ),
+            *(normalized_registry_visual_sources if v635_ada_pair_local_membership_active else registry_visual_sources),
         ]
+        if pair_mode and not v635_ada_pair_local_membership_active:
+            # Pair proofs use canonical IDs. Captions and old focal reviews use raw IDs.
+            semantic_source_facts.extend(normalized_registry_visual_sources)
         (
             presentation_render_facts,
             presentation_render_decision_audit,
@@ -13221,7 +13243,7 @@ def run_anthropic_detection_visual_registry_agent(
                 and _claude_runtime_model(review_model) == CLAUDE_HAIKU_MODEL
             ),
         ) if not v69_criteria_reconciliation_active else ([], [])
-        if presentation_render_facts and not v635_ada_pair_local_membership_active:
+        if presentation_render_facts and not (v635_ada_pair_local_membership_active or pair_mode):
             semantic_source_facts.extend(normalized_registry_visual_sources)
         if v714_conflict_membership_active:
             (
@@ -13356,7 +13378,7 @@ def run_anthropic_detection_visual_registry_agent(
                             normalized_evidence.append(evidence)
                             continue
                         normalized_evidence_row = copy.deepcopy(evidence)
-                        if v637_ada_covered_pair_local_membership_active:
+                        if pair_mode or v637_ada_covered_pair_local_membership_active:
                             for endpoint in DETECTION_MEMBERSHIP_PAIR_FIELDS:
                                 view_id = str(normalized_evidence_row.get(endpoint) or "")
                                 normalized_evidence_row[endpoint] = group_id_mapping.get(view_id, view_id)
@@ -13459,6 +13481,13 @@ def run_anthropic_detection_visual_registry_agent(
                                     "reason": "derived_semantic_fact_outside_dimension_queue_accepted",
                                     "group_id_a": pair[0], "group_id_b": pair[1],
                                 })
+                elif pair_mode:
+                    for evidence in hypothesis["evidence"]:
+                        pair_fact, _ = normalize_detection_membership_pair_evidence(
+                            evidence, hypothesis_group_ids=set(hypothesis["group_ids"]),
+                        )
+                        if pair_fact is not None:
+                            semantic_facts.append(pair_fact)
                 else:
                     root, *members = hypothesis["group_ids"]
                     for member in members:
@@ -13531,7 +13560,7 @@ def run_anthropic_detection_visual_registry_agent(
                 for pair in sorted(candidate_q_final_pairs)
             ],
         })
-        if document_category == "ordinary_object_set":
+        if document_category == "ordinary_object_set" and not pair_mode:
             semantic_facts.extend(_grounded_same_page_hypothesis_facts(
                 accepted_hypotheses,
                 dimension_graph_audit["dimension_similarity_candidates"],
@@ -13560,6 +13589,15 @@ def run_anthropic_detection_visual_registry_agent(
                 v635_ada_pair_local_membership_active
             ),
         )
+        if pair_mode and ordinary_haiku_discovery:
+            from agents.detection_membership_v11 import corroborating_marks
+            marked = corroborating_marks(accepted_semantic_facts, visual_map["visual_groups"], item_marks)
+            if marked:
+                validated_marks, mark_audit = compile_detection_v5_semantic_facts(
+                    marked, visual_groups=semantic_validation_groups, source_facts=semantic_source_facts,
+                )
+                accepted_semantic_facts.extend(validated_marks)
+                semantic_ledger_audit["item_mark_validation"] = mark_audit
         generic_presentation_facts = [
             fact for fact in accepted_semantic_facts
             if {
@@ -13763,7 +13801,7 @@ def run_anthropic_detection_visual_registry_agent(
                 *(row["request_finished_at"] for row in render_review["sheets"] if "request_finished_at" in row),
             ])
             recovered_edges = build_detection_presentation_render_edges(recovered_facts, page_by_group_id)
-            if recovered_facts and not presentation_render_facts and not v635_ada_pair_local_membership_active:
+            if recovered_facts and not presentation_render_facts and not (v635_ada_pair_local_membership_active or pair_mode):
                 semantic_source_facts.extend(normalized_registry_visual_sources)
             positive_relation_edges.extend(recovered_edges)
             accepted_merge_edges.extend(recovered_edges)
@@ -14055,7 +14093,9 @@ def run_anthropic_detection_visual_registry_agent(
         diagnostics["shared_source_review"] = local_zone_audit
         diagnostics["cross_sheet_review"] = {"printed_item_marks":item_marks,"fully_scored":fully_scored, "pairs":[
             {**row,"a":canonical.get(row["a"],row["a"]),"b":canonical.get(row["b"],row["b"]),
-             **cross_answers.get(token, {"verdict":"unresolved","response_status":"missing","witness":"missing answer"})}
+             **cross_answers.get(token, {"verdict":"unresolved",
+                                         "response_status":"hint" if pair_mode else "missing",
+                                         "witness":"candidate only" if pair_mode else "missing answer"})}
             for token,row in cross.items()]}
         if zone_contract:
             diagnostics["source_zones"] = zone_contract

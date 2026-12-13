@@ -89,6 +89,14 @@ def request_hash(request):
     return hashlib.sha256(json.dumps(stable, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
+def is_technical_request(request):
+    schema = request.get("output_config", {}).get("format", {}).get("schema", {})
+    if set(schema.get("properties", {})) != {"object_hypotheses"}:
+        return False
+    from agents.detection_membership_v11 import TASK
+    return any(TASK in block.get("text", "") for block in request.get("system", []))
+
+
 def kind_of(request):
     props = request.get("output_config", {}).get("format", {}).get("schema", {}).get("properties", {})
     if "object_hypotheses" in props:
@@ -434,7 +442,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                         "For each supplied target crop, decide only",
                         ROLE_RULE + "For each supplied target crop, decide only", 1,
                     )
-            if stage == "membership":
+            if stage == "membership" and not is_technical_request(request):
                 prepared = primary_request(request, views=structured["views"], conflict_matrix=structured["matrix"])
         response, diagnostics = adapter.create_claude_message_streamed(client, **prepared)
         if stage == "membership" and response.stop_reason == "end_turn":
@@ -544,6 +552,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         return result
 
     focused_decisions = []
+    deferred_focus = []
+    technical_only = is_technical_request(request)
     def review(page, questions, usage):
         pages = {page}
         marked = {view for pair in questions for view in pair}
@@ -693,6 +703,9 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         intermediate_usage = audit(final)
         components = technical_components(intermediate_usage)
         unresolved = focused_page_questions(intermediate_usage, views, canonical_ids, queue, components)
+        if technical_only:
+            from agents.detection_membership_v11 import targeted_questions
+            unresolved, deferred_focus = targeted_questions(unresolved, intermediate_usage, views, canonical_ids)
         if unresolved:
             if stage_callback:
                 stage_callback("Focused membership pair review")
@@ -827,6 +840,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                    if row.get("status") == "answered" and row.get("verdict") in {"different", "reference"})
     answered = {tuple(sorted(canonical_ids[vid] for vid in row["views"]))
                 for row in focused_decisions if row["status"] == "answered"}
+    # A deferred comparison is not a new question for a different retry queue.
+    if technical_only:
+        answered.update(tuple(sorted(canonical_ids[v] for v in row["views"])) for row in deferred_focus)
+        answered.update(tuple(sorted(canonical_ids[v] for v in row["views"])) for row in focused_decisions)
     remaining = [row for row in final_audit["dimension_graph_audit"]["dimension_similarity_candidates"]
                  if tuple(sorted(edge_endpoints(row))) not in answered]
     selected, deferred = select_split_candidates(
@@ -923,6 +940,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         "revisited_pages": [],
         "focused_decisions": sorted(focused_decisions, key=lambda row: (row["page"], row["views"])),
         "local_review_pages": sorted(unresolved),
+        "deferred_focus": deferred_focus,
         "provider_calls": sorted(calls, key=lambda row: (row["stage"], row["pages"])),
         "dimension_anchor_pairs": sorted(anchor_pairs),
         "local_proven_edges": [edge_endpoints(edge) for edge in accepted_recovery],

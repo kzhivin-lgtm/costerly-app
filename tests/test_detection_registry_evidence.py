@@ -1005,3 +1005,44 @@ def test_processing_persists_visual_registry_validation_audit_before_reraising(m
 
     assert persisted == [failure_event]
     assert published == []
+
+
+def test_final_object_ids_reach_both_naming_images_after_shared_plan_removal():
+    page = BytesIO()
+    Image.new("RGB", (800, 600), "white").save(page, format="PNG")
+    groups = []
+    objects = []
+    for position, old_id in enumerate(("object-001", "object-003")):
+        group_id = f"view-{position + 1:03d}"
+        groups.append(dict(group_id=group_id, page_number=1, representation_kind="elevation",
+                           evidence_class="object_evidence", bbox={
+                               "top_left_x": 100 + 300 * position, "top_left_y": 50,
+                               "bottom_right_x": 300 + 300 * position, "bottom_right_y": 350,
+                           }))
+        objects.append(dict(object_id=old_id, transport_label="Cabinet", quantity=1,
+                            quantity_explicit=False, identity_pages=[1], estimation_evidence_pages=[1],
+                            visual_group_ids=[group_id], visual_identity="cabinet", boundary_basis="one envelope"))
+    with (
+        patch("agents.detection_agent.load_detection_visual_registry_prompt", return_value="Registry prompt"),
+        patch("agents.detection_agent.get_secret", side_effect=lambda _name, default: default),
+        patch("agents.detection_agent.assess_detection_source_capability", return_value={"route_eligible": False}),
+        patch("agents.detection_agent.detection_naming_split_enabled", return_value=True),
+        patch("agents.detection_agent.run_anthropic_detection_visual_registry_agent",
+              return_value=({"visual_groups": groups, "_registry_owned_evidence": groups}, {"objects": objects}, {"raw_usage": {}})),
+    ):
+        result = run_detection_agent(file_name="drawing.png", company_id="001", file_bytes=page.getvalue(),
+                                     page_images=[page.getvalue()], ocr_package={
+                                         "pages": [{"page_number": 1, "dimensions": {"width": 800, "height": 600}}],
+                                         "evidence": {"text_blocks": [{"page_number": 1, "text": "Cabinet",
+                                                                        "bbox": groups[0]["bbox"]}]},
+                                     })
+    assert result["_published_object_ids"] == {"object-001": "object-001", "object-003": "object-002"}
+    assert [obj["object_id"] for obj in result["detected_objects"]] == ["object-001", "object-002"]
+    assert {oid: crop["group_id"] for oid, crop in result["_naming_source_crops"].items()} == {
+        "object-001": "view-001", "object-002": "view-002",
+    }
+    raw = result["_agent_usage_events"][-1]["raw_usage"]
+    labels = raw["v6_19_naming_annotated_pages"]["overlay_audit"][0]["overlays"]
+    assert {row["group_id"]: row["label"] for row in labels} == {
+        "view-001": "object-001", "view-002": "object-002",
+    }
