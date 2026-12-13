@@ -229,8 +229,10 @@ def test_view_caption_must_be_attached_to_the_subject_not_just_on_same_page():
 def test_visual_format_role_cannot_claim_a3_as_project():
     identity=unknown_document_identity()
     identity['project_name']={'value':'A3','source_page':1,'source_corner':'bottom_right','source_label':'Format'}
-    with pytest.raises(ValueError,match='non-identity'):
-        validate_document_identity(identity,allowed_pages={1},allowed_corners={'bottom_right'})
+    audit = {}
+    result = validate_document_identity(identity, allowed_pages={1}, allowed_corners={'bottom_right'}, field_audit=audit)
+    assert result['project_name'] == unknown_document_identity()['project_name']
+    assert 'non-identity' in audit['project_name']['error']
 
 
 def test_owner_accepted_lf1_fallback_is_unchanged():

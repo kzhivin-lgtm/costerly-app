@@ -121,6 +121,60 @@ try {
   results.push('Multiple Discovery batches retain their own stage ranges without a receipt jump.');
   await multiple.close();
 
+  // Simulate a hidden tab whose final Processing DOM node was replaced before a frame.
+  const hidden = await boot();
+  await stage(hidden, 'membership_review');
+  await hidden.clock.runFor(2000);
+  await hidden.evaluate(() => {
+    window.receipts = [];
+    window.addEventListener('message', ({ data }) => {
+      if (data?.type === 'costerly:detection-progress' && data.value === 'complete')
+        window.receipts.push(data.runId);
+    });
+    document.querySelector('#stage-source').replaceChildren();
+    document.querySelector('.upload-screen-active').remove();
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="costerly-file-review-screen-active"></div><div class="st-key-costerly_header_controls"><button>New</button><button>Profile</button></div>
+      <div class="file-review-summary-card-marker" data-file-review-run-id="current"></div>
+      <div class="file-review-detected-title" data-review-ready="current" data-processing-run-token="old">Items</div>`);
+  });
+  // Drain the posted messages without advancing the page clock.
+  const backgroundReceipts = () => hidden.evaluate(() => new Promise(resolve => {
+    function drain({ data }) {
+      if (data !== 'flush-fixture') return;
+      window.removeEventListener('message', drain);
+      resolve(window.receipts);
+    }
+    window.addEventListener('message', drain);
+    window.postMessage('flush-fixture', '*');
+  }));
+  assert.deepEqual(await backgroundReceipts(), []);
+  await hidden.evaluate(() => {
+    const title = document.querySelector('.file-review-detected-title');
+    title.dataset.processingRunToken = 'processing-fixture-1';
+    title.appendChild(document.createElement('span'));
+  });
+  assert.deepEqual(await backgroundReceipts(), ['current']);
+  await hidden.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <div class="st-key-file_review_metadata_row_project"><div class="file-review-label" data-working></div>
+        <div data-testid="stTextInput"><input value="Unknown"></div></div>
+      <div class="st-key-file_review_object_row_1"><div class="file-review-preview-slot" data-working></div>
+        <div data-testid="stTextInput"><input aria-label="Object name" value="Object 01"></div></div>`);
+  });
+  const displays = () => hidden.evaluate(() => Array.from(document.querySelectorAll('[data-testid=stTextInput]'),
+    el => [getComputedStyle(el, '::after').content, el.querySelector('input').value]));
+  assert.deepEqual(await displays(), [['"working..."', 'Unknown'], ['"working..."', 'Object 01']]);
+  await hidden.evaluate(() => document.querySelector('[aria-label="Object name"]').focus());
+  assert.equal((await displays())[1][0], 'none');
+  await hidden.evaluate(() => {
+    document.activeElement.blur();
+    document.querySelectorAll('[data-working]').forEach(el => el.removeAttribute('data-working'));
+  });
+  assert.deepEqual(await displays(), [['none', 'Unknown'], ['none', 'Object 01']]);
+  await hidden.close();
+  results.push("File Review confirms the current upload without a final stage. Pending labels preserve editable values.");
+
   const page = await boot();
   await stage(page, 'pre_fusion'); await page.clock.runFor(8000);
   await stage(page, 'discovery_1'); await page.clock.runFor(6000);

@@ -12904,7 +12904,7 @@ def run_anthropic_detection_visual_registry_agent(
         separate_extensions(review_raw_payload["object_hypotheses"], review_aliases, adjacent, issued_pages,
                             zone_sources, fields, page_readings)
         scoped_reference_issues = localize(
-            review_raw_payload, canonical=canonical, labels=verified_labels,
+            review_raw_payload, canonical=canonical, labels=verified_labels, captions=adjacent,
             view_pages=issued_pages,
             facts={f["fact_id"]: f for f in source_facts},
         )

@@ -4792,16 +4792,26 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         const controls = document.querySelector('[class*="st-key-costerly_header_controls"]');
                         return Boolean(controls && controls.querySelectorAll('button').length >= 2);
                     };
-                    const matchingReviewMarker = () => Array.from(
-                        document.querySelectorAll('.file-review-summary-card-marker')
-                    ).reverse().find((marker) => (
-                        !expectedRunId || marker.dataset.fileReviewRunId === expectedRunId
-                    )) || null;
-                    const fileReviewReady = () => Boolean(
-                        matchingReviewMarker() &&
-                        document.querySelector('.file-review-detected-title') &&
-                        controlsReady()
-                    );
+                    // Streamlit can replace the final stage before a background tab sees it.
+                    // Correlate the rendered title and summary with this upload, even then.
+                    const fileReviewReady = () => {
+                        if (cycleId !== (window[RFQ_UPLOAD_CYCLE_ID_KEY] || '') || !controlsReady()) return false;
+                        const token = window[STAGE_PROGRESS_STATE_KEY]?.runToken;
+                        const titles = document.querySelectorAll('.file-review-detected-title');
+                        const markers = document.querySelectorAll('.file-review-summary-card-marker');
+                        const hasSummary = expectedRunId => Array.from(markers).some(
+                            marker => marker.dataset.fileReviewRunId === expectedRunId
+                        );
+                        for (const title of Array.from(titles).reverse()) {
+                            const id = title.dataset.reviewReady || expectedRunId;
+                            if (!id || (expectedRunId && id !== expectedRunId)) continue;
+                            if (!expectedRunId && (!token || title.dataset.processingRunToken !== token)) continue;
+                            if (!hasSummary(id)) continue;
+                            expectedRunId = id;
+                            return true;
+                        }
+                        return false;
+                    };
                     const stop = () => {
                         if (observer) observer.disconnect();
                         if (frameRequest !== null) window.cancelAnimationFrame(frameRequest);
@@ -4812,6 +4822,10 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     };
                     const report = () => {
                         if (reported) return true;
+                        if (cycleId !== (window[RFQ_UPLOAD_CYCLE_ID_KEY] || '')) {
+                            stop();
+                            return false;
+                        }
                         if (targetRenderFailed()) {
                             publishTabProgress('failed', expectedRunId, cycleId);
                             window.top.postMessage({

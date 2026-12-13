@@ -673,14 +673,18 @@ def _validate_identity_field(field, item, allowed_pages, allowed_corners):
         "value", "source_page", "source_corner", "source_label",
     }:
         raise ValueError("Document identity field is invalid")
-    value = " ".join(str(item.get("value") or "").split())
+    if not isinstance(item["value"], str):
+        raise ValueError("Document identity value is invalid")
+    value = " ".join(item["value"].split())
+    if not value:
+        return unknown_document_identity()["project_name"], "empty normalized to unknown"
     source_label = " ".join(str(item.get("source_label") or "").split())
     source_corner = str(item.get("source_corner") or "")
     try:
         source_page = int(item.get("source_page"))
     except (TypeError, ValueError) as exc:
         raise ValueError("Document identity source page is invalid") from exc
-    if not value or len(value) > 160:
+    if len(value) > 160:
         raise ValueError("Document identity value is invalid")
     if re.search(r"</?(?:table|tr|td|th|br)\b", value, re.I) or is_document_boilerplate(value):
         return unknown_document_identity()["project_name"], "document boilerplate or markup"
@@ -723,7 +727,9 @@ def validate_document_identity(
 ) -> dict[str, dict[str, Any]]:
     if not isinstance(result, dict):
         raise ValueError("Document identity result is invalid")
-    normalized, errors = {}, []
+    if not result.keys() & set(_MODEL_FIELDS) or result.keys() - set(_MODEL_FIELDS):
+        raise ValueError("Unexpected document identity fields")
+    normalized = {}
     for field in _MODEL_FIELDS:
         if field == _PROJECT_ADDRESS_FIELD and field not in result:
             continue
@@ -735,19 +741,15 @@ def validate_document_identity(
                and isinstance(v, (int, str))}
         try:
             value, decision = _validate_identity_field(field, item, allowed_pages, allowed_corners)
-        except ValueError as exc:
-            row.update(decision="rejected", error=str(exc))
+        except (ValueError, OverflowError) as exc:
+            row.update(decision="rejected", error=str(exc), validated_value="unknown")
             if field != _PROJECT_ADDRESS_FIELD:
-                errors.append(f"{field}: {exc}")
+                normalized[field] = unknown_document_identity()[field]
         else:
             normalized[field] = value
             row.update(decision=decision, validated_value=value["value"])
         if field_audit is not None:
             field_audit[field] = row
-    if result.keys() - set(_MODEL_FIELDS):
-        errors.append("Unexpected document identity fields")
-    if errors:
-        raise ValueError("; ".join(errors))
     author = normalized["author"]
     if (normalized["design_partner"]["value"] == "unknown" and author["value"] != "unknown"
             and re.fullmatch(r"designer|design architect|interior designer|дизайнер|дизайнер интерьера|ה?מעצב[ת]?",
@@ -837,6 +839,7 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
         allowed_pages=set(snippets) | {int(crop["page_number"]) for crop in crops},
         allowed_corners=({"ocr_rows"} if snippets else set()) | {str(crop["corner"]) for crop in crops},
     )
+    audit["rejected_fields"] = [key for key, row in audit["fields"].items() if row.get("decision") == "rejected"]
     audit["stage"] = "validated"
     return {
         "model": audit["model"],

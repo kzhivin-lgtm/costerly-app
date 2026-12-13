@@ -13,11 +13,18 @@ LARGE_SPAN_MM = 1200
 
 
 def positioned_occurrences(inventory):
-    return [
-        (Decimal(str(row["value_mm"])), row["normalized_bbox"], frozenset(row["source_fact_ids"]))
-        for row in inventory["occurrences"]
-        if row.get("normalized_bbox") and row.get("source_fact_ids") and row.get("value_mm") is not None
-    ]
+    # A printed position may have several readings. Give them the same source
+    # set so no proof can count two alternatives as independent measurements.
+    slots = {}
+    for index, row in enumerate(inventory["occurrences"]):
+        if row.get("normalized_bbox") and row.get("source_fact_ids") and row.get("value_mm") is not None:
+            slots.setdefault(row.get("ambiguity_key") or index, []).append(row)
+    result = []
+    for rows in slots.values():
+        sources = frozenset(s for r in rows for s in r["source_fact_ids"])
+        for row in rows:
+            result.append((Decimal(str(row["value_mm"])), rows[0]["normalized_bbox"], sources))
+    return result
 
 
 def _measurement_lines(occurrences, exclude_values):
@@ -40,15 +47,21 @@ def _measurement_lines(occurrences, exclude_values):
             yield axis, sorted(line, key=lambda row: row[1])
 
 
+def _slots(line):
+    return [list(rows) for _, rows in groupby(line, key=lambda item: (item[1], item[4]))]
+
+
 def neighbor_spans(occurrences, exclude_values):
     """Find consecutive informative labels aligned along one measurement line."""
     pairs = {}
     for _, line in _measurement_lines(occurrences, exclude_values):
-        for left, right in pairwise(line):
-            a, b = left[3], right[3]
-            if a == b or {a, b} <= _V5_COMMON_DIMENSIONS_MM or left[4] & right[4]:
-                continue
-            pairs.setdefault((a, b), []).append(left[4] | right[4])
+        # Compare neighbouring positions, not consecutive OCR readings.
+        for first, second in pairwise(_slots(line)):
+            for left, right in product(first, second):
+                a, b = left[3], right[3]
+                if a == b or {a, b} <= _V5_COMMON_DIMENSIONS_MM or left[4] & right[4]:
+                    continue
+                pairs.setdefault((a, b), []).append(left[4] | right[4])
     return pairs
 
 
@@ -56,8 +69,18 @@ def _repeated_span_chains(occurrences, rare_totals):
     """Find evenly spaced repeated spans corroborated by a separately printed total."""
     chains = set()
     for axis, line in _measurement_lines(occurrences, rare_totals):
-        for value, run in groupby(line, key=lambda row: row[3]):
-            labels = list(run)
+        # A repeated dimension has to occur in consecutive distinct positions.
+        # Track each candidate value independently without expanding whole chains.
+        runs = []
+        active = {}
+        for slot in _slots(line):
+            choices = {row[3]: row for row in slot}
+            for value in active.keys() - choices.keys():
+                runs.append((value, active.pop(value)))
+            for value, row in choices.items():
+                active.setdefault(value, []).append(row)
+        runs.extend(active.items())
+        for value, labels in runs:
             if len(labels) < 3 or value in _V5_COMMON_DIMENSIONS_MM:
                 continue
             sources = [label[4] for label in labels]

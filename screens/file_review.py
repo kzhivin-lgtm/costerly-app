@@ -6,6 +6,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 import html
 import json
+import re
 from pathlib import Path
 import time
 from typing import Callable
@@ -532,6 +533,15 @@ def _sync_durable_document_identity_once(run_id: str) -> None:
     st.session_state[synced_key] = True
 
 
+def _awaiting_label(run_id: str, task: str, value: str) -> bool:
+    work = st.session_state.get("file_review_deferred_work") or {}
+    if work.get("run_id") != run_id or not work.get(task):
+        return False
+    if task == "document_identity":
+        return value.strip().casefold() in ("", "unknown")
+    return bool(re.fullmatch(r"Object\s+\d+", value.strip(), re.I))
+
+
 def _render_file_review_metadata_inputs(
     run_id: str, *, refresh_identity: bool = True,
 ) -> None:
@@ -584,7 +594,9 @@ def _render_file_review_metadata_inputs(
             horizontal=True, gap=16, vertical_alignment="center",
         ):
             with st.container(width=192):
-                st.html(f'<div class="file-review-label">{_escape(label)}:</div>')
+                pending = _awaiting_label(run_id, "document_identity", str(edits.get(field) or ""))
+                waiting = ' data-working="true"' if pending else ''
+                st.html(f'<div class="file-review-label"{waiting}>{_escape(label)}:</div>')
             widget_key = f"file_review_run_metadata.{field}"
             canonical_value = _metadata_display_value(
                 field, st.session_state.file_review_run_metadata.get(field),
@@ -706,7 +718,11 @@ def _render_object_card(item: dict[str, object]) -> None:
                 '<span class="file-review-preview-spinner"></span>'
                 '</div>'
             )
-        card_preview.html(f'<div class="file-review-preview-slot">{preview_html}</div>')
+        pending = _awaiting_label(
+            str(st.session_state.get("current_run_id") or ""), "naming", str(edit.get("name") or ""),
+        )
+        waiting = ' data-working="true"' if pending else ''
+        card_preview.html(f'<div class="file-review-preview-slot"{waiting}>{preview_html}</div>')
 
         name_slot = card_main
 
@@ -1056,9 +1072,12 @@ def _render_file_review_dynamic_content(
     if metadata_save_error:
         st.error(f"Could not save project details: {metadata_save_error}")
 
+    handoff = st.session_state.get("file_review_handoff_timing") or {}
+    token = handoff.get("processing_token") if handoff.get("run_id") == run_id else None
     st.markdown(
         (
-            '<h1 class="file-review-detected-title">'
+            f'<h1 class="file-review-detected-title" data-review-ready="{html.escape(str(run_id))}" '
+            f'data-processing-run-token="{html.escape(str(token or ""))}">'
             f'Detected Objects: {len(data["objects"])}'
             "</h1>"
         ),

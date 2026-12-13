@@ -50,25 +50,33 @@ def grounded_captions(captions, readings, fields, pages):
     return result
 
 
-def partition_rows(row, members, labels):
-    """Partition BEFORE star expansion. Do not pass a citation from another item."""
+def partition_rows(row, members, labels, captions=None):
+    """Partition cited projections by verified mark, keeping their own caption IDs only."""
     refs = row.get("source_fact_ids", [])
-    cited = {ref.removeprefix("registry_view:") for ref in refs}
+    views = {ref.removeprefix("registry_view:") for ref in refs} & members
+    cited = views & labels.keys()
+    caption_ids = {v: (captions or {}).get(v, {}).get("fact_id") for v in cited}
+    # Unrecognized facts must still pass the ordinary endpoint validator.
+    recognized = set(caption_ids.values()) | views | {"registry_view:" + v for v in views}
     if (
         row.get("evidence_type") != "explicit_document_relation"
         or "group_id_a" in row
         or not cited
-        or not cited <= members
-        or not cited <= labels.keys()
+        or "group_id_b" in row
+        or row.get("structural_witness")
+        or not set(refs) <= recognized
         or len({labels[v][0] for v in cited}) != 1
         or len({labels[v][1] for v in cited}) == 1
     ):
         yield row
         return
     for label in sorted({labels[v] for v in cited}):
-        part = [ref for ref in refs if labels[ref.removeprefix("registry_view:")] == label]
-        if len(part) >= 2:
-            yield dict(row, source_fact_ids=part)
+        subset = {v for v in cited if labels[v] == label}
+        if len(subset) < 2:
+            continue
+        own_facts = {caption_ids[v] for v in subset}
+        yield dict(row, source_fact_ids=[ref for ref in refs
+                    if ref.removeprefix("registry_view:") in subset or ref in own_facts])
 
 
 def endpoints(row):

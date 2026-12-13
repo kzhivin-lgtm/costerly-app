@@ -48,12 +48,11 @@ def test_document_identity_requires_an_explicit_visible_label_for_known_value():
         "value": "Hasolelim_Carpentry", "source_page": 2,
         "source_corner": "bottom_left", "source_label": "FILE NAME",
     }
-    with pytest.raises(ValueError, match="non-identity"):
-        validate_document_identity(
-            identity,
-            allowed_pages={1, 2},
-            allowed_corners={"bottom_left"},
-        )
+    audit = {}
+    clean = validate_document_identity(identity, allowed_pages={1, 2}, allowed_corners={"bottom_left"}, field_audit=audit)
+    assert clean["project_name"] == identity["project_name"]
+    assert clean["design_partner"] == unknown_document_identity()["design_partner"]
+    assert "non-identity" in audit["design_partner"]["error"]
 
 
 def test_citation_on_an_absent_role_keeps_other_supported_document_fields():
@@ -358,8 +357,10 @@ def test_deferred_identity_records_evidence_and_decisions_on_both_outcomes(monke
     assert fields["design_partner"]["decision"] == "accepted"
     assert fields["design_partner"]["evidence_note"] == raw["design_partner"]["evidence_note"]
     if outcome == "bad_label":
-        assert result["status"] == "failed" and not writes
-        assert "project_name" in result["error"]
+        assert result["status"] == "succeeded"
+        assert diagnostics["rejected_fields"] == ["project_name"]
+        assert result["identity"]["project_name"] == unknown_document_identity()["project_name"]
+        assert [(w["field"], w["value"]) for w in writes] == [("design_partner", "Example Studio")]
         assert fields["project_name"]["decision"] == "rejected" and "non-identity" in fields["project_name"]["error"]
     else:
         assert result["status"] == "succeeded" and diagnostics["stage"] == "validated"

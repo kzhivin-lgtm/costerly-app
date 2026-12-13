@@ -151,7 +151,7 @@ def cited_pairs(row, members):
                                    if ref.removeprefix("registry_view:") not in cited]}
 
 
-def localize(payload, *, view_pages, facts, canonical=None, labels=None):
+def localize(payload, *, view_pages, facts, canonical=None, labels=None, captions=None):
     """Quarantine a bad observation without manufacturing another link in its place."""
     issues = []
     kept = []
@@ -166,7 +166,7 @@ def localize(payload, *, view_pages, facts, canonical=None, labels=None):
         rows = []
         from agents.detection_group_evidence import partition_rows
         expanded = ((i, row) for i, src in enumerate(group["evidence"])
-                    for part in partition_rows(src, members, labels or {})
+                    for part in partition_rows(src, members, labels or {}, captions)
                     for row in cited_pairs(part, members))
         for offset, row in expanded:
             a, b = row.get("group_id_a"), row.get("group_id_b")

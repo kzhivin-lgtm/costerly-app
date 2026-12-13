@@ -106,7 +106,7 @@ async function repeatedDrop() {
      if (data?.type === 'costerly:rfq-upload-selected') window.uploadCycles.push(data.cycleId);
    });
  });
- for (const attempt of [1, 2]) {
+ for (const attempt of [1, 2, 3]) {
    await frame.evaluate(async ({script, attempt}) => {
      const root = document.querySelector('#content');
      root.innerHTML = '<div class="upload-screen-active"><section data-testid="stFileUploaderDropzone"><input type="file"></section></div><div id="stage"></div>';
@@ -134,19 +134,21 @@ async function repeatedDrop() {
      await shell.waitFor({state:'detached'});
      await page.waitForFunction(() => decodeURIComponent(document.querySelector('link[rel="icon"]').href).includes('#D93025'));
    } else {
-     await stage('complete');
+     if (attempt === 2) await stage('complete');
      await frame.evaluate(() => {
+       document.querySelector('#stage').replaceChildren();
        document.querySelector('.upload-screen-active').remove();
        document.querySelector('#content').insertAdjacentHTML('beforeend',
          '<div id="costerly-file-review-screen-active"></div><div class="file-review-summary-card-marker" data-file-review-run-id="processing-run-1"></div>' +
-         '<div class="file-review-detected-title">Items</div><div class="st-key-costerly_header_controls"><button>New Estimate</button><button>Profile</button></div>');
+         '<div class="file-review-detected-title" data-review-ready="processing-run-1" data-processing-run-token="processing-fixture-1">Items</div><div class="st-key-costerly_header_controls"><button>New Estimate</button><button>Profile</button></div>');
      });
      await shell.waitFor({state:'detached'});
      await page.waitForFunction(() => decodeURIComponent(document.querySelector('link[rel="icon"]').href).includes('#188038'));
    }
  }
  const cycles = await page.evaluate(() => window.uploadCycles);
- assert.equal(cycles.length, 2);
+ assert.equal(cycles.length, 3);
+ assert.equal(new Set(cycles).size, 3);
  assert(cycles[0] && cycles[1] && cycles[0] !== cycles[1]);
  await page.close();
  passed('Repeated drops after remount send real progress, failure and matching success to the hidden tab');
