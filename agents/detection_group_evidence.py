@@ -4,7 +4,7 @@ from collections import defaultdict
 from itertools import combinations
 import re
 
-from agents.detection_shared_sources import is_context_plan, rectangle
+from agents.detection_shared_sources import PLAN_KINDS, is_context_plan, rectangle
 from agents.detection_projections import near
 from agents.detection_view_coverage import overlap, area
 from agents.schemas.detection_registry_schema import derive_detection_proof_components
@@ -234,7 +234,7 @@ def plan_links(source, owners, *, page, catalog, token, captions, fields, readin
     for v in sorted(owners):
         mark = number(captions[v].get("mark"))
         by_mark[mark].append(v)
-    if len(by_mark) > 1 and None not in by_mark and roles[source] == "plan_view":
+    if len(by_mark) > 1 and None not in by_mark and roles.get(source) in PLAN_KINDS:
         facts = packages.get(source, [])
         marks = plan_marks(facts)
         if set(marks) != set(by_mark):
@@ -293,6 +293,40 @@ def plan_links(source, owners, *, page, catalog, token, captions, fields, readin
             if len(locations) == 2:
                 options.append([(s, min(owners), mark, refs) for s in (key, token[source])])
     return options[0] if len(options) == 1 else []
+
+
+def context_callouts(page, catalog, captions, readings, fields):
+    """A uniquely located plan can explain directions without owning any view."""
+    numbers = [n for pg, n in fields if pg == page]
+    if len(numbers) != 1:
+        return {}
+    local = {v: c for v, c in captions.items() if c.get("page") == page}
+    if len(local) < 2 or len({c.get("kind") for c in local.values()}) != 1:
+        return {}
+    facts = {f["fact_id"]: f for f in readings if f["page_number"] == page}
+    directions = {}
+    for v, c in sorted(local.items()):
+        label = (c.get("label") or "").strip().casefold()
+        caption = facts.get(c.get("fact_id"))
+        if (not label or label in directions or not caption or caption["text"] != c.get("text")
+                or caption.get("coordinate_basis") == "unlocalized"
+                or (c.get("mark") and number(c["mark"]) != numbers[0])):
+            return {}
+        directions[label] = v
+    options = []
+    for token, source in catalog.items():
+        if source["page_number"] != page or not is_context_plan(source):
+            continue
+        bounds = rectangle(source["bbox"])
+        calls = defaultdict(list)
+        for key, f in facts.items():
+            label = f["text"].strip().casefold()
+            if label in directions and near(bounds, f) and key != local[directions[label]]["fact_id"]:
+                calls[directions[label]].append(key)
+        if len(calls) >= 2:
+            options.append(dict(source=token, page=page, mark=numbers[0],
+                                calls={v: sorted(keys) for v, keys in sorted(calls.items())}))
+    return options[0] if len(options) == 1 else {}
 
 
 def separate_extensions(hypotheses, aliases, captions, pages, catalog, fields, readings):
@@ -593,12 +627,37 @@ def resolve_groups(
                  {"presentation_render", "isometric_technical"}}
         facades = local & captions.keys()
         numbered = conflict(facades, labels)
+        # A context-only plan has no physical View ID. Only already
+        # established owners can receive a reference to it.
+        if numbered and local == facades and facades <= labels.keys():
+            parts = [{v for v in facades if labels[v] == mark} for mark in set(labels[v] for v in facades)]
+            if (len({labels[v][0] for v in facades}) != 1
+                    or any(owners[min(part)] != part for part in parts)):
+                continue
+            options = []
+            for key, row in catalog.items():
+                if not is_context_plan(row) or row["page_number"] != page:
+                    continue
+                bounds = rectangle(row["bbox"])
+                facts = [f for f in by_page[page] if near(bounds, f)]
+                links = plan_links(key, facades, page=page, catalog=catalog, token={key: key},
+                                   captions=captions, fields=fields, readings=by_page[page],
+                                   packages={key: facts}, roles={key: row["representation_kind"]})
+                if links:
+                    options.append((key, links))
+            if len(options) == 1:
+                key, links = options[0]
+                if not any(isinstance(r, dict) and r.get("source") == key for r in proposals):
+                    proposals.extend(dict(source=k, anchor=public[v], mark=m, witness=" ".join(refs))
+                                     for k, v, m, refs in links)
+                    trace.append(dict(action="confirmed_plan_owners", source=key, facades=sorted(facades)))
+            continue
         if len(facades) < 2 or len(local - facades) != 1:
             continue
         source = next(iter(local - facades))
         if numbered:
             if (not facades <= labels.keys() or len({labels[v][0] for v in facades}) != 1
-                    or roles[source] != "plan_view" or owners[source] != {source}):
+                    or roles[source] not in PLAN_KINDS or owners[source] != {source}):
                 continue
             parts = [{v for v in facades if labels[v] == mark} for mark in sorted({labels[v] for v in facades})]
             if any(any(owners[v] - part for v in part) or any(set(p) <= part for p in negatives)

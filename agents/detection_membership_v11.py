@@ -134,6 +134,22 @@ def cited_pairs(row, members):
         return
     witness = (row.get("structural_witness") or {}).get("witness_view_id")
     references = {ref.removeprefix("registry_view:") for ref in row.get("source_fact_ids", [])}
+    # Topology is supported by the cited projections themselves. An optional
+    # witness annotation cannot remove a cited member or import an external one.
+    if (row.get("evidence_type") == "matching_topology"
+            and (row.get("structural_witness") or {}).get("kind") == "third_view_shows_both"
+            and witness in members and witness in references):
+        row = dict(row)
+        row.pop("structural_witness")
+        witness = None
+    if (len(members) == 2 and members <= references and witness in members
+            and row.get("evidence_type") == "direct_shared_structure"
+            and row["structural_witness"].get("kind") == "third_view_shows_both"):
+        # Preserve the endpoints for localization and independent evidence.
+        # The invalid third-view claim must never enter the proof compiler.
+        a, b = sorted(members)
+        yield dict(row, group_id_a=a, group_id_b=b)
+        return
     cited = sorted((references & members) - {witness})
     if (row.get("structural_witness") or {}).get("kind") == "endpoint_complete_view_contains_partial":
         # A complete view is itself one endpoint. An independent third view
@@ -194,6 +210,9 @@ def localize(payload, *, view_pages, facts, canonical=None, labels=None, caption
                     reason = "outside_pair"
                 else:
                     refs.append(ref)
+            if (not reason and witness in pair and row.get("evidence_type") == "direct_shared_structure"
+                    and row["structural_witness"].get("kind") == "third_view_shows_both"):
+                reason = "third_witness_is_endpoint"
             if reason:
                 issues.append(dict(group=index, row=offset, reason=reason, endpoints=[a, b]))
                 continue

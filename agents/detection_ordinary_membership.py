@@ -175,6 +175,11 @@ def focused_page_questions(usage, views, canonical, queue, components):
                         for hint in usage.get("projection_review", {}).get("comparisons", [])
                         if supported_triangle(hint) and set(hint["views"]) <= canonical.keys()
                         for a,b in combinations(hint["views"], 2)}
+    # A contradictory witness can flag an existing, independently supported
+    # question. It cannot nominate a new question, reverse a veto or prove a link.
+    disputed = {frozenset(canonical.get(v, v) for v in issue["endpoints"])
+                for issue in usage.get("scoped_reference_issues", ())
+                if issue.get("reason") == "third_witness_is_endpoint"}
     questions = defaultdict(dict)
     for left, right in sorted(sorted(pair) for pair in queue):
         a, b = canonical.get(left), canonical.get(right)
@@ -198,6 +203,8 @@ def focused_page_questions(usage, views, canonical, queue, components):
             reason = "Single printed product mark and complementary projections"
         else:
             continue
+        if frozenset(endpoints) in disputed:
+            reason += ". Compare the two views directly. No independent third view was established."
         questions[page][(left, right)] = reason
     return questions
 

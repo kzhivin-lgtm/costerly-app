@@ -356,6 +356,19 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
         if options:
             queue.append((mark, sheets, members, options))
     queue.sort(key=lambda job: (-len(job[1]), -len(job[3]), min(job[1])))
+    if not queue:
+        return edges, audits
+    # Feed only localized directions into this already scheduled review.
+    # Context sources have no product ID and cannot supply product dimensions.
+    from agents.detection_group_evidence import context_callouts, verified_fields
+    from agents.detection_shared_sources import source_catalog
+    audit = usage.get("registry_decision_audit") or {}
+    classes = {g["group_id"]: g["evidence_class"] for g in audit.get("classifications", ())}
+    catalog = source_catalog([dict(g, evidence_class=classes.get(g["group_id"], g.get("evidence_class")))
+                              for g in audit.get("visual_groups", ())])
+    readings = usage["drawing_text"]["page_readings"]
+    fields = verified_fields(readings, marks)
+
     def visual(job):
         mark, sheets, members, options = job
         record = {"mark":mark, "pages":sorted(sheets)}
@@ -386,6 +399,17 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
                     descriptions[f["page_number"]][f["fact_id"]] = f["text"]
         handoff = json.dumps({"printed_item":mark, "number_fields":{p:marks[p] for p in sorted(sheets)},
                               "description_fields":descriptions, "localized_facts":facts}, ensure_ascii=False)
+        plans = [hint for p in sorted(sheets)
+                 if (hint := context_callouts(p, catalog, captions, readings, fields))
+                 and hint["calls"].keys() <= set(members)]
+        if plans:
+            record["context_plans"] = plans
+            # Only expose captions to the reader. Context OCR IDs aren't valid answer IDs.
+            hints = [{"page": plan["page"], "callouts": {v: captions[v]["label"] for v in plan["calls"]}}
+                     for plan in plans]
+            handoff += "\n" + json.dumps({"context_plans": hints}, ensure_ascii=False)
+            handoff += (" Check these plan directions against the corresponding facade captions on the sheet. "
+                        "A direction alone proves neither ownership nor separation. Use independent view facts.")
         context = repeated_projection_context(
             members, pages, kinds, inventories, by_id, usage["drawing_text"]["page_readings"],
         )
@@ -463,10 +487,9 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
         record["accepted_pairs"] = [[e["group_id_a"],e["group_id_b"]] for e in edges]
         return edges, record
 
-    if queue:
-        with ThreadPoolExecutor(max_workers=min(2,len(queue))) as pool:
-            for added, record in pool.map(visual,queue[:MAX_REVIEWS]):
-                edges.extend(added)
-                audits.append(record)
-        audits.extend({"mark":m,"pages":sorted(s),"status":"deferred"} for m,s,_,_ in queue[MAX_REVIEWS:])
+    with ThreadPoolExecutor(max_workers=min(2,len(queue))) as pool:
+        for added, record in pool.map(visual,queue[:MAX_REVIEWS]):
+            edges.extend(added)
+            audits.append(record)
+    audits.extend({"mark":m,"pages":sorted(s),"status":"deferred"} for m,s,_,_ in queue[MAX_REVIEWS:])
     return edges, audits

@@ -5,6 +5,7 @@ from math import isfinite
 
 KEYS = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
 VERSION = "detection_source_zones_v1"
+PLAN_KINDS = frozenset({"plan_view", "location_plan", "architectural_plan", "floor_plan"})
 TARGETS = ("outline", "leader_endpoint", "matching_projection", "label_only", "unresolved")
 
 
@@ -121,8 +122,7 @@ def retain_reviewed_plan_links(audit, decisions, issued_ids):
         ids = [issued_ids.get(view) for view in d["views"]]
         if len(set(ids)) != 2 or not all(gid in groups and gid in pages for gid in ids):
             continue
-        plans = [gid for gid in ids if groups[gid].get("representation_kind") in
-                 {"plan_view","location_plan","architectural_plan","floor_plan"}]
+        plans = [gid for gid in ids if groups[gid].get("representation_kind") in PLAN_KINDS]
         if len(plans) != 1:
             continue
         source_id = plans[0]
@@ -162,7 +162,7 @@ def source_catalog(groups):
 
 def is_context_plan(row):
     return (row.get("class", row.get("evidence_class")) == "document_context"
-            and row.get("representation_kind") in {"location_plan", "architectural_plan", "floor_plan", "plan_view"})
+            and row.get("representation_kind") in PLAN_KINDS)
 
 
 def freeze_zones(catalog, proposals, aliases, group_ids, printed_marks=None):
