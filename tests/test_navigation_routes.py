@@ -1393,7 +1393,17 @@ def test_file_review_transitions_follow_the_current_editable_summary_marker():
     assert "marker.dataset.fileReviewRunId === expectedRunId" in handoff_source
     assert "document.querySelector('.file-review-card')" not in handoff_source
     assert "window.requestAnimationFrame(() => {" in handoff_source
-    assert "window.requestAnimationFrame(removeShell);" in handoff_source
+    # Keep both paint frames and verify that the final callback is scoped
+    # to the upload that requested removal, even after a rapid restart.
+    paint = " ".join(handoff_source.split())
+    assert (
+        "window.requestAnimationFrame(() => { window.requestAnimationFrame(() => { "
+        "if (cycleId === window[RFQ_UPLOAD_CYCLE_ID_KEY]) removeShell(); "
+        "}); });"
+    ) in paint
+    timeout = handoff_source[handoff_source.rindex("window.setTimeout("):]
+    assert (timeout.index("if (cycleId !== window[RFQ_UPLOAD_CYCLE_ID_KEY]) return;")
+            < timeout.index("if (fileReviewReady())") < timeout.index("removeShell();"))
     assert "function beginFileReviewTransition(stage)" in source
     assert "beginFileReviewTransition(activeProcessingStage());" in source
     assert "if (fileReviewIsActive()) {\n                        removeShell();" not in source
