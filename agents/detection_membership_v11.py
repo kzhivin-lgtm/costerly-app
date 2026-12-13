@@ -4,7 +4,7 @@ import re
 
 from agents.detection_view_text import ANNOTATION_MEMBERSHIP_INSTRUCTION
 
-# Frozen text of the technical-only experiment. No document-specific examples.
+# Only the technical decision belongs here. Annotation and render ownership follow separately.
 TECHNICAL_RULE = """# Membership review
 
 Group the fixed Views that depict the same physical fabricated item. Inspect
@@ -29,7 +29,14 @@ for any third structural witness. The runtime forms the visual source
 reference from the View ID and assigns its standard evidence strength.
 Use printed OCR IDs only when the cited text itself supports the connection.
 Copy the exact ID without display brackets or following text. Never guess or substitute an ID.
-Use at most three source IDs per evidence row.
+Cite every view supported by a group observation. If a separate view only
+explains the connection, keep it out of group_ids. Include the witness in
+group_ids when it also depicts the same fabrication. Read the authored
+projection captions and corresponding arrows in any orientation. Check
+the side, front and top together when shared spans describe different
+physical axes. Different finishes alone do not distinguish products.
+Respect distinct printed product numbers, even when the plan is shared.
+Do not interpret projection letters, finish codes or sheet numbers as product IDs.
 
 Compare every queued pair using identifiers, topology,
 geometry, dimensions and construction. Check supported cross-page relations.
@@ -97,7 +104,7 @@ def cited_pairs(row, members):
                                    if ref.removeprefix("registry_view:") not in cited]}
 
 
-def localize(payload, *, view_pages, facts, canonical=None):
+def localize(payload, *, view_pages, facts, canonical=None, labels=None):
     """Quarantine a bad observation without manufacturing another link in its place."""
     issues = []
     kept = []
@@ -110,7 +117,10 @@ def localize(payload, *, view_pages, facts, canonical=None):
                 members = resolved
         supported = set()
         rows = []
-        expanded = ((i, row) for i, src in enumerate(group["evidence"]) for row in cited_pairs(src, members))
+        from agents.detection_group_evidence import partition_rows
+        expanded = ((i, row) for i, src in enumerate(group["evidence"])
+                    for part in partition_rows(src, members, labels or {})
+                    for row in cited_pairs(part, members))
         for offset, row in expanded:
             a, b = row.get("group_id_a"), row.get("group_id_b")
             pair = {a, b}
@@ -189,17 +199,34 @@ def corroborating_marks(accepted, groups, marks):
 def targeted_questions(questions, usage, views, canonical):
     """Do not revisit weak or already-resolved pairs. Keep unique high matches on dense sheets."""
     from collections import Counter
+    from itertools import combinations
     marks = usage.get("cross_sheet_review", {}).get("printed_item_marks", {})
     scores = {frozenset((r["group_id_a"], r["group_id_b"])): r.get("dimension_similarity_score", 0)
               for r in usage["dimension_graph_audit"]["dimension_similarity_candidates"]}
     counts = Counter(p for p, role in views.values() if role not in {"presentation_render", "isometric_technical"})
+    from agents.detection_group_evidence import caption_questions
+    missed = caption_questions(usage)
     selected, deferred = {}, []
     for page, rows in questions.items():
         strong = {pair for pair in rows if scores.get(frozenset(canonical[x] for x in pair), 0) >= 95}
         degree = Counter(x for pair in strong for x in pair)
+        # Three mutually strong pairs can describe one unambiguous projection set.
+        # Require an independent shared span on each axis, and no competing projection.
+        # The focused reader still has to prove each connection.
+        projection_question = (
+            counts[page] == 3 and len(strong) == 3
+            and len(marks.get(page, marks.get(str(page), []))) <= 1
+            and any(hint["page"] == page and len(set(hint["views"])) == 3
+                    and set(combinations(sorted(hint["views"]), 2)) == strong
+                    for hint in usage.get("projection_review", {}).get("comparisons", []))
+        )
         for pair, reason in rows.items():
             unique_mark = len(marks.get(page, marks.get(str(page), []))) == 1
-            if ((counts[page] == 2 and unique_mark)
+            if projection_question and pair in strong:
+                selected.setdefault(page, {})[pair] = "Compare all three complementary projections together. Verify each pair visually."
+            elif tuple(sorted(canonical[x] for x in pair)) in missed:
+                selected.setdefault(page, {})[pair] = "Distinct projection letters, verified same product number and outline"
+            elif ((counts[page] == 2 and unique_mark)
                     or (pair in strong and all(degree[x] == 1 for x in pair))):
                 selected.setdefault(page, {})[pair] = reason
             else:

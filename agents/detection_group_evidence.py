@@ -1,0 +1,552 @@
+"""Validate a group assertion against frozen sources without inventing new owners."""
+
+from collections import defaultdict
+from itertools import combinations
+import re
+
+from agents.detection_shared_sources import is_context_plan, rectangle
+from agents.detection_projections import near
+from agents.detection_view_coverage import overlap, area
+from agents.schemas.detection_registry_schema import derive_detection_proof_components
+
+
+def number(value):
+    text = str(value or "").strip().strip("[] -–").lstrip("0")
+    return text if text.isdecimal() else None
+
+
+def verified_fields(readings, marks):
+    facts = {f["fact_id"]: f for f in readings}
+    fields = defaultdict(set)
+    for page, rows in marks.items():
+        for row in rows:
+            value, label = (facts.get(row.get(k), {}) for k in ("value_ref", "label_ref"))
+            mark = number(row["mark"])
+            if (
+                mark
+                and value.get("page_number") == label.get("page_number") == int(page)
+                and number(value.get("text")) == mark
+                and value != label
+                and all(f.get("coordinate_basis") != "unlocalized" for f in (value, label))
+            ):
+                fields[int(page), mark].add(row["label_ref"])
+    return {key: next(iter(labels)) for key, labels in fields.items() if len(labels) == 1}
+
+
+def grounded_captions(captions, readings, fields, pages):
+    facts = {f["fact_id"]: f for f in readings}
+    result = {}
+    for v, c in captions.items():
+        page, mark = pages.get(v), number(c.get("mark"))
+        f = facts.get(c.get("fact_id"), {})
+        if (
+            (page, mark) in fields
+            and c.get("label")
+            and c["page"] == f.get("page_number") == page
+            and f.get("text") == c["text"]
+            and f.get("coordinate_basis") != "unlocalized"
+        ):
+            result[v] = ((page, fields[page, mark]), mark)
+    return result
+
+
+def partition_rows(row, members, labels):
+    """Partition BEFORE star expansion. Do not pass a citation from another item."""
+    refs = row.get("source_fact_ids", [])
+    cited = {ref.removeprefix("registry_view:") for ref in refs}
+    if (
+        row.get("evidence_type") != "explicit_document_relation"
+        or "group_id_a" in row
+        or not cited
+        or not cited <= members
+        or not cited <= labels.keys()
+        or len({labels[v][0] for v in cited}) != 1
+        or len({labels[v][1] for v in cited}) == 1
+    ):
+        yield row
+        return
+    for label in sorted({labels[v] for v in cited}):
+        part = [ref for ref in refs if labels[ref.removeprefix("registry_view:")] == label]
+        if len(part) >= 2:
+            yield dict(row, source_fact_ids=part)
+
+
+def endpoints(row):
+    return tuple(sorted((row["group_id_a"], row["group_id_b"])))
+
+
+def spans(row):
+    return {
+        f["left_mm"] for f in row.get("features", ()) if f.get("left_mm") and f["left_mm"] == f.get("right_mm")
+    }
+
+
+def conflict(group, labels):
+    seen = {}
+    for v in group:
+        if v in labels:
+            namespace, mark = labels[v]
+            if seen.setdefault(namespace, mark) != mark:
+                return True
+    return False
+
+
+def protect_partition(edges, labels, trace):
+    """Keep same-number proofs first. Quarantine bridges that cross a verified boundary."""
+    if len(set(labels.values())) < 2:
+        return edges
+    owners = {}
+    rejected = set()
+    for e in sorted(edges, key=lambda r: not all(v in labels for v in endpoints(r))):
+        if e["relationship"] != "same_object_view":
+            continue
+        a, b = endpoints(e)
+        left, right = owners.get(a, {a}), owners.get(b, {b})
+        if left is right:
+            continue
+        merged = left | right
+        if conflict(merged, labels):
+            rejected.add((a, b))
+            trace.append(dict(action="conflicting_numbers", pair=[a, b]))
+        else:
+            for v in merged:
+                owners[v] = merged
+    return [e for e in edges if e["relationship"] != "same_object_view" or endpoints(e) not in rejected]
+
+
+def structural_member(members, anchor, row, accepted, roles, dimensions, packages):
+    # The independent localized facts must account for every other member.
+    if (
+        anchor not in members
+        or len(members) < 3
+        or row["evidence_type"] != "direct_shared_structure"
+        or row["structural_witness"].get("kind") != "third_view_shows_both"
+    ):
+        return
+    same = {v for v in members if roles[v] == roles[anchor]}
+    if (
+        len(same) < 2
+        or same == members
+        or any(
+            roles[v]
+            in {
+                "presentation_render",
+                "isometric_technical",
+                "location_plan",
+                "architectural_plan",
+                "floor_plan",
+            }
+            for v in members
+        )
+    ):
+        return
+    facts = [
+        f
+        for f in accepted
+        if f["evidence_type"] == row["evidence_type"]
+        and f["observation"] == row["observation"]
+        and set(endpoints(f)) <= members
+        and (f.get("structural_witness") or {}).get("witness_view_id") == anchor
+    ]
+    if {v for f in facts for v in endpoints(f)} != members - {anchor}:
+        return
+
+    def codes(text):
+        return set(re.findall(r"\b[A-Z]{2,}[-‐–]\d+\b", text.upper()))
+
+    common = codes(row["structural_witness"].get("connection") or "")
+    for v in members:
+        common &= {
+            code
+            for f in packages.get(v, ())
+            if f.get("coordinate_basis") != "unlocalized"
+            for code in codes(f["text"])
+        }
+    if not common:
+        return
+    supported = [
+        dimensions.get(pair, {}) for pair in combinations(sorted(members), 2) if same.intersection(pair)
+    ]
+    if all(len(spans(r)) >= 2 for r in supported) and any(
+        dimensions[tuple(sorted((v, anchor)))].get("dimension_similarity_score") == 100 for v in same - {anchor}
+    ):
+        return sorted(common)
+
+
+def plan_marks(facts):
+    marks = defaultdict(list)
+    for f in facts:
+        t, b = f["text"].strip(), rectangle(f.get("bbox"))
+        value = number(t)
+        if not value or not b or f.get("coordinate_basis") == "unlocalized":
+            continue
+        if t.startswith("[") and t.endswith("]"):
+            marks[value].append(f["fact_id"])
+        elif t.endswith(("-", "–")):
+            for right in facts:
+                z = rectangle(right.get("bbox"))
+                if (
+                    right["text"].strip() == "]"
+                    and z
+                    and right.get("coordinate_basis") != "unlocalized"
+                    and f.get("source") == right.get("source")
+                    and max(abs(z[1] - b[1]), abs(z[0] - b[2])) < (b[3] - b[1]) / 2
+                ):
+                    marks[value].extend([f["fact_id"], right["fact_id"]])
+    return marks
+
+
+def plan_links(source, owners, *, page, catalog, token, captions, fields, readings, packages, roles):
+    """Whole-source references. Require both ends of each printed callout."""
+    if source not in token or not owners or not owners <= captions.keys():
+        return []
+    letters = {v: captions[v]["label"].casefold() for v in owners}
+    if len(set(letters.values())) != len(letters) or any(
+        sum(
+            c["page"] == page and c["kind"] == captions[v]["kind"] and c["label"] == letters[v]
+            for c in captions.values()
+        )
+        != 1
+        for v in owners
+    ):
+        return []
+    if len({captions[v]["kind"] for v in owners}) != 1:
+        return []
+    by_mark = defaultdict(list)
+    for v in sorted(owners):
+        mark = number(captions[v].get("mark"))
+        by_mark[mark].append(v)
+    if len(by_mark) > 1 and None not in by_mark and roles[source] == "plan_view":
+        facts = packages.get(source, [])
+        marks = plan_marks(facts)
+        if set(marks) != set(by_mark):
+            return []
+        links = []
+        for mark, group in by_mark.items():
+            refs = list(marks[mark])
+            for v in group:
+                seen = [
+                    f["fact_id"]
+                    for f in facts
+                    if f["text"].strip().casefold() == letters[v]
+                    and rectangle(f.get("bbox"))
+                    and f.get("coordinate_basis") != "unlocalized"
+                ]
+                if not seen:
+                    return []
+                refs.extend([captions[v]["fact_id"], *seen])
+            links.append((token[source], group[0], mark, refs))
+        return links
+    numbers = [mark for pg, mark in fields if pg == page]
+    if len(numbers) != 1 or set(by_mark) - {None, numbers[0]}:
+        return []
+    mark = numbers[0]
+    small = rectangle(catalog[token[source]]["bbox"])
+    options = []
+    for key, g in catalog.items():
+        if not is_context_plan(g) or g["page_number"] != page:
+            continue
+        main = rectangle(g["bbox"])
+        if not 0 < overlap(small, main) < 0.5 * area(small):
+            continue
+        tokens = [
+            f
+            for f in readings
+            if near(main, f) and number(f["text"]) == mark and f["text"].strip().endswith(("-", "–", "]"))
+        ]
+        if not tokens:
+            continue
+        x, y, r, b = rectangle(tokens[0]["bbox"])
+        if min(abs(u - v) for u, v in zip(main, small)) > min(r - x, b - y):
+            continue
+        locations = set()
+        refs = [tokens[0]["fact_id"]]
+        for letter in letters.values():
+            hits = [
+                (f["fact_id"], near(main, f))
+                for f in readings
+                if f["text"].strip().casefold() == letter and (near(main, f) or near(small, f))
+            ]
+            if len({where for _, where in hits}) != 1:
+                break
+            locations.add(hits[0][1])
+            refs.extend(ref for ref, _ in hits)
+        else:
+            if len(locations) == 2:
+                options.append([(s, min(owners), mark, refs) for s in (key, token[source])])
+    return options[0] if len(options) == 1 else []
+
+
+def separate_extensions(hypotheses, aliases, captions, pages, catalog, fields, readings):
+    """When a plan extension is cited too, do not make it the hub of a facade star."""
+    tokens = {row["group_id"]: key for key, row in catalog.items()}
+    for group in hypotheses:
+        members = set(group["group_ids"])
+        facades = members & captions.keys()
+        if (
+            len(facades) < 2
+            or len(members - facades) != 1
+            or not members <= pages.keys()
+            or len({pages[v] for v in members}) != 1
+            or len(group["evidence"]) != 1
+        ):
+            continue
+        row = group["evidence"][0]
+        source = next(iter(members - facades))
+        refs = row.get("source_fact_ids", [])
+        if (
+            row.get("evidence_type") != "explicit_document_relation"
+            or "group_id_a" in row
+            or {ref.removeprefix("registry_view:") for ref in refs} != members
+            or any(captions[v].get("mark") for v in facades)
+        ):
+            continue
+        page = pages[source]
+        token = tokens.get(aliases.get(source, source))
+        if not token:
+            continue
+        links = plan_links(
+            source,
+            facades,
+            page=page,
+            catalog=catalog,
+            token={source: token},
+            captions=captions,
+            fields=fields,
+            readings=[f for f in readings if f["page_number"] == page],
+            packages={},
+            roles={},
+        )
+        if links:
+            row["source_fact_ids"] = [ref for ref in refs if ref.removeprefix("registry_view:") != source]
+
+
+def caption_questions(usage):
+    """Nominate a missed complementary pair. Only the focused reader may establish membership."""
+    text = usage.get("drawing_text") or {}
+    captions = text.get("exterior_captions") or {}
+    marks = (usage.get("cross_sheet_review") or {}).get("printed_item_marks") or {}
+    readings = text.get("page_readings", [])
+    pages = {
+        p["visual_group_id"]: p["page_number"]
+        for p in usage.get("view_evidence_packages", [])
+        if "page_number" in p
+    }
+    labels = grounded_captions(captions, readings, verified_fields(readings, marks), pages)
+    result = set()
+    for row in usage["dimension_graph_audit"]["dimension_similarity_candidates"]:
+        a, b = endpoints(row)
+        if (
+            a in labels
+            and labels[a] == labels.get(b)
+            and captions[a]["kind"] == captions[b]["kind"]
+            and captions[a]["label"] != captions[b]["label"]
+            and captions[a]["fact_id"] != captions[b]["fact_id"]
+            and row.get("pixel_outline", {}).get("match")
+            and spans(row)
+        ):
+            result.add((a, b))
+    return result
+
+
+def resolve_groups(
+    *,
+    hypotheses,
+    mapping,
+    aliases,
+    groups,
+    edges,
+    accepted,
+    dimensions,
+    captions,
+    marks,
+    readings,
+    packages,
+    catalog,
+    proposals,
+    negatives=(),
+):
+    """Restrict changes to explicit, isolated hypotheses. Keep the normal pair compiler authoritative elsewhere."""
+    trace = []
+    pages = {g["group_id"]: g["page_number"] for g in groups}
+    roles = {g["group_id"]: g["representation_kind"] for g in groups}
+    fields = verified_fields(readings, marks)
+    labels = grounded_captions(captions, readings, fields, pages)
+    edges = protect_partition(edges, labels, trace)
+    components = derive_detection_proof_components(
+        [e for e in edges if e["relationship"] == "same_object_view"], visual_group_ids=set(pages)
+    )
+    owners = {v: set(g) for g in components for v in g}
+    packets = {p["visual_group_id"]: p["source_facts"] for p in packages}
+    dims = {endpoints(d): d for d in dimensions}
+    by_page = defaultdict(list)
+    for f in readings:
+        by_page[f["page_number"]].append(f)
+    public = {v: aliases.get(k, k) for k, v in mapping.items()}
+    ids = {**mapping, **{alias: v for v, alias in public.items()}}
+    tokens = {ids.get(s["group_id"]): k for k, s in catalog.items() if s["group_id"] in ids}
+    members_by_group = [{mapping.get(t) for t in h["group_ids"]} for h in hypotheses]
+    attached = {endpoints(e) for e in edges if e["relationship"] == "same_object_view"}
+    additions = []
+    for h, members in zip(hypotheses, members_by_group):
+        if (
+            None in members
+            or len(members) < 3
+            or len({pages[v] for v in members}) != 1
+            or any(g & members and g - members for g in members_by_group)
+            or any(roles[t] != "presentation_render" for v in members for t in owners[v] - members)
+        ):
+            continue
+        page = pages[min(members)]
+        for row in h["evidence"]:
+            cited = {mapping.get(t.removeprefix("registry_view:")) for t in row.get("source_fact_ids", [])}
+            if not cited or not cited <= members or not row.get("observation", "").strip():
+                continue
+
+            def link(a, b, reason):
+                pair = tuple(sorted((a, b)))
+                if pair in attached:
+                    return
+                attached.add(pair)
+                additions.append(
+                    dict(
+                        group_id_a=a,
+                        group_id_b=b,
+                        page_a=page,
+                        page_b=page,
+                        same_page=True,
+                        relationship="same_object_view",
+                        commercial_inseparability=reason,
+                        evidence_facts=[
+                            dict(
+                                evidence_type=row["evidence_type"],
+                                observation=row["observation"],
+                                evidence_pages=[page],
+                                source_fact_ids=[
+                                    "registry_view:" + v
+                                    for v in sorted(
+                                        cited if row["evidence_type"] == "direct_shared_structure" else pair
+                                    )
+                                ],
+                            )
+                        ],
+                    )
+                )
+
+            if (
+                cited == members
+                and not conflict(members, labels)
+                and not any(set(p) <= members for p in negatives)
+            ):
+                anchor = mapping.get((row.get("structural_witness") or {}).get("witness_view_id"))
+                callouts = structural_member(members, anchor, row, accepted, roles, dims, packets)
+                if callouts:
+                    for v in sorted(members - {anchor}):
+                        link(
+                            anchor,
+                            v,
+                            "Cited structural witness independently supported by complementary projections.",
+                        )
+                    trace.append(
+                        dict(
+                            action="supported_witness",
+                            members=sorted(members),
+                            anchor=anchor,
+                            callouts=callouts,
+                        )
+                    )
+            if row["evidence_type"] != "explicit_document_relation" or "group_id_a" in row:
+                continue
+            facades = cited & captions.keys()
+            if (
+                len(facades) < 2
+                or len(members - facades) != 1
+                or len({captions[v]["fact_id"] for v in facades}) != len(facades)
+            ):
+                continue
+            source = next(iter(members - facades))
+            if owners[source] != {source} or source not in tokens:
+                continue
+            numbered = conflict(facades, labels)
+            if numbered:
+                if (
+                    not facades <= labels.keys()
+                    or len({labels[v][0] for v in facades}) != 1
+                    or len({captions[v]["kind"] for v in facades}) != 1
+                ):
+                    continue
+                for a, b in combinations(sorted(facades), 2):
+                    pair = (a, b)
+                    dim = dims.get(pair, {})
+                    if (
+                        labels[a] == labels[b]
+                        and captions[a]["label"] != captions[b]["label"]
+                        and spans(dim)
+                        and dim.get("pixel_outline", {}).get("match")
+                        and not any(set(p) <= owners[a] | owners[b] for p in negatives)
+                    ):
+                        link(a, b, "Cited projections share one confirmed number and corroborating outlines.")
+            elif owners[min(facades)] != facades:
+                continue
+            links = plan_links(
+                source,
+                facades,
+                page=page,
+                catalog=catalog,
+                token=tokens,
+                captions=captions,
+                fields=fields,
+                readings=by_page[page],
+                packages=packets,
+                roles=roles,
+            )
+            if not links:
+                continue
+            seen = {r.get("source") for r in proposals if isinstance(r, dict)}
+            if any(k in seen for k, _, _, _ in links):
+                trace.append(dict(action="existing_plan_decision", source=source))
+                continue
+            graph = derive_detection_proof_components(
+                [e for e in edges + additions if e["relationship"] == "same_object_view"],
+                visual_group_ids=set(pages),
+            )
+            if not all(
+                any(set(g) == {v for v in facades if not numbered or labels[v][1] == mark} for g in graph)
+                for _, _, mark, _ in links
+            ):
+                continue
+            proposals.extend(
+                dict(source=k, anchor=public[v], mark=mark, witness=" ".join(refs))
+                for k, v, mark, refs in links
+            )
+            trace.append(
+                dict(action="whole_plan", sources=sorted({link[0] for link in links}), facades=sorted(facades))
+            )
+    # A focused answer may complete the technical owner omitted from the primary response.
+    for page in {pages[v] for v in labels}:
+        rows = by_page[page]
+        marked = {v for v in labels if pages[v] == page}
+        if not conflict(marked, labels) or len({labels[v][0] for v in marked}) != 1:
+            continue
+        plans = [v for v in pages if pages[v] == page and roles[v] == "plan_view" and owners[v] == {v}]
+        if len(plans) != 1 or any(owners[v] != {u for u in marked if labels[u] == labels[v]} for v in marked):
+            continue
+        links = plan_links(
+            plans[0],
+            marked,
+            page=page,
+            catalog=catalog,
+            token=tokens,
+            captions=captions,
+            fields=fields,
+            readings=rows,
+            packages=packets,
+            roles=roles,
+        )
+        if links and not any(r.get("source") == links[0][0] for r in proposals if isinstance(r, dict)):
+            proposals.extend(
+                dict(source=k, anchor=public[v], mark=mark, witness=" ".join(refs))
+                for k, v, mark, refs in links
+            )
+            trace.append(dict(action="confirmed_plan_owners", source=plans[0], facades=sorted(marked)))
+    return edges + additions, trace

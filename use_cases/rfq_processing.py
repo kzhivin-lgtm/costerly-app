@@ -892,14 +892,18 @@ def process_uploaded_rfq(
                                                      "measurement_count": len(cycle_facts["measurements"])}
             break
 
+    audit_started = time.perf_counter()
     _persist_detection_audit_before_file_review(
         client=client,
         usage_events=usage_events,
     )
+    audit_seconds = round(time.perf_counter() - audit_started, 3)
     emit_progress("Saving results")
     if is_document_boilerplate(detection_result["rfq_run"].get("project_name")):
         detection_result["rfq_run"]["project_name"] = "unknown"
+    save_started = time.perf_counter()
     upsert_rfq_detection_result(client, detection_result)
+    result_save_seconds = round(time.perf_counter() - save_started, 3)
     detection_result["_calculation_source_ready"] = _calculation_source_receipt(usage_events)
     detection_result["_discovery_review_pages"] = _discovery_review_pages(usage_events)
     preview_future = None
@@ -985,6 +989,8 @@ def process_uploaded_rfq(
             "object_lock_log": _object_lock_log(detection_result["detected_objects"]),
             "stage_aware_progress_plan_input": progress_plan_input,
             "v6_43_processing_stage_ledger": finalize_stage_ledger(),
+            "detection_audit_save_seconds": audit_seconds,
+            "detection_result_save_seconds": result_save_seconds,
         },
     )
     ocr_event = _runtime_event(

@@ -8,6 +8,7 @@ from decimal import Decimal
 import hashlib
 import json
 import re
+import time
 from threading import Lock
 
 from agents import anthropic_adapter as adapter
@@ -357,7 +358,7 @@ def edge_endpoints(edge):
     return edge["group_id_a"], edge["group_id_b"]
 
 
-def unambiguous_recovery_edges(edges, components, *, allow_complete_clique=False):
+def unambiguous_recovery_edges(edges, components, *, allow_complete_clique=False, projection_sets=()):
     """Accept a shared anchor or an explicitly corroborated complete component."""
     roots = {member: members[0] for members in components for member in members}
     protected = {members[0] for members in components if len(members) > 1}
@@ -381,7 +382,8 @@ def unambiguous_recovery_edges(edges, components, *, allow_complete_clique=False
         if not rows or len(members & protected) > 1:
             continue
         shares_anchor = bool(set.intersection(*(endpoints for _, endpoints in rows)))
-        complete = (allow_complete_clique
+        approved_set = not members & protected and frozenset(members) in projection_sets
+        complete = ((allow_complete_clique or approved_set)
                     and len({frozenset(endpoints) for _, endpoints in rows}) == len(members) * (len(members) - 1) // 2)
         if shares_anchor or complete:
             accepted.extend(original for original, _ in rows)
@@ -408,8 +410,18 @@ class RegistryReplayError(RuntimeError):
     """A derived compile requested evidence outside the current RFQ."""
 
 
+def preserves_components(before, after, blocked):
+    """Reject only new conflicts, including indirect joins through another component."""
+    old = {v:i for i,g in enumerate(before) for v in g}
+    new = {v:i for i,g in enumerate(after) for v in g}
+    return (old.keys() == new.keys()
+            and all(len({new[v] for v in group}) == 1 for group in before)
+            and not any(a in new and b in new and old[a] != old[b] and new[a] == new[b] for a,b in blocked))
+
+
 def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stage_callback):
     """Use current-run replies for deterministic recompilation only."""
+    timings = {"recompilations": [], "crop_seconds": 0.0}
     records = defaultdict(list)
     token_counts = defaultdict(list)
     memberships = []
@@ -480,9 +492,11 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     def frozen_crops(*, page_images, visual_groups, coordinate_frames):
         key = adapter._canonical_json([visual_groups, coordinate_frames])
         if key not in crop_cache:
+            started = time.perf_counter()
             crop_cache[key] = adapter.build_detection_v5_membership_view_crops(
                 page_images=page_images, visual_groups=visual_groups, coordinate_frames=coordinate_frames,
             )
+            timings["crop_seconds"] += round(time.perf_counter() - started, 4)
         return deepcopy(crop_cache[key])
 
     original_semantics = adapter.compile_detection_v5_semantic_facts
@@ -541,6 +555,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             if structured != dict(views=views, queue=queue, matrix=matrix):
                 raise RegistryReplayError("Discovery inventory changed during recompilation.")
 
+        started = time.perf_counter()
         result = run_registry(
             stage_callback=None,
             review_hooks=adapter.DetectionRegistryHooks(
@@ -550,6 +565,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 defer_render_review=render_owners is None, render_owners=render_owners,
             ),
         )
+        timings["recompilations"].append({
+            "seconds": round(time.perf_counter() - started, 4),
+            "includes_render_review": render_owners is not None,
+        })
         if any(queues.values()) or any(count_queues.values()):
             raise RegistryReplayError("Registry recompilation did not use all current-run replies.")
         return result
@@ -561,6 +580,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         pages = {page}
         marked = {view for pair in questions for view in pair}
         requested = {frozenset(pair) for pair in questions}
+        for candidate in usage.get("projection_review", {}).get("comparisons", []):
+            support = set(candidate["views"])
+            if candidate["page"] == page and any(pair <= support for pair in requested):
+                marked.update(support)
         prepared = batch_request(request, pages, views)
         content = prepared["messages"][0]["content"]
         images = []
@@ -741,32 +764,45 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                     facts.extend({"group_id_a": left, "group_id_b": right, **fact} for fact in hypothesis["evidence"])
 
             if facts:
-                validated = []
+                local_validated = []
+                local_components = components
+                complete_projection_sets = {
+                    frozenset(canonical_ids[v] for v in hint["views"])
+                    for hint in intermediate_usage.get("projection_review", {}).get("comparisons", [])
+                    if all(v in canonical_ids for v in hint["views"])
+                }
 
                 def validate_local(facts_from_primary, **kwargs):
                     base, ledger = original_semantics(facts_from_primary, **kwargs)
                     accepted, local_audit = original_semantics(facts, **kwargs)
-                    validated[:] = accepted
+                    local_validated[:] = accepted
                     ledger["local_membership_recovery"] = local_audit
                     return base, ledger
 
                 def merge_local(dimension_edges, semantics, **kwargs):
                     base, ledger = merge_with_dimensions(dimension_edges, semantics, **kwargs)
-                    pairs = {edge_endpoints(fact) for fact in validated}
+                    pairs = {edge_endpoints(fact) for fact in local_validated}
                     local_dimensions = [edge for edge in dimension_edges if edge_endpoints(edge) in pairs]
                     local_graph, _ = original_merge(
-                        local_dimensions, validated, **{**kwargs, "allow_batch_confirmation": False},
+                        local_dimensions, local_validated, **{**kwargs, "allow_batch_confirmation": False},
                     )
                     accepted_recovery[:] = unambiguous_recovery_edges(
                         [edge for edge in local_graph if edge["relationship"] == "same_object_view"],
-                        components,
+                        local_components, projection_sets=complete_projection_sets,
                     )
                     recovered_pairs = {edge_endpoints(edge) for edge in accepted_recovery}
                     ledger["local_membership_recovery"] = accepted_recovery
                     return [edge for edge in base if edge_endpoints(edge) not in recovered_pairs] + accepted_recovery, ledger
 
-                final = recompile(payload, compile_semantics=validate_local, compile_merge=merge_local)
-                final_recipe = (deepcopy(payload), validate_local, merge_local)
+                candidate = recompile(payload, compile_semantics=validate_local, compile_merge=merge_local)
+                negatives = {tuple(canonical_ids[v] for v in row["views"]) for row in focused_decisions
+                             if row.get("status") == "answered" and row.get("verdict") in {"different","reference"}}
+                if preserves_components(components, technical_components(audit(candidate)), negatives):
+                    final = candidate
+                    final_recipe = (deepcopy(payload), validate_local, merge_local)
+                else:
+                    accepted_recovery.clear()
+                    failures.append({"stage":"focused_pair_review", "reason":"technical_partition_conflict"})
     except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError) as exc:
         failures.append({"stage": "recompile", "error_type": type(exc).__name__})
 
@@ -817,7 +853,9 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             candidate = recompile(saved_payload, compile_semantics=saved_semantics, compile_merge=merge_item_edges)
             previous = {edge_endpoints(e) for e in audit(final)["accepted_merge_edges"]}
             current = {edge_endpoints(e) for e in audit(candidate)["accepted_merge_edges"]}
-            if previous - forbidden <= current and not forbidden & current:
+            if (previous - forbidden <= current and not forbidden & current
+                    and not any(set(pair) <= set(group) for pair in forbidden
+                                for group in technical_components(audit(candidate)))):
                 final = candidate
                 final_recipe = (saved_payload, saved_semantics, merge_item_edges)
             else:
@@ -918,7 +956,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             previous_edges = {edge_endpoints(edge) for edge in final_audit["accepted_merge_edges"]}
             current_edges = {edge_endpoints(edge) for edge in audit(candidate)["accepted_merge_edges"]}
             new_components = [set(row["visual_group_ids"]) for row in audit(candidate)["proof_graph_components"]]
-            if previous_edges <= current_edges and not any(set(pair) <= group for pair in blocked for group in new_components):
+            if previous_edges <= current_edges and preserves_components(components, new_components, blocked):
                 final = candidate
                 final_recipe = (saved_payload, validate_pairs, merge_pairs)
                 pair_review["applied"] = sorted(current_edges - previous_edges)
@@ -951,6 +989,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         decision["together_in_published_graph"] = any(endpoints <= set(group) for group in owner_groups)
     raw["split_membership_followup"] = pair_review
     raw["ordinary_haiku_membership_recovery"] = {
+        "timings": timings,
         "primary_group_count": len(prior_components),
         "primary_view_inventory": [{"id": view, "page": page, "role": role, "canonical_id": canonical_ids.get(view)}
                                    for view, (page, role) in sorted(views.items())],
