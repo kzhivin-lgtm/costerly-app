@@ -63,8 +63,6 @@ PAIR_RULE = (
     "Find visually corresponding components even when the two crops show different overall silhouettes."
 )
 LOCAL_RULE = """Resolve only the listed pairs, using the page as context and each supplied crop as a fixed view.
-Check each candidate against every member and the assembled construction together.
-Existing groups are comparison context. Only answer the requested pairs.
 Return one row per requested pair. Use same, different, reference or unresolved.
 Use the issued view tokens on its Compare line when available. Copy only issued source IDs exactly.
 If you cannot support a verdict, return unresolved with an empty source_fact_ids list.
@@ -94,11 +92,7 @@ def request_hash(request):
 
 def is_technical_request(request):
     schema = request.get("output_config", {}).get("format", {}).get("schema", {})
-    fields = schema.get("properties", {})
-    return set(fields) == {"object_hypotheses"} or (
-        set(fields) == {"object_hypotheses", "conflict_pair_decisions"}
-        and "evidence" not in fields["conflict_pair_decisions"]["items"]["properties"]
-    )
+    return set(schema.get("properties", {})) == {"object_hypotheses"}
 
 
 def kind_of(request):
@@ -169,12 +163,6 @@ def focused_page_questions(usage, views, canonical, queue, components):
     marks = (usage.get("cross_sheet_review") or {}).get("printed_item_marks", {})
     blocked = {tuple(sorted(edge_endpoints(row))) for row in (usage.get("v7_14_conflict_membership") or {}).get("decisions", [])
                if row["disposition"] == "different_objects"}
-    from itertools import combinations
-    from agents.detection_projections import supported_triangle
-    projection_pairs = {tuple(sorted((canonical[a], canonical[b])))
-                        for hint in usage.get("projection_review", {}).get("comparisons", [])
-                        if supported_triangle(hint) and set(hint["views"]) <= canonical.keys()
-                        for a,b in combinations(hint["views"], 2)}
     questions = defaultdict(dict)
     for left, right in sorted(sorted(pair) for pair in queue):
         a, b = canonical.get(left), canonical.get(right)
@@ -188,9 +176,7 @@ def focused_page_questions(usage, views, canonical, queue, components):
         if page != other_page or "presentation_render" in (kind, other_kind):
             continue
         row = dimensions.get(endpoints, {})
-        if endpoints in projection_pairs:
-            reason = "Complementary projections with two authored callouts"
-        elif row.get("dimension_similarity_score", 0) >= 25:
+        if row.get("dimension_similarity_score", 0) >= 25:
             reason = "Corresponding measured spans"
         elif row.get("pixel_outline", {}).get("match") or row.get("pixel_horizontal_span", {}).get("match"):
             reason = "Corresponding drawn outline"
@@ -598,10 +584,6 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             support = set(candidate["views"])
             if candidate["page"] == page and any(pair <= support for pair in requested):
                 marked.update(support)
-        owners = technical_components(usage)
-        selected = {canonical_ids[v] for v in marked}
-        context = {v for group in owners if selected.intersection(group) for v in group}
-        marked.update(v for v in views if canonical_ids.get(v) in context and views[v][0] == page)
         prepared = batch_request(request, pages, views)
         content = prepared["messages"][0]["content"]
         images = []
@@ -615,10 +597,6 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         for (a, b), reason in questions.items():
             citations = [ref for view in (a, b) if (ref := f"registry_view:{view}") in issued]
             lines.append(f"Compare {a} and {b}: {reason}. Issued view evidence: {', '.join(citations)}.")
-        for group in owners:
-            members = sorted(v for v in marked if canonical_ids.get(v) in group)
-            if len(members) > 1:
-                lines.append("Confirmed group: " + ", ".join(members))
         lines.append(dimensional_review_context(usage, canonical_ids, views, requested, page, marked))
         prepared["messages"][0]["content"] = [*images, {"type": "text", "text": "\n".join(lines)}]
         prepared["system"] = [{"type": "text", "text": LOCAL_RULE}]

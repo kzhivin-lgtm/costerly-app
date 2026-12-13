@@ -345,7 +345,6 @@ def render_processing_screen(company_id: str, *, trace=None) -> None:
     st.session_state.file_review_handoff_timing = {
         "run_id": run_id,
         "started_at": file_review_handoff_started_at,
-        "processing_token": str(screen_started_at_ms),
     }
     st.session_state.processing_error = None
     st.session_state.screen = "file_review"

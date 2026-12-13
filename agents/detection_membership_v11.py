@@ -36,19 +36,12 @@ projection captions and corresponding arrows in any orientation. Check
 the side, front and top together when shared spans describe different
 physical axes. Different finishes alone do not distinguish products.
 Respect distinct printed product numbers, even when the plan is shared.
-Hebrew title blocks use מספר פריט / מספר הפריט / מס׳ פריט / מס' פריט for the
-item number. Preserve its letters and leading zeros. מספר פריטים or כמות
-denote quantity. מספר גיליון denotes the sheet. תיאור פריט / תאור פריט
-describes the item. מיקום פריט gives location. Read values within their cells.
 Do not interpret projection letters, finish codes or sheet numbers as product IDs.
 
 Compare every queued pair using identifiers, topology,
 geometry, dimensions and construction. Check supported cross-page relations.
-For a proposed group, check each new view against every member and the
-whole construction. A missing dimension is neutral. Different axes can
-explain different lengths. Cite explicit_document_relation only with
-two distinct localized caption fact IDs showing the same printed product number,
-one per view. A distinctive visual fact can be corroborated by
+For matching_topology, unique_geometry and direct_shared_structure use
+strength standard. A distinctive visual fact can be corroborated by
 independent runtime measurements. For source_fact_ids copy only issued technical view IDs,
 their registry_view:<ID> references or localized fact IDs in the inventory. S rectangles,
 X/Q pairs, item numbers, context-only readings and dimension values cannot be cited as proof IDs.
@@ -58,27 +51,7 @@ TASK = """Your only output task is technical item membership across the entire i
 Compare technical projections on each page first, then check supported links across pages. A page can contain several items. Account for every technical view in your analysis. Report only supported groups, including groups that span pages. A shared plan can locate multiple items without making them one. Annotations and source rectangles remain context. They do not require assignments in this pass."""
 
 
-def local_conflicts(rows, expected, mapping):
-    """A missing or duplicate verdict cannot veto other groups or certify a link."""
-    from collections import defaultdict
-    indexed = defaultdict(list)
-    for row in rows:
-        if isinstance(row, dict):
-            indexed[frozenset((row.get("group_id_a"), row.get("group_id_b")))].append(row)
-    audit = []
-    for a, b in expected:
-        answers = indexed[frozenset((a, b))]
-        row = answers[0] if len(answers) == 1 else {}
-        reason = str(row.get("reason") or "").strip()
-        verdict = row.get("disposition") if reason else None
-        if verdict not in ("same_object", "different_objects", "insufficient_evidence"):
-            verdict = "insufficient_evidence"
-        audit.append(dict(group_id_a=mapping[a], group_id_b=mapping[b], disposition=verdict,
-                          reason=reason or "Missing or ambiguous local decision", evidence_count=0))
-    return audit
-
-
-def technical_request(request, *, render_ids=(), conflicts=()):
+def technical_request(request, *, render_ids=()):
     """Keep the frozen image blocks and signals. Only the requested work changes."""
     prepared = deepcopy(request)
     schema = prepared["output_config"]["format"]["schema"]
@@ -93,20 +66,6 @@ def technical_request(request, *, render_ids=(), conflicts=()):
         prompt = prepared["system"][0]["text"].partition(ANNOTATION_MEMBERSHIP_INSTRUCTION)[0].rstrip()
     else:
         prompt = TECHNICAL_RULE
-        if "strength" in evidence["properties"]:
-            del evidence["properties"]["strength"]
-            evidence["required"].remove("strength")
-    if conflicts:
-        decisions = props["conflict_pair_decisions"]
-        fields = decisions["items"]
-        fields["required"].remove("evidence")
-        del fields["properties"]["evidence"]
-        schema["properties"]["conflict_pair_decisions"] = decisions
-        schema["required"].append("conflict_pair_decisions")
-        prompt += ("\nReturn one conflict_pair_decisions verdict per listed pair. "
-                   "Use different_objects only for a concrete contradiction. Put all positive "
-                   "proof in object_hypotheses, including for same_object.\n")
-        prompt += "\n".join(f"A={a}|B={b}" for a, b in conflicts)
     prompt += "\n\n" + TASK
     if render_ids:
         prompt += " Presentation renders are handled separately. Exclude those IDs from grouping and comparison."
@@ -135,12 +94,6 @@ def cited_pairs(row, members):
     witness = (row.get("structural_witness") or {}).get("witness_view_id")
     references = {ref.removeprefix("registry_view:") for ref in row.get("source_fact_ids", [])}
     cited = sorted((references & members) - {witness})
-    if (row.get("structural_witness") or {}).get("kind") == "endpoint_complete_view_contains_partial":
-        # A complete view is itself one endpoint. An independent third view
-        # remains supporting evidence only and cannot acquire ownership here.
-        if witness not in references or witness not in members or not cited:
-            return
-        cited.insert(0, witness)
     # A localized printed fact can refer to an entire two-view assertion.
     # A lone visual citation cannot supply the missing second endpoint.
     if not cited and len(members) == 2 and references - {witness}:
@@ -208,31 +161,6 @@ def localize(payload, *, view_pages, facts, canonical=None, labels=None):
     return issues
 
 
-def validate_document_claims(payload, labels, captions):
-    """Only give direct strength to two grounded, distinct captions for the same item."""
-    issues = []
-    kept = []
-    for group in payload["object_hypotheses"]:
-        rows = []
-        for row in group["evidence"]:
-            if row.get("evidence_type") == "explicit_document_relation":
-                a, b = row["group_id_a"], row["group_id_b"]
-                caps = [captions.get(v, {}) for v in (a, b)]
-                if (a not in labels or labels[a] != labels.get(b)
-                        or len({c.get("label") for c in caps}) != 2
-                        or len({c.get("fact_id") for c in caps}) != 2
-                        or not all(c.get("fact_id") in row["source_fact_ids"] for c in caps)):
-                    issues.append(dict(reason="document_claim_needs_corroboration", endpoints=[a, b]))
-                    continue
-                row = dict(row, strength="direct")
-            rows.append(row)
-        if rows:
-            supported = {r[k] for r in rows for k in ("group_id_a", "group_id_b")}
-            kept.append(dict(group, group_ids=sorted(supported), evidence=rows))
-    payload["object_hypotheses"] = kept
-    return issues
-
-
 def corroborating_marks(accepted, groups, marks):
     """A printed number can corroborate a specific complementary pair, never create one."""
     by_id = {g["group_id"]: g for g in groups if g.get("evidence_class", "object_evidence") == "object_evidence"}
@@ -292,15 +220,9 @@ def targeted_questions(questions, usage, views, canonical):
                     and set(combinations(sorted(hint["views"]), 2)) == strong
                     for hint in usage.get("projection_review", {}).get("comparisons", []))
         )
-        from agents.detection_projections import supported_triangle
-        # A partially assembled triangle still needs both checks against the
-        # new view. Confirmed internal pairs remain locked.
-        related = {pair for hint in usage.get("projection_review", {}).get("comparisons", [])
-                   if hint["page"] == page and supported_triangle(hint)
-                   for pair in combinations(sorted(hint["views"]), 2)}
         for pair, reason in rows.items():
             unique_mark = len(marks.get(page, marks.get(str(page), []))) == 1
-            if pair in related or (projection_question and pair in strong):
+            if projection_question and pair in strong:
                 selected.setdefault(page, {})[pair] = "Compare all three complementary projections together. Verify each pair visually."
             elif tuple(sorted(canonical[x] for x in pair)) in missed:
                 selected.setdefault(page, {})[pair] = "Distinct projection letters, verified same product number and outline"

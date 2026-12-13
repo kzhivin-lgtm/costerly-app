@@ -63,49 +63,6 @@ def is_document_boilerplate(value: object, *, context: object = "") -> bool:
     )
 
 
-def short_site_address(value: object) -> str:
-    """Only shorten an already attributed site, leaving its verbatim evidence intact."""
-    text = " ".join(str(value or "").split())
-    if not text or text.casefold() == "unknown":
-        return ""
-    # Keep an ambiguous location whole. Stop only at a labelled sub-address.
-    street = re.split(
-        r"(?:,\s*|\s+)(?:кв(?:артира)?|корп(?:ус)?|строение|этаж|подъезд|"
-        r"apt|apartment|suite|unit|floor|flat|דירה|קומה|כניסה)\.?\s*#?\s*(?=\d)",
-        text, maxsplit=1, flags=re.I,
-    )[0]
-    parts = [s.strip() for s in street.split(",") if s.strip()]
-    for i, piece in enumerate(parts):
-        house = re.fullmatch(r"(?:д(?:ом)?\.?\s*|house\s+|מספר\s+)(\d+[\w/-]*)", piece, re.I)
-        if i and house:
-            return f"{parts[i-1]} {house[1]}"
-    if len(parts) > 1:
-        numbered = [s for s in parts if re.search(r"\d", s) and re.search(r"[^\W\d_]{2,}", s)]
-        if len(numbered) == 1:
-            return numbered[0]
-    return street or text
-
-
-def site_project_name(project, address):
-    """A separately verified site has priority over the generated object list."""
-    short = short_site_address(address.get("value"))
-    if not short:
-        return project
-    name = str(project.get("value") or "unknown").strip()
-    if name.casefold() == "unknown" or project.get("source_label") in {
-        "ADDRESS_AS_PROJECT_FALLBACK", "CANONICAL_OBJECT_NAMES_FALLBACK",
-    }:
-        return {**address, "value": short, "source_label": "ADDRESS_AS_PROJECT_FALLBACK"}
-    full = str(address["value"]).strip()
-    if name.casefold() == full.casefold():
-        return {**project, "value": short}
-    if name.casefold().endswith(" · " + full.casefold()):
-        name = name[:-(len(full)+3)]
-    if short.casefold() not in {part.strip().casefold() for part in name.split(" · ")}:
-        name += " · " + short
-    return {**project, "value": name}
-
-
 def project_name_from_objects(names: Iterable[object]) -> str:
     """Use one canonical name, or at most two short names plus an extra-kind count."""
     candidates = [" ".join(str(value or "").split()) for value in names]

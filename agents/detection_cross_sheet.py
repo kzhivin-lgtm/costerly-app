@@ -94,12 +94,8 @@ def printed_item_marks(readings):
     import re
     from agents.detection_shared_sources import rectangle
 
-    # Match a whole singular field. מספר פריטים is quantity, even next to a code.
-    label = re.compile(
-        r"^(?:(?:מספר|מס[׳'’.])\s+ה?פריט|item\s*(?:no\.?|number|#)|номер\s+(?:изделия|позиции))\s*[:#]?\s*$",
-        re.I,
-    )
-    token = re.compile(r"[-–־#\s]*(?:[A-Za-zא-ת]{1,3}[-–־])?(\d{1,4}[A-Za-z]?)[-–־\s]*")
+    label = re.compile(r"^(?:מספר\s+פריט|item\s*(?:no\.?|number|#)|номер\s+(?:изделия|позиции))\s*[:#]?\s*$", re.I)
+    token = re.compile(r"[-–#\s]*(?:[A-Za-zא-ת]{1,3}[-–])?(\d{1,4}[A-Za-z]?)[-–\s]*")
     numbers = defaultdict(list)
     labels = []
     for f in readings:

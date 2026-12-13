@@ -4197,7 +4197,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 const GUARD_BOUND_ATTR = 'data-costerly-upload-interaction-bound-v41';
                 const INSTALLED_FLAG = '__costerlyUploadInteractionGuardsV41Installed';
                 const RUNTIME_KEY = '__costerlyUploadInteractionRuntime';
-                const RUNTIME_VERSION = 'v42';
+                const RUNTIME_VERSION = 'v41';
                 const ELAPSED_STARTED_AT_KEY = '__costerlyProcessingElapsedStartedAtV5';
                 const ELAPSED_TIMER_KEY = '__costerlyProcessingElapsedTimerV5';
                 const LAST_ELAPSED_SECONDS_KEY = '__costerlyLastProcessingElapsedSecondsV5';
@@ -5036,21 +5036,6 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         return;
                     }
                     beginFileReviewTransition(activeProcessingStage());
-                    // Streamlit can replace the last Processing node before a
-                    // background tab sees it. The persisted review carries the
-                    // same server token as earlier stages of this upload.
-                    const token = window[STAGE_PROGRESS_STATE_KEY]?.runToken;
-                    if (token && lastTabProgress !== 'complete' && lastTabProgress !== 'failed') {
-                        const ready = document.querySelector('.file-review-detected-title[data-review-ready]');
-                        const id = ready?.dataset.reviewReady;
-                        const expected = window[PROCESSING_COMPLETE_EXPECTED_RUN_ID_KEY];
-                        if (id && ready.dataset.processingRunToken === token && (!expected || expected === id)
-                            && Array.from(document.querySelectorAll('.file-review-summary-card-marker'))
-                                .some(marker => marker.dataset.fileReviewRunId === id)) {
-                            window[PROCESSING_COMPLETE_EXPECTED_RUN_ID_KEY] = id;
-                            publishTabProgress('complete', id);
-                        }
-                    }
                     if (fileReviewIsActive() && (window[RFQ_UPLOAD_CYCLE_ID_KEY] ||
                         window[PROCESSING_COMPLETE_TRANSITION_ID_KEY]) &&
                         !window.__costerlyWorkflowTransition?.busy()) {

@@ -189,18 +189,6 @@ def prepare_projections(payload, readings, candidates, frames):
     return audit
 
 
-def supported_triangle(hint):
-    """Three complementary axes and two distinct caption-to-plan references."""
-    views = set(hint["views"])
-    calls = hint.get("calls", {})
-    return (len(views) == 3 and len(calls) == 2 and calls.keys() < views
-            and all(len(row) == 3 and all(row) for row in calls.values())
-            and len({row[0] for row in calls.values()}) == 2
-            and len({ref for row in calls.values() for ref in row[1:]}) == 4
-            and {frozenset((a, b)) for a, b, values in hint.get("dimensions", []) if values}
-            == {frozenset(p) for p in combinations(views, 2)})
-
-
 def comparison_sets(inventory, groups, readings):
     """Hints, never merge edges. Use page-local dimension postings, skip competing triangles."""
     page = {g["group_id"]: g["page_number"] for g in groups}

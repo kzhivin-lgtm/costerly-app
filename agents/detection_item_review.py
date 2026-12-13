@@ -14,10 +14,6 @@ REPEAT_KINDS = {"plan_view", "plan", "technical_drawing", "detail", "detail_view
 TECHNICAL = {"technical_drawing", "plan_view", "plan", "elevation", "front_elevation", "section", "section_view",
              "detail", "detail_view", "technical_detail", "left_elevation", "right_elevation", "interior_view", "bottom_view", "side_elevation", "rear_elevation"}
 RULE = """Read the title block: establish which fabricated item the item-number field designates.
-In Hebrew, מספר פריט / מספר הפריט / מס׳ פריט / מס' פריט identify the item.
-מספר פריטים and כמות are quantity. מספר גיליון is a sheet number.
-תיאור פריט / תאור פריט is the description. מיקום פריט is the location.
-חזית, חתך and תכנית label projections. Bind each value to its own cell.
 For each fixed view answer individually: is this view a depiction of that numbered manufactured item?
 A front, a plan and a section can show different aspects with different dimensions. A room-scale built-in
 may have several independent-looking elevations of its own walls. Use the actual item description,
@@ -85,31 +81,6 @@ def exterior_captions(readings, views):
                 "page": row["page_number"], "text": text,
             })
     return {gid: next(iter(options.values())) for gid, options in by_view.items() if len(options) == 1}
-
-
-def inherited_captions(readings, views):
-    """Preserve a margin caption when refinement retained exactly one inner view."""
-    from agents.detection_shared_sources import inside
-    direct = exterior_captions(readings, views)
-    frames = {v["group_id"]: v for v in views}
-    original = exterior_captions(readings, [dict(v, evidence_class="object_evidence") for v in views])
-    options = defaultdict(dict)
-    for parent, caption in original.items():
-        outer = frames[parent]
-        if outer.get("evidence_class") == "object_evidence":
-            continue
-        children = [v["group_id"] for v in views if v["page_number"] == outer["page_number"]
-                    and v.get("evidence_class") == "object_evidence" and inside(v["bbox"], outer["bbox"])]
-        if len(children) == 1 and children[0] not in direct:
-            options[children[0]][caption["fact_id"]] = caption
-    used = {c["fact_id"] for c in direct.values()}
-    counts = Counter(ref for group in options.values() for ref in group)
-    for child, items in options.items():
-        if len(items) == 1:
-            ref, caption = next(iter(items.items()))
-            if counts[ref] == 1 and ref not in used:
-                direct[child] = caption
-    return direct
 
 
 def caption_relations(captions, accepted, candidates, marks):
@@ -262,46 +233,6 @@ def _proof(pair, pages, marks, observation, sources, evidence_type):
                  "observation": observation, "source_fact_ids": sources}]}
 
 
-def repeated_projection_context(members, pages, kinds, inventories, packages, readings):
-    """A matching plan and different authored directions nominate a question, never a merge."""
-    sheets = {pages[v] for v in members}
-    if len(sheets) != 2 or len(members) != 4:
-        return {}
-    sides = []
-    for sheet in sorted(sheets):
-        local = [v for v in members if pages[v] == sheet]
-        plans = [v for v in local if kinds[v] == "plan_view"]
-        faces = [v for v in local if kinds[v] in {"elevation", "front_elevation"}]
-        if len(plans) != 1 or len(faces) != 1:
-            return {}
-        plan = plans[0]
-        letters = {f["text"].strip().casefold() for f in packages[plan].get("source_facts", [])
-                   if re.fullmatch(r"[^\W\d_]", f["text"].strip()) and f.get("bbox")
-                   and f.get("coordinate_basis") != "unlocalized"}
-        descriptions, directions = set(), {}
-        for f in readings:
-            if f["page_number"] != sheet or not f.get("bbox") or f.get("coordinate_basis") == "unlocalized":
-                continue
-            text = f["text"].strip()
-            if match := ITEM_DESCRIPTION.match(text):
-                descriptions.add(" ".join(re.findall(r"\w+", match[1].casefold())))
-            words = text.casefold().split()
-            if len(words) >= 3 and words[-1] in letters and f.get("location") == "outside_views":
-                directions[words[-1]] = f["fact_id"]
-        if len(directions) != 1 or len(descriptions) != 1 or "" in descriptions:
-            return {}
-        sides.append((plan, faces[0], letters, descriptions, directions))
-    a, b = sides
-    directions = a[4].keys() | b[4].keys()
-    if a[3] != b[3] or len(directions) != 2 or not directions <= a[2] & b[2]:
-        return {}
-    aligned = repeated_plan(inventories.get(a[0], []), inventories.get(b[0], []))
-    if not aligned:
-        return {}
-    return {"plans": [a[0], b[0]], "aligned_mm": [r[0] for r in aligned],
-            "directions_by_facade": {side[1]: side[4] for side in sides}}
-
-
 def review_split_items(*, usage, request, views, canonical, call, directions=None):
     if not usage.get("cross_sheet_review"):
         return [], []
@@ -386,14 +317,6 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
                     descriptions[f["page_number"]][f["fact_id"]] = f["text"]
         handoff = json.dumps({"printed_item":mark, "number_fields":{p:marks[p] for p in sorted(sheets)},
                               "description_fields":descriptions, "localized_facts":facts}, ensure_ascii=False)
-        context = repeated_projection_context(
-            members, pages, kinds, inventories, by_id, usage["drawing_text"]["page_readings"],
-        )
-        if context:
-            record["repeated_projection"] = context
-            handoff += "\n" + json.dumps(context, ensure_ascii=False)
-            handoff += (" Compare each facade with the direction on both repeated plans. "
-                        "Check for a different physical owner, not just different finishes.")
         schema = owner_schema(members, [f for group in facts.values() for f in group])
         try:
             answer, receipt = call(images, handoff, sorted(sheets), schema)
@@ -401,9 +324,7 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
             return [], {**record,"status":"failed","error":type(exc).__name__}
         record.update(receipt)
         disputed = [r for r in answer if isinstance(r,dict) and r.get("view") in facts
-                    and (counterevidence(r,answer,facts)
-                         or (r["view"] in context.get("directions_by_facade", {})
-                             and r.get("role") in {"other", "uncertain", "reference"}))]
+                    and counterevidence(r,answer,facts)]
         if disputed:
             # At most one recheck per already bounded review. A failed recheck preserves the first answer.
             selected = sorted({r["view"] for r in disputed})
@@ -446,10 +367,7 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
         eligible = {v for v in bindings if all(g in bindings for g in owners[v])}
         edges = []
         linked = {v:set(owners[v]) for v in eligible}
-        # Build the proof between captioned projections first. A whole plan can
-        # later become a reference, removing its edge to the owner. The other
-        # views must remain connected by their own independent observations.
-        for a, b in sorted(options, key=lambda pair: -sum(v in captions for v in pair)):
+        for a, b in options:
             if a not in eligible or b not in eligible or b in linked[a]:
                 continue
             if bindings[a]["fact"] == bindings[b]["fact"]:

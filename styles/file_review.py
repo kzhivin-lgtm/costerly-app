@@ -120,32 +120,6 @@ def apply_file_review_css() -> None:
             text-align: left !important;
         }
 
-        /* Display-only. Native values, autocomplete, edit acknowledgements and
-           the existing deferred publication timer remain authoritative. */
-        :is([class*="st-key-file_review_metadata_row_"]:has(.file-review-label[data-working])
-              [data-testid="stTextInput"]:has(input[value="Unknown" i]),
-            [class*="st-key-file_review_object_row_"]:has(.file-review-preview-slot[data-working])
-              [data-testid="stTextInput"]:has(input[aria-label="Object name"][value^="Object " i])
-        ):not(:focus-within) {
-            position: relative;
-            & input { -webkit-text-fill-color: transparent !important; }
-            &::after {
-                content: "working...";
-                pointer-events: none;
-                position: absolute;
-                left: 16px;
-                top: 50%;
-                transform: translateY(-50%);
-                color: var(--input-placeholder);
-                font: 600 16px/1.2 var(--font-sans);
-                animation: costerly-object-loading-dots 1.2s step-end infinite;
-            }
-        }
-        @media (prefers-reduced-motion: reduce) {
-            [class*="st-key-file_review_"]:has([data-working])
-              [data-testid="stTextInput"]:not(:focus-within)::after { animation: none !important; }
-        }
-
         .file-review-title-card-shell {
             display: flex;
             flex-direction: column;

@@ -91,12 +91,12 @@ def conflict(group, labels):
     return False
 
 
-def protect_partition(edges, labels, trace, negatives=()):
-    """Check every newly connected pair, including indirect bridges, exactly once."""
-    blocked = {tuple(sorted(pair)) for pair in negatives}
+def protect_partition(edges, labels, trace):
+    """Keep same-number proofs first. Quarantine bridges that cross a verified boundary."""
+    if len(set(labels.values())) < 2:
+        return edges
     owners = {}
     rejected = set()
-    checked = 0
     for e in sorted(edges, key=lambda r: not all(v in labels for v in endpoints(r))):
         if e["relationship"] != "same_object_view":
             continue
@@ -104,23 +104,13 @@ def protect_partition(edges, labels, trace, negatives=()):
         left, right = owners.get(a, {a}), owners.get(b, {b})
         if left is right:
             continue
-        conflicts = []
-        for x in sorted(left):
-            for y in sorted(right):
-                checked += 1
-                pair = tuple(sorted((x, y)))
-                if pair in blocked or conflict(pair, labels):
-                    conflicts.append(pair)
-        if conflicts:
-            rejected.add((a, b))
-            reason = "negative_pair" if any(p in blocked for p in conflicts) else "conflicting_numbers"
-            trace.append(dict(action=reason, pair=[a, b], conflicts=conflicts))
-            continue
         merged = left | right
-        for v in merged:
-            owners[v] = merged
-    if checked and negatives:
-        trace.append(dict(action="group_comparisons", checked=checked))
+        if conflict(merged, labels):
+            rejected.add((a, b))
+            trace.append(dict(action="conflicting_numbers", pair=[a, b]))
+        else:
+            for v in merged:
+                owners[v] = merged
     return [e for e in edges if e["relationship"] != "same_object_view" or endpoints(e) not in rejected]
 
 
@@ -375,7 +365,6 @@ def resolve_groups(
     catalog,
     proposals,
     negatives=(),
-    projections=(),
 ):
     """Restrict changes to explicit, isolated hypotheses. Keep the normal pair compiler authoritative elsewhere."""
     trace = []
@@ -383,7 +372,7 @@ def resolve_groups(
     roles = {g["group_id"]: g["representation_kind"] for g in groups}
     fields = verified_fields(readings, marks)
     labels = grounded_captions(captions, readings, fields, pages)
-    edges = protect_partition(edges, labels, trace, negatives)
+    edges = protect_partition(edges, labels, trace)
     components = derive_detection_proof_components(
         [e for e in edges if e["relationship"] == "same_object_view"], visual_group_ids=set(pages)
     )
@@ -399,44 +388,6 @@ def resolve_groups(
     members_by_group = [{mapping.get(t) for t in h["group_ids"]} for h in hypotheses]
     attached = {endpoints(e) for e in edges if e["relationship"] == "same_object_view"}
     additions = []
-    def supported_pair(a, b, reason, refs):
-        pair = tuple(sorted((a, b)))
-        if pair in attached or owners[a] == owners[b]:
-            return
-        attached.add(pair)
-        additions.append(dict(
-            group_id_a=a, group_id_b=b, page_a=pages[a], page_b=pages[b], same_page=True,
-            relationship="same_object_view", commercial_inseparability=reason,
-            evidence_facts=[dict(evidence_type="explicit_document_relation", observation=reason,
-                                 evidence_pages=[pages[a]], source_fact_ids=sorted(set(refs)))],
-        ))
-
-    # comparison_sets already excludes competing triangles and shared spans on
-    # all three views. A group still requires the model's own hypothesis.
-    from agents.detection_projections import supported_triangle
-    for hint in projections:
-        if not supported_triangle(hint):
-            continue
-        members = {ids.get(v) for v in hint["views"]}
-        if (None in members or len(members) != 3 or members not in members_by_group
-                or not members <= pages.keys() or {pages[v] for v in members} != {hint["page"]}
-                or len({roles[v] for v in members}) != 3 or conflict(members, labels)
-                or any(set(pair) <= members for pair in negatives)
-                or any(owners[v] - members for v in members)
-                or any(g & members and g - members for g in members_by_group)):
-            continue
-        plan, = members - {ids[v] for v in hint["calls"]}
-        if roles[plan] != "plan_view" or owners[plan] == members:
-            continue
-        sources = {f["fact_id"] for f in by_page[pages[plan]]
-                   if f.get("bbox") and f.get("coordinate_basis") != "unlocalized"}
-        if any(not set(call[1:]) <= sources for call in hint["calls"].values()):
-            continue
-        for v, (_, caption, arrow) in hint["calls"].items():
-            supported_pair(plan, ids[v], "Complementary spans, caption and plan callout.", [caption, arrow])
-        trace.append(dict(action="complementary_projections", members=sorted(members),
-                          dimensions=hint["dimensions"], calls=hint["calls"]))
-
     for h, members in zip(hypotheses, members_by_group):
         if (
             None in members
@@ -571,37 +522,31 @@ def resolve_groups(
             trace.append(
                 dict(action="whole_plan", sources=sorted({link[0] for link in links}), facades=sorted(facades))
             )
-    # A whole plan is a source, not a bridge. Identify all its owners before
-    # proposing any links, even when the reader never grouped it with a facade.
-    for page in sorted({c["page"] for c in captions.values()}):
-        local = {v for v in pages if pages[v] == page and roles[v] not in
-                 {"presentation_render", "isometric_technical"}}
-        facades = local & captions.keys()
-        numbered = conflict(facades, labels)
-        if len(facades) < 2 or len(local - facades) != 1:
+    # A focused answer may complete the technical owner omitted from the primary response.
+    for page in {pages[v] for v in labels}:
+        rows = by_page[page]
+        marked = {v for v in labels if pages[v] == page}
+        if not conflict(marked, labels) or len({labels[v][0] for v in marked}) != 1:
             continue
-        source = next(iter(local - facades))
-        if numbered:
-            if (not facades <= labels.keys() or len({labels[v][0] for v in facades}) != 1
-                    or roles[source] != "plan_view" or owners[source] != {source}):
-                continue
-            parts = [{v for v in facades if labels[v] == mark} for mark in sorted({labels[v] for v in facades})]
-            if any(any(owners[v] - part for v in part) or any(set(p) <= part for p in negatives)
-                   or (owners[min(part)] != part and part not in members_by_group) for part in parts):
-                continue
-        elif owners[min(facades)] not in (facades, local) or not owners[source] <= local:
+        plans = [v for v in pages if pages[v] == page and roles[v] == "plan_view" and owners[v] == {v}]
+        if len(plans) != 1 or any(owners[v] != {u for u in marked if labels[u] == labels[v]} for v in marked):
             continue
-        links = plan_links(source, facades, page=page, catalog=catalog, token=tokens,
-                           captions=captions, fields=fields, readings=by_page[page], packages=packets, roles=roles)
-        seen = {r.get("source") for r in proposals if isinstance(r, dict)}
-        if not links or any(k in seen for k, *_ in links):
-            continue
-        if numbered:
-            for _, anchor, mark, refs in links:
-                for v in sorted(facades - {anchor}):
-                    if labels[v] == labels[anchor]:
-                        supported_pair(anchor, v, "Numbered projections confirmed by separate plan callouts.", refs)
-        proposals.extend(dict(source=k, anchor=public[v], mark=mark, witness=" ".join(refs))
-                         for k, v, mark, refs in links)
-        trace.append(dict(action="confirmed_plan_owners", source=source, facades=sorted(facades)))
-    return protect_partition(edges + additions, labels, trace, negatives) if additions else edges, trace
+        links = plan_links(
+            plans[0],
+            marked,
+            page=page,
+            catalog=catalog,
+            token=tokens,
+            captions=captions,
+            fields=fields,
+            readings=rows,
+            packages=packets,
+            roles=roles,
+        )
+        if links and not any(r.get("source") == links[0][0] for r in proposals if isinstance(r, dict)):
+            proposals.extend(
+                dict(source=k, anchor=public[v], mark=mark, witness=" ".join(refs))
+                for k, v, mark, refs in links
+            )
+            trace.append(dict(action="confirmed_plan_owners", source=plans[0], facades=sorted(marked)))
+    return edges + additions, trace

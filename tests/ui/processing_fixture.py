@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, str(Path.cwd()))
 
-from styles import base, file_review
+from styles import base
 from ui import js_guards
 from ui.layout import post_upload_title_html
 from ui.processing_stage import PROCESSING_MARKER_ID, processing_stage_html
@@ -15,7 +15,6 @@ scripts = []
 base.st.markdown = lambda text, **kwargs: styles.append(text)
 base.components.html = lambda text, **kwargs: None
 base.apply_base_css()
-file_review.apply_file_review_css()
 js_guards.components.html = lambda text, **kwargs: scripts.append(text)
 js_guards.install_upload_interaction_guards(
     processing_stage_html(elapsed_seconds=0, include_slow_message=True)
