@@ -36,6 +36,10 @@ projection captions and corresponding arrows in any orientation. Check
 the side, front and top together when shared spans describe different
 physical axes. Different finishes alone do not distinguish products.
 Respect distinct printed product numbers, even when the plan is shared.
+Hebrew title blocks use מספר פריט / מספר הפריט / מס׳ פריט / מס' פריט for the
+item number. Preserve its letters and leading zeros. מספר פריטים or כמות
+denote quantity. מספר גיליון denotes the sheet. תיאור פריט / תאור פריט
+describes the item. מיקום פריט gives location. Read values within their cells.
 Do not interpret projection letters, finish codes or sheet numbers as product IDs.
 
 Compare every queued pair using identifiers, topology,

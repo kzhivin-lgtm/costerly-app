@@ -85,6 +85,10 @@ def extract_object_index(object_name: Any) -> str:
     # within a longer provisional display name as well.
     if re.fullmatch(r"(?:object|item|unknown)\s*\d+(?:\s*[—-]\s*.*)?", name, re.IGNORECASE):
         return ""
+    # Keep a literal RTL prefix when a previously named object is reopened.
+    authored = re.match(r"^([א-תء-ي]{1,4}[-–־]\d{1,4})(?=\s|$)", name)
+    if authored and not _SOURCE_IDENTIFIER_RE.search(name):
+        return authored[1]
     if " — " in name:
         candidate = name.split(" — ", 1)[0].strip()
         if _is_source_identifier(candidate):
@@ -175,7 +179,7 @@ def relevant_ocr_snippets(
     max_items: int = 6,
     max_chars: int = 1000,
 ) -> list[str]:
-    object_index = extract_object_index(detected_object.get("object_name"))
+    object_index = detected_object.get("_printed_index") or extract_object_index(detected_object.get("object_name"))
     pages = _page_numbers(detected_object.get("evidence_pages"))
     regions_by_page = _object_regions_by_page(detected_object)
     exact: list[str] = []
@@ -385,7 +389,56 @@ def _fill_repeated_sheet_marks(ocr_result: dict[str, Any], codes: dict[int, str]
     return {**codes, **{page: next(iter(values)) for page, values in inferred.items() if len(values) == 1}}
 
 
-def _published_indices(objects, registry):
+def _shx_item_codes(pdf_bytes, registry, marks, facts):
+    """Complete an OCR fragment only from the CAD annotation over that very field."""
+    from unicodedata import bidirectional
+
+    from agents.detection_shared_sources import rectangle
+    from agents.detection_view_coverage import area, overlap
+
+    pending = {}
+    for rows in marks.values():
+        for row in rows:
+            fact = facts.get(row["value_ref"], {})
+            fragment = re.fullmatch(r"(\d+)([-–־])", str(fact.get("text", "")).strip())
+            box = rectangle(fact.get("bbox"))
+            if fragment and box and fact.get("coordinate_basis") != "unlocalized":
+                pending.setdefault(fact["page_number"], []).append((row["value_ref"], box, fragment.groups()))
+    if not pending or not pdf_bytes:
+        return {}
+
+    import pymupdf
+    candidates = {}
+    try:
+        with pymupdf.open(stream=pdf_bytes, filetype="pdf") as doc:
+            for frame in registry.get("v5_9_coordinate_frame_audit") or []:
+                number = frame.get("page_number")
+                size = frame.get("fusion_dimensions") or {}
+                if number not in pending or not 1 <= number <= len(doc) or not (size.get("width") and size.get("height")):
+                    continue
+                page = doc[number - 1]
+                scale = pymupdf.Matrix(size["width"] / page.rect.width, size["height"] / page.rect.height)
+                for annot in page.annots(types=(pymupdf.PDF_ANNOT_SQUARE,)):
+                    info = annot.info
+                    if info.get("title") != "AutoCAD SHX Text":
+                        continue
+                    code = re.fullmatch(r"([^\W\d_]{1,4})([-–־])(\d+)", info.get("content", "").strip())
+                    if not code or not all(bidirectional(ch) in {"R", "AL"} for ch in code[1]):
+                        continue
+                    bounds = tuple(annot.rect * page.rotation_matrix * scale)
+                    for ref, box, (digits, separator) in pending[number]:
+                        # Some RTL CAD exports reverse the digits in SHX metadata.
+                        # The painted digits and separator must agree with the same cell.
+                        if (overlap(bounds, box) >= .8 * area(box) and area(bounds) <= 4 * area(box)
+                                and separator == code[2] and digits in (code[3], code[3][::-1])):
+                            candidates.setdefault(ref, set()).add(code[1] + separator + digits)
+    except (RuntimeError, ValueError, OSError, pymupdf.mupdf.FzErrorBase):
+        # Optional annotation data must not prevent naming a damaged PDF.
+        return {}
+    return {ref: next(iter(values)) for ref, values in candidates.items() if len(values) == 1}
+
+
+def _published_indices(objects, registry, pdf_bytes=None):
     """Resolve product numbers from owned views, never from a shared plan alone."""
     from collections import defaultdict
     from agents.detection_group_evidence import verified_fields, grounded_captions
@@ -394,6 +447,7 @@ def _published_indices(objects, registry):
     facts = {r["fact_id"]: r for r in readings}
     marks = (registry.get("cross_sheet_review") or {}).get("printed_item_marks", {})
     fields = verified_fields(readings, marks)
+    complete = _shx_item_codes(pdf_bytes, registry, marks, facts)
     pages = {v["visual_group_id"]: v["page_number"] for v in registry.get("view_evidence_packages", [])}
     labels = grounded_captions(text.get("exterior_captions", {}), readings, fields, pages)
     items = defaultdict(set)
@@ -418,9 +472,12 @@ def _published_indices(objects, registry):
                     continue
                 literal = facts.get(row["value_ref"], {}).get("text", "").strip()
                 if (page, mark) in fields:
-                    literal = literal.strip(" -–[]#")
+                    # Normalized mark numbers are for matching only. Never publish
+                    # the numeric remainder of an incomplete author identifier.
+                    if literal.endswith(("-", "–", "־")):
+                        literal = complete.get(row["value_ref"], "")
                 elif not (len(rows) == 1 and len(owners[page]) == 1 and
-                          re.fullmatch(r"[^\W\d_]{1,4}[-–]0*" + re.escape(mark), literal, re.I)
+                          re.fullmatch(r"(?:[^\W\d_]{1,4}[-–־]|#)0*" + re.escape(mark), literal, re.I)
                           and all(facts.get(row[k], {}).get("page_number") == page
                                   and facts[row[k]].get("bbox") for k in ("label_ref", "value_ref"))):
                     continue
@@ -455,12 +512,12 @@ def _corroborated_sheet_codes(ocr, registry, by_page, family):
 def assign_ocr_drawing_indices(
     detected_objects: list[dict[str, Any]],
     ocr_result: dict[str, Any],
-    *, registry=None,
+    *, registry=None, pdf_bytes=None,
 ) -> None:
     """Attach the published product mark first, with the existing drawing code as fallback."""
     by_page = source_drawing_indices_by_page(ocr_result)
     dominant_family = _dominant_source_identifier_family(by_page)
-    authored = _published_indices(detected_objects, registry) if registry else {}
+    authored = _published_indices(detected_objects, registry, pdf_bytes) if registry else {}
     if registry:
         _corroborated_sheet_codes(ocr_result, registry, by_page, dominant_family)
     for item in detected_objects:

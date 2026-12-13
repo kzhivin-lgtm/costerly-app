@@ -101,7 +101,7 @@ def test_short_site_preserves_source_and_does_not_repeat_address():
 def test_printed_index_requires_owner_and_is_not_repeated():
     def card(k):
         return dict(object_id=k, object_name="Object 01", evidence_page_refs=[dict(page_number=1, source_view_ids=[k])])
-    facts = [dict(fact_id=i, page_number=1, bbox=[1, 2, 5, 6], text=t) for i, t in [("l", "Item"), ("v", "02-")]]
+    facts = [dict(fact_id=i, page_number=1, bbox=[1, 2, 5, 6], text=t) for i, t in [("l", "Item"), ("v", "02")]]
     registry = dict(drawing_text=dict(page_readings=facts),
                     view_evidence_packages=[dict(visual_group_id=k, page_number=1) for k in "ab"],
                     cross_sheet_review=dict(printed_item_marks={1: [dict(mark="2", label_ref="l", value_ref="v")]}))
@@ -112,6 +112,98 @@ def test_printed_index_requires_owner_and_is_not_repeated():
     locked = build_locked_naming_input(items[:1], {})
     assert locked[0]["object_index"] == "02"
     assert compose_name_preview(locked, dict(names=[dict(object_id="a", name_en="02 Cabinet")]))[0]["display_name"] == "02 Cabinet"
+
+
+@pytest.mark.parametrize("turn", [0, 90, 180, 270])
+@pytest.mark.parametrize("prefix,digits", [("נ", "02"), ("ק", "014"), ("ص", "31")])
+def test_cad_mark_is_preserved_exactly_at_all_rotations(turn, prefix, digits):
+    import pymupdf
+    from agents.naming_lab import extract_object_index
+    from use_cases.object_names import object_display_name
+
+    with pymupdf.open() as pdf:
+        page = pdf.new_page(width=300, height=200)
+        note = page.add_rect_annot((40, 60, 85, 80))
+        note.set_info(title="AutoCAD SHX Text", content=f"{prefix}-{digits[::-1]}")
+        page.set_rotation(turn)
+        bounds = pymupdf.Rect(42, 62, 72, 78) * page.rotation_matrix * pymupdf.Matrix(2, 2)
+        bbox = dict(zip(("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y"), bounds))
+        size = dict(width=2*page.rect.width, height=2*page.rect.height)
+        pdf_bytes = pdf.tobytes()
+
+    card = dict(object_id="x", object_name="Object 01", evidence_page_refs=[dict(page_number=1, source_view_ids=["v"])])
+    registry = dict(
+        v5_9_coordinate_frame_audit=[dict(page_number=1, fusion_dimensions=size)],
+        drawing_text=dict(page_readings=[
+            dict(fact_id="label", text="Item number", page_number=1),
+            dict(fact_id="value", text=digits+"-", page_number=1, bbox=bbox)]),
+        view_evidence_packages=[dict(visual_group_id="v", page_number=1)],
+        cross_sheet_review=dict(printed_item_marks={1: [
+            dict(mark=str(int(digits)), label_ref="label", value_ref="value")]}))
+    assign_ocr_drawing_indices([card], {}, registry=registry, pdf_bytes=pdf_bytes)
+    locked = build_locked_naming_input([card], {})
+    expected = prefix + "-" + digits
+    assert locked[0]["object_index"] == expected
+    assert extract_object_index(expected + " Cabinet") == expected
+    result = dict(names=[dict(object_id="x", name_en=expected + " Cabinet")])
+    assert object_display_name(compose_name_preview(locked, result)[0]["display_name"]) == expected + " Cabinet"
+
+
+def test_partial_code_is_not_a_number_or_a_guessed_prefix():
+    import pymupdf
+    from agents.naming_lab import _shx_item_codes
+    from use_cases.object_names import object_display_name
+
+    registry = dict(v5_9_coordinate_frame_audit=[dict(page_number=1, fusion_dimensions=dict(width=300, height=200))])
+    facts = {"x": dict(page_number=1, text="02-", bbox=dict(
+        top_left_x=41, top_left_y=62, bottom_right_x=72, bottom_right_y=78))}
+    marks = {1: [dict(value_ref="x")]}
+    assert not _shx_item_codes(b"bad PDF", registry, marks, facts)
+    with pymupdf.open() as pdf:
+        page = pdf.new_page(width=300, height=200)
+        for x, code in [(165, "נ-20"), (40, "נ-21"), (40, "N-20"), (40, "נ–20")]:
+            note = page.add_rect_annot((x, 60, x+45, 80))
+            note.set_info(title="AutoCAD SHX Text", content=code)
+        assert not _shx_item_codes(pdf.tobytes(), registry, marks, facts)
+        for prefix in ("נ", "ק"):
+            note = page.add_rect_annot((40, 60, 85, 80))
+            note.set_info(title="AutoCAD SHX Text", content=prefix+"-20")
+        assert not _shx_item_codes(pdf.tobytes(), registry, marks, facts)
+    assert object_display_name("ab-002b base cabinet") == "ab-002b Base Cabinet"
+
+
+@pytest.mark.parametrize("literal", ["נ-02", "נ־02", "נ–02", "N-02", "n-02", "02-", "#02"])
+def test_authored_literal_never_loses_or_invents_characters(literal):
+    from use_cases.object_names import object_display_name
+    box = dict(top_left_x=12, top_left_y=1, bottom_right_x=22, bottom_right_y=10)
+    facts = [dict(fact_id=k, page_number=1, bbox=box, text=t) for k, t in [("l", "מספר פריט"), ("v", literal)]]
+    registry = dict(drawing_text=dict(page_readings=facts),
+                    view_evidence_packages=[dict(visual_group_id="a", page_number=1)],
+                    cross_sheet_review=dict(printed_item_marks={1: [dict(mark="2", label_ref="l", value_ref="v")]}))
+    cards = [dict(object_id="x", object_name="Object 01", evidence_page_refs=[dict(page_number=1, source_view_ids=["a"])])]
+    assign_ocr_drawing_indices(cards, {}, registry=registry)
+    locked = build_locked_naming_input(cards, {})
+    if literal == "02-":
+        assert locked[0]["object_index"] == ""
+        return
+    assert locked[0]["object_index"] == literal
+    result = dict(names=[dict(object_id="x", name_en=literal + " cabinet")])
+    assert object_display_name(compose_name_preview(locked, result)[0]["display_name"]) == literal + " Cabinet"
+
+
+@pytest.mark.parametrize("label", ["מספר פריט", "מספר הפריט:", "מס׳ פריט", "מס' הפריט", "מס. פריט"])
+def test_hebrew_item_number_label_is_singular_and_spatial(label):
+    from agents.detection_cross_sheet import printed_item_marks
+    def cell(key, text, x, y):
+        return dict(fact_id=key, page_number=1, text=text, bbox=dict(
+            top_left_x=x, top_left_y=y, bottom_right_x=x+40, bottom_right_y=y+10))
+    code = cell("value", "נ־02", 10, 40)
+    expected = {1: [dict(mark="2", label_ref="label", value_ref="value")]}
+    assert printed_item_marks([code, cell("label", label, 60, 40)]) == expected
+    assert not printed_item_marks([code, cell("label", label, 60, 60)])
+    for other in ["מספר פריטים", "מספר הפריטים", "מס׳ פריטים", "כמות", "מספר גיליון",
+                  "תאור פריט", "תיאור פריט", "מיקום פריט", "חזית", "חתך", "תכנית"]:
+        assert not printed_item_marks([code, cell("label", other, 60, 40)])
 
 
 def test_waiting_label_is_scoped_to_run_and_worker(monkeypatch):

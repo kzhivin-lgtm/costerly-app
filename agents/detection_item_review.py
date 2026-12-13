@@ -14,6 +14,10 @@ REPEAT_KINDS = {"plan_view", "plan", "technical_drawing", "detail", "detail_view
 TECHNICAL = {"technical_drawing", "plan_view", "plan", "elevation", "front_elevation", "section", "section_view",
              "detail", "detail_view", "technical_detail", "left_elevation", "right_elevation", "interior_view", "bottom_view", "side_elevation", "rear_elevation"}
 RULE = """Read the title block: establish which fabricated item the item-number field designates.
+In Hebrew, מספר פריט / מספר הפריט / מס׳ פריט / מס' פריט identify the item.
+מספר פריטים and כמות are quantity. מספר גיליון is a sheet number.
+תיאור פריט / תאור פריט is the description. מיקום פריט is the location.
+חזית, חתך and תכנית label projections. Bind each value to its own cell.
 For each fixed view answer individually: is this view a depiction of that numbered manufactured item?
 A front, a plan and a section can show different aspects with different dimensions. A room-scale built-in
 may have several independent-looking elevations of its own walls. Use the actual item description,

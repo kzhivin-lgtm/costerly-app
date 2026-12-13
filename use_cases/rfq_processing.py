@@ -835,7 +835,10 @@ def process_uploaded_rfq(
             source["_persisted_object_name"] = str(persisted.get("object_name") or "")
         registry_usage = next((event.get("raw_usage") or {} for event in usage_events
                                if event.get("operation") == "rfq_detection_visual_registry"), {})
-        assign_ocr_drawing_indices(naming_source_objects, ocr_package, registry=registry_usage)
+        assign_ocr_drawing_indices(
+            naming_source_objects, ocr_package, registry=registry_usage,
+            pdf_bytes=file_bytes if file_name.lower().endswith(".pdf") else None,
+        )
         locked_objects = build_locked_naming_input(
             naming_source_objects,
             ocr_package,
