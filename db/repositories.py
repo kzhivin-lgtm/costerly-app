@@ -4,7 +4,10 @@ from datetime import UTC, datetime
 import json
 
 import pandas as pd
+from postgrest.types import ReturnMethod
 from supabase import Client
+
+from db.detection_audit import persist_usage_event, usage_row
 
 
 def fetch_table(
@@ -139,55 +142,38 @@ def upsert_rfq_detection_result(client: Client, detection_result: dict) -> None:
     )
 
     client.table("rfq_runs").upsert(
-        run_row,
-        on_conflict="run_id",
+        run_row, on_conflict="run_id", returning=ReturnMethod.minimal,
     ).execute()
 
-    client.table("rfq_detected_objects").delete().eq(
-        "run_id",
-        run_id,
-    ).execute()
-
+    # Preserve the previous cards if the replacement write fails. Only prune
+    # rows observed for this run, with bounded requests for large documents.
+    cards = client.table("rfq_detected_objects")
+    retained = {row["object_id"] for row in detected_objects}
     if detected_objects:
-        client.table("rfq_detected_objects").upsert(
-            detected_objects,
-            on_conflict="run_id,object_id",
-        ).execute()
+        cards.upsert(detected_objects, on_conflict="run_id,object_id",
+                     returning=ReturnMethod.minimal).execute()
+    offset = 0
+    obsolete = []
+    while True:
+        saved = (cards.select("object_id").eq("run_id", run_id).order("object_id")
+                 .range(offset, offset + 199).execute().data or [])
+        obsolete.extend(row["object_id"] for row in saved if row["object_id"] not in retained)
+        if len(saved) < 200:
+            break
+        offset += len(saved)
+    for start in range(0, len(obsolete), 100):
+        (cards.delete(returning=ReturnMethod.minimal).eq("run_id", run_id)
+         .in_("object_id", obsolete[start:start + 100]).execute())
 
 
 def insert_agent_usage_event(client: Client, usage_event: dict) -> None:
-    """Persist one LLM usage ledger event for cost-efficiency tracking."""
-    if usage_event.get("operation") == "rfq_detection_visual_registry":
-        from db.detection_audit import persist_detection_audit
-        persist_detection_audit(client, usage_event)
-        return
-    try:
-        client.table("agent_usage_events").insert(usage_event).execute()
-    except Exception as exc:
-        # Keep timing data in raw_usage until the duration_seconds migration is applied.
-        if "duration_seconds" not in str(exc):
-            raise
-        legacy_event = dict(usage_event)
-        duration_seconds = legacy_event.pop("duration_seconds", None)
-        raw_usage = dict(legacy_event.get("raw_usage") or {})
-        raw_usage["duration_seconds"] = duration_seconds
-        legacy_event["raw_usage"] = raw_usage
-        client.table("agent_usage_events").insert(legacy_event).execute()
+    """Persist one usage event without requesting the stored evidence back."""
+    persist_usage_event(client, usage_event)
 
 
 def insert_agent_usage_event_returning_id(client: Client, usage_event: dict) -> str:
-    """Persist one immutable event and return its database identity for a handoff."""
-    row = dict(usage_event)
-    duration_seconds = row.pop("duration_seconds", None)
-    raw_usage = dict(row.get("raw_usage") or {})
-    if duration_seconds is not None:
-        raw_usage["duration_seconds"] = duration_seconds
-    row["raw_usage"] = raw_usage
-    response = client.table("agent_usage_events").insert(row).execute()
-    rows = response.data or []
-    if len(rows) != 1 or not str(rows[0].get("id") or ""):
-        raise RuntimeError("OCR event insert did not return one event ID.")
-    return str(rows[0]["id"])
+    """Return the identity of the acknowledged immutable handoff event."""
+    return persist_usage_event(client, usage_event)
 
 
 def insert_estimation_object_input(
@@ -213,7 +199,7 @@ def insert_estimation_object_input(
         "original_mime_type": original_mime_type,
         "original_size_bytes": original_size_bytes, "ocr_event_id": ocr_event_id,
         "contract_version": input_payload["contract_version"], "input_payload": input_payload,
-    }).execute()
+    }).select("input_id").execute()
     rows = response.data or []
     if len(rows) != 1 or not rows[0].get("input_id"):
         raise RuntimeError("Estimation input insert did not return input_id.")
@@ -223,7 +209,7 @@ def insert_estimation_object_input(
          "source_label": str(row.get("source_label") or row["page_number"]),
          "artifact_kind": row["artifact_kind"], "storage_ref": row["storage_ref"]}
         for row in artifacts
-    ]).execute()
+    ], returning=ReturnMethod.minimal).execute()
     return input_id
 
 
@@ -402,7 +388,7 @@ def insert_estimation_fact_result(
         "contract_version": facts_payload["contract_version"],
         "status": facts_payload["status"],
         "facts_payload": facts_payload,
-    }).execute()
+    }).select("fact_result_id").execute()
     rows = response.data or []
     if len(rows) != 1 or not rows[0].get("fact_result_id"):
         raise RuntimeError("Estimation Object Facts insert did not return fact_result_id.")
@@ -425,7 +411,7 @@ def insert_estimation_failure_trace(
         "stage": stage,
         "error_type": error_type[:120],
         "error_message": error_message[:400],
-    }).execute()
+    }).select("failure_trace_id").execute()
     rows = response.data or []
     if len(rows) != 1 or not rows[0].get("failure_trace_id"):
         raise RuntimeError("Estimation failure trace insert did not return failure_trace_id.")
@@ -434,18 +420,9 @@ def insert_estimation_failure_trace(
 
 def insert_agent_usage_events(client: Client, usage_events: list[dict]) -> None:
     """Insert runtime diagnostics in one request using the current DB schema."""
-    rows = []
-    for usage_event in usage_events:
-        row = dict(usage_event)
-        duration_seconds = row.pop("duration_seconds", None)
-        raw_usage = dict(row.get("raw_usage") or {})
-        if duration_seconds is not None:
-            raw_usage["duration_seconds"] = duration_seconds
-        row["raw_usage"] = raw_usage
-        rows.append(row)
-
-    if rows:
-        client.table("agent_usage_events").insert(rows).execute()
+    if usage_events:
+        rows = [usage_row(event) for event in usage_events]
+        client.table("agent_usage_events").insert(rows, returning=ReturnMethod.minimal).execute()
 
 
 def fetch_rfq_run(client: Client, run_id: str) -> pd.DataFrame:
@@ -504,13 +481,47 @@ def update_rfq_run(
 
 
 def fetch_agent_usage_events(client: Client, run_id: str) -> pd.DataFrame:
-    """Load persisted runtime/cost events for one RFQ run."""
-    return fetch_table(
-        client,
-        "agent_usage_events",
-        order_by="created_at",
-        filters={"run_id": run_id},
-    )
+    """Load every cost row, plus only the JSON fields consumed by File Review."""
+    table = client.table("agent_usage_events")
+    timing_fields = ("duration_seconds", "ocr_seconds", "detection_seconds", "naming_seconds",
+                     "naming_deferred", "estimation_original")
+    projection = ",".join([
+        "id", "operation", "agent_name", "status", "total_cost_usd", "created_at",
+        *(f"{key}:raw_usage->{key}" for key in timing_fields),
+        "review_pages:raw_usage->discovery_coverage_gaps->review_pages",
+        "has_views:raw_usage->file_review_has_views",
+    ])
+    events = []
+    historical = []
+    while True:
+        offset = len(events)
+        rows = (table.select(projection).eq("run_id", run_id).order("created_at").order("id")
+                .range(offset, offset + 199).execute().data or [])
+        for row in rows:
+            raw = {key: row.pop(key) for key in timing_fields if row.get(key) is not None}
+            has_views = row.pop("has_views", None)
+            pages = row.pop("review_pages", None)
+            if row["operation"] == "rfq_detection_visual_registry":
+                if isinstance(has_views, bool):
+                    raw["file_review_has_views"] = has_views
+                    raw["discovery_coverage_gaps"] = {"review_pages": pages or []}
+                else:
+                    historical.append(row)
+            elif not raw and row["operation"] in {
+                "rfq_processing_cycle", "rfq_source_original", "locked_object_naming_deferred",
+            }:
+                # Older rows may contain a serialized JSON string.
+                historical.append(row)
+            row["raw_usage"] = raw
+            events.append(row)
+        if len(rows) < 200:
+            break
+    for start in range(0, len(historical), 50):
+        group = {row["id"]: row for row in historical[start:start + 50]}
+        for old in (table.select("id,raw_usage").eq("run_id", run_id)
+                    .in_("id", list(group)).execute().data or []):
+            group[old["id"]]["raw_usage"] = old["raw_usage"]
+    return pd.DataFrame(events)
 
 
 def fetch_recent_rfq_processing_cycles(

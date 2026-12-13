@@ -130,6 +130,13 @@ try {
   await page.clock.runFor(2000);
   assert(await progress(page) > 63, 'Catch-up must not strand a short file');
 
+  await page.evaluate(() => {
+    window.reviewReceipts = [];
+    window.addEventListener('message', ({data}) => {
+      if (data?.type === 'costerly:detection-progress' && data.value === 'complete')
+        window.reviewReceipts.push([data.cycleId, data.runId]);
+    });
+  });
   await stage(page, 'complete');
   await page.clock.runFor(220);
   await page.evaluate(() => {
@@ -139,12 +146,17 @@ try {
     document.body.appendChild(review);
   });
   await page.clock.runFor(780);
+  assert.deepEqual(await page.evaluate(() => window.reviewReceipts), []);
   assert(await progress(page) < 100, 'Stale review DOM must not confirm completion');
   assert.equal(await page.locator('#costerly-upload-processing-shell').count(), 1);
   await page.evaluate(() => { document.querySelector('.file-review-summary-card-marker').dataset.fileReviewRunId = 'processing-run-1'; document.querySelector('#review').appendChild(document.createElement('span')); });
   await page.clock.runFor(300);
   assert.equal(await page.locator('#costerly-upload-processing-shell').count(), 0);
   assert.equal(await page.evaluate(() => window.__costerlyProcessingElapsedTimerV5), null);
+  const receipts = await page.evaluate(() => window.reviewReceipts);
+  assert.equal(receipts.length, 1);
+  assert.match(receipts[0][0], /^[a-f0-9-]{36}$/);
+  assert.equal(receipts[0][1], 'processing-run-1');
   results.push('Matching File Review readiness alone releases completion; stale run stays covered.');
 
   await page.evaluate(upload => { document.querySelector('#review').remove(); document.querySelector('#stage-source').innerHTML = ''; document.body.insertAdjacentHTML('beforeend', upload); }, upload);

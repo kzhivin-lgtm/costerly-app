@@ -167,7 +167,7 @@
       })();
     </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="detection-v10.11-b20261213100800-audit-write" />
+    <meta name="costerly-wrapper-version" content="detection-v10.12-b20261213103000-storage-tab" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -365,7 +365,7 @@
         initialStatus.className = 'costerly-workflow-status';
         initialStatus.innerHTML = 'Loading<span class="costerly-waiting-dots">…</span>';
         initialMask.replaceChildren(initialStatus);
-        const BUILD_VERSION = "detection-v10.11-b20261213100800-audit-write";
+        const BUILD_VERSION = "detection-v10.12-b20261213103000-storage-tab";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
@@ -426,6 +426,7 @@
         const normalTabTitle = document.title;
         let tabProgress = null;
         let processingTitleFinished = false;
+        let detectionCycle = "";
         let calculationTab = {id: "", progress: null};
         const iconLinks = [...document.querySelectorAll('link[rel~="icon"]')];
         const originalIcon = iconLinks[0].getAttribute("href");
@@ -849,17 +850,21 @@
             if (typeof estimateId !== "string" || !estimateId) return;
             if (calculationTab.id !== estimateId) calculationTab = {id: estimateId, progress: null};
             if (typeof value === "string" && /^(?:0|[1-9][0-9]?)$/.test(value)) calculationTab.progress = value + "%";
-            else if (value === "complete" && calculationTab.progress !== null) calculationTab.progress = successMark;
+            else if (value === "complete" && calculationTab.progress?.endsWith("%")) calculationTab.progress = successMark;
             else if (value === "failed" && calculationTab.lastValue !== "failed") calculationTab.progress = failureMark;
-            else if (value === "idle") calculationTab.progress = null;
+            else if (value === "idle" && !terminalTabValue(calculationTab.progress)) calculationTab.progress = null;
             calculationTab.lastValue = value;
             drawTabTitle();
             return;
           }
           if (event.origin === appOrigin && event.source === frame.contentWindow &&
               event.data?.type === "costerly:detection-progress") {
+            if (event.data.cycleId && detectionCycle && event.data.cycleId !== detectionCycle) return;
             const value = event.data.value;
-            if (value === "failed") {
+            if (value === "complete" && event.data.runId && !processingTitleFinished) {
+              tabProgress = successMark;
+              processingTitleFinished = true;
+            } else if (value === "failed") {
               if (!processingTitleFinished || tabProgress === successMark) tabProgress = failureMark;
               processingTitleFinished = true;
             } else if (value === null && !processingTitleFinished) tabProgress = null;
@@ -918,8 +923,13 @@
             event.data &&
             event.data.type === "costerly:rfq-upload-selected"
           ) {
-            processingTitleFinished = false;
-            tabProgress = "0%";
+            if (event.source !== frame.contentWindow) return;
+            const cycle = safeRouteValue(event.data.cycleId);
+            if (!cycle || detectionCycle !== cycle) {
+              detectionCycle = cycle;
+              processingTitleFinished = false;
+              tabProgress = "0%";
+            }
             drawTabTitle();
             uploadSelectionPending = true;
             mark("browser.rfq_upload_selected", {
@@ -936,6 +946,7 @@
             event.data &&
             event.data.type === "costerly:upload-callback-timeout"
           ) {
+            if (event.source !== frame.contentWindow || (detectionCycle && event.data.cycleId && event.data.cycleId !== detectionCycle)) return;
             uploadSelectionPending = false;
             processingTitleFinished = true;
             tabProgress = failureMark;
@@ -1205,9 +1216,8 @@
                 if (!processingTitleFinished || tabProgress === successMark) tabProgress = failureMark;
               } else if (!processingTitleFinished && tabProgress !== null) tabProgress = successMark;
               processingTitleFinished = true;
-            } else if (screen === "processing") {
-              processingTitleFinished = false;
-            } else if (!(screen === "upload" && uploadSelectionPending)) {
+            } else if (screen !== "processing" && !(screen === "upload" && uploadSelectionPending)) {
+              detectionCycle = "";
               tabProgress = null;
               processingTitleFinished = false;
             }

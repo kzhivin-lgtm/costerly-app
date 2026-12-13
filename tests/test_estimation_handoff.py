@@ -15,11 +15,11 @@ class _Response:
 
 class _Query:
     def __init__(self, client, table): self.client, self.table, self.value, self.reading = client, table, None, False
-    def select(self, _value): self.reading = True; return self
+    def select(self, _value): self.reading = self.value is None; return self
     def eq(self, *_args): return self
     def order(self, *_args, **_kwargs): return self
     def limit(self, *_args): return self
-    def insert(self, value): self.value = value; return self
+    def insert(self, value, **kwargs): self.value = value; return self
     def execute(self):
         if self.reading: return _Response([])
         self.client.rows[self.table] = self.value

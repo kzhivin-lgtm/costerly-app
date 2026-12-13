@@ -112,17 +112,28 @@ try{
  await visibility(true);
  await rfqFrame.evaluate(() => top.postMessage({type:'costerly:detection-progress', value:65}, '*'));
  await progress(65);
- await rfqFrame.evaluate(build => render('file_review', build), initialBuild);
+ // Match the apartment trace: the correlated review DOM arrives without app-ready.
+ const send = data => rfqFrame.evaluate(message => top.postMessage(message, '*'), data);
+ await send({type:'costerly:rfq-upload-selected',cycleId:'apt'});
+ await send({type:'costerly:detection-progress',cycleId:'apt',value:99});
+ await send({type:'costerly:detection-progress',cycleId:'old',value:'complete',runId:'old-run'});
+ await progress(99);
+ await send({type:'costerly:detection-progress',cycleId:'apt',value:'complete',runId:'apt-run'});
+
  async function checkStatusIcon(color) {
    await tab.waitForFunction(({title,color}) => document.title === title &&
      decodeURIComponent(document.querySelector('link[rel="icon"]').href).includes('stroke="'+color+'"'),
      {title:visibleTitle,color});
  }
  await checkStatusIcon('#188038');
+ await rfqFrame.evaluate(()=>render('processing'));
+ await send({type:'costerly:detection-progress',cycleId:'apt',value:90});
+ await checkStatusIcon('#188038');
  await visibility(false);
- assert.equal(await tab.title(), visibleTitle);
  await visibility(true);
- assert.equal(await tab.title(), visibleTitle);
+ await rfqFrame.evaluate(build=>render('file_review',build),initialBuild);
+ const favicon = () => tab.locator('link[rel="icon"]').first().getAttribute('href');
+ assert.ok(!(await favicon()).startsWith('data:image/svg+xml,'), 'Acknowledged success must stay cleared');
  // A failed Processing receipt can immediately be followed by File Review.
  // Its red cross survives the handoff and is acknowledged only on return.
  await rfqFrame.evaluate(() => {

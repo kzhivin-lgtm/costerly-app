@@ -7,6 +7,7 @@ import json
 import re
 from uuid import UUID, NAMESPACE_URL, uuid5
 
+from db.repositories import insert_agent_usage_event
 from db.supabase_client import get_supabase_client
 from use_cases.detection_previews import saved_presentation_preview_ref
 from use_cases.estimation_parts_check_runtime import _read_report_payload, _store_report, load_parts_check
@@ -250,7 +251,7 @@ def combine_project_versions(*, company_id, version_ids, request_id):
     apply_material_plan_allocations(client, estimate_id=estimate, plan_snapshot=draft["material_plan"]["plan_payload"],
                                     preserve_labor=True, pricing_only=True, source_lines=pd.DataFrame(lines),
                                     object_contexts=contexts)
-    client.table("agent_usage_events").insert({"company_id": company_id,"run_id": run,"status":"succeeded",
+    insert_agent_usage_event(client, {"company_id": company_id,"run_id": run,"status":"succeeded",
         "agent_name":"orchestration","operation":"project_combination_costs","model":"deterministic",
-        "prompt_version":"all-projects-v1","total_cost_usd":0,"raw_usage":{"estimate_id":estimate}}).execute()
+        "prompt_version":"all-projects-v1","total_cost_usd":0,"raw_usage":{"estimate_id":estimate}})
     return {**result, "project_id": project_id}

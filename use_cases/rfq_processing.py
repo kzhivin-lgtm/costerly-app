@@ -216,38 +216,11 @@ def _ocr_storage_usage(
 def _persist_rfq_diagnostics(
     *,
     client: Any,
-    ocr_package: dict[str, Any],
-    detection_context: str,
-    usage_events: list[dict[str, Any]] | None,
-    naming_event: dict[str, Any] | None,
     cycle_event: dict[str, Any],
-    company_id: str,
-    run_id: str,
-    file_name: str,
-    cycle_started_at: str,
 ) -> None:
-    """Persist large OCR and runtime diagnostics outside the review critical path."""
-    ocr_seconds = float(ocr_package.get("processing_seconds") or 0)
-    ocr_event = _runtime_event(
-        agent_name="ocr",
-        operation="document_ocr",
-        company_id=company_id,
-        run_id=run_id,
-        file_name=file_name,
-        model=str(ocr_package.get("model") or "unknown"),
-        prompt_version=str(ocr_package.get("contract_version") or "ocr_v2"),
-        started_at=str(ocr_package.get("started_at") or cycle_started_at),
-        finished_at=str(ocr_package.get("finished_at") or datetime.now(UTC).isoformat()),
-        duration_seconds=ocr_seconds,
-        raw_usage=_ocr_storage_usage(
-            ocr_package,
-            detection_context=detection_context,
-        ),
-        status="failed" if ocr_package.get("status") == "failed" else "succeeded",
-    )
-    events = [*(usage_events or []), *(event for event in (naming_event, cycle_event) if event)]
+    """Persist the cycle metrics after the synchronous OCR handoff."""
     try:
-        insert_agent_usage_events(client, events)
+        insert_agent_usage_events(client, [cycle_event])
     except Exception as exc:
         print(f"[Usage Ledger] Could not save RFQ diagnostics: {exc}")
 
@@ -1081,15 +1054,7 @@ def process_uploaded_rfq(
     _DIAGNOSTICS_EXECUTOR.submit(
         _persist_rfq_diagnostics,
         client=client,
-        ocr_package=ocr_package,
-        detection_context=detection_context,
-        usage_events=[],
-        naming_event=None,
         cycle_event=cycle_event,
-        company_id=company_id,
-        run_id=run_id,
-        file_name=file_name,
-        cycle_started_at=cycle_started_at,
     )
 
     return {
@@ -1173,7 +1138,7 @@ def _calculation_source_receipt(usage_events: Iterable[dict[str, Any]]) -> bool 
             raw_usage = event.get("raw_usage")
             if (event.get("status") == "succeeded"
                     and isinstance(raw_usage, dict)
-                    and raw_usage.get("view_evidence_packages")):
+                    and (raw_usage.get("view_evidence_packages") or raw_usage.get("file_review_has_views") is True)):
                 return True
         elif operation.startswith("rfq_detection_v5_source_degraded_"):
             known_detection = True

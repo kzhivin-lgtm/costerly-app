@@ -3473,7 +3473,8 @@ def test_usage_diagnostics_are_batched_for_legacy_schema():
         def __init__(self):
             self.rows = None
 
-        def insert(self, rows):
+        def insert(self, rows, *, returning):
+            assert returning == "minimal"
             self.rows = rows
             return Execute()
 

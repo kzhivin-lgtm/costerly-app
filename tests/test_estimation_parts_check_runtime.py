@@ -227,7 +227,13 @@ def test_parts_check_status_survives_usage_write_failure(monkeypatch, pipeline_f
             assert name == "agent_usage_events"
             return self
 
-        def insert(self, payload):
+        def upsert(self, payload, *, returning, on_conflict, ignore_duplicates):
+            assert ignore_duplicates and on_conflict == "id" and returning == "minimal"
+            self.payload = payload
+            return self
+
+        def insert(self, payload, *, returning):
+            assert returning == "minimal"
             self.payload = payload
             return self
 

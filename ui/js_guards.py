@@ -4388,10 +4388,14 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 }
 
                 let lastTabProgress = null;
-                function publishTabProgress(value) {
-                    if (value === lastTabProgress) return;
+                let lastTabCycle = null;
+                function publishTabProgress(value, runId = "", cycleId = window[RFQ_UPLOAD_CYCLE_ID_KEY] || "") {
+                    if (cycleId !== (window[RFQ_UPLOAD_CYCLE_ID_KEY] || '')) return;
+                    if (lastTabCycle === cycleId && (value === lastTabProgress ||
+                        lastTabProgress === 'failed' || (lastTabProgress === 'complete' && value !== 'failed'))) return;
+                    lastTabCycle = cycleId;
                     lastTabProgress = value;
-                    window.top.postMessage({type: 'costerly:detection-progress', value}, '*');
+                    window.top.postMessage({type: 'costerly:detection-progress', value, cycleId, runId}, '*');
                 }
 
                 function writeProgress(percent) {
@@ -4770,6 +4774,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 }
 
                 function reportFileReviewStyled(transitionId, expectedRunId = '') {
+                    const cycleId = window[RFQ_UPLOAD_CYCLE_ID_KEY] || '';
                     const existing = window[PROCESSING_COMPLETE_STYLED_OBSERVER_KEY];
                     if (existing && existing.transitionId === transitionId) return;
                     if (existing && existing.stop) existing.stop();
@@ -4808,6 +4813,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     const report = () => {
                         if (reported) return true;
                         if (targetRenderFailed()) {
+                            publishTabProgress('failed', expectedRunId, cycleId);
                             window.top.postMessage({
                                 type: 'costerly:transition-failed',
                                 transition: 'processing_to_file_review',
@@ -4832,6 +4838,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         // that finished Processing, not a stale review still
                         // present during Streamlit's replacement.
                         finishFinalization();
+                        if (expectedRunId) publishTabProgress('complete', expectedRunId, cycleId);
                         window.top.postMessage({
                             type: 'costerly:transition-styled',
                             transition: 'processing_to_file_review',
@@ -4861,6 +4868,9 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         // only release an already-matching completed review.
                         if (fileReviewReady()) {
                             finishFinalization();
+                            if (!reported && expectedRunId && !targetRenderFailed()) {
+                                publishTabProgress('complete', expectedRunId, cycleId);
+                            }
                             removeShell();
                         }
                     }, 15000);

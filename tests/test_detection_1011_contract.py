@@ -164,7 +164,7 @@ def test_registry_write_uses_one_identity_and_never_echoes_evidence(monkeypatch,
         assert {"return=minimal", "resolution=ignore-duplicates"} <= set(request.headers["prefer"].split(","))
         row = json.loads(request.content)
         assert "duration_seconds" not in row
-        assert row["raw_usage"] == {**audit, "duration_seconds": 2.5}
+        assert row["raw_usage"] == {**audit, "duration_seconds": 2.5, "file_review_has_views": False}
         keys.append(row["id"])
         issue = failures[len(keys)-1] if len(keys) <= len(failures) else None
         if issue is None or (issue == "lost" and committed):
@@ -189,3 +189,98 @@ def test_registry_write_uses_one_identity_and_never_echoes_evidence(monkeypatch,
     assert len(set(keys)) == 1
     assert len(keys) == min(3, len(failures) + int(expected_success))
     assert event["raw_usage"] == audit
+
+
+def test_usage_handoff_and_bulk_use_schema_on_first_request():
+    from types import SimpleNamespace
+    import json
+    import httpx
+    from postgrest import SyncPostgrestClient
+    from db.repositories import insert_agent_usage_event_returning_id, insert_agent_usage_events
+
+    captured = []
+    def dispatch(request):
+        assert "return=minimal" in request.headers["prefer"]
+        captured.append(json.loads(request.content))
+        return httpx.Response(201)
+    with httpx.Client(base_url="https://database.invalid", transport=httpx.MockTransport(dispatch)) as http:
+        pg = SyncPostgrestClient("https://database.invalid", http_client=http)
+        client = SimpleNamespace(table=pg.from_)
+        event = {"operation": "document_ocr", "duration_seconds": 0, "raw_usage": {"pages": ["p"]}}
+        receipt = insert_agent_usage_event_returning_id(client, event)
+        insert_agent_usage_events(client, [event])
+    assert captured[0]["id"] == receipt
+    for row in (captured[0], captured[1][0]):
+        assert row["raw_usage"] == {"pages": ["p"], "duration_seconds": 0}
+        assert "duration_seconds" not in row
+    assert "id" not in event and event["raw_usage"] == {"pages": ["p"]}
+
+
+def test_card_replacement_prunes_only_after_acknowledged_upsert():
+    from types import SimpleNamespace
+    import json
+    import httpx
+    from postgrest import SyncPostgrestClient
+    from postgrest.exceptions import APIError
+    from db.repositories import upsert_rfq_detection_result
+
+    saved = {"stale", "keep"}
+    fail = True
+    def dispatch(request):
+        if request.url.path.endswith("rfq_runs"):
+            return httpx.Response(201)
+        if request.method == "POST":
+            if fail:
+                return httpx.Response(400, json={"code":"23514","message":"invalid","hint":None,"details":None})
+            saved.update(row["object_id"] for row in json.loads(request.content))
+            return httpx.Response(201)
+        assert request.url.params["run_id"] == "eq.run"
+        if request.method == "GET":
+            assert request.url.params["select"] == "object_id"
+            return httpx.Response(200, json=[{"object_id": k} for k in sorted(saved)])
+        assert request.method == "DELETE" and request.url.params["object_id"] == "in.(stale)"
+        saved.remove("stale")
+        return httpx.Response(204)
+    with httpx.Client(base_url="https://database.invalid", transport=httpx.MockTransport(dispatch)) as http:
+        pg = SyncPostgrestClient("https://database.invalid", http_client=http)
+        client = SimpleNamespace(table=pg.from_)
+        result = {"rfq_run": {"run_id":"run"}, "detected_objects": [{"object_id":"keep"},{"object_id":"new"}]}
+        with pytest.raises(APIError):
+            upsert_rfq_detection_result(client, result)
+        assert saved == {"stale","keep"}
+        fail = False
+        upsert_rfq_detection_result(client, result)
+        upsert_rfq_detection_result(client, result)
+        assert saved == {"keep","new"}
+
+
+def test_review_projection_preserves_legacy_registry_and_ocr_cost():
+    import httpx
+    from types import SimpleNamespace
+    from postgrest import SyncPostgrestClient
+    from db.repositories import fetch_agent_usage_events
+    from use_cases.rfq_processing import _latest_runtime_timings
+    base = {"status":"succeeded","agent_name":"detection","total_cost_usd":0}
+    registry = {"operation":"rfq_detection_visual_registry", **base}
+    records = [{**registry,"id":"old"}, {**registry,"id":"new","has_views":True,"review_pages":[4]},
+               {**base,"id":"ocr","operation":"document_ocr","total_cost_usd":0.1},
+               {**base,"id":"cycle","operation":"rfq_processing_cycle","duration_seconds":1.5}]
+    calls = []
+    def dispatch(request):
+        params = request.url.params
+        calls.append(params["select"])
+        assert params["run_id"] == "eq.run"
+        if params["select"] == "id,raw_usage":
+            assert params["id"] == "in.(old)"
+            return httpx.Response(200,json=[{"id":"old","raw_usage":{"view_evidence_packages":[{"id":"V"}]}}])
+        return httpx.Response(200,json=records)
+    with httpx.Client(base_url="https://database.invalid", transport=httpx.MockTransport(dispatch)) as http:
+        client = SimpleNamespace(table=SyncPostgrestClient("https://database.invalid",http_client=http).from_)
+        df = fetch_agent_usage_events(client,"run")
+    rows = df.to_dict("records")
+    assert _calculation_source_receipt(rows[:1]) is True
+    assert _calculation_source_receipt(rows) is False
+    assert _discovery_review_pages(rows) == [4]
+    assert _latest_runtime_timings(df)["detection_cost"] == 0.1
+    assert _latest_runtime_timings(df)["total_seconds"] == 1.5
+    assert len(calls) == 2 and "*" not in calls[0]
