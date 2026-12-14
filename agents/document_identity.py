@@ -21,7 +21,7 @@ from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.document_boilerplate import is_document_boilerplate, is_software_brand_name
 
 
-DOCUMENT_IDENTITY_VERSION = "document_identity_v10_5_project_cell_site"
+DOCUMENT_IDENTITY_VERSION = "document_identity_v11_12_project_cell_credit"
 DOCUMENT_IDENTITY_PROMPT_PATH = Path(__file__).parent / "prompts" / "document_identity_prompt.md"
 _FIELDS = ("project_name", "client", "design_partner", "author", "document_date")
 _PROJECT_ADDRESS_FIELD = "project_address"
@@ -718,12 +718,87 @@ def _validate_identity_field(field, item, allowed_pages, allowed_corners):
     }, "accepted"
 
 
+_DESIGN_CREDIT = re.compile(
+    r"designer|design architect|interior designer|(?:chief|lead) (?:arch\.?|architect)|"
+    r"дизайнер|дизайнер интерьера|главный архитектор(?: проекта)?|ה?מעצב[ת]?|אדריכל(?:ית)? (?:אחראי[ת]?|ראשי[ת]?)", re.I,
+)
+_PRACTICE_CREDIT = re.compile(
+    r"\b(?:design(?:ed)? by|(?:design|architecture) studio|architects?|designer|design partner|"
+    r"архитектор|архитектурное бюро|дизайнер|студия дизайна|אדריכל(?:ים|ית)?|ה?מעצב[ת]?|סטודיו)\b", re.I,
+)
+
+
+def _verified_site_line(project, fields, ocr_package):
+    """Recover a missing citation only for a literal subline of this project cell."""
+    site = fields.get(_PROJECT_ADDRESS_FIELD, {})
+    if (project["value"] == "unknown" or site.get("source_page") != 0 or site.get("source_label")
+            or site.get("source_corner") or not isinstance(site.get("value"), str)
+            or site["value"].strip().casefold() in {"", "unknown"}
+            or not re.fullmatch(r"project(?: name)?|(?:название )?проекта?|(?:שם ה)?פרויי?קט|שם העבודה",
+                                project["source_label"].strip(" :"), re.I)):
+        return None
+    # Notes narrow the search. Neither a paraphrase nor a transliteration supplies the value.
+    notes = [str(fields[k].get("evidence_note") or "") for k in ("project_name", _PROJECT_ADDRESS_FIELD)]
+    if not all(notes) or re.search(r"\b(?:office|contact|imprint|офис|контакт|משרד)\b", notes[1], re.I):
+        return None
+    evidence = ocr_package.get("evidence")
+    paired = evidence.get("paired_ocr") if isinstance(evidence, dict) else None
+    readings = paired.get("readings") if isinstance(paired, dict) else None
+    if not isinstance(readings, list):
+        return None
+    labels, anchors, lines = set(), set(), set()
+    for row in readings:
+        if (not isinstance(row, dict) or row.get("page_number") != project["source_page"]
+                or row.get("coordinate_basis") != "page_pixels"):
+            continue
+        text = " ".join(str(row.get("text") or "").split())
+        anchor = text.casefold() == project["value"].casefold()
+        label = text.strip(" :").casefold() == project["source_label"].strip(" :").casefold()
+        if not label and not anchor and (not text or not all(text in note for note in notes)):
+            continue
+        box = row.get("bbox")
+        if not isinstance(box, dict):
+            continue
+        try:
+            x, y, r, b = (int(box[k]) for k in ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y"))
+        except (KeyError, ValueError, TypeError, OverflowError):
+            continue
+        if not (0 <= x < r and 0 <= y < b):
+            continue
+        if label:
+            labels.add((x, y, r, b))
+        elif anchor:
+            anchors.add((x, y, r, b))
+        elif any(ch.isalpha() for ch in text) and "@" not in text:
+            lines.add((text, x, y, r, b))
+    # Repeated building names and logos elsewhere on the page are not project cells.
+    # Require the credited field label immediately above or alongside this name.
+    anchors = {(x, y, r, b) for x, y, r, b in anchors
+               if any(y - (b-y) <= bottom <= b and max(left-r, x-right) <= 3*(b-y)
+                      for left, _, right, bottom in labels)}
+    if len(anchors) != 1:
+        return None
+    left, top, right, bottom = anchors.pop()
+    nearby = {text for text, x, y, r, b in lines if 0 <= y - bottom <= bottom - top
+              and x <= (left + right) / 2 <= r and left <= (x + r) / 2 <= right}
+    # OCR can deliver a whole line and its individual words.
+    if not nearby:
+        return None
+    literal = max(nearby, key=len)
+    if not all(t in literal for t in nearby) or len(literal) > 160:
+        return None
+    if is_document_boilerplate(literal) or re.search(r"<[^>]*>", literal):
+        return None
+    return {**project, "value": literal}
+
+
 def validate_document_identity(
     result: object,
     *,
     allowed_pages: set[int],
     allowed_corners: set[str],
     field_audit: dict | None = None,
+    ocr_package: dict | None = None,
 ) -> dict[str, dict[str, Any]]:
     if not isinstance(result, dict):
         raise ValueError("Document identity result is invalid")
@@ -745,15 +820,31 @@ def validate_document_identity(
             row.update(decision="rejected", error=str(exc), validated_value="unknown")
             if field != _PROJECT_ADDRESS_FIELD:
                 normalized[field] = unknown_document_identity()[field]
+            elif isinstance(ocr_package, dict) and isinstance(item, dict):
+                recovered = _verified_site_line(normalized["project_name"], result, ocr_package)
+                if recovered:
+                    address, decision = _validate_identity_field(field, recovered, allowed_pages, allowed_corners)
+                    if decision == "accepted":
+                        normalized[field] = address
+                        row.update(decision="verified_project_subline", validated_value=address["value"],
+                                   recovered_page=address["source_page"], recovered_label=address["source_label"],
+                                   original_error=row.pop("error"))
         else:
             normalized[field] = value
             row.update(decision=decision, validated_value=value["value"])
         if field_audit is not None:
             field_audit[field] = row
+    project, partner = normalized["project_name"], normalized["design_partner"]
+    if (partner["value"] != "unknown" and partner["value"].casefold() == project["value"].casefold()
+            and not _PRACTICE_CREDIT.search(partner["source_label"])
+            and (partner["source_label"].casefold() in {"project", partner["value"].casefold()}
+                 or re.search(r"\b(?:logo|imprint|contact|логотип|לוגו)\b", partner["source_label"], re.I))):
+        normalized["design_partner"] = unknown_document_identity()["design_partner"]
+        if field_audit is not None:
+            field_audit["design_partner"].update(decision="uncredited_project_brand", validated_value="unknown")
     author = normalized["author"]
     if (normalized["design_partner"]["value"] == "unknown" and author["value"] != "unknown"
-            and re.fullmatch(r"designer|design architect|interior designer|дизайнер|дизайнер интерьера|ה?מעצב[ת]?",
-                             author["source_label"].strip(" :").casefold())):
+            and _DESIGN_CREDIT.fullmatch(author["source_label"].strip(" :"))):
         partner, _ = _validate_identity_field("design_partner", author, allowed_pages, allowed_corners)
         normalized["design_partner"] = partner
         if field_audit is not None:
@@ -835,7 +926,7 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
     raw = json.loads(extract_text_from_claude_response(response))
     audit["stage"] = "validate_fields"
     identity = validate_document_identity(
-        raw, field_audit=audit["fields"],
+        raw, field_audit=audit["fields"], ocr_package=ocr_package,
         allowed_pages=set(snippets) | {int(crop["page_number"]) for crop in crops},
         allowed_corners=({"ocr_rows"} if snippets else set()) | {str(crop["corner"]) for crop in crops},
     )

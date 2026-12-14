@@ -368,3 +368,52 @@ def test_deferred_identity_records_evidence_and_decisions_on_both_outcomes(monke
         assert usage["identity"]["client"] == unknown_document_identity()["client"]
         assert "evidence_note" not in usage["identity"]["design_partner"]
         assert {w["field"] for w in writes} == {"project_name", "design_partner"}
+
+
+@pytest.mark.parametrize("role,expected", [
+    ("Chief Arch.", "J. Heath"), ("Lead Architect", "J. Heath"), ("אדריכל אחראי", "J. Heath"),
+    ("Главный архитектор", "J. Heath"), ("Drawn by", "unknown"), ("Contact", "unknown"),
+])
+def test_repeated_project_logo_needs_a_design_credit(role, expected):
+    fields = unknown_document_identity()
+    source = dict(source_page=1, source_corner="bottom_left")
+    fields.update(project_name=dict(source, value="ECHO", source_label="Project"),
+                  design_partner=dict(source, value="Echo", source_label="Echo logo imprint with office location"),
+                  author=dict(source, value="J. Heath", source_label=role))
+    def resolve():
+        return validate_document_identity(fields, allowed_pages={1}, allowed_corners={"bottom_left"})
+    assert resolve()["design_partner"]["value"] == expected
+    fields["design_partner"]["source_label"] = "Echo Architects logo"
+    assert resolve()["design_partner"]["value"] == "Echo"
+    assert resolve()["author"] == fields["author"]
+
+
+def test_missing_site_citation_needs_one_complete_local_project_cell():
+    fields = unknown_document_identity()
+    fields["project_name"] = dict(value="ECHO", source_page=2, source_corner="bottom_left",
+                                  source_label="Project", evidence_note="ECHO with גבעת שמואל below")
+    fields["project_address"] = dict(value="Givat Shmuel", source_page=0, source_corner="", source_label="",
+                                     evidence_note="Project site גבעת שמואל")
+    def line(text, x, y, page=2):
+        return dict(text=text, page_number=page, coordinate_basis="page_pixels",
+                    bbox=dict(top_left_x=x, top_left_y=y, bottom_right_x=x+60, bottom_right_y=y+20))
+    label, name, place = line("PROJECT", 10, 110), line("ECHO", 90, 135), line("גבעת שמואל", 90, 160)
+    audit = {}
+    def resolve(*rows):
+        package = {"evidence": {"paired_ocr": {"readings": [line("ECHO", 90, 5), name, *rows]}}}
+        result = validate_document_identity(fields, allowed_pages={2}, allowed_corners={"bottom_left"},
+                                            field_audit=audit, ocr_package=package)
+        assert result["project_name"]["value"] == "ECHO"
+        return result.get("project_address", {}).get("value")
+    assert resolve(label, place) == "גבעת שמואל"
+    assert audit["project_address"]["decision"] == "verified_project_subline"
+    assert resolve(place) is None
+    assert resolve(label, dict(place, page_number=1)) is None
+    assert resolve(label, dict(place, bbox={})) is None
+    assert resolve(label, line(place["text"], 200, 160)) is None
+    assert resolve(label, line(place["text"], 90, 400)) is None
+    assert resolve(label, place, line("ECHO", 93, 133)) is None
+    fields["project_address"]["evidence_note"] = "Office address גבעת שמואל"
+    assert resolve(label, place) is None
+    fields["project_address"].update(value="Other site", source_page=2, source_label="Site", source_corner="bottom_left")
+    assert resolve(label, place) == "Other site"

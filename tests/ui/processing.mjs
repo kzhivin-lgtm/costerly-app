@@ -173,10 +173,72 @@ try {
   results.push('Multiple Discovery batches retain their own stage ranges without a receipt jump.');
   await multiple.close();
 
+  // Sparse callbacks must consume the same wall time as ordinary ticks.
+  const background = await boot();
+  const regular = await boot();
+  for (const page of [background, regular]) {
+    await stage(page, 'discovery_1');
+    await page.evaluate(() => {
+      const stage = document.querySelector('#stage-source .post-upload-stage');
+      const plan = JSON.parse(stage.dataset.processingPlan);
+      plan.stages.forEach(s => { s.expected_seconds *= 5; });
+      stage.dataset.processingPlan = JSON.stringify(plan);
+      stage.dataset.processingStageId = 'membership_review';
+      stage.appendChild(document.createElement('span'));
+      window.numbers = [];
+      window.addEventListener('message', ({data}) => {
+        if (data?.type === 'costerly:detection-progress') window.numbers.push(data.value);
+      });
+    });
+    await page.clock.runFor(4000);
+  }
+  await background.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    window.Worker = undefined; // policy fallback
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  for (const gap of [62000, 60000]) {
+    const start = await progress(background);
+    await background.clock.fastForward(gap);
+    await regular.clock.runFor(gap);
+    const now = await progress(background);
+    const expected = await progress(regular);
+    const messages = await background.evaluate(() => window.numbers);
+    assert(now > start + 4 && now < 99 && Math.abs(now - expected) < 2, JSON.stringify({start, now, expected}));
+    assert.equal(messages.at(-1), Math.floor(now));
+    assert(!messages.includes('complete'));
+    results.push({gap, start, now, expected});
+  }
+  await background.close();
+  await regular.close();
+
   // Simulate a hidden tab whose final Processing DOM node was replaced before a frame.
   const hidden = await boot();
   await stage(hidden, 'membership_review');
   await hidden.clock.runFor(2000);
+  await hidden.evaluate(() => {
+    window.clockCount = 0;
+    window.Worker = class extends Worker {
+      constructor(...args) { super(...args); window.clockCount++; }
+      terminate() { window.clockCount--; super.terminate(); }
+    };
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await hidden.evaluate(() => window.clockCount), 1);
+  // Freeze page timers. Only the worker can advance the numeric signal.
+  await hidden.clock.setSystemTime(new Date('2026-11-29T10:00:09Z'));
+  const beforeWakeup = await progress(hidden);
+  for (let i = 0; i < 40 && (await progress(hidden)) === beforeWakeup; i++)
+    await hidden.waitForTimeout(100);
+  assert((await progress(hidden)) > beforeWakeup);
+  for (const value of [false, true]) {
+    await hidden.evaluate(value => {
+      Object.defineProperty(document, 'hidden', { value, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, value);
+    assert.equal(await hidden.evaluate(() => window.clockCount), Number(value));
+  }
   await hidden.evaluate(() => {
     window.receipts = [];
     window.addEventListener('message', ({ data }) => {
@@ -207,6 +269,7 @@ try {
     title.appendChild(document.createElement('span'));
   });
   assert.deepEqual(await backgroundReceipts(), ['current']);
+  assert.equal(await hidden.evaluate(() => window.clockCount), 0);
   await hidden.evaluate(() => {
     document.body.insertAdjacentHTML('beforeend', `
       <div class="st-key-file_review_metadata_row_project"><div class="file-review-label" data-working></div>

@@ -29,10 +29,10 @@ Use one short sentence grounded in the supplied document.
   `project_name` before looking elsewhere. A street, neighborhood or site name
   below the project brand inside that cell is sufficient, even without a
   street number or a separate Address label. Cite the cell and quote the
-  original site line in `evidence_note`. Use the printed local name or the
-  document's own alternate spelling when available. For a mixed-script title,
-  a clear transliteration into the project's naming script is allowed. Use
-  one spelling of the site in the original script. For a full address,
+  original site line in both project fields' evidence notes. Copy that line
+  in its original script, without translation or transliteration. When the
+  project cell is the source, reuse its page, corner and project label for
+  the site. No separate address label is needed. For a full address,
   retain the printed address as evidence. Prefer the street and building
   number for the display title. Never list translations of the same address. The issuing firm's
   contact address belongs to its imprint. It must never populate this field.
@@ -43,9 +43,12 @@ Use one short sentence grounded in the supplied document.
   proper name and the role "design studio", "architects" or its local equivalent
   explicitly credits that practice, including when these appear on adjacent
   lines. Return the name and its role words together as printed. An icon
-  alone or an individual contact is insufficient. If no practice is identified and an
-individual is explicitly credited as the designer or issuing architect, that person
-may be both author and design_partner. A drafting credit alone is insufficient.
+  alone or an individual contact is insufficient. A project brand on a logo
+  or office imprint does not credit a design practice. If the same name has
+  both roles, cite the explicit design role in source_label. If there is no
+  credited practice, use the explicitly credited designer or responsible
+  architect (including Chief Arch.) as both author and design_partner.
+  A drafting credit alone is insufficient.
 Capitalize words in lowercase Latin partner names while retaining established brand
 case and acronyms. Preserve original-script names and source quotations.
 - `author` is only an explicitly credited person, for example Architect,

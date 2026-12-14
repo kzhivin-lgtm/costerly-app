@@ -1736,6 +1736,7 @@ def clear_upload_processing_shell() -> None:
 
             parentDoc.documentElement.classList.remove('costerly-upload-processing-shell-active');
             parentDoc.body.classList.remove('costerly-upload-processing-shell-active');
+            parentWindow.__costerlyUploadInteractionRuntime?.stopClock?.();
             parentWindow.clearInterval(parentWindow.__costerlyProcessingElapsedTimerV5);
             parentWindow.__costerlyProcessingElapsedTimerV5 = null;
             parentWindow.__costerlyProcessingElapsedStartedAtV5 = null;
@@ -4173,7 +4174,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
             }
 
             const previousRuntime = parentWindow.__costerlyUploadInteractionRuntime;
-            if (previousRuntime && previousRuntime.version === "v41") {
+            if (previousRuntime && previousRuntime.version === "v42") {
                 return;
             }
             if (previousRuntime && typeof previousRuntime.dispose === "function") {
@@ -4193,11 +4194,11 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 const REAL_PROCESSING_MARKER_ID = 'costerly-processing-screen-active';
                 const FILE_REVIEW_MARKER_ID = 'costerly-file-review-screen-active';
                 const SHELL_ACTIVE_CLASS = 'costerly-upload-processing-shell-active';
-                const SHELL_BOUND_ATTR = 'data-costerly-processing-shell-bound-v41';
-                const GUARD_BOUND_ATTR = 'data-costerly-upload-interaction-bound-v41';
-                const INSTALLED_FLAG = '__costerlyUploadInteractionGuardsV41Installed';
+                const SHELL_BOUND_ATTR = 'data-costerly-processing-shell-bound-v42';
+                const GUARD_BOUND_ATTR = 'data-costerly-upload-interaction-bound-v42';
+                const INSTALLED_FLAG = '__costerlyUploadInteractionGuardsV42Installed';
                 const RUNTIME_KEY = '__costerlyUploadInteractionRuntime';
-                const RUNTIME_VERSION = 'v41';
+                const RUNTIME_VERSION = 'v42';
                 const ELAPSED_STARTED_AT_KEY = '__costerlyProcessingElapsedStartedAtV5';
                 const ELAPSED_TIMER_KEY = '__costerlyProcessingElapsedTimerV5';
                 const LAST_ELAPSED_SECONDS_KEY = '__costerlyLastProcessingElapsedSecondsV5';
@@ -4540,7 +4541,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     // The forecast creates a continuous pace between observations.
                     // Exact stage receipts adjust velocity. They never reset position.
                     const fullLapElapsedSeconds = browserElapsedSeconds();
-                    const dt = Math.max(0, Math.min(1, fullLapElapsedSeconds - (state.lastTick ?? fullLapElapsedSeconds)));
+                    const gap = Math.max(0, fullLapElapsedSeconds - (state.lastTick ?? fullLapElapsedSeconds));
                     state.lastTick = fullLapElapsedSeconds;
                     const measured = plan.remaining?.[activeStageId];
                     const saving = plan.stages.findIndex(item => item.id === 'saving');
@@ -4570,12 +4571,18 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         state.speed ??= 100 / totalDuration;
                         state.position ??= state.highestPercent;
                     }
-                    const age = fullLapElapsedSeconds - state.observedCompletedSeconds;
-                    const remaining = Math.max(4, state.reserve, state.stageExpectedSeconds - age);
-                    const desired = Math.max(0, state.stageCeiling - state.position) / remaining;
-                    state.speed += (desired - state.speed) * (1 - Math.exp(-dt / Math.min(3, remaining * .2)));
-                    state.position = Math.min(state.stageCeiling,
-                        Math.max(state.origin + (state.catchUp - state.origin) * Math.min(1, age), state.position) + state.speed * dt);
+                    // A hidden browser may deliver one tick per minute. Integrate the
+                    // elapsed interval in bounded steps, with just one DOM update.
+                    const steps = Math.min(300, Math.max(1, Math.ceil(gap)));
+                    const dt = gap / steps;
+                    for (let step = steps - 1; step >= 0; step--) {
+                        const age = Math.max(0, fullLapElapsedSeconds - step * dt - state.observedCompletedSeconds);
+                        const remaining = Math.max(4, state.reserve, state.stageExpectedSeconds - age);
+                        const desired = Math.max(0, state.stageCeiling - state.position) / remaining;
+                        state.speed += (desired - state.speed) * (1 - Math.exp(-dt / Math.min(3, remaining * .2)));
+                        state.position = Math.min(state.stageCeiling,
+                            Math.max(state.origin + (state.catchUp - state.origin) * Math.min(1, age), state.position) + state.speed * dt);
+                    }
                     return advanceProgress(state, state.position);
                 }
 
@@ -4631,8 +4638,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     );
                     window[LAST_ELAPSED_SECONDS_KEY] = preciseSeconds;
                     applyFinalElapsed(preciseSeconds);
-                    window.clearInterval(window[ELAPSED_TIMER_KEY]);
-                    window[ELAPSED_TIMER_KEY] = null;
+                    stopClock();
                     window[ELAPSED_STARTED_AT_KEY] = null;
                 }
 
@@ -4641,9 +4647,46 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         window[ELAPSED_STARTED_AT_KEY] = startedAt;
                     }
                     updateElapsed();
-                    if (window[ELAPSED_STARTED_AT_KEY] && !window[ELAPSED_TIMER_KEY]) {
-                        window[ELAPSED_TIMER_KEY] = window.setInterval(updateElapsed, 200);
+                    if (!window[ELAPSED_TIMER_KEY] && !backgroundClock) syncClock();
+                }
+
+                // One clock per active upload. Hidden tabs only need second-resolution
+                // wakeups. The worker never sees document data or decides completion.
+                let backgroundClock = null;
+                function stopClock() {
+                    window.clearInterval(window[ELAPSED_TIMER_KEY]);
+                    window[ELAPSED_TIMER_KEY] = null;
+                    backgroundClock?.terminate();
+                    backgroundClock = null;
+                }
+
+                function syncClock() {
+                    stopClock();
+                    if (disposed || !window[ELAPSED_STARTED_AT_KEY]) return;
+                    if (document.hidden) {
+                        let url;
+                        try {
+                            url = URL.createObjectURL(new Blob(
+                                ['setInterval(() => postMessage(0), 1000)'], {type: 'text/javascript'}
+                            ));
+                            const clock = new Worker(url);
+                            backgroundClock = clock;
+                            clock.onmessage = () => {
+                                if (clock === backgroundClock) updateElapsed();
+                            };
+                            clock.onerror = () => {
+                                if (clock !== backgroundClock) return;
+                                stopClock();
+                                window[ELAPSED_TIMER_KEY] = window.setInterval(updateElapsed, 1000);
+                            };
+                            return;
+                        } catch (_) {
+                            // Worker unavailable. Keep the elapsed-time correction.
+                        } finally {
+                            if (url) URL.revokeObjectURL(url);
+                        }
                     }
+                    window[ELAPSED_TIMER_KEY] = window.setInterval(updateElapsed, document.hidden ? 1000 : 200);
                 }
 
                 function removeShell() {
@@ -4749,8 +4792,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     const completeObserver = window[PROCESSING_COMPLETE_STYLED_OBSERVER_KEY];
                     if (completeObserver && completeObserver.stop) completeObserver.stop();
 
-                    window.clearInterval(window[ELAPSED_TIMER_KEY]);
-                    window[ELAPSED_TIMER_KEY] = null;
+                    stopClock();
                     uploadSelectedAt = Date.now();
                     nativeUploadObserved = false;
                     window[ELAPSED_STARTED_AT_KEY] = uploadSelectedAt;
@@ -5075,14 +5117,16 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 bindGlobalListeners();
                 bindInputs();
                 startWatcher();
+                document.addEventListener('visibilitychange', syncClock);
                 window[RUNTIME_KEY] = {
+                    stopClock,
                     version: RUNTIME_VERSION,
                     dispose: () => {
                         if (disposed) return;
                         disposed = true;
                         observer.disconnect();
-                        window.clearInterval(window[ELAPSED_TIMER_KEY]);
-                        window[ELAPSED_TIMER_KEY] = null;
+                        document.removeEventListener('visibilitychange', syncClock);
+                        stopClock();
                         window.clearTimeout(clearDragTimer);
                         window.clearTimeout(slowTimer);
                         window.clearTimeout(uploadCallbackTimer);
