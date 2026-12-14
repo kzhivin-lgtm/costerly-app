@@ -35,6 +35,14 @@ def reading_key(text):
         re.sub(r"[\u200e\u200f]", "", text).strip())
     if reversed_caption:
         return key(reversed_caption[2] + " " + reversed_caption[1])
+    # Bidi layout can also move an entire numbered caption. Reorder
+    # only intact tokens. Keep the author prefix, punctuation and digits.
+    numbered = re.fullmatch(
+        r"(\[\s*\d+[A-Za-z]?\s*\]|נ\s*[-–‑]\s*\d+[A-Za-z]?)\s+"
+        r"([A-Za-z])\s+(חזית|חתך|מבט|תכנית|תוכנית|פרט)",
+        re.sub(r"[\u200e\u200f]", "", text).strip())
+    if numbered:
+        return key(" ".join((numbered[3], numbered[2], numbered[1])))
     return key(text)
 
 
@@ -197,6 +205,7 @@ def settle(rows, blocks, answers):
         slot = f"L{index}"
         value = answers.get(slot) if slot in blocks else None
         match = reading_key(value) if isinstance(value, str) and len(value) <= 120 else ""
+        reason = "no_answer" if slot not in answers else "unreadable" if not match else "no_exact_match"
         if match not in row["alternatives"]:
             match = ""
         # A tight crop of 60 and a rotated 09 can be identical. Agreement
@@ -204,6 +213,7 @@ def settle(rows, blocks, answers):
         if row["kind"] == "dimension" and re.fullmatch(r"[0689]+", match):
             inverted = match[::-1].translate(str.maketrans("69", "96"))
             if inverted != match and inverted in row["alternatives"]:
+                reason = "ambiguous_rotation"
                 match = ""
         ids = set()
         for text, refs in row["alternatives"].items():
@@ -216,5 +226,6 @@ def settle(rows, blocks, answers):
         state = ("deferred" if index > LIMIT else "no_crop" if slot not in blocks else
                  "confirmed" if match else "unresolved")
         audit.append(dict(page=row["page"], kind=row["kind"], bbox=row["bbox"], slot=slot, status=state,
+                          **({"reason": reason} if state == "unresolved" else {}),
                           confirmed_ids=row["alternatives"].get(match, []), excluded_ids=sorted(ids)))
     return blocked, audit

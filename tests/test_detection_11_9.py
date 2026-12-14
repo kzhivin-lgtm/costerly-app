@@ -78,6 +78,15 @@ def test_coverage_uses_one_subset_and_keeps_whole_context_groups():
 
 @pytest.mark.parametrize("mode", ["empty","timeout","positive","standalone","independent","confirmed"])
 def test_coordinator_single_optional_read_and_no_mutation_of_confirmed_groups(monkeypatch,mode):
+    run_coordinator(monkeypatch, mode, focused=False)
+
+
+@pytest.mark.parametrize("mode", ["timeout", "empty", "positive", "standalone", "local_timeout"])
+def test_existing_plan_question_survives_until_proved(monkeypatch, mode):
+    run_coordinator(monkeypatch, mode, focused=True)
+
+
+def run_coordinator(monkeypatch, mode, *, focused):
     a=m.adapter
     views={"a":(1,"elevation"),"b":(1,"section")}
     content=[]
@@ -87,12 +96,26 @@ def test_coordinator_single_optional_read_and_no_mutation_of_confirmed_groups(mo
     content.append(dict(type="text",text="Q1|A=a|B=b"))
     request=dict(model="claude-haiku-5-5",system=[dict(text="group")],messages=[dict(content=content)],
                  output_config={"format":{"schema":{"properties":{"object_hypotheses":{}},"required":["object_hypotheses"]}}})
+    if focused:
+        request["output_config"]["format"]["schema"]["properties"]["object_hypotheses"] = {
+            "items": {"properties": {
+                "group_ids": {"items": {"enum": ["a", "b"]}},
+                "evidence": {"items": {"properties": {
+                    "source_fact_ids": {"items": {"enum": ["registry_view:a", "registry_view:b"]}}
+                }}}
+            }}
+        }
     c.add_contract(request,views)
     calls=[]
     def stream(client,**req):
         calls.append(req)
         if len(calls)==1:
             data=answer(["a","b"]) if mode=="independent" else answer()
+        elif len(calls)==3:
+            assert focused and set(req["output_config"]["format"]["schema"]["properties"]) == {"P1"}
+            if mode=="local_timeout":
+                raise TimeoutError("local reader unavailable")
+            data={"P1":dict(verdict="reference", both_visible=True, topology="section A on plan", geometry="")}
         elif mode=="timeout":
             raise TimeoutError("offline")
         elif mode=="positive":
@@ -101,7 +124,7 @@ def test_coordinator_single_optional_read_and_no_mutation_of_confirmed_groups(mo
             data=answer(["a","b"])
         else:
             data=answer()
-        return Message.model_construct(content=[TextBlock(type="text",text=json.dumps(data))],stop_reason="end_turn"),{}
+        return Message.model_construct(id="test",content=[TextBlock(type="text",text=json.dumps(data))],stop_reason="end_turn"),{}
     def registry(*,stage_callback,review_hooks):
         review_hooks.membership_inventory(views,{frozenset(views)},"")
         reply,_=review_hooks.stream_message(None,**request)
@@ -118,6 +141,11 @@ def test_coordinator_single_optional_read_and_no_mutation_of_confirmed_groups(mo
     monkeypatch.setattr(m,"dimension_recovery_edges",lambda *args:([],[]))
     monkeypatch.setattr(detection_item_review,"review_split_items",lambda **kw:([],[]))
     monkeypatch.setattr(m,"focused_page_questions",lambda *args:{})
+    if focused:
+        from agents import detection_membership_v11 as v11
+        monkeypatch.setattr(v11,"targeted_questions",lambda *args:({1:{("a","b"):"plan callout"}},[]))
+        monkeypatch.setattr(m,"dimensional_review_context",lambda *args:"")
+        monkeypatch.setattr(m,"improve_local_crops",lambda *args:None)
     # The real registry assigns canonical IDs before emitting the inventory.
     monkeypatch.setattr(a,"normalize_detection_visual_map_group_ids",lambda x:x)
     def wrapped(*,stage_callback,review_hooks):
@@ -127,6 +155,19 @@ def test_coordinator_single_optional_read_and_no_mutation_of_confirmed_groups(mo
     monkeypatch.setattr(f,"select_split_candidates",lambda *args,**kw:([],[]))
     output=m.run_ordinary_haiku_membership(wrapped,file_bytes=b"",ocr_package={},stage_callback=None)
     audit=output[2]["raw_usage"]["membership_coverage"]
+    if focused:
+        raw = output[2]["raw_usage"]["ordinary_haiku_membership_recovery"]
+        assert len(calls)==(2 if mode=="positive" else 3)
+        if mode=="positive":
+            assert audit["retained_questions"]==[] and not raw["focused_decisions"]
+        else:
+            assert audit["retained_questions"]==[("a","b")]
+            decision, = raw["focused_decisions"]
+            if mode=="local_timeout":
+                assert any(r["error_type"]=="TimeoutError" for r in raw["failures"])
+            else:
+                assert decision["status"]=="answered" and decision["verdict"]=="reference"
+        return
     assert len(calls)==(1 if mode in ("independent","confirmed") else 2)
     status=audit["final"]["status"]
     expected={"empty":"missing","timeout":"missing","positive":"grouped","confirmed":"grouped",
@@ -162,3 +203,24 @@ def test_no_proof_is_a_gap_only_with_an_independent_comparison():
     assert c.target_ids(states, pairs, hypotheses, views) == set("abc")
     states["c"] = "grouped"
     assert c.target_ids(states, pairs, hypotheses, views) == set("ab")
+
+def test_keep_only_open_original_questions_across_pages():
+    questions = {1: {("a","b"): "resolved", ("b","c"): "open"}, 2: {("d","e"): "unknown"}}
+    canonical = {v: v.upper() for v in "abcde"}
+    pending = c.retain_open_questions(questions, [["A","B"], ["C"]], canonical)
+    assert pending == {1: {("b","c"): "open"}, 2: {("d","e"): "unknown"}}
+    assert ("a","b") in questions[1]
+
+
+@pytest.mark.parametrize("values, reason", [
+    ({}, "no_answer"), ({"L1":""}, "unreadable"), ({"L1":"נ-09 A חזית"}, "no_exact_match"),
+    ({"L1":"נ-08 B חזית"}, "no_exact_match"), ({"L1":"נ-08 A חזית"}, None),
+])
+def test_caption_receipt_preserves_authored_number_and_letter(values,reason):
+    from agents.detection_disputed_readings import settle, reading_key
+    rows = [dict(page=4, kind="caption", bbox={}, fragments={},
+                 alternatives={reading_key("חזית A נ-08"): ["left"], reading_key("חזית A [08]"): ["right"]})]
+    excluded, (receipt,) = settle(rows, {"L1":{}}, values)
+    assert receipt.get("reason")==reason
+    assert excluded == ({"left","right"} if reason else {"right"})
+    assert receipt["confirmed_ids"] == ([] if reason else ["left"])

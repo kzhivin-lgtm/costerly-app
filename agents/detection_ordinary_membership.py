@@ -868,7 +868,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             positive = pair_answers(data, slots, issued, visible, decisions)
             hypotheses = candidate_hypotheses({"same_page_witnesses": positive}, pages, views, requested)
             return normalize_local_membership_hypotheses(hypotheses, marked, review_aliases)
-        except (RuntimeError, ValueError, KeyError) as exc:
+        except (RuntimeError, ValueError, KeyError, OSError, adapter.anthropic.APIError) as exc:
             failure = {"stage": "focused_pair_review", "step": step, "pages": [page],
                        "pairs": sorted(questions), "error_type": type(exc).__name__,
                        "error": str(exc)[:240], "request_sha256": request_hash(prepared)}
@@ -970,17 +970,11 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 except (ValueError, TypeError, KeyError, RuntimeError, OSError, adapter.anthropic.APIError) as exc:
                     receipt["followup"] = "unavailable"
                     failures.append({"stage": "membership_coverage", "error_type": type(exc).__name__})
-                # A coverage question gets a single attempt. Do not resubmit it
-                # as several pair requests, even if the optional read failed.
+                # Keep the existing focused route for unanswered comparisons.
+                # Coverage-only candidates never create extra pair jobs.
                 coverage_pairs = {tuple(sorted(canonical_ids[v] for v in pair)) for pair in pairs}
-                owners = {v: i for i, group in enumerate(components) for v in group}
-                for page, questions in list(unresolved.items()):
-                    for a, b in list(questions):
-                        x, y = canonical_ids[a], canonical_ids[b]
-                        if tuple(sorted((x, y))) in coverage_pairs or owners.get(x) == owners.get(y):
-                            del questions[a, b]
-                    if not questions:
-                        del unresolved[page]
+                unresolved = coverage.retain_open_questions(unresolved, components, canonical_ids)
+                receipt["retained_questions"] = sorted(pair for rows in unresolved.values() for pair in rows)
         if unresolved:
             if stage_callback:
                 stage_callback("Focused membership pair review")
@@ -1128,9 +1122,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     if technical_only:
         answered.update(tuple(sorted(canonical_ids[v] for v in row["views"])) for row in deferred_focus)
         answered.update(tuple(sorted(canonical_ids[v] for v in row["views"])) for row in focused_decisions)
-    answered.update(coverage_pairs)
+    # Prevent a third path through split review, even after a provider error.
+    attempted = answered | coverage_pairs
     remaining = [row for row in final_audit["dimension_graph_audit"]["dimension_similarity_candidates"]
-                 if tuple(sorted(edge_endpoints(row))) not in answered]
+                 if tuple(sorted(edge_endpoints(row))) not in attempted]
     selected, deferred = select_split_candidates(
         components, remaining, crops,
         threshold=95, same_page=True, blocked_pairs=blocked,

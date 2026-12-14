@@ -168,6 +168,22 @@ def supplement(payload, answer, targets, scope, pairs):
     return combined
 
 
+def retain_open_questions(questions, components, canonical):
+    """Drop only comparisons already proved in the same technical component.
+
+    A coverage reply cannot express plan references. Even two standalone
+    declarations do not resolve whether a view is a source for the other.
+    """
+    owners = {v: i for i, group in enumerate(components) for v in group}
+    remaining = {}
+    for page, rows in questions.items():
+        for pair, reason in rows.items():
+            a, b = (canonical[v] for v in pair)
+            if a not in owners or owners[a] != owners.get(b):
+                remaining.setdefault(page, {})[pair] = reason
+    return remaining
+
+
 def safe_extension(before, after, targets):
     """No prior partition may split. No two independent context owners may merge."""
     old = {v: i for i, group in enumerate(before) for v in group}
