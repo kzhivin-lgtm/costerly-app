@@ -201,3 +201,19 @@ def test_incomplete_stream_never_publishes_partial_registry():
             discovery=[],
         )
     assert exc.value.usage_event["raw_usage"]["membership_12"]["stop_reason"] == "max_tokens"
+
+
+def test_published_dimensions_use_final_ids_and_original_units():
+    box = dict(top_left_x=0, top_left_y=0, bottom_right_x=100, bottom_right_y=100)
+    group = dict(group_id="A", page_number=1, representation_kind="section", bbox=box,
+                 evidence_class="object_evidence", core_bbox=box)
+    fact = dict(fact_id="SF01", text="80", page_number=1, visual_group_id="A",
+                bbox=dict(top_left_x=5, top_left_y=5, bottom_right_x=20, bottom_right_y=20))
+    data = dict(objects={"A": [1, "section"]}, context_plans=[], candidates={})
+    _, registry, meta = m.materialize(data, answer(row("A")), groups=[group],
+                                      facts=[fact], unit_profile={"unit": "cm"})
+    dimension = meta["dimension_inventory"][0]
+    assert registry["objects"][0]["visual_group_ids"] == [dimension["group_id"]] == ["view-001"]
+    assert meta["dimension_graph_audit"]["effective_document_dimension_unit"] == "cm"
+    assert dimension["occurrences"][0]["source_fact_ids"] == ["SF01"]
+    assert float(dimension["occurrences"][0]["value_mm"]) == 800

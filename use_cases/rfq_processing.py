@@ -763,6 +763,7 @@ def process_uploaded_rfq(
     comparison_token = ACTIVE_COMPARISON.set(comparison)
     try:
         detection_result = run_detection_agent(
+            experimental_membership_12=True,
             file_name=file_name,
             company_id=company_id,
             file_bytes=file_bytes,

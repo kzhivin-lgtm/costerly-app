@@ -12741,6 +12741,7 @@ def run_anthropic_detection_visual_registry_agent(
         )
         return v12.run(
             request, packet=packet, stream=stream_message, client=get_anthropic_client(),
+            unit_profile=document_dimension_unit_profile,
             groups=review_groups, facts=review_source_facts, aliases=review_aliases,
             file_name=file_name, company_id=company_id, started=proposal_diagnostics["request_started_at"],
             provider_calls=[

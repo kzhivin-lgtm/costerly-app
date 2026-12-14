@@ -359,7 +359,7 @@ def inspect_answer(packet, payload):
     return problems
 
 
-def materialize(packet, payload, *, groups, facts):
+def materialize(packet, payload, *, groups, facts, unit_profile=None):
     """Preserve model ownership, issue IDs, then use existing registry and quantity contracts."""
     from agents import anthropic_adapter as adapter
     from agents.schemas.detection_registry_schema import validate_detection_registry
@@ -425,12 +425,30 @@ def materialize(packet, payload, *, groups, facts):
         group_bboxes={r["group_id"]: r["bbox"] for r in normalized},
         group_core_bboxes={r["group_id"]: r.get("core_bbox") or r["bbox"] for r in normalized},
     )
+    # Calculation and its audit need occurrences under final view IDs, not the
+    # provisional candidate labels used to compare views before Membership.
+    profile = unit_profile or {}
+    technical_ids = {r["group_id"] for r in normalized
+                     if not adapter.requires_technical_attachment(r["representation_kind"])}
+    unit, reason = infer_detection_v5_bare_dimension_unit(
+        [p for p in packages if p["visual_group_id"] in technical_ids],
+        document_unit=profile.get("unit") or "unknown",
+    )
+    inventory = build_detection_v5_dimension_fingerprints(
+        packages, document_unit=unit, inventory_namespace="source",
+    )
     registry, qty = adapter.apply_detection_explicit_quantities(registry, view_evidence_packages=packages)
     return (
         full_map,
         registry,
         dict(
             view_evidence_packages=packages,
+            document_dimension_unit_profile=profile,
+            dimension_inventory=inventory,
+            dimension_graph_audit=dict(
+                effective_document_dimension_unit=unit,
+                effective_document_dimension_unit_reason=reason,
+            ),
             explicit_quantity_audit=qty,
             request_ids=ids,
             proposed_marks=marks,
@@ -591,6 +609,7 @@ def run(
     frame_audit,
     discovery,
     count_tokens=None,
+    unit_profile=None,
 ):
     """Execute the experimental route and return the existing File Review contract."""
     from agents import anthropic_adapter as adapter
@@ -645,7 +664,9 @@ def run(
                 payload = apply(audit["focused"])
             usage["finished_at"] = event["finished_at"]
             usage["duration_seconds"] = usage["raw_usage"]["duration_seconds"] = event["duration_seconds"]
-        visual, registry, meta = materialize(packet, payload, groups=groups, facts=facts)
+        visual, registry, meta = materialize(
+            packet, payload, groups=groups, facts=facts, unit_profile=unit_profile,
+        )
         ids = meta["request_ids"]
         assigned = {key: ids[aliases.get(key, key)] for key in discovery if aliases.get(key, key) in ids}
         audit["resolved"] = payload
