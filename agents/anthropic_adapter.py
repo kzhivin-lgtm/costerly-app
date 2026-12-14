@@ -10917,7 +10917,6 @@ def run_anthropic_detection_visual_registry_agent(
     document_category: str | None = None,
     stage_callback: Callable[..., None] | None = None,
     review_hooks: DetectionRegistryHooks | None = None,
-    experimental_membership_12: bool = False,
     read_dimension_spans: Callable[[int], PageDimensionSpans | None] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Run Island discovery, then the route-scoped bounded membership review."""
@@ -10989,10 +10988,6 @@ def run_anthropic_detection_visual_registry_agent(
         and not mistral_anchor_admission_active
         and _claude_runtime_model(discovery_model) == CLAUDE_HAIKU_MODEL
     )
-    use_group_review = experimental_membership_12 and document_category in {
-        "ordinary_object_set", "ada_sparse_multi_object",
-    }
-    collect_inventory = hooks.membership_inventory is not None or use_group_review
     # Ordinary Discovery uses the same JSON output budget in every request mode.
     discovery_options: dict[str, Any] = {}
     if ordinary_haiku_discovery:
@@ -11191,11 +11186,6 @@ def run_anthropic_detection_visual_registry_agent(
         mistral_anchor_admission_active=mistral_anchor_admission_active,
         full_estimated_input_tokens=v641_full_estimate,
     )
-    if use_group_review:
-        proposal_prompt_with_anchor_contract += (
-            "\nOnly locate and classify visual regions. Describe visible geometry, view type and "
-            "literal inscriptions. Do not infer product membership, independence or ownership."
-        )
     proposal_system = build_detection_system_content(prompt=proposal_prompt_with_anchor_contract)
     proposal_messages = [{"role": "user", "content": proposal_content}]
     proposal_pages = list(range(1, len(page_images) + 1))
@@ -12194,7 +12184,7 @@ def run_anthropic_detection_visual_registry_agent(
     if (ocr_package or {}).get("evidence", {}).get("paired_ocr"):
         source_facts = build_detection_page_evidence_inventory(ocr_package)
     dispute_audit = {"status": "not_needed", "regions": []}
-    if (ordinary_haiku_discovery and collect_inventory
+    if (ordinary_haiku_discovery and hooks.membership_inventory is not None
             and document_category == "ordinary_object_set" and (ocr_package or {}).get("evidence", {}).get("paired_ocr")):
         from agents.detection_disputed_readings import candidates, crop_slots, settle, transcribe
         conflicts = candidates(source_facts, proposal_for_review["visual_groups"])
@@ -12208,7 +12198,7 @@ def run_anthropic_detection_visual_registry_agent(
             source_facts = [f for f in source_facts if f["fact_id"] not in excluded]
             caption_source_facts = [f for f in caption_source_facts if f["fact_id"] not in excluded]
     projection_audit = []
-    if ordinary_haiku_discovery and collect_inventory:
+    if ordinary_haiku_discovery and hooks.membership_inventory is not None:
         from agents.detection_projections import prepare_projections
         projection_audit = prepare_projections(
             proposal_discovery_payload, source_facts, candidate_regions, review_coordinate_frames,
@@ -12226,7 +12216,7 @@ def run_anthropic_detection_visual_registry_agent(
     page_readings = classify_page_readings(proposal_for_review["visual_groups"], sheet_annotations, source_facts)
     page_annotation_receipts = summarize_page_annotation_receipts(ocr_package)
     role_corrections, role_review_audit = {}, []
-    if hooks.verify_render_roles or (use_group_review and ordinary_haiku_discovery):
+    if hooks.verify_render_roles:
         role_corrections, role_review_audit = review_detection_presentation_roles(
             visual_groups=proposal_for_review["visual_groups"], view_crops=membership_crops,
             model=review_model, stream_message=stream_message, stage_callback=stage_callback,
@@ -12271,7 +12261,7 @@ def run_anthropic_detection_visual_registry_agent(
             if group.get("evidence_class") == "object_evidence"
         ]) <= DETECTION_V69_RECONCILIATION_MAX_ISLANDS
     )
-    ordinary_groups = (ordinary_haiku_discovery and collect_inventory
+    ordinary_groups = (ordinary_haiku_discovery and hooks.membership_inventory is not None
                        and document_category == "ordinary_object_set"
                        and not sparse_pair_review and not v69_criteria_reconciliation_active)
     # Two recovered views on one sheet are a local question. Their discovery
@@ -12690,7 +12680,7 @@ def run_anthropic_detection_visual_registry_agent(
     pair_mode = ((ordinary_groups or not v714_conflict_membership_active)
                  and not v69_criteria_reconciliation_active and bool(fixed_view_ids)
                  and (sparse_pair_review or
-                      (ordinary_haiku_discovery and collect_inventory)))
+                      (ordinary_haiku_discovery and hooks.membership_inventory is not None)))
     ownership_call = None
     if pair_mode:
         from agents.detection_membership_v11 import technical_request, ownership_request
@@ -12716,44 +12706,6 @@ def run_anthropic_detection_visual_registry_agent(
                     proposal_for_review["visual_groups"], caption_source_facts, required_same_page_pairs,
                 ),
             )
-    if use_group_review:
-        from agents import detection_membership_v12 as v12
-
-        def read_chains(inventory, packages):
-            return build_dimension_chain_matches(
-                inventory, packages, page_dimensions=_source_dimensions_by_page(ocr_package),
-                excluded_views=set(), read_spans=read_dimension_spans,
-            )
-
-        caption_pairs = detection_paired_view_caption_facts(
-            proposal_for_review["visual_groups"], caption_source_facts, required_same_page_pairs,
-        )
-        request, packet = v12.prepare(
-            review_call, groups=review_groups, facts=review_source_facts, category=document_category,
-            marks=item_marks, projections=projection_sets, cross=cross,
-            unit=document_dimension_unit_profile.get("unit"),
-            spans=read_chains if read_dimension_spans else None,
-            caption_pairs=[
-                {**pair, **{field: review_aliases.get(pair[field], pair[field])
-                            for field in ("group_id_a", "group_id_b")}}
-                for pair in caption_pairs
-            ],
-        )
-        return v12.run(
-            request, packet=packet, stream=stream_message, client=get_anthropic_client(),
-            unit_profile=document_dimension_unit_profile,
-            groups=review_groups, facts=review_source_facts, aliases=review_aliases,
-            file_name=file_name, company_id=company_id, started=proposal_diagnostics["request_started_at"],
-            provider_calls=[
-                *({"provider": call} for call in proposal_attempt_summaries),
-                *geometry_provider_calls, *role_review_audit, *discovery_recovery_audit, *detail_calls,
-                *v75_conflict_resolver_audit.get("batches", []), dispute_audit,
-            ],
-            readings=page_readings, annotations=sheet_annotations, captions=adjacent,
-            receipts=page_annotation_receipts, marks=item_marks, frame_audit=review_coordinate_frame_audit,
-            discovery=[g["group_id"] for g in proposal_for_review["visual_groups"]],
-            count_tokens=count_input_tokens if v641_budgeted_discovery_active else None,
-        )
     if v641_budgeted_discovery_active:
         v641_review_exact_input_tokens = count_input_tokens(
             client=get_anthropic_client(),

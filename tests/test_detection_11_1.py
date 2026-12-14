@@ -321,15 +321,7 @@ def test_group_with_localized_fact_ids_preserves_prior_decisions(case):
         catalog={"S1": dict(groups[0])}, proposals=[dict(source="S1")] if case == "shared" else [],
         negatives=[("b", "c")] if case == "negative" else [],
     )
-    if case not in {"complete", "partial"}:
-        assert result == edges and not trace
-        return
-    merged = [e for e in result if e["relationship"] == "same_object_view"]
-    assert len(merged) == 2 and len(result) == len(edges)
-    assert len(trace[0]["pairs"]) == (1 if case == "partial" else 2)
-    for e in merged:
-        if case == "partial" and e is edges[0]:
-            continue
-        assert e["dimension_similarity_score"] == 95
-        assert e["evidence_facts"][-1]["source_fact_ids"] == [
-            "fact-" + e["group_id_a"], "fact-" + e["group_id_b"]]
+    # The restored 11.11 policy keeps edges unchanged when the only new
+    # support is a list of unpaired fact IDs, even when every view is cited.
+    assert result == edges and not trace
+    assert sum(edge["relationship"] == "same_object_view" for edge in result) == int(case == "partial")

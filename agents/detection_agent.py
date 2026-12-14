@@ -920,7 +920,6 @@ def run_detection_agent(
     page_image_diagnostics: dict | None = None,
     model: str | None = None,
     stage_callback: Callable[[str], None] | None = None,
-    *, experimental_membership_12: bool = False,
 ) -> dict:
     """
     Detection Agent entrypoint.
@@ -1146,16 +1145,7 @@ def run_detection_agent(
                 # already made that routing decision.
                 document_category=str(route.get("category") or ""),
             )
-            if (experimental_membership_12 and ocr_package and file_name.lower().endswith(".pdf")
-                    and route.get("category") in {"ordinary_object_set", "ada_sparse_multi_object"}):
-                from agents.detection_dimension_chains import native_dimension_span_reader
-
-                _visual_map, registry, visual_registry_usage = run_registry(
-                    stage_callback=stage_callback, experimental_membership_12=True,
-                    read_dimension_spans=(native_dimension_span_reader(file_bytes)
-                                          if route["category"] == "ordinary_object_set" else None),
-                )
-            elif (route.get("category") == "ordinary_object_set" and route["registry_model"] == CLAUDE_HAIKU_MODEL
+            if (route.get("category") == "ordinary_object_set" and route["registry_model"] == CLAUDE_HAIKU_MODEL
                     and ocr_package and file_name.lower().endswith(".pdf")):
                 from agents.detection_dimension_chains import native_dimension_span_reader
                 from agents.detection_ordinary_membership import run_ordinary_haiku_membership
