@@ -614,7 +614,10 @@ def run(
     """Execute the experimental route and return the existing File Review contract."""
     from agents import anthropic_adapter as adapter
 
-    calls = list(provider_calls)
+    # Optional conflict inspections can end without a provider response.
+    # Keep their status, but never bill a missing receipt or mask the original error.
+    calls = [row for row in provider_calls if isinstance(row.get("provider"), dict)]
+    missing_receipts = sum("provider" in row and row["provider"] is None for row in provider_calls)
 
     def send(q):
         if count_tokens:
@@ -646,6 +649,7 @@ def run(
         "version": "12",
         "packet": packet,
         "output_limit": request["max_tokens"],
+        "missing_provider_receipts": missing_receipts,
         "stop_reason": response.stop_reason,
     }
     try:

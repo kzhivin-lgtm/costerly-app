@@ -191,7 +191,7 @@ def test_incomplete_stream_never_publishes_partial_registry():
             file_name="test.pdf",
             company_id="001",
             started="2026-01-01T12:00:00+00:00",
-            provider_calls=[],
+            provider_calls=[{"provider": None}, {"provider": {"input_tokens": 13, "output_tokens": 5}}],
             readings=[],
             annotations=[],
             captions={},
@@ -200,7 +200,11 @@ def test_incomplete_stream_never_publishes_partial_registry():
             frame_audit=[],
             discovery=[],
         )
-    assert exc.value.usage_event["raw_usage"]["membership_12"]["stop_reason"] == "max_tokens"
+    audit = exc.value.usage_event["raw_usage"]["membership_12"]
+    assert audit["stop_reason"] == "max_tokens"
+    assert audit["missing_provider_receipts"] == 1
+    assert exc.value.usage_event["input_tokens"] == 13
+    assert exc.value.usage_event["output_tokens"] == 5
 
 
 def test_published_dimensions_use_final_ids_and_original_units():
