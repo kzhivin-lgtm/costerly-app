@@ -1,0 +1,164 @@
+"""Ordinary Membership coverage, locally replayed provider and coordinator."""
+from copy import deepcopy
+from unittest.mock import MagicMock
+import json
+
+from anthropic.types import Message, TextBlock
+from jsonschema import Draft202012Validator
+import pytest
+
+from agents import detection_membership_coverage as c
+from agents import detection_ordinary_membership as m
+from agents import detection_item_review
+from test_detection_11_7 import primary_request
+
+
+def answer(standalone=(), uncertain=(), groups=()):
+    return dict(object_hypotheses=list(groups), standalone_view_ids=list(standalone),
+                uncertain_view_ids=list(uncertain))
+
+
+def test_real_schema_has_constant_receipt_cost_and_accepts_independent_items():
+    request, _ = primary_request(True)
+    schema = request["output_config"]["format"]["schema"]
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    assert not validator.is_valid({"object_hypotheses": []})
+    validator.validate(answer(["V7-001", "V7-002"], ["V7-003"]))
+    for key in c.FIELDS:
+        assert schema["properties"][key] == {"type": "array", "items": {"type": "string"}}
+    assert "Omit standalone Views" not in request["system"][0]["text"]
+    assert m.is_technical_request(request)
+
+
+VIEWS = {k: (1 if k in "abr" else 2, "presentation_render" if k=="r" else "elevation") for k in "abcdr"}
+IDS = {k: k.upper() for k in VIEWS}
+
+
+def test_empty_reply_cannot_discard_owned_views_or_create_independent_items():
+    report = c.classify(VIEWS, IDS, [["A","B"],["C"],["D"]], answer())
+    assert report["status"] == dict(a="grouped", b="grouped", c="missing", d="missing")
+    assert not c.nominate(report["status"], {1:{("a","b"):"proof"}}, {
+        "dimension_graph_audit":{"dimension_similarity_candidates":[]}}, IDS, VIEWS)
+
+
+def test_duplicates_unknown_ids_and_unsupported_proposals_are_isolated():
+    payload = answer(["a","a","b","other","r",None], ["c"], [{"group_ids":["d","a"],"evidence":[{}]}])
+    report = c.classify(VIEWS, IDS, [], payload)
+    assert report["invalid_ids"] == 3
+    assert report["status"] == dict(a="conflict", b="standalone", c="uncertain", d="unsupported")
+    assert report["conflicts"] == ["a"]
+
+
+def test_cannot_split_or_bridge_existing_groups():
+    old = [["A","B"],["C"],["D","E"]]
+    assert c.safe_extension(old,[["A","B","C"],["D","E"]],{"C"})
+    for result in ([["A"],["B","C"],["D","E"]], [["A","B","C","D","E"]], [["A","B"],["D","E"]]):
+        assert not c.safe_extension(old,result,{"C"})
+
+
+def test_coverage_uses_one_subset_and_keeps_whole_context_groups():
+    content = []
+    for v, (page, _) in VIEWS.items():
+        content.extend([dict(type="text",text=f"Object View {v}, PDF page {page}"),dict(type="image")])
+    content.append(dict(type="text",text="Q1|A=a|B=c\nQ2|A=a|B=d"))
+    request=dict(messages=[dict(content=content)],system=[dict(text=c.RULE+"a,b,c,d")])
+    before=deepcopy(request)
+    subset, scope, pages = c.recovery_request(request,[("a","c")],VIEWS,IDS,[["A","B"],["C"],["D"]],{"c"})
+    assert request == before
+    assert scope == set("abc") and pages == [1,2]
+    assert len(subset["messages"][0]["content"]) == 7
+    assert "Q2|" not in str(subset) and "Object View r" not in str(subset)
+    assert subset["system"][0]["text"].endswith("Technical IDs: c")
+    linked = dict(group_ids=["a","c"], evidence=[{}])
+    rejected = [dict(group_ids=p, evidence=[{}]) for p in (["a","b"],["a","c","d"],["b","c"])]
+    result = c.supplement(answer(["d"]),answer(["a"],groups=[linked,*rejected]),{"c"},scope,[("a","c")])
+    assert result == answer(["d"],groups=[linked])
+
+
+@pytest.mark.parametrize("mode", ["empty","timeout","positive","standalone","independent","confirmed"])
+def test_coordinator_single_optional_read_and_no_mutation_of_confirmed_groups(monkeypatch,mode):
+    a=m.adapter
+    views={"a":(1,"elevation"),"b":(1,"section")}
+    content=[]
+    for vid in views:
+        content.extend([dict(type="text",text=f"Object View {vid}, PDF page 1"),
+                        dict(type="image",source={"data":"YQ=="})])
+    content.append(dict(type="text",text="Q1|A=a|B=b"))
+    request=dict(model="claude-haiku-5-5",system=[dict(text="group")],messages=[dict(content=content)],
+                 output_config={"format":{"schema":{"properties":{"object_hypotheses":{}},"required":["object_hypotheses"]}}})
+    c.add_contract(request,views)
+    calls=[]
+    def stream(client,**req):
+        calls.append(req)
+        if len(calls)==1:
+            data=answer(["a","b"]) if mode=="independent" else answer()
+        elif mode=="timeout":
+            raise TimeoutError("offline")
+        elif mode=="positive":
+            data=answer(groups=[dict(group_ids=["a","b"],evidence=[{"observation":"joint"}])])
+        elif mode=="standalone":
+            data=answer(["a","b"])
+        else:
+            data=answer()
+        return Message.model_construct(content=[TextBlock(type="text",text=json.dumps(data))],stop_reason="end_turn"),{}
+    def registry(*,stage_callback,review_hooks):
+        review_hooks.membership_inventory(views,{frozenset(views)},"")
+        reply,_=review_hooks.stream_message(None,**request)
+        grouped=mode=="confirmed" or bool(json.loads(reply.content[0].text)["object_hypotheses"])
+        comps=[["A","B"]] if grouped else [["A"],["B"]]
+        usage=dict(v5_9_total_provider_duration_seconds=0,membership_view_labels={"A":"a","B":"b"},proof_graph_components=[dict(visual_group_ids=g) for g in comps],
+            accepted_merge_edges=[],view_evidence_packages=[],
+            dimension_graph_audit={"dimension_similarity_candidates":[dict(group_id_a="A",group_id_b="B",
+                dimension_similarity_score=100,page_a=1,page_b=1)]})
+        return {},{},dict(raw_usage=usage,input_tokens=1,output_tokens=1)
+    monkeypatch.setattr(a,"get_anthropic_client",MagicMock())
+    monkeypatch.setattr(a,"create_claude_message_streamed",stream)
+    monkeypatch.setattr(a,"summarize_detection_provider_call",lambda **kw:dict(input_tokens=3,output_tokens=2,input_cost_usd=0,output_cost_usd=0,total_cost_usd=0))
+    monkeypatch.setattr(m,"dimension_recovery_edges",lambda *args:([],[]))
+    monkeypatch.setattr(detection_item_review,"review_split_items",lambda **kw:([],[]))
+    monkeypatch.setattr(m,"focused_page_questions",lambda *args:{})
+    # The real registry assigns canonical IDs before emitting the inventory.
+    monkeypatch.setattr(a,"normalize_detection_visual_map_group_ids",lambda x:x)
+    def wrapped(*,stage_callback,review_hooks):
+        review_hooks.normalize_visual_map({"visual_groups":[{"group_id":"A"},{"group_id":"B"}]})
+        return registry(stage_callback=stage_callback,review_hooks=review_hooks)
+    from agents import detection_membership_followup as f
+    monkeypatch.setattr(f,"select_split_candidates",lambda *args,**kw:([],[]))
+    output=m.run_ordinary_haiku_membership(wrapped,file_bytes=b"",ocr_package={},stage_callback=None)
+    audit=output[2]["raw_usage"]["membership_coverage"]
+    assert len(calls)==(1 if mode in ("independent","confirmed") else 2)
+    status=audit["final"]["status"]
+    expected={"empty":"missing","timeout":"missing","positive":"grouped","confirmed":"grouped",
+              "standalone":"standalone","independent":"standalone"}[mode]
+    assert set(status.values()) == {expected}
+    assert audit["complete"] == (expected!="missing")
+    assert output[2]["input_tokens"] == (4 if mode in ("empty","positive","standalone") else 1)
+
+def test_no_unrequested_cross_sheet_comparisons_or_weak_pairs():
+    states = {"a":"missing","b":"standalone","c":"missing","d":"standalone"}
+    usage = {"dimension_graph_audit":{"dimension_similarity_candidates":[
+        dict(group_id_a="A",group_id_b="B",dimension_similarity_score=94),
+        dict(group_id_a="A",group_id_b="C",dimension_similarity_score=100),
+        dict(group_id_a="C",group_id_b="D",dimension_similarity_score=95),
+    ]}}
+    assert c.nominate(states, {}, usage, IDS, VIEWS) == [("c","d")]
+    usage["cross_sheet_review"] = {"pairs":[dict(a="A",b="C",response_status="missing")]}
+    assert c.nominate(states, {}, usage, IDS, VIEWS) == [("a","c"),("c","d")]
+
+
+def test_empty_followup_preserves_uncertainty():
+    original = answer(["b"],["a"])
+    assert c.supplement(original,answer(),{"a"},{"a","b"},[("a","b")]) == original
+
+
+def test_no_proof_is_a_gap_only_with_an_independent_comparison():
+    views = {k: (1, "elevation") for k in "abcd"}
+    states = dict.fromkeys(views, "unsupported")
+    usage = {"dimension_graph_audit": {"dimension_similarity_candidates": []}}
+    assert not c.nominate(states, {}, usage, IDS, views)
+    hypotheses = [dict(group_ids=list(group), evidence=[{}]) for group in ("abc", "cd")]
+    pairs = c.nominate(states, {1: {("a", "b"): "independent witness"}}, usage, IDS, views)
+    assert c.target_ids(states, pairs, hypotheses, views) == set("abc")
+    states["c"] = "grouped"
+    assert c.target_ids(states, pairs, hypotheses, views) == set("ab")

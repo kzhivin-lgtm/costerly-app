@@ -12,6 +12,7 @@ import time
 from threading import Lock
 
 from agents import anthropic_adapter as adapter
+from agents import detection_membership_coverage as coverage
 from agents.detection_dimension_anchors import dimension_anchors
 from agents.detection_page_images import render_detection_pdf_view_crops
 from agents.detection_view_text import ANNOTATION_MEMBERSHIP_INSTRUCTION
@@ -95,7 +96,7 @@ def request_hash(request):
 def is_technical_request(request):
     schema = request.get("output_config", {}).get("format", {}).get("schema", {})
     fields = schema.get("properties", {})
-    return set(fields) == {"object_hypotheses"} or (
+    return set(fields) in ({"object_hypotheses"}, {"object_hypotheses", *coverage.FIELDS}) or (
         set(fields) == {"object_hypotheses", "conflict_pair_decisions"}
         and "evidence" not in fields["conflict_pair_decisions"]["items"]["properties"]
     )
@@ -798,6 +799,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     proposal_context = {}
     deferred_focus = []
     technical_only = is_technical_request(request)
+    require_coverage = technical_only and all(field in request["output_config"]["format"]["schema"]["properties"]
+                                              for field in coverage.FIELDS)
+    receipt = {}
+    coverage_pairs = set()
     def review(page, questions, usage):
         pages = {page}
         marked = {view for pair in questions for view in pair}
@@ -933,6 +938,49 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 payload.get("object_hypotheses", ()), intermediate_usage, views, canonical_ids,
                 unresolved, deferred_focus,
             )
+        if require_coverage:
+            initial = coverage.classify(views, canonical_ids, components, payload)
+            receipt = {"initial": initial, "followup": "not_needed"}
+            pairs = coverage.nominate(initial["status"], unresolved, intermediate_usage, canonical_ids, views)
+            if pairs:
+                targets = coverage.target_ids(initial["status"], pairs, payload["object_hypotheses"], views)
+                receipt.update(targets=sorted(targets), candidates=pairs)
+                try:
+                    prepared, scope, pages = coverage.recovery_request(
+                        request, pairs, views, canonical_ids, components, targets)
+                    if stage_callback:
+                        stage_callback("Focused membership pair review")
+                    answer = coverage.read_once(adapter, prepared, pages, calls)
+                    enriched = coverage.supplement(payload, answer, targets, scope, pairs)
+                    if enriched["object_hypotheses"] != payload["object_hypotheses"]:
+                        _, semantics, merge = final_recipe
+                        checked = recompile(enriched, compile_semantics=semantics, compile_merge=merge)
+                        revised = technical_components(audit(checked))
+                        prior = {edge_endpoints(e) for e in intermediate_usage["accepted_merge_edges"]}
+                        after = {edge_endpoints(e) for e in audit(checked)["accepted_merge_edges"]}
+                        if not prior <= after or not coverage.safe_extension(
+                                components, revised, {canonical_ids[v] for v in targets}):
+                            raise RegistryReplayError("Coverage would change a confirmed group")
+                        final = checked
+                        intermediate_usage = audit(final)
+                        components = revised
+                    payload = enriched
+                    final_recipe = (deepcopy(payload), *final_recipe[1:])
+                    receipt["followup"] = "answered"
+                except (ValueError, TypeError, KeyError, RuntimeError, OSError, adapter.anthropic.APIError) as exc:
+                    receipt["followup"] = "unavailable"
+                    failures.append({"stage": "membership_coverage", "error_type": type(exc).__name__})
+                # A coverage question gets a single attempt. Do not resubmit it
+                # as several pair requests, even if the optional read failed.
+                coverage_pairs = {tuple(sorted(canonical_ids[v] for v in pair)) for pair in pairs}
+                owners = {v: i for i, group in enumerate(components) for v in group}
+                for page, questions in list(unresolved.items()):
+                    for a, b in list(questions):
+                        x, y = canonical_ids[a], canonical_ids[b]
+                        if tuple(sorted((x, y))) in coverage_pairs or owners.get(x) == owners.get(y):
+                            del questions[a, b]
+                    if not questions:
+                        del unresolved[page]
         if unresolved:
             if stage_callback:
                 stage_callback("Focused membership pair review")
@@ -1080,6 +1128,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     if technical_only:
         answered.update(tuple(sorted(canonical_ids[v] for v in row["views"])) for row in deferred_focus)
         answered.update(tuple(sorted(canonical_ids[v] for v in row["views"])) for row in focused_decisions)
+    answered.update(coverage_pairs)
     remaining = [row for row in final_audit["dimension_graph_audit"]["dimension_similarity_candidates"]
                  if tuple(sorted(edge_endpoints(row))) not in answered]
     selected, deferred = select_split_candidates(
@@ -1094,7 +1143,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     missing_cross = []
     for row in final_audit["dimension_graph_audit"]["dimension_similarity_candidates"]:
         item = nominations.get(tuple(sorted(edge_endpoints(row))))
-        if item and (item.get("author_mark") or row["dimension_similarity_score"] >= 95):
+        if (item and tuple(sorted(edge_endpoints(row))) not in coverage_pairs
+                and (item.get("author_mark") or row["dimension_similarity_score"] >= 95)):
             missing_cross.append(row)
     extra, pending = select_split_candidates(components, missing_cross, crops, threshold=0,
                                              same_page=False, blocked_pairs=blocked)
@@ -1182,6 +1232,15 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     for decision in focused_decisions:
         endpoints = {canonical_ids.get(view, view) for view in decision["views"]}
         decision["together_in_published_graph"] = any(endpoints <= set(group) for group in owner_groups)
+    if require_coverage:
+        checked = coverage.classify(views, canonical_ids, owner_groups, payload)
+        shared = {row["source_id"] for row in (raw.get("source_zones") or {}).get("zones", [])}
+        for v in checked["status"]:
+            if canonical_ids.get(v) in shared:
+                checked["status"][v] = "shared_reference"
+        pending = [v for v, state in checked["status"].items() if state not in {"grouped", "standalone", "shared_reference"}]
+        raw["membership_coverage"] = dict(receipt, final=checked, unresolved=pending,
+            review_pages=sorted({views[v][0] for v in pending}), complete=not pending)
     raw["split_membership_followup"] = pair_review
     raw["ordinary_haiku_membership_recovery"] = {
         "timings": timings,

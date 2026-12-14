@@ -12695,6 +12695,10 @@ def run_anthropic_detection_visual_registry_agent(
                 original, render_ids=local_render_ids,
                 conflicts=v714_required_conflict_pairs if v714_conflict_membership_active else (),
             )
+            if ordinary_groups:
+                from agents.detection_membership_coverage import add_contract
+                add_contract(review_call, [g["group_id"] for g in review_groups
+                    if g["evidence_class"] == "object_evidence" and g["representation_kind"] != "presentation_render"])
             ownership_call = ownership_request(
                 original, sources=zone_sources, marks=item_marks,
                 annotations=sheet_annotations[:ANNOTATION_REVIEW_LIMIT], views=proposal_for_review["visual_groups"],
@@ -12838,6 +12842,12 @@ def run_anthropic_detection_visual_registry_agent(
     ]
     ownership_audit = []
     if pair_mode and isinstance(review_raw_payload, dict):
+        if ordinary_groups:
+            # These independent receipts belong to the ordinary coordinator.
+            # Keep them out of ownership, alias translation and graph validation.
+            from agents.detection_membership_coverage import FIELDS
+            for field in FIELDS:
+                review_raw_payload.pop(field, None)
         if fixed_render_ids:
             review_raw_payload["presentation_render_decisions"] = []
         if ownership_call:

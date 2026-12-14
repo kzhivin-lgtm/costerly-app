@@ -52,7 +52,9 @@ def test_ordinary_membership_request_independent_of_local_admission():
     conflict, after = primary_request(True)
     assert request_hash(plain) == request_hash(conflict)
     assert before["membership_view_labels"] == after["membership_view_labels"]
-    assert set(conflict["output_config"]["format"]["schema"]["properties"]) == {"object_hypotheses"}
+    assert set(conflict["output_config"]["format"]["schema"]["properties"]) == {
+        "object_hypotheses", "standalone_view_ids", "uncertain_view_ids",
+    }
     assert after["v7_14_conflict_membership"]["route"] == "focused"
 
 
