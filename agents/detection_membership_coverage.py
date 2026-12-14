@@ -90,6 +90,75 @@ def target_ids(status, pairs, hypotheses, views):
     return targets
 
 
+# Soft packing budget for independent follow-ups. A connected set is never cut.
+RECOVERY_VIEW_BUDGET = 14
+
+
+def recovery_plan(status, questions, usage, canonical, views, queue, hypotheses, components):
+    """An independent label alone cannot close a strong unresolved projection set."""
+    reverse = {canonical[v]: v for v in status if v in canonical}
+    proposed = {v for h in hypotheses if h.get("evidence") for v in h["group_ids"]}
+    free = {v for v in status if status[v] != "grouped" and v not in proposed}
+    counts = Counter(views[v][0] for v in free)
+    reopened = set()
+    for row in usage["dimension_graph_audit"]["dimension_similarity_candidates"]:
+        a, b = (reverse.get(row[k]) for k in ("group_id_a", "group_id_b"))
+        if (a not in free or b not in free or a == b or views[a][0] != views[b][0]
+                or row.get("dimension_similarity_score", 0) < 95 or frozenset((a, b)) not in queue):
+            continue
+        # An isolated pair already has its own comparison path.
+        if counts[views[a][0]] > 2:
+            reopened.update(v for v in (a, b) if status[v] == "standalone")
+    pending = {v: "uncertain" if v in reopened else s for v, s in status.items()}
+    pairs = nominate(pending, questions, usage, canonical, views)
+    targets = target_ids(pending, pairs, hypotheses, views)
+    pages = {views[v][0] for v in reopened}
+    targets.update(v for v in free if status[v] == "standalone" and views[v][0] in pages)
+    return reopened, recovery_batches(pairs, targets, views, canonical, components)
+
+
+def recovery_batches(pairs, targets, views, canonical, components):
+    """Keep pages joined by a question or the same confirmed owner together."""
+    if not pairs:
+        return []
+    ids = targets.union(v for pair in pairs for v in pair)
+    page = {v: views[v][0] for v in ids}
+    adjacent = {p: set() for p in page.values()}
+    for a, b in pairs:
+        adjacent[page[a]].add(page[b])
+        adjacent[page[b]].add(page[a])
+    by_id = {canonical[v]: page[v] for v in ids}
+    for group in components:
+        linked = {by_id[v] for v in group if v in by_id}
+        for p in linked:
+            adjacent[p].update(linked)
+
+    # Prioritize explicit complementary projections over ambiguous repetitions.
+    complementary = {page[a] for a, b in pairs if views[a][1] != views[b][1]
+                     and "unknown" not in (views[a][1], views[b][1])}
+    batches = []
+    seen = set()
+    batch = set()
+    for first in sorted(adjacent, key=lambda p: (p not in complementary, p)):
+        if first in seen:
+            continue
+        pages = set()
+        stack = [first]
+        while stack:
+            p = stack.pop()
+            if p not in pages:
+                pages.add(p)
+                stack.extend(adjacent[p] - pages)
+        seen.update(pages)
+        block = {v for v in ids if page[v] in pages}
+        if batch and len(batch) + len(block) > RECOVERY_VIEW_BUDGET:
+            batches.append(batch)
+            batch = set()
+        batch.update(block)
+    batches.append(batch)
+    return [([pair for pair in pairs if pair[0] in block], targets & block) for block in batches]
+
+
 def recovery_request(request, pairs, views, canonical, components, target):
     """One scoped read. Include entire confirmed groups as immutable context."""
     from agents.detection_ordinary_membership import IMAGE_PAGE, VIEW_IMAGE_LABEL, VIEW_ROW, CONTEXT_ROW, QUEUE_ROW

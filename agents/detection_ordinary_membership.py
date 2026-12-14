@@ -941,35 +941,69 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         if require_coverage:
             initial = coverage.classify(views, canonical_ids, components, payload)
             receipt = {"initial": initial, "followup": "not_needed"}
-            pairs = coverage.nominate(initial["status"], unresolved, intermediate_usage, canonical_ids, views)
-            if pairs:
-                targets = coverage.target_ids(initial["status"], pairs, payload["object_hypotheses"], views)
-                receipt.update(targets=sorted(targets), candidates=pairs)
-                try:
-                    prepared, scope, pages = coverage.recovery_request(
-                        request, pairs, views, canonical_ids, components, targets)
-                    if stage_callback:
-                        stage_callback("Focused membership pair review")
-                    answer = coverage.read_once(adapter, prepared, pages, calls)
-                    enriched = coverage.supplement(payload, answer, targets, scope, pairs)
-                    if enriched["object_hypotheses"] != payload["object_hypotheses"]:
-                        _, semantics, merge = final_recipe
-                        checked = recompile(enriched, compile_semantics=semantics, compile_merge=merge)
-                        revised = technical_components(audit(checked))
-                        prior = {edge_endpoints(e) for e in intermediate_usage["accepted_merge_edges"]}
-                        after = {edge_endpoints(e) for e in audit(checked)["accepted_merge_edges"]}
-                        if not prior <= after or not coverage.safe_extension(
-                                components, revised, {canonical_ids[v] for v in targets}):
-                            raise RegistryReplayError("Coverage would change a confirmed group")
-                        final = checked
-                        intermediate_usage = audit(final)
-                        components = revised
-                    payload = enriched
-                    final_recipe = (deepcopy(payload), *final_recipe[1:])
-                    receipt["followup"] = "answered"
-                except (ValueError, TypeError, KeyError, RuntimeError, OSError, adapter.anthropic.APIError) as exc:
-                    receipt["followup"] = "unavailable"
-                    failures.append({"stage": "membership_coverage", "error_type": type(exc).__name__})
+            reopened, batches = coverage.recovery_plan(
+                initial["status"], unresolved, intermediate_usage, canonical_ids, views,
+                queue, payload["object_hypotheses"], components)
+            if batches:
+                pairs = [pair for batch, _ in batches for pair in batch]
+                receipt.update(targets=sorted(v for _, ids in batches for v in ids),
+                               candidates=pairs, reopened=sorted(reopened), batches=[])
+                if stage_callback:
+                    stage_callback("Focused membership pair review")
+                # Each read uses the same immutable snapshot. Only the main thread
+                # replays the registry, in deterministic order, with prior proofs intact.
+                snapshot = components
+                errors = (ValueError, TypeError, KeyError, RuntimeError, OSError, adapter.anthropic.APIError)
+
+                def read_batch(job):
+                    candidates, ids = job
+                    batch_calls = []
+                    info = dict(targets=sorted(ids), candidates=candidates, status="unavailable")
+                    try:
+                        prepared, scope, pages = coverage.recovery_request(
+                            request, candidates, views, canonical_ids, snapshot, ids)
+                        info["pages"] = pages
+                        reply = coverage.read_once(adapter, prepared, pages, batch_calls)
+                        return info, batch_calls, scope, reply
+                    except errors as exc:
+                        info["error_type"] = type(exc).__name__
+                        return info, batch_calls, set(), None
+
+                if len(batches) == 1:
+                    replies = [read_batch(batches[0])]
+                else:
+                    with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
+                        replies = list(pool.map(read_batch, batches))
+                for (candidates, ids), (info, batch_calls, scope, answer) in zip(batches, replies, strict=True):
+                    calls.extend(batch_calls)
+                    receipt["batches"].append(info)
+                    if answer is not None:
+                        try:
+                            enriched = coverage.supplement(payload, answer, ids, scope, candidates)
+                            added = len(enriched["object_hypotheses"]) - len(payload["object_hypotheses"])
+                            if added:
+                                _, semantics, merge = final_recipe
+                                checked = recompile(enriched, compile_semantics=semantics, compile_merge=merge)
+                                revised = technical_components(audit(checked))
+                                prior = {edge_endpoints(e) for e in intermediate_usage["accepted_merge_edges"]}
+                                after = {edge_endpoints(e) for e in audit(checked)["accepted_merge_edges"]}
+                                if not prior <= after or not coverage.safe_extension(
+                                        components, revised, {canonical_ids[v] for v in ids}):
+                                    raise RegistryReplayError("Coverage would change a confirmed group")
+                                final = checked
+                                intermediate_usage = audit(final)
+                                components = revised
+                                info["added_edges"] = len(after - prior)
+                            payload = enriched
+                            final_recipe = (deepcopy(payload), *final_recipe[1:])
+                            info.update(status="answered", added_proposals=added)
+                        except errors as exc:
+                            info["error_type"] = type(exc).__name__
+                    if "error_type" in info:
+                        failures.append({"stage": "membership_coverage", "error_type": info["error_type"],
+                                         "pages": info.get("pages", [])})
+                states = {info["status"] for info in receipt["batches"]}
+                receipt["followup"] = states.pop() if len(states) == 1 else "partial"
                 # Keep the existing focused route for unanswered comparisons.
                 # Coverage-only candidates never create extra pair jobs.
                 coverage_pairs = {tuple(sorted(canonical_ids[v] for v in pair)) for pair in pairs}

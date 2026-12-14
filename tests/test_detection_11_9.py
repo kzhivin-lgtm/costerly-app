@@ -224,3 +224,92 @@ def test_caption_receipt_preserves_authored_number_and_letter(values,reason):
     assert receipt.get("reason")==reason
     assert excluded == ({"left","right"} if reason else {"right"})
     assert receipt["confirmed_ids"] == ([] if reason else ["left"])
+
+
+def test_only_strong_queued_independent_set_is_reopened_with_its_local_context():
+    views = {v: (1 if v in "abcr" else 2, "elevation") for v in "abcdefr"}
+    views["r"] = (1, "presentation_render")
+    ids = {v: v.upper() for v in views}
+    groups = [[v] for v in "ABCDEF"]
+    status = c.classify(views, ids, groups, answer("abcdef"))["status"]
+    def plan(score, queue, hypotheses=()):
+        usage = {"dimension_graph_audit": {"dimension_similarity_candidates": [
+            dict(group_id_a="A", group_id_b="B", dimension_similarity_score=score)]}}
+        return c.recovery_plan(status, {}, usage, ids, views, queue, hypotheses, groups)
+    queue = {frozenset("ab")}
+    assert plan(95, queue) == (set("ab"), [([("a", "b")], set("abc"))])
+    assert plan(94, queue) == (set(), [])
+    assert plan(100, set()) == (set(), [])
+    assert plan(100, queue, [dict(group_ids=["a", "c"], evidence=[{}])]) == (set(), [])
+    assert set(status.values()) == {"standalone"}
+
+
+def test_recovery_never_splits_shared_owners_or_cross_sheet_questions(monkeypatch):
+    monkeypatch.setattr(c, "RECOVERY_VIEW_BUDGET", 3)
+    views = {v: (i // 2, "plan_view") for i, v in enumerate("abcdefgh")}
+    ids = {v: v.upper() for v in views}
+    pairs = [("a", "b"), ("c", "d"), ("d", "e"), ("g", "h")]
+    groups = [["B", "C"], ["A"], ["D"], ["E"], ["F"], ["G"], ["H"]]
+    jobs = c.recovery_batches(pairs, set("adegh"), views, ids, groups)
+    assert jobs == [(pairs[:3], set("ade")), (pairs[3:], set("gh"))]
+
+
+@pytest.mark.parametrize("fault", [None, "timeout", "split"])
+def test_two_independent_reads_preserve_earlier_result_and_cost(monkeypatch, fault):
+    from agents import detection_membership_followup as f
+    a = m.adapter
+    views = {v: (i // 3 + 1, "section") for i, v in enumerate("abcdef")}
+    data = []
+    for v, (page, _) in views.items():
+        data.extend([dict(type="text", text=f"Object View {v}, PDF page {page}"),
+                     dict(type="image", source={"data":"YQ=="})])
+    data.append(dict(type="text", text="Q1|A=a|B=b\nQ2|A=d|B=e"))
+    request = dict(model="claude-haiku-5-5", system=[dict(text="group")], messages=[dict(content=data)],
+                   output_config={"format":{"schema":{"properties":{"object_hypotheses":{}},"required":["object_hypotheses"]}}})
+    c.add_contract(request, views)
+    monkeypatch.setattr(c, "RECOVERY_VIEW_BUDGET", 3)
+    calls = []
+    def stream(client, **req):
+        scope = req["system"][0]["text"].split("Technical IDs: ")[-1].replace(", ", "")
+        calls.append(scope)
+        if scope == "abcdef":
+            result = answer(scope)
+        elif scope == "def" and fault == "timeout":
+            raise TimeoutError("offline")
+        else:
+            result = answer(groups=[dict(group_ids=list(scope), evidence=[{"observation":"joint"}])])
+        return Message.model_construct(id="test", content=[TextBlock(type="text",text=json.dumps(result))],
+                                         stop_reason="end_turn"), {}
+    def registry(*, stage_callback, review_hooks):
+        review_hooks.normalize_visual_map({"visual_groups":[{"group_id":v.upper()} for v in views]})
+        review_hooks.membership_inventory(views, {frozenset("ab"), frozenset("de")}, "")
+        reply, _ = review_hooks.stream_message(None, **request)
+        groups = [h["group_ids"] for h in json.loads(reply.content[0].text)["object_hypotheses"]]
+        if fault == "split" and len(groups) == 2:
+            groups = groups[1:]
+        groups.extend([[v] for v in views if not any(v in g for g in groups)])
+        usage = dict(v5_9_total_provider_duration_seconds=0, membership_view_labels={v.upper():v for v in views},
+                     proof_graph_components=[dict(visual_group_ids=[v.upper() for v in g]) for g in groups],
+                     accepted_merge_edges=[], view_evidence_packages=[],
+                     dimension_graph_audit={"dimension_similarity_candidates":[
+                         dict(group_id_a=x,group_id_b=y,dimension_similarity_score=100,page_a=i,page_b=i)
+                         for i,(x,y) in enumerate(["AB","DE"],1)]})
+        return {}, {}, dict(raw_usage=usage,input_tokens=1,output_tokens=1)
+    monkeypatch.setattr(a, "get_anthropic_client", MagicMock())
+    monkeypatch.setattr(a, "create_claude_message_streamed", stream)
+    monkeypatch.setattr(a, "normalize_detection_visual_map_group_ids", lambda x:x)
+    monkeypatch.setattr(a, "summarize_detection_provider_call", lambda **kw:dict(
+        input_tokens=3,output_tokens=2,input_cost_usd=0,output_cost_usd=0,total_cost_usd=0))
+    monkeypatch.setattr(m, "dimension_recovery_edges", lambda *args:([],[]))
+    monkeypatch.setattr(m, "focused_page_questions", lambda *args:{})
+    monkeypatch.setattr(detection_item_review, "review_split_items", lambda **kw:([],[]))
+    monkeypatch.setattr(f, "select_split_candidates", lambda *args,**kw:([],[]))
+    result = m.run_ordinary_haiku_membership(registry, file_bytes=b"", ocr_package={}, stage_callback=None)[2]
+    audit = result["raw_usage"]["membership_coverage"]
+    assert sorted(calls) == ["abc", "abcdef", "def"]
+    assert result["input_tokens"] == (4 if fault == "timeout" else 7)
+    assert audit["followup"] == ("partial" if fault else "answered")
+    assert [r["pages"] for r in audit["batches"]] == [[1], [2]]
+    assert all(audit["final"]["status"][v] == "grouped" for v in ("abc" if fault else "abcdef"))
+    if fault:
+        assert audit["batches"][1]["error_type"] == ("TimeoutError" if fault == "timeout" else "RegistryReplayError")
