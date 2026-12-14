@@ -427,6 +427,56 @@
         let tabProgress = null;
         let processingTitleFinished = false;
         let detectionCycle = "";
+
+        // One bounded timeline per upload. Use the existing Core progress messages
+        // and the same browser trace as the server stages. No per-tick network I/O.
+        let detectionTrace = null;
+        function recordDetectionPercent(percent) {
+          const trace = detectionTrace;
+          if (!trace || percent <= trace.last) return;
+          const ms = Math.round(performance.now() - trace.start);
+          recordDetectionGap(trace, ms);
+          trace.last = percent;
+          trace.lastMs = ms;
+          trace.times[percent] = String(ms) + (document.hidden ? "h" : "v");
+        }
+
+        function recordDetectionGap(trace, ms) {
+          if (trace.last >= 0 && ms - trace.lastMs > trace.longest) {
+            trace.longest = ms - trace.lastMs;
+            trace.held = trace.last;
+          }
+        }
+
+        function finishDetectionTrace(outcome, runId = "") {
+          const trace = detectionTrace;
+          if (!trace) return;
+          detectionTrace = null;
+          const duration = Math.round(performance.now() - trace.start);
+          recordDetectionGap(trace, duration);
+          const metadata = {
+            cycle_id: trace.cycle, server_run_id: safeRouteValue(runId), outcome,
+            last_percent: trace.last, longest_hold_ms: trace.longest, held_percent: trace.held,
+            visibility_ms: trace.visibility.join(","), visibility_truncated: trace.truncated,
+          };
+          // Ten slots per string stay within runtime-events' 300-character limit.
+          // Empty slots are skipped percentages, never interpolated observations.
+          for (let i = 0; i <= trace.last; i += 10) {
+            metadata["p" + i + "_ms"] = trace.times.slice(i, i + 10).join(",");
+          }
+          mark("browser.detection_progress", {
+            screen: "processing", runId: safeRouteValue(runId), duration_ms: duration, metadata,
+            status: outcome === "complete" ? "ok" : outcome === "failed" ? "error"
+              : outcome === "timeout" ? "timeout" : "dropped",
+          });
+        }
+
+        document.addEventListener("visibilitychange", () => {
+          const trace = detectionTrace;
+          if (!trace) return;
+          if (trace.visibility.length >= 20) trace.truncated = true;
+          else trace.visibility.push(Math.round(performance.now() - trace.start) + (document.hidden ? "h" : "v"));
+        });
         let calculationTab = {id: "", progress: null};
         const iconLinks = [...document.querySelectorAll('link[rel~="icon"]')];
         const originalIcon = iconLinks[0].getAttribute("href");
@@ -871,6 +921,14 @@
             else if (!processingTitleFinished && Number.isInteger(value) && value >= 0 && value <= 99)
               tabProgress = Math.max(value, Number.parseInt(tabProgress, 10) || 0) + "%";
             drawTabTitle();
+            if (detectionTrace && event.data.cycleId === detectionTrace.cycle) {
+              if (processingTitleFinished && (value === "complete" || value === "failed")) {
+                finishDetectionTrace(value, event.data.runId);
+                if (ready) persistTimeline();
+              } else if (Number.isInteger(value) && value >= 0 && value <= 99) {
+                recordDetectionPercent(value);
+              }
+            }
             return;
           }
           if (event.origin === appOrigin && event.source === frame.contentWindow &&
@@ -926,7 +984,13 @@
             if (event.source !== frame.contentWindow) return;
             const cycle = safeRouteValue(event.data.cycleId);
             if (!cycle || detectionCycle !== cycle) {
+              finishDetectionTrace("replaced");
               detectionCycle = cycle;
+              if (cycle) {
+                detectionTrace = {cycle, start: performance.now(), times: Array(100), last: -1,
+                  lastMs: 0, longest: 0, held: null, visibility: [], truncated: false};
+                recordDetectionPercent(0);
+              }
               processingTitleFinished = false;
               tabProgress = "0%";
             }
@@ -951,6 +1015,7 @@
             processingTitleFinished = true;
             tabProgress = failureMark;
             drawTabTitle();
+            finishDetectionTrace("timeout");
             mark("browser.upload_callback_timeout", {
               status: "timeout",
               metadata: {
@@ -1212,11 +1277,14 @@
             if (runId) readyRunIds.add(runId);
             const screen = event.data.screen || "unknown";
             if (screen === "file_review") {
+              finishDetectionTrace(event.data.metrics?.rfq_processing_failed || tabProgress === failureMark
+                ? "failed" : "complete", runId);
               if (event.data.metrics?.rfq_processing_failed) {
                 if (!processingTitleFinished || tabProgress === successMark) tabProgress = failureMark;
               } else if (!processingTitleFinished && tabProgress !== null) tabProgress = successMark;
               processingTitleFinished = true;
             } else if (screen !== "processing" && !(screen === "upload" && uploadSelectionPending)) {
+              finishDetectionTrace("left");
               detectionCycle = "";
               tabProgress = null;
               processingTitleFinished = false;
@@ -1366,7 +1434,10 @@
           }
         });
 
-        window.addEventListener("pagehide", () => persistTimeline(true), {once: true});
+        window.addEventListener("pagehide", () => {
+          finishDetectionTrace("pagehide");
+          persistTimeline(true);
+        }, {once: true});
         fallbackTimer = window.setTimeout(() => {
           mark("browser.app_ready_timeout", {status: "timeout"});
           // Keep truthful feedback until actual ready; elapsed time is not

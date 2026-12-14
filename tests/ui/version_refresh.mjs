@@ -46,7 +46,18 @@ const coreServer=createServer((req,res)=>{
  </script>`;
  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(markup);
 });
+const progressTraces=[];
 const wrapperServer=createServer((req,res)=>{
+ if(req.url==='/api/runtime-events'){
+   let body='';
+   req.on('data',chunk=>body+=chunk);
+   req.on('end',()=>{
+     const rows=JSON.parse(body);
+     for (const row of rows) if(row.event_name==='browser.detection_progress') progressTraces.push(row);
+     res.writeHead(202).end();
+   });
+   return;
+ }
  if(req.url.startsWith('/api/'))return res.writeHead(202).end();
  if(new URL(req.url,'http://localhost').pathname==='/version.json'){versionReads++;return res.writeHead(scenario==='unavailable'?503:200,{'Content-Type':'application/json'}).end(JSON.stringify({build:publishedBuild}));}
  if(new URL(req.url,'http://localhost').pathname!=='/')return res.writeHead(204).end();
@@ -181,10 +192,39 @@ try{
  // Match the apartment trace: the correlated review DOM arrives without app-ready.
  const send = data => rfqFrame.evaluate(message => top.postMessage(message, '*'), data);
  await send({type:'costerly:rfq-upload-selected',cycleId:'apt'});
- await send({type:'costerly:detection-progress',cycleId:'apt',value:99});
+ const tick=value=>send({type:'costerly:detection-progress',cycleId:'apt',value});
+ await tick(26);
+ await progress(26);
+ await send({type:'costerly:detection-progress',cycleId:'old',value:70});
+ await tick(24);
+ await tick(26);
+ await visibility(false);
+ await visibility(true);
+ await progress(26);
+ assert.ok(!progressTraces.some(row=>row.metadata.cycle_id==='apt'));
+ await tab.waitForTimeout(80); await tick(99);
  await send({type:'costerly:detection-progress',cycleId:'old',value:'complete',runId:'old-run'});
  await progress(99);
+
+ assert.ok(!progressTraces.some(row=>row.metadata.cycle_id==='apt'));
+ const receipt=tab.waitForResponse(response=>response.url().endsWith('/api/runtime-events') &&
+   response.request().postData()?.includes('apt-run'));
  await send({type:'costerly:detection-progress',cycleId:'apt',value:'complete',runId:'apt-run'});
+ await receipt;
+ const traces=progressTraces.filter(row=>row.metadata.cycle_id==='apt');
+ assert.equal(traces.length,1);
+ const trace=traces[0], meta=trace.metadata;
+ assert.equal(meta.outcome,'complete');
+ assert.equal(meta.server_run_id,'apt-run');
+ assert.ok(Object.keys(meta).length<=30 && Object.values(meta).every(v=>String(v).length<=300));
+ const slots=Array.from({length:10},(_,i)=>meta['p'+i*10+'_ms'].split(',')).flat();
+ assert.equal(slots.length,100);
+ assert.deepEqual(slots.flatMap((v,i)=>v?[i]:[]),[0,26,99]);
+ assert.match(slots[26],/^\d+h$/);
+ assert.match(meta.visibility_ms,/v,\d+h/);
+ assert.equal(meta.longest_hold_ms,Math.max(parseInt(slots[26])-parseInt(slots[0]),
+   parseInt(slots[99])-parseInt(slots[26]),trace.duration_ms-parseInt(slots[99])));
+ assert.ok(meta.longest_hold_ms>=70);
 
  async function checkStatusIcon(color) {
    await tab.waitForFunction(({title,color}) => document.title === title &&
