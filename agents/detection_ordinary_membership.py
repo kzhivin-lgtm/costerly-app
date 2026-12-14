@@ -531,7 +531,69 @@ def dimension_recovery_edges(usage, eligible_ids, components):
 
 
 class RegistryReplayError(RuntimeError):
-    """A derived compile requested evidence outside the current RFQ."""
+    """A replay changed the input, existing evidence or a protected group."""
+
+
+def apply_coverage_reply(payload, answer, ids, scope, candidates, info, *, canonical, views,
+                         status, components, apply, errors):
+    """Try the whole reply once. Isolate failures locally without another provider call."""
+    info["answer"] = deepcopy(answer)
+    info["added_edges"] = 0
+    info["added_proposals"] = 0
+    pending = {canonical[v] for v, state in status.items() if state in {"missing", "uncertain"}}
+    pages = {canonical[v]: views[v][0] for v in status}
+    groups = answer["object_hypotheses"]
+    eligible = []
+    for i, group in enumerate(groups):
+        reason = coverage.proposal_error(group, ids, scope, candidates)
+        if reason:
+            info.setdefault("ignored", []).append(dict(index=i, reason=reason))
+        else:
+            eligible.append(i)
+
+    def attempt(indices, targets):
+        nonlocal payload
+        try:
+            part = dict(answer, object_hypotheses=[groups[i] for i in indices])
+            enriched = coverage.supplement(payload, part, targets, scope, candidates)
+            if indices:
+                info["added_edges"] += apply(enriched, {canonical[v] for v in targets}, pending, pages)
+            payload = enriched
+            info["added_proposals"] += len(indices)
+            return True
+        except errors as exc:
+            detail = dict(indices=indices, error_type=type(exc).__name__)
+            if isinstance(exc, RegistryReplayError):
+                detail["reason"] = str(exc)
+            info.setdefault("rejections", []).append(detail)
+            return False
+
+    if attempt(eligible, ids):
+        info["status"] = "answered"
+        return payload
+
+    blocks = coverage.independent_proposals([groups[i] for i in eligible], components, canonical)
+    failures = []
+    if len(blocks) > 1:
+        for block in blocks:
+            indices = [eligible[i] for i in block]
+            targets = ids.intersection(v for i in indices for v in groups[i]["group_ids"])
+            if not attempt(indices, targets):
+                failures.extend(indices)
+    else:
+        failures = eligible
+    # A failed proposal does not invalidate unrelated standalone decisions.
+    other = ids.difference(v for i in eligible for v in groups[i]["group_ids"])
+    if other and eligible:
+        attempt([], other)
+    if failures or not eligible:
+        info["error_type"] = info["rejections"][-1]["error_type"]
+        info["rejected_indices"] = sorted(failures)
+        info["rejected_pages"] = sorted({views[v][0] for i in failures for v in groups[i]["group_ids"]})
+        info["status"] = "partial" if info["added_proposals"] else "unavailable"
+    else:
+        info["status"] = "answered"
+    return payload
 
 
 def group_overrides(records, negatives, forbidden):
@@ -963,7 +1025,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                         prepared, scope, pages = coverage.recovery_request(
                             request, candidates, views, canonical_ids, snapshot, ids)
                         info["pages"] = pages
-                        reply = coverage.read_once(adapter, prepared, pages, batch_calls)
+                        reply = coverage.read_once(adapter, prepared, pages, batch_calls, info)
                         return info, batch_calls, scope, reply
                     except errors as exc:
                         info["error_type"] = type(exc).__name__
@@ -974,34 +1036,36 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 else:
                     with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
                         replies = list(pool.map(read_batch, batches))
+
+                def apply_proposals(enriched, targets, pending, pages):
+                    nonlocal final, components, intermediate_usage
+                    _, semantics, merge = final_recipe
+                    checked = recompile(enriched, compile_semantics=semantics, compile_merge=merge)
+                    revised = technical_components(audit(checked))
+                    prior = {edge_endpoints(e) for e in intermediate_usage["accepted_merge_edges"]}
+                    after = {edge_endpoints(e) for e in audit(checked)["accepted_merge_edges"]}
+                    if not prior <= after:
+                        raise RegistryReplayError(f"Lost confirmed edges: {sorted(prior - after)}")
+                    reason = coverage.extension_error(components, revised, targets, pending=pending, pages=pages)
+                    if reason:
+                        raise RegistryReplayError(reason)
+                    final = checked
+                    intermediate_usage = audit(final)
+                    components = revised
+                    return len(after - prior)
+
                 for (candidates, ids), (info, batch_calls, scope, answer) in zip(batches, replies, strict=True):
                     calls.extend(batch_calls)
                     receipt["batches"].append(info)
                     if answer is not None:
-                        try:
-                            enriched = coverage.supplement(payload, answer, ids, scope, candidates)
-                            added = len(enriched["object_hypotheses"]) - len(payload["object_hypotheses"])
-                            if added:
-                                _, semantics, merge = final_recipe
-                                checked = recompile(enriched, compile_semantics=semantics, compile_merge=merge)
-                                revised = technical_components(audit(checked))
-                                prior = {edge_endpoints(e) for e in intermediate_usage["accepted_merge_edges"]}
-                                after = {edge_endpoints(e) for e in audit(checked)["accepted_merge_edges"]}
-                                if not prior <= after or not coverage.safe_extension(
-                                        components, revised, {canonical_ids[v] for v in ids}):
-                                    raise RegistryReplayError("Coverage would change a confirmed group")
-                                final = checked
-                                intermediate_usage = audit(final)
-                                components = revised
-                                info["added_edges"] = len(after - prior)
-                            payload = enriched
-                            final_recipe = (deepcopy(payload), *final_recipe[1:])
-                            info.update(status="answered", added_proposals=added)
-                        except errors as exc:
-                            info["error_type"] = type(exc).__name__
+                        payload = apply_coverage_reply(
+                            payload, answer, ids, scope, candidates, info, canonical=canonical_ids,
+                            views=views, status=initial["status"], components=components,
+                            apply=apply_proposals, errors=errors)
+                        final_recipe = (deepcopy(payload), *final_recipe[1:])
                     if "error_type" in info:
                         failures.append({"stage": "membership_coverage", "error_type": info["error_type"],
-                                         "pages": info.get("pages", [])})
+                                         "pages": info.get("rejected_pages") or info.get("pages", [])})
                 states = {info["status"] for info in receipt["batches"]}
                 receipt["followup"] = states.pop() if len(states) == 1 else "partial"
                 # Keep the existing focused route for unanswered comparisons.

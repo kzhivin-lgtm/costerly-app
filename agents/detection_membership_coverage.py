@@ -101,6 +101,7 @@ def recovery_plan(status, questions, usage, canonical, views, queue, hypotheses,
     free = {v for v in status if status[v] != "grouped" and v not in proposed}
     counts = Counter(views[v][0] for v in free)
     reopened = set()
+    strong_pages = set()
     for row in usage["dimension_graph_audit"]["dimension_similarity_candidates"]:
         a, b = (reverse.get(row[k]) for k in ("group_id_a", "group_id_b"))
         if (a not in free or b not in free or a == b or views[a][0] != views[b][0]
@@ -108,12 +109,16 @@ def recovery_plan(status, questions, usage, canonical, views, queue, hypotheses,
             continue
         # An isolated pair already has its own comparison path.
         if counts[views[a][0]] > 2:
+            strong_pages.add(views[a][0])
             reopened.update(v for v in (a, b) if status[v] == "standalone")
     pending = {v: "uncertain" if v in reopened else s for v, s in status.items()}
     pairs = nominate(pending, questions, usage, canonical, views)
     targets = target_ids(pending, pairs, hypotheses, views)
-    pages = {views[v][0] for v in reopened}
-    targets.update(v for v in free if status[v] == "standalone" and views[v][0] in pages)
+    # Use the same local context for an uncertain set as for a reopened one.
+    # A strong pair nominates views for inspection, never for automatic ownership.
+    reopened_pages = {views[v][0] for v in reopened}
+    targets.update(v for v in free if views[v][0] in strong_pages
+                   and (status[v] in PENDING or views[v][0] in reopened_pages))
     return reopened, recovery_batches(pairs, targets, views, canonical, components)
 
 
@@ -198,7 +203,7 @@ def recovery_request(request, pairs, views, canonical, components, target):
     return prepared, scope, sorted(pages)
 
 
-def read_once(adapter, request, pages, calls):
+def read_once(adapter, request, pages, calls, receipt):
     with adapter.get_anthropic_client().with_options(max_retries=0) as client:
         response, timing = adapter.create_claude_message_streamed(client, **request)
     content = request["messages"][0]["content"]
@@ -209,12 +214,36 @@ def read_once(adapter, request, pages, calls):
         image_bytes=sum(len(block["source"]["data"])*3//4 for block in content if block["type"] == "image"),
     )
     calls.append(dict(stage="membership_coverage", pages=pages, **summary))
-    if response.stop_reason != "end_turn":
-        raise ValueError("Incomplete coverage response")
-    answer = json.loads(adapter.extract_text_from_claude_response(response))
-    if not isinstance(answer, dict) or not isinstance(answer.get("object_hypotheses"), list):
-        raise ValueError("Invalid coverage response")
+    receipt["stop_reason"] = response.stop_reason
+    text = adapter.extract_text_from_claude_response(response)
+    try:
+        if response.stop_reason != "end_turn":
+            raise ValueError("Incomplete coverage response")
+        answer = json.loads(text)
+        if not isinstance(answer, dict) or not isinstance(answer.get("object_hypotheses"), list):
+            raise ValueError("Invalid coverage response")
+        if any(not isinstance(answer.get(field, []), list) for field in FIELDS):
+            raise ValueError("Invalid coverage statuses")
+    except ValueError as exc:
+        receipt.update(rejected_text=text, reason=str(exc)[:240])
+        raise
     return answer
+
+
+def proposal_error(group, targets, scope, pairs):
+    ids = group.get("group_ids") if isinstance(group, dict) else None
+    if not isinstance(ids, list) or not all(isinstance(v, str) for v in ids):
+        return "invalid group IDs"
+    members = set(ids)
+    if not members <= scope:
+        return "outside scope"
+    if not members.intersection(targets):
+        return "no target"
+    if not group.get("evidence"):
+        return "missing evidence"
+    if not any(set(pair) <= members for pair in pairs):
+        return "no issued comparison"
+    return None
 
 
 def supplement(payload, answer, targets, scope, pairs):
@@ -228,9 +257,8 @@ def supplement(payload, answer, targets, scope, pairs):
         combined[field] = ([v for v in old if isinstance(v, str) and v not in targets.intersection(addressed)] +
                            [v for v in new if isinstance(v, str) and v in targets])
     for group in answer["object_hypotheses"]:
-        members = set(group["group_ids"])
-        if (members <= scope and members.intersection(targets) and group.get("evidence")
-                and any(set(pair) <= members for pair in pairs)):
+        if not proposal_error(group, targets, scope, pairs):
+            members = set(group["group_ids"])
             for field in FIELDS:
                 combined[field] = [v for v in combined[field] if v not in (members & targets) - addressed]
             combined["object_hypotheses"].append(group)
@@ -253,10 +281,48 @@ def retain_open_questions(questions, components, canonical):
     return remaining
 
 
-def safe_extension(before, after, targets):
-    """No prior partition may split. No two independent context owners may merge."""
+def extension_error(before, after, targets, *, pending=None, pages=None):
+    """A local addition may grow one owner, never merge owners or split one."""
     old = {v: i for i, group in enumerate(before) for v in group}
     new = {v: i for i, group in enumerate(after) for v in group}
-    return (old.keys() == new.keys()
-            and all(len({new[v] for v in group}) == 1 for group in before)
-            and all(len({old[v] for v in group if v not in targets}) <= 1 for group in after))
+    if old.keys() != new.keys() or sum(map(len, after)) != len(new):
+        return "technical inventory changed"
+    if any(len({new[v] for v in group}) != 1 for group in before):
+        return "confirmed group split"
+    for group in after:
+        owners = {old[v] for v in group}
+        if len(owners) <= 1:
+            continue
+        active = targets.intersection(group)
+        if not active:
+            return "unrelated group changed"
+        # A measurement can complete a local set beyond the direct question.
+        # Only unresolved singletons on an actual target's sheet are eligible.
+        local = {pages[v] for v in active} if pages else set()
+        eligible = set(active)
+        if pending and pages:
+            eligible.update(v for v in group if v in pending and pages[v] in local)
+        protected = {old[v] for v in group if len(before[old[v]]) > 1 or v not in eligible}
+        if len(protected) > 1:
+            return "independent owners joined"
+    return None
+
+
+def safe_extension(before, after, targets, **kwargs):
+    return extension_error(before, after, targets, **kwargs) is None
+
+
+def independent_proposals(groups, components, canonical):
+    """Keep overlapping hypotheses and references to the same owner together."""
+    owner = {v: i for i, component in enumerate(components) for v in component}
+    blocks = []
+    for i, group in enumerate(groups):
+        keys = {owner[canonical[v]] for v in group["group_ids"]}
+        indices = {i}
+        for block in list(blocks):
+            if keys.intersection(block[0]):
+                keys.update(block[0])
+                indices.update(block[1])
+                blocks.remove(block)
+        blocks.append((keys, indices))
+    return [sorted(indices) for _, indices in sorted(blocks, key=lambda b: min(b[1]))]

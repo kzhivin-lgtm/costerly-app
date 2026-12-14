@@ -254,7 +254,7 @@ def test_recovery_never_splits_shared_owners_or_cross_sheet_questions(monkeypatc
     assert jobs == [(pairs[:3], set("ade")), (pairs[3:], set("gh"))]
 
 
-@pytest.mark.parametrize("fault", [None, "timeout", "split"])
+@pytest.mark.parametrize("fault", [None, "timeout", "split", "same_batch_first", "same_batch_last"])
 def test_two_independent_reads_preserve_earlier_result_and_cost(monkeypatch, fault):
     from agents import detection_membership_followup as f
     a = m.adapter
@@ -267,13 +267,17 @@ def test_two_independent_reads_preserve_earlier_result_and_cost(monkeypatch, fau
     request = dict(model="claude-haiku-5-5", system=[dict(text="group")], messages=[dict(content=data)],
                    output_config={"format":{"schema":{"properties":{"object_hypotheses":{}},"required":["object_hypotheses"]}}})
     c.add_contract(request, views)
-    monkeypatch.setattr(c, "RECOVERY_VIEW_BUDGET", 3)
+    packed = fault in ("same_batch_first", "same_batch_last")
+    monkeypatch.setattr(c, "RECOVERY_VIEW_BUDGET", 6 if packed else 3)
     calls = []
     def stream(client, **req):
         scope = req["system"][0]["text"].split("Technical IDs: ")[-1].replace(", ", "")
         calls.append(scope)
-        if scope == "abcdef":
-            result = answer(scope)
+        if len(calls) == 1:
+            result = answer(uncertain=scope) if packed else answer(scope)
+        elif packed:
+            result = answer(groups=[dict(group_ids=list(g), evidence=[{"observation": "joint"}])
+                                    for g in ("abc", "def")])
         elif scope == "def" and fault == "timeout":
             raise TimeoutError("offline")
         else:
@@ -285,6 +289,8 @@ def test_two_independent_reads_preserve_earlier_result_and_cost(monkeypatch, fau
         review_hooks.membership_inventory(views, {frozenset("ab"), frozenset("de")}, "")
         reply, _ = review_hooks.stream_message(None, **request)
         groups = [h["group_ids"] for h in json.loads(reply.content[0].text)["object_hypotheses"]]
+        if packed and list("abc" if fault == "same_batch_first" else "def") in groups:
+            raise m.RegistryReplayError("test rejected group")
         if fault == "split" and len(groups) == 2:
             groups = groups[1:]
         groups.extend([[v] for v in views if not any(v in g for g in groups)])
@@ -306,6 +312,23 @@ def test_two_independent_reads_preserve_earlier_result_and_cost(monkeypatch, fau
     monkeypatch.setattr(f, "select_split_candidates", lambda *args,**kw:([],[]))
     result = m.run_ordinary_haiku_membership(registry, file_bytes=b"", ocr_package={}, stage_callback=None)[2]
     audit = result["raw_usage"]["membership_coverage"]
+    if packed:
+        assert calls == ["abcdef", "abcdef"]
+        assert result["input_tokens"] == 4
+        assert audit["followup"] == "partial"
+        batch, = audit["batches"]
+        failed = 0 if fault == "same_batch_first" else 1
+        assert batch["rejected_indices"] == [failed]
+        assert batch["rejected_pages"] == [failed + 1]
+        assert batch["added_proposals"] == 1
+        assert batch["rejections"][-1]["reason"] == "test rejected group"
+        assert batch["answer"]["object_hypotheses"][failed]["group_ids"] == list(("abc", "def")[failed])
+        for i, group in enumerate(("abc", "def")):
+            assert {audit["final"]["status"][v] for v in group} == ({"uncertain"} if i == failed else {"grouped"})
+        from db.detection_audit import usage_row
+        row = usage_row(dict(operation="rfq_detection_visual_registry", raw_usage=result["raw_usage"]))
+        assert json.loads(json.dumps(row))["raw_usage"]["membership_coverage"]["batches"][0]["answer"] == batch["answer"]
+        return
     assert sorted(calls) == ["abc", "abcdef", "def"]
     assert result["input_tokens"] == (4 if fault == "timeout" else 7)
     assert audit["followup"] == ("partial" if fault else "answered")
@@ -313,3 +336,58 @@ def test_two_independent_reads_preserve_earlier_result_and_cost(monkeypatch, fau
     assert all(audit["final"]["status"][v] == "grouped" for v in ("abc" if fault else "abcdef"))
     if fault:
         assert audit["batches"][1]["error_type"] == ("TimeoutError" if fault == "timeout" else "RegistryReplayError")
+
+
+def test_uncertain_set_gets_the_same_recovery_scope_as_reopened_standalones():
+    views = {v: (1 if v != "f" else 2, "section") for v in "abcdef"}
+    ids = {v: v.upper() for v in views}
+    groups = [["A"], ["B"], ["C"], ["D", "E"], ["F"]]
+    usage = {"dimension_graph_audit": {"dimension_similarity_candidates": [
+        dict(group_id_a="A", group_id_b="B", dimension_similarity_score=95)]}}
+    for state in ("standalone", "uncertain", "missing"):
+        status = dict.fromkeys(views, state)
+        status.update(d="grouped", e="grouped")
+        _, jobs = c.recovery_plan(status, {}, usage, ids, views, {frozenset("ab")}, [], groups)
+        assert jobs == [([("a", "b")], set("abc"))]
+
+
+def test_measurement_extension_can_only_use_unresolved_neighbors_of_a_target():
+    old = [["A"], ["B"], ["C"], ["D"], ["E", "F"], ["G", "H"]]
+    after = [["A", "B", "C", "D"], ["E", "F"], ["G", "H"]]
+    pages = dict.fromkeys("ABCDEFGH", 1)
+    assert c.safe_extension(old, after, set("AB"), pending=set("CD"), pages=pages)
+    assert not c.safe_extension(old, after, set("AB"), pending=set(), pages=pages)
+    assert not c.safe_extension(old, after, set("AB"), pending=set("CD"), pages=dict(pages, C=2, D=2))
+    assert not c.safe_extension(old, [["A", "B"], ["C", "D"], *old[4:]], set("AB"),
+                                pending=set("CD"), pages=pages)
+    assert not c.safe_extension(old, [list("ABCDEFGH")], set("ABCDEFGH"), pending=set("CD"), pages=pages)
+    assert not c.safe_extension(old, [*old, ["A"]], {"A"})
+
+
+def test_proposals_sharing_a_view_or_a_confirmed_owner_are_atomic():
+    ids = dict(zip("abcdefg", "ABCDEFG"))
+    groups = [dict(group_ids=list(g)) for g in ("ab", "ef", "cd", "dg")]
+    assert c.independent_proposals(groups, [["A"], ["B", "C"], ["D"], ["E"], ["F"], ["G"]], ids) == [[0, 2, 3], [1]]
+
+
+@pytest.mark.parametrize("stop,text", [("max_tokens", "{"), ("end_turn", "{"), ("end_turn", "{}")])
+def test_coverage_keeps_unusable_provider_reply_without_reissuing(stop, text):
+    adapter = MagicMock()
+    adapter.create_claude_message_streamed.return_value = (MagicMock(stop_reason=stop), {})
+    adapter.extract_text_from_claude_response.return_value = text
+    adapter.summarize_detection_provider_call.return_value = {}
+    request = dict(model="stub", system=[dict(text="")], messages=[dict(content=[dict(text="", type="text")])])
+    receipt, calls = {}, []
+    with pytest.raises(ValueError):
+        c.read_once(adapter, request, [1], calls, receipt)
+    assert receipt["stop_reason"] == stop and receipt["rejected_text"] == text and receipt["reason"]
+    assert len(calls) == adapter.create_claude_message_streamed.call_count == 1
+
+
+def test_strong_uncertain_pair_does_not_reopen_an_unrelated_independent_item():
+    views = {v: (1, "section") for v in "abcd"}
+    usage = {"dimension_graph_audit": {"dimension_similarity_candidates": [
+        dict(group_id_a="A", group_id_b="B", dimension_similarity_score=100)]}}
+    status = dict(a="uncertain", b="uncertain", c="missing", d="standalone")
+    reopened, jobs = c.recovery_plan(status, {}, usage, IDS, views, {frozenset("ab")}, [], [[k] for k in "ABCD"])
+    assert not reopened and jobs == [([("a", "b")], set("abc"))]
