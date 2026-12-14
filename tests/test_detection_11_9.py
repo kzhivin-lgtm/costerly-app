@@ -391,3 +391,116 @@ def test_strong_uncertain_pair_does_not_reopen_an_unrelated_independent_item():
     status = dict(a="uncertain", b="uncertain", c="missing", d="standalone")
     reopened, jobs = c.recovery_plan(status, {}, usage, IDS, views, {frozenset("ab")}, [], [[k] for k in "ABCD"])
     assert not reopened and jobs == [([("a", "b")], set("abc"))]
+
+
+@pytest.mark.parametrize("mode,expected", [
+    ("supported", 1), ("negative", 2), ("truncated", 2), ("misbound", 2), ("unknown", 2),
+    ("missing", 2), ("timeout", 2), ("no_joint", 2), ("hard_conflict", 2), ("marks", 2),
+    ("render", 2), ("shared", 2), ("weak", 2), ("oversized", 7), ("lost", 2),
+])
+def test_strong_split_group_review_coordinator(monkeypatch, mode, expected):
+    """Real recompile/replay boundary, local provider and a fixed technical graph."""
+    from agents import detection_membership_followup as followup
+    from agents import detection_membership_v11 as v11
+    from agents import detection_group_review as review
+
+    ids = list("abcdefg" if mode == "oversized" else "ab")
+    views = {v: (1, "presentation_render" if mode == "render" and v == "b" else "elevation") for v in ids}
+    image = dict(type="image", source=dict(data="YQ=="))
+    content = [dict(type="text", text="PDF page 1 full-page context. Overview"), image]
+    packages = []
+    for i, v in enumerate(ids):
+        content.extend([dict(type="text", text=f"Object View {v}, PDF page 1"), image])
+        packages.append(dict(visual_group_id=v.upper(), source_facts=[
+            dict(fact_id=f"SF{i}", text="147", bbox=dict(top_left_x=0, top_left_y=0, bottom_right_x=1, bottom_right_y=1))]))
+    content.append(dict(type="text", text="Technical IDs: " + ", ".join(ids)))
+    request = dict(model="claude-haiku-5-5", system=[dict(text="primary")], messages=[dict(content=content)],
+                   output_config={"format": {"schema": {"properties": {"object_hypotheses": {}}}}})
+    sent = []
+
+    def stream(client, **req):
+        stop = "end_turn"
+        if req.get("membership_stage") == "group_review":
+            sent.append(req)
+            assert req["max_tokens"] == review.MAX_TOKENS == 4096
+            if mode == "timeout":
+                raise TimeoutError
+            if mode == "truncated":
+                stop = "max_tokens"
+            data = dict(views={v: dict(role="member", owner="a", fact=f"SF{i}", feature="Notch at left end")
+                               for i, v in enumerate(ids)},
+                        groups=[dict(owner="a", evidence="Two views of the same stepped return")])
+            Draft202012Validator(req["output_config"]["format"]["schema"]).validate(data)
+            if mode == "negative":
+                data["views"]["b"].update(role="independent", owner="")
+            if mode == "unknown":
+                data["views"]["z"] = data["views"]["b"]
+            if mode == "missing":
+                data["views"].pop("b")
+            if mode == "misbound":
+                data["views"]["a"]["fact"] = "SF1"
+            if mode == "no_joint":
+                data["groups"] = []
+        else:
+            data = dict(object_hypotheses=[])
+        return Message.model_construct(id="test", content=[TextBlock(type="text", text=json.dumps(data))],
+                                         stop_reason=stop), {}
+
+    def registry(*, stage_callback, review_hooks):
+        review_hooks.normalize_visual_map({"visual_groups": [{"group_id": v.upper()} for v in ids]})
+        review_hooks.membership_inventory(views, set(), "")
+        review_hooks.stream_message(None, **request)
+        edges, _ = review_hooks.compile_merge_edges([], [])
+        groups = m.adapter.derive_detection_proof_components(edges, visual_group_ids={v.upper() for v in ids})
+        if mode == "lost" and edges:
+            groups = [["A"]]
+        signal = dict(group_id_a="A", group_id_b="B", dimension_similarity_score=94 if mode == "weak" else 95)
+        usage = dict(v5_9_total_provider_duration_seconds=0, membership_view_labels={v.upper(): v for v in ids},
+                     proof_graph_components=[dict(visual_group_ids=g) for g in groups],
+                     accepted_merge_edges=edges, view_evidence_packages=packages, drawing_text=dict(page_readings=[]),
+                     dimension_graph_audit={"dimension_similarity_candidates": [signal]})
+        if mode == "shared":
+            usage["source_zones"] = dict(zones=[dict(source_id="A")])
+        if mode == "marks":
+            usage["source_zones"] = dict(
+                sources={v: dict(page_number=1) for v in "AB"},
+                anchor_marks=[dict(source_id=v, role="depiction", anchor=v, witness="Printed number", mark=mark)
+                              for v, mark in zip("AB", ("02", "03"))])
+        if mode == "hard_conflict":
+            usage["v7_14_conflict_membership"] = dict(decisions=[dict(signal, disposition="different_objects")])
+        return {}, dict(objects=[]), dict(raw_usage=usage, input_tokens=1, output_tokens=1)
+
+    monkeypatch.setattr(m.adapter, "get_anthropic_client", lambda: None)
+    monkeypatch.setattr(m.adapter, "create_claude_message_streamed", stream)
+    monkeypatch.setattr(m.adapter, "compile_detection_v5_merge_edges", lambda *a, **kw: ([], {}))
+    monkeypatch.setattr(m.adapter, "normalize_detection_visual_map_group_ids", lambda x: x)
+    monkeypatch.setattr(m, "dimension_recovery_edges", lambda *a: ([], []))
+    monkeypatch.setattr(m, "focused_page_questions", lambda *a: {})
+    monkeypatch.setattr(m, "local_admission_questions", lambda *a: None)
+    monkeypatch.setattr(v11, "targeted_questions", lambda *a: ({}, []))
+    monkeypatch.setattr(followup, "select_split_candidates", lambda *a, **kw: ([], []))
+    result = m.run_ordinary_haiku_membership(registry, file_bytes=b"", ocr_package={}, stage_callback=None)
+    raw = m.audit(result)
+    assert len(raw["proof_graph_components"]) == expected
+    assert len(sent) == (0 if mode in {"render", "shared", "weak", "oversized"} else 1)
+    recovery = raw["ordinary_haiku_membership_recovery"]
+    if mode == "truncated":
+        assert recovery["provider_calls"][0]["stop_reason"] == "max_tokens"
+    if mode == "lost":
+        assert recovery["failures"][-1]["reason"] == "partition_or_proof_changed"
+
+
+def test_group_review_cannot_bridge_confirmed_owners_or_ignore_part_of_an_owner():
+    from agents.detection_group_review import grounded_edges
+    ids = list("abcde")
+    canonical = {v: v for v in ids}
+    owners = {v: frozenset(g) for g in ["ab", "c", "de"] for v in g}
+    info = dict(views={v: dict(page=1, localized_facts={f"SF{i}": {}}) for i, v in enumerate(ids)})
+    def propose(members):
+        data = dict(views={v: dict(role="member", owner="a", fact=f"SF{i}", feature="Aligned recessed panel")
+                           for i, v in enumerate(ids) if v in members},
+                    groups=[dict(owner="a", evidence="Plan, section and elevation of one cabinet")])
+        return grounded_edges(data, info, canonical, owners, [("a", "c")], set(), {}, {})
+    assert len(propose("abc")) == 1
+    assert not propose("ac")
+    assert not propose("abcde")

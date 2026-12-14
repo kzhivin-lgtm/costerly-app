@@ -1303,6 +1303,41 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError) as exc:
             pair_review["reason"] = type(exc).__name__
 
+    # Only ordinary technical Membership reaches this point. Resolve the remaining
+    # strong splits before renders acquire their owners, using the same fixed images.
+    group_checks = []
+    if technical_only:
+        from agents.detection_group_review import review as review_groups, preserves_graph
+
+        before = audit(final)
+        exclusions = hard_conflicts | printed_conflicts | {
+            tuple(sorted(edge_endpoints(row)))
+            for row in (before.get("v7_14_conflict_membership") or {}).get("decisions", ())
+            if row["disposition"] == "different_objects"
+        }
+        try:
+            additions, group_checks = review_groups(
+                before, request, views, canonical_ids, ocr_package or {}, exclusions, record_item_call, BATCH_SIZE,
+            )
+            if additions:
+                group_payload, group_semantics, prior_compiler = final_recipe
+
+                def merge_groups(dimensions, semantics, **kwargs):
+                    base, ledger = prior_compiler(dimensions, semantics, **kwargs)
+                    existing = {edge_endpoints(e) for e in base if e["relationship"] == "same_object_view"}
+                    fresh = [e for e in additions if edge_endpoints(e) not in existing]
+                    return [*base, *fresh], ledger
+
+                candidate = recompile(group_payload, compile_semantics=group_semantics, compile_merge=merge_groups)
+                if preserves_graph(before, audit(candidate), additions, exclusions, final[1], candidate[1]):
+                    final = candidate
+                    final_recipe = (group_payload, group_semantics, merge_groups)
+                else:
+                    failures.append({"stage": "group_review", "reason": "partition_or_proof_changed"})
+        except (RegistryReplayError, adapter.DetectionVisualRegistryValidationError,
+                ValueError, TypeError, KeyError, RuntimeError) as exc:
+            failures.append({"stage": "group_review", "error_type": type(exc).__name__})
+
     if technical_only and audit(final).get("render_review_pending"):
         if stage_callback:
             stage_callback("Same-sheet render matching started")
@@ -1350,6 +1385,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         "dimension_anchor_pairs": sorted(anchor_pairs),
         "local_proven_edges": [edge_endpoints(edge) for edge in accepted_recovery],
         "printed_item_review": item_audit,
+        "group_review": group_checks,
         "group_overrides": sorted(restored),
         "partial_group_checks": [dict(pair=list(pair), group=group) for pair, group in proposal_context.items()],
         "incompatible_mark_edges": sorted(forbidden),
