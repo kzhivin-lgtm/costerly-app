@@ -451,7 +451,8 @@ File Review handoff. Reading your file..., Identifying items for your estimate,
 then mm:ss in the same18px font/weight/color. Remove RFQ, Elapsed and visible
 forecast from Processing only. Purple fill on a neutral track; preserve shared
 styles on other screens. The existing200ms timer owns smooth bounded progress;
-real receipts release stage ranges, a pending stage approaches its boundary,
+Detection 11.8 uses real receipts to change the speed of one continuous scale.
+Recovery retains accumulated progress. The existing timer remains the only clock,
 completion remains tied to matching File Review readiness. Preserve one visible
 fill, zero start, no rollback/reset on DOM replacement, failure/timeout cleanup
 and fresh-upload reset. Estimating, Detection, data/models, navigation, auth and

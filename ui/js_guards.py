@@ -4385,7 +4385,6 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                             ),
                             lastUpdatedAtMs: Date.now(),
                             observedStageId: '',
-                            observedStageStartedAtElapsed: 0,
                             observedCompletedSeconds: 0,
                         };
                         window[STAGE_PROGRESS_STATE_KEY] = state;
@@ -4485,7 +4484,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         const preUpload = window[PRE_UPLOAD_PROGRESS_STATE_KEY] || {
                             highestPercent: 0,
                         };
-                        const target = Math.max(window[STAGE_PROGRESS_STATE_KEY]?.highestPercent || 0, Math.min(8, elapsed * 0.5));
+                        const target = Math.max(window[STAGE_PROGRESS_STATE_KEY]?.highestPercent || 0, 12 * (1 - Math.exp(-elapsed / 24)));
                         preUpload.highestPercent = Math.max(
                             Number(preUpload.highestPercent || 0), target
                         );
@@ -4516,11 +4515,13 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         // second. Its later plan will refine this range, but
                         // page count is already a deterministic signal here.
                         const preparationSpan = Math.min(24, 20 + pageCount * 2);
-                        const expectedPreparationSeconds = Math.max(4, pageCount * 1.25);
+                        // Reserve the majority of even a small job for model work.
+                        const expectedPreparationSeconds = Math.max(8, pageCount * 1.25);
                         // Fusion has not told us the request shape yet. Keep
                         // a page-shaped, zero-origin movement that approaches
                         // its preparation share without reaching a flat cap.
-                        const calculated = preparationSpan * (
+                        state.preparationOrigin ??= state.highestPercent;
+                        const calculated = state.preparationOrigin + (preparationSpan - state.preparationOrigin) * (
                             1 - Math.exp(-elapsed / expectedPreparationSeconds)
                         );
                         return advanceProgress(state, calculated);
@@ -4536,100 +4537,46 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     const totalDuration = stageDurations.reduce((sum, value) => sum + value, 0);
                     if (!totalDuration) return state.highestPercent;
 
-                    // Registry assembly may be followed by long local readings.
-                    // Keep a single budget from Membership through that work.
-                    // Only actual Registry completion and saving unlock the tail.
-                    const review = plan.stages.findIndex(item => item.id === 'membership_review');
-                    const done = activeStageId === 'registry_done';
-                    if (state.review || (review >= 0 && (activeStageIndex >= review || done))) {
-                        const now = browserElapsedSeconds();
-                        if (!state.review) {
-                            const spent = stageDurations.slice(0, Math.max(0, review)).reduce((a,b) => a+b, 0);
-                            state.review = {
-                                start: now, from: state.highestPercent,
-                                floor: 100 * spent / totalDuration,
-                                seconds: Math.max(1, totalDuration - spent)
-                            };
-                        }
-                        const r = state.review;
-                        const age = Math.max(0, now - r.start);
-                        const floor = Math.max(r.from, Math.min(90, r.floor));
-                        // Catch up in one second for minute-long estimates.
-                        // Give longer documents room to ease into the next stage.
-                        const catchSeconds = Math.max(.75, Math.min(12, (totalDuration / 60) ** 2));
-                        const catchUp = Math.min(1, age / catchSeconds);
-                        const pace = 1 - Math.exp(-age / r.seconds);
-                        let target = r.from + (floor - r.from) * catchUp + (96 - floor) * pace;
-                        if (done && !state.done) state.done = {at: now, from: state.highestPercent};
-                        if (state.done) {
-                            const gap = Math.max(0, 97 - state.done.from);
-                            const elapsed = Math.max(0, now - state.done.at);
-                            target = Math.max(target, state.done.from + gap *
-                                (1 - Math.exp(-elapsed / Math.max(2, gap / 4))));
-                        }
-                        if (activeStageId === 'saving' && !state.saving) state.saving = {at: now, from: state.highestPercent};
-                        if (state.saving) target = Math.max(target, state.saving.from + (98.5 - state.saving.from) *
-                            (1 - Math.exp(-Math.max(0, now - state.saving.at) / 3.2)));
-                        return advanceProgress(state, target);
-                    }
-                    if (activeStageIndex < 0) return state.highestPercent;
-
-                    const completedDuration = stageDurations
-                        .slice(0, activeStageIndex)
-                        .reduce((sum, value) => sum + value, 0);
+                    // The forecast creates a continuous pace between observations.
+                    // Exact stage receipts adjust velocity. They never reset position.
                     const fullLapElapsedSeconds = browserElapsedSeconds();
-                    // A completed stage is evidence about this file's actual
-                    // provider speed. It may extend the remaining forecast,
-                    // never reset the bar or pull it backwards. This keeps a
-                    // short, slow request from arriving at an exhausted 90%.
-                    if (state.observedStageId !== activeStageId) {
-                        if (state.observedStageId) {
-                            state.observedCompletedSeconds += Math.max(
-                                0,
-                                fullLapElapsedSeconds - state.observedStageStartedAtElapsed
-                            );
-                        } else {
-                            // The plan arrives after OCR and Fusion. Count
-                            // that already-visible portion once before timing
-                            // the first model stage.
-                            state.observedCompletedSeconds = fullLapElapsedSeconds;
-                        }
+                    const dt = Math.max(0, Math.min(1, fullLapElapsedSeconds - (state.lastTick ?? fullLapElapsedSeconds)));
+                    state.lastTick = fullLapElapsedSeconds;
+                    const measured = plan.remaining?.[activeStageId];
+                    const saving = plan.stages.findIndex(item => item.id === 'saving');
+                    const index = activeStageId === 'registry_done' ? saving : activeStageIndex;
+                    const forward = index >= (state.lastIndex ?? 0) && index >= 0;
+                    if (activeStageId !== state.observedStageId &&
+                        (forward || (index < 0 && measured) || !state.observedStageId)) {
                         state.observedStageId = activeStageId;
-                        state.observedStageStartedAtElapsed = fullLapElapsedSeconds;
-                        const expectedCompleted = stageDurations
-                            .slice(0, activeStageIndex)
-                            .reduce((sum, value) => sum + value, 0);
-                        const observedMultiplier = expectedCompleted > 0
-                            ? Math.max(0.75, Math.min(
-                                1.75,
-                                state.observedCompletedSeconds / expectedCompleted
-                            ))
-                            : 1;
-                        state.stageExpectedSeconds = stageDurations[activeStageIndex] * observedMultiplier;
-                        state.stageOrigin = state.highestPercent;
-                        state.stageDisplayFloor = Math.max(
-                            100 * completedDuration / totalDuration,
-                            Number(state.highestPercent || 0)
-                        );
+                        state.observedCompletedSeconds = fullLapElapsedSeconds;
+                        state.lastIndex = Math.max(index, state.lastIndex ?? 0);
+                        const i = state.lastIndex;
+                        const after = stageDurations.slice(i+1).reduce((a,b) => a+b, 0);
+                        const nextStageFloor = 100 * (1 - after / totalDuration);
+                        const current = stageDurations[i];
+                        const short = totalDuration <= 60;
+                        const floor = Math.max(0, nextStageFloor - 100 * current / totalDuration);
+                        // With no samples, allow half a batch of timing uncertainty
+                        // before spending the remaining review budget.
+                        const margin = activeStageId.startsWith('discovery_') ? current * .5 : 0;
+                        state.stageExpectedSeconds = measured?.[0] ?? (current + after + margin);
+                        state.reserve = measured?.[1] ?? after;
+                        // Reserve 99 for the real transition to File Review.
+                        state.stageCeiling = 98.9;
+                        // Short jobs may finish Discovery much earlier than estimated.
+                        state.catchUp = short && activeStageId === 'membership_review' ? floor : 0;
+                        state.origin = state.position ?? state.highestPercent;
+                        state.speed ??= 100 / totalDuration;
+                        state.position ??= state.highestPercent;
                     }
-                    const stageFloor = 100 * completedDuration / totalDuration;
-                    // The forecast creates a continuous pace inside the actual
-                    // stage. Exact stage receipts release the next range. An
-                    // asymptotic approach keeps a slow request moving instead
-                    // of exhausting a guessed hard phase cap and standing still.
-                    const nextStageFloor = 100 * (
-                        completedDuration + stageDurations[activeStageIndex]
-                    ) / totalDuration;
-                    const stageCeiling = activeStageIndex === plan.stages.length - 1
-                        ? 98.5 : nextStageFloor;
-                    const from = Math.max(stageFloor, Number(state.stageDisplayFloor || 0));
-                    const age = Math.max(0, fullLapElapsedSeconds - state.observedStageStartedAtElapsed);
-                    const approachSeconds = Math.max(1, Number(state.stageExpectedSeconds || 1) * 0.35);
-                    const expected = from + Math.max(0, stageCeiling - from) * (
-                        age / (age + approachSeconds)
-                    );
-                    const calculated = Math.min(expected, state.stageOrigin + age * 3);
-                    return advanceProgress(state, calculated);
+                    const age = fullLapElapsedSeconds - state.observedCompletedSeconds;
+                    const remaining = Math.max(4, state.reserve, state.stageExpectedSeconds - age);
+                    const desired = Math.max(0, state.stageCeiling - state.position) / remaining;
+                    state.speed += (desired - state.speed) * (1 - Math.exp(-dt / Math.min(3, remaining * .2)));
+                    state.position = Math.min(state.stageCeiling,
+                        Math.max(state.origin + (state.catchUp - state.origin) * Math.min(1, age), state.position) + state.speed * dt);
+                    return advanceProgress(state, state.position);
                 }
 
                 function updateElapsed() {

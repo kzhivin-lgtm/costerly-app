@@ -101,6 +101,39 @@ try {
     await page.close();
   }
 
+  // Late coverage work and a stale batch receipt must not pin the bar.
+  const recovery = await boot();
+  await stage(recovery, 'pre_fusion');
+  await recovery.clock.runFor(12000);
+  await stage(recovery, 'discovery_1');
+  await recovery.evaluate(() => {
+    const n = document.querySelector('#stage-source .post-upload-stage');
+    const plan = JSON.parse(n.dataset.processingPlan);
+    plan.stages.splice(1, 1, ...[1, 2, 3].map(i => ({id: 'discovery_' + i, expected_seconds: 48})));
+    plan.remaining = {discovery_1: [194, 168], discovery_2: [168, 152], discovery_3: [152, 138],
+      visual_check: [128, 90], membership_review: [90, 67]};
+    n.dataset.processingPlan = JSON.stringify(plan);
+  });
+  let last = await progress(recovery), unchanged = 0;
+  for (const [id, seconds] of [['discovery_1',22], ['discovery_2',15], ['discovery_3',13],
+      ['coverage',8], ['discovery_1',5], ['visual_check',40], ['role_check',14], ['membership_review',25]]) {
+    await recovery.evaluate(id => {
+      const n = document.querySelector('#stage-source .post-upload-stage');
+      n.dataset.processingStageId = id;
+      n.dataset.processingStageStartedAtMs = String(Date.now());
+    }, id);
+    for (let i = 0; i < seconds; i++) {
+      await recovery.clock.runFor(1000);
+      const current = await progress(recovery);
+      assert(current > last && current - last < 3 && current < 99, JSON.stringify({id,last,current}));
+      unchanged = Math.floor(current) === Math.floor(last) ? unchanged + 1 : 0;
+      assert(unchanged < 7, 'Stalled integer percentage in ' + id);
+      last = current;
+    }
+  }
+  await recovery.close();
+  results.push('Late coverage and stale Discovery receipts retain forward motion and bounded tick gaps.');
+
   const dense = await boot();
   await stage(dense, 'pre_fusion'); await dense.clock.runFor(8000);
   await stage(dense, 'discovery_1'); await dense.clock.runFor(24000);

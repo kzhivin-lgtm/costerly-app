@@ -42,11 +42,13 @@ def select_split_candidates(components, dimension_candidates, crops, *, threshol
     return candidates[:max_pairs], candidates[max_pairs:]
 
 
-def review_split_candidates(candidates, crops, packages, *, model, stream):
+def review_split_candidates(candidates, crops, packages, *, model, stream, components=()):
     """Return verified local citations and a decision for every requested pair."""
     if not candidates:
         return [], [], None
     ids = sorted({row[key] for row in candidates for key in ("group_id_a", "group_id_b")})
+    groups = [sorted(g) for g in components if len(g) > 1 and set(ids).intersection(g)]
+    ids = sorted(set(ids).union(*(set(g) & crops.keys() for g in groups)))
     facts_by_view = {package["visual_group_id"]: package.get("source_facts", []) for package in packages}
     text = {"type": "string"}
     fields = {
@@ -61,6 +63,9 @@ def review_split_candidates(candidates, crops, packages, *, model, stream):
     schema = {"type": "object", "properties": {k: verdict_schema for k in pairs}, "required": list(pairs),
               "additionalProperties": False}
     content = [{"type": "text", "text": json.dumps(pairs, ensure_ascii=False)}]
+    if groups:
+        content.append({"type": "text", "text": "Confirmed groups for context. Compare each endpoint "
+                        "with the whole assembly. Cite only the two requested endpoints. " + json.dumps(groups)})
     eligible = {}
     for view in ids:
         registry_id = f"registry_view:{view}"

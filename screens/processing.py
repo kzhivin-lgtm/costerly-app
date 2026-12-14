@@ -11,6 +11,7 @@ from ui.processing_forecast import (
     build_stage_progress_plan,
     estimate_file_review_seconds,
     stage_progress_floor,
+    progress_stage_id,
 )
 from ui.processing_stage import PROCESSING_MARKER_ID, processing_stage_html
 from use_cases.rfq_processing import build_file_review_data, process_uploaded_rfq
@@ -139,22 +140,6 @@ def render_processing_screen(company_id: str, *, trace=None) -> None:
         if trace is not None:
             trace.event("server.rfq_processing_worker_started")
 
-        def _stage_id(label: str, metadata: dict | None = None) -> str:
-            if label.startswith("Discovery batch "):
-                try:
-                    return f"discovery_{int(label.split()[2])}"
-                except (IndexError, ValueError):
-                    return "discovery_1"
-            if label.startswith("Discovery"):
-                return "discovery_1"
-            return {
-                "Membership review started": "membership_review",
-                "Membership review retry 1": "membership_review",
-                "Registry assembly started": "registry_assembly",
-                "Saving results": "saving",
-                "Detection Registry completed": "registry_done",
-            }.get(label, phase_state["stage_id"])
-
         def update_phase(
             label: str,
             page_count: int | None = None,
@@ -181,7 +166,7 @@ def render_processing_screen(company_id: str, *, trace=None) -> None:
             with phase_lock:
                 phase_state["value"] = phase
                 phase_state["label"] = label
-                phase_state["stage_id"] = _stage_id(label, metadata)
+                phase_state["stage_id"] = progress_stage_id(label) or phase_state["stage_id"]
                 phase_state["stage_started_at_ms"] = int(time.time() * 1000)
                 if page_count is not None:
                     phase_state["page_count"] = page_count

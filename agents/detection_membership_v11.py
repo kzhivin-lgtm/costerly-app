@@ -11,7 +11,9 @@ Group the fixed Views that depict the same physical fabricated item. Inspect
 the page and crops. Return supported multi-View object_hypotheses in schema
 JSON. Omit standalone Views. Keep all IDs, boundaries and classes fixed.
 
-For each connection, cite concrete evidence visible in the connected Views.
+Assess the complete proposed assembly together. Ground every member with a visible
+connection to the supported group. If one member lacks support, keep the supported
+subset and leave that member outside it. For each connection, cite concrete evidence visible in the connected Views.
 Use an explicit object-specific drawing relation or two complementary types
 of evidence. A distinctive matching construction or topology can be
 corroborated by a unique measured width in the supplied outline context.

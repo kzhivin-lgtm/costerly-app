@@ -64,7 +64,7 @@ PAIR_RULE = (
 )
 LOCAL_RULE = """Resolve only the listed pairs, using the page as context and each supplied crop as a fixed view.
 Check each candidate against every member and the assembled construction together.
-Existing groups are comparison context. Only answer the requested pairs.
+Use the complete assembly to interpret each view. A different projection or a missing feature alone cannot contradict ownership. Existing groups are comparison context. Only answer the requested pairs.
 Answer each P slot only for its printed pair. Use same, different, reference or unresolved.
 Set both_visible true only when the two endpoint crops themselves show your evidence.
 For same, describe corresponding distinctive topology or geometry in both crops.
@@ -533,6 +533,82 @@ class RegistryReplayError(RuntimeError):
     """A derived compile requested evidence outside the current RFQ."""
 
 
+def group_overrides(records, negatives, forbidden):
+    """A pair verdict only yields inside a jointly inspected, independently grounded group."""
+    from itertools import combinations
+
+    overrides = set()
+    for record in records:
+        if record.get("status") != "end_turn" or not record.get("mark"):
+            continue
+        # review_split_items already checked the local fact, pixels, designation
+        # and existing owners. Exclude rejected members and disconnected islands.
+        links = [dict(group_id_a=a, group_id_b=b, relationship="same_object_view")
+                 for a, b in record.get("accepted_pairs", [])]
+        nodes = {v for link in links for v in edge_endpoints(link)}
+        for group in adapter.derive_detection_proof_components(links, visual_group_ids=nodes):
+            if len(group) < 3:
+                continue
+            rows = [record["views"][v] for v in group]
+            if (any(r["role"] not in {"depiction", "component"} or not r.get("fact")
+                    or not r.get("feature", "").strip() for r in rows)
+                    or len({r["fact"] for r in rows}) != len(group)):
+                continue
+            internal = set(combinations(sorted(group), 2))
+            if internal.isdisjoint(forbidden):
+                overrides.update(internal & negatives)
+    return overrides
+
+
+def partial_group_questions(hypotheses, usage, views, canonical, questions, deferred):
+    """Prioritize a missing member against a cited peer, never credit an ID list as proof."""
+    from collections import Counter
+
+    if not deferred:
+        return {}
+    proposals = []
+    for h in hypotheses:
+        group = frozenset(h.get("group_ids", ()))
+        if (not 3 <= len(group) <= FOCUSED_LIMIT or not group <= views.keys()
+                or not group <= canonical.keys() or len({views[v][0] for v in group}) != 1
+                or any(views[v][1] == "presentation_render" for v in group)):
+            continue
+        cited = {ref.removeprefix("registry_view:") for row in h.get("evidence", ())
+                 if row.get("observation", "").strip() for ref in row.get("source_fact_ids", ())}
+        core = cited & group
+        if 2 <= len(core) < len(group):
+            proposals.append((group, core))
+    if not proposals:
+        return {}
+    scores = {frozenset(edge_endpoints(row)): row.get("dimension_similarity_score", 0)
+              for row in usage["dimension_graph_audit"]["dimension_similarity_candidates"]}
+    counts = Counter(v for h in hypotheses for v in set(h.get("group_ids", ())))
+    context = {}
+    for group, core in proposals:
+        if any(counts[v] != 1 for v in group):
+            continue
+        page = views[min(group)][0]
+        for member in sorted(group - core):
+            options = []
+            for row in deferred:
+                pair = tuple(row["views"])
+                if (row["page"] == page and member in pair and set(pair) & core
+                        and row["reason"] == "no_unique_target"):
+                    score = scores.get(frozenset(canonical[v] for v in pair), 0)
+                    if score >= 95:
+                        options.append((score, pair))
+            if not options:
+                continue
+            best = max(score for score, _ in options)
+            winners = [pair for score, pair in options if score == best]
+            if len(winners) == 1 and len(questions.get(page, {})) < FOCUSED_LIMIT:
+                pair = winners[0]
+                questions.setdefault(page, {})[pair] = "Verify the missing projection against the proposed assembly"
+                context[pair] = sorted(group)
+    deferred[:] = [row for row in deferred if tuple(row["views"]) not in context]
+    return context
+
+
 def compatible_additions(base, additions, negatives, ledger):
     """Apply local exclusions to new links, preserving all previously accepted edges."""
     if not negatives or not additions:
@@ -719,6 +795,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
 
     focused_decisions = []
     negatives = set()
+    proposal_context = {}
     deferred_focus = []
     technical_only = is_technical_request(request)
     def review(page, questions, usage):
@@ -729,10 +806,13 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             support = set(candidate["views"])
             if candidate["page"] == page and any(pair <= support for pair in requested):
                 marked.update(support)
+        for pair in questions:
+            marked.update(proposal_context.get(pair, ()))
         owners = technical_components(usage)
         selected = {canonical_ids[v] for v in marked}
         context = {v for group in owners if selected.intersection(group) for v in group}
-        marked.update(v for v in views if canonical_ids.get(v) in context and views[v][0] == page)
+        marked.update(v for v in views if canonical_ids.get(v) in context)
+        pages.update(views[v][0] for v in marked)
         prepared = batch_request(request, pages, views)
         content = prepared["messages"][0]["content"]
         images = []
@@ -746,6 +826,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         slots, schema = pair_slots(questions)
         visible = {match[1] for label in images[::2] if (match := VIEW_IMAGE_LABEL.fullmatch(label["text"]))}
         for key, (a, b) in slots.items():
+            if (a, b) in proposal_context:
+                lines.append("Proposed group, unverified: " + ", ".join(proposal_context[a, b]))
             lines.append(f"{key}: Compare {a} and {b}: {questions[a, b]}.")
         for group in owners:
             members = sorted(v for v in marked if canonical_ids.get(v) in group)
@@ -846,6 +928,11 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             from agents.detection_membership_v11 import targeted_questions
             unresolved, deferred_focus = targeted_questions(unresolved, intermediate_usage, views, canonical_ids)
         local_admission_questions(unresolved, intermediate_usage, views, canonical_ids, components)
+        if technical_only:
+            proposal_context = partial_group_questions(
+                payload.get("object_hypotheses", ()), intermediate_usage, views, canonical_ids,
+                unresolved, deferred_focus,
+            )
         if unresolved:
             if stage_callback:
                 stage_callback("Focused membership pair review")
@@ -939,6 +1026,12 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         (audit(final).get("cross_sheet_review") or {}).get("printed_item_marks", {}),
     )
     item_edges.extend(owner_edges)
+    hard_conflicts = forbidden | {
+        tuple(sorted(edge_endpoints(row)))
+        for row in (audit(final).get("v7_14_conflict_membership") or {}).get("decisions", ())
+        if row["disposition"] == "different_objects"
+    }
+    overrides = group_overrides(item_audit, negatives, hard_conflicts)
     if item_edges or forbidden:
         saved_payload, saved_semantics, saved_merge = final_recipe
         def merge_item_edges(dimensions, semantics, prior_merge=saved_merge, **kwargs):
@@ -946,7 +1039,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
             base = [e for e in base if e["relationship"] != "same_object_view" or edge_endpoints(e) not in forbidden]
             prior = {edge_endpoints(e) for e in base if e["relationship"]=="same_object_view"}
             added = [e for e in item_edges if edge_endpoints(e) not in prior | forbidden]
-            added = compatible_additions(base, added, negatives | forbidden, ledger)
+            added = compatible_additions(base, added, (negatives - overrides) | hard_conflicts, ledger)
             return [*base, *added], {**ledger, "printed_item_edges":added}
 
         try:
@@ -975,10 +1068,12 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         if view in technical_members:
             crops[view] = b64decode(image["source"]["data"])
     conflict_verdicts = (final_audit.get("v7_14_conflict_membership") or {}).get("decisions", [])
-    blocked = forbidden | {
-        edge_endpoints(row) for row in conflict_verdicts if row["disposition"] == "different_objects"
+    blocked = hard_conflicts | {
+        tuple(sorted(edge_endpoints(row))) for row in conflict_verdicts if row["disposition"] == "different_objects"
     }
-    blocked.update(negatives)
+    confirmed = {v: i for i, group in enumerate(components) for v in group}
+    restored = {pair for pair in overrides if pair[0] in confirmed and confirmed[pair[0]] == confirmed.get(pair[1])}
+    blocked.update(negatives - restored)
     answered = {tuple(sorted(canonical_ids[vid] for vid in row["views"]))
                 for row in focused_decisions if row["status"] == "answered"}
     # A deferred comparison is not a new question for a different retry queue.
@@ -1014,7 +1109,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                           for row in selected if edge_endpoints(row) in printed_conflicts]
     selected = [row for row in selected if edge_endpoints(row) not in printed_conflicts]
     proof, pair_decisions, provider = review_split_candidates(
-        selected, crops, final_audit["view_evidence_packages"], model=request["model"],
+        selected, crops, final_audit["view_evidence_packages"], model=request["model"], components=components,
         stream=lambda **request: adapter.run_detection_split_pair_request(adapter.get_anthropic_client(), **request),
     )
     if provider:
@@ -1103,6 +1198,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         "dimension_anchor_pairs": sorted(anchor_pairs),
         "local_proven_edges": [edge_endpoints(edge) for edge in accepted_recovery],
         "printed_item_review": item_audit,
+        "group_overrides": sorted(restored),
+        "partial_group_checks": [dict(pair=list(pair), group=group) for pair, group in proposal_context.items()],
         "incompatible_mark_edges": sorted(forbidden),
         "failures": failures,
     }

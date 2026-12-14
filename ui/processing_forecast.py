@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from statistics import median
 from typing import Any
 
@@ -120,6 +121,66 @@ def estimate_file_review_seconds(
     }
 
 
+def progress_stage_id(label: str) -> str | None:
+    """Identify actual receipts. A recovery is never a restart of batch one."""
+    if label.startswith("Discovery batch "):
+        try:
+            n = int(label.split()[2])
+            return f"discovery_{n}" if n > 0 else None
+        except (IndexError, ValueError):
+            return None
+    return {
+        "Discovery started": "discovery_1",
+        "Discovery coverage recovery": "coverage",
+        "Conflict visual verification started": "visual_check",
+        "Render role verification started": "role_check",
+        "Membership review started": "membership_review",
+        "Membership review retry 1": "membership_review",
+        "Registry assembly started": "registry_assembly",
+        "Focused membership pair review": "focus",
+        "Same-sheet render matching started": "renders",
+        "Detection Registry completed": "registry_done",
+        "Saving results": "saving",
+    }.get(label)
+
+
+def _remaining_times(history, page_count, batch_count):
+    """Median remaining seconds and work after each receipt, from existing company history."""
+    samples = {}
+    for row in history:
+        if not isinstance(row, dict) or row.get("status") != "succeeded":
+            continue
+        raw = _raw_usage(row)
+        shape = raw.get("stage_aware_progress_plan_input")
+        batches = shape.get("discovery_batches_estimated_tokens") if isinstance(shape, dict) else None
+        if (not isinstance(batches, list) or len(batches) != batch_count
+                or processing_page_bucket(_cycle_page_count(row)) != processing_page_bucket(page_count)):
+            continue
+        ledger = raw.get("v6_43_processing_stage_ledger")
+        if not isinstance(ledger, list) or not ledger:
+            continue
+        # Ledger ends at server completion. Reserve time for persistence and first paint.
+        remaining = min(15., max(3., float(page_count or 1) * .6))
+        receipts = {}
+        for step in reversed(ledger):
+            if not isinstance(step, dict) or not isinstance(step.get("label"), str):
+                break
+            seconds = step.get("duration_seconds")
+            if not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds < 0:
+                break
+            key = progress_stage_id(step["label"])
+            if key:
+                receipts[key] = (remaining + seconds, remaining)
+            remaining += seconds
+        else:
+            if "saving" in receipts:
+                for key, timing in receipts.items():
+                    samples.setdefault(key, []).append(timing)
+    minimum = minimum_history_observations(page_count)
+    return {key: [round(median(values), 2) for values in zip(*timings)]
+            for key, timings in samples.items() if len(timings) >= minimum}
+
+
 def build_stage_progress_plan(
     *,
     page_count: int | None,
@@ -129,10 +190,8 @@ def build_stage_progress_plan(
 ) -> dict[str, Any]:
     """Build one file-specific, immutable progress plan after Fusion.
 
-    The numbers are a forecast for movement *inside* a stage.  The server's
-    stage callbacks remain the authority that closes one stage and opens the
-    next.  This deliberately keeps a slow provider request inside its own
-    range instead of allowing elapsed wall time to push the whole bar to 90%.
+    Historical receipt times steer one continuous clock. The work estimate
+    also covers new document shapes that have no comparable history yet.
     """
     raw_batches = plan_input.get("discovery_batches_estimated_tokens")
     if not isinstance(raw_batches, list):
@@ -192,6 +251,9 @@ def build_stage_progress_plan(
         if historical_forecast["source"] == "same_company_page_bucket_median"
         else raw_shape_seconds
     )
+    timing = _remaining_times(history or [], page_count, len(batch_tokens))
+    if "discovery_1" in timing:
+        forecast_seconds = observed_seconds + timing["discovery_1"][0]
     remaining_target = max(1.0, forecast_seconds - observed_seconds)
     scale = remaining_target / unscaled_remaining
 
@@ -235,6 +297,7 @@ def build_stage_progress_plan(
         "page_count": page_count,
         "plan_input": dict(plan_input),
         "stages": stages,
+        "remaining": timing,
     }
 
 
@@ -248,6 +311,10 @@ def stage_progress_floor(plan: dict[str, Any] | None, stage_id: str | None) -> f
     total = sum(max(0.0, float(row.get("expected_seconds") or 0)) for row in stages)
     if total <= 0:
         return 0.0
+    if stage_id in {"coverage", "visual_check", "role_check"}:
+        stage_id = "membership_review"
+    if stage_id in {"focus", "renders"}:
+        stage_id = "registry_assembly"
     if stage_id == "registry_done":
         stage_id = "saving"
     completed = 0.0
