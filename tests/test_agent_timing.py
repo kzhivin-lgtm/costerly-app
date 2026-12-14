@@ -4,7 +4,7 @@ from inspect import getsource
 from io import BytesIO
 import json
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -1541,7 +1541,10 @@ def test_ordinary_discovery_requires_every_page_before_membership(recovery_outco
 
     assert stream.call_count == retry_index + 2
     expected_batches = [list(range(1, 7)), list(range(7, 12))] if batched else [list(range(1, 12))]
-    for call, pages in zip(stream.call_args_list[:retry_index + 1], [*expected_batches, [11]], strict=True):
+    # Initial HTTP requests can start in either order. Recovery still runs last.
+    initial = sorted(stream.call_args_list[:retry_index], key=lambda call:
+        call.kwargs["output_config"]["format"]["schema"]["properties"]["sheets"]["items"]["properties"]["page_number"]["enum"][0])
+    for call, pages in zip([*initial, stream.call_args_list[retry_index]], [*expected_batches, [11]], strict=True):
         schema = call.kwargs["output_config"]["format"]["schema"]["properties"]["sheets"]["items"]
         assert schema["properties"]["page_number"]["enum"] == pages
         assert set(schema["required"]) == {"page_number", "views"}
@@ -1612,6 +1615,27 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
         response(discovery(initial_pages)) if recovery_has_text else response(),
         response({"object_hypotheses": [], "presentation_render_decisions": []}),
     ]
+
+    later_answer = Event()
+    first_sent = False
+
+    def reply(client, **request):
+        nonlocal first_sent
+        props = request["output_config"]["format"]["schema"]["properties"]
+        if "sheets" not in props:
+            index = retry_index + 1
+        elif props["sheets"]["items"]["properties"]["page_number"]["enum"] == [3]:
+            index = 1
+            later_answer.set()
+        elif first_sent:
+            index = retry_index
+        else:
+            first_sent = True
+            if batched:
+                assert later_answer.wait(5), "The next batch did not start independently"
+            index = 0
+        return replies[index], {**diagnostics, "request_id": f"request-{index}"}
+
     with (
         patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
         patch("agents.anthropic_adapter.build_detection_v641_full_page_discovery_batches",
@@ -1619,9 +1643,7 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
         patch("agents.anthropic_adapter._v641_count_input_tokens", return_value=100_000),
         patch("agents.anthropic_adapter.build_detection_fusion_candidate_regions", return_value=[]),
         patch("agents.anthropic_adapter.build_detection_conflict_targets", return_value=[]),
-        patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=[
-            (reply, {**diagnostics, "request_id": f"request-{i}"}) for i, reply in enumerate(replies)
-        ]) as stream,
+        patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=reply) as stream,
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
@@ -1649,6 +1671,9 @@ def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has
             audit["v6_13_proposal_truncation_retry"]["attempts"]
         )
         assert not attempts[0]["accepted"]
+        assert [(a["request_id"], a["page_numbers"]) for a in attempts[:2]] == [
+            ("request-0", [1, 2]), ("request-1", [3]),
+        ]
     if not recovery_has_text:
         assert audit["empty_discovery_responses"][1]["attempt"] == "coverage_recovery"
 

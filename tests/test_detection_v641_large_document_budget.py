@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+from threading import Event, get_ident
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from agents.anthropic_adapter import (
+    _run_discovery_batches,
     _v644_validate_batch_core_geometry,
     _v641_reindex_batch_discovery_payload,
     _v641_validate_batch_page_coverage,
@@ -348,3 +350,56 @@ def test_discovery_coverage_recovers_graphic_pages_without_technical_islands():
     assert payload["candidate_region_exceptions"] == [
         {"candidate_region_id": "C4-0", "reason": "Keep this exception"},
     ]
+
+def test_parallel_discovery_prefetch_preserves_order_and_thread_ownership():
+    owner = get_ident()
+    ready = Event()
+    stages, accepted = [], []
+
+    def send(page):
+        if page == 1:
+            assert ready.wait(5)
+        if page == 2:
+            ready.set()
+        if page >= 3:
+            assert len(accepted) >= page - 2
+        return page * 10
+
+    def stage(label):
+        assert get_ident() == owner
+        stages.append(label)
+
+    def accept(number, page, result):
+        assert get_ident() == owner
+        accepted.append((number, page, result))
+
+    pages = list(range(1, 9))
+    _run_discovery_batches(pages, send, accept, stage)
+    assert stages == [f"Discovery batch {p} of 8" for p in pages]
+    assert accepted == [(p, p, 10 * p) for p in pages]
+
+
+@pytest.mark.parametrize("failure", ["transport", "validation"])
+def test_parallel_discovery_does_not_advance_past_a_failed_batch(failure):
+    sent, accepted = [], []
+    ready = Event()
+
+    def send(page):
+        sent.append(page)
+        if page == 2:
+            ready.set()
+        if page == 1:
+            assert ready.wait(5)
+            if failure == "transport":
+                raise TimeoutError("transport")
+        return page
+
+    def accept(number, page, result):
+        if failure == "validation":
+            raise ValueError("validation")
+        accepted.append(page)
+
+    with pytest.raises(TimeoutError if failure == "transport" else ValueError, match=failure):
+        _run_discovery_batches([1, 2, 3], send, accept, None)
+    assert sorted(sent) == [1, 2]
+    assert not accepted

@@ -10854,6 +10854,42 @@ def _compile_detection_v516_v561_consensus(
     }, audit
 
 
+def _run_discovery_batches(batches, send, accept, stage_callback):
+    """Prefetch at most one independent request. Commit results in document order.
+
+    Stage messages denote the next batch awaiting acceptance. The coordinator
+    owns retries, normalization and audit. A failed batch never advances to
+    Membership, and at most one other request can already be in flight.
+    """
+    def announce(number):
+        if stage_callback:
+            stage_callback(f"Discovery batch {number} of {len(batches)}")
+
+    if not batches:
+        return
+    announce(1)
+    if len(batches) == 1:
+        accept(1, batches[0], send(batches[0]))
+        return
+
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="discovery") as pool:
+        current = pool.submit(send, batches[0])
+        for number, batch in enumerate(batches, 1):
+            if number > 1:
+                announce(number)
+            # Do not dispatch more work after a known failure.
+            if current.done() and current.exception() is not None:
+                current.result()
+            following = pool.submit(send, batches[number]) if number < len(batches) else None
+            try:
+                accept(number, batch, current.result())
+            except BaseException:
+                if following is not None:
+                    following.cancel()
+                raise
+            current = following
+
+
 class DetectionRegistryHooks(NamedTuple):
     stream_message: Callable[..., Any]
     normalize_visual_map: Callable[..., Any]
@@ -11236,9 +11272,9 @@ def run_anthropic_detection_visual_registry_agent(
         client = get_anthropic_client()
         proposal_response: Any | None = None
         proposal_diagnostics: dict[str, Any] | None = None
-        for batch_number, batch in enumerate(v641_batches, start=1):
-            if stage_callback:
-                stage_callback(f"Discovery batch {batch_number} of {len(v641_batches)}")
+
+        def send_batch(batch):
+            # No stage callbacks, ID allocation or shared audit writes on workers.
             page_numbers = list(batch["page_numbers"])
             page_set = set(page_numbers)
             batch_images = [page_images[page_number - 1] for page_number in page_numbers]
@@ -11319,23 +11355,31 @@ def run_anthropic_detection_visual_registry_agent(
             batch_initial_max_tokens = select_detection_v645_discovery_output_max_tokens(
                 len(batch_candidates),
             )
-            batch_response, batch_diagnostics = stream_message(
-                client,
-                model=discovery_model,
-                max_tokens=batch_initial_max_tokens,
+            request = dict(
+                model=discovery_model, max_tokens=batch_initial_max_tokens,
                 temperature=DETECTION_VISUAL_REGISTRY_TEMPERATURE,
-                system=proposal_system,
-                messages=batch_messages,
-                output_config=batch_output_config,
-                **discovery_options,
+                system=proposal_system, messages=batch_messages,
+                output_config=batch_output_config, **discovery_options,
             )
+            stats = dict(
+                source_fact_count=len(batch_facts), candidate_region_count=len(batch_candidates),
+                candidate_pair_count=len(batch_pairs), full_page_image_count=len(batch_images),
+            )
+            return (stream_message(client, **request), request, stats, exact_input_tokens,
+                    len(batch_user_text), sum(len(image) for image in batch_images))
+
+        def accept_batch(batch_number, batch, result):
+            nonlocal proposal_response, proposal_diagnostics
+            (batch_response, batch_diagnostics), request, stats, exact_input_tokens, context_size, image_bytes = result
+            page_numbers = list(batch["page_numbers"])
+            batch_initial_max_tokens = request["max_tokens"]
             batch_attempts = [
                 {
                     "response": batch_response,
                     "diagnostics": batch_diagnostics,
                     "max_tokens": batch_initial_max_tokens,
                     "exact_input_tokens": exact_input_tokens,
-                    "context_characters": len(batch_user_text),
+                    "context_characters": context_size,
                     "retry_kind": "initial",
                 },
             ]
@@ -11354,21 +11398,14 @@ def run_anthropic_detection_visual_registry_agent(
                 ):
                     batch_retry_reason = "initial_response_hit_budget_inside_json_string"
                     batch_response, batch_diagnostics = stream_message(
-                        client,
-                        model=discovery_model,
-                        max_tokens=DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS,
-                        temperature=DETECTION_VISUAL_REGISTRY_TEMPERATURE,
-                        system=proposal_system,
-                        messages=batch_messages,
-                        output_config=batch_output_config,
-                        **discovery_options,
+                        client, **{**request, "max_tokens": DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS},
                     )
                     batch_attempts.append({
                         "response": batch_response,
                         "diagnostics": batch_diagnostics,
                         "max_tokens": DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS,
                         "exact_input_tokens": exact_input_tokens,
-                        "context_characters": len(batch_user_text),
+                        "context_characters": context_size,
                         "retry_kind": "truncated_json",
                     })
                     batch_raw_text = read_discovery_response(
@@ -11426,6 +11463,9 @@ def run_anthropic_detection_visual_registry_agent(
                     "estimated_input_tokens": int(batch["estimated_tokens"]),
                     "exact_input_tokens": attempt["exact_input_tokens"],
                     "max_tokens": attempt["max_tokens"],
+                    # Stage callbacks follow acceptance order. Actual calls can overlap.
+                    "request_started_at": attempt["diagnostics"].get("request_started_at"),
+                    "request_finished_at": attempt["diagnostics"].get("request_finished_at"),
                     "retry_kind": attempt["retry_kind"],
                     **discovery_response_diagnostics(attempt["response"], attempt["diagnostics"]),
                     **summarize_detection_provider_call(
@@ -11434,8 +11474,8 @@ def run_anthropic_detection_visual_registry_agent(
                         requested_model=discovery_model,
                         prompt_characters=len(proposal_prompt_with_anchor_contract),
                         context_characters=attempt["context_characters"],
-                        image_count=len(batch_images),
-                        image_bytes=sum(len(image) for image in batch_images),
+                        image_count=stats["full_page_image_count"],
+                        image_bytes=image_bytes,
                     ),
                 })
             v641_batch_audit.append({
@@ -11443,11 +11483,8 @@ def run_anthropic_detection_visual_registry_agent(
                 "page_numbers": page_numbers,
                 "estimated_input_tokens": int(batch["estimated_tokens"]),
                 "exact_input_tokens": exact_input_tokens,
-                "source_fact_count": len(batch_facts),
-                "candidate_region_count": len(batch_candidates),
-                "candidate_pair_count": len(batch_pairs),
+                **stats,
                 "initial_output_token_budget": batch_initial_max_tokens,
-                "full_page_image_count": len(batch_images),
                 "truncation_retry": {
                     "attempted": batch_retry_reason is not None,
                     "reason": batch_retry_reason,
@@ -11468,6 +11505,8 @@ def run_anthropic_detection_visual_registry_agent(
                 "provider_attempt_count": len(batch_attempts),
             })
             proposal_response, proposal_diagnostics = batch_response, batch_diagnostics
+
+        _run_discovery_batches(v641_batches, send_batch, accept_batch, stage_callback)
         if proposal_response is None or proposal_diagnostics is None:
             raise RuntimeError("V6.41 has no full-page Discovery batch to run")
         proposal_raw_payload = {
