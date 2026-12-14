@@ -16,7 +16,7 @@ import httpx
 from PIL import Image
 
 from agents import google_vision_ocr as vision
-from agents.ocr_adapter import get_mistral_ocr_model, get_secret, run_mistral_ocr
+from agents.ocr_adapter import get_mistral_ocr_model, get_secret, ocr_page_dimensions, run_mistral_ocr
 from agents.ocr_contract import OCR_PROFILE_VIEW
 from agents.ocr_reread import crop_window, targeted_region
 from config import calculate_ocr_page_cost_usd
@@ -123,8 +123,10 @@ class OCRComparison:
             from agents.ocr_pair_fusion import merge_readings
             views = [{**g,"visual_group_id":g["group_id"]} for g in groups if g["evidence_class"] == "object_evidence"]
             rows = []
-            self._finish(package.get("pages", []),package.get("evidence") or {},
-                         package.get("ocr_delivery") or {},views,rows)
+            # Use Detection's page frames, including local renders for missing Mistral pages.
+            self._finish(package.get("pages", []), package.get("evidence") or {},
+                         package.get("ocr_delivery") or {}, views, rows,
+                         page_dimensions=ocr_page_dimensions(package))
             self.fusion = merge_readings(rows,base_facts)
         package.setdefault("evidence", {})["paired_ocr"] = self.fusion
 
@@ -139,7 +141,7 @@ class OCRComparison:
         return COLLECT.submit(self._finish, package.get("pages", []), package.get("evidence") or {},
                               package.get("ocr_delivery") or {}, views)
 
-    def _finish(self, pages, evidence, delivery, views, rows=None):
+    def _finish(self, pages, evidence, delivery, views, rows=None, *, page_dimensions=None):
         from agents.ocr_pair_fusion import project_readings
         summary = {"expected_pages": self.page_count, "rendered_pages": sorted(self.inputs),
                    "mistral_delivery_outcome": delivery.get("outcome"), "pages": [], "rereads": []}
@@ -161,9 +163,8 @@ class OCRComparison:
                 row["annotation_profile_delivered"] = any(r["profile"] == "annotated_page_evidence" for r in successes)
                 summary["pages"].append(row)
                 if rows is not None and google.get("raster_size"):
-                    dims = (page or {}).get("dimensions") or {}
-                    size = (dims.get("width"), dims.get("height"))
-                    if all(size):
+                    size = (page_dimensions or {}).get(number)
+                    if size:
                         rows.extend(project_readings("google","page",number,readings,size,google["raster_size"]))
                     else:
                         rows.extend(dict(page_number=number,text=r["text"],bbox=None,source="google_page",

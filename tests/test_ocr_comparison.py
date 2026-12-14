@@ -1,4 +1,5 @@
 import base64
+from concurrent.futures import Future
 import gzip
 from hashlib import sha256
 from io import BytesIO
@@ -140,3 +141,45 @@ def test_repeated_uneven_grid_is_reread_only_when_positions_repeat():
     decision = repeated_region(page)
     assert decision["text"] == "100" and decision["count"] == 21
     assert len(items) == 21
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_google_uses_detection_frames_when_mistral_misses_pages(monkeypatch, partial):
+    monkeypatch.setattr(paired, "get_secret", lambda _: "fixture")
+    events = []
+    monkeypatch.setattr(paired, "insert_agent_usage_event", lambda _, event: events.append(event))
+    targets = []
+    monkeypatch.setattr(paired, "targeted_region", lambda page, *_: targets.append(page["page_number"]))
+    run = paired.OCRComparison.for_document(b"doc", "co", "frames.pdf", 4, None)
+    package = {
+        "pages": [{"page_number": 2, "dimensions": {"width": 300, "height": 200}}] if partial else [],
+        "rendered_page_frames": [
+            {"page_number": n, "dimensions": {"width": 150 if n != 3 else 0, "height": 100}}
+            for n in (3, 2, 1)
+        ],
+        "ocr_delivery": {"outcome": "partial" if partial else "failed"},
+    }
+    for number in (4, 1, 3, 2):
+        result = Future()
+        result.set_result(({"raster_size": (150, 100), "image_sha256": "abc"}, [
+            {"text": "Plan", "polygon": [(5, 10), (20, 10), (20, 30), (5, 30)], "confidence": .9},
+            {"text": "Plan", "polygon": [(55, 10), (70, 10), (70, 30), (55, 30)]},
+            {"text": "Outside", "polygon": [(100, 10), (160, 30)]},
+        ]))
+        run.inputs[number] = (b"", result)
+    run.enrich(package, [], [])
+    run.enrich(package, [], [])
+    data = package["evidence"]["paired_ocr"]
+    assert len(data["readings"]) == 12
+    for number in (1, 2, 3, 4):
+        rows = [r for r in data["readings"] if r["page_number"] == number]
+        assert [r["text"] for r in rows] == ["Plan", "Plan", "Outside"]
+        boxes = [None, None, None]
+        if number <= 2:
+            scale = 2 if partial and number == 2 else 1
+            boxes = [box(x*scale, 10*scale, (x+15)*scale, 30*scale) for x in (5, 55)] + [None]
+        assert [r["bbox"] for r in rows] == boxes
+        assert all(r["coordinate_basis"] == ("page_pixels" if r["bbox"] else "unlocalized") for r in rows)
+    assert set(data["directions"]) == {"1", "2"}
+    assert targets == ([2] if partial else [])
+    assert len(events) == 1 and events[0]["status"] == "failed"
+    assert not events[0]["raw_usage"]["pages"][0]["mistral_page_present"]
