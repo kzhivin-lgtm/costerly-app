@@ -173,6 +173,35 @@ try {
   results.push('Multiple Discovery batches retain their own stage ranges without a receipt jump.');
   await multiple.close();
 
+  // Extra review and persistence must still have room after registry assembly.
+  const long = await boot();
+  await stage(long, 'pre_fusion');
+  await long.evaluate(() => {
+    document.querySelector('#stage-source .post-upload-stage').dataset.processingPageCount = '11';
+  });
+  await long.clock.runFor(42000);
+  await stage(long, 'discovery_1');
+  const timeline = [];
+  for (const [id, seconds] of [['discovery_1',15], ['discovery_2',2], ['visual_check',23],
+      ['membership_review',24], ['registry_assembly',16], ['focus',26], ['registry_done',7], ['saving',19]]) {
+    await long.evaluate(id => {
+      const node = document.querySelector('#stage-source .post-upload-stage');
+      const ids = ['pre_fusion', 'discovery_1', 'discovery_2', 'membership_review',
+        'registry_assembly', 'saving', 'file_review_handoff'];
+      const stages = ids.map((id, i) => ({id, expected_seconds: [42,33,28,22,4,2,3][i]}));
+      node.dataset.processingPlan = JSON.stringify({stages});
+      node.dataset.processingStageId = id;
+      node.appendChild(document.createElement('span'));
+    }, id);
+    await long.clock.runFor(seconds * 1000);
+    const value = await progress(long);
+    assert(value < 98 && value > (timeline.at(-1) || 0), JSON.stringify({id, value, timeline}));
+    timeline.push(value);
+  }
+  assert(timeline[2] > 38 && timeline[2] < 60 && timeline[4] < 80 &&
+    timeline[6] < 94 && timeline[7] > 90, JSON.stringify(timeline));
+  await long.close();
+
   // Sparse callbacks must consume the same wall time as ordinary ticks.
   const background = await boot();
   const regular = await boot();

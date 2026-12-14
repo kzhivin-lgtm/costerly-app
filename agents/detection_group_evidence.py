@@ -401,6 +401,77 @@ def caption_questions(usage):
     return result
 
 
+def grounded_group_edges(hypotheses, members_by_group, groups, edges, owners, packets, labels,
+                         negatives, shared, trace):
+    """Promote existing strong pairs only when a group observation covers every owner."""
+    if not any(len(members) >= 3 for members in members_by_group):
+        return edges
+    eligible = {g["group_id"]: g["page_number"] for g in groups
+                if g.get("evidence_class") in (None, "object_evidence")
+                and g["representation_kind"] not in {"presentation_render", "isometric_technical"}}
+    fact_owner = {}
+    for view, facts in packets.items():
+        for fact in facts:
+            key = fact.get("fact_id")
+            if not key:
+                continue
+            if (not rectangle(fact.get("bbox")) or fact.get("coordinate_basis") == "unlocalized"
+                    or fact.get("page_number") != eligible.get(view)
+                    or fact_owner.setdefault(key, view) != view):
+                fact_owner[key] = None
+
+    strong = {endpoints(e): i for i, e in enumerate(edges) if e["relationship"] == "supporting_relation"
+              and e.get("same_page") and e.get("dimension_similarity_score", 0) >= 95}
+    upgrades = {}
+    for h, members in zip(hypotheses, members_by_group):
+        if (len(members) < 3 or len(members) != len(h["group_ids"])
+                or not members <= eligible.keys() or members & shared
+                or len({eligible[v] for v in members}) != 1
+                or any(other & members for other in members_by_group if other is not members)
+                or any(owners[v] - members for v in members)
+                or conflict(members, labels) or any(set(pair) <= members for pair in negatives)):
+            continue
+        # Never join two already established objects or use a single bridge
+        # to infer a missing comparison. Reuse the existing dimension graph.
+        locked = {frozenset(owners[v]) for v in members if len(owners[v]) > 1}
+        if len(locked) > 1 or frozenset(members) in locked:
+            continue
+        connected = set(next(iter(locked), ()))
+        required = len(members) * (len(members) - 1) // 2 - len(connected) * (len(connected) - 1) // 2
+        pairs = [p for p in strong if set(p) <= members and not set(p) <= connected]
+        if len(pairs) != required or any(len(set(p) & members) == 1 for p in strong):
+            continue
+        for row in h["evidence"]:
+            if (row.get("evidence_type") not in {"matching_topology", "unique_geometry"}
+                    or not row.get("observation", "").strip() or row.get("structural_witness")
+                    or "group_id_a" in row or "group_id_b" in row):
+                continue
+            refs = {key: fact_owner.get(key) for key in row.get("source_fact_ids", [])}
+            if set(refs.values()) != members:
+                continue
+            # Retain only a spanning tree. Keep each edge's original score
+            # and cite only facts owned by its two endpoints.
+            pairs.sort(key=lambda p: (-edges[strong[p]]["dimension_similarity_score"], p))
+            if not connected:
+                connected.add(pairs[0][0])
+            chosen = []
+            while connected != members:
+                pair = next(p for p in pairs if len(connected.intersection(p)) == 1)
+                proof = dict(evidence_type=row["evidence_type"], observation=row["observation"],
+                             evidence_pages=[eligible[pair[0]]],
+                             source_fact_ids=sorted(k for k, v in refs.items() if v in pair))
+                index = strong[pair]
+                upgrades[index] = dict(edges[index], relationship="same_object_view",
+                                       commercial_inseparability="Grounded group with matching projections.",
+                                       evidence_facts=[*edges[index]["evidence_facts"], proof])
+                connected.update(pair)
+                chosen.append(list(pair))
+            trace.append(dict(action="grounded_group", members=sorted(members), pairs=chosen,
+                              fact_owners=refs))
+            break
+    return [upgrades.get(i, edge) for i, edge in enumerate(edges)] if upgrades else edges
+
+
 def resolve_groups(
     *,
     hypotheses,
@@ -678,4 +749,13 @@ def resolve_groups(
         proposals.extend(dict(source=k, anchor=public[v], mark=mark, witness=" ".join(refs))
                          for k, v, mark, refs in links)
         trace.append(dict(action="confirmed_plan_owners", source=source, facades=sorted(facades)))
-    return protect_partition(edges + additions, labels, trace, negatives) if additions else edges, trace
+    if additions:
+        edges = protect_partition(edges + additions, labels, trace, negatives)
+        components = derive_detection_proof_components(
+            [e for e in edges if e["relationship"] == "same_object_view"], visual_group_ids=set(pages)
+        )
+        owners = {v: set(g) for g in components for v in g}
+    sources = {r.get("source") for r in proposals if isinstance(r, dict) and isinstance(r.get("source"), str)}
+    shared = {v for v, token in tokens.items() if token in sources or is_context_plan(catalog[token])}
+    return grounded_group_edges(hypotheses, members_by_group, groups, edges, owners, packets, labels,
+                                negatives, shared, trace), trace

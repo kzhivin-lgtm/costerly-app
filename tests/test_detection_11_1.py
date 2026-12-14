@@ -264,3 +264,72 @@ def test_complete_projection_question_requires_all_three_strengths_and_visual_pr
     assert not unambiguous_recovery_edges(scores, groups)
     assert unambiguous_recovery_edges(scores, groups, projection_sets={frozenset(views)}) == scores
     assert not unambiguous_recovery_edges(scores, groups, projection_sets={frozenset("abq")})
+
+
+@pytest.mark.parametrize("case", [
+    "complete", "partial", "missing_owner", "ambiguous", "low", "negative", "wrong_page",
+    "missing_box", "unlocalized", "competitor", "shared", "context", "render", "explicit",
+    "no_semantics", "external", "missing_pair", "witness", "unissued",
+])
+def test_group_with_localized_fact_ids_preserves_prior_decisions(case):
+    ids = {v: v for v in "abc"}
+    groups = [group(v, "section" if v == "c" else "elevation") for v in ids]
+    packages = [dict(visual_group_id=v, source_facts=[reading("fact-" + v, "60")]) for v in ids]
+    row = dict(evidence_type="matching_topology", observation="Same asymmetric end bay in all projections.",
+               source_fact_ids=["fact-" + v for v in ids])
+    hypotheses = [dict(group_ids=list(ids), evidence=[row])]
+    edges = [
+        dict(group_id_a=a, group_id_b=b, same_page=True, page_a=1, page_b=1,
+             dimension_similarity_score=95, relationship="supporting_relation", evidence_facts=[])
+        for a, b in combinations(ids, 2)
+    ]
+    if case == "partial":
+        edges[0]["relationship"] = "same_object_view"
+    if case == "missing_owner":
+        row["source_fact_ids"].pop()
+    if case == "unissued":
+        row["source_fact_ids"].append("unknown")
+    if case == "ambiguous":
+        packages[0]["source_facts"].append(reading("fact-c", "60"))
+    if case == "low":
+        edges[-1]["dimension_similarity_score"] = 94.99
+    if case == "missing_pair":
+        edges.pop()
+    if case == "wrong_page":
+        packages[1]["source_facts"][0]["page_number"] = 2
+    if case == "missing_box":
+        packages[1]["source_facts"][0].pop("bbox")
+    if case == "unlocalized":
+        packages[1]["source_facts"][0]["coordinate_basis"] = "unlocalized"
+    if case == "competitor":
+        hypotheses.append(dict(group_ids=["a", "x"], evidence=[]))
+    if case == "context":
+        groups[0]["evidence_class"] = "document_context"
+    if case == "render":
+        groups[0]["representation_kind"] = "presentation_render"
+    if case == "explicit":
+        row.update(group_id_a="a", group_id_b="b")
+    if case == "witness":
+        row.update(structural_witness=dict(witness_view_id="a"))
+    if case == "no_semantics":
+        row["observation"] = ""
+    if case == "external":
+        edges.append(dict(edges[-1], group_id_b="x"))
+    result, trace = resolve_groups(
+        hypotheses=hypotheses, mapping=ids, aliases={}, groups=groups, edges=edges,
+        accepted=[], dimensions=[], captions={}, marks={}, readings=[], packages=packages,
+        catalog={"S1": dict(groups[0])}, proposals=[dict(source="S1")] if case == "shared" else [],
+        negatives=[("b", "c")] if case == "negative" else [],
+    )
+    if case not in {"complete", "partial"}:
+        assert result == edges and not trace
+        return
+    merged = [e for e in result if e["relationship"] == "same_object_view"]
+    assert len(merged) == 2 and len(result) == len(edges)
+    assert len(trace[0]["pairs"]) == (1 if case == "partial" else 2)
+    for e in merged:
+        if case == "partial" and e is edges[0]:
+            continue
+        assert e["dimension_similarity_score"] == 95
+        assert e["evidence_facts"][-1]["source_fact_ids"] == [
+            "fact-" + e["group_id_a"], "fact-" + e["group_id_b"]]

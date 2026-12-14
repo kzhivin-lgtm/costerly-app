@@ -4174,7 +4174,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
             }
 
             const previousRuntime = parentWindow.__costerlyUploadInteractionRuntime;
-            if (previousRuntime && previousRuntime.version === "v42") {
+            if (previousRuntime && previousRuntime.version === "v43") {
                 return;
             }
             if (previousRuntime && typeof previousRuntime.dispose === "function") {
@@ -4194,11 +4194,11 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 const REAL_PROCESSING_MARKER_ID = 'costerly-processing-screen-active';
                 const FILE_REVIEW_MARKER_ID = 'costerly-file-review-screen-active';
                 const SHELL_ACTIVE_CLASS = 'costerly-upload-processing-shell-active';
-                const SHELL_BOUND_ATTR = 'data-costerly-processing-shell-bound-v42';
-                const GUARD_BOUND_ATTR = 'data-costerly-upload-interaction-bound-v42';
-                const INSTALLED_FLAG = '__costerlyUploadInteractionGuardsV42Installed';
+                const SHELL_BOUND_ATTR = 'data-costerly-processing-shell-bound-v43';
+                const GUARD_BOUND_ATTR = 'data-costerly-upload-interaction-bound-v43';
+                const INSTALLED_FLAG = '__costerlyUploadInteractionGuardsV43Installed';
                 const RUNTIME_KEY = '__costerlyUploadInteractionRuntime';
-                const RUNTIME_VERSION = 'v42';
+                const RUNTIME_VERSION = 'v43';
                 const ELAPSED_STARTED_AT_KEY = '__costerlyProcessingElapsedStartedAtV5';
                 const ELAPSED_TIMER_KEY = '__costerlyProcessingElapsedTimerV5';
                 const LAST_ELAPSED_SECONDS_KEY = '__costerlyLastProcessingElapsedSecondsV5';
@@ -4517,7 +4517,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         // page count is already a deterministic signal here.
                         const preparationSpan = Math.min(24, 20 + pageCount * 2);
                         // Reserve the majority of even a small job for model work.
-                        const expectedPreparationSeconds = Math.max(8, pageCount * 1.25);
+                        const expectedPreparationSeconds = Math.max(8, pageCount * 1.5);
                         // Fusion has not told us the request shape yet. Keep
                         // a page-shaped, zero-origin movement that approaches
                         // its preparation share without reaching a flat cap.
@@ -4544,29 +4544,51 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     const gap = Math.max(0, fullLapElapsedSeconds - (state.lastTick ?? fullLapElapsedSeconds));
                     state.lastTick = fullLapElapsedSeconds;
                     const measured = plan.remaining?.[activeStageId];
+                    // Extra work may not appear in the forecast. Give it a real
+                    // place on the same clock and ignore stale earlier receipts.
+                    const membership = plan.stages.findIndex(item => item.id === 'membership_review');
                     const saving = plan.stages.findIndex(item => item.id === 'saving');
-                    const index = activeStageId === 'registry_done' ? saving : activeStageIndex;
-                    const forward = index >= (state.lastIndex ?? 0) && index >= 0;
+                    const short = totalDuration <= 60;
+                    const order = {
+                        coverage: membership - .75, visual_check: membership - .5,
+                        role_check: membership - .25, focus: saving - .75,
+                        renders: saving - .5, registry_done: saving - .25
+                    };
+                    const index = order[activeStageId] ?? activeStageIndex;
                     if (activeStageId !== state.observedStageId &&
-                        (forward || (index < 0 && measured) || !state.observedStageId)) {
+                        (index >= (state.lastIndex ?? 0) || !state.observedStageId)) {
                         state.observedStageId = activeStageId;
                         state.observedCompletedSeconds = fullLapElapsedSeconds;
-                        state.lastIndex = Math.max(index, state.lastIndex ?? 0);
-                        const i = state.lastIndex;
+                        state.lastIndex = Math.max(0, index);
+                        const i = Math.ceil(state.lastIndex);
                         const after = stageDurations.slice(i+1).reduce((a,b) => a+b, 0);
+                        const current = stageDurations[i] || 0;
                         const nextStageFloor = 100 * (1 - after / totalDuration);
-                        const current = stageDurations[i];
-                        const short = totalDuration <= 60;
                         const floor = Math.max(0, nextStageFloor - 100 * current / totalDuration);
-                        // With no samples, allow half a batch of timing uncertainty
-                        // before spending the remaining review budget.
                         const margin = activeStageId.startsWith('discovery_') ? current * .5 : 0;
-                        state.stageExpectedSeconds = measured?.[0] ?? (current + after + margin);
-                        state.reserve = measured?.[1] ?? after;
-                        // Reserve 99 for the real transition to File Review.
-                        state.stageCeiling = 98.9;
-                        // Short jobs may finish Discovery much earlier than estimated.
+                        // A registry forecast of a few seconds omits optional review,
+                        // persistence and rendering. Estimate the remaining lap from
+                        // observed elapsed time at each receipt. Adjust speed only.
+                        const share = {
+                            coverage: .30, visual_check: .33, role_check: .40,
+                            membership_review: .50, registry_assembly: .60,
+                            focus: .68, renders: .76, registry_done: .85, saving: .90
+                        }[activeStageId];
+                        const elapsed = fullLapElapsedSeconds;
+                        const estimate = share ? elapsed * (1 - share) / share : 0;
+                        const late = share && (!short || elapsed > totalDuration * .7 || index >= saving - .75);
+                        state.stageExpectedSeconds = late
+                            ? Math.max(estimate, measured?.[0] ?? current + after)
+                            : measured?.[0] ?? (current + after + margin);
+                        state.reserve = late
+                            ? Math.max(estimate * .55, measured?.[1] ?? 0)
+                            : measured?.[1] ?? after;
+                        // Only actual finalization may display 98 or 99.
+                        state.stageCeiling = 97.95;
                         state.catchUp = short && activeStageId === 'membership_review' ? floor : 0;
+                        if (short && activeStageId === 'saving') {
+                            state.catchUp = Math.min(90, floor, (state.position ?? state.highestPercent) + 12);
+                        }
                         state.origin = state.position ?? state.highestPercent;
                         state.speed ??= 100 / totalDuration;
                         state.position ??= state.highestPercent;
@@ -4578,7 +4600,10 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     for (let step = steps - 1; step >= 0; step--) {
                         const age = Math.max(0, fullLapElapsedSeconds - step * dt - state.observedCompletedSeconds);
                         const remaining = Math.max(4, state.reserve, state.stageExpectedSeconds - age);
-                        const desired = Math.max(0, state.stageCeiling - state.position) / remaining;
+                        const headroom = (state.stageCeiling - state.position) *
+                            (short && state.lastIndex < membership
+                                ? Math.min(1, Math.max(.25, (70 - state.position) / 25)) : 1);
+                        const desired = Math.max(0, headroom) / remaining;
                         state.speed += (desired - state.speed) * (1 - Math.exp(-dt / Math.min(3, remaining * .2)));
                         state.position = Math.min(state.stageCeiling,
                             Math.max(state.origin + (state.catchUp - state.origin) * Math.min(1, age), state.position) + state.speed * dt);
