@@ -103,6 +103,32 @@ def test_non_front_ada_veneer_panels_are_included_and_selected_fronts_override_s
     assert result['area_m2']==2.12 and result['parts'][0]['part_id']==panel['part_id']
 
 
+def test_coating_uses_confirmed_sheet_surface_per_object_and_part():
+    plan = coating_plan('plywood')
+    front = plan['front_panel_groups']['o'][0]['part_sources'][0]
+    source = [{'raw_agent_json': {'facts': {
+        'material_role': 'internal_sheet', 'family': 'plywood', 'specification': {'thickness_mm': 20},
+        'part_sources': [dict(front, part_id=key, role='cabinet_shelf') for key in ('a', 'b')],
+    }}}]
+
+    def sheet(key, surface, oid='o'):
+        return {'purchase_kind': 'sheet', 'selection_key': 'plywood|thickness=20',
+                'label_specifications': {'surface': surface},
+                'allocations': [{'object_id': oid, 'part_id': key}]}
+
+    def coated(*lines):
+        plan['lines'] = list(lines)
+        return {row['part_id'] for row in calculate(plan, source_lines=source)['parts']}
+
+    ready = 'laminated_two_sided'
+    door = front['part_id']
+    assert coated(sheet('a', ready), sheet('b', 'raw'), sheet('b', ready, 'other')) == {door, 'b'}
+    assert coated(sheet('a', 'raw'), sheet('b', ready)) == {door, 'a'}
+    assert coated(sheet(door, ready), sheet('a', ready), sheet('b', ready)) == set()
+    assert coated(sheet('a', 'raw'), sheet('a', ready), sheet('b', None)) == {door, 'a', 'b'}
+    assert coated(sheet('a', ready), sheet('a', ready)) == {door, 'b'}
+
+
 def test_mdf_front_and_plywood_body_keep_both_recipes_in_shared_details():
     from ui.object_detail_view import coating_details_html, coating_detail_rows, work_detail_rows_html
     from xml.etree import ElementTree as ET

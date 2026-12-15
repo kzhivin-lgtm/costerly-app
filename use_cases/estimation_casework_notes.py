@@ -134,7 +134,7 @@ def rail_count(findings, requirements, *, closed_views=()):
 
 
 def niche_dimensions(requirements):
-    widths, heights, captions, quantities = {}, {}, [], set()
+    widths, heights, captions, quantities = {}, {}, {}, set()
     # Some readers emit one dimension caption and separate role fragments of that same quote.
     fragments = {}
     for item in requirements:
@@ -156,7 +156,9 @@ def niche_dimensions(requirements):
                                        + r"\s*" + _UNIT, quote, re.I))
             if len(triples) == 1:
                 m = triples[0]
-                captions.append(([_mm(m[i], m[4]) for i in (1,2,3)], req["source_ref"]))
+                # Multiple requirements can quote one caption for different roles.
+                # Keep distinct quotes and independent sources ambiguous.
+                captions[req["source_ref"], quote] = [_mm(m[i], m[4]) for i in (1, 2, 3)]
         match = re.fullmatch(rf"\s*({_NUMBER})\s*{_UNIT}\s*", quote, re.I)
         if req.get("kind") != "dimension" or not match:
             continue
@@ -177,7 +179,7 @@ def niche_dimensions(requirements):
             heights[mm] = req["source_ref"]
     if len(captions) != 1 or len(widths) != 1 or len(heights) != 1 or len(quantities) > 1:
         return None
-    values, caption = captions[0]
+    ((caption, _), values), = captions.items()
     width, height = next(iter(widths)), next(iter(heights))
     for axis in (width, height):
         if axis not in values:

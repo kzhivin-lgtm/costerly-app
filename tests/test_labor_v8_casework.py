@@ -340,6 +340,32 @@ def test_wardrobe_linked_labels_need_owner_location_scale_and_unique_total():
     assert not tiers()
 
 
+def test_niche_repeated_caption_preserves_roles_and_rejects_conflicts():
+    text = "Niche with door and shelves 80x45x18 cm"
+    caption = note(text, "carcass_side")
+    shelf = note(text, "cabinet_shelf", kind="other")
+    door = note(text, "door_front", kind="other")
+    axes = [note("450 mm", "door_front", value="Width", ref="w"),
+            note("800 mm", "door_front", value="Height", ref="h")]
+    rows = [caption, shelf, door, *axes]
+    expected = (450, 800, 180, ["ocr", "w", "h"], None)
+    assert niche_dimensions(rows) == expected
+    assert niche_dimensions(list(reversed(rows))) == expected
+    assert niche_dimensions(rows + [dict(shelf, quantity=3)]) == (*expected[:4], 3)
+    assert not niche_dimensions(rows + [dict(shelf, quantity=3), dict(shelf, quantity=4)])
+    assert not niche_dimensions(rows + [note(text, "door_front", "cabinet_shelf", ref="other")])
+    assert not niche_dimensions(rows + [note(text.replace("18 cm", "20 cm"), "door_front", "cabinet_shelf")])
+    assert not niche_dimensions([caption, shelf, dict(door, source_ref="other"), *axes])
+
+    obj = dict(blocks=[], shared_parts=[dict(id="s", role="fixed_open_shelf",
+                                            parts=[dict(role="fixed_open_shelf", quantity=1)], review=[])])
+    add_casework_fittings(dict(objects={"o": obj}), dict(understanding={"o": dict(source_requirements=rows)}), {})
+    parts = obj["shared_parts"][0]["parts"]
+    assert [(p["role"], p["quantity"]) for p in parts] == [
+        ("cabinet_shelf", 3), ("fixed_panel", 2), ("door_front", 1), ("hinge", 2)]
+    assert parts[0]["dimensions"]["width"]["mm"] == 180
+
+
 def test_split_niche_caption_requires_same_source_and_independent_axes():
     rows = [note("Ниша с полками и дверкой 70x40x15 см","fixed_panel"),
             note("с полками","cabinet_shelf",kind="other"),

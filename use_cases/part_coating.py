@@ -65,6 +65,26 @@ def _material_effects(source, finish):
     return multiplier, [name for name, _ in effects]
 
 
+def _laminated_plywood_ids(plan, object_id):
+    """Exclude only parts whose purchased sheets all confirm factory lamination."""
+    from use_cases.material_engine import allocation_part_id
+
+    laminated, other = set(), set()
+    for line in plan.get('lines', ()):
+        if line.get('purchase_kind') != 'sheet':
+            continue
+        spec = line.get('label_specifications') or {}
+        family = spec.get('material_family') or str(line.get('selection_key', '')).partition('|')[0]
+        ready = family in {'plywood', 'plywood_special'} and spec.get('surface') == 'laminated_two_sided'
+        target = laminated if ready else other
+        for allocation in line.get('allocations', ()):
+            if allocation.get('object_id') == object_id:
+                part_id = allocation_part_id(allocation)
+                if part_id:
+                    target.add(part_id)
+    return laminated - other
+
+
 def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, machinery=None, route_choice=None):
     """Return a reproducible recipe audit, with unknown geometry kept unknown."""
     groups = front_panel_controls(plan, source_lines, object_id)
@@ -98,6 +118,7 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
         if isinstance(raw, dict):
             sources.update({s['part_id']: s for s in (raw.get('facts') or {}).get('part_sources', ())})
     object_quantity = Decimal(str((plan.get('object_quantities') or {}).get(object_id, 1)))
+    laminated = _laminated_plywood_ids(plan, object_id)
     rows, issues, material_issues, seen = [], [], [], set()
     areas = {key: Decimal(0) for key in RECIPES}
     material_totals = {key: Decimal(0) for key in RECIPES}
@@ -107,7 +128,7 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
             continue
         local = {s['part_id']: s for s in group.get('part_sources', ())}
         for part_id in group['part_ids']:
-            if part_id in seen:
+            if part_id in seen or part_id in laminated:
                 continue
             seen.add(part_id)
             source = local.get(part_id) or sources.get(part_id) or {}
