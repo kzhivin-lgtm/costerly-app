@@ -228,3 +228,18 @@ def test_finish_change_refreshes_coating_only_and_reopen_is_idempotent(monkeypat
     third,changed=estimation._full_cost_summary(None,estimate_id='e',obj=obj,lines=saved,
                                               material_batch=0,context=context,persist=False)
     assert not changed and third==second
+
+
+def test_editing_sheet_groups_keeps_unfinished_backing_out_of_lacquer():
+    plan = coating_plan("plywood")
+    base = calculate(plan)
+    front = plan["front_panel_groups"]["o"][0]["part_sources"][0]
+    back = dict(front, part_id="back", role="carcass_back", unfinished_backing=True)
+    plinth = dict(front, part_id="base", role="plinth_visible_run", inherited_front_choice="plywood")
+    lines = [{"raw_agent_json": {"facts": {"family":"plywood", "material_role":"visible_sheet",
+                                           "specification":{"surface":"raw"}, "part_sources":[plinth]}}}]
+    initial = calculate(plan, source_lines=lines)
+    assert initial["area_m2"] == 2 * base["area_m2"]
+    plan["sheet_panel_groups"] = {"o": [dict(part_ids=[s["part_id"]], part_sources=[s], choice="plywood")
+                                        for s in [back, plinth]]}
+    assert calculate(plan, source_lines=lines)["area_m2"] == initial["area_m2"]

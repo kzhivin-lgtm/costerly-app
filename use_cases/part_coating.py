@@ -104,7 +104,15 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
             choice = 'veneered_mdf' if 'veneer' in surface else 'mdf' if surface in {'raw', ''} else None
         elif family in {'plywood', 'plywood_special'} and not surface:
             choice = 'plywood'
-        other = [s for s in fact.get('part_sources', ()) if s['part_id'] not in front_ids]
+        other = []
+        for part in fact.get('part_sources', ()):
+            if part['part_id'] in front_ids:
+                continue
+            inherited = part.get('inherited_front_choice')
+            if inherited:
+                groups.append({'choice': inherited, 'part_sources': [part], 'part_ids': [part['part_id']]})
+            else:
+                other.append(part)
         if choice and other:
             groups.append({'choice': choice, 'part_sources': other, 'part_ids': [s['part_id'] for s in other]})
     sources = {}
@@ -132,6 +140,10 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
                 continue
             seen.add(part_id)
             source = local.get(part_id) or sources.get(part_id) or {}
+            if source.get('unfinished_backing') and group['choice'] == 'plywood':
+                # The stock editor also lists ordinary 5 mm backing sheets.
+                # Opening a saved sheet group must not create a finish job.
+                continue
             dims = source.get('measurements') or source.get('dimensions') or {}
             values = [_positive((dims.get(axis) or {}).get('mm')) for axis in ('length', 'width', 'thickness')]
             # Saved source counts exclude layup layers and include assembly scope.

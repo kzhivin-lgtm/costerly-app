@@ -2053,7 +2053,8 @@ def build_material_plan(
                 compatible = tuple(
                     replace(candidate, candidate_id=f"{candidate.candidate_id}:variant:{variant_id}",
                             selection_key=selection_key,
-                            display_name=candidate.display_name if plywood_surface else f"{candidate.display_name}, {purchase_variant}",
+                            display_name=(candidate.display_name if plywood_surface or purchase_variant == "birch-bb-interior"
+                                          else f"{candidate.display_name}, {purchase_variant}"),
                             label_specifications={
                                 **dict(candidate.label_specifications or {}),
                                 **label_variant,

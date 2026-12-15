@@ -840,3 +840,86 @@ def test_veneer_override_keeps_explicit_dimensions_and_resolves_generic_stock():
             front_material_choices={"B01:door_front:001":"veneered_mdf"})
         assert demand["edge_runs"][0]["panel_thickness_mm"] == expected
         assert demand["edge_runs"][0]["tape_kind"] == "veneer"
+
+
+def _panel89(role, note=None, **extra):
+    panel = _part(role, **extra)
+    panel["dimensions"]["thickness"] = {"mm": 17, "basis": "construction_assumption", "refs": []}
+    if note:
+        panel["material_note"] = dict(basis="ocr_material_note", source_text=[note], refs=["page:1"])
+    return panel
+
+
+def _project89(*objects):
+    from use_cases.estimation_cb_material_demand import build_cb_material_facts
+    rows, source = [], {}
+    for i, parts in enumerate(objects, 1):
+        row = _input()
+        key = f"o{i}"
+        row["input_payload"]["object"]["object_id"] = key
+        rows.append(row)
+        source[key] = {"parts": parts}
+    catalogs = {"reference_positions": [
+        {"family_code": "plywood", "canonical_name": "Plywood, 18 mm, All-birch  B/B, interior dry",
+         "specifications": {"thickness": 18}},
+        {"family_code": "plywood", "canonical_name": "Laminated plywood 17 mm two-sided",
+         "specifications": {"thickness": 17, "surface": "laminated_two_sided"}},
+    ]}
+    facts = build_cb_material_facts(
+        parts_report={"stage": "Parts Check", "run_id": "run-1", "objects": source},
+        input_rows=rows, catalog_context={"company_id": "company-1", "catalogs": catalogs,
+                                         "families": {"plywood", "mdf_hdf", "plywood_special"}})
+    return [{s["role"]: m for m in f["materials"] for s in m["part_sources"]} for f in facts.values()]
+
+
+def test_plywood_finish_follows_visible_stock_and_compatible_grain_only():
+    face = _panel89("door_front", "Plywood")
+    side = _panel89("carcass_side", "Plywood", finish_surfaces=[{"finish": "wood_grain"}])
+    grain = _panel89("drawer_front", visual_stock={"surface": "wood_grain"})
+    cabinet, drawers, niche = _project89(
+        [face, side, _panel89("plinth_visible_run"), _panel89("carcass_top", "Plywood")],
+        [grain, _panel89("carcass_side")], [_panel89("door_front")])
+    for item in [cabinet["door_front"], cabinet["carcass_side"], cabinet["plinth_visible_run"], drawers["drawer_front"]]:
+        assert item["family"] == "plywood" and item["specification"]["thickness_mm"] == 18
+        assert "All-birch" in item["identity_hint"] and "B/B," in item["identity_hint"]
+    for item in [cabinet["carcass_top"], drawers["carcass_side"], niche["door_front"]]:
+        assert item["specification"] == {"thickness_mm": 17, "surface": "laminated_two_sided"}
+    assert drawers["drawer_front"]["part_sources"][0]["project_finish_refs"] == ["page:1"]
+    assert "material_note" not in grain and face["dimensions"]["thickness"]["mm"] == 17
+
+
+def test_side_with_own_finish_receives_face_stock_without_a_visual_cue():
+    finish = dict(_finish("Stained", scope="all_cabinets"), roles=["door_front", "carcass_side"])
+    side = _panel89("carcass_side", "Plywood", manufacturing_requirements=[finish])
+    cabinet, = _project89([side, _panel89("carcass_top", "Plywood")])
+    assert cabinet["carcass_side"]["part_sources"][0]["exterior_surface"]
+    assert cabinet["carcass_side"]["specification"]["thickness_mm"] == 18
+    assert cabinet["carcass_top"]["specification"]["surface"] == "laminated_two_sided"
+
+
+def test_inheritance_stops_at_incompatible_notes_and_specified_thickness():
+    face = _panel89("door_front", "Фанера")
+    face["dimensions"]["thickness"] = dict(mm=21, basis="printed_dimension", refs=["page:D21"])
+    grain = _panel89("drawer_front", visual_stock={"surface": "wood_grain"})
+    plain, _, other = _project89([face, _panel89("plinth_visible_run", "Two-sided laminated plywood")],
+                                 [_panel89("door_front", "MDF")], [grain])
+    assert plain["door_front"]["specification"]["thickness_mm"] == 21
+    assert "birch" not in str(plain["door_front"].get("identity_hint"))
+    assert plain["plinth_visible_run"]["specification"]["surface"] == "laminated_two_sided"
+    assert other["drawer_front"]["family"] == "mdf_hdf"
+    mixed, = _project89([face, _panel89("drawer_front", "MDF"), _panel89("plinth_visible_run")])
+    assert mixed["plinth_visible_run"]["specification"]["surface"] == "laminated_two_sided"
+
+
+def test_unfinished_five_mm_unifies_back_and_drawer_but_respects_explicit_hpl():
+    back = _panel89("carcass_back", "Plywood")
+    bottom = _panel89("drawer_box_bottom")
+    specified = _panel89("carcass_back", "Plywood 5 mm HPL")
+    for row in [back, bottom, specified]:
+        row["dimensions"]["thickness"]["mm"] = 5
+    stock, hpl = _project89([back, bottom], [specified])
+    for material in stock.values():
+        assert material["family"] == "plywood" and material["specification"] == {"thickness_mm": 5}
+        assert all(source["unfinished_backing"] for source in material["part_sources"])
+    assert hpl["carcass_back"]["family"] == "plywood_special"
+    assert hpl["carcass_back"]["identity_hint"] == "Plywood, 5 mm, HPL-faced"

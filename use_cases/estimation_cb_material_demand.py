@@ -224,7 +224,7 @@ def _plain_plywood_sizes(catalogs):
     return plain - other - {None}
 
 
-def _veneer_default(thickness):
+def _provisional_thickness(thickness):
     """Replace only missing or generic provisional stock, never a measured layer or matched sheet."""
     return (not _positive(thickness.get("mm")) or
             (thickness.get("basis") == "construction_assumption" and thickness.get("mm") == 17
@@ -501,8 +501,88 @@ def _mounting_requirement(source, quantity, materials):
     kit["part_sources"].append({**source, "quantity": quantity})
 
 
+_FRONT_PLYWOOD_MM = 18
+_FRONT_PLYWOOD_REASON = "Provisional exposed plywood thickness."
+_PLINTH_REASON = "Match the unambiguous front stock of this object."
+
+
+def _project_plywood(parts_report, aliases):
+    """A single documented wood finish can displace a visual veneer guess.
+
+    Use only the current document's explicitly specified fronts. Never infer
+    a project finish from another object's visual guess or catalog fallback.
+    """
+    refs, finishes = set(), set()
+    for obj in parts_report["objects"].values():
+        for req in obj.get("source_requirements", ()):
+            if not FRONT_PART_ROLES.intersection(req.get("roles") or ()):
+                continue
+            if req.get("kind") not in {"material", "finish"}:
+                continue
+            if req.get("polarity") != "required" or req.get("scope") == "located_feature":
+                return ()
+            if req["kind"] == "finish":
+                finishes.add(normalize_material_phrase(req.get("quote") or req.get("value") or ""))
+            else:
+                rule = material_rule_for_text(req.get("quote") or "")
+                if not rule or rule.family != "plywood":
+                    return ()
+        for part in obj.get("parts", ()):
+            if part["role"] not in FRONT_PART_ROLES:
+                continue
+            family, spec, notes, ids = _source_material(part.get("dimensions", {}), aliases, part.get("material_note"))
+            if not notes:
+                continue
+            if (family != "plywood" or spec.get("surface") not in (None, "raw")
+                    or _PLYWOOD_COATING.search(" ".join(notes))):
+                return ()
+            if _SPECIFIC_PLYWOOD.search(" ".join(notes)) or re.search(r"\boil\b|масл|שמן", " ".join(notes), re.I):
+                return ()
+            refs.update(ids)
+    if len(finishes) > 1 or any(re.search(r"oil|масл|שמן|paint|краск|эмал|צבע|без лак|unfinish", f) for f in finishes):
+        return ()
+    return tuple(sorted(refs))
+
+
+def _common_front(groups, choices):
+    """A plinth with its own specification or multiple possible finishes stays independent."""
+    if not groups:
+        return None
+    stocks = {}
+    for group in groups:
+        selected = choices.get(group["id"])
+        choice = selected if selected and selected != "source" else group.get("source_choice")
+        if choice not in FRONT_MATERIALS:
+            return None
+        _, family, spec = FRONT_MATERIALS[choice]
+        if not selected or selected == "source":
+            spec = group["specification"]
+        stocks[choice, tuple(sorted(spec.items()))] = (choice, family, spec)
+    return next(iter(stocks.values())) if len(stocks) == 1 else None
+
+
+_SPECIFIC_PLYWOOD = re.compile(r"\b(?:birch|okoume|bamboo|poplar|pine|exterior|marine|grade|бер[её]з\w*|сорт\w*|ליבנה|[abc]+/[abc]+)\b", re.I)
+
+
+def _has_standard_laminate(catalogs):
+    for row in (catalogs or {}).get("reference_positions", ()):
+        spec = row.get("specifications") or {}
+        if (row.get("family_code") == "plywood" and spec.get("surface") == _DEFAULT_PANEL_SURFACE
+                and spec.get("thickness", spec.get("thickness_mm")) == _DEFAULT_PANEL_THICKNESS_MM):
+            return True
+    return False
+
+
+def _birch_stock(catalogs):
+    """Bind both the sheet format and its live price to the same reference position."""
+    return next((x["canonical_name"] for x in (catalogs or {}).get("reference_positions", ())
+                 if x.get("family_code") == "plywood"
+                 and re.fullmatch(r"Plywood, 18 mm, All-birch\s+B/B, interior dry", x.get("canonical_name") or "", re.I)), None)
+
+
 def build_cb_material_demand(*, parts_report, input_row, allowed_material_families, catalog_names=(),
-                             family_alias_context=None, mirror_offers=(), front_material_choices=None, catalogs=None):
+                             family_alias_context=None, mirror_offers=(), front_material_choices=None, catalogs=None,
+                             project_plywood=(), plinth_stock=None):
     """Emit a requirement for every identified part, retaining provisional evidence."""
     family_alias_context = family_alias_context or {}
     payload = input_row["input_payload"]
@@ -551,6 +631,8 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             "evidence_refs": ["image:" + mount["view_id"]],
         }, ceil(copies * object_quantity), materials)
     plain_plywood_sizes = None
+    birch_stock = _birch_stock(catalogs)
+    standard_laminate = _has_standard_laminate(catalogs)
     source_part_count = 0
     for scope_id, scope in scopes:
         assumptions.extend(f"{scope_id}: {note}" for note in scope.get("review", ()))
@@ -608,9 +690,17 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             exterior_surface = row["role"] not in _INTERNAL_CARCASS_ROLES and not row.get("source_exclusions") and (
                 visible_detail(row) or observed or (row["role"] == "carcass_side" and exterior_side_pair)
             )
+            finish_requests = _panel_finish_requests(row, exterior_finish, exterior_surface)
+            # A specified finish on the side itself is evidence of exposure,
+            # even if the visual stage could not classify its face.
+            if (row["role"] == "carcass_side" and source_family == "plywood"
+                    and not row.get("source_exclusions") and any(
+                        "carcass_side" in (r.get("roles") or ()) and r.get("scope") == "all_cabinets"
+                        and re.search(r"тониров|морилк|лак\b|\bstain(?:ed)?\b|lacquer|varnish|לכה", _finish_text(r), re.I)
+                        for r in finish_requests)):
+                exterior_surface = True
             if exterior_surface:
                 part_source["exterior_surface"] = True
-            finish_requests = _panel_finish_requests(row, exterior_finish, exterior_surface)
             if exterior_finish is not None and exterior_finish in finish_requests:
                 part_source["exterior_finish"] = {
                     "requirement_id": exterior_finish.get("id"),
@@ -637,16 +727,22 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             thickness = measurements.get("thickness", {})
             default_backing = (
                 role == "backing_sheet" and not notes and not source_family
-                and _BACKING_FAMILY in allowed_material_families
+                and ("plywood" in allowed_material_families or _BACKING_FAMILY in allowed_material_families)
                 and (not _positive(thickness.get("mm")) or thickness.get("mm") == STANDARD_BACKING_THICKNESS_MM
                      or thickness.get("basis") == "construction_assumption")
             )
-            if default_backing:
+            explicit_hpl = (role == "backing_sheet" and _BACKING_FAMILY in allowed_material_families
+                            and source_family in {"plywood", _BACKING_FAMILY}
+                            and thickness.get("mm") == STANDARD_BACKING_THICKNESS_MM
+                            and re.search(r"\bhpl\b", " ".join(notes), re.I))
+            if explicit_hpl:
                 preferences = (_BACKING_FAMILY,)
+            if default_backing:
+                preferences = ("plywood", _BACKING_FAMILY)
                 if not _positive(thickness.get("mm")) or thickness.get("basis") == "construction_assumption":
                     measurements["thickness"] = {
                         "mm": STANDARD_BACKING_THICKNESS_MM, "basis": "construction_assumption",
-                        "reason": "Standard finished plywood for cabinet backs and drawer bottoms.",
+                        "reason": "Standard plywood for cabinet backs and drawer bottoms.",
                     }
             visual_stock = row.get("visual_stock", {})
             kitchen_face = kitchen and role == "visible_sheet"
@@ -654,7 +750,20 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                               and not notes and not unit and visual_stock.get("surface") == "wood_grain"
                               and visual_stock.get("material", VENEERED_MDF) == VENEERED_MDF
                               and "mdf_hdf" in allowed_material_families)
-            if acrylic_mdf:
+            inherit_project = (project_plywood and visible_veneer and row["role"] in FRONT_PART_ROLES
+                               and not finish_requests and not row.get("source_exclusions")
+                               and not row.get("sheet_layup") and "plywood" in allowed_material_families)
+            plinth = (plinth_stock if row["role"] in PLINTH_MATERIAL_ROLES and not notes
+                      and not finish_requests and not row.get("source_exclusions") and not unit else None)
+            if inherit_project:
+                visible_veneer = False
+                preferences = ("plywood",)
+                part_source["project_finish_refs"] = list(project_plywood)
+            elif plinth:
+                finish_choice, plinth_family, material_spec = plinth
+                preferences = (plinth_family,)
+                part_source["inherited_front_choice"] = finish_choice
+            elif acrylic_mdf:
                 visible_veneer = False
                 default_backing = False
                 preferences = ("mdf_hdf",)
@@ -684,9 +793,21 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 glass_parts.append(glass)
                 continue
             choice = (front_material_choices or {}).get(part_id)
+            visible_plywood = (family == "plywood" and (inherit_project or plinth
+                                or (exterior_surface and source_family == "plywood"))
+                                and material_spec.get("surface") in (None, "raw")
+                                and not _PLYWOOD_COATING.search(" ".join(notes)) and not choice and not acrylic)
+            if not row.get("sheet_layup") and _provisional_thickness(thickness):
+                if plinth and material_spec.get("thickness_mm"):
+                    measurements["thickness"] = dict(mm=material_spec["thickness_mm"], basis="construction_assumption",
+                                                     refs=[], reason=_PLINTH_REASON)
+                elif visible_plywood:
+                    measurements["thickness"] = dict(mm=_FRONT_PLYWOOD_MM, basis="construction_assumption",
+                                                     refs=[], reason=_FRONT_PLYWOOD_REASON)
             veneered = visible_veneer or str(material_spec.get("surface", "")).startswith("veneer_")
             if (veneered and not choice and not acrylic_mdf and not row.get("sheet_layup")
-                    and _veneer_default(thickness)):
+                    and not (plinth and material_spec.get("thickness_mm"))
+                    and _provisional_thickness(thickness)):
                 measurements["thickness"] = {
                     "mm": _VENEER_DEFAULT_MM, "basis": "construction_assumption", "refs": [],
                     "reason": _VENEER_THICKNESS_REASON,
@@ -725,7 +846,14 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 spec["model_series"] = "coat hook"
             default_panel=(family==_DEFAULT_PANEL_FAMILY and not notes and not source_family
                            and role in {"carcass_sheet","internal_sheet","visible_sheet","worktop_substrate"}
-                           and not default_backing and not visible_veneer)
+                           and not default_backing and not visible_veneer and not plinth and not inherit_project)
+            # A general carcass plywood note and the standard laminate can share
+            # one cut plan only when the catalog has that finished stock.
+            if (role == "carcass_sheet" and source_family == "plywood" and not exterior_surface
+                    and thickness_mm == _DEFAULT_PANEL_THICKNESS_MM and not material_spec.get("surface")
+                    and not finish_requests and not _PLYWOOD_COATING.search(" ".join(notes))
+                    and not _SPECIFIC_PLYWOOD.search(" ".join(notes)) and standard_laminate):
+                spec["surface"] = _DEFAULT_PANEL_SURFACE
             if default_panel:
                 spec["surface"]=_DEFAULT_PANEL_SURFACE
                 if not _positive(thickness_mm):thickness_mm=_DEFAULT_PANEL_THICKNESS_MM
@@ -737,12 +865,18 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 name = row["material_note"]["canonical_name_hint"]
             plain_worktop = (row["role"] == "tabletop" and not notes and has_sheet_geometry
                              and any(cue["finish"] == "plain" for cue in row.get("finish_surfaces", ())))
-            if (family == "plywood" and source_family == "plywood" and row["role"] in FRONT_PART_ROLES
-                    and not spec.get("surface") and not _PLYWOOD_COATING.search(" ".join(notes))):
+            premium = (visible_plywood and thickness_mm == _FRONT_PLYWOOD_MM
+                       and birch_stock and not _SPECIFIC_PLYWOOD.search(" ".join(notes)))
+            if visible_plywood:
                 if plain_plywood_sizes is None:
                     plain_plywood_sizes = _plain_plywood_sizes(catalogs or {})
-                if thickness_mm not in plain_plywood_sizes:
+                if premium:
+                    identity_hint = birch_stock
+                    spec.pop("surface", None)
+                elif thickness_mm not in plain_plywood_sizes:
                     spec["surface"] = "raw"
+                if row["role"] not in FRONT_PART_ROLES:
+                    part_source.setdefault("inherited_front_choice", "plywood")
             if family == "mdf_hdf" and not material_refs and (
                     plain_worktop or role in {"carcass_sheet", "backing_sheet", "internal_sheet", "worktop_substrate"}):
                 spec.update(board_type="hdf" if role == "backing_sheet" else "mdf", surface="raw")
@@ -791,7 +925,13 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             if default_panel and not choice and not acrylic:
                 name = "Laminated plywood"
                 identity_hint = None
-            if default_backing:
+            coated_backing = (default_backing or explicit_hpl) and family == _BACKING_FAMILY
+            if (role == "backing_sheet" and family == "plywood" and not finish_requests
+                    and thickness_mm == STANDARD_BACKING_THICKNESS_MM):
+                part_source["unfinished_backing"] = True
+            if default_backing and not coated_backing:
+                name, identity_hint = "Plywood backing", None
+            if coated_backing:
                 name = "White single-sided HPL plywood backing"
                 identity_hint = _BACKING_CATALOG_NAME
             layup = row.get("sheet_layup") if visible_veneer and has_sheet_geometry else None
@@ -814,8 +954,10 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 if _positive(length.get("mm")):
                     spec["depth_mm"] = length["mm"]
             variant = row.get("colour_temperature_k") if unit == "m" else None
-            if default_backing:
+            if coated_backing:
                 variant = "white"
+            elif premium:
+                variant = "birch-bb-interior"
             finish_group = visual_stock.get("finish_group") if visible_veneer else None
             if acrylic_mdf and not choice:
                 finish_group = normalize_material_phrase(acrylic[0].get("quote") or acrylic[0]["value"])
@@ -865,7 +1007,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 if identity_hint:
                     materials[key]["identity_hint"] = identity_hint
                 if variant:
-                    materials[key]["purchase_variant"] = variant if default_backing else f"{variant}K"
+                    materials[key]["purchase_variant"] = variant if coated_backing or premium else f"{variant}K"
                 if finish_group:
                     materials[key]["finish_group"] = finish_group
             material = materials[key]
@@ -968,24 +1110,28 @@ def build_cb_material_facts(*, parts_report, input_rows, catalog_context, object
     catalog_names = [(position.get("family_code"), set(normalize_material_phrase(position.get("canonical_name")).split()))
                      for position in catalog_context["catalogs"].get("reference_positions", ())
                      if position.get("family_code") in allowed]
+    project_plywood = _project_plywood(parts_report, catalog_context.get("family_alias_context") or {})
     for row in input_rows:
         item = build_cb_material_demand(parts_report=parts_report, input_row=row, allowed_material_families=allowed,
                                        catalog_names=catalog_names,
                                        family_alias_context=catalog_context.get("family_alias_context"),
                                        mirror_offers=catalog_context["catalogs"].get("finished_mirror_offers", ()),
-                                       catalogs=catalog_context["catalogs"])
+                                       catalogs=catalog_context["catalogs"], project_plywood=project_plywood)
         if item["company_id"] != catalog_context["company_id"] or item["object_id"] in facts:
             raise ValueError("Parts costing requires matching catalog tenant and unique object inputs")
         groups = front_material_groups(item["materials"])
         choices = (front_panel_choices or {}).get(item["object_id"], {})
         selected = front_choices_by_part(groups, choices)
         effective = item
-        if selected:
+        plinth_stock = (_common_front(groups, choices)
+                        if any(part["component_role"] in PLINTH_MATERIAL_ROLES for part in item["parts"]) else None)
+        if selected or plinth_stock:
             effective = build_cb_material_demand(
                 parts_report=parts_report, input_row=row, allowed_material_families=allowed,
                 catalog_names=catalog_names, family_alias_context=catalog_context.get("family_alias_context"),
                 mirror_offers=catalog_context["catalogs"].get("finished_mirror_offers", ()),
                 front_material_choices=selected, catalogs=catalog_context["catalogs"],
+                project_plywood=project_plywood, plinth_stock=plinth_stock,
             )
         facts[item["object_id"]] = classify_front_materials(item, effective, groups, choices)
         run_ids.add(item["run_id"])
@@ -1066,10 +1212,11 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
                 original = source["dimensions"]
                 updated = {axis: value for axis, value in dimensions.items()
                            if _positive(value.get("mm")) and not _positive(original.get(axis, {}).get("mm"))}
-                if (dimensions.get("thickness", {}).get("reason") == _VENEER_THICKNESS_REASON
+                if (dimensions.get("thickness", {}).get("reason") in {
+                        _VENEER_THICKNESS_REASON, _PLINTH_REASON, _FRONT_PLYWOOD_REASON}
                         and dimensions["thickness"].get("mm") != original.get("thickness", {}).get("mm")):
                     updated["thickness"] = dimensions["thickness"]
-                if (material.get("identity_hint") == _BACKING_CATALOG_NAME
+                if (material.get("material_role") == "backing_sheet" and "thickness" in dimensions
                         and original.get("thickness", {}).get("basis") == "construction_assumption"
                         and original["thickness"].get("mm") != dimensions["thickness"]["mm"]):
                     updated["thickness"] = dimensions["thickness"]
