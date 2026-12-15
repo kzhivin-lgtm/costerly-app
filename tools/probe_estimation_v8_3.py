@@ -62,7 +62,7 @@ Express any physical measurement in millimetres. Keep operating-front counts
 for the Front stage and assembly dimensions for Geometry. Separate visible
 material cues from unconfirmed substrate or finish.
 Return JSON only:
-{"islands":{"view_id":"projection"},"understanding":{"object_id":{"name":"...",
+{"views":[{"view_id":"...","projection":"...","content":"..."}],"understanding":{"object_id":{"name":"...",
 "description":"...","characteristics":["..."]}}}"""
 MAX_FINISH_SURFACES = 24
 VISIBLE_FINISH = """
@@ -209,7 +209,8 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
         content.extend(images[vid][:2])
 
     def bind(raw):
-        from tools.estimation_understanding_contract import canonical_projection
+        from tools.estimation_understanding_contract import canonical_projection, unpack_views
+        raw = unpack_views(raw, views, PROJECTIONS)
         supplied_projections = raw["islands"]
         supplied_understanding = raw["understanding"]
         if (not isinstance(supplied_projections, dict) or not isinstance(supplied_understanding, dict)

@@ -82,16 +82,42 @@ def test_actual_island_request_uses_separate_exact_content_ids():
     views, result, _, detection = scene("Front elevation")
     def invoke(stage, request, bind):
         schema = request["output_config"]["format"]["schema"]
-        content = schema["properties"]["view_content"]
-        assert "view_content" in schema["required"]
-        mapping = {"inside":"Interior", "outside":"Exterior"}
-        validate(mapping, content)
-        for bad in ({"inside":"Interior"}, dict(mapping, extra="Context"), dict(mapping, inside="Top view")):
+        layout = schema["properties"]["views"]
+        assert "views" in schema["required"]
+        assert layout["type"] == "array"
+        rows = [dict(view_id="inside", projection="Other", content="Interior"),
+                dict(view_id="outside", projection="Front elevation", content="Exterior")]
+        validate(rows, layout)
+        for bad in (dict(rows[0], view_id="foreign"), dict(rows[0], content="Top view"),
+                    dict(rows[0], projection="Interior"), {"view_id":"inside","projection":"Other"}):
             with pytest.raises(ValidationError):
-                validate(bad, content)
-        return bind(dict(result, view_content=mapping, understanding={}))
+                validate([bad, rows[1]], layout)
+            with pytest.raises(ValueError):
+                bind(dict(views=[bad, rows[1]], understanding={}))
+        for bad in (rows[:1], rows + rows[:1], [rows[0], rows[0]], None):
+            with pytest.raises(ValueError):
+                bind(dict(views=bad, understanding={}))
+        with pytest.raises(ValueError):
+            bind(dict(views=rows, islands={}, understanding={}))
+        return bind(dict(views=rows, understanding={}))
     actual = classify_islands(invoke, views, {}, detection, include_worktop_cutouts=True)
-    assert actual["view_content"]["inside"] == "Interior"
+    assert actual["view_content"] == {"inside":"Interior", "outside":"Exterior"}
+    assert actual["islands"] == {"inside":"Other", "outside":"Front elevation"}
+    assert "views" not in actual
+
+
+@pytest.mark.parametrize("count", [6, 20, 100])
+def test_view_contract_defines_each_classification_enum_only_once(count):
+    from tools.estimation_understanding_contract import response_schema
+    from tools.estimation_view_roles import CONTENT
+    views = {f"v{i}": {} for i in range(count)}
+    schema = response_schema(views, {"one": []}, PROJECTIONS, {"door"}, 24,
+                             finishes=True, view_content=True)
+    fields = schema["properties"]["views"]["items"]["properties"]
+    assert set(fields["view_id"]["enum"]) == set(views)
+    assert set(fields["projection"]["enum"]) == PROJECTIONS
+    assert set(fields["content"]["enum"]) == set(CONTENT)
+    assert set(schema["properties"]) == {"views", "understanding"}
 
 
 @pytest.mark.parametrize("quote", ["Шкаф. Фанера.", "Plywood", "MDF"])

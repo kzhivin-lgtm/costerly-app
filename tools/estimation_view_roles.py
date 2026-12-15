@@ -4,7 +4,8 @@ import re
 
 CONTENT = ("Exterior", "Interior", "Construction detail", "Context", "Unknown")
 CONTENT_PROMPT = """
-Also supply view_content for every view. Classify what is shown separately
+Return one row in views per supplied view_id, exactly once. Use content to
+classify what is shown separately
 from the geometric projection. Exterior shows the outside/closed product,
 Interior its internal arrangement, Construction detail a local assembly,
 Context the surroundings, Unknown if ambiguous. An interior elevation can
