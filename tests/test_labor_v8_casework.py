@@ -411,8 +411,9 @@ def test_pending_interior_does_not_change_exterior_wardrobe_eligibility():
 @pytest.mark.parametrize("case", ["matching", "no_handle", "different_position", "conflicting", "no_peer"])
 def test_pending_bay_needs_matching_drawer_and_pull(case):
     from use_cases.cycle_facts.raster_casework import _wardrobe_interior
+    from use_cases.estimation_cb_parts_coverage import _object_coverage
 
-    block, views, _ = _body(("hinged_door","hinged_door"), rows=1)
+    block, views, exterior = _body(("hinged_door","hinged_door"), rows=1)
     block["appearances"][0]["bbox"] = [0,0,600,700]
     cells = [dict(id="a",source="raster_cell",bbox=[50,50,345,180]),
              dict(id="b",source="raster_cell",bbox=[355,50,650,180])]
@@ -439,8 +440,13 @@ def test_pending_bay_needs_matching_drawer_and_pull(case):
     assert len(layout["drawer_bays"]) == len(block["interior_drawers"]) == count
     assert len(planner["non_grouped_front_observations"]) == 2-count
     if case=="matching":
-        assert block["drawer_evidence"] == {"inner:b":"inner:a"}
+        assert faces[1]["comparison_ref"] == "inner:a"
         assert faces[1]["original_role"] == "unresolved_front"
+        block["interior_layout"] = layout
+        planner["blocks"] = [block]
+        parts = _parts(block, views, exterior + faces)
+        coverage = _object_coverage(obj, dict(blocks=[dict(block_id="B", parts=parts)], shared_parts=[]))
+        assert [c["status"] for c in coverage["components"]] == ["represented", "represented"]
     else:
         assert faces[1]["role"] == "unresolved_front"
 

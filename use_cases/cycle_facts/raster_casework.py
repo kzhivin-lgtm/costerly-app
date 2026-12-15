@@ -265,9 +265,9 @@ def _wardrobe_interior(block, obj, views, read_image):
             grid["drawer_bays"].pop(cid, None)
             continue
         # Only original readings may serve as peers. Keep the inference and both contours auditable.
-        ref = f"{vid}:{cid}"
-        block.setdefault("drawer_evidence", {})[ref] = f'{vid}:{peers[0]["candidate_id"]}'
-        face.update(role="drawer", original_role="unresolved_front", role_basis="matching_drawer_in_row")
+        # The peer is a comparison, never an extra physical owner in count_refs.
+        face.update(role="drawer", original_role="unresolved_front", role_basis="matching_drawer_in_row",
+                    comparison_ref=f'{vid}:{peers[0]["candidate_id"]}')
         block.setdefault("interior_drawers", []).append(row)
         resolved.add(cid)
     if resolved:
