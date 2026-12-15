@@ -1245,13 +1245,13 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                     from use_cases.cycle_facts.registry import object_measurements
                     from tools.estimation_casework_geometry import critical_geometry_requests, finalize_critical_geometry
                     critical_nodes = critical_geometry_requests(result, measurements)
+                    source_measurements = [record for obj in detection["objects"]
+                                           for record in object_measurements(detection.get('cycle_facts', {}), obj)]
                     component_binding = resolve(invoke, source.get("inputs", ()), result, inventory,
                                                 views, images, measurements, provider_request, payload, parts=parts,
                                                 critical_nodes=critical_nodes,
-                                                source_measurements=[record for obj in detection["objects"]
-                                                    for record in object_measurements(
-                                                        detection.get('cycle_facts', {}), obj)])
-                    changed = finalize_critical_geometry(result, measurements,
+                                                source_measurements=source_measurements)
+                    changed = finalize_critical_geometry(result, measurements, source_measurements=source_measurements,
                         resolved=component_binding.get("critical_dimensions", ()))
                     if changed:
                         updated = run_geometry_parts(geometry / AUDIT_FILE, result, measurements, args.key, stock_notes=stock_notes)

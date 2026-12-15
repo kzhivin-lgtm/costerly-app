@@ -233,6 +233,84 @@ def test_front_knobs_are_not_wardrobe_rails():
     assert rail_count(rows, [], closed_views={"closed"}) == (3, ["open"], True)
 
 
+def test_wardrobe_gaps_are_per_row_and_independent_of_height():
+    block, views, faces = _body(("hinged_door",)*3, rows=2)
+    block["wardrobe"] = True
+    doors = [p for p in _parts(block, views, faces) if p["role"] == "door_front"]
+    for row in (doors[::2], doors[1::2]):
+        widths = [p["dimensions"]["length"]["mm"] for p in row]
+        assert sum(widths) + 2*5 == 1251
+        assert max(widths)-min(widths) == 1
+    block.pop("wardrobe")
+    assert all(p["dimensions"]["length"]["mm"] is None for p in _parts(block, views, faces)
+               if p["role"] == "door_front")
+
+
+def test_wardrobe_explicit_leaves_keep_their_dimensions():
+    from use_cases.estimation_cb_geometry_parts import casework_parts
+
+    block, views, faces = _body(("hinged_door",)*2, rows=1)
+    block["wardrobe"] = True
+    sizes = {k: dict(value_mm=v, method="printed_dimension")
+             for k,v in dict(width=1000, height=1100, depth=600).items()}
+    printed = {"v": [dict(axis="x", bounds=[0, 298*1000/900], value_mm=480, source_id="door"),
+                     dict(axis="y", bounds=[0, 98*1000/500], value_mm=1050, source_id="h")]}
+    rows = casework_parts(block, sizes, views, printed, faces)[0]
+    doors = [p["dimensions"] for p in rows if p["role"] == "door_front"]
+    assert [d["length"]["mm"] for d in doors] == [480, 515]
+    assert [d["width"]["mm"] for d in doors] == [1050, 1050]
+    assert doors[0]["length"]["basis"] == "printed_dimension"
+    solo, views, faces = _body(("hinged_door",), rows=1)
+    solo["wardrobe"] = True
+    door, = [p for p in _parts(solo, views, faces) if p["role"] == "door_front"]
+    assert door["dimensions"]["length"]["mm"] == 1251
+
+
+def test_wardrobe_linked_labels_need_owner_location_scale_and_unique_total():
+    from tools.estimation_casework_geometry import finalize_critical_geometry
+    from use_cases.estimation_casework_notes import wardrobe_tier_labels
+
+    block, views, _ = _body(("hinged_door",)*2, rows=2)
+    body = [0, 0, 500, 1200]
+    block.update(wardrobe=True, interior_layout=dict(view_id="inner", bbox_px=body))
+    block["appearances"][0]["bbox"] = body
+    views["inner"] = dict(width=600, height=1200)
+    plan = dict(objects=dict(o=dict(planner=dict(blocks=[block]))))
+    sizes = {k:dict(value_mm=v, method="printed_dimension")
+             for k,v in dict(width=1000,height=2500,depth=600).items()}
+    geometry = dict(objects=dict(o=dict(blocks=[dict(block_id="B",measurements=sizes)])))
+    def label(mm, y, x=.9):
+        return dict(id=str(mm),object_id="o",view_id="inner",view_ids=["inner"],source_refs=["source"],
+                    status="unbound", basis="printed_dimension", property="unknown", original_text=str(mm),
+                    value_mm=mm, normalized_bbox=dict(top_left_x=x,bottom_right_x=x,top_left_y=y,bottom_right_y=y))
+
+    labels = [label(400,.1),label(2000,.6),label(410,.6),label(405,.1,x=.5),
+              dict(label(390,.1),object_id="other"),dict(label(395,.1),view_ids=["inner","other"])]
+    assert finalize_critical_geometry(plan,geometry,source_measurements=labels) == [("o","B")]
+    assert not finalize_critical_geometry(plan,geometry,source_measurements=labels)
+    def tiers():
+        return door_tiers([],2500,[(0,200),(200,1200)],1000,500,
+                          labels=list(wardrobe_tier_labels(block,views,body)))
+    assert [d["mm"] for d in tiers().values()] == [400,2000]
+    assert "source" in tiers()[(0,200)]["refs"]
+    block["wardrobe_labels"].append(label(410,.1))
+    assert not tiers()
+
+
+def test_split_niche_caption_requires_same_source_and_independent_axes():
+    rows = [note("Ниша с полками и дверкой 70x40x15 см","fixed_panel"),
+            note("с полками","cabinet_shelf",kind="other"),
+            note("дверкой","door_front",kind="other"),
+            note("400 mm","fixed_panel",value="Width of niche",ref="w"),
+            note("700 mm","fixed_panel",value="Height of niche",ref="h")]
+    assert niche_dimensions(rows)[:3] == (400,700,150)
+    for change in (dict(source_ref="other"),dict(quote="another door"),dict(polarity="excluded")):
+        assert not niche_dimensions(rows[:2]+[dict(rows[2],**change)]+rows[3:])
+    assert not niche_dimensions(rows[:-1]+[dict(rows[-1],value="Height of fixed panel")])
+    assert not niche_dimensions(rows+[dict(rows[-1],quote="800 mm")])
+    assert not niche_dimensions(rows[:1]+rows[2:])
+
+
 def test_two_bay_interior_uses_its_own_opening_and_full_span_boards():
     from use_cases.cycle_facts.raster_casework import interior_layout
     from use_cases.estimation_native_casework import recover_raster_shelves

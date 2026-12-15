@@ -760,7 +760,7 @@ def critical_geometry_requests(analyze, geometry):
     return result
 
 
-def finalize_critical_geometry(analyze, geometry, *, resolved=()):
+def finalize_critical_geometry(analyze, geometry, *, resolved=(), source_measurements=()):
     """Finalize one node envelope before final Parts, continuing with honest estimates.
 
     Source/orthographic geometry is authoritative. Corrective readings are accepted
@@ -787,9 +787,24 @@ def finalize_critical_geometry(analyze, geometry, *, resolved=()):
             if block["basis"] in CASEWORK_BASES and len(obj["planner"]["blocks"]) == 1:
                 from use_cases.estimation_casework_notes import envelope_notes
                 notes = envelope_notes(analyze.get("understanding", {}).get(oid, {}).get("source_requirements", ()))
-            if notes and block.get("interior_drawers"):
-                block["wardrobe_height_notes"] = [row for row in analyze["understanding"][oid]["source_requirements"]
-                                                  if row.get("kind") == "dimension"]
+            if block.get("wardrobe") and len(obj["planner"]["blocks"]) == 1:
+                # Only pass measurements from this wardrobe's locked elevations to final Parts.
+                linked = {a["view_id"] for a in block["appearances"]}
+                if block.get("interior_layout"):
+                    linked.add(block["interior_layout"]["view_id"])
+                requirements = analyze.get("understanding", {}).get(oid, {}).get("source_requirements", ())
+                evidence = {
+                    "wardrobe_height_notes": [row for row in requirements if row.get("kind") == "dimension"],
+                    "wardrobe_labels": [r for r in source_measurements
+                                        if r["object_id"] == oid and r["view_id"] in linked
+                                        and set(r["view_ids"]) == {r["view_id"]}
+                                        and r["status"] == "unbound" and r["basis"] == "printed_dimension"
+                                        and r.get("property") in {"unknown", "height"} and r.get("normalized_bbox")],
+                }
+                # New tier evidence can require a second Parts pass even with a complete envelope.
+                if any(block.get(k, []) != rows for k, rows in evidence.items()):
+                    block.update(evidence)
+                    changed.append((oid, bid))
             for axis in critical_axes(block):
                 prior = sizes.get(axis, {"value_mm": None, "method": "unresolved"})
                 accepted = resolved_by_node.get((oid, bid), {}).get(axis)

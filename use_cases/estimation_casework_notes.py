@@ -40,7 +40,29 @@ def envelope_notes(requirements):
     return found
 
 
-def door_tiers(requirements, height, tiers, width_mm, pixel_width):
+def wardrobe_tier_labels(block, views, body):
+    """Map a marginal label's centre from its linked elevation into front coordinates."""
+    frames = {block["appearances"][0]["view_id"]: body}
+    layout = block.get("interior_layout")
+    if layout:
+        frames[layout["view_id"]] = layout["bbox_px"]
+    for row in block.get("wardrobe_labels", ()):
+        vid = row["view_id"]
+        if vid not in frames or vid not in views:
+            continue
+        left, top, right, bottom = frames[vid]
+        box = row["normalized_bbox"]
+        x = (box["top_left_x"] + box["bottom_right_x"]) * views[vid]["width"] / 2
+        y = (box["top_left_y"] + box["bottom_right_y"]) * views[vid]["height"] / 2
+        if bottom <= top or right <= left or min(abs(x-left), abs(x-right)) > .15 * (right-left):
+            continue
+        if not re.fullmatch(rf"\s*{_NUMBER}\s*(?:{_UNIT})?\s*", row["original_text"], re.I):
+            continue
+        yield (body[1] + (y-top) * (body[3]-body[1]) / (bottom-top),
+               row["value_mm"], ["measurement:" + row["id"], *row["source_refs"]])
+
+
+def door_tiers(requirements, height, tiers, width_mm, pixel_width, *, labels=()):
     """Check labelled heights against one uniform raster elevation and its independent width scale."""
     if not height or not width_mm or not pixel_width or len(tiers) < 2:
         return {}
@@ -56,11 +78,15 @@ def door_tiers(requirements, height, tiers, width_mm, pixel_width):
                 continue
             mm = _mm(token[1], token[2] or "mm")
             if abs(mm-expected) <= .035 * expected:
-                choices[mm] = row["source_ref"]
+                choices[mm] = [row["source_ref"]]
+        if not choices:
+            for y, mm, refs in labels:
+                if top <= y <= bottom and abs(mm-expected) <= .035 * expected:
+                    choices.setdefault(mm, refs)
         if len(choices) != 1:
             return {}
-        mm, ref = choices.popitem()
-        matches[(top, bottom)] = dict(mm=mm, basis="source_note_dimension", refs=[ref])
+        mm, refs = choices.popitem()
+        matches[(top, bottom)] = dict(mm=mm, basis="source_note_dimension", refs=refs)
     return matches if 0 <= height - sum(m["mm"] for m in matches.values()) <= 150 else {}
 
 
@@ -98,14 +124,23 @@ def rail_count(findings, requirements, *, closed_views=()):
 
 def niche_dimensions(requirements):
     widths, heights, captions, quantities = {}, {}, [], set()
+    # Some readers emit one dimension caption and separate role fragments of that same quote.
+    fragments = {}
+    for item in requirements:
+        if item.get("source_ref") and item.get("polarity") == "required" and item.get("quote"):
+            fragments.setdefault(item["source_ref"], []).append(item)
+    niche = r"\b(?:ниша|niche|נישה)\b"
     for req in requirements:
         if req.get("polarity") != "required" or not req.get("source_ref"):
             continue
         quote, roles = req["quote"], set(req.get("roles", ()))
         if "cabinet_shelf" in roles and req.get("quantity"):
             quantities.add(req["quantity"])
-        if ({"door_front", "cabinet_shelf"} <= roles and re.search(r"\b(?:ниша|niche|נישה)\b", quote, re.I)
-                and re.search(r"полками|полки|shelves|מדפים", quote, re.I)):
+        if re.search(niche, quote, re.I) and re.search(r"полками|полки|shelves|מדפים", quote, re.I):
+            caption_roles = {role for item in fragments[req["source_ref"]] if item["quote"] in quote
+                             for role in item.get("roles", ())}
+            if not {"door_front", "cabinet_shelf"} <= caption_roles:
+                continue
             triples = list(re.finditer(r"(?<![\w.,])" + r"\s*[xх×]\s*".join([f"({_NUMBER})"]*3)
                                        + r"\s*" + _UNIT, quote, re.I))
             if len(triples) == 1:
@@ -122,7 +157,8 @@ def niche_dimensions(requirements):
         h = bool(re.search(r"\b(?:height|высота|גובה)\b", label, re.I))
         if w and h:
             continue
-        if (w or h) and not roles.intersection({"carcass_side", "carcass_top", "carcass_bottom", "door_front"}):
+        niche_axis = roles == {"fixed_panel"} and re.search(niche, label, re.I)
+        if (w or h) and not niche_axis and not roles.intersection({"carcass_side", "carcass_top", "carcass_bottom", "door_front"}):
             continue
         if w or (not h and roles and roles <= {"carcass_top", "carcass_bottom"}):
             widths[mm] = req["source_ref"]

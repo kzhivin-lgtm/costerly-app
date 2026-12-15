@@ -694,6 +694,49 @@ def _aligned_drawer_bays(groups, boxes):
             and max(widths) <= 1.06*min(widths))
 
 
+def _wardrobe_widths(view, printed, boxes, ids, width, body):
+    """Split each complete door row separately. Preserve measured leaves and the exact row total."""
+    rows = defaultdict(list)
+    for cid in ids:
+        rows[interval(boxes[cid], "y")].append(cid)
+    result = {}
+    for row in rows.values():
+        row.sort(key=lambda c: boxes[c][0])
+        spans = [interval(boxes[c], "x") for c in row]
+        for cid, span in zip(row, spans, strict=True):
+            direct = direct_span(view, printed, "x", span, [cid])
+            if direct:
+                result[cid] = direct
+        if (not width["mm"] or spans[0][0] != body[0] or spans[-1][1] != body[2]
+                or any(a[1] > b[0] for a,b in zip(spans, spans[1:]))):
+            continue
+        pending = [c for c in row if c not in result]
+        known = [result[c] for c in row if c in result]
+        if not pending or any(not d["mm"] for d in known):
+            continue
+        gaps = 5 * (len(row) - 1)
+        available = width["mm"] - gaps - sum(d["mm"] for d in known)
+        pixels = [boxes[c][2]-boxes[c][0] for c in pending]
+        if available < len(pending) or min(pixels) <= 0:
+            continue
+        equal = max(pixels) <= min(pixels) * 1.06
+        weights = [1] * len(pending) if equal else pixels
+        total = sum(weights)
+        # Round boundaries, not individual widths, so no cumulative rounding error remains.
+        used = 0
+        for cid, weight in zip(pending, weights, strict=True):
+            left = round(available * used / total)
+            used += weight
+            mm = round(available * used / total) - left
+            result[cid] = {
+                **dimension(mm, "construction_assumption",
+                            [*width["refs"], *(ref for d in known for ref in d["refs"]), f'{view["view_id"]}:{cid}']),
+                "reason": ("Equal" if equal else "Proportional") +
+                          " wardrobe leaves within the row, allowing 5 mm between adjacent doors.",
+            }
+    return result
+
+
 def casework_parts(block, measurements, views, printed, front, *, stock_notes=None):
     appearance, = block["appearances"]
     view = views[appearance["view_id"]]
@@ -734,11 +777,14 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
         depth = derived("construction_assumption", [depth, face_t], lambda overall, face: overall - face,
                         reason="The specified overall depth includes the fronts. Allow their stock thickness.")
     tiers = {}
-    if block.get("wardrobe_height_notes") and width["mm"] and height["mm"]:
-        from use_cases.estimation_casework_notes import door_tiers
+    wardrobe = block.get("wardrobe") and all(face_rows[cid]["role"] == "hinged_door" for cid in ids)
+    door_widths = _wardrobe_widths(view, printed, boxes, ids, width, body) if wardrobe else {}
+    if wardrobe and width["mm"] and height["mm"]:
+        from use_cases.estimation_casework_notes import door_tiers, wardrobe_tier_labels
         bands = {interval(boxes[cid], "y") for cid in ids}
         if all({interval(boxes[cid], "y") for cid in group} == bands for group in groups):
-            tiers = door_tiers(block["wardrobe_height_notes"], height["mm"], bands, width["mm"], body[2]-body[0])
+            tiers = door_tiers(block.get("wardrobe_height_notes", ()), height["mm"], bands,
+                               width["mm"], body[2]-body[0], labels=list(wardrobe_tier_labels(block, views, body)))
     if block.get("floor_casework") and not block.get("wall_mount") and (height["mm"] or 0) > 250:
         residual = height["mm"] - sum(t["mm"] for t in tiers.values()) if tiers else None
         plinth = plinth_height()
@@ -804,12 +850,12 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
     for face_view, cid, role, box in faces:
         length, face_h = equal_faces or tuple(casework_span(face_view, printed, axis, interval(box, axis), [cid])
                                               for axis in ("x", "y"))
-        if role == "hinged_door" and face_view is view and tiers:
-            if not face_h["mm"]:
-                face_h = tiers[interval(box, "y")]
-            if not length["mm"]:
-                length = derived("scaled_projection", [width], lambda w: w*(box[2]-box[0])/(body[2]-body[0]),
-                                 reason="Scale the continuous wardrobe elevation to its labelled width.")
+        if wardrobe and role == "hinged_door" and face_view is view:
+            length = door_widths.get(cid, length)
+            face_h = direct_span(view, printed, "y", interval(box, "y"), [cid]) or tiers.get(interval(box, "y"), face_h)
+            if not face_h["mm"] and not face_h.get("reason") and height["mm"] and body[3] > body[1]:
+                face_h = derived("scaled_projection", [height], lambda h: h*(box[3]-box[1])/(body[3]-body[1]),
+                                 reason="Scale the wardrobe door within the body above the plinth.")
         if role == "drawer" and not equal_faces:
             length = direct_span(face_view, printed, "x", interval(box, "x"), [cid]) or length
             face_h = direct_span(face_view, printed, "y", interval(box, "y"), [cid]) or face_h
