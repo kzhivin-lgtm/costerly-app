@@ -21,23 +21,34 @@ def _mm(number, unit):
     return round(float(number.replace(",", ".")) * (10 if unit.lower() in {"cm", "см", 'ס"מ'} else 1))
 
 
-def envelope_notes(requirements):
+def envelope_notes(requirements, *, known=None):
+    """Use an explicit W/H/D triple in a mixed caption only as a fallback for this cabinet."""
     labels, pattern = _axes()
-    found = {}
+    dimensions, captions = {}, {}
     for req in requirements:
-        if (req.get("polarity") != "required" or req.get("kind") != "dimension" or not req.get("source_ref")
+        if (req.get("polarity") != "required" or not req.get("source_ref")
                 or not set(req.get("roles", ())) & {"carcass_side", "carcass_top", "carcass_bottom"}):
             continue
+        explicit = req.get("kind") == "dimension"
+        if not explicit and (req.get("scope") == "unresolved" or req.get("kind") == "exclusion"):
+            continue
+        candidates = dimensions if explicit else captions
         for match in pattern.finditer(req["quote"]):
             axes = {labels[match[i].casefold()]: _mm(match[i+1], match[7]) for i in (1, 3, 5)}
             if len(axes) != 3 or not all(0 < mm <= 30000 for mm in axes.values()):
                 continue
-            if found and any(found[key]["mm"] != value for key, value in axes.items()):
-                return {}
-            found = {key: dict(mm=value, basis="source_note_dimension", refs=[req["source_ref"]],
-                               source_quote=match[0], source_offset=match.start())
-                     for key, value in axes.items()}
-    return found
+            candidates[tuple(sorted(axes.items()))] = {
+                key: dict(mm=value, basis="source_note_dimension", refs=[req["source_ref"]],
+                          source_quote=match[0], source_offset=match.start())
+                for key, value in axes.items()}
+    # A mixed quote must neither replace an explicit triple nor break a tie between conflicting ones.
+    candidates = dimensions or captions
+    if len(candidates) != 1:
+        return {}
+    result = next(iter(candidates.values()))
+    if not dimensions and known and any(known.get(k) and known[k] != d["mm"] for k, d in result.items()):
+        return {}
+    return result
 
 
 def wardrobe_tier_labels(block, views, body):

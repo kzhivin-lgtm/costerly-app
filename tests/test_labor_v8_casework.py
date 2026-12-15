@@ -33,6 +33,41 @@ def test_no_unowned_ambiguous_or_conflicting_dimension_triples():
     assert not envelope_notes([note(f"W{w} x H30 x D40 cm", "carcass_side") for w in [20, 21]])
 
 
+@pytest.mark.parametrize("kind,text,expected", [
+    ("material", "Гардероб Ш185хВ235хГ55 см. Фанера.", (1850,2350,550)),
+    ("finish", "Oak finish, D410 × W1370 × H840 mm", (1370,840,410)),
+    ("other", 'ארון גובה 210 × רוחב 95 × עומק 48 ס"מ', (950,2100,480)),
+])
+def test_mixed_casework_caption_preserves_requirement_and_source(kind, text, expected):
+    from copy import deepcopy
+
+    row = dict(note(text, "carcass_side", "door_front", kind=kind, ref="caption"),
+               scope="all_cabinets", value="W10 x H20 x D30 cm")
+    original = deepcopy(row)
+    result = envelope_notes([row])
+    assert row == original
+    assert tuple(result[k]["mm"] for k in ("width", "height", "depth")) == expected
+    for dim in result.values():
+        assert dim["refs"] == ["caption"]
+        assert text[dim["source_offset"]:].startswith(dim["source_quote"])
+        assert dim["basis"] == "source_note_dimension"
+
+
+def test_caption_cannot_displace_dimension_or_resolve_conflicting_triples():
+    caption = dict(note("Cabinet W120 × H90 × D48 cm, walnut", "carcass_top", kind="material"), scope="all_cabinets")
+    other = dict(caption, quote="W130 × H90 × D48 cm")
+    explicit = note("W150 × H100 × D50 cm", "carcass_side", ref="drawing")
+    for rows in ([caption, explicit], [explicit, caption]):
+        assert envelope_notes(rows) == envelope_notes([explicit])
+    assert not envelope_notes([caption, other])
+    assert not envelope_notes([explicit, dict(other, kind="dimension"), caption])
+    for change in (dict(polarity="uncertain"), dict(polarity="excluded"), dict(polarity="alternative"),
+                   dict(kind="exclusion"), dict(scope="unresolved"), dict(roles=["shared_worktop"]),
+                   dict(roles=["drawer_front"]), dict(source_ref=""), dict(quote="Board 120 × 90 × 48 cm"),
+                   dict(quote="W120 × H90 × D48"), dict(quote="W120 × H90 × H48 cm")):
+        assert not envelope_notes([dict(caption, **change)])
+
+
 def test_detection_lookup_excludes_calculation_only_vocabulary():
     text = "ширина глубина высота wardrobe rail מוט תלייה"
     expected = {"hardware.wardrobe_rail", "dimension.width", "dimension.height", "dimension.depth"}

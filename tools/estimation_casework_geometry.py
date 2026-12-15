@@ -786,7 +786,11 @@ def finalize_critical_geometry(analyze, geometry, *, resolved=(), source_measure
             notes = {}
             if block["basis"] in CASEWORK_BASES and len(obj["planner"]["blocks"]) == 1:
                 from use_cases.estimation_casework_notes import envelope_notes
-                notes = envelope_notes(analyze.get("understanding", {}).get(oid, {}).get("source_requirements", ()))
+                known = {axis: reading.get("value_mm") for axis, reading in sizes.items()}
+                known.update({axis: d["mm"] for axis, d in resolved_by_node.get((oid, bid), {}).items()
+                              if d.get("mm") and not known.get(axis)})
+                notes = envelope_notes(analyze.get("understanding", {}).get(oid, {}).get("source_requirements", ()),
+                                       known=known)
             if block.get("wardrobe") and len(obj["planner"]["blocks"]) == 1:
                 # Only pass measurements from this wardrobe's locked elevations to final Parts.
                 linked = {a["view_id"] for a in block["appearances"]}

@@ -20,6 +20,24 @@ def case():
     return analyze, geometry
 
 
+@pytest.mark.parametrize("width,expected", [(124, 470), (130, 600)])
+def test_mixed_caption_only_fills_compatible_missing_casework_axis(width, expected):
+    analyze, geometry = case()
+    caption = dict(kind="material", scope="all_cabinets", polarity="required", roles=["carcass_side"],
+                   source_ref="header", quote=f"Plywood cabinet W{width} × H76 × D47 cm")
+    analyze["understanding"] = {"one": {"source_requirements": [caption]}}
+    before = deepcopy(analyze)
+    finalize_critical_geometry(analyze, geometry)
+    sizes = geometry["objects"]["one"]["blocks"][0]["measurements"]
+    assert analyze == before
+    assert sizes["width"]["value_mm"] == 1240 and sizes["width"]["method"] == "printed_dimension"
+    assert sizes["depth"]["value_mm"] == expected
+    if width == 124:
+        assert sizes["depth"]["sources"] == [{"source_id": "header"}]
+    else:
+        assert sizes["depth"]["method"] == "construction_assumption"
+
+
 def test_missing_depth_continues_from_one_envelope_without_rewriting_source_or_known_axes():
     analyze, geometry = case()
     prior = deepcopy(geometry)
