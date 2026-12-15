@@ -948,7 +948,8 @@ def test_independent_shelf_callout_targets_survive_and_a_wrong_alias_is_removed(
     "drawer_edges", "caption_ru", "caption_he", "kitchen", "unknown", "own_contour", "annotated",
     "own_depth", "own_thickness", "other_width", "other_view", "worktop_requirement", "plan", "no_top",
 ])
-def test_only_identified_dresser_reuses_its_unlabelled_case_top(case):
+@pytest.mark.parametrize("wardrobe", [False, True])
+def test_only_identified_dresser_reuses_its_unlabelled_case_top(case, wardrobe):
     from tools.estimation_document_components import _dresser_case_top
 
     block = dict(envelope=dict(width=dict(mm=1050)), parts=[
@@ -985,5 +986,11 @@ def test_only_identified_dresser_reuses_its_unlabelled_case_top(case):
         component["verified_plan_outline"] = {"length_mm":1050}
     elif case == "no_top":
         block["parts"].pop()
+    if wardrobe:
+        block["parts"][0]["role"] = "door_front"
+        if case not in {"unknown", "kitchen"}:
+            understanding.update(name="Wardrobe", description="Tall cabinet")
+            if case == "drawer_edges":
+                source["physical_source"]["candidate_ids"] = []
     expected = case in {"drawer_edges","caption_ru","caption_he"}
     assert _dresser_case_top(component, obj, understanding, dims) == expected

@@ -133,7 +133,7 @@ def _row_html(
         return _project_cost_row_html(row, estimate_id=estimate_id, run_id=run_id)
 
     if row.get("manual_item"):
-        return _manual_row_html(row, estimate_id=estimate_id)
+        return _manual_row_html(row, estimate_id=estimate_id, run_id=run_id)
     if with_review and not is_project_cost:
         review_html = _review_action_html(row, estimate_id=estimate_id, run_id=run_id)
     else:
@@ -171,14 +171,17 @@ def _row_html(
     )
 
 
-def _manual_row_html(row, *, estimate_id):
+def _manual_row_html(row, *, estimate_id, run_id):
     key = _attribute(row["object_key"])
     return (
-        f'<div class="objects-pricing-row objects-manual-item" data-object-key="{key}" '
+        f'<div class="objects-pricing-row objects-manual-item" data-object-key="{key}" data-run-id="{_run_key(run_id)}" '
         f'data-estimate-id="{_estimate_key(estimate_id)}">'
         f'<div><div class="objects-pricing-name">{_escape(row["name"])}</div>'
         f'{_row_materials_html(row["materials"])}</div>'
-        f'<div class="objects-pricing-number">{_quantity(row["quantity"])}</div>'
+        '<div class="objects-pricing-number objects-pricing-quantity-input" '
+        'data-object-quantity-input="true" contenteditable="true" inputmode="numeric" '
+        f'data-rendered-quantity="{_escape(row["quantity"])}" '
+        f'tabindex="0">{_quantity(row["quantity"])}</div>'
         '<div class="objects-pricing-price objects-pricing-self-cost-cell">—</div>'
         '<div class="objects-pricing-sale-cell">'
         f'<div class="objects-pricing-price-input" data-price-value="{float(row["sale_price_unit"])}">'

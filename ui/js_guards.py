@@ -1862,6 +1862,10 @@ def install_objects_price_input_guard(
             }
 
             function quantityValue(input) {
+                if (input?.closest(".objects-manual-item")) {
+                    const text = input.textContent.trim();
+                    return /^[0-9]{1,5}$/.test(text) && +text > 0 ? Number(text) : null;
+                }
                 const parsed = Number(String(input ? input.textContent : "").replace(/[^0-9.]/g, ""));
                 return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
             }
@@ -1890,7 +1894,9 @@ def install_objects_price_input_guard(
                     if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_ACCESS_TOKEN) {
                         throw new Error("Authenticated quantity persistence is unavailable");
                     }
-                    const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/save_rfq_object_quantity`, {
+                    const rpc = ctx.row.classList.contains("objects-manual-item")
+                        ? "save_rfq_manual_quantity" : "save_rfq_object_quantity";
+                    const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${rpc}`, {
                         method: "POST", keepalive: true,
                         headers: {
                             apikey: SUPABASE_ANON_KEY,
@@ -2348,7 +2354,8 @@ def install_objects_price_input_guard(
             function handleBeforeInput(event) {
                 const quantity = quantityContext(event);
                 if (quantity) {
-                    if (event.data && /[^0-9.]/.test(event.data)) event.preventDefault();
+                    if (event.data && (quantity.row.classList.contains("objects-manual-item")
+                        ? /[^0-9]/ : /[^0-9.]/).test(event.data)) event.preventDefault();
                     return;
                 }
                 const ctx = context(event);
@@ -2361,6 +2368,7 @@ def install_objects_price_input_guard(
                 if (quantity) {
                     event.preventDefault();
                     const text = event.clipboardData ? event.clipboardData.getData("text") : "";
+                    if (quantity.row.classList.contains("objects-manual-item") && !/^[0-9]{1,5}$/.test(text)) return;
                     parentDoc.execCommand("insertText", false, String(text).replace(/[^0-9.]/g, ""));
                     return;
                 }

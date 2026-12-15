@@ -96,7 +96,15 @@ def _include_saved_item(state, estimate_id, row):
     state["objects_estimation_seed_rows"] = updated
 
 
+def _group_integer(value):
+    return f"{int(value):,}".replace(",", "\u202f")
+
+
 def _whole_number(value, label, limit):
+    if "\u202f" in value:
+        plain = value.replace("\u202f", "")
+        if plain.isascii() and plain.isdecimal() and len(plain) <= limit and _group_integer(plain) == value:
+            value = plain
     if not value.isascii() or not value.isdecimal() or len(value) > limit:
         raise ValueError(f"{label} must be a whole number of up to {limit} digits.")
     return int(value)
@@ -108,7 +116,7 @@ def show_manual_item(company_id, run_id, estimate_id, original=None):
     prefix = f"manual_{estimate_id}_{uuid4().hex}"
     unit = original.get("sale_price_unit")
     # Never silently round a previously saved fractional price.
-    initial_price = "" if unit is None else str(int(unit) if float(unit).is_integer() else unit)
+    initial_price = "" if unit is None else (_group_integer(unit) if float(unit).is_integer() else str(unit))
 
     @st.dialog("Edit Object" if original else "Add Object")
     def editor():
@@ -119,12 +127,15 @@ def show_manual_item(company_id, run_id, estimate_id, original=None):
                                       label_visibility="collapsed", placeholder="Materials (Optional)",
                                       key=prefix + "_materials")
             left, right = st.columns([1, 2])
-            qty = left.text_input("Quantity", value=str(int(original.get("quantity", 1))), key=prefix + "_qty")
+            qty = left.text_input("Quantity", value=_group_integer(original.get("quantity", 1)), key=prefix + "_qty")
             price = right.text_input("Sale Price Per Unit", value=initial_price, key=prefix + "_unit")
             total = "—"
-            if (qty.isascii() and qty.isdecimal() and len(qty) <= 5 and int(qty)
-                    and price.isascii() and price.isdecimal() and len(price) <= 9):
-                total = str(int(qty) * int(price))
+            try:
+                count = _whole_number(qty, "Quantity", 5)
+                if count:
+                    total = _group_integer(count * _whole_number(price, "Sale Price Per Unit", 9))
+            except ValueError:
+                pass  # Validate incomplete fields only on submission.
             st.html(f'<div class="project-object-total">Sale Price Total <output>{total}</output></div>')
             cancel, submit = st.columns(2)
             if cancel.form_submit_button("Cancel", key=prefix + "_cancel", width="stretch"):
@@ -171,4 +182,21 @@ def render_project_actions(company_id, run_id, estimate_id, data):
         show_manual_item(company_id, run_id, estimate_id)
     for row in data.get("rows", []):
         if row.get("manual_item") and st.button("Edit Object", key="project_item_" + row["object_key"]):
+            # The active worker can still have the pre-edit quantity in its seed.
+            if (st.session_state.get("objects_estimation_future_id") == estimate_id
+                    and isinstance(st.session_state.get("estimation_batch_future"), Future)):
+                try:
+                    from use_cases.project_recalculation import project_estimate
+                    client = get_supabase_client()
+                    project_estimate(client, company_id, run_id, estimate_id)
+                    saved, = (client.table("rfq_estimate_pricing_overrides").select("manual_item")
+                              .eq("estimate_id", estimate_id).eq("object_key", row["object_key"])
+                              .eq("field", "sale_price_unit").execute().data)
+                    row = dict(row, quantity=saved["manual_item"]["quantity"])
+                    _include_saved_item(st.session_state, estimate_id, row)
+                except Exception as exc:
+                    from observability.runtime import report_runtime_failure
+                    report_runtime_failure("project.manual_read", exc, rfq_run_id=run_id, estimate_id=estimate_id)
+                    st.error("Could not load the saved object. Please retry.")
+                    return
             show_manual_item(company_id, run_id, estimate_id, row)

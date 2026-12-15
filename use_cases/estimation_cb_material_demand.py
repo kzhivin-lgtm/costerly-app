@@ -849,7 +849,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                            and not default_backing and not visible_veneer and not plinth and not inherit_project)
             # A general carcass plywood note and the standard laminate can share
             # one cut plan only when the catalog has that finished stock.
-            if (role == "carcass_sheet" and source_family == "plywood" and not exterior_surface
+            if (role in {"carcass_sheet", "internal_sheet"} and source_family == "plywood" and not exterior_surface
                     and thickness_mm == _DEFAULT_PANEL_THICKNESS_MM and not material_spec.get("surface")
                     and not finish_requests and not _PLYWOOD_COATING.search(" ".join(notes))
                     and not _SPECIFIC_PLYWOOD.search(" ".join(notes)) and standard_laminate):
@@ -1255,6 +1255,9 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
                          **({"finished_glass_set": glass_set} if glass_set else {}),
                          **({"finished_mirror_sets": mirror_sets} if mirror_sets else {}),
                          "primary_preview_ref": item["primary_preview_ref"]}
+    from use_cases.part_coating import wood_lacquer_quote
+    if quote := wood_lacquer_quote(catalogs, catalog_context["company_id"]):
+        snapshot["wood_lacquer_quote"] = quote
     snapshot["parts_check"] = coverage
     snapshot["front_panel_groups"] = {oid: item["front_panel_groups"] for oid, item in facts.items()}
     snapshot["front_panel_choices"] = {oid: dict(choices) for oid, choices in (front_panel_choices or {}).items()}

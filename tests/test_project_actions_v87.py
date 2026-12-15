@@ -153,6 +153,9 @@ def test_object_editor_rejects_non_integer_or_out_of_range_input(value):
     with pytest.raises(ValueError):
         _whole_number(value, "Price", 9)
     assert _whole_number("1000", "Price", 9) == 1000
+    assert _whole_number("1\u202f000", "Price", 9) == 1000
+    with pytest.raises(ValueError):
+        _whole_number("12\u202f00", "Price", 9)
 
 
 def test_confirmed_item_is_visible_while_worker_runs_without_changing_review_seed(monkeypatch):

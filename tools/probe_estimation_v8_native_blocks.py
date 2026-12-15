@@ -14,12 +14,16 @@ from tools.probe_cb_block_boundaries import (
 from tools.estimation_view_roles import linked_interior as _linked_interior
 
 
+def is_wardrobe_name(name):
+    return bool(re.search(r"\b(?:wardrobe|closet|шкаф для одежды|гардероб|ארון בגדים)\b", name, re.I))
+
+
 def wardrobe_layout(source, views, projections, faces, understanding):
     """Select a single continuous wardrobe elevation before grouping other casework."""
     from tools.probe_cb_block_boundaries import front_positions, horizontal_neighbor
 
     name = understanding.get("name") or ""
-    if not re.search(r"\b(?:wardrobe|closet|шкаф для одежды|гардероб|ארון בגדים)\b", name, re.I):
+    if not is_wardrobe_name(name):
         return None
     groups = defaultdict(list)
     for face in faces:

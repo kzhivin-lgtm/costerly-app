@@ -1698,7 +1698,8 @@ def _dresser_case_top(component, obj, understanding, dimensions):
             or understanding.get("worktop_cutouts") or component.get("verified_plan_outline")):
         return False
     block, = obj["blocks"]
-    if not {"carcass_top", "drawer_front"} <= {part["role"] for part in block["parts"]}:
+    roles = {part["role"] for part in block["parts"]}
+    if "carcass_top" not in roles:
         return False
     requirements = [r for r in understanding.get("source_requirements", ())
                     if r.get("polarity") == "required" and r.get("scope") != "unresolved"]
@@ -1706,7 +1707,10 @@ def _dresser_case_top(component, obj, understanding, dimensions):
         return False
     identity = " ".join([understanding.get("name") or "", understanding.get("description") or "",
                          *(r.get("quote") or "" for r in requirements)])
-    if is_kitchen_name(identity) or "מטבח" in identity or not _DRESSER.search(identity):
+    from tools.probe_estimation_v8_native_blocks import is_wardrobe_name
+    wardrobe = is_wardrobe_name(understanding.get("name") or "") and "door_front" in roles
+    dresser = _DRESSER.search(identity) and "drawer_front" in roles
+    if is_kitchen_name(identity) or "מטבח" in identity or not (wardrobe or dresser):
         return False
     surface, = component["surfaces"]
     # Retain a separate footprint, callout, independent thickness/depth or different span.
@@ -1717,7 +1721,8 @@ def _dresser_case_top(component, obj, understanding, dimensions):
     if length and length != block.get("envelope", {}).get("width", {}).get("mm"):
         return False
     # The model may reuse a drawer edge as the alleged slab. Keep independent contours.
-    drawer_refs = {part.get("instance_ref") for part in block["parts"] if part["role"] == "drawer_front"}
+    faces = {"door_front", "drawer_front"} if wardrobe else {"drawer_front"}
+    front_refs = {part.get("instance_ref") for part in block["parts"] if part["role"] in faces}
     observations = surface.get("observations", ())
     for observation in observations:
         source = observation["source"]
@@ -1725,7 +1730,7 @@ def _dresser_case_top(component, obj, understanding, dimensions):
                 or source.get("source_text") or source.get("annotation_id") or source.get("callout_bbox_normalized")):
             return False
         for candidate in source.get("physical_source", {}).get("candidate_ids", ()):
-            if f'{source["view_id"]}:{candidate}' not in drawer_refs:
+            if f'{source["view_id"]}:{candidate}' not in front_refs:
                 return False
     return bool(observations)
 

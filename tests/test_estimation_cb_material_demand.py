@@ -888,6 +888,13 @@ def test_plywood_finish_follows_visible_stock_and_compatible_grain_only():
     assert "material_note" not in grain and face["dimensions"]["thickness"]["mm"] == 17
 
 
+def test_compatible_interior_plywood_uses_the_same_finished_stock():
+    cabinet, = _project89([_panel89("cabinet_shelf", "Фанера"), _panel89("carcass_top"),
+                           _panel89("drawer_box_side", "Plywood")])
+    for part in cabinet.values():
+        assert part["specification"] == {"thickness_mm": 17, "surface": "laminated_two_sided"}
+
+
 def test_side_with_own_finish_receives_face_stock_without_a_visual_cue():
     finish = dict(_finish("Stained", scope="all_cabinets"), roles=["door_front", "carcass_side"])
     side = _panel89("carcass_side", "Plywood", manufacturing_requirements=[finish])

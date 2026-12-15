@@ -29,6 +29,37 @@ def _positive(value):
         return None
 
 
+def wood_lacquer_quote(catalogs, company_id):
+    """Freeze the active m² offer with the plan so reopening never reprices it."""
+    from datetime import date
+    from use_cases.material_engine_adapter import _ex_vat
+    from use_cases.material_price_resolver import _effective
+
+    operation = next((r.get("operation_id") for r in catalogs.get("operations", ())
+                      if r.get("active") and r.get("operation_code") == "wood_lacquering"), None)
+    if not operation:
+        return None
+    today = date.today()
+    def active(row):
+        return (row.get("operation_id") == operation and row.get("currency") == "ILS"
+                and row.get("status") == "active" and _effective(row, today))
+
+    offers = sorted((r for r in catalogs.get("supplier_operation_offers", ())
+                     if r.get("company_id") == company_id and r.get("pricing_basis") == "square_meter"
+                     and r.get("operation_offer_id") and type(r.get("vat_included")) is bool and active(r)),
+                    key=lambda r: (str(r.get("valid_from") or ""), str(r.get("created_at") or "")), reverse=True)
+    for row in offers:
+        if price := _positive(row.get("source_price")):
+            rate = _ex_vat(price, row, Decimal("18")).quantize(Decimal(".0001"), rounding=ROUND_HALF_UP)
+            return dict(price_ex_vat=str(rate), source="C", offer_id=row["operation_offer_id"])
+    for row in catalogs.get("israel_operation_prices", ()):
+        if (row.get("market_code") == "IL" and row.get("material_family_code") == "paint_lacquer_stain"
+                and row.get("unit") == "square_meter" and row.get("operation_service_price_id") and active(row)):
+            if price := _positive(row.get("price_ex_vat")):
+                return dict(price_ex_vat=str(price), source="I", offer_id=row["operation_service_price_id"])
+    return None
+
+
 def coating_hours(area, recipe):
     area = Decimal(str(area))
     if area <= 0:
@@ -231,7 +262,10 @@ def calculate_part_coating(plan, *, object_id, source_lines=(), report=None, mac
         service_cost = ((coating_hours(area, recipe) * HOURLY_RATE + material_totals[finish]
                          + area * CONSUMABLES_RATE).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
                         if outsourced else None)
-        batches.append({'finish': finish, **recipe, 'area_m2': float(area), 'hours': str(hours) if hours is not None else None,
+        quote = plan.get("wood_lacquer_quote") if outsourced and finish == "lacquer" else None
+        if quote:
+            service_cost = (area * Decimal(quote["price_ex_vat"])).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+        batches.append({'finish': finish, **recipe, **({"service_quote": quote} if quote else {}), 'area_m2': float(area), 'hours': str(hours) if hours is not None else None,
                         'route': route, 'material_cost': None if unknown_material else float(material_totals[finish].quantize(Decimal('.01'), rounding=ROUND_HALF_UP)),
                         'effective_material_rate': None if unknown_material else float(material_totals[finish] / area),
                         **({'subcontractor_allowance': float(service_cost)} if outsourced else {})})
@@ -258,12 +292,14 @@ def coating_material_rows(audit):
         area = batch['area_m2']
         amount = batch.get('subcontractor_allowance') if outsourced else batch['material_cost']
         rows.append({'item': f"{batch['label']} (subcontractor)" if outsourced else batch['label'],
-                     'material_family': 'subcontractor_service' if outsourced else 'wood_coatings', 'price_source': 'A',
+                     'material_family': 'subcontractor_service' if outsourced else 'wood_coatings',
+                     'price_source': batch.get('service_quote', {}).get('source', 'A'),
                      'is_coating': True, 'coating_recipe': True, 'coating_service': outsourced,
                      'coating_finish':batch['finish'],
                      'required_material_value': area, 'required_material_unit': 'm²',
                      'purchase_unit': 'm²', 'purchase_quantity_value': area,
-                     'purchase_unit_cost': (round(amount / area, 4) if amount is not None else None)
+                     'purchase_unit_cost': float(batch['service_quote']['price_ex_vat']) if batch.get('service_quote')
+                     else (round(amount / area, 4) if amount is not None else None)
                      if outsourced else batch['effective_material_rate'],
                      'total': amount})
         if not outsourced:

@@ -94,16 +94,29 @@
     function wholeInput(event) {
         if (!numericField(event.target)) return;
         const text = event.clipboardData?.getData('text/plain') ?? event.data;
-        if (text && /[^0-9]/.test(text)) event.preventDefault();
+        if (text && !/^(?:[0-9]+|[0-9]{1,3}(?:\u202f[0-9]{3})+)$/.test(text)) event.preventDefault();
     }
     function updateTotal(event) {
         if (!numericField(event.target)) return;
-        const editor = event.target.closest(editorSelector);
-        const qty = editor.querySelector('[class*="_qty"] input')?.value;
-        const unit = editor.querySelector('[class*="_unit"] input')?.value;
+        const field = event.target;
+        const editor = field.closest(editorSelector);
+        const plain = value => value.replace(/\u202f/g, "");
+        const group = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+        const raw = plain(field.value);
+        if (/^\d{0,9}$/.test(raw) && group(raw) !== field.value) {
+            // Format before React reads the edit. Preserve the digit position.
+            const digits = plain(field.value.slice(0, field.selectionStart)).length;
+            const formatted = group(raw);
+            Object.getOwnPropertyDescriptor(host.HTMLInputElement.prototype, "value").set.call(field, formatted);
+            let pos = 0, seen = 0;
+            while (seen < digits && pos < formatted.length) if (formatted[pos++] !== "\u202f") seen++;
+            field.setSelectionRange(pos, pos);
+        }
+        const qty = plain(editor.querySelector('[class*="_qty"] input')?.value || "");
+        const unit = plain(editor.querySelector('[class*="_unit"] input')?.value || "");
         const output = editor.querySelector('output');
         if (output) output.textContent = /^[0-9]{1,5}$/.test(qty) && +qty > 0 && /^[0-9]{1,9}$/.test(unit)
-            ? String(Number(qty) * Number(unit)) : '—';
+            ? group(String(Number(qty) * Number(unit))) : '—';
     }
     doc.addEventListener('beforeinput', wholeInput, true);
     doc.addEventListener('paste', wholeInput, true);

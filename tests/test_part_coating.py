@@ -243,3 +243,28 @@ def test_editing_sheet_groups_keeps_unfinished_backing_out_of_lacquer():
     plan["sheet_panel_groups"] = {"o": [dict(part_ids=[s["part_id"]], part_sources=[s], choice="plywood")
                                         for s in [back, plinth]]}
     assert calculate(plan, source_lines=lines)["area_m2"] == initial["area_m2"]
+
+
+def test_lacquer_service_is_catalog_priced_per_square_meter_without_setup_or_double_vat():
+    from use_cases.part_coating import wood_lacquer_quote
+    common = dict(operation_id="op", currency="ILS", status="active")
+    catalog = dict(operations=[dict(operation_code="wood_lacquering", operation_id="op", active=True)],
+        supplier_operation_offers=[dict(common, company_id="wood", operation_offer_id="company",
+            pricing_basis="square_meter", vat_included=True, source_price=150)],
+        israel_operation_prices=[dict(common, material_family_code="paint_lacquer_stain", market_code="IL",
+            operation_service_price_id="ref", unit="square_meter", price_ex_vat=127.1186)])
+    for company, origin in [("wood", "C"), ("other", "I")]:
+        plan = coating_plan("plywood")
+        plan["wood_lacquer_quote"] = wood_lacquer_quote(catalog, company)
+        assert plan["wood_lacquer_quote"]["source"] == origin
+        for multiplier in (1, 12):
+            plan["front_panel_groups"]["o"][0]["part_sources"][0]["source_quantity"] = 2 * multiplier
+            result = calculate(plan, route_choice="subcontractor")
+            row, = coating_material_rows(result)
+            assert row["price_source"] == origin and row["purchase_unit_cost"] == 127.1186
+            assert row["total"] == round(2.12 * multiplier * 150 / 1.18, 2)
+            assert result["hours"] == "0"
+        assert "service_quote" not in calculate(plan)["batches"][0]
+    catalog["supplier_operation_offers"][0]["pricing_basis"] = "piece"
+    catalog["israel_operation_prices"][0]["unit"] = "piece"
+    assert wood_lacquer_quote(catalog, "wood") is None

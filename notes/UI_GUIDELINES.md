@@ -3,7 +3,15 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
-## Labor 8.9, Add Object, local candidate, 15 December 2026
+## Labor 8.11, Project quantities and prices, 15 December 2026
+
+Use narrow no-break spaces between thousands in Add Object and Edit Object.
+The live total follows the same grouping. Keep whole values in storage.
+A manual row has the Project quantity field. Save only its positive integer
+quantity in the same estimate. Wait for confirmation before Edit or Save.
+Retain the existing price-only item, original estimate and recalculation rules.
+
+## Labor 8.9, Add Object, 15 December 2026
 
 Keep the existing Project plus and edit action. Use the Project controls with
 Object Name and Materials (Optional) placeholders, integer Quantity and Sale
