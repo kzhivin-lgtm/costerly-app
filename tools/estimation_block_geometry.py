@@ -439,6 +439,9 @@ def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_
                 ))[0],
                 span=span, bind_dimension=bind_dimension,
             )
+            if any(s.get("notation") == "raster_ticks" for spans in printed.values() for s in spans):
+                from use_cases.cycle_facts.raster_casework import outer_measurements
+                outer_measurements(obj["planner"], views, printed, readings)
             from tools.estimation_casework_part_geometry import source_mirror_geometry
 
             mirrors = source_mirror_geometry(obj, views, analyze["islands"], printed, readings, pdf)

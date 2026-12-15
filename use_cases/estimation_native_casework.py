@@ -209,3 +209,60 @@ def _append_panel(item, rows, role, length, depth, stock, source):
                  "construction_policy": "native_interior_elevation"})
     item["children"].append({"id": ident, "kind": "element", "role": role, "quantity": 1,
                              "source_refs": [source], "children": []})
+
+
+def recover_raster_shelves(parts, inventory, analyze, views):
+    """Replace only provisional shelves of this exact interior. Keep explicit dimensions and quantities."""
+    from use_cases.cycle_facts.registry import dimension_strength
+    from use_cases.estimation_v9_inventory import page_box
+
+    for oid, obj in parts["objects"].items():
+        plan = analyze["objects"][oid]["planner"]
+        if len(plan["blocks"]) != 1 or len(obj["blocks"]) != 1:
+            continue
+        layout = plan["blocks"][0].get("interior_layout")
+        if not layout or not layout["shelves"]:
+            continue
+        vid = layout["view_id"]
+        view = views[vid]
+        if view["object_id"] != oid:
+            continue
+        cabinet, = obj["blocks"]
+        rows = cabinet["parts"]
+        if any(r["role"] in {"cabinet_shelf", "fixed_open_shelf", "pull_out_shelf"} for r in rows):
+            continue
+        provisional = [s for s in obj["shared_parts"] if s["role"] == "fixed_open_shelf"]
+        existing = [p for s in provisional for p in s["parts"]]
+        if len(existing) > len(layout["shelves"]) or any(
+                p["role"] != "fixed_open_shelf" or not _from_view(p, vid)
+                or (p.get("source_component_binding") or {}).get("shelf_mounting") != "casework"
+                or p.get("material_note") or p.get("source_requirement_ids") or (p.get("quantity") or 1) > 1
+                or any(dimension_strength(d) >= 2 for d in p.get("dimensions", {}).values())
+                for p in existing):
+            continue
+        dims = {p["role"]:p["dimensions"] for p in rows if p["role"] in {"carcass_top", "carcass_divider"}}
+        if len(dims) != 2:
+            continue
+        top = dims["carcass_top"]
+        depth = dims["carcass_divider"]["width"]
+        stock = top["thickness"]
+        bays = layout["bays"]
+        width = derived("construction_assumption", [top["length"], stock], lambda w,t: (w-(bays-1)*t)/bays,
+                        reason="Shelf between adjacent sides of one equal interior bay.")
+        if not all(d.get("mm") for d in (width, depth, stock)):
+            continue
+        items = inventory["objects"][oid]["items"]
+        item = next((i for i in items if i["id"] == cabinet["block_id"]), None)
+        if not item:
+            continue
+        replaced = {s["id"] for s in provisional}
+        items[:] = [i for i in items if i["id"] not in replaced]
+        obj["shared_parts"][:] = [s for s in obj["shared_parts"] if s["id"] not in replaced]
+        for shelf in layout["shelves"]:
+            bbox = shelf["bbox_px"]
+            ref = f'{vid}:shelf:{shelf["bay"]}:{bbox[1]}'
+            source = dict(instance_ref=ref, page=view["page"], view_id=vid,
+                          bbox_normalized=page_box(bbox, view, size=(view["width"], view["height"])))
+            _append_panel(item, rows, "cabinet_shelf", width, depth, stock, source)
+            rows[-1].update(construction_policy="raster_interior_elevation", shelf_mounting="casework")
+        cabinet.setdefault("review", []).append("Check the horizontal boards and estimated shelf depth in the interior view.")

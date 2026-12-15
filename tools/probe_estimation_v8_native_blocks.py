@@ -101,6 +101,8 @@ def orthographic_blocks(*, views, projections, faces, detection, frame_pairs=Non
             plan, elevation = options.pop()
             report = build_report(views, faces, detection, elevations, plan, elevation)
     result = compose_v11(report, views, faces, projections, detection, frame_pairs=frame_pairs, extensions=extensions)
+    if layout and len(result["blocks"]) == 1:
+        result["blocks"][0]["wardrobe"] = True
     if layout and drawers:
         parent, = result["blocks"]
         parent["interior_drawers"] = drawers

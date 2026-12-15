@@ -91,3 +91,175 @@ def test_raster_ticks_local_axis_and_cad_isolation(tmp_path, vertical):
     assert not raster_spans(path, view, [label, dict(label, occurrence_id="q", value_mm=700)], validated_view_spans)[0]
     cell["source"] = "native"
     assert raster_spans(path, view, [label], validated_view_spans) == ([], [])
+
+
+def _body(roles=("drawer","drawer"), rows=3):
+    boxes, faces, groups = [], [], []
+    for i, role in enumerate(roles):
+        group = []
+        for j in range(rows):
+            cid = f"c{i}_{j}"
+            box = [i*300, j*100, (i+1)*300-2, (j+1)*100-2]
+            boxes.append(dict(id=cid, source="raster_cell", bbox=box))
+            faces.append(dict(role=role, view_id="v", candidate_id=cid, bbox_px=box))
+            group.append(cid)
+        groups.append(group)
+    view = dict(view_id="v", width=900, height=500, page=1, object_id="o", candidates=boxes,
+                bbox_normalized=[0,0,1,1])
+    block = dict(id="B", basis="visible_front_band", positions=groups,
+                 appearances=[dict(view_id="v",bbox=[0,0,300*len(roles)-2,rows*100-2])])
+    return block, {"v":view}, faces
+
+
+def _parts(block, views, faces):
+    from use_cases.estimation_cb_geometry_parts import casework_parts
+    sizes = {k: dict(value_mm=v, method="printed_dimension", sources=[])
+             for k,v in dict(width=1251,height=700,depth=600).items()}
+    return casework_parts(block, sizes, views, {}, faces)[0]
+
+
+@pytest.mark.parametrize("roles,count", [
+    (("drawer","drawer"),1), (("drawer","drawer","drawer"),2),
+    (("hinged_door","hinged_door"),0), (("drawer","hinged_door"),1),
+])
+def test_divisions_are_per_opening_not_per_row(roles, count):
+    block, views, faces = _body(roles)
+    parts = _parts(block, views, faces)
+    assert sum(p["quantity"] for p in parts if p["role"]=="drawer_bay_divider") == count
+    if roles == ("drawer","drawer"):
+        bottoms = [p for p in parts if p["role"]=="drawer_box_bottom"]
+        assert len(bottoms) == 6
+        assert {p["dimensions"]["width"]["mm"] for p in bottoms} == {574}
+
+
+def test_confirmed_floor_support_reserves_height_once_and_respects_feet(tmp_path):
+    from use_cases.cycle_facts.raster_casework import prepare_support
+    for extra in (None, "separate_support", "plinth", "support_leg"):
+        block, views, faces = _body()
+        source = dict(view_id="v",bbox_normalized=[0,0,.68,.6])
+        cues = [dict(role="floor_casework", source=source)]
+        if extra:
+            cues.append(dict(role=extra, source=source))
+        obj = dict(planner=dict(blocks=[block]),front=dict(faces=faces,components=cues))
+        prepare_support(obj,views,{"v":"Front elevation"},tmp_path,"file")
+        parts = _parts(block,views,faces)
+        heights = [p["dimensions"]["width"]["mm"] for p in parts if p["role"]=="plinth_visible_run"]
+        assert heights == ([] if extra else [100])
+        side = next(p for p in parts if p["role"]=="carcass_side")
+        assert side["dimensions"]["length"]["mm"]+sum(heights)==700
+
+
+def test_clear_gap_needs_floor_and_rejects_supports():
+    from use_cases.cycle_facts.raster_casework import clear_gap
+    image = np.full((500,600), 240, dtype=np.uint8)
+    body = [40,100,560,300]
+    assert not clear_gap(image,body)
+    cv2.line(image,(0,440),(599,440),50,3)
+    assert clear_gap(image,body)
+    for start,end in [((100,300),(100,440)), ((40,380),(560,380))]:
+        supported = image.copy()
+        cv2.line(supported,start,end,30,5)
+        assert not clear_gap(supported,body)
+
+
+def test_contextual_render_must_match_the_same_drawer_grid():
+    from copy import deepcopy
+    from use_cases.cycle_facts.raster_casework import linked_suspension
+    block, views, faces = _body()
+    render = views["r"] = dict(deepcopy(views["v"]),view_id="r")
+    obj = dict(front=dict(faces=faces+[dict(face,view_id="r") for face in faces]))
+    image = np.full((500,900), 240, dtype=np.uint8)
+    cv2.line(image,(0,440),(890,440),50,3)
+    def read():
+        return linked_suspension(block,obj,views,{"r":"Render","v":"Front elevation"},lambda vid:image)
+    assert read()["view_id"] == "r"
+    assert read()["drawer_evidence"] == {f"v:{f['candidate_id']}": f"r:{f['candidate_id']}" for f in faces}
+    render["object_id"]="foreign"
+    assert not read()
+    render["object_id"]="o"
+    render["candidates"][0]["bbox"][3] = 44
+    assert not read()
+
+
+def test_raster_dimensions_surround_inset_bank_and_preserve_direct_measurements():
+    from use_cases.cycle_facts.raster_casework import outer_measurements
+    block, views, _ = _body()
+    for c in views["v"]["candidates"]:
+        c["bbox"] = [n+30 for n in c["bbox"]]
+    block["appearances"][0]["bbox"] = [30,30,628,328]
+    def ticks(axis, size, hi, mm):
+        return dict(notation="raster_ticks", axis=axis, bounds=[1000*v/size for v in (15,hi)],
+                    value_mm=mm, source_id="label-"+axis)
+    plan = dict(blocks=[block])
+    printed = dict(v=[ticks("x",900,645,1260),ticks("y",500,345,660)])
+    projected = dict(value_mm=1196,method="scaled_projection")
+    readings = dict(B=dict(width=projected))
+    outer_measurements(plan,views,printed,readings)
+    assert readings["B"]["width"]["value_mm"]==1260
+    assert readings["B"]["height"]["value_mm"]==660
+    readings["B"]["width"] = dict(value_mm=1265,method="printed_dimension")
+    outer_measurements(plan,views,printed,readings)
+    assert readings["B"]["width"]["value_mm"]==1265
+    printed["v"].append(ticks("x",900,644,1258))
+    readings = dict(B=dict(width=projected))
+    outer_measurements(plan,views,printed,readings)
+    assert readings["B"]==dict(width=projected)
+
+
+def test_niche_uses_explicit_labels_and_excludes_only_unowned_context():
+    reqs = [note("Niche with door and shelves 45x80x18 cm","cabinet_shelf","door_front"),
+            note("450 mm","carcass_side",value="Niche width 450 mm",ref="w"),
+            note("800 mm","carcass_side",value="Niche height 800 mm",ref="h")]
+    assert niche_dimensions(reqs)[:3] == (450,800,180)
+    assert not niche_dimensions(reqs[:2]+[dict(reqs[2],quote="700 mm")])
+    for caption in (None,"mirror"):
+        mirror=dict(id="m",role="mirror",source_refs=[dict(evidence="Partial mirror at edge of scene",source_text=caption)])
+        inv=dict(objects=dict(o=dict(items=[mirror])))
+        obj=dict(blocks=[],shared_parts=[dict(id="m",role="mirror",parts=[dict(role="mirror_glass",quantity=None)])])
+        add_casework_fittings(dict(objects=dict(o=obj)),dict(understanding=dict(o=dict(source_requirements=reqs))),inv)
+        roles = {p["role"] for s in obj["shared_parts"] for p in s["parts"]}
+        assert ("mirror_glass" in roles) == bool(caption)
+        if not caption:
+            assert {"cabinet_shelf","hinge","door_front"} <= roles
+
+
+def test_front_knobs_are_not_wardrobe_rails():
+    def item(vid, n, evidence):
+        return dict(role="wardrobe_rail",source=dict(view_id=vid,quantity=n,
+                    quantity_basis="visible_count",evidence=evidence))
+    rows = [item("closed",6,"Six red circles on closed doors"),item("open",3,"Rods carrying clothes")]
+    assert rail_count(rows,[]) == (3,["open"],True)
+    rows[0]["source"]["evidence"] = "Garment rails"
+    assert rail_count(rows, [], closed_views={"closed"}) == (3, ["open"], True)
+
+
+def test_two_bay_interior_uses_its_own_opening_and_full_span_boards():
+    from use_cases.cycle_facts.raster_casework import interior_layout
+    from use_cases.estimation_native_casework import recover_raster_shelves
+
+    block, views, faces = _body(("hinged_door","hinged_door"), rows=1)
+    block["appearances"][0]["bbox"] = [0,0,600,700]
+    cells = [dict(id="a",source="raster_cell",bbox=[50,50,345,180]),
+             dict(id="b",source="raster_cell",bbox=[355,50,650,180])]
+    views["inner"] = dict(views["v"],view_id="inner",width=700,height=800,candidates=cells)
+    block["interior_drawers"] = [dict(view_id="inner",contour_id=c["id"]) for c in cells]
+    for c in cells:
+        faces.append(dict(role="drawer",view_id="inner",candidate_id=c["id"],bbox_px=c["bbox"]))
+    image = np.full((800,700),255,np.uint8)
+    cv2.line(image,(50,750),(650,750),20,4)
+    cv2.line(image,(50,180),(650,180),20,4)
+    cv2.line(image,(50,420),(350,420),20,4)
+    cv2.line(image,(375,390),(625,390),20,4)  # Short rod, not a board.
+    assert interior_layout(block,views,lambda _:image) is None
+    cv2.line(image,(350,50),(350,750),20,4)
+    layout = block["interior_layout"] = interior_layout(block,views,lambda _:image)
+    assert layout["bays"]==2 and len(layout["shelves"])==3
+    rows = _parts(block,views,faces)
+    assert sum(p["quantity"] for p in rows if p["role"]=="carcass_divider")==1
+    assert [p["dimensions"]["width"]["mm"] for p in rows if p["role"]=="drawer_box_bottom"]==[574,574]
+    inventory = dict(objects=dict(o=dict(items=[dict(id="B",children=[])])))
+    parts = dict(objects=dict(o=dict(blocks=[dict(block_id="B",parts=rows)],shared_parts=[])))
+    analyze = dict(objects=dict(o=dict(planner=dict(blocks=[block]))))
+    for _ in range(2):
+        recover_raster_shelves(parts,inventory,analyze,views)
+        assert [p["dimensions"]["length"]["mm"] for p in rows if p["role"]=="cabinet_shelf"]==[600]*3

@@ -688,6 +688,12 @@ def casework_span(view, printed, axis, bounds, ids):
                      [*local["refs"], anchor["source_id"]])
 
 
+def _aligned_drawer_bays(groups, boxes):
+    widths = [boxes[c][2]-boxes[c][0] for group in groups for c in group]
+    return (len({len(g) for g in groups}) == 1 and min(widths) > 0
+            and max(widths) <= 1.06*min(widths))
+
+
 def casework_parts(block, measurements, views, printed, front, *, stock_notes=None):
     appearance, = block["appearances"]
     view = views[appearance["view_id"]]
@@ -727,6 +733,26 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
     if measurements["depth"].get("includes_fronts"):
         depth = derived("construction_assumption", [depth, face_t], lambda overall, face: overall - face,
                         reason="The specified overall depth includes the fronts. Allow their stock thickness.")
+    tiers = {}
+    if block.get("wardrobe_height_notes") and width["mm"] and height["mm"]:
+        from use_cases.estimation_casework_notes import door_tiers
+        bands = {interval(boxes[cid], "y") for cid in ids}
+        if all({interval(boxes[cid], "y") for cid in group} == bands for group in groups):
+            tiers = door_tiers(block["wardrobe_height_notes"], height["mm"], bands, width["mm"], body[2]-body[0])
+    if block.get("floor_casework") and not block.get("wall_mount") and (height["mm"] or 0) > 250:
+        residual = height["mm"] - sum(t["mm"] for t in tiers.values()) if tiers else None
+        plinth = plinth_height()
+        if residual is not None:
+            plinth = (derived("construction_assumption", [height, *tiers.values()],
+                              lambda overall, *levels: overall-sum(levels),
+                              reason="Allocate the unused height below the complete door tiers to the plinth.")
+                      if residual >= 20 else None)
+        if plinth:
+            height = derived("construction_assumption", [height, plinth], lambda h,p: h-p,
+                             reason="Floor cabinet body above the plinth, within the overall height.")
+            parts.append(part("plinth_visible_run", material="plinth sheet stock", length=width,
+                              width=plinth, thickness=face_t))
+            review.append("Assumed a recessed floor plinth inside the total height. Verify support and clearance.")
     inside_w = derived("construction_assumption", [width, sheet], lambda w, t: w - 2 * t,
                        reason="Horizontal panels and backing fit between the two sides.")
     inside_h = derived("construction_assumption", [height, sheet], lambda h, t: h - 2 * t,
@@ -745,13 +771,24 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
     group_kinds = [{face_rows[cid]["role"] for cid in group} for group in groups]
     equal_faces, equal_box_width = (equal_drawer_run(view, printed, ids, width, sheet)
                                     if all(kinds == {"drawer"} for kinds in group_kinds) else (None, None))
-    partitions = sum(("drawer" in left) != ("drawer" in right) for left, right in zip(group_kinds, group_kinds[1:]))
-    if equal_faces:
+    layout = block.get("interior_layout")
+    # One shared support per bay boundary, not per drawer row. Paired
+    # doors alone do not establish an internal division.
+    partitions = sum("drawer" in left or "drawer" in right for left, right in zip(group_kinds, group_kinds[1:]))
+    if layout:
+        partitions = layout["bays"] - 1
+    elif equal_faces:
         partitions = len(ids) - 1
+    opening = None
+    if layout or (len(groups) > 1 and all(kinds == {"drawer"} for kinds in group_kinds)
+                  and _aligned_drawer_bays(groups, boxes)):
+        opening = derived("construction_assumption", [inside_w, sheet],
+                          lambda w,t: (w-partitions*t)/(partitions+1),
+                          reason="Equal clear openings after both sides and one shared panel per bay boundary.")
     if partitions:
         clear_depth = derived("construction_assumption", [depth, back_t], lambda d, t: d - t,
                               reason="Vertical divisions stop against the backing.")
-        parts.append(part("drawer_bay_divider", partitions, material=carcass,
+        parts.append(part("carcass_divider" if layout else "drawer_bay_divider", partitions, material=carcass,
                           length=inside_h, width=clear_depth, thickness=sheet))
     # Interior drawers share the owner's depth and stock. Resolve each face in
     # its own view so identical contour IDs never alias the exterior doors.
@@ -764,12 +801,6 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
             if (source, cid) not in drawers or source == vid or equal_faces:
                 raise ValueError("Interior drawer requires a separate, locked drawer face")
             faces.append((views[source], cid, "drawer", contours(views[source])[cid]))
-    tiers = {}
-    if block.get("wardrobe_height_notes") and width["mm"] and height["mm"]:
-        from use_cases.estimation_casework_notes import door_tiers
-        bands = {interval(boxes[cid], "y") for cid in ids}
-        if all({interval(boxes[cid], "y") for cid in group} == bands for group in groups):
-            tiers = door_tiers(block["wardrobe_height_notes"], height["mm"], bands, width["mm"], body[2]-body[0])
     for face_view, cid, role, box in faces:
         length, face_h = equal_faces or tuple(casework_span(face_view, printed, axis, interval(box, axis), [cid])
                                               for axis in ("x", "y"))
@@ -792,14 +823,31 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
                     length = proof
                 if span["axis"] == "y" and face_h["basis"] == "scaled_projection":
                     face_h = proof
+        if role == "drawer" and layout and face_view["view_id"] == layout["view_id"] and cid in layout["drawer_bays"]:
+            if not length["mm"]:
+                length = derived("construction_assumption", [opening], lambda w: w-4,
+                                 reason="Inset drawer front in the measured bay with 2 mm clearance each side.")
+            if not face_h["mm"]:
+                _, top, _, bottom = layout["bbox_px"]
+                # Group only unlabelled, visually equal faces within the same stack.
+                pixels = box[3]-box[1]
+                peers = [b[3]-b[1] for v,c,kind,b in faces if v is face_view and kind == "drawer"
+                         and layout["drawer_bays"].get(c) == layout["drawer_bays"][cid]
+                         and abs((b[3]-b[1])-pixels) <= .04*pixels]
+                face_h = derived("scaled_projection", [inside_h], lambda h: h*median(peers)/(bottom-top),
+                                 reason="Scale equal drawer heights within the linked interior elevation.")
         ref = f"{face_view['view_id']}:{cid}"
         face_part = part(CASEWORK_FRONT_PARTS.get(role, "unresolved_front"), material="visible facade stock",
                          length=length, width=face_h, thickness=face_t)
+        if role == "drawer" and ref in block.get("drawer_evidence", {}):
+            face_part["count_refs"] = [ref, block["drawer_evidence"][ref]]
         parts.append({**face_part, "instance_ref": ref})
         if role == "drawer":
             slide = derived("construction_assumption", [depth], _slide_depth_mm,
                             reason="Cabinet depth minus 100 mm, rounded down to a 100 mm step.")
-            drawer_width = equal_box_width or derived(
+            bay_box = (derived("construction_assumption", [opening], lambda w: w-26,
+                               reason="Clear opening less the existing 26 mm runner allowance.") if opening else None)
+            drawer_width = equal_box_width or bay_box or derived(
                 "construction_assumption", [length, sheet], lambda w, t: w - 2 * t - 26,
                 reason="Use facade span as a bay proxy, allowing side panels and slide clearances.",
             )

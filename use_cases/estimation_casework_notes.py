@@ -64,13 +64,18 @@ def door_tiers(requirements, height, tiers, width_mm, pixel_width):
     return matches if 0 <= height - sum(m["mm"] for m in matches.values()) <= 150 else {}
 
 
-def rail_count(findings, requirements):
+def rail_count(findings, requirements, *, closed_views=()):
     counts, refs, named = {}, [], []
     for item in findings:
         if item.get("role") != "wardrobe_rail":
             continue
         source = item["source"]
         vid = source["view_id"]
+        if vid in closed_views and source.get("quantity_basis") != "printed_count":
+            continue
+        if source.get("localization_issue") or re.search(
+                r"\b(?:circles?|dots?|knobs?|handles?|pulls?|кружк\w*|точк\w*)\b", source.get("evidence",""), re.I):
+            continue
         if source.get("quantity") and source.get("quantity_basis") in {"visible_count", "printed_count"}:
             counts[vid] = counts.get(vid, 0) + source["quantity"]
             refs.append(vid)
@@ -96,7 +101,7 @@ def niche_dimensions(requirements):
     for req in requirements:
         if req.get("polarity") != "required" or not req.get("source_ref"):
             continue
-        quote, roles = req["quote"], set(req["roles"])
+        quote, roles = req["quote"], set(req.get("roles", ()))
         if "cabinet_shelf" in roles and req.get("quantity"):
             quantities.add(req["quantity"])
         if ({"door_front", "cabinet_shelf"} <= roles and re.search(r"\b(?:ниша|niche|נישה)\b", quote, re.I)
@@ -110,9 +115,18 @@ def niche_dimensions(requirements):
         if req.get("kind") != "dimension" or not match:
             continue
         mm = _mm(*match.groups())
-        if roles and roles <= {"carcass_top", "carcass_bottom"}:
+        # The numeric quote and the three-value caption must agree. A generic
+        # carrier role (e.g. side) can describe either edge of the opening.
+        label = req.get("value") or ""
+        w = bool(re.search(r"\b(?:width|ширина|רוחב)\b", label, re.I))
+        h = bool(re.search(r"\b(?:height|высота|גובה)\b", label, re.I))
+        if w and h:
+            continue
+        if (w or h) and not roles.intersection({"carcass_side", "carcass_top", "carcass_bottom", "door_front"}):
+            continue
+        if w or (not h and roles and roles <= {"carcass_top", "carcass_bottom"}):
             widths[mm] = req["source_ref"]
-        if roles == {"carcass_side"}:
+        elif h or roles == {"carcass_side"}:
             heights[mm] = req["source_ref"]
     if len(captions) != 1 or len(widths) != 1 or len(heights) != 1 or len(quantities) > 1:
         return None
@@ -128,6 +142,22 @@ def niche_dimensions(requirements):
     return width, height, depth, [caption, widths[width], heights[height]], next(iter(quantities), None)
 
 
+def _exclude_context_mirror(obj, inventory, oid, requirements):
+    if any(re.search(r"mirror|зеркал|מראה", str(row.get("quote", "")), re.I) for row in requirements):
+        return
+    items = inventory.get("objects", {}).get(oid, {}).get("items", [])
+    for scope in list(obj["shared_parts"]):
+        if scope["role"] != "mirror" or any(p.get("quantity") for p in scope["parts"]):
+            continue
+        item = next((i for i in items if i["id"] == scope["id"]), None)
+        refs = (item or {}).get("source_refs", [])
+        if refs and all(not ref.get("source_text") and re.search(
+                r"partial|clipped|edge of|background|context", ref.get("evidence",""), re.I) for ref in refs):
+            obj.setdefault("context_only", []).append({"role":"mirror", "sources":refs})
+            obj["shared_parts"].remove(scope)
+            items.remove(item)
+
+
 def add_casework_fittings(parts, analyze, inventory):
     from use_cases.estimation_cb_geometry_parts import dimension, part, stock
     from use_cases.estimation_structural_bom import _hinges_per_facade
@@ -136,7 +166,10 @@ def add_casework_fittings(parts, analyze, inventory):
         requirements = analyze.get("understanding", {}).get(oid, {}).get("source_requirements", ())
         blocks = obj["blocks"]
         if len(blocks) == 1 and "envelope" in blocks[0]:
-            rails = rail_count(analyze["objects"][oid]["front"].get("components", ()), requirements)
+            analyzed = analyze["objects"][oid]
+            closed = {view["view_id"] for b in analyzed.get("planner", {}).get("blocks", ())
+                      if b.get("wardrobe") and b.get("interior_drawers") for view in b["appearances"]}
+            rails = rail_count(analyzed["front"].get("components", ()), requirements, closed_views=closed)
             if rails and not any(p["role"] == "wardrobe_rail" for p in blocks[0]["parts"]):
                 qty, refs, counted = rails
                 blocks[0]["parts"].append({**part("wardrobe_rail", qty, material="Wardrobe rail"),
@@ -147,6 +180,7 @@ def add_casework_fittings(parts, analyze, inventory):
         dims = niche_dimensions(requirements)
         if not dims:
             continue
+        _exclude_context_mirror(obj, inventory, oid, requirements)
         shelves = [scope for scope in obj["shared_parts"] if scope["role"] == "fixed_open_shelf"]
         if len(shelves) > 1 or any(p["role"] not in {"fixed_open_shelf"} for scope in obj["shared_parts"]
                                    for p in scope["parts"]):
@@ -160,7 +194,7 @@ def add_casework_fittings(parts, analyze, inventory):
             if (previous.get("quantity") or 0) > 1:
                 count = previous["quantity"]
         else:
-            ident = next(r["id"] for r in requirements if r.get("source_ref") == refs[0])
+            ident = next(r.get("id") or refs[0] for r in requirements if r.get("source_ref") == refs[0])
             scope = dict(id=ident, role="fixed_panel", parts=[], review=[])
             obj["shared_parts"].append(scope)
             inventory["objects"][oid]["items"].append(dict(id=ident, role="fixed_panel", kind="element",

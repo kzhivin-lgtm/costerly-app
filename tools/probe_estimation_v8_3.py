@@ -280,6 +280,11 @@ above the counter or floor with no legs or support, or an explicit mounting note
 must identify that body. Use linked views to check support. Give the specific cue
 in evidence. Exclude shelves, rods, detached detail views, supported or stacked
 units and uncertain supports. Missing floor in a cropped image alone proves nothing.
+Check the complete render for a visible strip of empty space below the cabinet
+down to the floor. If no feet, supporting panels or lower cabinet carry that body,
+match its drawer/door grid to the front elevation and return the ELEVATION box.
+The elevation alone may omit the surrounding room. Ignore adjacent bathroom mirrors
+and other contextual fixtures outside the named niche.
 Return [] if none. Never repeat a cabinet per door or drawer.
 """
     system += requirement_prompt(include_schema=False)
@@ -1157,6 +1162,8 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
             regions = island_map["understanding"][oid].get("wall_hung_casework")
             if regions:
                 bind_wall_hung_casework(obj["planner"], views, oid, regions)
+            from use_cases.cycle_facts.raster_casework import prepare_support
+            prepare_support(obj, views, island_map["islands"], geometry, args.key)
     report_estimation_stage(on_stage, "locators_ready")
     result = {**island_map, "version": version, "objects": objects, "source_audit_sha256": source_hash}
     if v9:
@@ -1168,7 +1175,7 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
         bind_native_components(inventory, result)
         inventory["front_component_review"] = front_review
         front_findings = [finding for obj in objects.values() for finding in obj["front"]["components"]
-                          if finding["role"] != "wardrobe_rail"]
+                          if finding["role"] not in {"wardrobe_rail", "floor_casework", "separate_support"}]
         apply_source_findings(inventory, views.values(), front_findings)
         (args.output / "object-inventory-draft.json").write_text(
             json.dumps(inventory, ensure_ascii=False, indent=2) + "\n")
@@ -1271,13 +1278,14 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                         add_source_casework_parts, add_source_display_glass_parts, source_glazing_targets,
                     )
                     from use_cases.estimation_door_hardware import add_push_latches
-                    from use_cases.estimation_native_casework import recover_interior_casework
+                    from use_cases.estimation_native_casework import recover_interior_casework, recover_raster_shelves
 
                     with pymupdf.open(args.pdf) as pdf:
                         add_source_casework_parts(parts, inventory, result, measurements,
                                                   input_rows=source.get("inputs", ()), detection=detection,
                                                   views=views, pdf=pdf)
                         recover_interior_casework(parts, inventory, views, pdf)
+                    recover_raster_shelves(parts, inventory, result, views)
                     glazing_targets = source_glazing_targets(inventory, result)
                     for target in glazing_targets.values():
                         if target["bbox_px"] or ":" not in target["instance_ref"]:
