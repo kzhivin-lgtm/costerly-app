@@ -244,7 +244,7 @@ def _production_time_html(value, *, estimate_id, run_id, architectural_percent=N
                            currency=False, unit_suffix='%', label='arch %', disabled=not architectural_percent_enabled)
         + '<div class="objects-pricing-suggestion">Optional</div></div></div>'
         + '<div class="objects-pricing-action-cell project-add-item-cell">'
-        '<button type="button" data-project-item="add" aria-label="Add item" title="Add item">'
+        '<button type="button" data-project-item="add" aria-label="Add Object" title="Add Object">'
         '<span aria-hidden="true">+</span></button></div></div>'
     )
 

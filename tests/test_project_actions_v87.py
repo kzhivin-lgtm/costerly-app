@@ -145,3 +145,32 @@ def test_saved_inputs_resume_at_parts_check(monkeypatch):
     assert check.call_count == 1 and check.call_args.kwargs["inputs"] is inputs
     assert check.call_args.kwargs["ocr_package"] == {"words": ["text"]}
     assert plan.call_args.kwargs["estimate_id"] == "new"
+
+
+@pytest.mark.parametrize("value", ["", "2.5", "2,5", "-1", "1e3", "1 000", "1000000000"])
+def test_object_editor_rejects_non_integer_or_out_of_range_input(value):
+    from screens.project_actions import _whole_number
+    with pytest.raises(ValueError):
+        _whole_number(value, "Price", 9)
+    assert _whole_number("1000", "Price", 9) == 1000
+
+
+def test_confirmed_item_is_visible_while_worker_runs_without_changing_review_seed(monkeypatch):
+    from concurrent.futures import Future
+    from types import SimpleNamespace
+    from screens import objects, project_actions
+    seed = [{"object_key": "cabinet", "status": "running", "quantity": 1, "name": "Cabinet"}]
+    future = Future()
+    state = dict(objects_estimation_future_id="active", estimation_batch_future=future,
+                 objects_estimation_seed_rows=seed)
+    monkeypatch.setattr(objects, "st", SimpleNamespace(session_state=state))
+    row = items.commercial_item(KEY, "Shelf", "", 2, 500)
+    project_actions._include_saved_item(state, "other", row)
+    assert state["objects_estimation_seed_rows"] == seed
+    project_actions._include_saved_item(state, "active", row)
+    assert len(seed) == 1
+    assert objects._current_objects_state("active").data["rows"][-1] == row
+    updated = items.commercial_item(KEY, "Shelf", "Plywood", 3, 500)
+    project_actions._include_saved_item(state, "active", updated)
+    assert objects._persisted_objects_state("active").data["rows"] == [*seed, updated]
+    assert not future.done()

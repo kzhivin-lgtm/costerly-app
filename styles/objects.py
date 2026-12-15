@@ -425,6 +425,52 @@ def apply_objects_css() -> None:
         .project-add-item-cell button:is(:hover,:focus-visible) span {
             color: #7742c0; border-color: #b898e0; background: white;
         }
+        .st-key-project_object_editor [data-testid="stTextInputRootElement"] {
+            height: 42px;
+            border: 1px solid var(--input-border) !important;
+            border-radius: var(--input-radius) !important;
+            background: var(--input-bg) !important;
+            box-shadow: none !important;
+        }
+        .st-key-project_object_editor [data-testid="stTextInputRootElement"]:focus-within {
+            border-color: var(--input-focus-border) !important;
+            box-shadow: 0 0 0 3px var(--input-focus-ring) !important;
+        }
+        .st-key-project_object_editor [data-baseweb="base-input"],
+        .st-key-project_object_editor input {
+            background: transparent !important;
+            color: var(--input-text);
+        }
+        .st-key-project_object_editor [data-testid="stColumn"] input,
+        .st-key-project_object_editor output {
+            text-align: center;
+            font: 700 16px var(--font-mono);
+        }
+        .st-key-project_object_editor [data-testid="InputInstructions"],
+        .st-key-project_object_editor [data-testid="stTextInput"] button,
+        .st-key-project_object_editor [data-testid="stColumn"]:has(.project-object-busy) [data-testid="stFormSubmitButton"] {
+            display: none !important;
+        }
+        .project-object-total {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: 8px 0;
+            font-weight: 700;
+        }
+        .st-key-project_object_editor [class*="_save"] button,
+        .st-key-project_object_editor button.project-object-busy {
+            width: 100%;
+            background: var(--button-primary-bg) !important;
+            border-color: var(--button-primary-bg) !important;
+            color: var(--button-primary-text) !important;
+        }
+        .st-key-project_object_editor [class*="_save"] button:hover {
+            background: var(--button-primary-bg-hover) !important;
+        }
+        .st-key-project_object_editor button p {
+            font: var(--button-font-weight) var(--button-font-size) var(--font-mono) !important;
+        }
         .objects-manual-item .objects-pricing-price-input { cursor: default; }
         .objects-manual-item .objects-pricing-name, .objects-manual-item .objects-pricing-materials {
             overflow-wrap: anywhere;

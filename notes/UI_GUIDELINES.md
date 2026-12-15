@@ -3,6 +3,15 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor 8.9, Add Object, local candidate, 15 December 2026
+
+Keep the existing Project plus and edit action. Use the Project controls with
+Object Name and Materials (Optional) placeholders, integer Quantity and Sale
+Price Per Unit fields, and an immediate plain integer Sale Price Total. Show
+the spinner and ADDING inside the submit button. After a confirmed write the
+row belongs to the active estimate even while Estimating. Editing replaces
+the same row. The normal terminal read takes over after Calculation.
+
 ## Labor 8.8, File Review, 15 December 2026
 
 Owner-approved change. Page review flags are diagnostic. Keep Continue to

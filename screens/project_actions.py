@@ -78,43 +78,82 @@ def show_recalculation(company_id, run_id, estimate_id):
     confirm()
 
 
+def _include_saved_item(state, estimate_id, row):
+    """The active worker paints the review seed until its final database read."""
+    if (state.get("objects_estimation_future_id") != estimate_id
+            or not isinstance(state.get("estimation_batch_future"), Future)):
+        return
+    rows = state.get("objects_estimation_seed_rows")
+    if not rows:
+        return
+    updated = list(rows)
+    for index, item in enumerate(rows):
+        if item["object_key"] == row["object_key"]:
+            updated[index] = row
+            break
+    else:
+        updated.append(row)
+    state["objects_estimation_seed_rows"] = updated
+
+
+def _whole_number(value, label, limit):
+    if not value.isascii() or not value.isdecimal() or len(value) > limit:
+        raise ValueError(f"{label} must be a whole number of up to {limit} digits.")
+    return int(value)
+
+
 def show_manual_item(company_id, run_id, estimate_id, original=None):
     original = original or {}
     key = original.get("object_key") or "manual-" + uuid4().hex
     prefix = f"manual_{estimate_id}_{uuid4().hex}"
+    unit = original.get("sale_price_unit")
+    # Never silently round a previously saved fractional price.
+    initial_price = "" if unit is None else str(int(unit) if float(unit).is_integer() else unit)
 
-    @st.dialog("Edit item" if original else "Add item")
+    @st.dialog("Edit Object" if original else "Add Object")
     def editor():
-        name = st.text_input("Item name", value=original.get("name", ""), max_chars=120,
-                             placeholder="Kitchen Shelf", key=prefix + "_name")
-        materials = st.text_input("Materials (optional)", value=original.get("materials", ""), max_chars=500,
-                                  placeholder="Lacquered plywood", key=prefix + "_materials")
-        left, right = st.columns([1, 2])
-        quantity = left.number_input("Quantity", min_value=1, max_value=99999,
-                                     value=int(original.get("quantity", 1)), key=prefix + "_qty")
-        price = right.number_input("Sale price per unit, ₪", min_value=0.0, max_value=999999999.0,
-                                   value=original.get("sale_price_unit"), step=0.01, format="%.2f", key=prefix + "_unit")
-        total = "—"
-        if price is not None:
-            total = f"₪{price * quantity:,.2f}"
-        st.markdown(f"**Sale price total** &nbsp; {total}")
-        cancel, submit = st.columns(2)
-        if cancel.button("Cancel", key=prefix + "_cancel", width="stretch"):
-            st.rerun()
-        if submit.button("SAVE" if original else "ADD ITEM", key=prefix + "_save", type="primary", width="stretch"):
+        with st.container(key="project_object_editor"), st.form(prefix, border=False, enter_to_submit=False):
+            name = st.text_input("Object Name", value=original.get("name", ""), label_visibility="collapsed",
+                                 placeholder="Object Name", key=prefix + "_name")
+            materials = st.text_input("Materials (Optional)", value=original.get("materials", ""),
+                                      label_visibility="collapsed", placeholder="Materials (Optional)",
+                                      key=prefix + "_materials")
+            left, right = st.columns([1, 2])
+            qty = left.text_input("Quantity", value=str(int(original.get("quantity", 1))), key=prefix + "_qty")
+            price = right.text_input("Sale Price Per Unit", value=initial_price, key=prefix + "_unit")
+            total = "—"
+            if (qty.isascii() and qty.isdecimal() and len(qty) <= 5 and int(qty)
+                    and price.isascii() and price.isdecimal() and len(price) <= 9):
+                total = str(int(qty) * int(price))
+            st.html(f'<div class="project-object-total">Sale Price Total <output>{total}</output></div>')
+            cancel, submit = st.columns(2)
+            if cancel.form_submit_button("Cancel", key=prefix + "_cancel", width="stretch"):
+                st.rerun()
+            pending = submit.empty()
+            confirmed = submit.form_submit_button("SAVE" if original else "ADD OBJECT", key=prefix + "_save",
+                                                   type="primary", width="stretch")
+        error = st.empty()
+        if confirmed:
             try:
                 if not current(company_id, run_id, estimate_id):
                     raise PermissionError("The active estimate has changed.")
-                with st.spinner("Saving item…"):
-                    save_item(get_supabase_client(), company_id=company_id, run_id=run_id, estimate_id=estimate_id,
-                              key=key, name=name, materials=materials, quantity=quantity, price=price)
+                quantity = _whole_number(qty, "Quantity", 5)
+                amount = _whole_number(price, "Sale Price Per Unit", 9)
+                label = "SAVING" if original else "ADDING"
+                pending.html(f'<button class="costerly-workflow-button project-object-busy" '
+                             f'aria-busy="true" disabled>{label}</button>')
+                row = save_item(get_supabase_client(), company_id=company_id, run_id=run_id, estimate_id=estimate_id,
+                                key=key, name=name, materials=materials, quantity=quantity, price=amount)
             except (ValueError, PermissionError) as exc:
-                st.error(str(exc))
+                pending.empty()
+                error.error(str(exc))
             except Exception as exc:
+                pending.empty()
                 from observability.runtime import report_runtime_failure
                 report_runtime_failure("project.manual_item", exc, rfq_run_id=run_id, estimate_id=estimate_id)
-                st.error("Could not confirm the saved item. Please retry.")
+                error.error("Could not confirm the saved item. Please retry.")
             else:
+                _include_saved_item(st.session_state, estimate_id, row)
                 invalidate_proposal(estimate_id)
                 st.session_state.setdefault("objects_estimation_pricing_dirty", set()).add(estimate_id)
                 st.session_state.pop("objects_navigation_ready", None)
@@ -128,8 +167,8 @@ def render_project_actions(company_id, run_id, estimate_id, data):
         return
     if st.session_state.pop("project_recalculate_request", None) == (run_id, estimate_id):
         show_recalculation(company_id, run_id, estimate_id)
-    if st.button("Add item", key="project_item_add"):
+    if st.button("Add Object", key="project_item_add"):
         show_manual_item(company_id, run_id, estimate_id)
     for row in data.get("rows", []):
-        if row.get("manual_item") and st.button("Edit item", key="project_item_" + row["object_key"]):
+        if row.get("manual_item") and st.button("Edit Object", key="project_item_" + row["object_key"]):
             show_manual_item(company_id, run_id, estimate_id, row)

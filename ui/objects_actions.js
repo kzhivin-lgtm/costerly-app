@@ -84,6 +84,30 @@
     }) : null;
     receiptObserver?.observe(receiptHost, {childList: true, subtree: true, attributes: true,
                                           attributeFilter: ['data-confirmation-id']});
+    // The native form sends one snapshot on submit. Keep the preview local
+    // and reject a fractional paste as a whole rather than changing its value.
+    const editorSelector = '.st-key-project_object_editor';
+    function numericField(target) {
+        return target.matches?.('input') && target.closest(editorSelector)
+            && target.closest('[data-testid="stColumn"]');
+    }
+    function wholeInput(event) {
+        if (!numericField(event.target)) return;
+        const text = event.clipboardData?.getData('text/plain') ?? event.data;
+        if (text && /[^0-9]/.test(text)) event.preventDefault();
+    }
+    function updateTotal(event) {
+        if (!numericField(event.target)) return;
+        const editor = event.target.closest(editorSelector);
+        const qty = editor.querySelector('[class*="_qty"] input')?.value;
+        const unit = editor.querySelector('[class*="_unit"] input')?.value;
+        const output = editor.querySelector('output');
+        if (output) output.textContent = /^[0-9]{1,5}$/.test(qty) && +qty > 0 && /^[0-9]{1,9}$/.test(unit)
+            ? String(Number(qty) * Number(unit)) : '—';
+    }
+    doc.addEventListener('beforeinput', wholeInput, true);
+    doc.addEventListener('paste', wholeInput, true);
+    doc.addEventListener('input', updateTotal, true);
     function openItem(event) {
         const trigger = event.target.closest?.('button[data-project-item]');
         if (!trigger || trigger.closest('.objects-pricing-card')?.dataset.estimateId !== estimateId) return;
@@ -118,6 +142,9 @@
     doc.addEventListener('click', toggleMetrics);
     applyMetricsView();
     host[key] = () => {
+        doc.removeEventListener('beforeinput', wholeInput, true);
+        doc.removeEventListener('paste', wholeInput, true);
+        doc.removeEventListener('input', updateTotal, true);
         doc.removeEventListener("input", invalidate, true);
         doc.removeEventListener('click', openItem);
         doc.removeEventListener('click', savePending);
