@@ -805,6 +805,29 @@ def test_explicit_plywood_finish_controls_coating(note, finish):
     assert front_material_finish(group["source_choice"]) == finish
 
 
+def test_grade_only_plywood_shares_existing_stock_but_mixed_finishes_require_raw():
+    from use_cases.estimation_cb_material_demand import _plain_plywood_sizes
+
+    graded = dict(family_code="plywood", specifications=dict(thickness=18),
+                  prices=[dict(model_metadata=dict(pricing_rule_id="IL-PANEL-BIRCH-CURVE"))])
+    laminated = dict(family_code="plywood", specifications=dict(thickness=18, surface="laminated_two_sided"))
+    catalogs = dict(reference_positions=[graded])
+    assert _plain_plywood_sizes(catalogs) == {18}
+    assert not _plain_plywood_sizes(dict(reference_positions=[graded, laminated]))
+    for extra in ({}, {"thickness_mm": 18}):
+        company = dict(specifications=dict(extra, material_family="plywood",surface="laminated_two_sided"))
+        assert not _plain_plywood_sizes(dict(catalogs,items=[company]))
+    assert not _plain_plywood_sizes(dict(reference_positions=[dict(graded,prices=[])]))
+
+    face = _part("door_front", material_note=dict(basis="ocr_material_note", refs=["m"], source_text=["Plywood"]))
+    face["dimensions"]["thickness"] = dict(mm=18, basis="printed_dimension", refs=["m"])
+    for stock, surface in [([graded], None), ([graded, laminated], "raw")]:
+        demand = build_cb_material_demand(
+            parts_report=dict(stage="Parts Check", objects={"object-1":dict(parts=[face])}),
+            input_row=_input(), allowed_material_families={"plywood"}, catalogs=dict(reference_positions=stock))
+        assert demand["materials"][0]["specification"].get("surface") == surface
+
+
 def test_veneer_override_keeps_explicit_dimensions_and_resolves_generic_stock():
     from use_cases.estimation_cb_geometry_parts import stock
 

@@ -195,6 +195,35 @@ _VENEER_DEFAULT_MM = 18
 _VENEER_THICKNESS_REASON = "Standard veneered MDF thickness."
 
 
+def _plain_plywood_sizes(catalogs):
+    """Keep one cutting group when the catalog has only uncoated plywood at a thickness.
+
+    The original Israel Reference series identifies stock by grade and species,
+    with no surface field. A competing finish requires an explicit raw request.
+    """
+    plain, other = set(), set()
+    for row in catalogs.get("reference_positions", ()):
+        if row.get("family_code") != "plywood":
+            continue
+        spec = row.get("specifications") or {}
+        size = spec.get("thickness", spec.get("thickness_mm"))
+        rules = {(p.get("model_metadata") or {}).get("pricing_rule_id") for p in row.get("prices", ())}
+        if (not spec.get("surface") and rules and
+                rules <= {"IL-PANEL-BIRCH-CURVE", "IL-PANEL-PLYWOOD-CURVE"}):
+            plain.add(size)
+        else:
+            other.add(size)
+    for item in catalogs.get("items", ()):
+        spec = item.get("specifications") or {}
+        if spec.get("material_family") == "plywood" and item.get("status") != "archived":
+            size = spec.get("thickness_mm", spec.get("thickness"))
+            if size is None and (spec.get("surface") or _PLYWOOD_COATING.search(item.get("canonical_name") or "")
+                                 or re.search("laminat|ламинир|מצופה", item.get("canonical_name") or "", re.I)):
+                return set()
+            other.add(size)
+    return plain - other - {None}
+
+
 def _veneer_default(thickness):
     """Replace only missing or generic provisional stock, never a measured layer or matched sheet."""
     return (not _positive(thickness.get("mm")) or
@@ -521,6 +550,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             "role": "block_mounting_kit", "scope_quantity": copies, "wall_mount": mount, "dimensions": {},
             "evidence_refs": ["image:" + mount["view_id"]],
         }, ceil(copies * object_quantity), materials)
+    plain_plywood_sizes = None
     source_part_count = 0
     for scope_id, scope in scopes:
         assumptions.extend(f"{scope_id}: {note}" for note in scope.get("review", ()))
@@ -709,8 +739,10 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                              and any(cue["finish"] == "plain" for cue in row.get("finish_surfaces", ())))
             if (family == "plywood" and source_family == "plywood" and row["role"] in FRONT_PART_ROLES
                     and not spec.get("surface") and not _PLYWOOD_COATING.search(" ".join(notes))):
-                # The existing Plywood · Lacquer finish needs bare stock, not a thickness-only match.
-                spec["surface"] = "raw"
+                if plain_plywood_sizes is None:
+                    plain_plywood_sizes = _plain_plywood_sizes(catalogs or {})
+                if thickness_mm not in plain_plywood_sizes:
+                    spec["surface"] = "raw"
             if family == "mdf_hdf" and not material_refs and (
                     plain_worktop or role in {"carcass_sheet", "backing_sheet", "internal_sheet", "worktop_substrate"}):
                 spec.update(board_type="hdf" if role == "backing_sheet" else "mdf", surface="raw")
