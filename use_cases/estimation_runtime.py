@@ -995,6 +995,14 @@ def submit_estimation_job(
     )
 
 
+def submit_recalculation(*, estimate_id, company_id, run_id, file_name, file_bytes, saved_inputs, saved_ocr):
+    return _ESTIMATION_EXECUTOR.submit(
+        calculate_saved_inputs, client=get_supabase_client(), estimate_id=estimate_id, company_id=company_id,
+        run_id=run_id, file_name=file_name, file_bytes=file_bytes, saved_inputs=saved_inputs,
+        saved_ocr=saved_ocr, shell={"estimate_id": estimate_id, "run_id": run_id,
+                                    "object_count": len(saved_inputs), "status": "pending"})
+
+
 def submit_prepared_estimation_job(
     *,
     estimate_id: str,
@@ -1147,6 +1155,16 @@ def _run_estimation_job(
         )
         raise RuntimeError(f"Estimation handoff failed: {exc}") from exc
 
+    return calculate_saved_inputs(client=client, estimate_id=estimate_id, run_id=run_id,
+                                  company_id=company_id, file_name=file_name, file_bytes=file_bytes,
+                                  saved_inputs=created_inputs, saved_ocr=ocr["ocr_result"] if created_inputs else None,
+                                  shell=shell)
+
+
+def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name, file_bytes,
+                           saved_inputs, saved_ocr, shell):
+    """Start at the same Parts Check boundary for first calculations and explicit reruns."""
+    created_inputs = saved_inputs
     if created_inputs:
         object_ids = [row["input_payload"]["object"]["object_id"] for row in created_inputs]
         prepared_calculation = None
@@ -1180,7 +1198,7 @@ def _run_estimation_job(
 
             report = run_parts_check_for_estimate(
                 client=client, estimate_id=estimate_id, run_id=run_id, company_id=company_id,
-                file_name=file_name, file_bytes=file_bytes, inputs=created_inputs, ocr_package=ocr["ocr_result"],
+                file_name=file_name, file_bytes=file_bytes, inputs=created_inputs, ocr_package=saved_ocr,
                 prepare_sheet_layout=prepare_sheet_layout, record_cost=record_parts_cost,
                 on_stage=on_stage,
             )

@@ -27,6 +27,7 @@ UNIT_TESTS = [
     "tests/test_agent_timing.py::test_ordinary_discovery_recovers_response_without_text",
     "tests/test_estimation_node_contract.py", "tests/test_estimation_critical_geometry.py", "tests/test_estimation_orthographic_blocks.py",
     "tests/test_labor_v8_casework.py", "tests/test_labor_v86_views.py",
+    "tests/test_project_actions_v87.py",
     "tests/test_detection_geometry_guard.py", "tests/test_detection_v641_large_document_budget.py",
     "tests/test_mistral_ocr_delivery.py", "tests/test_ocr_comparison.py",
     "tests/test_estimation_understanding_contract.py", "tests/test_estimation_document_components.py", "tests/test_estimation_worktop_geometry.py", "tests/test_estimation_requirements.py", "tests/test_estimation_geometry_contract_v516.py",

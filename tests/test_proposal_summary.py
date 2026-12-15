@@ -31,6 +31,19 @@ def saved_snapshot():
     }
 
 
+def test_manual_item_does_not_require_or_create_a_cost_breakdown():
+    from use_cases.project_manual_items import commercial_item
+
+    snapshot = saved_snapshot()
+    expected = summary_rows(snapshot)
+    snapshot["rows"].append(commercial_item("manual-" + "a" * 32, "Kitchen Shelf", "", 2, 500))
+    assert summary_rows(snapshot) == expected
+    assert build_summary_xlsx(snapshot=snapshot).startswith(b"PK")
+    snapshot["rows"][-1].pop("manual_item")
+    with pytest.raises(ValueError, match="cost breakdown"):
+        summary_rows(snapshot)
+
+
 def test_shared_stock_and_saved_hours_are_exported_once_not_commercial_copies():
     source = saved_snapshot()
     original = deepcopy(source)

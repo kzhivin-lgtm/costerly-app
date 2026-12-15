@@ -517,6 +517,7 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
         else None
     )
     material_plan = dict((material_plan_row or {}).get("plan_payload") or {})
+    from use_cases.project_manual_items import manual_rows
     sale_price_overrides = _pricing_overrides_by_object(overrides_df)
     settings: dict[str, Any] = {}
     if not objects_df.empty:
@@ -584,6 +585,7 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
             }
         )
 
+    rows.extend(manual_rows(overrides_df))
     project_costs, summary = _objects_project_pricing(
         rows,
         sale_price_overrides,
@@ -607,6 +609,7 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
             and issued["summary"].get("total") is not None
             and isinstance(issued.get("project_costs"), list)
             and issued_rows.keys() == {str(row.get("object_key")) for row in rows}
+            and manual_rows(issued_overrides) == manual_rows(overrides_df)
             and _pricing_overrides_by_object(issued_overrides) == sale_price_overrides
             and production_time_from_overrides(issued_overrides) == production_days
             and _project_integer_term(issued_overrides, "architectural_percent", minimum=0, maximum=100) == arch_percent
@@ -716,6 +719,8 @@ def refresh_objects_estimation_prices(estimate_id: str, cached: dict[str, Any], 
                      "sale_price_overridden": oid in overrides, "reviewed": bool(obj.get("approved")),
                      "status": obj.get("status", original.get("status"))})
     arch_enabled = not _number(settings.get("design_bureau_commission_percent"), 0)
+    from use_cases.project_manual_items import manual_rows
+    rows.extend(manual_rows(saved_overrides))
     arch_percent = _project_integer_term(saved_overrides, "architectural_percent", minimum=0, maximum=100)
     project, summary = _objects_project_pricing(
         rows, overrides, vat_percent=_number(settings.get("vat_percent"), 18),

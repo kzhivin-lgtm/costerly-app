@@ -96,7 +96,7 @@ def summary_rows(snapshot):
         raise ValueError("Summary requires ILS costs; currencies cannot be combined")
     sources = (snapshot.get("document") or {}).get("summary_sources") or {}
     names = {str(row["object_key"]): object_display_name(row.get("name") or row["object_key"])
-             for row in snapshot.get("rows") or []}
+             for row in snapshot.get("rows") or [] if not row.get("manual_item")}
     lines = calculation.get("lines") or []
     material_rows, work_rows = [], OrderedDict()
     # A sheet supplier can replace only some of the plan's allocated stock.
