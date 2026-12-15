@@ -11,25 +11,7 @@ from tools.probe_cb_block_boundaries import (
     ELEVATION_PROJECTIONS, ORTHOGRAPHIC_PLAN_LINK_TYPES, axis_overlap, build_report, compose_v11,
     edge_fraction, envelope, plan_span_matches, rectangular,
 )
-
-
-def _linked_interior(source, main, inner):
-    # A shared object alone is insufficient. Require evidence of the same
-    # envelope and a distinct interior, including matching measured spans.
-    pair = {main, inner}
-    links = [r for r in source.get("accepted_observations", ())
-             if {r.get("group_id_a"), r.get("group_id_b")} == pair]
-    interior = any(i["island_id"] == inner and i.get("detection_view_kind") == "interior_view"
-                   for i in source.get("islands", ()))
-    if not any(r["evidence_type"] == "matching_topology" and (interior or re.search(
-            r"\b(?:interior|internal) (?:layout|view|elevation)\b|внутренн\w* наполнен|חלוקה פנימית",
-            r.get("observation") or "", re.I)) for r in links):
-        return False
-    if not any({r.get("group_id_a"), r.get("group_id_b")} == pair and
-               sum(f.get("evidence_type") == "dimension_equality" for f in r.get("evidence_facts", ())) >= 2
-               for r in source.get("dimension_correspondences", ())):
-        return False
-    return True
+from tools.estimation_view_roles import linked_interior as _linked_interior
 
 
 def wardrobe_layout(source, views, projections, faces, understanding):
@@ -48,9 +30,12 @@ def wardrobe_layout(source, views, projections, faces, understanding):
         return None
     main, = exterior
     inner = next(iter(groups.keys() - {main}), None)
-    if inner is not None and (projections[inner] not in {"Other", "Front elevation"}
+    if inner is not None and (understanding.get("view_content", {}).get(inner) in {"Context", "Construction detail"}
                               or any(r["role"] not in {"drawer", "unresolved_front"} for r in groups[inner])
-                              or not _linked_interior(source, main, inner)):
+                              or not _linked_interior(
+                                  source, main, inner,
+                                  content=understanding.get("view_content", {}).get(inner),
+                                  strict=projections[inner] not in {"Other", "Front elevation"})):
         return None
     # Retain the native planner for CAD, ambiguous contours and other elevations.
     if any(vid not in groups and role in ELEVATION_PROJECTIONS | {"Top view"}

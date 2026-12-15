@@ -287,6 +287,8 @@ The elevation alone may omit the surrounding room. Ignore adjacent bathroom mirr
 and other contextual fixtures outside the named niche.
 Return [] if none. Never repeat a cabinet per door or drawer.
 """
+    from tools.estimation_view_roles import CONTENT_PROMPT
+    system += CONTENT_PROMPT
     system += requirement_prompt(include_schema=False)
     max_tokens = min(5000 + 3000 * len(by_object), 24000) if include_worktop_cutouts else 5000
     from agents.anthropic_adapter import strip_schema_for_claude
@@ -294,7 +296,7 @@ Return [] if none. Never repeat a cabinet per door or drawer.
     request = provider_request(system, content, max_tokens=max_tokens)
     request["output_config"]["format"] = {"type":"json_schema", "schema":strip_schema_for_claude(
         response_schema(views, by_object, PROJECTIONS, VISIBLE_GRAIN_ROLES, MAX_FINISH_SURFACES,
-                        finishes=include_worktop_cutouts))}
+                        finishes=include_worktop_cutouts, view_content=True))}
     return invoke("island-map", request, bind)
 
 
@@ -560,7 +562,7 @@ def structural_front(views, projections, front, detection, *, frame_pairs, suppo
             audit.append({**row, "reason": "native matched frame bay or side projection of the drawer assembly"})
         elif (projections[row["view_id"]] == AXONOMETRIC
               and views[row["view_id"]]["object_id"] in native_front_objects):
-            audit.append({**row, "reason": "pictorial appearance only; use native operating faces on linked elevations"})
+            audit.append({**row, "comparison_only": True, "reason": "pictorial appearance only; use native operating faces on linked elevations"})
         else:
             retained.append(row)
     return retained, audit
@@ -942,11 +944,14 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
     from tools.probe_cb_block_boundaries import matched_frame_pairs
     from tools.estimation_direct_label_review import render_panel_tiles
 
-    projections = island_map["islands"]
+    from tools.estimation_view_roles import planning_views
+
+    projections = planning_views(views, island_map, front, detection)
     routes = source_routes(pdf, views, projections)
     for vid, _ in routes.values():
         if oblique_evidence(views[vid]):
             projections[vid] = AXONOMETRIC
+            island_map["islands"][vid] = AXONOMETRIC
     frame_pairs = matched_frame_pairs(views, projections,
                                       frame_opening_evidence(pdf, views, projections, component_observations))
     supported_tops = corroborate_supported_tops(pdf, views, projections, front, detection)
@@ -1042,7 +1047,8 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
         views=views, projections=projections, detection=detection, faces=front, review=review,
         marked_sources=marked, labelled_sources=labelled, object_features=features,
         component_observations=component_observations, frame_pairs=frame_pairs, supported_tops=supported_tops,
-        understanding=island_map.get("understanding"),
+        understanding={oid: dict(data, view_content=island_map["view_content"])
+                       for oid, data in island_map.get("understanding", {}).items()},
     )
     for oid, obj in objects.items():
         front_result = obj["front"]

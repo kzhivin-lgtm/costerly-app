@@ -14,7 +14,7 @@ def _object(fields):
     return {"type":"object","properties":fields,"required":list(fields),"additionalProperties":False}
 
 
-def response_schema(views,objects,projections,roles,surface_limit,*,finishes):
+def response_schema(views,objects,projections,roles,surface_limit,*,finishes,view_content=False):
     text={"type":"string"}
     nullable={"anyOf":[text,{"type":"null"}]}
     view={"type":"string","enum":sorted(views)}
@@ -38,5 +38,10 @@ def response_schema(views,objects,projections,roles,surface_limit,*,finishes):
     # contract for each object. Identity keys remain exact and mandatory.
     result=_object({"islands":_object({vid:{"type":"string","enum":sorted(projections)} for vid in views}),
                     "understanding":_object({oid:{"$ref":"#/$defs/object_understanding"} for oid in objects})})
+    if view_content:
+        from tools.estimation_view_roles import CONTENT
+        result["properties"]["view_content"] = _object({
+            vid: {"type": "string", "enum": list(CONTENT)} for vid in views})
+        result["required"].append("view_content")
     result["$defs"]={"object_understanding":_object(fields)}
     return result

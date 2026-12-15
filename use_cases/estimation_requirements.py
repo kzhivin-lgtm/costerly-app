@@ -182,6 +182,89 @@ def context_for_sources(ledger):
     return {oid: {"source_text": notes, "reference": relevant_context("\n".join(notes.values()))}
             for oid, notes in ledger.items()}
 
+def _general_front_stock(req, requirements):
+    """An unqualified stock line plus a scoped front finish can support the same fronts.
+
+    Keep role-targeted clauses (e.g. carcass only), mixed stocks, exceptions
+    and local thicknesses out of this inference. Never spread it to drawer boxes.
+    """
+    if (req["kind"] != "material" or req["scope"] != "all_cabinets"
+            or req["polarity"] != "required" or req.get("scope_ids")
+            or req.get("thickness_mm") is not None
+            or not {"carcass_side", "carcass_top", "carcass_bottom"} <= set(req["roles"])
+            or any(other is not req and other["kind"] == "material" for other in requirements)):
+        return set()
+    # A separate material sentence, not a substring of a restricted note.
+    from use_cases.price_source_taxonomy import material_rule_for_text
+    line = re.split(r"[.!?;\n]", req["quote"].rstrip(" .!?;\n"))[-1].strip().casefold()
+    if re.search(r"\b(?:carcass|frame|backing|box|only|корпус\w*|каркас\w*|только|גוף|בלבד)\b", req["quote"], re.I):
+        return set()
+    rule = material_rule_for_text(line)
+    if not rule or rule.family not in {"plywood", "mdf", "hdf"}:
+        return set()
+    if line not in {alias.casefold() for alias in rule.aliases}:
+        return set()
+    visible = {"door_front", "drawer_front", "lift_up_front"}
+    finishes = [r for r in requirements if r["kind"] == "finish" and visible.intersection(r["roles"])]
+    if len(finishes) != 1:
+        return set()
+    finish, = finishes
+    if finish["scope"] != "all_cabinets" or finish["polarity"] != "required" or finish.get("scope_ids"):
+        return set()
+    return visible.intersection(finish["roles"]) - set(req["roles"])
+
+
+def _inherit_internal_fronts(obj, planner, requirements):
+    """Share the finish of closed doors only with their own interior fronts.
+
+    Never copy geometry, quantity, motion or hardware. An unresolved drawer
+    exception is safer left for review than overwritten by an inferred stock.
+    """
+    for req in requirements:
+        if req["kind"] in {"material", "finish", "decor", "exclusion"} and (
+                "drawer_front" in req["roles"] or req["scope"] == "unresolved"
+                or req["polarity"] != "required"):
+            return
+    for owner in planner.get("blocks", ()):
+        refs = {f'{r["view_id"]}:{r["contour_id"]}' for r in owner.get("interior_drawers", ())}
+        if not refs:
+            continue
+        scopes = [b for b in obj["blocks"] if b["block_id"] == owner["id"]]
+        if len(scopes) != 1:
+            continue
+        parts = scopes[0]["parts"]
+        doors = [p for p in parts if p["role"] == "door_front"]
+        if not doors:
+            continue
+
+        def recipe(p):
+            note = p.get("material_note")
+            visual = p.get("visual_stock") or {}
+            stock = {"material_note":note} if note else {
+                "visual_stock": {k: visual[k] for k in ("surface", "material", "finish_group") if k in visual}}
+            finish = [r for r in p.get("manufacturing_requirements", ()) if r["kind"] in {"finish", "decor"}]
+            return stock, finish
+
+        stock, finish = recipe(doors[0])
+        if not any(stock.values()) or any(recipe(d) != (stock, finish) for d in doors[1:]):
+            continue
+        if "visual_stock" in stock:
+            # Retain the source view of the observation, not the drawer's own view.
+            stock["visual_stock"]["refs"] = doors[0]["visual_stock"].get("refs", [])
+        for p in parts:
+            if p["role"] != "drawer_front" or p.get("instance_ref") not in refs:
+                continue
+            if (p.get("material_note") or p.get("sheet_layup") or p.get("source_exclusions")
+                    or any(r["kind"] in {"material", "finish", "decor"}
+                           for r in p.get("manufacturing_requirements", ()))):
+                continue
+            p.update(deepcopy(stock))
+            if finish:
+                p.setdefault("manufacturing_requirements", []).extend(deepcopy(finish))
+            p["inherited_front_stock"] = {"block_id": owner["id"],
+                                          "door_refs": [d.get("instance_ref") for d in doors]}
+
+
 def apply_source_requirements(parts, analyze):
     """Apply only uniquely scoped source facts; retain every unsupported request."""
     from use_cases.estimation_cb_geometry_parts import CASEWORK_BASES, part, derived, dimension
@@ -203,12 +286,19 @@ def apply_source_requirements(parts, analyze):
                 dispositions.append(state)
                 continue
             target_roles = set(req["roles"])
+            inferred = _general_front_stock(req, requirements) if len(obj["blocks"]) == 1 else set()
+            if inferred:
+                target_roles.update(inferred)
+                state["inferred_front_roles"] = sorted(inferred)
             if "tabletop" in target_roles:
                 target_roles.add("shared_worktop")
             if req["kind"]=="hardware" and "handle" in target_roles and "hardware.handle" in req.get("concepts", ()):
                 target_roles.update({"door_front","drawer_front","lift_up_front"})
             matching = [(scope, p) for scope in scopes for p in scope["parts"] if p["role"] in target_roles
                         and (not req.get("scope_ids") or (scope.get("block_id") or scope.get("id")) in req["scope_ids"])]
+            if inferred:
+                matching = [(scope, p) for scope, p in matching if p["role"] not in inferred
+                            or (scope is obj["blocks"][0] and not p.get("material_note"))]
             # A requested attachment need not already exist before its carrier
             # can be identified. Keep every explicit physical carrier role.
             semantic = req["quote"] + " " + req["value"]
@@ -329,6 +419,8 @@ def apply_source_requirements(parts, analyze):
             else:
                 state.setdefault("reason", "no_unique_matching_part")
             dispositions.append(state)
+        planner = analyze.get("objects", {}).get(oid, {}).get("planner", {})
+        _inherit_internal_fronts(obj, planner, requirements)
         obj["requirement_dispositions"] = dispositions
         applied = {item["requirement_id"] for item in dispositions if item["status"] == "applied"}
         for req in requirements:

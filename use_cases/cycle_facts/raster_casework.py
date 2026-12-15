@@ -182,6 +182,14 @@ def linked_suspension(block, obj, views, projections, read_image):
     for face in obj["front"]["faces"]:
         if face["role"] == "drawer" and face.get("candidate_id"):
             candidates[face["view_id"]].append(face["candidate_id"])
+    # A repeated pictorial face can corroborate a suspension gap, but
+    # must never become an additional drawer or count as a second block.
+    for face in obj["front"].get("audit", ()):
+        vid = face.get("view_id")
+        if (face.get("comparison_only") and vid in views and vid != front
+                and face.get("role") == "drawer" and face.get("candidate_id")
+                and face["candidate_id"] not in candidates[vid]):
+            candidates[vid].append(face["candidate_id"])
     if len(ids) < 4 or set(candidates[front]) != ids:
         return None
     def faces_in_view(vid):

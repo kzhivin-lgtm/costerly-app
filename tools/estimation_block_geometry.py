@@ -353,6 +353,30 @@ def resolve_supported_group(plan, views, projections, printed):
     return {}
 
 
+def _calibrated_elevation(candidate, projections, printed, readings):
+    """Require two printed axes and independent footprint registration per block."""
+    if projections.get(candidate) != "Other":
+        return False
+    if not {"x", "y"} <= {row["axis"] for row in printed.get(candidate, ()) if row.get("value_mm")}:
+        return False
+    if not readings:
+        return False
+    for values in readings.values():
+        for key, axis in (("width", "x"), ("height", "y")):
+            m = values.get(key, {})
+            if (m.get("view_id") != candidate or m.get("axis") != axis or not m.get("value_mm")
+                    or m.get("method") not in {"printed_dimension", "scaled_projection"}):
+                return False
+        depth = values.get("depth", {})
+        binding = depth.get("projection_binding") or {}
+        plan = depth.get("view_id")
+        if (projections.get(plan) != "Top view" or not printed.get(plan)
+                or binding.get("elevation_view_id") != candidate or not binding.get("anchor_contour_ids")
+                or not depth.get("value_mm") or depth.get("method") not in {"printed_dimension", "scaled_projection"}):
+            return False
+    return True
+
+
 def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_reader=None,
                        dimension_unit=None, saved_dimension_inventory=None):
     """Build Block Geometry directly from one Analyze output and its source evidence."""
@@ -386,8 +410,13 @@ def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_
                         for a, b in zip(coords, view["bbox_normalized"], strict=True)):
                     raise ValueError("Detection and Analyze Island frames differ")
             inventory = {row["group_id"]: row["occurrences"] for row in source_object["dimension_inventory"]}
+            candidate_ids = {vid for vid in analyze.get("elevation_candidates", ())
+                             if vid in views and analyze["islands"][vid] == "Other"}
+            candidate = next(iter(candidate_ids)) if len(candidate_ids) == 1 else None
             measurable = {vid: view for vid, view in views.items()
                           if analyze["islands"][vid] in ELEVATIONS | {"Top view", "Section"}}
+            if candidate:
+                measurable[candidate] = views[candidate]
             for block in obj["planner"]["blocks"]:
                 if block["basis"] == "matched_framed_panel":
                     for appearance in block["appearances"]:
@@ -417,7 +446,18 @@ def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_
                     path = audit_path.parent / "full" / f'{key}-{view["number"]:02}.png'
                     printed[vid], rejected = raster_spans(path, view, inventory.get(vid), validated_view_spans)
                     rejected_anchors[vid].extend(rejected)
-            readings = resolve_supported_group(obj["planner"], views, analyze["islands"], printed)
+            readings = {}
+            if candidate and candidate in printed:
+                trial = resolve_orthographic_group(
+                    obj["planner"], views, {**analyze["islands"], candidate: "Front elevation"},
+                    printed, source_object["accepted_observations"], span=span, bind_dimension=bind_dimension,
+                    elevations=ELEVATIONS, edge_tolerance=EDGE_TOLERANCE)
+                if _calibrated_elevation(candidate, analyze["islands"], printed, trial):
+                    readings = trial
+                else:
+                    printed.pop(candidate)
+            if not readings:
+                readings = resolve_supported_group(obj["planner"], views, analyze["islands"], printed)
             if not readings:
                 readings = resolve_orthographic_group(
                     obj["planner"], views, analyze["islands"], printed, source_object["accepted_observations"],

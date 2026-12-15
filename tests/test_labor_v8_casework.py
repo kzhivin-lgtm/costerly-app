@@ -209,6 +209,14 @@ def test_contextual_render_must_match_the_same_drawer_grid():
         return linked_suspension(block,obj,views,{"r":"Render","v":"Front elevation"},lambda vid:image)
     assert read()["view_id"] == "r"
     assert read()["drawer_evidence"] == {f"v:{f['candidate_id']}": f"r:{f['candidate_id']}" for f in faces}
+    # An axonometric grid already deduplicated in Front still corroborates
+    # the suspension. It never re-enters the physical drawer count.
+    obj["front"]["faces"] = faces
+    obj["front"]["audit"] = [dict(face, view_id="r", comparison_only=True) for face in faces]
+    proof = linked_suspension(block, obj, views, {"r":"Axonometric view","v":"Front elevation"}, lambda vid:image)
+    assert proof["view_id"] == "r" and len(obj["front"]["faces"]) == len(faces)
+    assert not linked_suspension(block, obj, views, {"r":"Room plan","v":"Front elevation"}, lambda vid:image)
+    obj["front"] = dict(faces=faces+[dict(face,view_id="r") for face in faces])
     render["object_id"]="foreign"
     assert not read()
     render["object_id"]="o"
