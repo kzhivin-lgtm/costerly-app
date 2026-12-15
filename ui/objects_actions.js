@@ -84,6 +84,15 @@
     }) : null;
     receiptObserver?.observe(receiptHost, {childList: true, subtree: true, attributes: true,
                                           attributeFilter: ['data-confirmation-id']});
+    function openItem(event) {
+        const trigger = event.target.closest?.('button[data-project-item]');
+        if (!trigger || trigger.closest('.objects-pricing-card')?.dataset.estimateId !== estimateId) return;
+        const key = trigger.dataset.projectItem;
+        if (key !== 'add' && !/^manual-[a-f0-9]{32}$/.test(key)) return;
+        const bridge = doc.querySelector('.st-key-project_item_' + key + ' button');
+        if (bridge && !bridge.disabled) bridge.click();
+    }
+    doc.addEventListener('click', openItem);
     doc.addEventListener('click', savePending);
 
     const metricsHost = doc.querySelector('.st-key-objects_header_metrics');
@@ -110,6 +119,7 @@
     applyMetricsView();
     host[key] = () => {
         doc.removeEventListener("input", invalidate, true);
+        doc.removeEventListener('click', openItem);
         doc.removeEventListener('click', savePending);
         receiptObserver?.disconnect();
         clearPending();

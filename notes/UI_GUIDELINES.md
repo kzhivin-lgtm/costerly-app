@@ -3,6 +3,18 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor 8.7, Project, local candidate, 15 December 2026
+
+Use the existing header controls for the 30 px Recalculate arrow. Only platform
+admins can start a paid calculation using the saved review of one file. Confirm
+first. Start a fresh estimate and leave the source estimate intact.
+
+Center a small plus in the action column opposite Estimated production time.
+Add item saves the name, optional materials, quantity and sale price per unit
+to the active estimate. Edit reopens the dialog. Keep the self-cost cell empty
+with a dash and exclude the item from Review and manufacturing. Include it
+in commercial totals and the proposal. A new calculation starts without it.
+
 ## Labor7.4.1, owner review8December2026
 
 Save Changes acknowledges committed Object edits without a false Retry Save.

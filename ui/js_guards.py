@@ -958,6 +958,7 @@ def signal_app_ready_to_embed(
                 );
                 if (control.closest(".projects-open-project")) return "projects_to_objects";
                 if (control.matches(".projects-combine")) return "combine_estimates";
+                if (control.closest("button[data-project-item]")) return null;
                 if (control.closest(".objects-pricing-review-button")) {
                     return "objects_to_object_detail";
                 }
@@ -1844,7 +1845,7 @@ def install_objects_price_input_guard(
                 const target = event.target;
                 if (!target || !target.closest) return null;
                 const input = target.closest(".objects-pricing-price-input");
-                if (!input) return null;
+                if (!input || input.closest('.objects-manual-item')) return null;
                 const row = input.closest(".objects-pricing-row, .objects-pricing-commercial-term");
                 if (!row || row.dataset.estimateId !== String(ESTIMATE_ID || "")) return null;
                 return { input, row };
@@ -2123,7 +2124,7 @@ def install_objects_price_input_guard(
             }
 
             function confirmAfterPendingWrites(event) {
-                const button = event.target.closest?.('.st-key-objects_set_prices button, [class*="st-key-objects_generate_proposal_"] button, a.objects-pricing-review-button');
+                const button = event.target.closest?.('.st-key-objects_set_prices button, [class*="st-key-objects_generate_proposal_"] button, a.objects-pricing-review-button, button[data-project-item], .st-key-project_recalculate button');
                 if (!button || button.disabled) return;
                 if (button.matches("a.objects-pricing-review-button") &&
                     (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;

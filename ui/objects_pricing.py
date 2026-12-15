@@ -132,6 +132,8 @@ def _row_html(
     if is_project_cost:
         return _project_cost_row_html(row, estimate_id=estimate_id, run_id=run_id)
 
+    if row.get("manual_item"):
+        return _manual_row_html(row, estimate_id=estimate_id)
     if with_review and not is_project_cost:
         review_html = _review_action_html(row, estimate_id=estimate_id, run_id=run_id)
     else:
@@ -166,6 +168,26 @@ def _row_html(
         '<div class="objects-pricing-action-cell"'
         f'{" data-action-cell=\"true\"" if with_review and not is_project_cost else ""}>{review_html}</div>'
         '</div>'
+    )
+
+
+def _manual_row_html(row, *, estimate_id):
+    key = _attribute(row["object_key"])
+    return (
+        f'<div class="objects-pricing-row objects-manual-item" data-object-key="{key}" '
+        f'data-estimate-id="{_estimate_key(estimate_id)}">'
+        f'<div><div class="objects-pricing-name">{_escape(row["name"])}</div>'
+        f'{_row_materials_html(row["materials"])}</div>'
+        f'<div class="objects-pricing-number">{_quantity(row["quantity"])}</div>'
+        '<div class="objects-pricing-price objects-pricing-self-cost-cell">—</div>'
+        '<div class="objects-pricing-sale-cell">'
+        f'<div class="objects-pricing-price-input" data-price-value="{float(row["sale_price_unit"])}">'
+        f'{_money(row["sale_price_unit"])}</div></div>'
+        '<div class="objects-pricing-price objects-pricing-sale-total-cell">'
+        f'{_money(row.get("quote_sale_total", row["sale_price_total"]))}</div>'
+        '<div class="objects-pricing-action-cell">'
+        f'<button class="objects-pricing-review-button" type="button" data-project-item="{key}">Edit</button>'
+        '</div></div>'
     )
 
 
@@ -220,7 +242,10 @@ def _production_time_html(value, *, estimate_id, run_id, architectural_percent=N
         + '><span class="objects-pricing-name">arch %</span>'
         + _sale_input_html(architectural_percent or 0, overridden=architectural_percent is not None,
                            currency=False, unit_suffix='%', label='arch %', disabled=not architectural_percent_enabled)
-        + '<div class="objects-pricing-suggestion">Optional</div></div></div></div>'
+        + '<div class="objects-pricing-suggestion">Optional</div></div></div>'
+        + '<div class="objects-pricing-action-cell project-add-item-cell">'
+        '<button type="button" data-project-item="add" aria-label="Add item" title="Add item">'
+        '<span aria-hidden="true">+</span></button></div></div>'
     )
 
 
@@ -500,6 +525,7 @@ def _pricing_table_html(
         estimate_id=estimate_id,
         run_id=run_id,
     )
+    rows = [r for r in rows if not r.get("manual_item")]
     statuses = [_row_status(row) for row in rows]
     tab_status = "idle"
     if "failed" in statuses:

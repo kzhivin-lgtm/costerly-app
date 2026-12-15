@@ -398,6 +398,37 @@ def apply_objects_css() -> None:
             padding-top: calc(var(--objects-row-main-offset) + 4px);
         }
 
+        .stApp .st-key-costerly_header_controls .st-key-project_recalculate button {
+            width: 30px !important; min-width: 30px !important; padding: 0 !important;
+        }
+        .stApp .st-key-costerly_header_controls .st-key-project_recalculate button p {
+            font-size: 0 !important; line-height: 1 !important;
+            display: flex !important; align-items: center; justify-content: center;
+            height: 14px !important; margin: 0 !important;
+        }
+        .st-key-project_recalculate button p::before {
+            content: ""; display: block; width: 14px; height: 14px;
+            background: currentColor;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 1 0-2 6M20 4v7h-7'/%3E%3C/svg%3E") center / contain no-repeat;
+        }
+        .objects-pricing-row .project-add-item-cell {
+            grid-column: 6; display: flex; justify-content: center;
+        }
+        .objects-pricing-row .project-add-item-cell button {
+            display: grid; place-items: center; width: 46px; height: 46px;
+            padding: 0; border: 0; background: transparent; cursor: pointer;
+        }
+        .project-add-item-cell button span {
+            border: 1px solid #cecbd1; width: 30px; height: 30px; border-radius: 50%;
+            background: #faf9fa; color: #79727e; font: 20px/28px Arial, sans-serif;
+        }
+        .project-add-item-cell button:is(:hover,:focus-visible) span {
+            color: #7742c0; border-color: #b898e0; background: white;
+        }
+        .objects-manual-item .objects-pricing-price-input { cursor: default; }
+        .objects-manual-item .objects-pricing-name, .objects-manual-item .objects-pricing-materials {
+            overflow-wrap: anywhere;
+        }
         .st-key-object_detail_navigation_bridges,
         .st-key-proposal_first_download_host {
             display: none !important;

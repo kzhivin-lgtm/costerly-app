@@ -32,6 +32,7 @@ def render_account_header_controls(
     on_last_estimate=None,
     on_projects=None,
     show_admin: bool = False,
+    show_recalculate: bool = False,
     show_projects: bool = False,
     show_new_estimate: bool = False,
     show_last_estimate: bool = False,
@@ -46,6 +47,9 @@ def render_account_header_controls(
         actions: list[tuple[str, str, object, bool, str | None]] = []
         if show_admin:
             actions.append(("Admin", "open_platform_admin", on_admin, False, None))
+        if show_recalculate and show_admin:
+            from screens.project_actions import queue_recalculation
+            actions.append(("Recalculate", "project_recalculate", queue_recalculation, False, None))
         if show_new_estimate:
             actions.append(("New Estimate", "header_new_estimate", on_new_estimate, False, None))
         if show_last_estimate:

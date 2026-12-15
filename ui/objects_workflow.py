@@ -82,7 +82,7 @@ def current_proposal_url(estimate_id: str | None, data: dict) -> str | None:
 
 
 def stages_html(data: dict, *, prices_set: bool, proposal_ready: bool, confirmation_id: int = 0) -> str:
-    rows = list(data.get("rows") or [])
+    rows = [row for row in data.get("rows") or [] if not row.get("manual_item")]
     reviewed = sum(bool(row.get("reviewed")) for row in rows)
     all_reviewed = bool(rows) and reviewed == len(rows)
     current = 4 if proposal_ready else 1 if not all_reviewed else 3 if prices_set else 2

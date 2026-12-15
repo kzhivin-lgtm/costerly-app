@@ -2027,6 +2027,9 @@ def render_account_control(
         on_sign_out=sign_out,
         on_admin=_open_platform_admin,
         on_new_estimate=_open_new_estimate,
+        show_recalculate=bool(active_screen == "objects" and platform_access is not None
+                              and st.session_state.get("current_estimate_id")
+                              and not str(st.session_state.get("current_run_id")).startswith("run_combined_")),
         on_last_estimate=lambda: _open_last_estimate(latest_route, company_id=str(access.company_id)),
         on_projects=_open_projects,
         show_admin=platform_access is not None,

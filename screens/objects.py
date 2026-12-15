@@ -221,6 +221,13 @@ def _start_prepared_estimation_launch() -> None:
     cycle = EstimationCycle(started_at=request.get("cycle_started_at", perf_counter()))
     st.session_state.setdefault("objects_estimation_cycles", {})[estimate_id] = cycle
     try:
+        if "saved_inputs" in request:
+            from use_cases.estimation_runtime import submit_recalculation
+            st.session_state.estimation_batch_future = submit_recalculation(
+                estimate_id=estimate_id, run_id=run_id, company_id=company_id, file_name=file_name,
+                file_bytes=file_bytes, saved_inputs=request["saved_inputs"], saved_ocr=request["saved_ocr"])
+            st.session_state.objects_estimation_future_id = estimate_id
+            return
         st.session_state.estimation_batch_future = submit_prepared_estimation_job(
             estimate_id=estimate_id,
             run_id=run_id,
@@ -532,6 +539,8 @@ def _render_pricing_table(
 ) -> None:
     """Render the Project pricing table."""
     rows = _rows_with_approved_overlay(data["rows"])
+    pricing_rows = rows
+    rows = [r for r in rows if not r.get("manual_item")]
     cycle = _estimation_cycle(estimate_id)
     elapsed = None
     if cycle:
@@ -566,10 +575,10 @@ def _render_pricing_table(
         if st.session_state.get('file_review_run_metadata_run_id') == run_id:
             metadata = {**metadata, **(st.session_state.get('file_review_run_metadata') or {})}
         name = metadata.get('project_name', data.get('project_name'))
-        objects_workflow.update_header(header_slots, metrics_html=metrics_html, data={**data, "rows": rows, 'project_name': name}, estimate_id=estimate_id)
+        objects_workflow.update_header(header_slots, metrics_html=metrics_html, data={**data, "rows": pricing_rows, 'project_name': name}, estimate_id=estimate_id)
     st.markdown(
         objects_pricing.pricing_table_html(
-            calculation_running=running, rows=rows,
+            calculation_running=running, rows=pricing_rows,
             project_costs=data["project_costs"],
             summary=data["summary"],
             estimate_id=estimate_id,
@@ -604,7 +613,7 @@ def _data_with_object_routes(
     object_ids = [
         str(row.get("object_key") or "")
         for row in data.get("rows") or []
-        if str(row.get("object_key") or "")
+        if str(row.get("object_key") or "") and not row.get("manual_item")
         and str(row.get("status") or "") in {"completed", "review_required"}
     ]
     missing_ids = [
@@ -688,17 +697,16 @@ def _back_to_file_review_with_ready_cache(company_id: str) -> None:
 
 def _render_object_detail_navigation_bridges(data: dict[str, object]) -> None:
     """Mount native navigation before the live table makes Review clickable."""
-    with st.container(key="object_detail_navigation_bridges"):
-        for row in data.get("rows") or []:
-            object_id = str(row.get("object_key") or "")
-            if not object_id:
-                continue
-            st.button(
-                f"Open Object Detail {object_id}",
-                key=objects_pricing.object_detail_navigation_key(object_id),
-                on_click=_open_object_detail,
-                args=(object_id,),
-            )
+    for row in data.get("rows") or []:
+        object_id = str(row.get("object_key") or "")
+        if row.get("manual_item") or not object_id:
+            continue
+        st.button(
+            f"Open Object Detail {object_id}",
+            key=objects_pricing.object_detail_navigation_key(object_id),
+            on_click=_open_object_detail,
+            args=(object_id,),
+        )
 
 
 def _load_prepared_object_navigation(**kwargs) -> dict[str, object]:
@@ -727,7 +735,7 @@ def _prefetch_completed_object_details(
     failed_prefetches = st.session_state.setdefault("object_detail_prefetch_failed", set())
     for row in data.get("rows") or []:
         object_id = str(row.get("object_key") or "")
-        if not object_id or objects_pricing.row_status(row) not in {"completed", "review_required"}:
+        if row.get("manual_item") or not object_id or objects_pricing.row_status(row) not in {"completed", "review_required"}:
             continue
         cache_key = (estimate_key, object_id)
         if cache_key in cache and estimate_key not in dirty_estimates:
@@ -766,7 +774,7 @@ def _with_object_navigation_readiness(data: dict[str, object], estimate_id: str 
     rows = []
     for original in data.get("rows") or []:
         row = dict(original)
-        if objects_pricing.row_status(row) in {"completed", "review_required"}:
+        if not row.get("manual_item") and objects_pricing.row_status(row) in {"completed", "review_required"}:
             key = (str(estimate_id or ""), str(row.get("object_key") or ""))
             row["detail_navigation_ready"] = key in cache and str(estimate_id) not in dirty
             row["detail_navigation_failed"] = key in failed
@@ -1231,7 +1239,10 @@ def render_objects_screen(
     action_data = _data_with_progress(screen_state.data, estimate_id)
     _prefetch_completed_object_details(estimate_id=estimate_id, company_id=company_id, data=action_data)
     preparing_details = not live and _object_navigation_pending(action_data, estimate_id)
-    _render_object_detail_navigation_bridges(action_data)
+    from screens.project_actions import render_project_actions
+    with st.container(key="object_detail_navigation_bridges"):
+        _render_object_detail_navigation_bridges(action_data)
+        render_project_actions(company_id, run_id, estimate_id, action_data)
     # One fragment and delta path for both running and saved estimates. A
     # full rerun must replace the same subtree, rather than moving a stale
     # pricing table between a fragment and the app root.
