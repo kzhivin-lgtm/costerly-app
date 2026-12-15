@@ -196,6 +196,7 @@ try {
   const savedCrop=await core.locator('.file-review-preview-box img').getAttribute('src');
   assert.ok(savedCrop?.startsWith('data:image/svg+xml;base64,'));
   const cont=()=>core.getByRole('button',{name:/^continue to project$/i});
+  assert.equal(await core.getByText(/Drawing views require review|Automatic calculation is paused/i).count(),0);
   await move('Continue saved estimate',cont(),'objects');
   await move('Review saved card',openObject(),'object_detail');
   assert.equal(await core.locator('.object-detail-preview-image').getAttribute('src'),savedCrop);

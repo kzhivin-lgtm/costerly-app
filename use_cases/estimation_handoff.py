@@ -35,9 +35,6 @@ def persist_estimation_inputs(
     versions: Mapping[str, str],
 ) -> dict[str, Any]:
     """Persist full cited pages and raw OCR, never a Detection crop or narrative."""
-    pending = (ocr_package.get("evidence") or {}).get("discovery_review_pages")
-    if pending:
-        raise ValueError(f"Drawing views require review on PDF pages {pending}")
     estimable = [item for item in objects if str(item.get("object_id") or "") not in ignored_object_ids]
     pages = _render_pages(file_name, file_bytes) if estimable else []
     created, created_inputs, skipped = [], [], {}

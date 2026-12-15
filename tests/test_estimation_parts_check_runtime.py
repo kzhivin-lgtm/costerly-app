@@ -105,6 +105,13 @@ def test_published_partition_accepts_singletons_and_keeps_only_bound_dimensions(
     assert measurement["occurrence_id"] == "width"
     assert measurement["source_refs"] == ["detection:detection:note"]
 
+    for pages in ([1], [2]):
+        flagged = {**event, "raw_usage": {**event["raw_usage"], "discovery_coverage_gaps": {"review_pages": pages}}}
+        flagged_context = build_context(inputs=inputs, event=flagged, include_measurements=True,
+                                        published_partition=True)
+        assert flagged_context["source_audit_sha256"] != context["source_audit_sha256"]
+        assert flagged_context == {**context, "source_audit_sha256": flagged_context["source_audit_sha256"]}
+
     numeric_box = dict(top_left_x=22, top_left_y=34, bottom_right_x=34, bottom_right_y=40)
     normalized_box = dict(top_left_x=.2, top_left_y=.4, bottom_right_x=.4, bottom_right_y=.5)
     reading = {"fact_id": "coordinate-note", "page_number": 1, "bbox": numeric_box, "text": "510"}

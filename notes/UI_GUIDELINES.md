@@ -3,6 +3,13 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor 8.8, File Review, 15 December 2026
+
+Owner-approved change. Page review flags are diagnostic. Keep Continue to
+Project available for detected objects with a valid source and published views,
+including restored files. Do not show a page review pause caption. Preserve
+Ignore, edited quantities, saved estimates and source integrity checks.
+
 ## Labor 8.7, Project, local candidate, 15 December 2026
 
 Use the existing header controls for the 30 px Recalculate arrow. Only platform

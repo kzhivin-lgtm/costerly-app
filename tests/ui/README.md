@@ -1,3 +1,7 @@
+Labor 8.8 checks Continue to Project with a page flagged for review and no
+pause caption. Verify fresh and restored readiness, bound views in Parts Check,
+and that missing published evidence still stops a new estimate.
+
 Labor 8.7 adds Python checks for estimate-scoped manual items, client PDF, production Summary, admin access, saved inputs and entry at Parts Check. For Project acceptance, add and edit an item, reopen the estimate, confirm Save Prices, then check the original and fresh estimates separately after Recalculate. Use a stub worker for browser testing. Fresh paid recognition and deployment are separate decisions.
 
 Labor 7.3 retains every existing suite, assertion and deadline. The Python selection adds common code-issued Part IDs, native-node critical geometry, partial callout ownership, independent projection conflict rejection and packing with linear fittings. Offline Furniture1/2 preservation and Ada source composition are separate from fresh recognition and owner acceptance.

@@ -66,7 +66,7 @@ def _read_reviewed_inputs(client, company_id, run_id, estimate_id, objects):
            .eq("id", first["ocr_event_id"]).eq("operation", "document_ocr")
            .limit(1).execute().data or [])
     package = ocr[0]["raw_usage"].get("ocr_result") if ocr else None
-    if not package or (package.get("evidence") or {}).get("discovery_review_pages"):
+    if not package:
         raise ValueError("The saved drawing evidence is incomplete.")
     runs = (client.table("rfq_runs").select("file_name").eq("company_id", company_id)
             .eq("run_id", run_id).limit(1).execute().data or [])

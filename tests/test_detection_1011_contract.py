@@ -65,12 +65,16 @@ def test_named_rows_bind_by_identity_and_duplicates_still_fail():
         validate_locked_name_mapping(locked,{"names":[payload["names"][0]]*2})
 
 
-def test_disputed_views_are_visible_and_block_automatic_input():
+def test_disputed_pages_remain_diagnostic_but_valid_views_are_still_required():
     audit={"discovery_coverage_gaps":{"review_pages":[5,4]},"view_evidence_packages":[{}]}
     event={"id":"E","company_id":"C","run_id":"R","raw_usage":audit,
            "status":"succeeded","operation":"rfq_detection_visual_registry"}
-    assert _calculation_source_receipt([event]) is False and _discovery_review_pages([event])==[4,5]
-    with pytest.raises(ValueError,match="4, 5"):
+    assert _calculation_source_receipt([event]) is True
+    assert _discovery_review_pages([event]) == [4, 5]
+    assert _calculation_source_receipt([{**event, "status": "failed"}]) is False
+    no_views = {**audit, "view_evidence_packages": []}
+    assert _calculation_source_receipt([{**event, "raw_usage": no_views}]) is False
+    with pytest.raises(ValueError, match="normalized inventory"):
         build_context(inputs=[{"input_payload":{"company_id":"C","run_id":"R"}}],event=event)
     assert _calculation_source_receipt([{**event,"raw_usage":{"view_evidence_packages":[{}]}}]) is True
 
@@ -279,7 +283,8 @@ def test_review_projection_preserves_legacy_registry_and_ocr_cost():
         df = fetch_agent_usage_events(client,"run")
     rows = df.to_dict("records")
     assert _calculation_source_receipt(rows[:1]) is True
-    assert _calculation_source_receipt(rows) is False
+    assert _calculation_source_receipt(rows) is True
+    assert _calculation_source_receipt(rows[1:2]) is True
     assert _discovery_review_pages(rows) == [4]
     assert _latest_runtime_timings(df)["detection_cost"] == 0.1
     assert _latest_runtime_timings(df)["total_seconds"] == 1.5

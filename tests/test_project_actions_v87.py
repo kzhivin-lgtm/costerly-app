@@ -60,6 +60,33 @@ def test_rerun_denies_non_admin_before_data_access(monkeypatch):
     assert not client.mock_calls
 
 
+def test_recalculation_keeps_page_diagnostics_and_requires_saved_ocr(monkeypatch):
+    client = MagicMock()
+    query = MagicMock()
+    for method in ("select", "eq", "in_", "order", "limit"):
+        getattr(query, method).return_value = query
+    client.table.return_value = query
+    monkeypatch.setattr(recalc, "_reports", lambda *a: [{"raw_usage": {"input_ids": ["i"]}}])
+    monkeypatch.setattr(recalc, "_source_event", lambda *a: {"id": "registry"})
+    monkeypatch.setattr(recalc, "load_estimation_original", lambda **kw: b"pdf")
+    row = dict(input_id="i", object_id="chair", original_file_ref="original", original_content_sha256="a"*64,
+               original_mime_type="application/pdf", original_size_bytes=3, ocr_event_id="ocr",
+               input_payload=dict(company_id="company", run_id="run", object=dict(object_id="chair")))
+    objects = [dict(object_id="chair", status="review_required")]
+    package = {"evidence": {"discovery_review_pages": [1]}, "pages": [{"page_number": 1}]}
+
+    def result(data):
+        return MagicMock(data=data)
+
+    query.execute.side_effect = [result([row]), result([{"raw_usage": {"ocr_result": package}}]),
+                                 result([{"file_name": "test.pdf"}]), result([row]), result([])]
+    plan = recalc._read_reviewed_inputs(client, "company", "run", "old", objects)
+    assert plan["saved_inputs"] == [row] and plan["saved_ocr"] == package
+    with pytest.raises(ValueError, match="drawing evidence is incomplete"):
+        recalc._read_reviewed_inputs(client, "company", "run", "old", objects)
+    client.rpc.assert_not_called()
+
+
 def test_rerun_requires_saved_membership(monkeypatch):
     client = MagicMock()
     monkeypatch.setattr(recalc, "require_platform_access", MagicMock())

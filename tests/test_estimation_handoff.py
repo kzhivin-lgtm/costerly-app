@@ -1,6 +1,7 @@
 from io import BytesIO
 from json import JSONDecodeError
 
+import pytest
 from PIL import Image
 
 from use_cases import estimation_handoff
@@ -74,7 +75,8 @@ def test_page_artifact_retries_an_empty_storage_response(monkeypatch):
     assert artifact.storage_ref.startswith("storage://rfq-estimation-evidence/company-1/run-1/object-1/")
 
 
-def test_shadow_handoff_persists_preview_input_and_artifact():
+@pytest.mark.parametrize("review", [{}, {"discovery_review_pages": [1, 2]}])
+def test_shadow_handoff_persists_preview_input_and_artifact(review):
     source = _image_bytes()
     client = _Client()
     result = persist_estimation_inputs(
@@ -90,7 +92,7 @@ def test_shadow_handoff_persists_preview_input_and_artifact():
         ignored_object_ids=set(), file_name="drawing.png", file_bytes=source,
         ocr_event_id="ocr-1",
         ocr_package={"contract_version": "ocr_v2", "pages": [{"page_number": 1, "dimensions": {"width": 100, "height": 100}}],
-                     "evidence": {"text_blocks": [{"page_number": 1, "text": "DC-01", "bbox": {"top_left_x": 10, "top_left_y": 10, "bottom_right_x": 50, "bottom_right_y": 50}}]}},
+                     "evidence": {**review, "text_blocks": [{"page_number": 1, "text": "DC-01", "bbox": {"top_left_x": 10, "top_left_y": 10, "bottom_right_x": 50, "bottom_right_y": 50}}]}},
         original=describe_estimation_original(company_id="company-1", file_name="drawing.png", file_bytes=source),
         versions={"detection": "test"},
     )

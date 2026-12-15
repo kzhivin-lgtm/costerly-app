@@ -1132,9 +1132,8 @@ def _discovery_review_pages(events):
 
 def _calculation_source_receipt(usage_events: Iterable[dict[str, Any]]) -> bool | None:
     """Use the same published Registry evidence prerequisite as Parts Check."""
-    usage_events = list(usage_events)
-    if _discovery_review_pages(usage_events):
-        return False
+    # Page-level review flags remain diagnostic. Use only a published registry
+    # with actual views to establish readiness for the detected objects.
     known_detection = False
     for event in usage_events:
         operation = str(event.get("operation") or "")

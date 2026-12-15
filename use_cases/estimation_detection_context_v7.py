@@ -120,10 +120,6 @@ def build_context(*, inputs, event, ocr_package=None, include_measurements=False
     if run_ids != {event.get("run_id")} or companies != {str(event.get("company_id"))}:
         raise ValueError("Detection event belongs to another run/company")
     audit = event["raw_usage"]
-    from agents.detection_page_receipts import review_pages
-    pending = review_pages(audit)
-    if pending:
-        raise ValueError(f"Drawing views require review on PDF pages {pending}")
     source_fact_mapping = {}
     for row in inputs:
         source_fact_mapping.update(row["input_payload"].get("evidence", {}).get("cycle_facts_scope", {}))
