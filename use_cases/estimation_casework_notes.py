@@ -205,6 +205,85 @@ def _exclude_context_mirror(obj, inventory, oid, requirements):
             items.remove(item)
 
 
+def _retire_scope(obj, inventory_object, scope, item, *, block_id=None):
+    """Keep the evidence and its disposition, without an orphaned or duplicate cost scope."""
+    inventory_object["items"].remove(item)
+    obj["shared_parts"].remove(scope)
+    for row in inventory_object.get("source_review_findings", ()):
+        if row.get("candidate_owner_ids") == [item["id"]]:
+            row["candidate_owner_ids"] = [block_id] if block_id else []
+            row["disposition"] = "matched_existing" if block_id else "context_only"
+    if not block_id:
+        obj.setdefault("context_only", []).append(dict(role=item["role"], sources=item["source_refs"]))
+
+
+def _merge_plinth_kit(obj, inventory_object, plan):
+    """A single inferred plinth kit may repeat a measured run on the same floor cabinet."""
+    block, = obj["blocks"]
+    if len(plan.get("blocks", ())) != 1:
+        return
+    owner, = plan["blocks"]
+    if (not owner.get("floor_casework") or owner.get("wall_mount")
+            or owner.get("id") != block.get("block_id")):
+        return
+    runs = [p for p in block["parts"] if p["role"] == "plinth_visible_run"]
+    scopes = [s for s in obj.get("shared_parts", ()) if s["role"] == "plinth"]
+    if len(runs) != 1 or len(scopes) != 1 or not all(
+            runs[0]["dimensions"].get(k, {}).get("mm") for k in ("length", "width", "thickness")):
+        return
+    scope, = scopes
+    item = next((i for i in inventory_object.get("items", ()) if i["id"] == scope["id"]), None)
+    if (not item or item["role"] != "plinth" or item.get("quantity") != 1 or item.get("children")
+            or (not owner.get("wardrobe") and not item.get("attached_block_ids"))
+            or set(item.get("attached_block_ids", ())) - {owner["id"]} or len(scope["parts"]) != 1):
+        return
+    kit, = scope["parts"]
+    if (kit["role"] != "plinth_kit" or kit.get("quantity") != 1 or kit.get("material_note")
+            or kit["dimensions"]["length"].get("mm") or kit["dimensions"]["thickness"].get("mm")
+            or kit["dimensions"]["width"]["basis"] != "construction_assumption"):
+        return
+    linked = {a["view_id"] for a in owner["appearances"]}
+    if owner.get("interior_layout"):
+        linked.add(owner["interior_layout"]["view_id"])
+    refs = item.get("source_refs", ())
+    if not refs or any(r.get("view_id") not in linked or r.get("source_text") or r.get("candidate_id")
+                       or r.get("callout_bbox_normalized") or r.get("quantity_basis") != "visible_count"
+                       or r.get("quantity") != 1 for r in refs):
+        return
+    runs[0]["plinth_observations"] = refs
+    _retire_scope(obj, inventory_object, scope, item, block_id=owner["id"])
+
+
+_SHOWER = re.compile(r"\b(?:shower (?:glass|screen|enclosure|partition|door)|душев\w* (?:перегород\w*|кабин\w*)|מקלחון)\b", re.I)
+
+
+def _exclude_shower_context(obj, inventory_object, requirements):
+    """Only an unmeasured, unrelated shower screen, independently identified twice, is context."""
+    if any(re.search(r"glass|glaz|стек[ло]|стёкл|зеркал|mirror|זכוכית|מראה", r["quote"], re.I)
+           for r in requirements):
+        return
+    for scope in list(obj["shared_parts"]):
+        if scope["role"] != "glazed_zone" or len(scope["parts"]) != 1:
+            continue
+        panel, = scope["parts"]
+        review = panel.get("construction_review", {})
+        if (panel["role"] != "glass_panel" or review.get("form") != "panel" or panel.get("material_note")
+                or not _SHOWER.search(review.get("evidence", ""))
+                or any(panel["dimensions"].get(axis, {}).get("mm") for axis in ("length", "width"))):
+            continue
+        item = next((i for i in inventory_object.get("items", ()) if i["id"] == scope["id"]), None)
+        if (not item or item["role"] != "glazed_zone" or item.get("attached_block_ids")
+                or item.get("children") or item.get("quantity") != 1 or panel.get("quantity") != 1):
+            continue
+        refs = item.get("source_refs", ())
+        if refs and all(r.get("view_id") in review.get("view_ids", ()) and not r.get("source_text")
+                        and not r.get("candidate_id") and not r.get("callout_bbox_normalized")
+                        and r.get("quantity_basis") == "visible_count" and r.get("quantity") == 1
+                        and _SHOWER.search(r.get("evidence") or "")
+                        for r in refs):
+            _retire_scope(obj, inventory_object, scope, item)
+
+
 def add_casework_fittings(parts, analyze, inventory):
     from use_cases.estimation_cb_geometry_parts import dimension, part, stock
     from use_cases.estimation_structural_bom import _hinges_per_facade
@@ -214,6 +293,7 @@ def add_casework_fittings(parts, analyze, inventory):
         blocks = obj["blocks"]
         if len(blocks) == 1 and "envelope" in blocks[0]:
             analyzed = analyze["objects"][oid]
+            _merge_plinth_kit(obj, inventory.get("objects", {}).get(oid, {}), analyzed.get("planner", {}))
             closed = {view["view_id"] for b in analyzed.get("planner", {}).get("blocks", ())
                       if b.get("wardrobe") and b.get("interior_drawers") for view in b["appearances"]}
             rails = rail_count(analyzed["front"].get("components", ()), requirements, closed_views=closed)
@@ -228,6 +308,7 @@ def add_casework_fittings(parts, analyze, inventory):
         if not dims:
             continue
         _exclude_context_mirror(obj, inventory, oid, requirements)
+        _exclude_shower_context(obj, inventory.get("objects", {}).get(oid, {}), requirements)
         shelves = [scope for scope in obj["shared_parts"] if scope["role"] == "fixed_open_shelf"]
         if len(shelves) > 1 or any(p["role"] not in {"fixed_open_shelf"} for scope in obj["shared_parts"]
                                    for p in scope["parts"]):

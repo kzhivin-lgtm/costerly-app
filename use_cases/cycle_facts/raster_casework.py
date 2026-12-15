@@ -1,4 +1,5 @@
 """Bind raster evidence only to an already identified cabinet in Calculation."""
+import re
 from collections import defaultdict
 from statistics import median
 
@@ -214,6 +215,70 @@ def linked_suspension(block, obj, views, projections, read_image):
     return matches[0] if len(matches)==1 else None
 
 
+def _pull_position(face, image):
+    """Confirm one horizontal pull in a cropped front, independently of the role label."""
+    evidence = face.get("evidence") or ""
+    if not re.search(r"\b(?:handle|pull|ручк\w*|ידית)\b", evidence, re.I) or re.search(
+            r"\b(?:no|without|absent|not|hinged?|swing|flip|lift|fixed|knob|shelf|door|без|петл\w*|двер\w*|ללא|דלת)\b",
+            evidence, re.I):
+        return None
+    x, y, r, b = face["bbox_px"]
+    w, h = r-x, b-y
+    if image is None or not (0 <= x < r <= image.shape[1] and 0 <= y < b <= image.shape[0]) or min(w,h) < 20:
+        return None
+    pad = max(2, round(min(w,h)*.04))
+    crop = image[y+pad:b-pad, x+pad:r-pad]
+    dark = int(crop.min())
+    if int(crop.max()) - dark < 48:
+        return None
+    marks = cv2.connectedComponentsWithStats((crop < dark+32).astype(np.uint8))[2][1:]
+    pulls = [((l+pad+dx/2)/w, (t+pad+dy/2)/h, dx/w) for l,t,dx,dy,area in marks
+             if .08*w <= dx <= .6*w and dx >= 3*dy and area >= .45*dx*dy
+             and .25*w <= l+pad+dx/2 <= .75*w and dy <= .15*h]
+    return pulls[0] if len(pulls) == 1 else None
+
+
+def _wardrobe_interior(block, obj, views, read_image):
+    """Unclassified fronts can locate a bay without becoming a drawer in the estimate."""
+    drawers = block.get("interior_drawers", [])
+    pending = block.get("interior_candidates", [])
+    if not pending:
+        return interior_layout(block, views, read_image)
+    grid = interior_layout(dict(block, interior_drawers=drawers + pending), views, read_image)
+    if not grid:
+        return interior_layout(block, views, read_image) if drawers else None
+    vid = grid["view_id"]
+    faces = {f["candidate_id"]: f for f in obj["front"]["faces"] if f["view_id"] == vid}
+    image = read_image(vid)
+    confirmed = [faces[row["contour_id"]] for row in drawers]
+    resolved = set()
+    for row in pending:
+        cid = row["contour_id"]
+        face = faces[cid]
+        x, y, r, b = face["bbox_px"]
+        peers = [f for f in confirmed for l,t,u,v in [f["bbox_px"]]
+                 if abs(t-y) <= .04*(b-y) and abs(v-b) <= .04*(b-y)
+                 and abs((u-l)-(r-x)) <= .05*(r-x) and (u <= x or l >= r)]
+        pull = _pull_position(face, image) if peers else None
+        if not pull or any(not (other := _pull_position(peer, image)) or
+                           max(abs(a-z) for a,z in zip(pull, other)) > .04 for peer in peers):
+            grid["drawer_bays"].pop(cid, None)
+            continue
+        # Only original readings may serve as peers. Keep the inference and both contours auditable.
+        ref = f"{vid}:{cid}"
+        block.setdefault("drawer_evidence", {})[ref] = f'{vid}:{peers[0]["candidate_id"]}'
+        face.update(role="drawer", original_role="unresolved_front", role_basis="matching_drawer_in_row")
+        block.setdefault("interior_drawers", []).append(row)
+        resolved.add(cid)
+    if resolved:
+        block["interior_candidates"] = [row for row in pending if row["contour_id"] not in resolved]
+        planner = obj["planner"]
+        planner["non_grouped_front_observations"] = [
+            row for row in planner.get("non_grouped_front_observations", ())
+            if row["view_id"] != vid or row.get("candidate_id") not in resolved]
+    return grid
+
+
 def prepare_support(obj, views, projections, geometry, key):
     """Derive support and compartment evidence before geometry, preserving the input views."""
     def read_image(vid):
@@ -229,8 +294,8 @@ def prepare_support(obj, views, projections, geometry, key):
     support = {f["role"] for f in components} | {f["role"] for f in obj["front"]["faces"]}
     existing = {part.get("role") for part in plan.get("object_parts", ())}
     for block in plan["blocks"]:
-        if block.get("interior_drawers"):
-            layout = interior_layout(block, views, read_image)
+        if block.get("interior_drawers") or block.get("interior_candidates"):
+            layout = _wardrobe_interior(block, obj, views, read_image)
             if layout:
                 block["interior_layout"] = layout
         if (block["basis"] != "visible_front_band" or block.get("supported_top") or
@@ -257,7 +322,7 @@ def prepare_support(obj, views, projections, geometry, key):
                 floor = True
         if (floor or block.get("wardrobe")) and not block.get("wall_mount"):
             block["floor_casework"] = True
-        elif len(plan["blocks"]) == 1 and not block.get("interior_drawers"):
+        elif len(plan["blocks"]) == 1 and not block.get("interior_drawers") and not block.get("interior_candidates"):
             mount = linked_suspension(block, obj, views, projections, read_image)
             if mount:
                 block["drawer_evidence"] = mount.pop("drawer_evidence")

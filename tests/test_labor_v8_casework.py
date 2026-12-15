@@ -376,3 +376,121 @@ def test_two_bay_interior_uses_its_own_opening_and_full_span_boards():
     for _ in range(2):
         recover_raster_shelves(parts,inventory,analyze,views)
         assert [p["dimensions"]["length"]["mm"] for p in rows if p["role"]=="cabinet_shelf"]==[600]*3
+
+
+def test_pending_interior_does_not_change_exterior_wardrobe_eligibility():
+    from tools.probe_estimation_v8_native_blocks import wardrobe_layout
+
+    pair = dict(group_id_a="v", group_id_b="inner")
+    source = dict(islands=[dict(island_id="inner", detection_view_kind="interior_view")],
+                  accepted_observations=[dict(pair, evidence_type="matching_topology")],
+                  dimension_correspondences=[dict(pair, evidence_facts=[dict(evidence_type="dimension_equality")]*2)])
+    cells = [dict(id=str(i), source="raster_cell", bbox=[150*i,0,150*i+145,500]) for i in range(2)]
+    views = {v: dict(candidates=[dict(c) for c in cells]) for v in ("v", "inner")}
+    faces = [dict(view_id="v", role="hinged_door", candidate_id=c["id"]) for c in cells]
+    faces += [dict(view_id="inner", role=role, candidate_id=str(i))
+              for i, role in enumerate(["drawer","unresolved_front"])]
+
+    def result(name="Wardrobe"):
+        return wardrobe_layout(source, views, {"v":"Front elevation","inner":"Other"}, faces, dict(name=name))
+
+    assert result() == ("v", [dict(view_id="inner", contour_id="0")])
+    assert result("Kitchen") is None
+    faces[-2]["role"] = "unresolved_front"
+    assert result() == ("v", [])
+    faces[-2]["role"] = "hinged_door"
+    assert result() is None
+    faces[-2]["role"] = "drawer"
+    views["inner"]["candidates"][0]["source"] = "cad"
+    assert result() is None
+    views["inner"]["candidates"][0]["source"] = "raster_cell"
+    source["dimension_correspondences"].clear()
+    assert result() is None
+
+
+@pytest.mark.parametrize("case", ["matching", "no_handle", "different_position", "conflicting", "no_peer"])
+def test_pending_bay_needs_matching_drawer_and_pull(case):
+    from use_cases.cycle_facts.raster_casework import _wardrobe_interior
+
+    block, views, _ = _body(("hinged_door","hinged_door"), rows=1)
+    block["appearances"][0]["bbox"] = [0,0,600,700]
+    cells = [dict(id="a",source="raster_cell",bbox=[50,50,345,180]),
+             dict(id="b",source="raster_cell",bbox=[355,50,650,180])]
+    views["inner"] = dict(views["v"], view_id="inner", width=700, height=800, candidates=cells)
+    known = 0 if case=="no_peer" else 1
+    rows = [dict(view_id="inner", contour_id=c["id"]) for c in cells]
+    block.update(interior_drawers=rows[:known], interior_candidates=rows[known:])
+    faces = [dict(view_id="inner", candidate_id=c["id"], bbox_px=c["bbox"], evidence="bar handle",
+                  role="drawer" if i<known else "unresolved_front") for i,c in enumerate(cells)]
+    if case=="conflicting":
+        faces[1]["evidence"] = "hinged door handle"
+    planner = dict(non_grouped_front_observations=faces[known:])
+    obj = dict(front=dict(faces=faces), planner=planner)
+    image = np.full((800,700),255,np.uint8)
+    cv2.line(image,(50,750),(650,750),20,4)
+    cv2.line(image,(350,50),(350,750),20,4)
+    cv2.rectangle(image,(174,80),(222,86),20,-1)
+    if case!="no_handle":
+        y = 120 if case=="different_position" else 80
+        cv2.rectangle(image,(479,y),(527,y+6),20,-1)
+    layout = _wardrobe_interior(block, obj, views, lambda _: image)
+    assert layout["bays"] == 2
+    count = 2 if case=="matching" else known
+    assert len(layout["drawer_bays"]) == len(block["interior_drawers"]) == count
+    assert len(planner["non_grouped_front_observations"]) == 2-count
+    if case=="matching":
+        assert block["drawer_evidence"] == {"inner:b":"inner:a"}
+        assert faces[1]["original_role"] == "unresolved_front"
+    else:
+        assert faces[1]["role"] == "unresolved_front"
+
+
+@pytest.mark.parametrize("case", ["duplicate", "measured", "other_view", "annotation", "several", "other_block", "kitchen"])
+def test_only_inferred_plinth_on_same_cabinet_is_merged(case):
+    from use_cases.estimation_casework_notes import _merge_plinth_kit
+
+    owner = dict(id="B", floor_casework=True, wardrobe=case!="kitchen", appearances=[dict(view_id="v")])
+    run = dict(role="plinth_visible_run", dimensions={k:dict(mm=v) for k,v in
+               dict(length=2000,width=80,thickness=18).items()})
+    kit = dict(role="plinth_kit", quantity=1, dimensions=dict(length=dict(mm=700 if case=="measured" else None),
+               thickness=dict(mm=None), width=dict(basis="construction_assumption")))
+    obj = dict(blocks=[dict(block_id="B", parts=[run])], shared_parts=[dict(id="p",role="plinth",parts=[kit])])
+    ref = dict(view_id="other" if case=="other_view" else "v", quantity=1, quantity_basis="visible_count",
+               source_text="Side plinth" if case=="annotation" else None)
+    item = dict(id="p",role="plinth",source_refs=[ref],quantity=2 if case=="several" else 1,
+                attached_block_ids=["C"] if case=="other_block" else [])
+    finding = dict(candidate_owner_ids=["p"])
+    inventory = dict(items=[item],source_review_findings=[finding])
+    _merge_plinth_kit(obj, inventory, dict(blocks=[owner]))
+    assert bool(obj["shared_parts"]) == bool(inventory["items"]) == (case!="duplicate")
+    assert finding["candidate_owner_ids"] == (["B"] if case=="duplicate" else ["p"])
+    assert obj["blocks"][0]["parts"] == [run]
+
+
+@pytest.mark.parametrize("case", ["context", "caption", "cabinet", "measured", "other_view", "attached", "callout"])
+def test_niche_excludes_only_independently_confirmed_shower_glass(case):
+    reqs = [note("Ниша с дверкой и полками 70x40x15 см", "door_front", "cabinet_shelf"),
+            note("400 mm", "carcass_top", ref="w"), note("700 mm", "carcass_side", ref="h")]
+    if case=="caption":
+        reqs.append(note("glass door", "door_front"))
+    review = dict(form="panel", evidence="shower enclosure", view_ids=["other" if case=="other_view" else "v"])
+    panel = dict(role="glass_panel", quantity=1, construction_review=review,
+                 dimensions=dict(length=dict(mm=400 if case=="measured" else None)))
+    obj = dict(blocks=[], shared_parts=[dict(id="s", role="fixed_open_shelf", parts=[], review=[]),
+                                      dict(id="g",role="glazed_zone",parts=[panel])])
+    ref = dict(view_id="v", quantity_basis="visible_count", quantity=1,
+               evidence="cabinet glass" if case=="cabinet" else "shower screen",
+               source_text="Glass" if case=="callout" else None)
+    item = dict(id="g", role="glazed_zone", quantity=1, source_refs=[ref], children=[],
+                attached_block_ids=["B"] if case=="attached" else [])
+    finding = dict(candidate_owner_ids=["g"])
+    inventory = dict(items=[item],source_review_findings=[finding])
+    add_casework_fittings(dict(objects={"o":obj}),dict(understanding={"o":dict(source_requirements=reqs)}),
+                          dict(objects={"o":inventory}))
+    if case=="context":
+        assert finding["candidate_owner_ids"] == [] and finding["disposition"] == "context_only"
+        assert obj["context_only"][0]["sources"] == [ref]
+        assert len(obj["shared_parts"]) == 1
+        assert "door_front" in [p["role"] for p in obj["shared_parts"][0]["parts"]]
+    else:
+        assert item in inventory["items"] and obj["shared_parts"][1]["parts"] == [panel]

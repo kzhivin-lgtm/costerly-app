@@ -49,7 +49,7 @@ def wardrobe_layout(source, views, projections, faces, understanding):
     main, = exterior
     inner = next(iter(groups.keys() - {main}), None)
     if inner is not None and (projections[inner] not in {"Other", "Front elevation"}
-                              or any(r["role"] != "drawer" for r in groups[inner])
+                              or any(r["role"] not in {"drawer", "unresolved_front"} for r in groups[inner])
                               or not _linked_interior(source, main, inner)):
         return None
     # Retain the native planner for CAD, ambiguous contours and other elevations.
@@ -67,7 +67,8 @@ def wardrobe_layout(source, views, projections, faces, understanding):
             columns = sorted(front_positions(cells[c] for c in ids), key=lambda col: col["bbox"][0])
             if not all(horizontal_neighbor(a, b) for a, b in zip(columns, columns[1:])):
                 return None
-    return main, [{"view_id": inner, "contour_id": row["candidate_id"]} for row in groups.get(inner, ())]
+    return main, [dict(view_id=inner, contour_id=row["candidate_id"]) for row in groups.get(inner, ())
+                  if row["role"] == "drawer"]
 
 
 def orthographic_blocks(*, views, projections, faces, detection, frame_pairs=None, extensions=None,
@@ -102,11 +103,15 @@ def orthographic_blocks(*, views, projections, faces, detection, frame_pairs=Non
             report = build_report(views, faces, detection, elevations, plan, elevation)
     result = compose_v11(report, views, faces, projections, detection, frame_pairs=frame_pairs, extensions=extensions)
     if layout and len(result["blocks"]) == 1:
-        result["blocks"][0]["wardrobe"] = True
-    if layout and drawers:
         parent, = result["blocks"]
-        parent["interior_drawers"] = drawers
-        result["non_grouped_front_observations"] = []
+        parent["wardrobe"] = True
+        if drawers:
+            parent["interior_drawers"] = drawers
+        pending = [r for r in result["non_grouped_front_observations"] if r["role"] == "unresolved_front"]
+        result["non_grouped_front_observations"] = pending
+        if pending:
+            parent["interior_candidates"] = [dict(view_id=r["view_id"], contour_id=r["candidate_id"])
+                                             for r in pending]
     object_parts = []
     supports = []
     for block in result["blocks"]:
