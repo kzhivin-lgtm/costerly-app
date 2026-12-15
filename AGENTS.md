@@ -11,9 +11,16 @@ verification and rollback. Routine feature changes that preserve the contract
 do not require another approval. Do not weaken or remove the contract, tests,
 workflow or remote publication rule just to make a failing candidate pass.
 
+Owner release policy, 15 December 2026. Every new version goes to the isolated
+staging site first. Verify both the wrapper and Railway deployment against the
+same commit and exercise the changed path on staging. Wait for explicit owner
+approval of that tested version before production. Any change of commit requires
+a new check and approval. Never treat the legacy Railway environment named
+`staging` serving core.costerly.ai as a test target.
+
 Run `tools/run_ui_contract.py` for local verification. Publish runtime changes
-through `tools/promote_ui_release.py COMMIT --publish` after the exact commit
-passes `UI release gate` in GitHub Actions. Do not directly push an unchecked
+through `tools/promote_ui_release.py COMMIT --publish --owner-approved-sha COMMIT`
+after the exact commit passes `UI release gate` in GitHub Actions. Do not directly push an unchecked
 runtime commit to main or bypass the remote rule. Existing Core and wrapper
 build/version checks still apply after deployment. Report test evidence and
 the actual remote enforcement state separately; a local hook or CI file alone

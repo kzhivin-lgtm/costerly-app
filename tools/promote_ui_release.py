@@ -74,10 +74,27 @@ def require_successful_gate(checks: list[dict], sha: str) -> dict:
     return latest
 
 
+def require_staged_release(sha: str, approved: str | None) -> None:
+    if not approved or approved != sha:
+        raise RuntimeError("Explicit owner approval for the full staging SHA is required")
+    if __package__:
+        from .check_staging_routes import check_route
+    else:
+        from check_staging_routes import check_route
+    manifest = json.loads(subprocess.check_output(
+        ["git", "show", f"{sha}:cloudflare/version.json"], text=True,
+    ))
+    check_route("staging.costerly.ai", "staging-core.costerly.ai", manifest["build"], sha)
+    ref = github_json("git/ref/heads/staging")
+    if ref.get("object", {}).get("sha") != sha:
+        raise RuntimeError("Staging has moved or does not match the approved commit")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sha")
     parser.add_argument("--publish", action="store_true", help="Push the verified SHA to main")
+    parser.add_argument("--owner-approved-sha", help="Full SHA explicitly approved by the owner after staging")
     args = parser.parse_args()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", args.sha + "^{commit}"], text=True).strip()
     check = require_successful_gate(github_json(f"commits/{sha}/check-runs?per_page=100")["check_runs"], sha)
@@ -91,6 +108,7 @@ def main() -> None:
         if len(candidates) != 1:
             raise RuntimeError("One active remote UI release ruleset is required before publishing")
         require_remote_ruleset(github_json(f"rulesets/{candidates[0]['id']}"))
+        require_staged_release(sha, args.owner_approved_sha)
         subprocess.run(["git", "push", "origin", f"{sha}:refs/heads/main"], check=True)
     else:
         print("Check only; main was not changed")

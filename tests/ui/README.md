@@ -533,11 +533,15 @@ An administrator can import the JSON ruleset in GitHub, or run the installer
 with a dedicated local `GITHUB_ADMIN_TOKEN` and `--apply`. Never paste tokens
 into chat, commit them or pass them as command-line arguments.
 
-After the exact commit passes CI:
+First test the exact commit on the isolated staging site. Compare the deployed
+Railway revision and the staging wrapper revision with the candidate. Exercise
+the affected workflow and record the owner's explicit production approval for
+that revision before running the second command. Use the full 40-character SHA.
+The flag acknowledges that manual step. It cannot authenticate the owner.
 
 ```sh
 uv run --locked --group ui-test python tools/promote_ui_release.py COMMIT
-uv run --locked --group ui-test python tools/promote_ui_release.py COMMIT --publish
+uv run --locked --group ui-test python tools/promote_ui_release.py COMMIT --publish --owner-approved-sha COMMIT
 ```
 
 The publisher requires both a trusted success for that SHA and the active
