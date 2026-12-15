@@ -7,7 +7,7 @@ import re
 
 from use_cases.estimation_assembly_bom import ASSEMBLY_BOM_V1
 from use_cases.estimation_cb_geometry_parts import (
-    STANDARD_BACKING_THICKNESS_MM, VENEERED_MDF, is_explicit_solid_wood_note, is_kitchen_name,
+    STANDARD_BACKING_THICKNESS_MM, VENEERED_MDF, _PROVISIONAL_STOCK, is_explicit_solid_wood_note, is_kitchen_name,
 )
 from use_cases.estimation_edge_banding import EDGE_FAMILY, edge_material_requirements, sheet_edge_run
 from use_cases.estimation_front_panels import (
@@ -189,6 +189,19 @@ def _ocr_stock_alias_family(note, family_alias_context):
     return next(iter(matches)) if len(matches) == 1 else None
 
 
+_VENEER = re.compile(r"\bveneer(?:ed)?\b|шпон\w*|פורניר", re.I)
+_PLYWOOD_COATING = re.compile(r"\b(?:hpl|formica|melamine|veneer|acrylic)\b|шпон|формик|меламин|פורמייקה|פורניר|מלמין", re.I)
+_VENEER_DEFAULT_MM = 18
+_VENEER_THICKNESS_REASON = "Standard veneered MDF thickness."
+
+
+def _veneer_default(thickness):
+    """Replace only missing or generic provisional stock, never a measured layer or matched sheet."""
+    return (not _positive(thickness.get("mm")) or
+            (thickness.get("basis") == "construction_assumption" and thickness.get("mm") == 17
+             and not thickness.get("refs") and thickness.get("reason") in (None, _PROVISIONAL_STOCK)))
+
+
 def _source_material(measurements, family_alias_context, material_note=None):
     source = material_note or measurements.get("thickness", {})
     if source.get("basis") != "ocr_material_note":
@@ -206,6 +219,8 @@ def _source_material(measurements, family_alias_context, material_note=None):
             materials.add((_LDSP_FAMILY, None))
             continue
         family = {"мдф": "mdf", "хдф": "hdf"}.get(token)
+        if not family and re.search(r"\bшпонированн\w*\s+мдф\b", note, re.I):
+            family = "mdf"
         explicit_solid = is_explicit_solid_wood_note(note)
         if explicit_solid:
             family = "solid timber"
@@ -233,6 +248,9 @@ def _source_material(measurements, family_alias_context, material_note=None):
             if re.search(r"\braw\b|unlaminated|необлиц|לא מצופה",text):spec["surface"]="raw"
             elif re.search(r"laminat|ламинир|מצופה",text):
                 spec["surface"]="laminated_two_sided" if re.search(r"two.sided|double.sided|двухсторон|דו צדדי|שני צדדים",text) else "laminated"
+        if board_type == "mdf" and _VENEER.search(" ".join(notes)):
+            spec["surface"] = "veneer_one_sided" if re.search(
+                r"one[ -]sided|single[ -]sided|односторон|חד[ -]צדדי", " ".join(notes), re.I) else "veneer_two_sided"
         return family, spec, notes, refs
     return None, {}, notes, ()
 
@@ -635,6 +653,14 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 glass_sources.append({**part_source, "measurements": measurements})
                 glass_parts.append(glass)
                 continue
+            choice = (front_material_choices or {}).get(part_id)
+            veneered = visible_veneer or str(material_spec.get("surface", "")).startswith("veneer_")
+            if (veneered and not choice and not acrylic_mdf and not row.get("sheet_layup")
+                    and _veneer_default(thickness)):
+                measurements["thickness"] = {
+                    "mm": _VENEER_DEFAULT_MM, "basis": "construction_assumption", "refs": [],
+                    "reason": _VENEER_THICKNESS_REASON,
+                }
             thickness_mm = measurements.get("thickness", {}).get("mm")
             if role == "visible_sheet" and family == _LDSP_FAMILY and not notes and not _positive(thickness_mm):
                 thickness_mm = _LDSP_DEFAULT_THICKNESS_MM
@@ -681,6 +707,10 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 name = row["material_note"]["canonical_name_hint"]
             plain_worktop = (row["role"] == "tabletop" and not notes and has_sheet_geometry
                              and any(cue["finish"] == "plain" for cue in row.get("finish_surfaces", ())))
+            if (family == "plywood" and source_family == "plywood" and row["role"] in FRONT_PART_ROLES
+                    and not spec.get("surface") and not _PLYWOOD_COATING.search(" ".join(notes))):
+                # The existing Plywood · Lacquer finish needs bare stock, not a thickness-only match.
+                spec["surface"] = "raw"
             if family == "mdf_hdf" and not material_refs and (
                     plain_worktop or role in {"carcass_sheet", "backing_sheet", "internal_sheet", "worktop_substrate"}):
                 spec.update(board_type="hdf" if role == "backing_sheet" else "mdf", surface="raw")
@@ -705,7 +735,6 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                     name = "Acrylic-faced " + name
                 material_refs = tuple(dict.fromkeys([*material_refs, *[req["source_ref"] for req in acrylic]]))
                 basis = "source_evidence"
-            choice = (front_material_choices or {}).get(part_id)
             if choice:
                 name, family, selected_spec = FRONT_MATERIALS[choice]
                 if family not in allowed_material_families:
@@ -842,10 +871,13 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                     **({'solid_wood_recipe': solid_recipe} if solid_recipe else {}),
                 })
                 if EDGE_FAMILY in allowed_material_families and not fallback_reason:
+                    # Manual stock changes leave an unspecified thickness for catalog selection.
+                    # Keep the veneer edge demand until that selection is resolved.
+                    edge_thickness = thickness_mm or (_VENEER_DEFAULT_MM if visible_veneer else None)
                     edge = sheet_edge_run(
                         role=row["role"], family=family, specifications=spec,
                         length_mm=measurements["length"]["mm"], width_mm=measurements["width"]["mm"],
-                        thickness_mm=thickness_mm, quantity=quantity,
+                        thickness_mm=edge_thickness, quantity=quantity,
                     )
                     if edge:
                         if edge["tape_kind"] in {"melamine", "abs"} and material_refs:
@@ -1002,6 +1034,9 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
                 original = source["dimensions"]
                 updated = {axis: value for axis, value in dimensions.items()
                            if _positive(value.get("mm")) and not _positive(original.get(axis, {}).get("mm"))}
+                if (dimensions.get("thickness", {}).get("reason") == _VENEER_THICKNESS_REASON
+                        and dimensions["thickness"].get("mm") != original.get("thickness", {}).get("mm")):
+                    updated["thickness"] = dimensions["thickness"]
                 if (material.get("identity_hint") == _BACKING_CATALOG_NAME
                         and original.get("thickness", {}).get("basis") == "construction_assumption"
                         and original["thickness"].get("mm") != dimensions["thickness"]["mm"]):

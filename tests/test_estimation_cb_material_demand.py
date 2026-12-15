@@ -746,3 +746,74 @@ def test_runner_demand_keeps_physical_counts_and_distinguishes_purchase_packages
 
     assert [(row["material_role"], row["quantity"], row["unit"], row["purchase_package_quantity"])
             for row in materials] == [("drawer_slide", 4, "piece", 2), ("pull_out_shelf_slide", 8, "piece", 2)]
+
+
+@pytest.mark.parametrize("note", [None, "MDF, veneer", "шпонированный МДФ", "МДФ шпон"])
+@pytest.mark.parametrize("basis,mm,expected", [
+    ("construction_assumption", 17, 18), ("unresolved", None, 18),
+    ("printed_dimension", 17, 17), ("ocr_material_note", 19, 19),
+    ("construction_assumption", 25, 25),
+])
+def test_veneer_estimate_resolves_before_cut_and_edging(note, basis, mm, expected):
+    from copy import deepcopy
+
+    face = _part("drawer_front", visual_stock={"surface":"wood_grain", "material":"veneered_mdf"})
+    if note:
+        face["material_note"] = dict(basis="ocr_material_note", refs=["m"], source_text=[note])
+    face["dimensions"]["thickness"] = dict(mm=mm, basis=basis, refs=[])
+    original = deepcopy(face)
+    result = _build([face], {"mdf_hdf", "edge_banding"})
+    sheet, = [m for m in result["materials"] if m["family"] == "mdf_hdf"]
+    assert sheet["specification"] == dict(board_type="mdf", surface="veneer_two_sided", thickness_mm=expected)
+    assert sheet["part_sources"][0]["measurements"]["thickness"]["mm"] == expected
+    edge, = result["edge_runs"]
+    assert edge["tape_kind"] == "veneer" and edge["panel_thickness_mm"] == expected
+    assert edge["metres"] == 5.52
+    assert face == original
+
+
+@pytest.mark.parametrize("role", ["drawer_front", "door_front", "lift_up_front"])
+@pytest.mark.parametrize("text,surface", [
+    ("Фанера. Тонировка.", "raw"), ("Plywood", "raw"), ("Plywood, clear lacquer", "raw"),
+    ("Two-sided laminated plywood", "laminated_two_sided"),
+])
+def test_front_stock_carries_surface_without_changing_carcass(role, text, surface):
+    from use_cases.estimation_front_panels import front_material_groups, front_material_finish
+
+    face = _part(role, material_note=dict(basis="ocr_material_note", refs=["p"], source_text=[text]),
+                 visual_stock={"surface": "wood_grain", "material": "veneered_mdf"})
+    demand = _build([face, _part("carcass_side")], {"mdf_hdf", "plywood", "edge_banding"})
+    group, = front_material_groups(demand["materials"])
+    assert group["family"] == "plywood"
+    assert group["specification"] == dict(surface=surface, thickness_mm=17)
+    assert front_material_finish(group["source_choice"]) == ("lacquer" if surface=="raw" else None)
+    body, = [m for m in demand["materials"] if m["material_role"] == "carcass_sheet"]
+    assert body["specification"] == dict(surface="laminated_two_sided", thickness_mm=17)
+    assert sum(e["tape_kind"] == "pvc" for e in demand["edge_runs"]) == (1 if surface=="raw" else 2)
+
+
+@pytest.mark.parametrize("note,finish", [
+    ("Plywood, oil", "oil"), ("Фанера под маслом", "oil"), ("Фанера без масла, лак", "lacquer"),
+    ("Laminated plywood", None),
+])
+def test_explicit_plywood_finish_controls_coating(note, finish):
+    from use_cases.estimation_front_panels import front_material_groups, front_material_finish
+
+    panel = _part("door_front", material_note=dict(basis="ocr_material_note", refs=["p"], source_text=[note]))
+    demand = _build([panel], {"plywood"})
+    group, = front_material_groups(demand["materials"])
+    assert front_material_finish(group["source_choice"]) == finish
+
+
+def test_veneer_override_keeps_explicit_dimensions_and_resolves_generic_stock():
+    from use_cases.estimation_cb_geometry_parts import stock
+
+    for thickness, expected in [(stock(17),18), (dict(mm=16,basis="printed_dimension",refs=["d"]),16)]:
+        panel = _part("door_front")
+        panel["dimensions"]["thickness"] = thickness
+        demand = build_cb_material_demand(
+            parts_report=dict(stage="Parts Check", objects={"object-1":dict(parts=[panel])}),
+            input_row=_input(), allowed_material_families={"mdf_hdf","plywood","edge_banding"},
+            front_material_choices={"B01:door_front:001":"veneered_mdf"})
+        assert demand["edge_runs"][0]["panel_thickness_mm"] == expected
+        assert demand["edge_runs"][0]["tape_kind"] == "veneer"

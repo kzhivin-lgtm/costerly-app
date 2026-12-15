@@ -1,5 +1,7 @@
 """Front purpose and estimate-local stock choices for existing physical parts."""
 
+import re
+
 from use_cases.material_normalization import MFC_DISPLAY_NAME
 
 FRONT_PART_ROLES = frozenset({
@@ -59,6 +61,19 @@ def front_plan_revision(plan):
     return hashlib.sha256(json.dumps(plan, sort_keys=True, default=str).encode()).hexdigest()
 
 
+_OIL_FINISH = re.compile(r"\b(?:oil(?:ed)?|масл[оауме]\w*|שמן)\b", re.I)
+_OTHER_FINISH = re.compile(r"\b(?:no|without|lacquer|varnish|без|не|лак\w*|ללא|לכה)\b", re.I)
+
+
+def _specified_oil(part):
+    """Only a positive oil note belonging to this front changes its lacquer default."""
+    notes = (part.get("material_note") or {}).get("source_text") or ()
+    text = " ".join([*([notes] if isinstance(notes, str) else notes),
+                     *(req.get("quote") or "" for req in part.get("manufacturing_requirements", ())
+                       if req.get("kind") == "finish" and req.get("polarity") == "required")])
+    return _OIL_FINISH.search(text) and not _OTHER_FINISH.search(text)
+
+
 def front_material_groups(materials):
     """Identify fronts from saved part roles, including older demand records."""
     groups = []
@@ -77,7 +92,9 @@ def front_material_groups(materials):
         elif material["family"] == "mdf_hdf" and spec.get("board_type") != "hdf":
             source_choice = "mdf"
         elif material["family"] in {"plywood", "plywood_special"}:
-            source_choice = "laminated_plywood" if surface == "laminated_two_sided" else "plywood"
+            source_choice = "laminated_plywood" if surface.startswith("laminated") else "plywood"
+            if surface == "raw" and all(_specified_oil(part) for part in sources):
+                source_choice = "plywood_oil"
         if "acrylic" in surface:
             source_choice = "source"
         groups.append({

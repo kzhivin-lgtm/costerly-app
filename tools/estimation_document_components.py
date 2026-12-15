@@ -1686,6 +1686,50 @@ def _nonrectangular_outline(outline):
     return spans[0] * spans[1] / 1_000_000 - outline["area_m2"] > .000001
 
 
+_DRESSER = re.compile(
+    r"\b(?:dresser|chest of drawers|drawer chest|комод\w*|שידת מגירות)\b", re.I)
+
+
+def _dresser_case_top(component, obj, understanding, dimensions):
+    """A front view of the existing cabinet top is not a separate supplied slab."""
+    from use_cases.estimation_cb_geometry_parts import is_kitchen_name
+
+    if (len(obj["blocks"]) != 1 or len(component["surfaces"]) != 1
+            or understanding.get("worktop_cutouts") or component.get("verified_plan_outline")):
+        return False
+    block, = obj["blocks"]
+    if not {"carcass_top", "drawer_front"} <= {part["role"] for part in block["parts"]}:
+        return False
+    requirements = [r for r in understanding.get("source_requirements", ())
+                    if r.get("polarity") == "required" and r.get("scope") != "unresolved"]
+    if any({"tabletop", "shared_worktop", "worktop"} & set(r.get("roles", ())) for r in requirements):
+        return False
+    identity = " ".join([understanding.get("name") or "", understanding.get("description") or "",
+                         *(r.get("quote") or "" for r in requirements)])
+    if is_kitchen_name(identity) or "מטבח" in identity or not _DRESSER.search(identity):
+        return False
+    surface, = component["surfaces"]
+    # Retain a separate footprint, callout, independent thickness/depth or different span.
+    if (surface.get("plan_source") or any(dimensions.get(k, {}).get("mm") for k in ("width", "thickness"))
+            or any(o["role"] != "linked_view_context" for o in surface.get("supporting_observations", ()))):
+        return False
+    length = dimensions.get("length", {}).get("mm")
+    if length and length != block.get("envelope", {}).get("width", {}).get("mm"):
+        return False
+    # The model may reuse a drawer edge as the alleged slab. Keep independent contours.
+    drawer_refs = {part.get("instance_ref") for part in block["parts"] if part["role"] == "drawer_front"}
+    observations = surface.get("observations", ())
+    for observation in observations:
+        source = observation["source"]
+        if (observation["role"] != "physical_feature_region" or source.get("projection") != "Front elevation"
+                or source.get("source_text") or source.get("annotation_id") or source.get("callout_bbox_normalized")):
+            return False
+        for candidate in source.get("physical_source", {}).get("candidate_ids", ()):
+            if f'{source["view_id"]}:{candidate}' not in drawer_refs:
+                return False
+    return bool(observations)
+
+
 def _uses_existing_tabletop(component, scopes, views):
     # Independently compiled tabletops already own specific native contours.
     # A sourced worktop may use those contours as context but cannot create
@@ -2097,6 +2141,13 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
                             **dimension(profile[f"{axis}_mm"], "scaled_projection", profile["source_refs"]),
                             "reason": "Approximate outer extent of the linked continuous plan.",
                         }
+        if (role == "worktop" and target is None and not any(plan_outlines)
+                and _dresser_case_top(component, obj, analyze.get("understanding", {}).get(oid, {}), measured[0])):
+            binding["audit"].setdefault("dresser_case_tops", []).append({
+                "object_id": oid, "component_id": ident, "block_id": obj["blocks"][0]["block_id"],
+                "reason": "existing_carcass_top",
+            })
+            continue
         sources=[o["source"] for s in component["surfaces"] for o in s["observations"]]
         stock_requirements=[r for r in analyze.get("understanding",{}).get(oid,{}).get("source_requirements",())
                    if r.get("polarity")=="required" and r.get("scope")!="unresolved" and r["kind"]=="material"

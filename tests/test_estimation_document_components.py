@@ -942,3 +942,48 @@ def test_independent_shelf_callout_targets_survive_and_a_wrong_alias_is_removed(
     assert len(accepted) == 1
     _with_leader_shelves(accepted, inventory, {vid: view})
     assert {row["id"] for row in accepted} == {"fixed-shelf:front:upper", "fixed-shelf:front:lower"}
+
+
+@pytest.mark.parametrize("case", [
+    "drawer_edges", "caption_ru", "caption_he", "kitchen", "unknown", "own_contour", "annotated",
+    "own_depth", "own_thickness", "other_width", "other_view", "worktop_requirement", "plan", "no_top",
+])
+def test_only_identified_dresser_reuses_its_unlabelled_case_top(case):
+    from tools.estimation_document_components import _dresser_case_top
+
+    block = dict(envelope=dict(width=dict(mm=1050)), parts=[
+        dict(role="drawer_front",instance_ref="v:d"), dict(role="carcass_top")])
+    obj = dict(blocks=[block])
+    understanding = dict(name="Hallway unit", description="Chest of drawers")
+    dims = dict(length=dict(mm=1050))
+    source = dict(projection="Front elevation", view_id="v", physical_source=dict(candidate_ids=["d"]))
+    surface = dict(observations=[dict(role="physical_feature_region",source=source)],
+                   supporting_observations=[dict(role="linked_view_context")])
+    component = dict(surfaces=[surface])
+    if case.startswith("caption"):
+        understanding.update(description="Storage unit", source_requirements=[
+            dict(polarity="required", quote="Комод в прихожей" if case=="caption_ru" else "שידת מגירות")])
+    elif case == "kitchen":
+        understanding["name"] = "Kitchen with drawer unit"
+    elif case == "unknown":
+        understanding["description"] = "Two columns of drawers"
+    elif case == "own_contour":
+        source["physical_source"]["candidate_ids"].append("top")
+    elif case == "annotated":
+        source["annotation_id"] = "note"
+    elif case == "own_depth":
+        dims["width"] = dict(mm=650)
+    elif case == "own_thickness":
+        dims["thickness"] = dict(mm=24)
+    elif case == "other_width":
+        dims["length"]["mm"] = 1090
+    elif case == "other_view":
+        source["projection"] = "Top view"
+    elif case == "worktop_requirement":
+        understanding["source_requirements"] = [dict(roles=["shared_worktop"], polarity="required")]
+    elif case == "plan":
+        component["verified_plan_outline"] = {"length_mm":1050}
+    elif case == "no_top":
+        block["parts"].pop()
+    expected = case in {"drawer_edges","caption_ru","caption_he"}
+    assert _dresser_case_top(component, obj, understanding, dims) == expected
