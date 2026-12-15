@@ -34,10 +34,10 @@ PART_MATERIAL_ROLES = {
     **dict.fromkeys(("tabletop", "shared_worktop"), "worktop_sheet"),
     "tabletop_underlayer": "worktop_substrate", "support_leg": "leg", "light_fixture": "light_fixture",
     "drawer_slide": "drawer_slide", "pull_out_shelf_slide": "pull_out_shelf_slide", "hinge": "hinge", "gas_lift": "gas_lift",
-    "mirror_glass": "mirror", "mirror": "mirror",
+    "mirror_glass": "mirror", "mirror": "mirror", "wardrobe_rail": "wardrobe_rail",
 }
 LINEAR_PART_ROLES = frozenset({"led_strip_run"})
-COUNT_PART_ROLES = frozenset({"drawer_slide", "pull_out_shelf_slide", "hinge", "gas_lift", "push_latch", "coat_hook", "light_fixture"})
+COUNT_PART_ROLES = frozenset({"drawer_slide", "pull_out_shelf_slide", "hinge", "gas_lift", "push_latch", "coat_hook", "wardrobe_rail", "light_fixture"})
 
 
 def critical_axes(block):

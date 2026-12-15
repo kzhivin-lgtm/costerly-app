@@ -1,0 +1,188 @@
+"""Object-scoped, explicit measurements from Calculation source quotes."""
+from functools import lru_cache
+import re
+
+from use_cases.manufacturing_lexicon import reference
+
+_NUMBER = r"\d{1,5}(?:[.,]\d{1,3})?"
+_UNIT = r'(см|мм|mm|cm|ס"מ|מ"מ)(?!\w)'
+
+
+@lru_cache(maxsize=1)
+def _axes():
+    labels = {word.casefold(): term["id"].split(".")[1] for term in reference()["terms"] if term.get("axis_labels")
+              for word in [*term["axis_labels"], term["english"], *term["hebrew"], *term["calculation_aliases"]]}
+    label = "|".join(map(re.escape, sorted(labels, key=len, reverse=True)))
+    pair = rf"({label})\s*[:=]?\s*({_NUMBER})"
+    return labels, re.compile(r"(?<!\w)" + r"\s*[x×х]\s*".join([pair]*3) + r"\s*" + _UNIT, re.I)
+
+
+def _mm(number, unit):
+    return round(float(number.replace(",", ".")) * (10 if unit.lower() in {"cm", "см", 'ס"מ'} else 1))
+
+
+def envelope_notes(requirements):
+    labels, pattern = _axes()
+    found = {}
+    for req in requirements:
+        if (req.get("polarity") != "required" or req.get("kind") != "dimension" or not req.get("source_ref")
+                or not set(req.get("roles", ())) & {"carcass_side", "carcass_top", "carcass_bottom"}):
+            continue
+        for match in pattern.finditer(req["quote"]):
+            axes = {labels[match[i].casefold()]: _mm(match[i+1], match[7]) for i in (1, 3, 5)}
+            if len(axes) != 3 or not all(0 < mm <= 30000 for mm in axes.values()):
+                continue
+            if found and any(found[key]["mm"] != value for key, value in axes.items()):
+                return {}
+            found = {key: dict(mm=value, basis="source_note_dimension", refs=[req["source_ref"]],
+                               source_quote=match[0], source_offset=match.start())
+                     for key, value in axes.items()}
+    return found
+
+
+def door_tiers(requirements, height, tiers, width_mm, pixel_width):
+    """Check labelled heights against one uniform raster elevation and its independent width scale."""
+    if not height or not width_mm or not pixel_width or len(tiers) < 2:
+        return {}
+    matches = {}
+    for top, bottom in tiers:
+        expected = (bottom-top) * width_mm / pixel_width
+        choices = {}
+        for row in requirements:
+            if row.get("kind") != "dimension" or row.get("polarity") != "required" or not row.get("source_ref"):
+                continue
+            token = re.fullmatch(rf"\s*({_NUMBER})\s*(?:{_UNIT})?\s*", row["quote"], re.I)
+            if not token or not re.search(r"height|высот|גובה", row.get("value") or "", re.I):
+                continue
+            mm = _mm(token[1], token[2] or "mm")
+            if abs(mm-expected) <= .035 * expected:
+                choices[mm] = row["source_ref"]
+        if len(choices) != 1:
+            return {}
+        mm, ref = choices.popitem()
+        matches[(top, bottom)] = dict(mm=mm, basis="source_note_dimension", refs=[ref])
+    return matches if 0 <= height - sum(m["mm"] for m in matches.values()) <= 150 else {}
+
+
+def rail_count(findings, requirements):
+    counts, refs, named = {}, [], []
+    for item in findings:
+        if item.get("role") != "wardrobe_rail":
+            continue
+        source = item["source"]
+        vid = source["view_id"]
+        if source.get("quantity") and source.get("quantity_basis") in {"visible_count", "printed_count"}:
+            counts[vid] = counts.get(vid, 0) + source["quantity"]
+            refs.append(vid)
+    for row in requirements:
+        if row.get("polarity") != "required" or "hardware.wardrobe_rail" not in row.get("concepts", ()):
+            continue
+        if re.search(r"\b(?:без|no|without|existing|существующ\w*|ללא)\b", row["quote"], re.I):
+            continue
+        qty = re.search(r"\b([1-9]\d?|две|two)\s+(?:штанг\w*|wardrobe rails|clothes rails|מוטות)\b", row["quote"], re.I)
+        if qty:
+            named.append(int(qty[1]) if qty[1].isdigit() else 2)
+        elif row.get("quantity"):
+            named.append(row["quantity"])
+        refs.append(row["source_ref"])
+    if not refs:
+        return None
+    # The same rail can be visible in both an elevation and a render.
+    return max([1, *counts.values(), *named]), sorted(set(refs)), bool(counts or named)
+
+
+def niche_dimensions(requirements):
+    widths, heights, captions, quantities = {}, {}, [], set()
+    for req in requirements:
+        if req.get("polarity") != "required" or not req.get("source_ref"):
+            continue
+        quote, roles = req["quote"], set(req["roles"])
+        if "cabinet_shelf" in roles and req.get("quantity"):
+            quantities.add(req["quantity"])
+        if ({"door_front", "cabinet_shelf"} <= roles and re.search(r"\b(?:ниша|niche|נישה)\b", quote, re.I)
+                and re.search(r"полками|полки|shelves|מדפים", quote, re.I)):
+            triples = list(re.finditer(r"(?<![\w.,])" + r"\s*[xх×]\s*".join([f"({_NUMBER})"]*3)
+                                       + r"\s*" + _UNIT, quote, re.I))
+            if len(triples) == 1:
+                m = triples[0]
+                captions.append(([_mm(m[i], m[4]) for i in (1,2,3)], req["source_ref"]))
+        match = re.fullmatch(rf"\s*({_NUMBER})\s*{_UNIT}\s*", quote, re.I)
+        if req.get("kind") != "dimension" or not match:
+            continue
+        mm = _mm(*match.groups())
+        if roles and roles <= {"carcass_top", "carcass_bottom"}:
+            widths[mm] = req["source_ref"]
+        if roles == {"carcass_side"}:
+            heights[mm] = req["source_ref"]
+    if len(captions) != 1 or len(widths) != 1 or len(heights) != 1 or len(quantities) > 1:
+        return None
+    values, caption = captions[0]
+    width, height = next(iter(widths)), next(iter(heights))
+    for axis in (width, height):
+        if axis not in values:
+            return None
+        values.remove(axis)
+    depth, = values
+    if not (100 <= depth <= 800 and 150 <= width <= 1000 and 250 <= height <= 3000):
+        return None
+    return width, height, depth, [caption, widths[width], heights[height]], next(iter(quantities), None)
+
+
+def add_casework_fittings(parts, analyze, inventory):
+    from use_cases.estimation_cb_geometry_parts import dimension, part, stock
+    from use_cases.estimation_structural_bom import _hinges_per_facade
+
+    for oid, obj in parts["objects"].items():
+        requirements = analyze.get("understanding", {}).get(oid, {}).get("source_requirements", ())
+        blocks = obj["blocks"]
+        if len(blocks) == 1 and "envelope" in blocks[0]:
+            rails = rail_count(analyze["objects"][oid]["front"].get("components", ()), requirements)
+            if rails and not any(p["role"] == "wardrobe_rail" for p in blocks[0]["parts"]):
+                qty, refs, counted = rails
+                blocks[0]["parts"].append({**part("wardrobe_rail", qty, material="Wardrobe rail"),
+                                           "unit": "piece", "count_refs": refs,
+                                           "quantity_basis": "source_count" if counted else "construction_assumption"})
+        if blocks:
+            continue
+        dims = niche_dimensions(requirements)
+        if not dims:
+            continue
+        shelves = [scope for scope in obj["shared_parts"] if scope["role"] == "fixed_open_shelf"]
+        if len(shelves) > 1 or any(p["role"] not in {"fixed_open_shelf"} for scope in obj["shared_parts"]
+                                   for p in scope["parts"]):
+            continue
+        width, height, depth, refs, count = dims
+        if shelves:
+            scope, = shelves
+            if len(scope["parts"]) > 1:
+                continue
+            previous = next(iter(scope["parts"]), {})
+            if (previous.get("quantity") or 0) > 1:
+                count = previous["quantity"]
+        else:
+            ident = next(r["id"] for r in requirements if r.get("source_ref") == refs[0])
+            scope = dict(id=ident, role="fixed_panel", parts=[], review=[])
+            obj["shared_parts"].append(scope)
+            inventory["objects"][oid]["items"].append(dict(id=ident, role="fixed_panel", kind="element",
+                quantity=1, children=[], source_refs=[{"source_ref": refs[0]}]))
+        def measured(value):
+            return dimension(value, "source_note_dimension", refs)
+        def assumed(value, reason):
+            return {**dimension(value, "construction_assumption", refs), "reason": reason}
+        thickness = stock(17)
+        # The remaining dimension follows only after both opening axes have independent witnesses.
+        support = assumed(depth, "Assume two full-depth hinge and shelf supports inside the opening.")
+        qty = count or max(2, round((height-200) / (200+17)))
+        scope["parts"] = [
+            {**part("cabinet_shelf", qty, material="internal shelf panel", thickness=thickness,
+                    length=assumed(width-34, "Allow two 17 mm supports."), width=measured(depth)),
+             "shelf_mounting": "casework", "count_refs": refs,
+             "quantity_basis": "source_count" if count else "construction_assumption"},
+            part("fixed_panel", 2, material="side support panel", length=measured(height), width=support, thickness=thickness),
+            {**part("door_front", material="visible facade stock", length=measured(width),
+                    width=measured(height), thickness=thickness), "instance_ref": refs[0]},
+            {**part("hinge", _hinges_per_facade(height), material="hinge hardware"),
+             "unit": "piece", "instance_ref": refs[0]}]
+        scope["review"].append("Assumed two side supports, overlay door and standard hinges. Verify clearances.")
+        if not count:
+            scope["review"].append("Shelf count estimated using approximately 200 mm clear spacing.")

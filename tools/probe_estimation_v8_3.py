@@ -272,6 +272,16 @@ def classify_islands(invoke, views, images, detection, *, include_worktop_cutout
     if include_worktop_cutouts:
         from tools.estimation_horizontal_instructions import horizontal_instructions
         system += horizontal_instructions()
+        system += """
+For wall_hung_casework return the outer front bounds of each clearly wall-suspended
+cabinet or continuous run in the matching elevation crop, [left,top,right,bottom]
+on 0..1000. Include upper kitchen units and floating drawer cabinets. A clear gap
+above the counter or floor with no legs or support, or an explicit mounting note,
+must identify that body. Use linked views to check support. Give the specific cue
+in evidence. Exclude shelves, rods, detached detail views, supported or stacked
+units and uncertain supports. Missing floor in a cropped image alone proves nothing.
+Return [] if none. Never repeat a cabinet per door or drawer.
+"""
     system += requirement_prompt(include_schema=False)
     max_tokens = min(5000 + 3000 * len(by_object), 24000) if include_worktop_cutouts else 5000
     from agents.anthropic_adapter import strip_schema_for_claude
@@ -324,6 +334,51 @@ def _finish_surface_matches(box, candidate, width, height):
     intersection = max(0, min(r, x1) - max(l, x0)) * max(0, min(b, y1) - max(t, y0))
     union = (r - l) * (b - t) + (x1 - x0) * (y1 - y0) - intersection
     return union > 0 and intersection / union >= .65
+
+
+def bind_wall_hung_casework(plan, views, oid, regions):
+    """Map wall-supported runs to their existing physical blocks, once per block."""
+    from use_cases.estimation_node_contract import CASEWORK_BASES
+
+    if not isinstance(regions, list):
+        return
+    supported = {bid for item in plan.get("object_parts", ()) if item.get("role") == "plinth"
+                 for bid in item.get("attached_block_ids", ())}
+    for region in regions:
+        if not isinstance(region, dict):
+            continue
+        vid, box, evidence = (region.get(k) for k in ("view_id", "bbox_crop_1000", "evidence"))
+        if (not isinstance(vid, str) or views.get(vid, {}).get("object_id") != oid
+                or not isinstance(evidence, str) or not evidence.strip()
+                or not isinstance(box, list) or len(box) != 4
+                or not all(type(v) in (int, float) and isfinite(v) and 0 <= v <= 1000 for v in box)
+                or box[0] >= box[2] or box[1] >= box[3]):
+            continue
+        view = views[vid]
+        for block in plan["blocks"]:
+            if (block["basis"] not in CASEWORK_BASES or block["basis"] == "mirror_upright"
+                    or block["id"] in supported or block.get("supported_top") or block.get("wall_mount")):
+                continue
+            appearances = block.get("appearances", ())
+            if isinstance(appearances, dict):
+                from tools.probe_cb_block_boundaries import envelope
+                ids = set(appearances.get(vid, ()))
+                bounds = [c["bbox"] for c in view.get("candidates", ()) if c["id"] in ids]
+                if not ids or len(bounds) != len(ids):
+                    continue
+                appearances = [{"view_id": vid, "bbox": envelope(bounds)}]
+            for appearance in appearances:
+                if appearance.get("view_id") != vid or not appearance.get("bbox"):
+                    continue
+                # A run may span multiple cabinets. Clip it to this block's
+                # horizontal extent, retaining the vertical overlap test.
+                x0, _, x1, _ = appearance["bbox"]
+                clipped = [max(box[0], 1000*x0/view["width"]), box[1],
+                           min(box[2], 1000*x1/view["width"]), box[3]]
+                if clipped[0] < clipped[2] and _finish_surface_matches(
+                        clipped, appearance["bbox"], view["width"], view["height"]):
+                    block["wall_mount"] = {"view_id": vid, "bbox_crop_1000": box, "evidence": evidence}
+                    break
 
 
 def write_finish_overlays(understanding, images, output):
@@ -982,6 +1037,7 @@ def find_front_and_blocks(pdf, views, frames, images, invoke, island_map, front,
         views=views, projections=projections, detection=detection, faces=front, review=review,
         marked_sources=marked, labelled_sources=labelled, object_features=features,
         component_observations=component_observations, frame_pairs=frame_pairs, supported_tops=supported_tops,
+        understanding=island_map.get("understanding"),
     )
     for oid, obj in objects.items():
         front_result = obj["front"]
@@ -1079,7 +1135,7 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
     detection = source.get("detection_context", source)
     geometry = args.geometry or args.output / "geometry"
     if args.geometry is None and not (args.resume and geometry.is_dir()):
-        extract_islands(args.pdf, detection, geometry, args.key)
+        extract_islands(args.pdf, detection, geometry, args.key, allow_raster=v9)
     packet = read_json(geometry / "estimation-offline-all-islands-evidence.json")
     if packet["source_sha256"][args.key] != sha256(args.pdf.read_bytes()).hexdigest():
         raise ValueError("Geometry packet belongs to a different PDF")
@@ -1096,6 +1152,11 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                                        component_observations=component_observations)
     native_locator(objects, views, images, frames, invoke, provider_request, payload)
     raster_locator(objects, views, island_map["islands"], images, invoke, provider_request, payload)
+    if v9:
+        for oid, obj in objects.items():
+            regions = island_map["understanding"][oid].get("wall_hung_casework")
+            if regions:
+                bind_wall_hung_casework(obj["planner"], views, oid, regions)
     report_estimation_stage(on_stage, "locators_ready")
     result = {**island_map, "version": version, "objects": objects, "source_audit_sha256": source_hash}
     if v9:
@@ -1106,7 +1167,8 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
     if v9:
         bind_native_components(inventory, result)
         inventory["front_component_review"] = front_review
-        front_findings = [finding for obj in objects.values() for finding in obj["front"]["components"]]
+        front_findings = [finding for obj in objects.values() for finding in obj["front"]["components"]
+                          if finding["role"] != "wardrobe_rail"]
         apply_source_findings(inventory, views.values(), front_findings)
         (args.output / "object-inventory-draft.json").write_text(
             json.dumps(inventory, ensure_ascii=False, indent=2) + "\n")
@@ -1246,6 +1308,8 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                             obj.setdefault("glazing_review", {})[key] = observation
                         add_source_display_glass_parts(parts, inventory, result, targets=glazing_targets, reviewed=glazing)
                     from use_cases.estimation_requirements import apply_source_requirements
+                    from use_cases.estimation_casework_notes import add_casework_fittings
+                    add_casework_fittings(parts, result, inventory)
                     apply_source_requirements(parts, result)
                     add_push_latches(parts, result, views, source.get("inputs", ()))
                     apply_sheet_layups(parts)

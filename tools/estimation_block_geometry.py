@@ -412,6 +412,11 @@ def run_block_geometry(pdf_path, audit_path, source, analyze, key, *, dimension_
                 printed[vid], rejected_anchors[vid] = calibrated_source_spans(
                     page, view, inventory.get(vid, []), supplemental, validated_view_spans,
                     local=bool(local_inventory.get(vid)))
+                if not printed[vid] and any(c.get("source") == "raster_cell" for c in view.get("candidates", ())):
+                    from use_cases.cycle_facts.raster_dimensions import raster_spans
+                    path = audit_path.parent / "full" / f'{key}-{view["number"]:02}.png'
+                    printed[vid], rejected = raster_spans(path, view, inventory.get(vid), validated_view_spans)
+                    rejected_anchors[vid].extend(rejected)
             readings = resolve_supported_group(obj["planner"], views, analyze["islands"], printed)
             if not readings:
                 readings = resolve_orthographic_group(

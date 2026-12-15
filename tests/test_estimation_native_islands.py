@@ -6,14 +6,14 @@ import pytest
 from tools.estimation_native_islands import extract_islands
 
 
-def _extract(pdf_path, output, bbox=None):
+def _extract(pdf_path, output, bbox=None, *, allow_raster=False):
     island = {
         "island_id": "front", "page_number": 1,
         "coordinate_frame_pixels": [1000, 1000],
         "bbox": bbox or {"top_left_x": 0, "top_left_y": 0,
                          "bottom_right_x": 1000, "bottom_right_y": 1000},
     }
-    extract_islands(pdf_path, {"objects": [{"object_id": "cabinet", "islands": [island]}]}, output, "drawing")
+    extract_islands(pdf_path, {"objects": [{"object_id": "cabinet", "islands": [island]}]}, output, "drawing", allow_raster=allow_raster)
     packet = json.loads((output / "estimation-offline-all-islands-evidence.json").read_text())
     return packet["documents"]["drawing"][0]
 
@@ -74,3 +74,63 @@ def test_native_outline_respects_source_pixel_margin_in_upscaled_island(tmp_path
     assert view["bbox_normalized"] == [left / 1000, 0, .5, .6]
     assert view["edge_margin_px"]["x"] >= 5
     assert len(view["candidates"]) == expected
+
+
+def _bitmap_pdf(path, *, vector=False, broken=False):
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (1100, 800), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((100, 100, 1000, 700), outline="black", width=3)
+    draw.line((550, 100, 550, 700), fill="black", width=3)
+    draw.line((100, 340, 1000, 340), fill="black", width=3)
+    if broken:
+        # A dimension line with a break for the label is not a door separator.
+        draw.line((100, 620, 500, 620), fill="black", width=3)
+        draw.line((610, 620, 1000, 620), fill="black", width=3)
+    image_bytes = BytesIO()
+    image.save(image_bytes, format="PNG")
+    with pymupdf.open() as document:
+        page = document.new_page(width=1100, height=800)
+        page.insert_image(page.rect, stream=image_bytes.getvalue())
+        if vector:
+            page.draw_rect((120, 120, 450, 300), color=(0, 0, 0), width=1)
+        document.save(path)
+
+
+def test_bitmap_only_grid_enters_front_in_the_original_crop_frame(tmp_path):
+    from tools.probe_estimation_v7_4_visual_front import prepare
+
+    path = tmp_path / "image.pdf"
+    _bitmap_pdf(path, broken=True)
+    before = _extract(path, tmp_path / "native")
+    assert before["candidates"] == []
+    folder = tmp_path / "raster"
+    after = _extract(path, folder, allow_raster=True)
+    assert {**after, "candidates": []} == before
+    assert (folder / "full/drawing-01.png").read_bytes() == (tmp_path / "native/full/drawing-01.png").read_bytes()
+    _, frames, _ = prepare(folder, "drawing", source_review=True)
+    cells = after["candidates"]
+    assert len(cells) == 4 and all(cell["source"] == "raster_cell" for cell in cells)
+    assert frames["front"]["contours"] == {c["id"]: c["bbox"] for c in cells}
+    assert [c["id"] for c in cells] == ["C01", "C02", "C03", "C04"]
+    assert max(c["bbox"][3] for c in cells) > 680
+
+
+def test_mixed_source_keeps_all_native_evidence_unchanged(tmp_path):
+    path = tmp_path / "mixed.pdf"
+    _bitmap_pdf(path, vector=True)
+    before = _extract(path, tmp_path / "native")
+    assert before["candidates"]
+    assert before == _extract(path, tmp_path / "mixed", allow_raster=True)
+
+
+def test_raster_input_does_not_invent_a_grid_from_one_outline_or_blank_pixels():
+    from use_cases.cycle_facts.raster_contours import raster_cells
+
+    with pymupdf.open() as document:
+        page = document.new_page(width=1100, height=800)
+        assert not raster_cells(page.get_pixmap())
+        page.draw_rect((100, 100, 750, 650), width=3)
+        assert not raster_cells(page.get_pixmap())

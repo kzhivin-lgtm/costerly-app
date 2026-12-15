@@ -23,22 +23,23 @@ def reference():
         raise ValueError("Invalid manufacturing reference identity")
     return value
 
-@lru_cache(maxsize=1)
-def _index():
+@lru_cache(maxsize=2)
+def _index(calculation=False):
     def pattern(row, alias):
         # Unit abbreviations such as ל must not parse כבל (cable) as litres.
         if row["category"] == "dimension" and len(alias) <= 2:
             return re.compile(r"(?<!\w)\d+(?:[.,]\d+)?\s*" + re.escape(alias) + r"(?!\w)")
         return re.compile(r"(?<!\w)(?:[והבלכ]{0,2})?" + re.escape(alias) + r"(?!\w)")
     return [(row, [(a, pattern(row, a))
-                   for a in sorted({normalize_hebrew(a) for a in [*row["hebrew"], row["english"], *row.get("aliases", ())]}, key=lambda a: (-len(a), a)) if a])
-            for row in reference()["terms"]]
+                   for a in sorted({normalize_hebrew(a) for a in [*row["hebrew"], row["english"], *row.get("aliases", ()),
+                       *(row.get("calculation_aliases", ()) if calculation else ())]}, key=lambda a: (-len(a), a)) if a])
+            for row in reference()["terms"] if calculation or not row.get("calculation_only")]
 
-def lookup(text):
+def lookup(text, *, calculation=False):
     """Return all possible concepts. Polysemy is intentional, never pick the first."""
     observed = normalize_hebrew(text)
     matches = []
-    for term, aliases in _index():
+    for term, aliases in _index(calculation):
         hits = [a for a, pattern in aliases if pattern.search(observed)]
         if hits:
             matches.append({"id": term["id"], "category": term["category"], "meaning": term["english"],

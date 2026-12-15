@@ -21,6 +21,7 @@ from use_cases.estimation_mirror_parts import (
 from use_cases.estimation_structural_bom import _CONSTRUCTION_MATERIAL_NAMES, _FAMILY_PREFERENCE
 from use_cases.material_engine_adapter import build_material_plan, material_plan_input_fingerprint, material_plan_snapshot, settle_material_purchases
 from use_cases.material_identity_resolution import normalize_material_phrase
+from use_cases.material_normalization import WALL_MOUNTING_KIT, WALL_MOUNTING_SERIES
 from use_cases.price_source_taxonomy import catalog_taxonomy_for_family, material_rule_for_text
 from use_cases.solid_wood import purchased_panel_thickness, stock_recipe
 
@@ -41,8 +42,7 @@ _LED_DRIVER = "Constant-voltage LED driver"
 _LED_FAMILY = "hardware_electrical_component"
 _LED_PROFILE_STOCK_MM = 2000
 _LED_ESTIMATE_WATTS_PER_M = 6
-_SHELF_MOUNTING_KIT = "Floating shelf mounting kit"
-_SHELF_MOUNTING_FAMILY = "hardware_mounting_part"
+_MOUNTING_FAMILY = "hardware_mounting_part"
 _ROLE_FAMILY_PREFERENCE = {
     "light_fixture": ("hardware_electrical_component",),
     **_FAMILY_PREFERENCE,
@@ -51,6 +51,7 @@ _ROLE_FAMILY_PREFERENCE = {
     "visible_sheet": _FAMILY_PREFERENCE["internal_sheet"],
     "worktop_substrate": _FAMILY_PREFERENCE["worktop_sheet"],
     "mirror": ("mirror",),
+    "wardrobe_rail": ("hardware_storage_system",),
     "pull_out_shelf_slide": _FAMILY_PREFERENCE["drawer_slide"],
 }
 _MATERIAL_NAMES = {**_CONSTRUCTION_MATERIAL_NAMES, "mirror": "Mirror"}
@@ -439,13 +440,13 @@ def _worktop_cutout_requirements(row, part_source, object_quantity, materials, s
         }
 
 
-def _shelf_mounting_requirement(source, quantity, materials):
-    key = ("shelf_mounting_kit",)
+def _mounting_requirement(source, quantity, materials):
+    key = ("wall_mounting_kit",)
     kit = materials.setdefault(key, {
         "requirement_id": f"cb-material-{len(materials) + 1:03d}",
-        "source_name": _SHELF_MOUNTING_KIT, "identity_hint": _SHELF_MOUNTING_KIT,
-        "family": _SHELF_MOUNTING_FAMILY, "material_role": "shelf_mounting_kit",
-        "specification": {"model_series": _SHELF_MOUNTING_KIT.casefold()},
+        "source_name": WALL_MOUNTING_KIT, "identity_hint": "mounting kit",
+        "family": _MOUNTING_FAMILY, "material_role": "wall_mounting_kit",
+        "specification": {"model_series": WALL_MOUNTING_SERIES},
         "basis": "construction_assumption", "evidence_refs": [], "quantity": 0, "unit": "set", "part_sources": [],
     })
     kit["quantity"] += quantity
@@ -486,6 +487,22 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
     object_parts = [row for _, scope in scopes for row in scope["parts"]]
     envelopes = {block.get("id", block.get("block_id")): block.get("envelope", {})
                  for block in source.get("blocks", ())}
+    mounted = set()
+    for block in source.get("blocks", ()):
+        bid = block.get("id") or block.get("block_id")
+        mount = block.get("wall_mount") or {}
+        if not bid or bid in mounted or not mount.get("view_id") or not mount.get("evidence"):
+            continue
+        copies = block.get("quantity", 1)
+        if not _positive(copies) or int(copies) != copies:
+            review_items.append({"part_id": bid, "reason": "mounting_quantity_unresolved"})
+            continue
+        mounted.add(bid)
+        _mounting_requirement({
+            "owner_id": bid, "scope_id": bid, "block_id": bid, "part_id": f"{bid}:wall_mount",
+            "role": "block_mounting_kit", "scope_quantity": copies, "wall_mount": mount, "dimensions": {},
+            "evidence_refs": ["image:" + mount["view_id"]],
+        }, ceil(copies * object_quantity), materials)
     source_part_count = 0
     for scope_id, scope in scopes:
         assumptions.extend(f"{scope_id}: {note}" for note in scope.get("review", ()))
@@ -596,7 +613,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             elif visible_veneer:
                 preferences = ("mdf_hdf",)
             family = next((f for f in preferences if f in allowed_material_families), None)
-            identity_hint = None
+            identity_hint = "Wardrobe rail" if role == "wardrobe_rail" else None
             if row["role"] == "led_strip_run" and _LED_FAMILY in allowed_material_families:
                 family, identity_hint = _LED_FAMILY, _STANDARD_LED_STRIP
             elif row["role"] == "light_fixture" and _LED_FAMILY in allowed_material_families:
@@ -800,7 +817,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                                              "measurements": measurements,
                                              **({'solid_wood_recipe': solid_recipe} if solid_recipe else {})})
             if row["role"] == "fixed_open_shelf" and row.get("shelf_mounting") != "casework":
-                _shelf_mounting_requirement(part_source, quantity, materials)
+                _mounting_requirement(part_source, quantity, materials)
             if unit:
                 material["quantity"] += quantity * measurements["length"]["mm"] / 1000 if unit == "m" else quantity
             elif has_sheet_geometry:

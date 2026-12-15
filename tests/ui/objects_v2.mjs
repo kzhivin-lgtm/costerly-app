@@ -999,6 +999,7 @@ try{
  report.historyRestore.combinationUsesNativeBridge=true;
  report.historyRestore.slowCombinationCompletesWithoutReload=true;
 
+ writeFileSync(config,JSON.stringify({objects_v2:true,project_history:true,history_restore:true}));
  await core.getByRole('button',{name:'All Projects',exact:true}).click();
  await core.locator('#costerly-workflow-transition').waitFor({state:'hidden'});
  const remainingUnknown=core.locator('[data-partner-id="unknown"]');
@@ -1028,6 +1029,29 @@ try{
  assert.equal(await core.locator('[data-project-id="history-project"]').count(),1);
  assert.equal(deleteWrites(),1);
  report.historyRestore.deleteHidesOnlyEmptyBranch=true;
+
+ // Removing the issued A+B leaves A and B eligible on the same screen.
+ await clickDisclosure(combinePartner.locator(':scope > summary'));
+ await clickDisclosure(combineProject.locator(':scope > summary'));
+ assert(await checkbox('history-2').isDisabled() && await checkbox('history-3').isDisabled());
+ const combinedHeader=savedCombination.locator(':scope > summary');
+ await combinedHeader.locator('.projects-version-menu > summary').click();
+ await combinedHeader.getByRole('button',{name:'Delete Estimate',exact:true}).click();
+ await dialog.getByRole('button',{name:'Delete Estimate',exact:true}).click();
+ await savedCombination.waitFor({state:'detached'});
+ for(const group of [combinePartner,combineProject]){
+  if(!await group.evaluate(n=>n.open))await clickDisclosure(group.locator(':scope > summary'));
+ }
+ await openGroup(sourceGroup('source-a'));
+ await checkbox('history-2').check();
+ assert(await checkbox('history-revision').isDisabled());
+ await openGroup(shortGroup);
+ await checkbox('history-3').check();
+ assert.equal(await selectionCount.innerText(),'2 selected');
+ assert(await combineButton.isEnabled());
+ assert.equal(deleteWrites(),2);
+ assert.equal(readFileSync(statePath('browser-journal'),'utf8').match(/history-combine-request/g).length,2);
+ report.historyRestore.reselectAfterCombinationRemoved=true;
 
  writeFileSync(config,JSON.stringify({objects_v2:true,approval_pair:true}));
  writeFileSync(prices,JSON.stringify([['object-001',9503.47],['object-002',32097.71],['delivery',4160.12],['installation',6240.18]].map(([object_key,value])=>({estimate_id:'estimate-ui-saved',object_key,field:'sale_price_unit',value}))));

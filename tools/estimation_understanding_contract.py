@@ -23,6 +23,8 @@ def response_schema(views,objects,projections,roles,surface_limit,*,finishes):
     fields={"name":text,"description":text,"characteristics":{"type":"array","items":text},
             "source_requirements":requirement_schema()}
     if finishes:
+        fields["wall_hung_casework"]={"type":"array","items":_object({
+            "view_id":view,"bbox_crop_1000":bbox,"evidence":text})}
         fields["worktop_cutouts"]={"type":"array","items":_object({
             "view_id":view,"bbox_px":bbox,"fixture":{"type":"string","enum":["sink","cooktop","unknown"]},
             "surface":{"type":"string","enum":["main_worktop","contrasting_end","unknown"]}})}

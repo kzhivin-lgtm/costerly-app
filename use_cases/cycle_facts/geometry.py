@@ -247,11 +247,11 @@ def _extract_native_geometry(page, paths, r, detection_frame=None):
     return pix, v, {"x": margin_x, "y": margin_y}
 
 
-def extract_islands(source_pdf, detection, geometry, key):
+def extract_islands(source_pdf, detection, geometry, key, *, allow_raster=False):
     """Produce geometry without labels, expected groups, or prior Analyze outputs."""
     crop_dir = geometry / "full"
     crop_dir.mkdir(parents=True)
-    views, paths_by_page = [], {}
+    views, paths_by_page, image_boxes = [], {}, {}
     islands = [(obj["object_id"], island) for obj in detection["objects"] for island in obj["islands"]]
     ordered = sorted(islands, key=lambda pair: (pair[1]["page_number"], pair[1]["island_id"]))
     with pdf.open(source_pdf) as document:
@@ -283,6 +283,15 @@ def extract_islands(source_pdf, detection, geometry, key):
             faces.sort(key=lambda row: (bounds(row[1])[1], bounds(row[1])[0], row[0]))
             candidates = [{"id": f"C{i:02}", "area": round(area, 1), "polygon": polygon, "bbox": bounds(polygon)}
                           for i, (area, polygon) in enumerate(faces, 1)]
+            # Never replace CAD, evidence anchors or the original Detection frame.
+            if allow_raster and not candidates and not lines:
+                if page_number not in image_boxes:
+                    image_boxes[page_number] = [pdf.Rect(info["bbox"]) * page.rotation_matrix
+                                                for info in page.get_image_info()]
+                clip = pdf.Rect(*(v * size for v, size in zip(crop, (page.rect.width, page.rect.height) * 2)))
+                if any((clip & box).get_area() >= .5 * clip.get_area() for box in image_boxes[page_number]):
+                    from use_cases.cycle_facts.raster_contours import raster_candidates
+                    candidates = raster_candidates(pixels)
             grouped = defaultdict(list)
             for annotation in annotations:
                 root, tip = annotation["root"], annotation["tip"]

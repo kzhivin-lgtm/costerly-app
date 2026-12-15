@@ -31,6 +31,8 @@ def planner_owners(planner):
                 contours.extend(cid for group in block.get("positions", ()) for cid in group)
                 for contour_id in contours:
                     owners[f"{appearance['view_id']}:{contour_id}"].add(block["id"])
+        for drawer in block.get("interior_drawers", ()):
+            owners[f"{drawer['view_id']}:{drawer['contour_id']}"].add(block["id"])
         for extension in block.get("fixed_extensions", ()):
             owners[f"{extension['view_id']}:{extension['contour_id']}"].add(block["id"])
     return owners
@@ -101,8 +103,13 @@ def _object_coverage(obj, output):
         if (row["view_id"], row["annotation_id"]) not in isolated:
             components.append({**row, "source": "printed_callout", "scope_ids": [], "status": "ownership_pending"})
 
-    blocks = [{"id": row["id"], "basis": row["basis"], "status": _part_status(parts_by_scope.get(row["id"]))}
-              for row in planner["blocks"]]
+    blocks = []
+    for row in planner["blocks"]:
+        block = {"id": row["id"], "basis": row["basis"], "status": _part_status(parts_by_scope.get(row["id"]))}
+        if row.get("wall_mount"):
+            block["wall_mount"] = row["wall_mount"]
+            block["quantity"] = row.get("quantity", 1)
+        blocks.append(block)
     diagnostics = {key: planner[key] for key in (
         "unassigned_candidates", "unresolved", "locator_issues", "reported_unresolved_edges", "annotation_ownership_pending",
     ) if planner.get(key)}

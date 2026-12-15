@@ -876,7 +876,8 @@ class ProfileClient:
 if scenario().get('history_restore'):
  history_data=read_db()
  if 'project_versions' not in history_data:
-  history_data['project_versions']=[{'version_id':'legacy','company_id':company_id,'deleted_at':None}]
+  history_data['project_versions']=[{'version_id':vid,'company_id':company_id,'deleted_at':None}
+                                    for vid in ('legacy','history-combined')]
   write_db(history_data)
  projects.get_supabase_client=ProfileClient
 for name,original in _original_profile_reads.items():setattr(company_profile,name,original)

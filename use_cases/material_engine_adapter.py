@@ -20,6 +20,7 @@ from typing import Any, Mapping, Sequence
 
 from use_cases.material_identity_resolution import _hard_compatibility, normalize_material_phrase
 from use_cases.material_cnc_stock import route_oversized_cnc_parts
+from use_cases.material_normalization import WALL_MOUNTING_KIT, WALL_MOUNTING_SERIES
 from use_cases.material_engine import (
     MaterialDemand,
     allocation_part_id,
@@ -865,15 +866,9 @@ def _assumption_candidate(
     source_candidates = []
     rationale = f"A fixed {allowance} ILS allowance was applied for {rationale_unit} ({reason_code})."
     if (material_family == "hardware_mounting_part"
-            and (material.get("specification") or {}).get("model_series") == "floating shelf mounting kit"):
+            and (material.get("specification") or {}).get("model_series") == WALL_MOUNTING_SERIES):
         allowance = Decimal("80")
-        rationale = ("Budget one mounting allowance per shelf, rounded from four 19.50 ILS support equivalents. "
-                     "This is a pricing basis only. The installation specification must determine the hardware.")
-        source_candidates = [{
-            "supplier": "Topirzul", "item": "Concealed floating shelf support, larger variant",
-            "price_ils": 19.5,
-            "url": "https://topirzul.co.il/קטגוריה-ראשית-1/מוט-תומך-מדף-סמוי-צף-מרחף-.html",
-        }]
+        rationale = "Owner-approved estimate of 80 ILS per wall mounting kit for a shelf or cabinet block."
     assumption_price = validate_assumption_price_v1({
         "contract_version": ASSUMPTION_PRICE_V1,
         "material_requirement_id": requirement_id,
@@ -2020,6 +2015,9 @@ def build_material_plan(
                     compatible = tuple(candidate for candidate in compatible if candidate.purchase_kind == "piece")
             else:
                 compatible = company_candidates or reference_candidates
+            if material.get("material_role") == "wall_mounting_kit":
+                compatible = tuple(replace(candidate, display_name=WALL_MOUNTING_KIT) for candidate in compatible
+                                   if candidate.purchase_kind == "piece")
             if material.get("material_role") == "led_profile_kit":
                 selection_key = f"{selection_key}|led_profile_kit"
                 compatible = tuple(replace(candidate, selection_key=selection_key,

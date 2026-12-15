@@ -169,11 +169,62 @@ def test_wall_and_legacy_shelf_kits_preserve_quantity_but_casework_never_gets_wa
             _part("fixed_open_shelf", quantity=1, owner_id="no-mounting-field"),
             _part("cabinet_shelf", quantity=2, owner_id="internal")]
     facts = _build(rows, families, quantity=2)
-    kit, = (m for m in facts["materials"] if m.get("material_role") == "shelf_mounting_kit")
+    kit, = (m for m in facts["materials"] if m.get("material_role") == "wall_mounting_kit")
     assert (kit["unit"], kit["quantity"]) == ("set", 10)
     assert [p["owner_id"] for p in kit["part_sources"]] == [
         "wall-1", "wall-2", "untyped", "no-mounting-field",
     ]
+
+
+def test_one_wall_mounting_item_counts_each_hanging_block_and_shelf_once():
+    from tools.probe_estimation_v8_3 import bind_wall_hung_casework
+    from use_cases.estimation_cb_parts_coverage import audit_cb_parts_coverage
+
+    def block(key, box, basis="visible_front_band"):
+        return {"id": key, "basis": basis, "appearances": [{"view_id": "v", "bbox": box}]}
+
+    plan = {"blocks": [block("left", [0, 0, 400, 300]), block("right", [400, 0, 800, 300]),
+                       block("floor", [0, 620, 800, 980]), block("supported", [800, 0, 950, 300]),
+                       block("mirror", [100, 0, 500, 300], "mirror_upright")],
+            "object_parts": [{"id": "base", "role": "plinth", "attached_block_ids": ["supported"]}]}
+    views = {"v": {"width": 1000, "height": 1000, "object_id": "object-1"}}
+    upper = {"view_id": "v", "bbox_crop_1000": [0, 0, 950, 310], "evidence": "Clear space above counter"}
+    bind_wall_hung_casework(plan, views, "foreign", [upper])
+    bind_wall_hung_casework(plan, views, "object-1", [{**upper, "evidence": ""},
+        {**upper, "view_id": "unknown"}, {**upper, "bbox_crop_1000": [0, 0, 1000, 1000]}])
+    assert not any(b.get("wall_mount") for b in plan["blocks"])
+    bind_wall_hung_casework(plan, views, "object-1", [upper, upper])
+    assert [b["id"] for b in plan["blocks"] if b.get("wall_mount")] == ["left", "right"]
+    plan["blocks"][1]["quantity"] = 2
+    analyze = {"source_audit_sha256": "test", "objects": {"object-1": {
+        "front": {"faces": []}, "planner": plan}}}
+    parts = {"source_audit_sha256": "test", "objects": {"object-1": {"blocks": [], "shared_parts": []}}}
+    report = audit_cb_parts_coverage(analyze, parts)
+    report.update(stage="Parts Check", run_id="run-1")
+    report["objects"]["object-1"]["parts"] = [
+        _part("drawer_front", owner_id="left", quantity=6),
+        _part("door_front", owner_id="right", quantity=2),
+        _part("fixed_open_shelf", owner_id="shelf", shelf_mounting="wall", quantity=1)]
+    facts = build_cb_material_demand(parts_report=report, input_row=_input(2),
+                                    allowed_material_families={"plywood", "hardware_mounting_part"})
+    kits = {m["material_role"]: m for m in facts["materials"] if m["family"] == "hardware_mounting_part"}
+    assert set(kits) == {"wall_mounting_kit"}
+    kit = kits["wall_mounting_kit"]
+    assert (kit["source_name"], kit["quantity"], kit["unit"]) == ("Wall mounting kit", 8, "set")
+    assert [p["owner_id"] for p in kit["part_sources"]] == ["left", "right", "shelf"]
+
+
+def test_wall_mount_on_labelled_drawers_uses_its_own_view_and_preserves_catalog_identity():
+    from tools.probe_estimation_v8_3 import bind_wall_hung_casework
+    from use_cases.material_normalization import material_catalog_display_label
+
+    views = {"v": {"object_id": "o", "width": 500, "height": 500, "candidates": [
+        {"id": "x", "bbox": [0, 0, 250, 200]}, {"id": "y", "bbox": [250, 0, 500, 200]}]}}
+    bank = {"basis": "source_labelled_drawer_bank", "id": "B01", "appearances": {"v": ["x", "y"]}}
+    bind_wall_hung_casework({"blocks": [bank]}, views, "o", [
+        {"view_id": "v", "bbox_crop_1000": [0, 0, 1000, 400], "evidence": "Suspended unit"}])
+    assert bank["wall_mount"]["view_id"] == "v"
+    assert material_catalog_display_label("Floating shelf mounting kit") == "Wall mounting kit"
 
 
 def test_finished_glass_parts_price_one_set_and_keep_breakdown_for_quantity_edits():

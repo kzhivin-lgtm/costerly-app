@@ -2724,6 +2724,17 @@
       "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."
     },
     {
+      "id": "hardware.wardrobe_rail",
+      "calculation_only": true,
+      "category": "hardware",
+      "hebrew": ["מוט תלייה", "מוט תליה", "מוטות תלייה"],
+      "english": "wardrobe rail",
+      "aliases": ["clothes rail", "clothes rod", "wardrobe rails", "hanging rail", "штанга для одежды", "штанга для верхней одежды", "две штанги"],
+      "status": "curated_seed",
+      "interpretation": "context_required",
+      "rule": "A garment rail, distinct from hooks, cabinet hangers and structural members."
+    },
+    {
       "id": "hardware.coat_hook",
       "category": "hardware",
       "hebrew": [
@@ -3903,6 +3914,8 @@
     },
     {
       "id": "dimension.width",
+      "calculation_aliases": ["ширина"],
+      "axis_labels": ["Ш", "W"],
       "category": "dimension",
       "hebrew": [
         "רוחב",
@@ -3915,6 +3928,8 @@
     },
     {
       "id": "dimension.height",
+      "calculation_aliases": ["высота"],
+      "axis_labels": ["В", "H"],
       "category": "dimension",
       "hebrew": [
         "גובה",
@@ -3927,6 +3942,8 @@
     },
     {
       "id": "dimension.depth",
+      "calculation_aliases": ["глубина"],
+      "axis_labels": ["Г", "D"],
       "category": "dimension",
       "hebrew": [
         "עומק"

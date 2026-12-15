@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from math import hypot
+import re
 
 from use_cases.estimation_block_locator_v8 import link_supported_worktop
 
@@ -12,27 +13,98 @@ from tools.probe_cb_block_boundaries import (
 )
 
 
-def orthographic_blocks(*, views, projections, faces, detection, frame_pairs=None, extensions=None):
+def _linked_interior(source, main, inner):
+    # A shared object alone is insufficient. Require evidence of the same
+    # envelope and a distinct interior, including matching measured spans.
+    pair = {main, inner}
+    links = [r for r in source.get("accepted_observations", ())
+             if {r.get("group_id_a"), r.get("group_id_b")} == pair]
+    interior = any(i["island_id"] == inner and i.get("detection_view_kind") == "interior_view"
+                   for i in source.get("islands", ()))
+    if not any(r["evidence_type"] == "matching_topology" and (interior or re.search(
+            r"\b(?:interior|internal) (?:layout|view|elevation)\b|внутренн\w* наполнен|חלוקה פנימית",
+            r.get("observation") or "", re.I)) for r in links):
+        return False
+    if not any({r.get("group_id_a"), r.get("group_id_b")} == pair and
+               sum(f.get("evidence_type") == "dimension_equality" for f in r.get("evidence_facts", ())) >= 2
+               for r in source.get("dimension_correspondences", ())):
+        return False
+    return True
+
+
+def wardrobe_layout(source, views, projections, faces, understanding):
+    """Select a single continuous wardrobe elevation before grouping other casework."""
+    from tools.probe_cb_block_boundaries import front_positions, horizontal_neighbor
+
+    name = understanding.get("name") or ""
+    if not re.search(r"\b(?:wardrobe|closet|шкаф для одежды|гардероб|ארון בגדים)\b", name, re.I):
+        return None
+    groups = defaultdict(list)
+    for face in faces:
+        groups[face["view_id"]].append(face)
+    exterior = [v for v, rows in groups.items() if projections[v] == "Front elevation"
+                and all(r["role"] == "hinged_door" for r in rows)]
+    if len(exterior) != 1 or len(groups) > 2:
+        return None
+    main, = exterior
+    inner = next(iter(groups.keys() - {main}), None)
+    if inner is not None and (projections[inner] not in {"Other", "Front elevation"}
+                              or any(r["role"] != "drawer" for r in groups[inner])
+                              or not _linked_interior(source, main, inner)):
+        return None
+    # Retain the native planner for CAD, ambiguous contours and other elevations.
+    if any(vid not in groups and role in ELEVATION_PROJECTIONS | {"Top view"}
+           for vid, role in projections.items()):
+        return None
+    for vid, rows in groups.items():
+        ids = {r.get("candidate_id") for r in rows}
+        cells = {c["id"]: c for c in views[vid]["candidates"] if c.get("source") == "raster_cell"}
+        if len(ids) != len(rows) or not ids <= cells.keys():
+            return None
+        if vid == main:
+            if not any(y1 - y0 >= 2.5 * (x1 - x0) for x0, y0, x1, y1 in (cells[c]["bbox"] for c in ids)):
+                return None
+            columns = sorted(front_positions(cells[c] for c in ids), key=lambda col: col["bbox"][0])
+            if not all(horizontal_neighbor(a, b) for a, b in zip(columns, columns[1:])):
+                return None
+    return main, [{"view_id": inner, "contour_id": row["candidate_id"]} for row in groups.get(inner, ())]
+
+
+def orthographic_blocks(*, views, projections, faces, detection, frame_pairs=None, extensions=None,
+                        understanding=None):
     elevations = sorted(vid for vid, role in projections.items() if role in ELEVATION_PROJECTIONS)
     if not elevations:
         return {"elevation_ids": [], "blocks": [], "object_parts": []}
-    report = build_report(views, faces, detection, elevations)
-    obj, = [row for row in detection["objects"] if row["object_id"] == report["object_id"]]
-    options = set()
-    for relation in obj["accepted_observations"]:
-        if relation["evidence_type"] not in ORTHOGRAPHIC_PLAN_LINK_TYPES:
-            continue
-        a, b = relation["group_id_a"], relation["group_id_b"]
-        for plan, elevation in ((a, b), (b, a)):
-            if projections.get(plan) != "Top view" or elevation not in elevations or not views[plan]["candidates"]:
+    obj, = [row for row in detection["objects"] if row["object_id"] == views[elevations[0]]["object_id"]]
+    layout = None if frame_pairs or extensions else wardrobe_layout(
+        obj, views, projections, faces, understanding or {})
+    if layout:
+        main, drawers = layout
+        # The interior supplies parts only. It must never generate its own carcasses.
+        elevations = [main]
+        report = build_report(views, faces, detection, elevations, wardrobe=True)
+        report["width_policy"] = "One continuous wardrobe front with linked interior fittings."
+    else:
+        report = build_report(views, faces, detection, elevations)
+        options = set()
+        for relation in obj["accepted_observations"]:
+            if relation["evidence_type"] not in ORTHOGRAPHIC_PLAN_LINK_TYPES:
                 continue
-            if any(block["basis"] == "tall_stack_candidate" and block["view_id"] == elevation
-                   and plan_span_matches(block["bbox"], views[elevation], views[plan]) for block in report["blocks"]):
-                options.add((plan, elevation))
-    if len(options) == 1:
-        plan, elevation = options.pop()
-        report = build_report(views, faces, detection, elevations, plan, elevation)
+            a, b = relation["group_id_a"], relation["group_id_b"]
+            for plan, elevation in ((a, b), (b, a)):
+                if projections.get(plan) != "Top view" or elevation not in elevations or not views[plan]["candidates"]:
+                    continue
+                if any(block["basis"] == "tall_stack_candidate" and block["view_id"] == elevation
+                       and plan_span_matches(block["bbox"], views[elevation], views[plan]) for block in report["blocks"]):
+                    options.add((plan, elevation))
+        if len(options) == 1:
+            plan, elevation = options.pop()
+            report = build_report(views, faces, detection, elevations, plan, elevation)
     result = compose_v11(report, views, faces, projections, detection, frame_pairs=frame_pairs, extensions=extensions)
+    if layout and drawers:
+        parent, = result["blocks"]
+        parent["interior_drawers"] = drawers
+        result["non_grouped_front_observations"] = []
     object_parts = []
     supports = []
     for block in result["blocks"]:
@@ -491,7 +563,7 @@ def close_display_envelopes(plan, view_id):
 
 def assemble_native_front_blocks(*, views, projections, detection, faces, review=(),
                                  marked_sources=None, labelled_sources=None, object_features=(),
-                                 component_observations=None, frame_pairs=None, supported_tops=None):
+                                 component_observations=None, frame_pairs=None, supported_tops=None, understanding=None):
     """One repeatable handoff from fresh source readings to native assembly candidates."""
     from tools.probe_estimation_v8_grounded_front import (
         ground_front, ground_opening_pairs, linked_support_faces, review_front_roles, unresolved_adjacent_profiles,
@@ -536,7 +608,7 @@ def assemble_native_front_blocks(*, views, projections, detection, faces, review
             grounded = ground_front(revised["faces"], views=own_views, projections=own_projections)
             plan = orthographic_blocks(views=own_views, projections=own_projections,
                                        faces=grounded["faces"], detection=detection, frame_pairs=own_pairs,
-                                       extensions=extensions)
+                                       extensions=extensions, understanding=(understanding or {}).get(ident))
             primary = {appearance["view_id"] for block in plan["blocks"] for appearance in block["appearances"]
                        if appearance.get("matching_plan_spans")}
             if primary and own_review:
@@ -548,7 +620,7 @@ def assemble_native_front_blocks(*, views, projections, detection, faces, review
                     grounded["audit"].extend(profiles["audit"])
                     plan = orthographic_blocks(views=own_views, projections=own_projections,
                                                faces=grounded["faces"], detection=detection, frame_pairs=own_pairs,
-                                               extensions=extensions)
+                                               extensions=extensions, understanding=(understanding or {}).get(ident))
             grounded["audit"].extend(revised["audit"])
             represented = {(a["view_id"],cid) for b in plan["blocks"] for a in b["appearances"]
                            for group in b.get("positions", ()) for cid in group}

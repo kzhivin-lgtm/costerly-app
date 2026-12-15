@@ -55,6 +55,13 @@
     }
     function click(event) {
         protectOpenDisclosure(event);
+        // Streamlit can replace the history while keeping this script mounted.
+        // Refresh only the project being opened, before its choices are visible.
+        const summary = event.target.closest('summary[data-projects-disclosure]');
+        if (summary && !summary.parentElement.open && !event.target.closest('a,button,.projects-version-menu')) {
+            const project = summary.closest('.projects-project');
+            if (project) update(project);
+        }
         const menu = event.target.closest('.projects-version-menu');
         if (menu && event.target.closest('.projects-version-menu > summary') &&
             menu.closest('.projects-file > summary')) {

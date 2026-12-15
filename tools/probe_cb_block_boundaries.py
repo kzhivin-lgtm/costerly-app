@@ -62,11 +62,11 @@ def horizontal_neighbor(previous, current):
     return -1 <= gap <= 0.15 * min(a[2] - a[0], b[2] - b[0]) and axis_overlap(a, b, 1) >= 0.85
 
 
-def elevation_groups(faces):
+def elevation_groups(faces, *, wardrobe=False):
     positions = front_positions(faces)
     groups, runs = [], []
     for position in sorted(positions, key=lambda row: tuple(row["bbox"])):
-        if is_tall_stack(position):
+        if not wardrobe and is_tall_stack(position):
             groups.append(("tall_stack_candidate", [position]))
             continue
         matches = [run for run in runs if horizontal_neighbor(run[-1], position)]
@@ -411,7 +411,7 @@ def compose_v11(report, views, readings, projections, detection, *, frame_pairs=
             ]}
 
 
-def build_report(views, readings, detection, elevations, plan_view=None, aligned_elevation=None):
+def build_report(views, readings, detection, elevations, plan_view=None, aligned_elevation=None, *, wardrobe=False):
     if not elevations or len(set(elevations)) != len(elevations):
         raise ValueError("unique elevation IDs are required")
     if (plan_view is None) != (aligned_elevation is None):
@@ -454,7 +454,7 @@ def build_report(views, readings, detection, elevations, plan_view=None, aligned
                 raise ValueError(f"duplicate front contour: {view_id} {ident}")
             else:
                 selected[ident] = {"id": ident, "role": reading["role"], "bbox": candidates[ident]["bbox"]}
-        for basis, positions in elevation_groups(selected.values()):
+        for basis, positions in elevation_groups(selected.values(), wardrobe=wardrobe):
             bbox = envelope(position["bbox"] for position in positions)
             block = {
                 "id": f"B{len(blocks) + 1:02}", "view_id": view_id, "bbox": bbox, "basis": basis,

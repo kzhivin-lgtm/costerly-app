@@ -186,14 +186,14 @@ def test_butcher_surfaces_and_floating_shelf_share_area_pricing_and_keep_mountin
     assert {a['area_mm2'] for a in wood['allocations']} == {658800, 309750, 402600}
     demands = result['facts_by_object']['object-1']['materials']
     assert all(m['specification']['thickness_mm'] == 40 for m in demands if m['family'] == family)
-    kit, = (m for m in demands if m.get('material_role') == 'shelf_mounting_kit')
+    kit, = (m for m in demands if m.get('material_role') == 'wall_mounting_kit')
     assert (kit['quantity'], kit['unit']) == (2, 'set')
     assert {part['owner_id'] for part in kit['part_sources']} == {'shelf', 'other'}
     reserve, = (m['assumption_price'] for m in plan['assumption_fallbacks'] if m['material_requirement_id'] == kit['requirement_id'])
-    assert (reserve['amount'], reserve['unit'], reserve['basis_kind']) == (80, 'set', 'analogous_material')
+    assert (reserve['amount'], reserve['unit'], reserve['basis_kind']) == (80, 'set', 'estimator_allowance')
     from use_cases.estimation import _material_rows_from_plan
     row, = (row for row in _material_rows_from_plan(plan, object_id='object-1')
-            if row['item'] == 'Floating shelf mounting kit')
+            if row['item'] == 'Wall mounting kit')
     assert (row['purchase_quantity_value'], row['purchase_unit'], row['total']) == (2, 'set', 160)
 
 

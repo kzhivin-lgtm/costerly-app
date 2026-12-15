@@ -12,7 +12,7 @@ def contract():
 
 def body():
     obj={"name":"Cabinet","description":"One physical item","characteristics":[],
-         "source_requirements":[],"worktop_cutouts":[],"finish_surfaces":[],"wood_grain":[]}
+         "source_requirements":[],"wall_hung_casework":[],"worktop_cutouts":[],"finish_surfaces":[],"wood_grain":[]}
     return {"islands":{"front":"Front elevation","plan":"Top view"},"understanding":{"one":deepcopy(obj),"two":deepcopy(obj)}}
 
 

@@ -9,7 +9,7 @@ from use_cases.estimation_v9_inventory import COMPONENT_ROLES, page_box
 from use_cases.estimation_door_hardware import DOOR_OPENING_ROLES
 
 FRONT_ROLES = (COMPONENT_ROLES - {"hinged_door", "lift_up", "drawer", "support_leg", "pull_out_shelf"}
-               | DOOR_OPENING_ROLES | {"material_callout"})
+               | DOOR_OPENING_ROLES | {"material_callout", "wardrobe_rail"})
 SCOPES = {"standalone", "block_member", "unclear"}
 SCHEMA = """Return JSON only:
 {"findings":[{"role":"one supplied role","scope":"standalone | block_member | unclear",
@@ -38,7 +38,9 @@ unclear. Report only visible or expressly called-out
 physical features; do not invent quantities, hidden instances or construction.
 Use an empty findings list when there is no supported physical feature."""
 
-FRONT = """Look at this Island for visible mirrors, lighting, plinths, worktops,
+FRONT = """Use wardrobe_rail for clothes hanging rods. Count each physical rod including separate
+upper and lower rods in a bay. Do not count its hangers, mounting brackets or repeats in other views.
+Look at this Island for visible mirrors, lighting, plinths, worktops,
 glazing, shelves, closures and other physical items in the supplied roles.
 Use glass_box for a distinct glass display or storage box. Use glazed_zone
 for glass panels or an annotated glazed area with open construction.

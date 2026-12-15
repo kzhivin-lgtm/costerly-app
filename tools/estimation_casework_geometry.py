@@ -701,7 +701,7 @@ def supplement_casework_geometry(plan, views, projections, printed, readings, *,
 CRITICAL_GEOMETRY_POLICY = "critical_geometry_v1"
 # Preliminary manufacturing norms, never source measurements. Kept together so
 # changing a norm cannot make Parts and procurement silently use different sizes.
-_PRELIMINARY_CASEWORK_MM = {"depth": 450, "width_per_bay": 600, "height": 760, "tall_height": 2100}
+_PRELIMINARY_CASEWORK_MM = {"depth": 600, "width_per_bay": 600, "height": 760, "tall_height": 2100}
 
 
 def critical_geometry_instructions():
@@ -783,9 +783,18 @@ def finalize_critical_geometry(analyze, geometry, *, resolved=()):
                 continue  # The current geometry contract measures glass separately from the envelope.
             bid = block["id"]
             sizes = readings[bid]["measurements"]
+            notes = {}
+            if block["basis"] in CASEWORK_BASES and len(obj["planner"]["blocks"]) == 1:
+                from use_cases.estimation_casework_notes import envelope_notes
+                notes = envelope_notes(analyze.get("understanding", {}).get(oid, {}).get("source_requirements", ()))
+            if notes and block.get("interior_drawers"):
+                block["wardrobe_height_notes"] = [row for row in analyze["understanding"][oid]["source_requirements"]
+                                                  if row.get("kind") == "dimension"]
             for axis in critical_axes(block):
                 prior = sizes.get(axis, {"value_mm": None, "method": "unresolved"})
                 accepted = resolved_by_node.get((oid, bid), {}).get(axis)
+                if not accepted and not prior.get("value_mm"):
+                    accepted = notes.get(axis)
                 if prior.get("value_mm"):
                     if not (accepted and prior.get("policy") == CRITICAL_GEOMETRY_POLICY
                             and prior.get("method") == "construction_assumption"):

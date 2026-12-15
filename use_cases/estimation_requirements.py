@@ -138,7 +138,7 @@ def bind_requirements(raw, evidence):
         if thickness is not None and not any(abs(n-thickness) < .001 for n in numbers):
             row["thickness_mm"] = None
             row["numeric_binding"] = "unresolved"
-        concepts = {r["id"] for r in lookup(quote)}
+        concepts = {r["id"] for r in lookup(quote, calculation=True)}
         if (row["kind"] == "quantity" and row["scope"] == "all_cabinets"
                 and row["roles"] and set(row["roles"]) <= {"fixed_open_shelf", "pull_out_shelf", "cabinet_shelf"}
                 and "part.pullout_shelf" not in concepts
@@ -149,7 +149,7 @@ def bind_requirements(raw, evidence):
             continue
         seen.add(signature)
         row["id"] = "req-" + sha256(signature.encode()).hexdigest()[:20]
-        row["concepts"] = [r["id"] for r in lookup(quote)]
+        row["concepts"] = [r["id"] for r in lookup(quote, calculation=True)]
         rows.append(row)
     return rows
 

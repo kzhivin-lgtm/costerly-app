@@ -28,11 +28,11 @@ def test_missing_depth_continues_from_one_envelope_without_rewriting_source_or_k
     assert finalize_critical_geometry(analyze, geometry) == [("one", "B01")]
     sizes = geometry["objects"]["one"]["blocks"][0]["measurements"]
     assert sizes["width"] == prior["objects"]["one"]["blocks"][0]["measurements"]["width"]
-    assert sizes["depth"]["value_mm"] == 450
+    assert sizes["depth"]["value_mm"] == 600
     accepted = geometry_dimension(sizes["depth"])
     assert accepted["basis"] == "construction_assumption" and accepted["unresolved_source"]["value_mm"] is None
     assert accepted["owner"] == {"object_id": "one", "block_id": "B01", "axis": "depth"}
-    assert _slide_depth_mm(accepted["mm"]) == 300
+    assert _slide_depth_mm(accepted["mm"]) == 500
     assert critical_geometry_requests(analyze, geometry)[0]["missing_axes"] == ["depth"]
     assert finalize_critical_geometry(analyze, geometry) == []
 

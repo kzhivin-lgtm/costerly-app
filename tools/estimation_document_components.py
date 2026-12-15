@@ -665,7 +665,20 @@ def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None, detail_fram
         raise ValueError("Source component contract limit exceeded")
     valid,rejected=[],[]
     supplied = []
+    groups = []
     for group in raw["components"]:
+        surfaces = group.get("surfaces") if isinstance(group, dict) else None
+        if (isinstance(surfaces, list) and group.get("role") == "fixed_open_shelf"
+                and group.get("shelf_mounting") == "casework" and 1 < len(surfaces) <= MAX_SURFACES
+                and all(isinstance(surface, dict) and isinstance(surface.get("physical_source"), dict)
+                        and isinstance(surface["physical_source"].get("view_id"), str)
+                        and any(c.get("source") == "raster_cell" for c in (views or {}).get(
+                            surface["physical_source"]["view_id"], {}).get("candidates", ()))
+                        for surface in surfaces)):
+            groups.extend({**group, "surfaces": [surface]} for surface in surfaces)
+        else:
+            groups.append(group)
+    for group in groups:
         owner = group.get("object_id") if isinstance(group, dict) else None
         try:
             result=_bind_strict({"components":[group]},observed,ledger,anchors,views,detail_frames)
@@ -1099,7 +1112,14 @@ def resolve(invoke,input_rows,analyze,inventory,views,images,geometry,request,pa
     anchors={r["source_id"]:{**r,"object_id":oid} for oid,obj in geometry["objects"].items()
              for rows in obj["printed_dimensions"].values() for r in rows}
     from use_cases.cycle_facts.registry import measurement_anchors
-    anchors.update(measurement_anchors(source_measurements))
+    normalized = measurement_anchors(source_measurements)
+    for anchor in normalized.values():
+        tick_matches = [anchors[ref] for ref in anchor.get("aliases", ()) if ref in anchors
+                      and anchors[ref].get("notation") == "raster_ticks"
+                      and all(anchors[ref].get(key) == anchor.get(key) for key in ("object_id", "view_id", "value_mm"))]
+        if len(tick_matches) == 1 and not anchor.get("bounds"):
+            anchor.update({key: tick_matches[0][key] for key in ("axis", "bounds", "across")})
+    anchors.update(normalized)
     view_ids = sorted({row["source"]["view_id"] for row in observed.values()})
     detail_frames, detail_content = _dimension_detail_frames(views, images, {k: a for k, a in anchors.items() if a.get("binding") != "unbound" and not a.get("evidence_extension")}, view_ids)
     full_frames = {vid: {"view_id": vid, "width": views[vid]["width"], "height": views[vid]["height"]}
@@ -1949,6 +1969,9 @@ def _casework_supports_shelf(component, analyze, views):
     blocks = analyze.get("objects", {}).get(oid, {}).get("planner", {}).get("blocks", ())
     for region in _surface_regions(component):
         vid = region["view_id"]
+        if any(d["view_id"] == vid for block in blocks for d in block.get("interior_drawers", ())):
+            # The planner already proved this is the linked wardrobe interior.
+            return True
         view = {**views[vid], "projection": analyze["islands"].get(vid)}
         physical = region.get("physical_source")
         edge = _native_edge(physical, {vid: view})

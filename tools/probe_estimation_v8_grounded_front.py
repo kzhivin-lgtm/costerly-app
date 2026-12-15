@@ -196,7 +196,7 @@ def linked_support_faces(views, projections, observations, *, extensions=None, f
 
 
 def validate_elevation_motion(face, proposed, native, fixed_source=None):
-    """Require opening evidence specific to the face and preserve a fixed manufacturing role."""
+    """Prefer face-specific evidence and distinguish assumed hinges from observed motion."""
     opening = {"hinged_door", "lift_up"}
     claim = proposed.get("opening_evidence")
     opening_at_face = claim in {"own_pull", "own_opening_mark", "open_leaf", "local_opening_note"}
@@ -214,6 +214,11 @@ def validate_elevation_motion(face, proposed, native, fixed_source=None):
         return {**metadata, "role": reviewed_role if reviewed_role in opening else face["role"],
                 "motion_basis": native["kind"], "motion_source": native,
                 "evidence": "A moving fitting or opening mark belongs to this contour."}
+    # Only a door already identified by Front can receive the ordinary hinge allowance.
+    if (face["role"] == "hinged_door" and reviewed_role in {"hinged_door", "unresolved_front"}
+            and claim == "undetermined"):
+        return {**metadata, "role": "hinged_door", "motion_basis": "assumed_standard_hinges",
+                "evidence": proposed["evidence"]}
     if reviewed_role in opening and not opening_at_face:
         return {**metadata, "role": "unresolved_front", "motion_basis": "opening not bound to this contour",
                 "evidence": "Shared marks or surrounding construction alone do not establish opening."}

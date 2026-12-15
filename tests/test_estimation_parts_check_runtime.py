@@ -27,7 +27,8 @@ def test_real_pipeline_emits_only_completed_stage_boundaries(monkeypatch, tmp_pa
         doc.save(pdf)
     out = tmp_path / "output"
     events = []
-    def extract(pdf, detection, folder, key):
+    def extract(pdf, detection, folder, key, *, allow_raster):
+        assert allow_raster is True
         folder.mkdir()
         (folder / "estimation-offline-all-islands-evidence.json").write_text(json.dumps({
             "source_sha256": {key: hashlib.sha256(pdf.read_bytes()).hexdigest()}}))
@@ -189,6 +190,79 @@ def test_role_review_preserves_its_valid_decisions_and_reports_unresolved_faces(
     assert not features
     assert [(r["candidate_id"], r["reason"]) for r in audit] == [
         ("C02", "front_role_review_pending"), ("C03", "front_role_review_pending")]
+
+
+@pytest.mark.parametrize("variant", ["other", "front", "separate", "kitchen", "weak", "ambiguous", "short",
+                                      "stacked", "drawer_unit", "native"])
+def test_wardrobe_interior_requires_one_linked_tall_door_bank(variant):
+    from tools.probe_estimation_v8_native_blocks import orthographic_blocks
+    from use_cases.estimation_cb_parts_coverage import planner_owners
+    from use_cases.estimation_cb_geometry_parts import casework_parts
+
+    views, faces, islands = {}, [], []
+    def add_view(vid, cells, role):
+        views[vid] = {"view_id": vid, "width": 400, "height": 800, "object_id": "cabinet",
+                      "page": 1, "bbox_normalized": [0, 0, 1, 1], "candidates": [], "arrows": [], "x_marks": []}
+        islands.append({"island_id": vid, "page_number": 1, "coordinate_frame_pixels": [400, 800],
+                        "bbox": dict(top_left_x=0, top_left_y=0, bottom_right_x=400, bottom_right_y=800)})
+        for cid, (x, y, r, b) in cells.items():
+            views[vid]["candidates"].append({"id": cid, "source": "native" if variant == "native" else "raster_cell",
+                "bbox": [x, y, r, b], "polygon": [[x,y], [r,y], [r,b], [x,b]], "area": (r-x)*(b-y)})
+            faces.append({"role": role, "view_id": vid, "candidate_id": cid, "bbox_px": [x, y, r, b]})
+
+    height = 150 if variant == "short" else 400
+    offset = 220 if variant == "separate" else 110
+    cells = {"x": [0, 0, 100, height], "y": [offset, 0, offset+100, height]}
+    if variant in ("stacked", "drawer_unit"):
+        for i in range(2):
+            for j in range(2):
+                cells[f"d{i}{j}"] = [110*i, 404+104*j, 110*i+100, 504+104*j]
+    add_view("a", cells, "drawer" if variant == "drawer_unit" else "hinged_door")
+    projections = {"a": "Front elevation"}
+    if variant not in ("stacked", "drawer_unit"):
+        add_view("b", {"x": [0, 0, 100, 60]}, "drawer")
+        projections["b"] = "Front elevation" if variant == "front" else "Other"
+    link = {"group_id_a": "a", "group_id_b": "b"}
+    source = {"object_id": "cabinet", "islands": islands,
+              "accepted_observations": [{**link, "evidence_type": "matching_topology",
+                                         "observation": "same interior layout" if variant != "ambiguous" else "same size"}],
+              "dimension_correspondences": [{**link, "evidence_facts":
+                  [{"evidence_type": "dimension_equality"}] * (1 if variant == "weak" else 2)}]}
+    name = {"kitchen": "Kitchen", "drawer_unit": "Hanging chest of drawers"}.get(variant, "Wardrobe")
+    planner = orthographic_blocks(views=views, projections=projections, detection={"objects": [source]},
+                                  faces=faces, understanding={"name": name})
+    assert len(planner["blocks"]) == (2 if variant == "separate" else 1)
+    assert ("wardrobe" in planner["width_policy"]) == (variant in ("other", "front", "stacked"))
+    if variant not in ("other", "front"):
+        assert all("interior_drawers" not in b for b in planner["blocks"])
+        return
+    outer, = planner["blocks"]
+    assert planner_owners(planner) == {"a:x": {"B01"}, "a:y": {"B01"}, "b:x": {"B01"}}
+    measurements = {key: {"value_mm": mm, "method": "printed_dimension"}
+                    for key, mm in (("width", 900), ("height", 2200), ("depth", 600))}
+    parts, _ = casework_parts(outer, measurements, views, {}, faces)
+    assert [p["instance_ref"] for p in parts if p["role"] == "door_front"] == ["a:x", "a:y"]
+    assert [p["instance_ref"] for p in parts if p["role"] == "drawer_front"] == ["b:x"]
+    assert [p["quantity"] for p in parts if p["role"] == "drawer_slide"] == [2]
+    assert [p["quantity"] for p in parts if p["role"] == "carcass_side"] == [2]
+
+
+def test_default_hinges_require_a_door_and_no_contrary_evidence():
+    from tools.probe_estimation_v8_grounded_front import validate_elevation_motion
+
+    face = {"role": "hinged_door"}
+    review = {"role": "unresolved_front", "opening_evidence": "undetermined", "evidence": "No pull visible"}
+    for role in ("unresolved_front", "hinged_door"):
+        decision = validate_elevation_motion(face, {**review, "role": role}, None)
+        assert decision["role"] == "hinged_door"
+        assert decision["motion_basis"] == "assumed_standard_hinges"
+        assert "motion_source" not in decision
+    for role in ("unresolved_front", "lift_up", "drawer", "fixed_panel"):
+        assert validate_elevation_motion({"role": role}, review, None)["role"] == "unresolved_front"
+    assert validate_elevation_motion(face, {}, None)["role"] == "unresolved_front"
+    assert validate_elevation_motion(face, review, None, {"evidence": "fixed"})["role"] == "fixed_surface"
+    lift = {**review, "role": "lift_up", "opening_evidence": "local_opening_note"}
+    assert validate_elevation_motion(face, lift, None)["role"] == "lift_up"
 
 
 def test_panel_motion_uses_own_fitting_and_retains_explicit_fixed_panel():

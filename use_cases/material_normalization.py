@@ -498,6 +498,12 @@ def _component_label(family: str, label: str, specs: Mapping[str, Any]) -> str:
     return _joined(label, *values)
 
 
+# Both catalogs already price this model per complete set. Keep its stored
+# matching key stable for older reports while displaying the shared use.
+WALL_MOUNTING_KIT = "Wall mounting kit"
+WALL_MOUNTING_SERIES = "floating shelf mounting kit"
+
+
 def material_catalog_display_label(
     name: object,
     *,
@@ -506,6 +512,8 @@ def material_catalog_display_label(
     specifications: Mapping[str, Any] | None = None,
 ) -> str:
     """Render the approved Family attributes without modifying the pricing identity."""
+    if str(name or "").strip().casefold() == WALL_MOUNTING_SERIES:
+        return WALL_MOUNTING_KIT
     specs = specifications or {}
     label = re.sub(r"(?<=\d),(?=\d)", ".", str(name or "Material").strip())
     label = re.sub(r"^(?:MFC\s*/\s*LDSP|LDSP|MFC)(?=\b)", MFC_DISPLAY_NAME, label, flags=re.I)

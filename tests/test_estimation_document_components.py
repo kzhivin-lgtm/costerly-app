@@ -590,6 +590,17 @@ def test_shelf_surface_bound_matches_schema_binder_and_compiler():
     assert not r["components"] and "fixed_open_shelf" in r["audit"]["rejected"][0]["reason"]
 
 
+def test_grouped_raster_casework_shelves_keep_independent_physical_owners():
+    group = physical_group("fixed_open_shelf", [100,100,900,120])
+    group["shelf_mounting"] = "casework"
+    group["surfaces"].extend(physical_group("fixed_open_shelf", [100,300,900,320])["surfaces"])
+    views = physical_views()
+    views["front"]["candidates"] = [{"id": "R1", "source": "raster_cell", "bbox": [10,10,20,20]}]
+    result = bind({"components":[group]}, observed(), {"one":{}}, views=views)
+    assert len(result["components"]) == 2
+    assert all(len(c["surfaces"]) == 1 for c in result["components"])
+
+
 def test_multiple_shelves_reach_parts_as_distinct_pieces_even_without_dimensions():
     groups = [physical_group("fixed_open_shelf", [100,y,900,y+20]) for y in [100,300,500]]
     binding = bind({"components":groups}, observed(), {"one":{}}, views=physical_views())

@@ -753,13 +753,46 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
                               reason="Vertical divisions stop against the backing.")
         parts.append(part("drawer_bay_divider", partitions, material=carcass,
                           length=inside_h, width=clear_depth, thickness=sheet))
-    for cid in ids:
-        role = face_rows[cid]["role"]
-        length, face_h = equal_faces or tuple(size(boxes[cid], axis, [cid]) for axis in ("x", "y"))
+    # Interior drawers share the owner's depth and stock. Resolve each face in
+    # its own view so identical contour IDs never alias the exterior doors.
+    faces = [(view, cid, face_rows[cid]["role"], boxes[cid]) for cid in ids]
+    interior = block.get("interior_drawers", ())
+    if interior:
+        drawers = {(r["view_id"], r["candidate_id"]) for r in front if r["role"] == "drawer"}
+        for row in interior:
+            source, cid = row["view_id"], row["contour_id"]
+            if (source, cid) not in drawers or source == vid or equal_faces:
+                raise ValueError("Interior drawer requires a separate, locked drawer face")
+            faces.append((views[source], cid, "drawer", contours(views[source])[cid]))
+    tiers = {}
+    if block.get("wardrobe_height_notes") and width["mm"] and height["mm"]:
+        from use_cases.estimation_casework_notes import door_tiers
+        bands = {interval(boxes[cid], "y") for cid in ids}
+        if all({interval(boxes[cid], "y") for cid in group} == bands for group in groups):
+            tiers = door_tiers(block["wardrobe_height_notes"], height["mm"], bands, width["mm"], body[2]-body[0])
+    for face_view, cid, role, box in faces:
+        length, face_h = equal_faces or tuple(casework_span(face_view, printed, axis, interval(box, axis), [cid])
+                                              for axis in ("x", "y"))
+        if role == "hinged_door" and face_view is view and tiers:
+            if not face_h["mm"]:
+                face_h = tiers[interval(box, "y")]
+            if not length["mm"]:
+                length = derived("scaled_projection", [width], lambda w: w*(box[2]-box[0])/(body[2]-body[0]),
+                                 reason="Scale the continuous wardrobe elevation to its labelled width.")
         if role == "drawer" and not equal_faces:
-            length = direct_span(view, printed, "x", interval(boxes[cid], "x"), [cid]) or length
-            face_h = direct_span(view, printed, "y", interval(boxes[cid], "y"), [cid]) or face_h
-        ref = f"{vid}:{cid}"
+            length = direct_span(face_view, printed, "x", interval(box, "x"), [cid]) or length
+            face_h = direct_span(face_view, printed, "y", interval(box, "y"), [cid]) or face_h
+            for span in printed.get(face_view["view_id"], ()):
+                label = span.get("cell_labels", {}).get(cid)
+                if not label:
+                    continue
+                proof = dimension(span["value_mm"], "printed_dimension",
+                                  [f'{face_view["view_id"]}:{cid}', label, span["source_id"]])
+                if span["axis"] == "x" and length["basis"] == "scaled_projection":
+                    length = proof
+                if span["axis"] == "y" and face_h["basis"] == "scaled_projection":
+                    face_h = proof
+        ref = f"{face_view['view_id']}:{cid}"
         face_part = part(CASEWORK_FRONT_PARTS.get(role, "unresolved_front"), material="visible facade stock",
                          length=length, width=face_h, thickness=face_t)
         parts.append({**face_part, "instance_ref": ref})
@@ -928,6 +961,8 @@ def compile_geometry_parts(analyze, geometry, views, *, stock_notes=None):
         casework_refs = [f'{appearance["view_id"]}:{cid}' for block in blocks
                          if block["basis"] in CASEWORK_BASES for appearance in block["appearances"]
                          for group in block["positions"] for cid in group]
+        casework_refs.extend(f'{row["view_id"]}:{row["contour_id"]}' for block in blocks
+                             for row in block.get("interior_drawers", ()))
         if len(casework_refs) != len(set(casework_refs)):
             raise ValueError(f"{oid} has multiple Blocks claiming the same facade")
         if casework_refs:
