@@ -372,7 +372,9 @@ def ownership_request(request, *, sources, marks, annotations, views, caption_pa
             blocks.extend([label, image])
     if not blocks:
         return None
-    lines = [line for line in content[-1]["text"].splitlines()
+    from agents.detection_local_context import ownership_lines
+    inventory = {v["group_id"]: (v["page_number"],) for v in views}
+    lines = [line for line in ownership_lines(content[-1]["text"], pages, inventory)
              if not re.match(r"^(?:Q\d+\||X\d+ |REQUIRED (?:CROSS|SAME)-)", line)]
     schema = {"type": "object", "properties": tasks, "required": list(tasks), "additionalProperties": False}
     return {**request, "membership_stage": "ownership",

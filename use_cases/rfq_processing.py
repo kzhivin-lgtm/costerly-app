@@ -225,6 +225,28 @@ def _persist_rfq_diagnostics(
         print(f"[Usage Ledger] Could not save RFQ diagnostics: {exc}")
 
 
+def _runtime_load():
+    """Process and container counters, never attributed to a single worker."""
+    import sys
+    from pathlib import Path
+
+    metrics = {"process_cpu_seconds": round(time.process_time(), 4)}
+    try:
+        import resource
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        metrics["process_peak_rss_bytes"] = peak if sys.platform == "darwin" else peak * 1024
+    except (ImportError, OSError, ValueError):
+        pass
+    if sys.platform == "linux":
+        try:
+            counters = dict(row.split() for row in Path("/sys/fs/cgroup/cpu.stat").read_text().splitlines())
+            metrics["cgroup_throttled_usec"] = int(counters["throttled_usec"])
+            metrics["cgroup_memory_bytes"] = int(Path("/sys/fs/cgroup/memory.current").read_text())
+        except (OSError, KeyError, ValueError):
+            pass
+    return metrics
+
+
 def _persist_detection_audit_before_file_review(
     *,
     client: Any,
@@ -275,7 +297,8 @@ def _run_optional_ocr(
             bounded_delivery=True,
             expected_page_count=expected_page_count,
             annotate_page_images=True,
-            **({"on_rendered_page": comparison.submit_page} if comparison else {}),
+            **({"on_rendered_page": comparison.submit_page,
+                "defer_coordinates": getattr(comparison, "defer_coordinates", None)} if comparison else {}),
         )
     except Exception as exc:
         finished_at = datetime.now(UTC).isoformat()
@@ -636,6 +659,7 @@ def process_uploaded_rfq(
     """Run RFQ detection once and persist the validated result to Supabase."""
     cycle_started_at = datetime.now(UTC).isoformat()
     cycle_started = time.perf_counter()
+    load_samples = {"start": _runtime_load()}
     stage_ledger: list[dict[str, Any]] = []
     active_stage: dict[str, Any] | None = None
     progress_plan_input: dict[str, Any] | None = None
@@ -728,9 +752,11 @@ def process_uploaded_rfq(
         file_name=file_name, file_bytes=file_bytes,
     )
     comparison = OCRComparison.for_document(file_bytes, company_id, file_name, initial_page_count, client)
+    render_start = time.perf_counter()
     if use_page_images:
         emit_progress("Preparing document pages", initial_page_count)
         page_images, page_image_diagnostics = render_detection_pdf_pages(file_bytes)
+    preview_render_seconds = round(time.perf_counter() - render_start, 4) if use_page_images else 0
     emit_progress("OCR reading document", initial_page_count)
     ocr_package, detection_ocr_package = _run_optional_ocr(
         file_name=file_name,
@@ -759,6 +785,7 @@ def process_uploaded_rfq(
         pages = ocr_package.get("pages")
         page_count = initial_page_count or (len(pages) if isinstance(pages, list) and pages else None)
     emit_progress("Fusion and route started", page_count)
+    load_samples["ocr_end"] = _runtime_load()
     detection_started = time.perf_counter()
     comparison_token = ACTIVE_COMPARISON.set(comparison)
     try:
@@ -794,6 +821,7 @@ def process_uploaded_rfq(
     finally:
         ACTIVE_COMPARISON.reset(comparison_token)
     detection_seconds = round(time.perf_counter() - detection_started, 3)
+    load_samples["detection_end"] = _runtime_load()
     naming_annotated_pages = detection_result.pop("_naming_annotated_pages", None)
     naming_source_crops = detection_result.pop("_naming_source_crops", None)
     usage_events = detection_result.pop("_agent_usage_events", [])
@@ -988,6 +1016,8 @@ def process_uploaded_rfq(
             "object_lock_log": _object_lock_log(detection_result["detected_objects"]),
             "stage_aware_progress_plan_input": progress_plan_input,
             "v6_43_processing_stage_ledger": finalize_stage_ledger(),
+            "load_samples": {**load_samples, "saved": _runtime_load()},
+            "detection_preview_render_seconds": preview_render_seconds,
             "detection_audit_save_seconds": audit_seconds,
             "detection_result_save_seconds": result_save_seconds,
         },
@@ -1073,6 +1103,9 @@ def process_uploaded_rfq(
         "preview_future": preview_future,
         "timings": {
             "ocr_seconds": ocr_seconds,
+            "preview_render_seconds": preview_render_seconds,
+            "audit_save_seconds": audit_seconds,
+            "result_save_seconds": result_save_seconds,
             "render_seconds": render_seconds,
             "document_route": document_route,
             "detection_seconds": detection_seconds,

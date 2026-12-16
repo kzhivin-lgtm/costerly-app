@@ -388,6 +388,33 @@ try {
   results.push('Second upload resets to zero; failure stops the timer and releases the shell.');
   await page.close();
 
+  const sample = await boot();
+  await sample.evaluate(() => {
+    const origin = location.origin;
+    const started = Date.now() - performance.timeOrigin;
+    const entries = performance.getEntriesByType.bind(performance);
+    performance.getEntriesByType = kind => kind === 'resource' ? [
+      {name: origin + '/_stcore/upload_file/stale', startTime: started - 2500, responseEnd: started - 500},
+      {name: 'https://other.invalid/_stcore/upload_file/other', startTime: started, responseEnd: started + 70},
+      {name: origin + '/_stcore/upload_file/opaque', startTime: started + 15, responseEnd: started + 155},
+    ] : entries(kind);
+    window.addEventListener('message', e => {
+      if (e.data?.type === 'costerly:transition-stage' && e.data.transition === 'upload_to_processing')
+        window.sampleUploadTiming = e.data.uploadTiming;
+    });
+  });
+  await sample.clock.runFor(300);
+  await stage(sample, 'pre_fusion');
+  await sample.clock.runFor(500);
+  const timing = await sample.evaluate(() => window.sampleUploadTiming);
+  assert.equal(timing.upload_requests, 1);
+  assert.equal(timing.transferAndServerMs, 140);
+  assert.equal(timing.selectionToRequestMs, 15);
+  assert(timing.responseToProcessingMs >= 145);
+  assert(Object.values(timing).every(Number.isFinite));
+  await sample.close();
+  results.push('Only durations from the current upload enter transition telemetry.');
+
   const pending = await boot(); await pending.clock.runFor(46000);
   assert.equal(await pending.locator('#costerly-upload-processing-shell').count(), 0);
   assert.equal(await pending.evaluate(() => window.__costerlyProcessingElapsedTimerV5), null);

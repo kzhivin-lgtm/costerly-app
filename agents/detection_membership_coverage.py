@@ -262,6 +262,29 @@ def proposal_error(group, targets, scope, pairs):
     return None
 
 
+def _combine_confirmation(previous, group):
+    """Keep the original root and add only newly grounded observations."""
+    members = set(previous["group_ids"])
+
+    def support(fact):
+        refs = {v.removeprefix("registry_view:") for v in fact["source_fact_ids"]}
+        return refs & members, refs - members, " ".join(fact["observation"].casefold().split())
+
+    seen = [support(f) for f in previous["evidence"]]
+    for fact in group["evidence"]:
+        views, extra, text = support(fact)
+        if len(views) < 2 or not text:
+            continue
+        # Neither a paraphrase nor another evidence type citing the same
+        # inscription is an independent vote. A newly grounded pair is useful.
+        if any(views <= old and (text == wording or extra & refs or
+                                 (not extra and views == old and not refs))
+               for old, refs, wording in seen):
+            continue
+        previous["evidence"].append(deepcopy(fact))
+        seen.append((views, extra, text))
+
+
 def supplement(payload, answer, targets, scope, pairs):
     """Only accept in-scope additions anchored to an issued comparison."""
     combined = deepcopy(payload)
@@ -277,7 +300,13 @@ def supplement(payload, answer, targets, scope, pairs):
             members = set(group["group_ids"])
             for field in FIELDS:
                 combined[field] = [v for v in combined[field] if v not in (members & targets) - addressed]
-            combined["object_hypotheses"].append(group)
+            previous = next((h for h in combined["object_hypotheses"]
+                             if set(h["group_ids"]) == members), None)
+            if previous is None:
+                combined["object_hypotheses"].append(deepcopy(group))
+            elif (len(members) == len(group["group_ids"]) and
+                  not members.intersection(addressed) and group.get("hypothesis_reason")):
+                _combine_confirmation(previous, group)
     return combined
 
 

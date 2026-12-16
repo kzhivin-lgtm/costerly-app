@@ -414,6 +414,7 @@ def iter_rendered_pdf_pages(
     *,
     dpi: int = DEFAULT_RENDER_DPI,
     render_workers: int = DEFAULT_RENDER_WORKERS,
+    render_metrics=None,
 ):
     """Yield rendered pages as soon as each concurrent render completes."""
     try:
@@ -438,7 +439,17 @@ def iter_rendered_pdf_pages(
         worker_document = fitz.open(stream=file_bytes, filetype="pdf")
         try:
             page = worker_document.load_page(page_index)
-            return page_index, page.get_pixmap(dpi=dpi, alpha=False).tobytes("png")
+            start = time.perf_counter()
+            pixels = page.get_pixmap(dpi=dpi, alpha=False)
+            raster_end = time.perf_counter()
+            encoded = pixels.tobytes("png")
+            if render_metrics is not None:
+                render_metrics[page_index + 1] = {
+                    "raster_seconds": round(raster_end - start, 4),
+                    "png_seconds": round(time.perf_counter() - raster_end, 4),
+                    "pixels": [pixels.width, pixels.height],
+                }
+            return page_index, encoded
         finally:
             worker_document.close()
 
@@ -469,6 +480,7 @@ def run_mistral_document_evidence_ocr(
     expected_page_count: int | None = None,
     annotate_page_images: bool = False,
     on_rendered_page: Callable[[int, bytes], None] | None = None,
+    defer_coordinates: Callable | None = None,
 ) -> dict[str, Any]:
     """Render and OCR PDF pages concurrently with an overlapping pipeline."""
     ocr_profile = OCR_PROFILE_ANNOTATED_PAGE if annotate_page_images else OCR_PROFILE_EVIDENCE
@@ -490,7 +502,9 @@ def run_mistral_document_evidence_ocr(
                     file_bytes=file_bytes,
                     profile=ocr_profile,
                 )
-            labels, audit = coordinate_ocr.collect(package.get("pages") or [])
+            frames = package.get("pages") or []
+            labels, audit = (defer_coordinates(coordinate_ocr, frames) if defer_coordinates
+                             else coordinate_ocr.collect(frames))
         except Exception:
             coordinate_ocr.cancel()
             raise
@@ -597,6 +611,8 @@ def run_mistral_document_evidence_ocr(
     # page PNGs in a second concurrent pool. This keeps density analysis
     # bounded for large multi-page construction sets.
     rendered_page_measurements: dict[int, dict[str, Any]] = {}
+    render_metrics = {}
+    cpu_start = time.process_time()
 
     def recognize(item: tuple[int, bytes]) -> tuple[int, dict[str, Any]]:
         page_index, page_bytes = item
@@ -616,6 +632,7 @@ def run_mistral_document_evidence_ocr(
         if use_pipeline:
             page_stream = (page_streamer or iter_rendered_pdf_pages)(
                 file_bytes, dpi=dpi, render_workers=render_workers,
+                **({} if page_streamer else {"render_metrics": render_metrics}),
             )
             if bounded_delivery and expected_page_count is None:
                 # Preserve support for PDFs counted only by the fallback renderer.
@@ -639,6 +656,9 @@ def run_mistral_document_evidence_ocr(
 
             ocr_futures = []
             for page_index, page_bytes in page_stream:
+                number = page_index + 1
+                metric = render_metrics.setdefault(number, {})
+                metric["delivered_at_seconds"] = round(time.perf_counter() - render_started, 4)
                 if on_rendered_page:
                     on_rendered_page(page_index + 1, page_bytes)
                 coordinate_ocr.submit(page_index + 1, page_bytes)
@@ -649,9 +669,9 @@ def run_mistral_document_evidence_ocr(
                         warmup_wait_seconds = time.perf_counter() - warmup_wait_started
                     provider_started = time.perf_counter()
                 rendered_page_sizes[page_index] = len(page_bytes)
-                rendered_page_measurements[page_index + 1] = (
-                    measure_rendered_page_visual_coverage(page_bytes)
-                )
+                coverage_started = time.perf_counter()
+                rendered_page_measurements[number] = measure_rendered_page_visual_coverage(page_bytes)
+                metric["coverage_seconds"] = round(time.perf_counter() - coverage_started, 4)
                 if delivery is not None:
                     delivery.submit(
                         page_index, f"{Path(file_name).stem}-page-{page_index + 1}.png",
@@ -659,6 +679,7 @@ def run_mistral_document_evidence_ocr(
                     )
                 else:
                     ocr_futures.append(executor.submit(recognize, (page_index, page_bytes)))
+                metric["submitted_at_seconds"] = round(time.perf_counter() - render_started, 4)
             if use_pipeline:
                 render_seconds = time.perf_counter() - render_started
                 start_native_extraction_after_render()
@@ -778,10 +799,12 @@ def run_mistral_document_evidence_ocr(
         if measurements["status"] == "succeeded"
     ]
     dimensions = ocr_page_dimensions({"pages": pages, "rendered_page_frames": rendered_frames})
-    labels, coordinate_audit = coordinate_ocr.collect([
+    coordinate_frames = [
         {"page_number": page_number, "dimensions": {"width": width, "height": height}}
         for page_number, (width, height) in dimensions.items()
-    ])
+    ]
+    labels, coordinate_audit = (defer_coordinates(coordinate_ocr, coordinate_frames) if defer_coordinates
+                                else coordinate_ocr.collect(coordinate_frames))
     finished_at = datetime.now(UTC).isoformat()
     total_seconds = time.perf_counter() - started
     result = {
@@ -804,6 +827,8 @@ def run_mistral_document_evidence_ocr(
             "parallel_workers": min(page_workers, len(rendered_page_sizes)),
             "render_workers": min(render_workers, len(rendered_page_sizes)),
             "pipeline_enabled": use_pipeline,
+            "page_timings": render_metrics,
+            "process_cpu_seconds": round(time.process_time() - cpu_start, 4),
         },
         "transport": {
             "mode": "rendered_pages",

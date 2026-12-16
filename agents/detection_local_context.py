@@ -11,12 +11,46 @@ _ANNOTATION_REF = re.compile(r"\s*\[(SF\d+)\]\s+@(SF\d+)\s*")
 _SECTIONS = ("MARKED VIEW CAPTIONS (", "SHEET ANNOTATIONS (", "PAGE OCR (")
 
 
-def local_lines(text, pages, views):
+_NUMBER = re.compile(r'"[+-]?\d+(?:[.,]\d+)?"')
+_VIEW = re.compile(r"^([^|]+)\|P(\d+)\|K=[^|]+\|")
+_REFERENCED = re.compile(r'@(?:SF\d+)\b')
+_SINGLE = re.compile(
+    r'^(?P<scope>\S+)(?: image=\S+ \(context only; text position unknown\))? '
+    r'\[(?P<id>SF\d+)\] (?P<kind>text|literal:text|literal:dimension|declared_dimension_literal) '
+    r'(?P<value>"(?:[^"\\]|\\.)*"|same text as \[(?P<link>SF\d+)\])$'
+)
+_NOTE = re.compile(r'^\s+\[(SF\d+)\] ("(?:[^"\\]|\\.)*"|same text as \[(SF\d+)\])$')
+_MARK_REFS = re.compile(r'\[(SF\d+(?: SF\d+)*)\]')
+
+
+def ownership_lines(text, pages, views):
+    """Keep all view IDs and descriptions for cross-sheet plan references.
+    Remove isolated dimensions, never numbers in captions or specifications.
+    """
+    lines = local_lines(text, pages, views, ownership=True)
+    links = {m[0][1:] for line in lines for m in _REFERENCED.finditer(line)}
+    links.update(key for line in lines if re.match(r"^P\d+:", line)
+                 for match in _MARK_REFS.finditer(line) for key in match[1].split())
+    for line in lines:
+        if _VIEW.match(line):
+            # Only consume a full, machine-delimited assignment. Quoted
+            # descriptions, marks and references keep their original scope.
+            for match in reversed(list(_ASSIGN.finditer(line))):
+                if (match.start() and line[match.start()-1] == ";" and
+                        _NUMBER.fullmatch(match[2]) and match[1] not in links):
+                    line = line[:match.start()-1] + line[match.end():]
+        yield line
+
+
+def local_lines(text, pages, views, *, ownership=False):
     """Keep whole blocks. Resolve links back to original readings even across pages."""
     lines = text.splitlines()
     section, annotation = None, None
     blocks, packed, sources, refs = {}, {}, {}, {}
     keep = set()
+    # Author item-number fields can cite bare numbers on otherwise unrelated pages.
+    protected = {key for line in lines if re.match(r"^P\d+:", line)
+                 for match in _MARK_REFS.finditer(line) for key in match[1].split()}
     for i, line in enumerate(lines):
         if line.startswith(_SECTIONS):
             section, annotation = line.split(" (", 1)[0], None
@@ -33,6 +67,18 @@ def local_lines(text, pages, views):
                 page = int(match[1])
             elif match := _SCOPE.match(line):
                 page = views.get(match[1], (None,))[0]
+        # The non-compact wire format has one quoted reading per line.
+        # Parse only a complete known record. Unrecognised syntax stays visible.
+        if section == "PAGE OCR" and (single := _SINGLE.fullmatch(line)):
+            scope = single["scope"]
+            page = int(scope[1:]) if re.fullmatch(r"P\d+", scope) else views.get(scope, (None,))[0]
+            sources[single["id"]] = i
+            if single["link"]:
+                refs.setdefault(i, set()).add(single["link"])
+            if (page is None or single["id"] in protected or manufacturing_signal(single["value"])
+                    or (page in pages and not (ownership and _NUMBER.fullmatch(single["value"])))):
+                keep.add(i)
+            continue
         items = list(_ASSIGN.finditer(line))
         # Compact rows pack independent IDs, not a single annotation. Keep
         # quoted values (including tables) intact. Preserve unknown formats.
@@ -43,8 +89,14 @@ def local_lines(text, pages, views):
         group = annotation[0] if annotation else i
         if annotation:
             blocks.setdefault(group, []).append(i)
-        if page is None or page in pages:
+        if page is None or (page in pages and not (ownership and unpack)):
             keep.add(group)
+        if annotation and (note := _NOTE.fullmatch(line)):
+            sources[note[1]] = group
+            if note[3]:
+                refs.setdefault(group, set()).add(note[3])
+            if note[1] in protected or manufacturing_signal(note[2]):
+                keep.add(group)
         # Repeated sheet notes use "[ID] @source" instead of "ID=@source".
         if annotation and (link := _ANNOTATION_REF.fullmatch(line)):
             sources[link[1]] = group
@@ -52,14 +104,21 @@ def local_lines(text, pages, views):
         for m in items:
             key = m[1] if unpack else group
             sources[m[1]] = key
-            if page is None or page in pages:
+            if m[1] in protected or page is None or (page in pages and not (ownership and unpack and _NUMBER.fullmatch(m[2]))):
                 keep.add(key)
             if m[2].startswith("@"):
                 refs.setdefault(key, set()).add(m[2][1:])
             elif manufacturing_signal(m[2]):
                 keep.add(key)
+                # Keep companion readings (e.g. thickness or quantity) in
+                # specification tables. Single SFs are indivisible.
+                if unpack and "<table" in line.lower():
+                    keep.add(group)
         if page is not None and not items and not annotation:
             keep.add(group)
+    for i, (_, items) in packed.items():
+        if i in keep:
+            keep.update(m[1] for m in items)
     # Resolve transitive references before dropping any unrelated blocks.
     pending = list(keep)
     while pending:

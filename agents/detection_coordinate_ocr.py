@@ -137,6 +137,7 @@ class CoordinateOCR:
         self.available = all((self.directory / _model_name(task)).is_file() for task in _MODELS)
         self.pending: dict[Future, int] = {}
         self.skipped: list[int] = []
+        self.timings = {}
 
     def submit(self, page_number: int, page_bytes: bytes) -> None:
         if not self.enabled or not self.available:
@@ -145,23 +146,36 @@ class CoordinateOCR:
             self.skipped.append(page_number)
             return
         try:
-            future = _POOL.submit(read_page_labels, page_bytes, self.directory)
+            queued = time.perf_counter()
+
+            def read():
+                started = time.perf_counter()
+                try:
+                    return read_page_labels(page_bytes, self.directory)
+                finally:
+                    self.timings[page_number] = {
+                        "queue_seconds": round(started - queued, 4),
+                        "read_seconds": round(time.perf_counter() - started, 4),
+                    }
+
+            future = _POOL.submit(read)
         except Exception:
             _PAGE_SLOTS.release()
             raise
         future.add_done_callback(lambda _: _PAGE_SLOTS.release())
         self.pending[future] = page_number
 
-    def collect(self, pages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    def collect(self, pages: list[dict[str, Any]], *, ready_only=False, final=True) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         start = time.perf_counter()
         if not self.enabled or not self.available:
             return [], {"status": "disabled" if not self.enabled else "models_unavailable"}
         frames = {page["page_number"]: page.get("dimensions") or {} for page in pages}
-        done, pending = wait(self.pending, timeout=_MAX_WAIT_SECONDS)
-        missing = {self.pending[future]: "timeout" for future in pending}
+        done, pending = wait(self.pending, timeout=0 if ready_only else _MAX_WAIT_SECONDS)
+        missing = {self.pending[future]: "not_ready" if ready_only else "timeout" for future in pending}
         missing.update({page: "capacity" for page in self.skipped})
-        for future in pending:
-            future.cancel()
+        if final:
+            for future in pending:
+                future.cancel()
         labels: list[dict[str, Any]] = []
         completed: list[int] = []
         for future in sorted(done, key=self.pending.__getitem__):
@@ -188,6 +202,7 @@ class CoordinateOCR:
             "engine": _ENGINE_NAME,
             "status": "partial" if missing else "complete",
             "pages_completed": completed,
+            "page_timings": dict(self.timings),
             "pages_unavailable": dict(sorted(missing.items())),
             "label_count": len(labels),
             "wait_seconds": round(time.perf_counter() - start, 3),

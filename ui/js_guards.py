@@ -4788,6 +4788,30 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     return transitionId;
                 }
 
+                // One passive sample on the existing processing marker. Never
+                // forward a URL, request body, or upload/session identifier.
+                function uploadTiming() {
+                    try {
+                        if (!uploadSelectedAt) return {};
+                        const perf = window.performance;
+                        const start = uploadSelectedAt - perf.timeOrigin;
+                        const requests = perf.getEntriesByType('resource').filter(entry => {
+                            if (entry.startTime < start - 1 || !entry.responseEnd) return false;
+                            const url = new URL(entry.name);
+                            return url.origin === window.location.origin &&
+                                url.pathname.includes('/_stcore/upload_file/');
+                        });
+                        if (requests.length !== 1) return { upload_requests: requests.length };
+                        const entry = requests[0];
+                        return {
+                            upload_requests: 1,
+                            selectionToRequestMs: Math.max(0, Math.round(entry.startTime - start)),
+                            transferAndServerMs: Math.round(entry.responseEnd - entry.startTime),
+                            responseToProcessingMs: Math.max(0, Math.round(perf.now() - entry.responseEnd)),
+                        };
+                    } catch (_) { return {}; }
+                }
+
                 function reportProcessingVisible() {
                     if (uploadCallbackTimer) {
                         window.clearTimeout(uploadCallbackTimer);
@@ -4816,6 +4840,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     window.top.postMessage({
                         type: 'costerly:transition-stage',
                         transition: 'upload_to_processing',
+                        uploadTiming: uploadTiming(),
                         transitionId,
                         screen: 'processing',
                         cycleId: window[RFQ_UPLOAD_CYCLE_ID_KEY] || '',

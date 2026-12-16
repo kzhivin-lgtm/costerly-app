@@ -1222,6 +1222,14 @@
                 target_screen: pendingTransition.targetScreen,
                 cycle_id: pendingTransition.cycleId,
                 readiness: "stage_marker",
+                ...(pendingTransition.name === "upload_to_processing" &&
+                    pendingTransition.cycleId && pendingTransition.cycleId === event.data.cycleId
+                  ? Object.fromEntries(["upload_requests", "selectionToRequestMs",
+                      "transferAndServerMs", "responseToProcessingMs"]
+                      .filter(key => Number.isSafeInteger(event.data.uploadTiming?.[key]) &&
+                        event.data.uploadTiming[key] >= 0)
+                      .map(key => [key, event.data.uploadTiming[key]]))
+                  : {}),
                 python_runs: pendingTransition.pythonRuns,
               },
             });

@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from decimal import Decimal
 import hashlib
+from itertools import combinations
 import json
 import re
 import time
@@ -811,6 +812,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     original_text = next(block for block in membership.content if block.type == "text")
     payload = json.loads(original_text.text)
 
+    initial_groups = {frozenset(h["group_ids"]): deepcopy(h["evidence"])
+                      for h in payload.get("object_hypotheses", []) if isinstance(h, dict)
+                      and isinstance(h.get("group_ids"), list) and isinstance(h.get("evidence"), list)}
+
     def recompile(candidate_payload, *, compile_semantics=original_semantics, compile_merge=original_merge,
                   render_owners=None):
         derived = membership.model_copy(update={"content": [
@@ -838,6 +843,22 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                     raise diagnostics
             return (derived if (key, index) == (membership_hash, membership_index) else response), diagnostics
 
+        # Keep provenance outside the provider schema. Only the extra observations
+        # of a repeated exact set can receive the bounded confirmation weight.
+        extra = set()
+        for group in candidate_payload.get("object_hypotheses", []):
+            members = frozenset(group["group_ids"])
+            base = initial_groups.get(members)
+            if base and group["evidence"][:len(base)] == base:
+                for f in group["evidence"][len(base):]:
+                    cited = {ref.removeprefix("registry_view:") for ref in f["source_fact_ids"]}
+                    participants = sorted(canonical_ids[v] for v in (members & cited) if v in canonical_ids)
+                    for pair in combinations(participants, 2):
+                        extra.add((pair, f["evidence_type"], f["observation"].strip()))
+
+        def merge_confirmations(*args, **kwargs):
+            return compile_merge(*args, **kwargs, coverage_confirmations=extra)
+
         def verify_inventory(views, queue, matrix):
             if structured != dict(views=views, queue=queue, matrix=matrix):
                 raise RegistryReplayError("Discovery inventory changed during recompilation.")
@@ -846,7 +867,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         result = run_registry(
             stage_callback=None,
             review_hooks=adapter.DetectionRegistryHooks(
-                replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, compile_merge, replay_input_count,
+                replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, merge_confirmations if extra else compile_merge, replay_input_count,
                 render_review_stream=(replay if render_owners is None else adapter.create_claude_message_streamed),
                 verify_render_roles=True, view_crop_builder=frozen_crops, membership_inventory=verify_inventory,
                 defer_render_review=render_owners is None, render_owners=render_owners, frozen_evidence=frozen_evidence,
