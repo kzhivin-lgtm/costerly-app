@@ -75,3 +75,28 @@ def relevant_context(text, *, categories=None, hebrew_only=False):
             "audit": {"matched": len(matches), "supplied": min(len(matches), MAX_CONTEXT_TERMS),
                       "limit": MAX_CONTEXT_TERMS, "omitted_reference_only": max(0, len(matches)-MAX_CONTEXT_TERMS)},
             "policy": reference()["policy"]}
+
+
+# A signal retains a note for ownership review. It does not infer a material.
+@lru_cache(maxsize=1)
+def _manufacturing_pattern():
+    terms = {normalize_hebrew(word) for term in reference()["terms"]
+             if term["category"] in {"material","finish","part","assembly","equipment","lighting","mounting","function"}
+             for word in [*term["hebrew"],term["english"],*term.get("aliases",()),*term.get("calculation_aliases",())]}
+    return re.compile(r"(?<!\w)(?:[והבלכ]{0,2})?(?:"+
+                      "|".join(sorted(re.escape(t) for t in terms if len(t)>1))+r")(?!\w)")
+
+
+_SIGNAL = re.compile(
+    r"\b(?:фанер|шпон|мдф|лдсп|дсп|стекл|дуб|фасад|полк|двер|ящик|навес|петл|штанг|детал|"
+    r"корпус|шкаф|комод|тумб|цокол|кромк|креп|отделк|тониров|лакир|покрыт|покрас|лак|монтаж|"
+    r"сборк|сверл|фрезер|установк|материал|работ|фурнитур|ниша|облицов|столешниц)\w*\b"
+    r"|\b(?:materials?|mount(?:ing)?|installation|finish(?:es)?|coating|lacquer|fabrication|hardware|"
+    r"plywood|veneer|cabinet|wardrobe|shelf|shelves|drawer|niche|worktop|countertop|item|unit|part|"
+    r"חומרי?ם?|גמר|ציפוי|התקנה|ארון|פריט|נגרות|מדף|דלת|עבודות|פירזול)\b"
+    r"|(?<!\w)[a-zа-яא-ת]{1,6}[-– ]?\d{1,6}(?!\w)|\d\s*(?:mm|мм|cm|см|ממ)\b", re.I)
+
+
+def manufacturing_signal(text):
+    value = normalize_hebrew(text)
+    return bool(_SIGNAL.search(value) or _manufacturing_pattern().search(value))

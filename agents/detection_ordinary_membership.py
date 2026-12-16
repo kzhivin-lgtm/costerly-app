@@ -13,6 +13,7 @@ from threading import Lock
 
 from agents import anthropic_adapter as adapter
 from agents import detection_membership_coverage as coverage
+from agents.detection_local_context import local_lines
 from agents.detection_dimension_anchors import dimension_anchors
 from agents.detection_page_images import render_detection_pdf_view_crops
 from agents.detection_view_text import ANNOTATION_MEMBERSHIP_INSTRUCTION
@@ -65,7 +66,7 @@ PAIR_RULE = (
 )
 LOCAL_RULE = """Resolve only the listed pairs, using the page as context and each supplied crop as a fixed view.
 Check each candidate against every member and the assembled construction together.
-Use the complete assembly to interpret each view. A different projection or a missing feature alone cannot contradict ownership. Existing groups are comparison context. Only answer the requested pairs.
+Existing groups are comparison context. Only answer the requested pairs.
 Answer each P slot only for its printed pair. Use same, different, reference or unresolved.
 Set both_visible true only when the two endpoint crops themselves show your evidence.
 For same, describe corresponding distinctive topology or geometry in both crops.
@@ -292,7 +293,7 @@ def batch_request(request, pages, views):
     prepared = deepcopy(request)
     blocks = prepared["messages"][0]["content"]
     lines = []
-    for line in blocks[-1]["text"].splitlines():
+    for line in local_lines(blocks[-1]["text"], pages, views):
         if (view := VIEW_ROW.match(line)) and int(view[2]) not in pages:
             continue
         if (context := CONTEXT_ROW.match(line)) and int(context[1]) not in pages:
@@ -469,7 +470,7 @@ def dimensional_review_context(usage, canonical_ids, views, queue, page, marked)
         spans = ", ".join(
             feature["left_mm"] if feature["left_mm"] == feature["right_mm"]
             else f"{feature['left_mm']} vs {feature['right_mm']}"
-            for feature in features[:4]
+            for feature in features
         )
         item = (float(row["dimension_similarity_score"]), left, right, spans)
         for view_id in pair.intersection(marked):
@@ -769,6 +770,9 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
 
     # Page images belong to this RFQ. Recompilation reuses crops only when the
     # entire view inventory and its coordinate frames match the first pass.
+    # File and rendered pages are immutable for this invocation. Discard
+    # the cache with the record/replay log at the end of this single run.
+    frozen_evidence = {}
     crop_cache = {}
     def frozen_crops(*, page_images, visual_groups, coordinate_frames):
         key = adapter._canonical_json([visual_groups, coordinate_frames])
@@ -787,7 +791,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         review_hooks=adapter.DetectionRegistryHooks(
             observe, capture_ids, original_semantics, original_merge, count_input_tokens,
             render_review_stream=observe, verify_render_roles=True, view_crop_builder=frozen_crops,
-            membership_inventory=capture_inventory, defer_render_review=True,
+            membership_inventory=capture_inventory, defer_render_review=True, frozen_evidence=frozen_evidence,
         ),
     )
     if not memberships:
@@ -845,7 +849,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, compile_merge, replay_input_count,
                 render_review_stream=(replay if render_owners is None else adapter.create_claude_message_streamed),
                 verify_render_roles=True, view_crop_builder=frozen_crops, membership_inventory=verify_inventory,
-                defer_render_review=render_owners is None, render_owners=render_owners,
+                defer_render_review=render_owners is None, render_owners=render_owners, frozen_evidence=frozen_evidence,
             ),
         )
         timings["recompilations"].append({

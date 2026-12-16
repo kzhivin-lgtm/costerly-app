@@ -187,10 +187,12 @@ def counterevidence(row, answer, facts):
     return False
 
 
-def view_facts(package, turn=0):
+def view_facts(package, turn=0, *, for_group=False):
+    """Only printed-item review enumerates facts in a bounded owner schema."""
     from agents.detection_shared_sources import rectangle
     frame = rectangle(package.get("bbox"))
-    rows = [f for f in package["source_facts"] if f.get("bbox") and 0 < len(f.get("text","")) <= 100]
+    rows = [f for f in package["source_facts"] if f.get("bbox") and f.get("text")
+            and (for_group or len(f["text"]) <= 100)]
     rows.sort(key=lambda f:(not bool(CAPTION.match(f["text"].strip())),
                             not any(c.isalpha() for c in f["text"]), -len(f["text"])))
     facts, seen = {}, set()
@@ -204,7 +206,7 @@ def view_facts(package, turn=0):
         for _ in range(turn if where else 0):
             where = [where[1],1000-where[0]]
         facts[f["fact_id"]] = {"text":text, "center_in_view_1000":where}
-        if len(facts) >= MAX_LOCAL_FACTS:
+        if not for_group and len(facts) >= MAX_LOCAL_FACTS:
             break
     return facts
 

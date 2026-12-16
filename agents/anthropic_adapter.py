@@ -37,7 +37,6 @@ from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.ocr_contract import is_unlocated_image_reading
 from agents.detection_view_text import (
     ANNOTATION_MEMBERSHIP_INSTRUCTION,
-    ANNOTATION_REVIEW_LIMIT,
     annotation_regions,
     annotation_review_schema,
     bind_sheet_annotations,
@@ -1218,6 +1217,21 @@ def _isolate_primary_membership_evidence(payload, allowed, stage, diagnostics):
     return rejected
 
 
+def _prepare_stream_request(
+    kwargs: dict[str, Any], *, membership_stage: str | None, preserve_model: bool = False,
+) -> tuple[dict[str, Any], dict]:
+    """Use the same provider grammar for token admission and streaming."""
+    prepared = _prepare_claude_request(dict(kwargs), preserve_model=preserve_model)
+    allowed_facts = {}
+    if membership_stage in {"primary", "focused"}:
+        from agents.detection_membership_wire import compact_membership_reference_enums
+        config = prepared["output_config"]
+        wire, allowed_facts = compact_membership_reference_enums(config["format"]["schema"])
+        if allowed_facts:
+            prepared = {**prepared, "output_config": {**config, "format": {**config["format"], "schema": wire}}}
+    return prepared, allowed_facts
+
+
 def create_claude_message_streamed(
     client: anthropic.Anthropic,
     *,
@@ -1237,15 +1251,12 @@ def create_claude_message_streamed(
     text_delta_count = 0
     request_id: str | None = None
 
-    prepared = _prepare_claude_request(kwargs, preserve_model=preserve_model)
-    from agents.detection_membership_wire import compact_membership_reference_enums, validate_compact_membership_references
+    from agents.detection_membership_wire import validate_compact_membership_references
+    prepared, allowed_facts = _prepare_stream_request(
+        kwargs, membership_stage=membership_stage, preserve_model=preserve_model,
+    )
     receipt = {}
-    allowed_facts = {}
-    if membership_stage in {"primary", "focused"}:
-        config = prepared["output_config"]
-        wire, allowed_facts = compact_membership_reference_enums(config["format"]["schema"])
-        if allowed_facts:
-            prepared = {**prepared, "output_config": {**config, "format": {**config["format"], "schema": wire}}}
+
     def validate_response(response, diagnostics):
         if not allowed_facts or response.stop_reason != "end_turn":
             return response, diagnostics
@@ -4152,8 +4163,6 @@ def format_detection_v5_membership_handoff(
     *,
     visual_groups: list[dict[str, Any]],
     source_facts: list[dict[str, Any]],
-    max_facts_per_view: int = 6,
-    max_fact_characters: int = 120,
     shown_fact_ids: set[str] | None = None,
 ) -> str:
     """Make a compact, View-local membership handoff with a visibility receipt."""
@@ -4194,15 +4203,13 @@ def format_detection_v5_membership_handoff(
             ):
                 continue
             fact_id = str(fact.get("fact_id") or "")
-            text = " ".join(str(fact.get("text") or "").split())[:max_fact_characters]
+            text = " ".join(str(fact.get("text") or "").split())
             if fact_id and text:
                 local_facts.append(
                     f"[{fact_id}] {json.dumps(text, ensure_ascii=False)}"
                 )
                 if shown_fact_ids is not None:
                     shown_fact_ids.add(fact_id)
-            if len(local_facts) >= max_facts_per_view:
-                break
         object_lines.append(
             f"{group_id}|P{page_number}|K={kind}|D={description}|"
             f"SRC=registry_view:{group_id}{';' + ';'.join(local_facts) if local_facts else ''}"
@@ -10902,6 +10909,17 @@ class DetectionRegistryHooks(NamedTuple):
     membership_inventory: Callable[..., None] | None = None
     defer_render_review: bool = False
     render_owners: list[list[str]] | None = None
+    frozen_evidence: dict | None = None
+
+
+def _frozen_evidence(cache, stage, inputs, compute):
+    """Only cache pure evidence in the current document. Never cache a grouping decision."""
+    if cache is None:
+        return compute()
+    digest = _sha256_text(_canonical_json(inputs))
+    if stage not in cache or cache[stage][0] != digest:
+        cache[stage] = (digest, copy.deepcopy(compute()))
+    return copy.deepcopy(cache[stage][1])
 
 
 def run_anthropic_detection_visual_registry_agent(
@@ -10929,6 +10947,7 @@ def run_anthropic_detection_visual_registry_agent(
             _v641_count_input_tokens,
         )
     )
+    frozen = hooks.frozen_evidence
     stream_message = hooks.stream_message
     normalize_visual_map = hooks.normalize_visual_map
     compile_semantic_facts = hooks.compile_semantic_facts
@@ -11003,6 +11022,14 @@ def run_anthropic_detection_visual_registry_agent(
         candidate_regions,
     ) if mistral_anchor_admission_active else ""
     proposal_prompt_with_anchor_contract = load_detection_v5_proposal_prompt(count_page_coverage=ordinary_haiku_discovery)
+    if ordinary_haiku_discovery:
+        proposal_prompt_with_anchor_contract += (
+            "\nInspect the entire sheet, including gaps between proposed regions. "
+            "For adjacent drawings or renderings separated by gutters, inventory each "
+            "distinct image with its own tight box. Check for small side sections "
+            "beside elevations and for an unboxed middle image in a row. A grid of "
+            "photos or renderings is not a schedule. Do not split a continuous drawing."
+        )
     if document_scope_enabled:
         proposal_prompt_with_anchor_contract += DETECTION_V611_ASSEMBLY_SCOPE_PROMPT
     if mistral_anchor_text:
@@ -11082,6 +11109,11 @@ def run_anthropic_detection_visual_registry_agent(
     fusion_candidate_region_text = format_detection_fusion_candidate_regions(
         candidate_regions
     )
+    # Route and coordinate evidence use raw observations. Only expose whole
+    # confirmed captions as working references to Discovery.
+    from agents.detection_text_blocks import working_captions
+    raw_page_facts = source_facts
+    source_facts = working_captions(raw_page_facts)
     page_evidence_inventory_text = format_detection_page_evidence_inventory(source_facts)
     proposal_user_text = build_detection_user_text(
         file_name=file_name, company_id=company_id, ocr_package=None,
@@ -12176,7 +12208,8 @@ def run_anthropic_detection_visual_registry_agent(
         proposal_discovery_payload, page_frames=review_coordinate_frames,
     )
     # Match the authored captions against the original inventory, before paired OCR.
-    caption_source_facts = source_facts
+    source_facts = raw_page_facts
+    caption_source_facts = raw_page_facts
     from agents.ocr_comparison import ACTIVE_COMPARISON
     comparison = ACTIVE_COMPARISON.get()
     if comparison is not None and ocr_package is not None:
@@ -12187,16 +12220,40 @@ def run_anthropic_detection_visual_registry_agent(
     if (ordinary_haiku_discovery and hooks.membership_inventory is not None
             and document_category == "ordinary_object_set" and (ocr_package or {}).get("evidence", {}).get("paired_ocr")):
         from agents.detection_disputed_readings import candidates, crop_slots, settle, transcribe
-        conflicts = candidates(source_facts, proposal_for_review["visual_groups"])
+        directions = ocr_package["evidence"]["paired_ocr"].get("directions") or {}
+
+        def prepare_disputes():
+            rows = candidates(source_facts, proposal_for_review["visual_groups"])
+            return rows, crop_slots(rows, file_bytes, review_coordinate_frames, directions) if rows else {}
+
+        conflicts, blocks = _frozen_evidence(
+            frozen, "dispute_crops",
+            (source_facts, proposal_for_review["visual_groups"], review_coordinate_frames, directions),
+            prepare_disputes,
+        )
         if conflicts:
-            blocks = crop_slots(conflicts, file_bytes, review_coordinate_frames,
-                                ocr_package["evidence"]["paired_ocr"].get("directions") or {})
             answers, dispute_audit = transcribe(blocks, review_model, stream_message)
             excluded, dispute_audit["regions"] = settle(conflicts, blocks, answers)
             # The immutable OCR inventory still contains all literal variants.
             # Keep its issued IDs even when some are ineligible for Membership.
             source_facts = [f for f in source_facts if f["fact_id"] not in excluded]
             caption_source_facts = [f for f in caption_source_facts if f["fact_id"] not in excluded]
+    from agents.detection_membership_text import plain_table
+    from agents.detection_ocr_density import inspect_density
+    density = _frozen_evidence(
+        frozen, "density", (source_facts, review_coordinate_frames),
+        lambda: inspect_density(source_facts, page_images, review_coordinate_frames, plain_table),
+    )
+    if density:
+        source_facts = [f for f in source_facts if f["fact_id"] not in density]
+    evidence = (ocr_package or {}).get("evidence")
+    source_facts = working_captions(
+        source_facts, proposal_for_review["visual_groups"], evidence=evidence,
+    )
+    from agents.detection_membership_text import prepare_facts, context_rows
+    source_facts, anomaly_audit = prepare_facts(source_facts)
+    working_ids = {fact["fact_id"] for fact in source_facts}
+    caption_source_facts = [f for f in caption_source_facts if f["fact_id"] in working_ids]
     projection_audit = []
     if ordinary_haiku_discovery and hooks.membership_inventory is not None:
         from agents.detection_projections import prepare_projections
@@ -12363,8 +12420,9 @@ def run_anthropic_detection_visual_registry_agent(
         # its own audit; every reply is joined through this real inventory.
         for index, row in enumerate(object_views, start=1):
             review_aliases[row["group_id"]] = f"{prefix}{index:03d}"
-    review_page_context_images, review_page_context_audit = (
-        build_detection_v5_review_page_context_images(
+    review_page_context_images, review_page_context_audit = _frozen_evidence(
+        frozen, "context_images", (proposal_for_review["visual_groups"], review_coordinate_frames, review_aliases),
+        lambda: build_detection_v5_review_page_context_images(
             page_images=page_images, visual_groups=proposal_for_review["visual_groups"],
             coordinate_frames=review_coordinate_frames,
             overlay_labels_by_group_id=review_aliases or None,
@@ -12420,12 +12478,27 @@ def run_anthropic_detection_visual_registry_agent(
         (review_aliases.get(left, left), review_aliases.get(right, right))
         for left, right in required_same_page_pairs
     ]
-    shown_fact_ids: set[str] = set()
-    review_handoff = format_detection_v5_review_handoff(
-        visual_groups=review_groups, source_facts=review_source_facts, shown_fact_ids=shown_fact_ids,
-        draft_hypotheses=[], required_same_page_pairs=review_pairs,
-        include_same_page_queue=not split_membership,
-        include_hebrew_reference=standard_membership_evidence,
+    visible_rows, text_audit = _frozen_evidence(
+        frozen, "context_rows", (page_readings, review_coordinate_frames),
+        lambda: context_rows(page_readings, page_images, review_coordinate_frames),
+    )
+    text_audit["density"] = density
+    text_audit["anomalies"] = {**anomaly_audit, **{k:v["reason"] for k,v in density.items()}}
+    local_rows = [dict(r, visual_group_id=review_aliases.get(r["visual_group_id"], r["visual_group_id"]))
+                  for r in visible_rows if r["location"] == "inside_view"]
+    def prepare_review_text():
+        shown_fact_ids: set[str] = set()
+        review_handoff = format_detection_v5_review_handoff(
+            visual_groups=review_groups, source_facts=local_rows, shown_fact_ids=shown_fact_ids,
+            draft_hypotheses=[], required_same_page_pairs=review_pairs,
+            include_same_page_queue=not split_membership,
+            include_hebrew_reference=standard_membership_evidence,
+        )
+        return review_handoff, shown_fact_ids
+
+    review_handoff, shown_fact_ids = _frozen_evidence(
+        frozen, "review_text", (review_groups, local_rows, review_pairs, split_membership, standard_membership_evidence),
+        prepare_review_text,
     )
     if standard_membership_evidence:
         outline_context = same_page_outline_context(
@@ -12439,7 +12512,8 @@ def run_anthropic_detection_visual_registry_agent(
                 *outline_context,
             ])
     supplemental_handoff = format_supplemental_membership(
-        page_readings, sheet_annotations, aliases=review_aliases, shown_fact_ids=shown_fact_ids,
+        visible_rows, sheet_annotations, aliases=review_aliases, shown_fact_ids=shown_fact_ids,
+        compact=v641_budgeted_discovery_active,
     )
     if supplemental_handoff:
         review_handoff += "\n" + supplemental_handoff
@@ -12578,7 +12652,7 @@ def run_anthropic_detection_visual_registry_agent(
         review_prompt_with_membership_contract += DETECTION_V848_GLOBAL_PAIR_PROOF_PROMPT
     if sparse_pair_review:
         review_prompt_with_membership_contract += DETECTION_EXPLICIT_PAIR_MEMBERSHIP_PROMPT
-    annotation_ids = [item["annotation_id"] for item in sheet_annotations[:ANNOTATION_REVIEW_LIMIT]]
+    annotation_ids = [item["annotation_id"] for item in sheet_annotations]
     if annotation_ids and not v69_criteria_reconciliation_active:
         review_prompt_with_membership_contract += "\n\n" + ANNOTATION_MEMBERSHIP_INSTRUCTION
     review_crops = [dict(row, group_id=review_aliases[row["group_id"]]) for row in membership_crops] if review_aliases else list(membership_crops)
@@ -12627,6 +12701,9 @@ def run_anthropic_detection_visual_registry_agent(
         # or split Membership. Keep every visible code-issued token selectable.
         proof_refs = hypothesis_properties["evidence"]["items"]["properties"]["source_fact_ids"]
         context_only_ids = {row["fact_id"] for row in source_facts if row.get("coordinate_basis") == "unlocalized"}
+        # Repeated template aliases point back to their verified original.
+        # Keep the original selectable. A repeated pointer isn't independent evidence.
+        context_only_ids.update(text_audit["repeated_from"])
         proof_refs["items"]["enum"] = sorted(
             set(fixed_view_ids) | (shown_fact_ids - context_only_ids)
             | {f"registry_view:{view_id}" for view_id in fixed_view_ids}
@@ -12701,18 +12778,21 @@ def run_anthropic_detection_visual_registry_agent(
                     if g["evidence_class"] == "object_evidence" and g["representation_kind"] != "presentation_render"])
             ownership_call = ownership_request(
                 original, sources=zone_sources, marks=item_marks,
-                annotations=sheet_annotations[:ANNOTATION_REVIEW_LIMIT], views=proposal_for_review["visual_groups"],
+                annotations=sheet_annotations, views=proposal_for_review["visual_groups"],
                 caption_pairs=detection_paired_view_caption_facts(
                     proposal_for_review["visual_groups"], caption_source_facts, required_same_page_pairs,
                 ),
             )
     if v641_budgeted_discovery_active:
+        wire_review, _ = _prepare_stream_request(
+            review_call, membership_stage=review_call.get("membership_stage"),
+        )
         v641_review_exact_input_tokens = count_input_tokens(
             client=get_anthropic_client(),
-            model=review_model,
-            system=review_call["system"],
-            messages=review_call["messages"],
-            output_config=review_call["output_config"],
+            model=wire_review["model"],
+            system=wire_review["system"],
+            messages=wire_review["messages"],
+            output_config=wire_review["output_config"],
         )
         if (
             v641_review_exact_input_tokens is not None
@@ -12723,6 +12803,7 @@ def run_anthropic_detection_visual_registry_agent(
                 "Discovery completed, but this file needs bounded Review batching."
             )
     same_sheet_review: dict[str, Any] | None = None
+    parallel_ownership = None
     if split_membership:
         visible_ids = {row["group_id"] for row in membership_crops}
         visible_ids.update(
@@ -12743,6 +12824,15 @@ def run_anthropic_detection_visual_registry_agent(
                 grouping_future = workers.submit(create_claude_message_streamed, client, **review_call)
                 review_response, review_diagnostics = grouping_future.result()
                 same_sheet_review = pairs_future.result()
+    elif ordinary_haiku_discovery and ownership_call and hooks.defer_render_review:
+        # Both requests use the same frozen inventory. No speculative extra
+        # review, no shared response mutation and no new work during replay.
+        from agents.detection_membership_v11 import collect_ownership
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            future = worker.submit(collect_ownership, ownership_call,
+                                   stream=stream_message, client=get_anthropic_client())
+            review_response, review_diagnostics = stream_message(get_anthropic_client(), **review_call)
+            parallel_ownership = future.result()
     else:
         review_response, review_diagnostics = stream_message(get_anthropic_client(), **review_call)
     review_attempts = [
@@ -12852,7 +12942,7 @@ def run_anthropic_detection_visual_registry_agent(
             review_raw_payload["presentation_render_decisions"] = []
         if ownership_call:
             from agents.detection_membership_v11 import collect_ownership
-            assignments, audit = collect_ownership(
+            assignments, audit = parallel_ownership or collect_ownership(
                 ownership_call, stream=stream_message, client=get_anthropic_client(),
             )
             ownership_audit.append(audit)
@@ -12874,7 +12964,6 @@ def run_anthropic_detection_visual_registry_agent(
     )
     if not isinstance(annotation_proposals, list):
         annotation_proposals = []
-    annotation_proposals = annotation_proposals[:ANNOTATION_REVIEW_LIMIT]
     if review_aliases:
         annotation_proposals = restore_detection_membership_view_ids(annotation_proposals, review_aliases)
     valid_technical_payload = not technical_membership or (
@@ -14298,6 +14387,7 @@ def run_anthropic_detection_visual_registry_agent(
     diagnostics["projection_review"] = {"version": "11.3", "corrections": projection_audit, "comparisons": projection_sets}
     diagnostics["drawing_text"] = {
         "exterior_captions": bound_captions,
+        "membership_text_audit": text_audit,
         "view_ocr": [],
         "page_readings": page_readings,
         "ocr_delivery": page_annotation_receipts,

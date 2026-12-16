@@ -6,8 +6,7 @@ import json
 import re
 from collections import Counter, defaultdict
 
-MEMBERSHIP_TEXT_LIMIT = 16_000
-ANNOTATION_REVIEW_LIMIT = 24
+from use_cases.manufacturing_lexicon import manufacturing_signal
 
 _KEYS = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
 _ANNOTATION = re.compile(r"\b(?:annotations?|notes?|specifications?|text(?:[ _-]+(?:blocks?|boxes?|notes?))?)\b", re.I)
@@ -66,6 +65,8 @@ def annotation_regions(groups, page_facts):
             and _centre_inside(fact_box, box)
             and _overlap_fraction(fact_box, box) >= 0.5
         ]
+        if administrative and any(manufacturing_signal(f["text"]) for f in facts):
+            administrative = False
         rows.append({
             "annotation_id": group["group_id"],
             "page_number": group["page_number"],
@@ -226,64 +227,61 @@ def summarize_page_annotation_receipts(package):
     }
 
 
-def format_supplemental_membership(page_readings, annotations, *, aliases=None, shown_fact_ids=None):
+def format_supplemental_membership(page_readings, annotations, *, aliases=None, shown_fact_ids=None, compact=False):
     aliases = aliases or {}
     shown = shown_fact_ids if shown_fact_ids is not None else set()
-    remaining = MEMBERSHIP_TEXT_LIMIT
+    lookup = {r["fact_id"]: r for r in page_readings}
     result = []
 
-    def append(line, fact_id=None):
-        nonlocal remaining
-        width = len(line) + 1
-        if width > remaining:
-            return False
-        result.append(line)
-        remaining -= width
-        if fact_id is not None:
-            shown.add(fact_id)
-        return True
+    def quote(fact):
+        if fact.get("repeated_from"):
+            if compact:
+                return "@" + fact["repeated_from"]
+            return "same text as [" + fact["repeated_from"] + "]"
+        return json.dumps(" ".join(fact["text"].split()), ensure_ascii=False)
 
-    # Reserve a small part of the existing budget for marked captions across the document.
-    # Keep their actual positions even if another handoff already showed the text.
-    caption_budget = 2400
+    if compact and any(row.get("repeated_from") for row in page_readings):
+        result.append("Repeated annotations use @SF links to identical text on another page. Never cite the link as independent evidence.")
+    marked_header = False
     for fact in page_readings:
         text = " ".join(fact["text"].split())
         box = _box(fact.get("bbox"))
-        if not box or len(text) > 100 or not _MARKED_VIEW.search(text):
+        if not box or not _MARKED_VIEW.search(text):
             continue
-        if caption_budget == 2400:
-            append("MARKED VIEW CAPTIONS (page pixels). Trace a plan mark or section arrow to the caption "
-                   "and depicted part before grouping. Account for captions outside a crop and shared plans.")
-        line = f'P{fact["page_number"]} [{fact["fact_id"]}] {box} {json.dumps(text, ensure_ascii=False)}'
-        if len(line) > caption_budget:
-            break
-        append(line, fact["fact_id"])
-        caption_budget -= len(line)
+        if not marked_header:
+            marked_header = True
+            result.append("MARKED VIEW CAPTIONS (page pixels). Trace a plan mark or section arrow to the caption "
+                          "and depicted part before grouping. Account for captions outside a crop and shared plans.")
+        result.append(f'P{fact["page_number"]} [{fact["fact_id"]}] {box} {quote(fact)}')
+        shown.add(fact["fact_id"])
     if annotations:
-        append("SHEET ANNOTATIONS (context and ownership only):")
-    for annotation in annotations[:ANNOTATION_REVIEW_LIMIT]:
-        if not append(f'{annotation["annotation_id"]} P{annotation["page_number"]} {_box(annotation["bbox"])}'):
-            break
+        result.append("SHEET ANNOTATIONS (context and ownership only):")
+    for annotation in annotations:
+        result.append(f'{annotation["annotation_id"]} P{annotation["page_number"]} {_box(annotation["bbox"])}')
         for item in annotation["source_facts"]:
-            source_id = item["fact_id"]
-            if source_id in shown:
-                continue
-            quoted = json.dumps(" ".join(item["text"].split())[:160], ensure_ascii=False)
-            if not append(f'  [{source_id}] {quoted}', source_id):
-                break
-    pending = [fact for fact in page_readings if not fact["annotation_ids"] and fact["fact_id"] not in shown]
+            key = item["fact_id"]
+            if key in lookup and key not in shown:
+                result.append(f'  [{key}] {quote(lookup[key])}')
+                shown.add(key)
+    pending = [fact for fact in page_readings if fact["fact_id"] not in shown]
     if pending:
-        append("PAGE OCR (literal readings inside and outside Views):")
+        result.append("PAGE OCR (literal readings inside and outside Views):")
+    previous = None
     for fact in pending:
-        text = json.dumps(" ".join(fact["text"].split())[:160], ensure_ascii=False)
         view_id = fact["visual_group_id"]
         scope = aliases.get(view_id, view_id) if view_id else f'P{fact["page_number"]}'
         source_id = fact["fact_id"]
         if fact.get("coordinate_basis") == "unlocalized":
             scope += f' image={fact.get("source_image_id") or "?"} (context only; text position unknown)'
-        if not append(f'{scope} [{source_id}] {fact["kind"]} {text}', source_id):
-            result.append("Additional readings are retained in the source record.")
-            break
+        if compact:
+            header = (scope, fact["kind"])
+            if header != previous:
+                result.append(f'{scope} {fact["kind"]}')
+            result[-1] += f' {source_id}={quote(fact)}'
+            previous = header
+        else:
+            result.append(f'{scope} [{source_id}] {fact["kind"]} {quote(fact)}')
+        shown.add(source_id)
     return "\n".join(result)
 
 

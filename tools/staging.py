@@ -37,6 +37,8 @@ def build_pages(dest, env):
     html = replace_checked((source / "index.html").read_text(), LIVE_CORE, CORE, count=3)
     if "https://app.costerly.ai" in html:
         raise ValueError("Found production URL in staging shell")
+    html = replace_checked(html, "<title>costerly.ai</title>", "<title>s.costerly.ai</title>")
+    html = replace_checked(html, "/favicon-large.svg?v=2", "/favicon-staging.svg", count=2)
     manifest = json.loads((source / "version.json").read_text())
     manifest["commit"] = sha
     # Only the QA project's function receives these bindings. No fallback to
@@ -60,6 +62,12 @@ def build_pages(dest, env):
     shutil.copytree(source, dest, ignore=shutil.ignore_patterns("functions"))
     shutil.copytree(source / "functions", dest.parent / "functions")
     (dest / "index.html").write_text(html)
+    (dest / "favicon-staging.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+        '<title>s.costerly.ai</title><rect width="32" height="32" rx="7" fill="#8047c7"/>'
+        '<text x="16" y="24" text-anchor="middle" font-family="Arial,sans-serif" '
+        'font-size="31" font-weight="700" fill="white">s</text></svg>\n'
+    )
     (dest.parent / "functions/api/runtime-events.js").write_text(fn)
     (dest / "version.json").write_text(json.dumps(manifest) + "\n")
 

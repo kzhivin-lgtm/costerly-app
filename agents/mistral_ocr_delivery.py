@@ -230,6 +230,10 @@ class MistralOCRStage:
             if phase and state in _TRACE_STATES:
                 audit["phase"] = phase
                 audit["phases"].setdefault(phase, {})[state] = elapsed()
+                # Start the response grace period after the upload, not while
+                # competing for bandwidth. The overall HTTP deadline is unchanged.
+                if sent is not None and phase == "request_body" and state == "complete":
+                    sent.set()
 
         try:
             if not self._api_key:
@@ -254,8 +258,6 @@ class MistralOCRStage:
                 async with asyncio.timeout(timeout_seconds):
                     audit["phase"] = "waiting_for_connection"
                     audit["request_dispatched"] = True
-                    if sent is not None:
-                        sent.set()
                     response = await self._client.send(request, stream=True)
                     try:
                         audit["response_headers_received"] = True

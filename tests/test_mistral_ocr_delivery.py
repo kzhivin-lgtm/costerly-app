@@ -436,6 +436,7 @@ def test_stalled_headers_get_at_most_one_identical_annotated_request(monkeypatch
 
     async def handler(request):
         bodies.append(request.content)
+        await request.extensions["trace"]("http11.send_request_body.complete", {})
         if slow_first and len(bodies) == 1:
             await asyncio.sleep(1)
         return ocr_response()
@@ -461,6 +462,22 @@ def test_slow_body_after_headers_is_not_duplicated(monkeypatch):
             yield ocr_response().content
 
     install_mock(monkeypatch, lambda req: httpx.Response(200, stream=SlowBody()))
+    monkeypatch.setattr(delivery, "_HEADER_HEDGE_SECONDS", .01)
+    with delivery.MistralOCRStage(1, 1) as stage:
+        stage.submit(0, "p.png", b"page", delivery.OCR_PROFILE_ANNOTATED_PAGE)
+        assert len(stage.collect()) == 1
+    assert stage.delivery["request_count"] == 1
+
+
+def test_long_upload_does_not_start_a_second_upload(monkeypatch):
+    async def handler(request):
+        trace = request.extensions["trace"]
+        await trace("http11.send_request_body.started", {})
+        await asyncio.sleep(.05)
+        await trace("http11.send_request_body.complete", {})
+        return ocr_response()
+
+    install_mock(monkeypatch, handler)
     monkeypatch.setattr(delivery, "_HEADER_HEDGE_SECONDS", .01)
     with delivery.MistralOCRStage(1, 1) as stage:
         stage.submit(0, "p.png", b"page", delivery.OCR_PROFILE_ANNOTATED_PAGE)

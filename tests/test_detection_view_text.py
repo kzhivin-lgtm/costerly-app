@@ -192,13 +192,14 @@ def test_page_ocr_preserves_annotations_and_ordinary_text_in_one_coordinate_fram
     ]
 
 
-def test_page_reading_caps_only_the_prompt():
+def test_membership_preserves_all_rows_and_full_literals():
     readings = [fact(str(i), f"Mark {i} " + "evidence " * 100, box(120, 45, 135, 60)) for i in range(180)]
     rows = classify_page_readings([group("v", box(10, 10, 90, 90))], [], readings)
     handoff = format_supplemental_membership(rows, [])
     assert len(rows) == len(readings)
     assert all(row["location"] == "outside_views" for row in rows)
-    assert "Additional readings are retained" in handoff
+    assert len(handoff) > 16000
+    assert all(f'[{r["fact_id"]}] text "{r["text"].strip()}"' in handoff for r in rows)
 
 
 def test_annotation_scope_is_independent_of_membership_and_survives_estimation_handoff():

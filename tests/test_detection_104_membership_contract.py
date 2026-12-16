@@ -24,6 +24,30 @@ def test_compact_wire_rejects_foreign_evidence_and_keeps_long_pair_allowlists():
         validate_compact_membership_references({"objects": [{"source_fact_ids": ["SF00999"]}]}, allowed)
 
 
+@pytest.mark.parametrize("size", [95, 96, 97])
+@pytest.mark.parametrize("stage", ["primary", "focused", "ownership"])
+def test_review_token_count_uses_stream_grammar_without_changing_evidence(size, stage):
+    from copy import deepcopy
+    from agents.anthropic_adapter import CLAUDE_HAIKU_MODEL, _prepare_stream_request
+
+    ids = [f"SF{i:05}" for i in range(size)]
+    field = {"type": "array", "items": {"type": "string", "enum": ids}}
+    schema = {"type": "object", "properties": {"source_fact_ids": field}}
+    call = {"model": CLAUDE_HAIKU_MODEL, "temperature": 0,
+            "output_config": {"format": {"type": "json_schema", "schema": schema}}}
+    original = deepcopy(call)
+    wire, allowed = _prepare_stream_request(call, membership_stage=stage)
+    compact = stage in {"primary", "focused"} and size >= 96
+    assert call == original
+    assert "temperature" not in wire and wire["output_config"]["effort"] == "low"
+    sent = wire["output_config"]["format"]["schema"]["properties"]["source_fact_ids"]
+    assert sent["items"].get("enum") == (None if compact else ids)
+    assert bool(allowed) == compact
+    if compact:
+        with pytest.raises(ValueError, match="unauthorized"):
+            validate_compact_membership_references({"source_fact_ids": ["SF99999"]}, allowed)
+
+
 def test_admitted_split_pairs_need_a_local_witness_and_preserve_negative_links():
     crops = {key: b"jpeg" for key in ("a", "b", "c", "d")}
     row = {"group_id_a": "b", "group_id_b": "c", "same_page": False, "dimension_similarity_score": 61.25}
