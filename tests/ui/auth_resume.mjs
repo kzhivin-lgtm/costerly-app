@@ -146,6 +146,8 @@ try{
  assert.equal(await signupCore.getByRole('checkbox',{name:termsLabel}).isChecked(),true);
  await signupCore.getByRole('button',{name:'Create Company Account',exact:true}).click();
  await signupCore.getByText(registrationFailure,{exact:true}).waitFor({timeout:10000});
+ // The error can render before the transition copy of the form is removed.
+ await signupCore.locator('#costerly-auth-sign-in-shell').waitFor({state:'detached',timeout:2000});
  assert.equal(await signupCore.getByLabel('Your company name',{exact:true}).inputValue(),'Fixture workshop');
  settings({build:firstBuild,signup_code_flow:true});
  await signupCore.getByRole('button',{name:'Create Company Account',exact:true}).click();
