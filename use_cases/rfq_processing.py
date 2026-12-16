@@ -1455,7 +1455,16 @@ def _latest_runtime_timings(usage_df: pd.DataFrame) -> dict[str, float] | None:
             or str(event.get("operation") or "") == "locked_object_naming_deferred"
         )
 
-    detection_events = [event for event in usage_events if not is_naming_event(event)]
+    # Match the initial File Review receipt (main OCR + Detection, then Naming).
+    # The same run ledger also holds comparison OCR, identity and later estimates.
+    detection_events = [
+        event for event in usage_events
+        if not is_naming_event(event) and (
+            event.get("operation") == "document_ocr"
+            or event.get("agent_name") == "detection"
+            or str(event.get("operation") or "").startswith("rfq_detection")
+        )
+    ]
     detection_cost = _usage_cost_total(detection_events)
     naming_cost = _usage_cost_total([event for event in usage_events if is_naming_event(event)])
     naming_status = "pending"

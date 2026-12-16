@@ -6,6 +6,7 @@ import json
 import re
 
 from agents.detection_cross_sheet import printed_item_marks
+from agents.detection_shared_sources import CALLOUT_RULE
 from agents.schemas.detection_registry_schema import requires_technical_attachment
 
 # Bound the extra work by items and views, independent of the document's page count.
@@ -14,7 +15,8 @@ MAX_VIEWS = 6
 MAX_LOCAL_FACTS = 40  # Plus at most one verified adjacent caption.
 OWNER_ROLES = ("depiction", "component", "reference", "other", "uncertain")
 REPEAT_KINDS = {"plan_view", "plan", "technical_drawing", "detail", "detail_view"}
-RULE = """Read the title block: establish which fabricated item the item-number field designates.
+RULE = CALLOUT_RULE + """
+Read the title block: establish which fabricated item the item-number field designates.
 In Hebrew, מספר פריט / מספר הפריט / מס׳ פריט / מס' פריט identify the item.
 מספר פריטים and כמות are quantity. מספר גיליון is a sheet number.
 תיאור פריט / תאור פריט is the description. מיקום פריט is the location.
@@ -164,6 +166,50 @@ def orient_image(block, turn):
         out = BytesIO()
         upright.convert("RGB").save(out,format="JPEG",quality=90)
         return {**block,"source":{**source,"media_type":"image/jpeg","data":base64.b64encode(out.getvalue()).decode("ascii")}}
+
+
+def add_reference_plans(images, pairs, pages, directions):
+    """Carry the parent's plan pixels into a local review, outside its answer slots."""
+    seen = set()
+    included = []
+    for label, image in pairs:
+        match = re.fullmatch(r"Reference plan (.+), PDF page (\d+)", label["text"])
+        if not match or int(match[2]) not in pages:
+            continue
+        page = int(match[2])
+        key = page, match[1]
+        if key in seen:
+            continue
+        seen.add(key)
+        slot = f"R{len(included) + 1}"
+        images.extend(({"type": "text", "text": f"Reference plan {slot} on sheet {page}, context only"},
+                       orient_image(image, upright_turn(directions, page))))
+        included.append({"source": match[1], "page": page, "slot": slot})
+    return included
+
+
+def plan_continuity_questions(members, pages, kinds, by_id, references, catalog):
+    """Only ask about intersecting edges. Never manufacture joins from crop geometry."""
+    from agents.detection_shared_sources import PLAN_KINDS, rectangle
+    from agents.detection_view_coverage import area, overlap
+
+    boxes = {v: (pages[v], kinds[v], rectangle(by_id[v].get("bbox"))) for v in members}
+    sources = {(s["page_number"], s["group_id"]): s for s in catalog.values()}
+    for ref in references:
+        source = sources.get((ref["page"], ref["source"]))
+        if source:
+            boxes[ref["slot"]] = ref["page"], source["representation_kind"], rectangle(source["bbox"])
+    checks = []
+    for a, b in combinations(boxes, 2):
+        page, kind, left = boxes[a]
+        other, other_kind, right = boxes[b]
+        if (a not in members or page != other or not left or not right
+                or PLAN_KINDS.isdisjoint((kind, other_kind))):
+            continue
+        # A nested detail or a second reading of the same frame isn't a continuation.
+        if 0 < overlap(left, right) < min(area(left), area(right)):
+            checks.append([a, b])
+    return checks
 
 
 def counterevidence(row, answer, facts):
@@ -431,6 +477,9 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
                 images.extend((label,orient_image(image,upright_turn(directions,p))))
         if set(members) != visible:
             return [], {**record,"status":"missing_view_pixels"}
+        references = add_reference_plans(images, image_pairs, sheets, directions)
+        if references:
+            record["reference_plan_crops"] = references
         facts = {gid:view_facts(by_id[gid],turns[gid]) for gid in members}
         for gid in members:
             if gid in captions:
@@ -444,6 +493,13 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
                     descriptions[f["page_number"]][f["fact_id"]] = f["text"]
         handoff = json.dumps({"printed_item":mark, "number_fields":{p:marks[p] for p in sorted(sheets)},
                               "description_fields":descriptions, "localized_facts":facts}, ensure_ascii=False)
+        checks = plan_continuity_questions(members, pages, kinds, by_id, references, catalog)
+        if checks:
+            record["plan_continuity_questions"] = checks
+            handoff += ("\nCheck possible continuations " + json.dumps(checks)
+                        + " against the original linework. Overlapping frames are not evidence. "
+                        "Follow a continuous outline or dimension chain before interpreting the callouts. "
+                        "R slots are context only; never assign them or cite them as proof.")
         plans = [hint for p in sorted(sheets)
                  if (hint := context_callouts(p, catalog, captions, readings, fields))
                  and hint["calls"].keys() <= set(members)]

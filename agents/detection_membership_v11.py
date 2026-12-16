@@ -3,6 +3,7 @@ from copy import deepcopy
 import re
 
 from agents.detection_view_text import ANNOTATION_MEMBERSHIP_INSTRUCTION
+from agents.detection_shared_sources import CALLOUT_RULE
 
 # Only the technical decision belongs here. Annotation and render ownership follow separately.
 TECHNICAL_RULE = """# Membership review
@@ -107,7 +108,7 @@ def technical_request(request, *, render_ids=(), conflicts=()):
                    "Use different_objects only for a concrete contradiction. Put all positive "
                    "proof in object_hypotheses, including for same_object.\n")
         prompt += "\n".join(f"A={a}|B={b}" for a, b in conflicts)
-    prompt += "\n\n" + TASK
+    prompt += "\n\n" + TASK + "\n" + CALLOUT_RULE
     if render_ids:
         prompt += " Presentation renders are handled separately. Exclude those IDs from grouping and comparison."
     if "cross_sheet_results" in props:

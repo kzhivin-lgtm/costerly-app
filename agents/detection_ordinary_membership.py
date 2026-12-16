@@ -15,6 +15,7 @@ from threading import Lock
 from agents import anthropic_adapter as adapter
 from agents import detection_membership_coverage as coverage
 from agents.detection_local_context import local_lines
+from agents.detection_shared_sources import CALLOUT_RULE
 from agents.detection_dimension_anchors import dimension_anchors
 from agents.schemas.detection_registry_schema import requires_technical_attachment
 from agents.detection_page_images import render_detection_pdf_view_crops
@@ -34,6 +35,9 @@ ROLE_RULE = (
     "when small or dimensioned. A dimensioned top view centered on a particular fabricated unit remains "
     "object evidence when room walls or doors also appear. For a room-scale plan with identifiable product "
     "footprints keep its plan representation so Membership can attach local product evidence. A crop's boundary by itself cannot create a new depiction. "
+    "For a partial plan, trace continuous returns and dimension chains beyond the crop. "
+    "Do not require an isolated freestanding item. A plan of the fabricated run itself can show "
+    "its own projection arrows. An arrow or location alone is not fabrication evidence. "
     "Keep each visual_witness to one sentence of at most 150 characters.\n\n"
 )
 PRIMARY_RULE = """Compare every queued pair using identifiers, topology,
@@ -129,7 +133,7 @@ def ordered_inventory(request):
 def primary_request(request, *, views=None, conflict_matrix=None):
     """Combined review for conflicts or renders with no local technical owner."""
     prepared = ordered_inventory(request)
-    prompt = load_detection_v5_review_prompt() + "\n\n" + PRIMARY_RULE
+    prompt = load_detection_v5_review_prompt() + "\n\n" + PRIMARY_RULE + "\n" + CALLOUT_RULE
     local_renders = same_sheet_render_ids(prepared, views=views)
     if local_renders:
         prompt += (
@@ -314,7 +318,7 @@ def batch_request(request, pages, views):
         for block in (label, image)
     ]
     prepared["messages"][0]["content"] = [*images, {"type": "text", "text": "\n".join(lines)}]
-    prepared["system"] = [{"type": "text", "text": PAIR_RULE}]
+    prepared["system"] = [{"type": "text", "text": PAIR_RULE + "\n" + CALLOUT_RULE}]
     schema = prepared["output_config"]["format"]["schema"]
     original = schema["properties"]
     hypothesis = original["object_hypotheses"]["items"]["properties"]
@@ -950,7 +954,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 lines.append("Confirmed group: " + ", ".join(members))
         lines.append(dimensional_review_context(usage, canonical_ids, views, requested, page, marked))
         prepared["messages"][0]["content"] = [*images, {"type": "text", "text": "\n".join(lines)}]
-        prepared["system"] = [{"type": "text", "text": LOCAL_RULE}]
+        prepared["system"] = [{"type": "text", "text": LOCAL_RULE + "\n" + CALLOUT_RULE}]
         prepared["output_config"]["format"]["schema"] = schema
         decisions = {pair: {"page": page, "views": list(pair), "reason": reason, "status": "missing"}
                      for pair, reason in questions.items()}

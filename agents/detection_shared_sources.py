@@ -9,6 +9,18 @@ PLAN_KINDS = frozenset({"plan_view", "location_plan", "architectural_plan", "flo
 TARGETS = ("outline", "leader_endpoint", "matching_projection", "label_only", "unresolved")
 
 
+# Shared by technical Membership and its existing follow-ups. A drawing
+# reference answers "which view?", not "which product?".
+CALLOUT_RULE = """Trace view references before deciding product identity. A letter, number or symbol
+beside a viewing arrow, section cut or detail leader points to a drawing, not an item number.
+Match its tag, direction and location to the target caption in the indicated sheet or local scope.
+Use the pixels when OCR is incomplete. Repeated or ambiguous tags alone establish no link.
+If a plan spans crops, follow continuous outlines, returns and dimension chains on the overview.
+One plan can locate several products. Different directions can depict one assembly. Check each
+view's construction and authored product assignment independently. A reference plan supplies
+context only, never a technical endpoint, proof ID, quantity or standalone product."""
+
+
 def valid_bounds(coords):
     return (isinstance(coords, list) and len(coords) == 4
             and all(type(v) is int and 0 <= v <= 1000 for v in coords)
