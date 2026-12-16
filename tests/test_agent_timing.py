@@ -1308,9 +1308,9 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     } for index in range(1, source_count + 1)]
     issued = {fact["fact_id"] for fact in facts}
 
-    def compact_inventory(page_readings, annotations, *, aliases=None, shown_fact_ids=None):
-        # Isolate the schema boundary from the text formatter's own character
-        # budget. Every injected visible ID belongs to the real test inventory.
+    def compact_inventory(page_readings, annotations, *, aliases=None, shown_fact_ids=None, compact=False):
+        # Exercise the complete issued inventory independently of its text encoding.
+        assert isinstance(compact, bool)
         assert {row["fact_id"] for row in page_readings} == issued
         shown_fact_ids.update(issued)
         return "SOURCE REFERENCES: " + " ".join(sorted(issued))
