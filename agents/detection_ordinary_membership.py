@@ -16,6 +16,7 @@ from agents import anthropic_adapter as adapter
 from agents import detection_membership_coverage as coverage
 from agents.detection_local_context import local_lines
 from agents.detection_dimension_anchors import dimension_anchors
+from agents.schemas.detection_registry_schema import requires_technical_attachment
 from agents.detection_page_images import render_detection_pdf_view_crops
 from agents.detection_view_text import ANNOTATION_MEMBERSHIP_INSTRUCTION
 from agents.prompt_loader import load_detection_v5_review_prompt
@@ -244,6 +245,8 @@ def focused_page_questions(usage, views, canonical, queue, components):
     disputed = {frozenset(canonical.get(v, v) for v in issue["endpoints"])
                 for issue in usage.get("scoped_reference_issues", ())
                 if issue.get("reason") == "third_witness_is_endpoint"}
+    page_counts = Counter(p for v, (p, kind) in views.items()
+                          if canonical.get(v) in owners and not requires_technical_attachment(kind))
     questions = defaultdict(dict)
     for left, right in sorted(sorted(pair) for pair in queue):
         a, b = canonical.get(left), canonical.get(right)
@@ -254,7 +257,7 @@ def focused_page_questions(usage, views, canonical, queue, components):
             continue
         page, kind = views[left]
         other_page, other_kind = views[right]
-        if page != other_page or "presentation_render" in (kind, other_kind):
+        if page != other_page or any(map(requires_technical_attachment, (kind, other_kind))):
             continue
         row = dimensions.get(endpoints, {})
         if endpoints in projection_pairs:
@@ -263,6 +266,8 @@ def focused_page_questions(usage, views, canonical, queue, components):
             reason = "Corresponding measured spans"
         elif row.get("pixel_outline", {}).get("match") or row.get("pixel_horizontal_span", {}).get("match"):
             reason = "Corresponding drawn outline"
+        elif len(marks.get(page, marks.get(str(page), []))) == 1 and page_counts[page] == 2:
+            reason = "Single printed product mark and two object views"
         elif len(marks.get(page, marks.get(str(page), []))) == 1 and kind != other_kind:
             reason = "Single printed product mark and complementary projections"
         else:
@@ -598,7 +603,19 @@ def apply_coverage_reply(payload, answer, ids, scope, candidates, info, *, canon
     return payload
 
 
-def group_overrides(records, negatives, forbidden):
+def focused_exclusions(decisions, canonical):
+    different, references = set(), set()
+    for row in decisions:
+        if row.get("status") != "answered":
+            continue
+        verdict = row.get("verdict")
+        if verdict in {"different", "reference"}:
+            pair = tuple(sorted(canonical[v] for v in row["views"]))
+            (references if verdict == "reference" else different).add(pair)
+    return different | references, different - references
+
+
+def group_overrides(records, negatives, forbidden, *, different_pairs=frozenset()):
     """A pair verdict only yields inside a jointly inspected, independently grounded group."""
     from itertools import combinations
 
@@ -613,7 +630,13 @@ def group_overrides(records, negatives, forbidden):
         nodes = {v for link in links for v in edge_endpoints(link)}
         for group in adapter.derive_detection_proof_components(links, visual_group_ids=nodes):
             if len(group) < 3:
-                continue
+                # Only the very same pair can reopen a "different" verdict.
+                # No transitive, shared-source or reference-only exception.
+                pair = tuple(sorted(group))
+                if pair not in different_pairs or not any(
+                    tuple(sorted(link)) == pair for link in record.get("independent_pairs", ())
+                ):
+                    continue
             rows = [record["views"][v] for v in group]
             if (any(r["role"] not in {"depiction", "component"} or not r.get("fact")
                     or not r.get("feature", "").strip() for r in rows)
@@ -882,7 +905,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         return result
 
     focused_decisions = []
-    negatives = set()
+    negatives, different_pairs = set(), set()
     proposal_context = {}
     deferred_focus = []
     technical_only = is_technical_request(request)
@@ -1123,8 +1146,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                     jobs.append((page, {pair: questions[pair] for pair in pairs[start:start+FOCUSED_LIMIT]}))
             with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
                 local = list(pool.map(review_local, jobs))
-            negatives = {tuple(sorted(canonical_ids[v] for v in row["views"])) for row in focused_decisions
-                         if row.get("status") == "answered" and row.get("verdict") in {"different", "reference"}}
+            negatives, different_pairs = focused_exclusions(focused_decisions, canonical_ids)
             facts = []
             for rows in local:
                 for hypothesis in rows:
@@ -1196,7 +1218,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         for row in (audit(final).get("v7_14_conflict_membership") or {}).get("decisions", ())
         if row["disposition"] == "different_objects"
     }
-    overrides = group_overrides(item_audit, negatives, hard_conflicts)
+    overrides = group_overrides(item_audit, negatives, hard_conflicts, different_pairs=different_pairs)
     if item_edges or forbidden:
         saved_payload, saved_semantics, saved_merge = final_recipe
         def merge_item_edges(dimensions, semantics, prior_merge=saved_merge, **kwargs):

@@ -6,6 +6,7 @@ import json
 import re
 
 from agents.detection_cross_sheet import printed_item_marks
+from agents.schemas.detection_registry_schema import requires_technical_attachment
 
 # Bound the extra work by items and views, independent of the document's page count.
 MAX_REVIEWS = 4
@@ -13,8 +14,6 @@ MAX_VIEWS = 6
 MAX_LOCAL_FACTS = 40  # Plus at most one verified adjacent caption.
 OWNER_ROLES = ("depiction", "component", "reference", "other", "uncertain")
 REPEAT_KINDS = {"plan_view", "plan", "technical_drawing", "detail", "detail_view"}
-TECHNICAL = {"technical_drawing", "plan_view", "plan", "elevation", "front_elevation", "section", "section_view",
-             "detail", "detail_view", "technical_detail", "left_elevation", "right_elevation", "interior_view", "bottom_view", "side_elevation", "rear_elevation"}
 RULE = """Read the title block: establish which fabricated item the item-number field designates.
 In Hebrew, מספר פריט / מספר הפריט / מס׳ פריט / מס' פריט identify the item.
 מספר פריטים and כמות are quantity. מספר גיליון is a sheet number.
@@ -348,11 +347,16 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
         return [], []
     directions = directions or {}
     marks = printed_item_marks(usage["drawing_text"]["page_readings"])
-    pages = {canonical[v]: p for v, (p, kind) in views.items() if v in canonical and kind in TECHNICAL}
+    # The frozen inventory and proof graph already identify object views.
+    # A projection label (including unknown) is not an ownership decision.
+    by_id = {v["visual_group_id"]: v for v in usage["view_evidence_packages"]}
+    pages = {canonical[v]: p for v, (p, kind) in views.items()
+             if v in canonical and canonical[v] in by_id
+             and by_id[canonical[v]].get("evidence_class") in (None, "object_evidence")
+             and not requires_technical_attachment(kind)}
     kinds = {canonical[v]: kind for v, (_, kind) in views.items() if v in canonical}
     verified_details = {canonical.get(row["view"], row["view"])
                         for row in usage.get("detail_parent_checks", []) if row["status"] == "verified"}
-    by_id = {v["visual_group_id"]: v for v in usage["view_evidence_packages"]}
     captions = usage.get("drawing_text", {}).get("exterior_captions", {})
     owners = {v: tuple(c["visual_group_ids"]) for c in usage["proof_graph_components"] for v in c["visual_group_ids"]}
     item_pages = defaultdict(set)
@@ -526,6 +530,14 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
             for v in merged:
                 linked[v] = merged
         record["accepted_pairs"] = [[e["group_id_a"],e["group_id_b"]] for e in edges]
+        # Stronger standard for reversing a negative pair. A number field,
+        # or one inscription visible in both crops, isn't independent proof.
+        number_ids = {marks[p][0][k] for p in sheets for k in ("label_ref", "value_ref")}
+        record["independent_pairs"] = [
+            [a, b] for a, b in record["accepted_pairs"]
+            if all(bindings[v]["fact"] not in number_ids and bindings[v]["fact"] not in facts[other]
+                   for v, other in ((a, b), (b, a)))
+        ]
         return edges, record
 
     with ThreadPoolExecutor(max_workers=min(2,len(queue))) as pool:
