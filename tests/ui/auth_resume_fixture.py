@@ -151,8 +151,12 @@ def configure_signup_code_flow():
  auth.require_public_invitation_request=lambda:None
  auth.invitation_from_url=lambda:invitation
  auth.legal_consent_enabled=lambda:True
- auth.company_mail_configured=lambda:True
- auth.current_legal_documents=lambda _client:object()
+ auth.company_mail_configured=lambda:not settings().get('mail_unavailable')
+ def documents(_client):
+  if settings().get('documents_unavailable'):
+   raise RuntimeError('No published registration documents')
+  return object()
+ auth.current_legal_documents=documents
  admin=SyncGoTrueAdminAPI(url='https://auth.fixture.invalid',http_client=httpx.Client(transport=httpx.MockTransport(auth_response)))
  auth._server_client=lambda:SimpleNamespace(auth=SimpleNamespace(admin=admin),rpc=signup_rpc,table=signup_table)
  auth.record_pending_registration=record_signup
@@ -174,8 +178,11 @@ if settings().get('signup_code_flow'):
  invitation=configure_signup_code_flow()
  apply_base_css()
  if current is None:
-  auth.render_login_or_signup(invitation)
-  _signal_ready(trace,'login')
+  if st.query_params.get('invite') != invitation.token:
+   invitation=None
+  if not runtime_app._show_invalid_invitation(trace,invitation):
+   auth.render_login_or_signup(invitation)
+   _signal_ready(trace,'login')
  else:
   if current.company_id is None:
    def complete(_client, user_id):

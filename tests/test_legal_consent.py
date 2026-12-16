@@ -182,6 +182,29 @@ def _render_join_company_setup():
     )
 
 
+@pytest.mark.parametrize("kind", ["create", "join"])
+def test_unavailable_terms_prevent_registration_but_return_for_embed_ready(monkeypatch, kind):
+    def unavailable(_client):
+        raise RuntimeError("No published documents")
+
+    monkeypatch.setattr(company_auth, "legal_consent_enabled", lambda: True)
+    monkeypatch.setattr(company_auth, "_server_client", lambda: object())
+    monkeypatch.setattr(company_auth, "current_legal_documents", unavailable)
+
+    def render(invitation_kind):
+        from state import company_auth
+        import streamlit as st
+
+        company_auth.render_login_or_signup(company_auth.InvitationContext(invitation_kind, "A" * 43))
+        st.session_state.returned_to_caller = True
+
+    app = AppTest.from_function(render, args=(kind,)).run()
+    assert not app.exception
+    assert app.session_state["returned_to_caller"]
+    assert [e.value for e in app.error] == [company_auth.REGISTRATION_ERROR]
+    assert not app.text_input and not app.button
+
+
 def test_new_registration_shows_terms_before_the_only_submit(monkeypatch):
     monkeypatch.setattr(company_auth, "legal_consent_enabled", lambda: True)
     monkeypatch.setattr(company_auth, "current_legal_documents", lambda _client: _documents())
@@ -282,6 +305,72 @@ def test_one_accepted_signup_advances_directly_to_verification(monkeypatch):
     assert "Confirm Your Email" in rendered
     assert app.text_input(key="signup_verification_code").value == ""
     assert not any(b.label == "Create Company Account" for b in app.button)
+
+
+@pytest.mark.parametrize("render, button", [
+    (_render_company_registration, "Create Company Account"),
+    (_render_member_registration, "Create account"),
+])
+def test_mail_configuration_error_is_not_a_field_error(monkeypatch, render, button):
+    kind, token = ("create", "A") if render == _render_company_registration else ("join", "B")
+    invite = company_auth.InvitationContext(kind, token * 43)
+    monkeypatch.setattr(company_auth, "legal_consent_enabled", lambda: True)
+    monkeypatch.setattr(company_auth, "current_legal_documents", lambda client: _documents())
+    monkeypatch.setattr(company_auth, "_server_client", lambda: object())
+    monkeypatch.setattr(company_auth, "invitation_from_url", lambda: invite)
+    monkeypatch.setattr(company_auth, "require_public_invitation_request", lambda: None)
+    monkeypatch.setattr(company_auth, "company_mail_configured", lambda: False)
+    app = AppTest.from_function(render).run()
+    if kind == "create":
+        app.text_input(key="signup_company_name").set_value("Example")
+    app.text_input(key="signup_email").set_value("example@example.com")
+    app.text_input(key="signup_password").set_value("Password123")
+    app.text_input(key="signup_password_confirm").set_value("Password123")
+    app.checkbox[0].check()
+    next(b for b in app.button if b.label == button).click().run()
+    assert not app.exception
+    assert "Sorry, something went wrong. Please try again later" in "".join(
+        item.value for item in app.markdown
+    )
+    key = "company_creation_error" if kind == "create" else "company_join_error"
+    assert set(app.session_state[key]) == {"service"}
+
+
+@pytest.mark.parametrize("code, field", [
+    ("weak_password", "password"), ("email_address_invalid", "email"),
+    ("over_request_rate_limit", "service"), ("email_exists", "service"),
+    ("user_already_exists", "service"), ("unknown", "service"),
+])
+def test_verified_registration_does_not_expose_provider_errors_or_claim_email_taken(code, field):
+    exc = AuthApiError("private provider message", 422, code)
+    feedback = company_auth._registration_feedback(exc, verified=True)
+    assert set(feedback) == {field}
+    assert "private provider message" not in feedback[field]
+    assert "already has a login" not in feedback[field]
+    if field == "service":
+        assert feedback[field] == "Sorry, something went wrong. Please try again later"
+
+
+@pytest.mark.parametrize("creation, member", [
+    ([], []),
+    ([{"used_at": "2026-01-01"}], []),
+    ([], [{"used_at": "2026-01-01", "expires_at": "2099-01-01T00:00:00Z"}]),
+    ([], [{"used_at": None, "expires_at": "2020-01-01T00:00:00Z"}]),
+])
+def test_invalid_invitations_have_no_registration_context(monkeypatch, creation, member):
+    from unittest.mock import Mock
+
+    server = Mock()
+    rows = {"company_creation_invites": creation, "company_member_invites": member}
+    def table(name):
+        query = Mock()
+        query.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = rows[name]
+        return query
+
+    server.table.side_effect = table
+    monkeypatch.setattr(company_auth, "_server_client", lambda: server)
+    monkeypatch.setattr(company_auth, "st", SimpleNamespace(query_params={"invite": "A" * 43}))
+    assert company_auth.invitation_from_url() is None
 
 
 def test_missing_code_delivery_never_creates_a_pending_registration(monkeypatch):

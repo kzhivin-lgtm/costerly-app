@@ -15,7 +15,7 @@ const server=createServer((req,res)=>{
  if(req.url.startsWith('/api/'))return res.writeHead(202).end();
  if(req.url.startsWith('/version.json')){versionReads++;return res.writeHead(404).end();}
  const requestPath=new URL(req.url,'http://localhost').pathname;
- if(requestPath!=='/'&&!/^\/start\/[A-Za-z0-9_-]{43}$/.test(requestPath))return res.writeHead(204).end();
+ if(requestPath!=='/'&&!/^\/(?:start|join)\//.test(requestPath))return res.writeHead(204).end();
  deliveries++;
  const build=JSON.parse(readFileSync(config,'utf8')).build;
  const html=source.replaceAll(firstBuild,build).replace('data-src="https://core.costerly.ai/?embed=true"','data-src="http://127.0.0.1:8789/?embed=true"');
@@ -109,19 +109,45 @@ try{
  const filenameText=await checkFilenameText(browser);
  const memberLogout=await checkMemberLogout(browser,firstBuild);
 
- settings({build:firstBuild,signup_code_flow:true});
+ settings({build:firstBuild,signup_code_flow:true,documents_unavailable:true});
  const signupContext=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
  const signupPage=await signupContext.newPage();
  const signupCore=signupPage.frameLocator('#costerly-app-frame');
  const invitePath='/start/'+'A'.repeat(43);
+ const registrationFailure='Sorry, something went wrong. Please try again later';
+ for (const [path,width] of [['/start/'+'B'.repeat(43),1280],['/join/invalid',390],['/?invite=',390]]) {
+  await signupPage.setViewportSize({width,height:844});
+  await signupPage.goto('http://127.0.0.1:8797'+path);
+  await signupPage.locator('#app-loading-mask.is-hidden').waitFor({state:'attached',timeout:10000});
+  const splash=signupCore.locator('#invalid-invitation');
+  await splash.getByText('This invitation is no longer valid',{exact:true}).waitFor();
+  await splash.getByText('Ask the sender for a new link',{exact:true}).waitFor();
+  assert.equal(await signupCore.locator('input:visible').count(),0);
+  assert.equal(await splash.evaluate(n=>n.scrollWidth<=n.clientWidth),true);
+  const mark=await splash.locator('img').boundingBox();
+  const title=await splash.getByText('This invitation is no longer valid',{exact:true}).boundingBox();
+  assert.ok(width<600 ? mark.y+mark.height<title.y : mark.x+mark.width<title.x);
+  if(path!=='/?invite=')await signupPage.screenshot({path:process.env.COSTERLY_UI_REPORT_DIR+'/invite-'+width+'.png'});
+ }
+ await signupPage.setViewportSize({width:1280,height:900});
  await signupPage.goto('http://127.0.0.1:8797'+invitePath);
+ await signupCore.getByText(registrationFailure,{exact:true}).waitFor();
+ await signupPage.locator('#app-loading-mask.is-hidden').waitFor({state:'attached',timeout:10000});
+ assert.equal(await signupCore.getByRole('button',{name:'Create Company Account'}).count(),0);
+ settings({build:firstBuild,signup_code_flow:true,mail_unavailable:true});
+ await signupPage.reload();
  await signupCore.getByLabel('Your company name',{exact:true}).fill('Fixture workshop');
+ assert.equal(await signupCore.getByText(registrationFailure,{exact:true}).count(),0);
  await signupCore.getByLabel('Email',{exact:true}).fill('owner@example.invalid');
  await signupCore.getByLabel('Password',{exact:true}).fill('Example123');
  await signupCore.getByLabel('Confirm Password',{exact:true}).fill('Example123');
  const termsLabel='I have read and agree to the Terms of Service';
  await signupCore.getByText(termsLabel,{exact:true}).click();
  assert.equal(await signupCore.getByRole('checkbox',{name:termsLabel}).isChecked(),true);
+ await signupCore.getByRole('button',{name:'Create Company Account',exact:true}).click();
+ await signupCore.getByText(registrationFailure,{exact:true}).waitFor({timeout:10000});
+ assert.equal(await signupCore.getByLabel('Your company name',{exact:true}).inputValue(),'Fixture workshop');
+ settings({build:firstBuild,signup_code_flow:true});
  await signupCore.getByRole('button',{name:'Create Company Account',exact:true}).click();
  const codeInput=signupCore.getByLabel('Verification code',{exact:true});
  await codeInput.waitFor();

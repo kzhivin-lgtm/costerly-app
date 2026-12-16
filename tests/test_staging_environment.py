@@ -49,10 +49,10 @@ def test_pages(tmp_path):
     assert json.loads((out / "version.json").read_text())["commit"] == SHA
     html = (out / "index.html").read_text()
     assert staging.LIVE_CORE not in html and html.count(staging.CORE) == 3
-    assert "<title>s.costerly.ai</title>" in html
+    assert "<title>costerly.ai</title>" in html
     assert html.count('href="/favicon-staging.svg"') == 2
     icon = ElementTree.parse(out / "favicon-staging.svg")
-    assert icon.findtext("{http://www.w3.org/2000/svg}title") == "s.costerly.ai"
+    assert icon.findtext("{http://www.w3.org/2000/svg}title") == "costerly.ai"
     assert icon.findtext("{http://www.w3.org/2000/svg}text") == "s"
     assert "<title>costerly.ai</title>" in (staging.ROOT / "cloudflare/index.html").read_text()
     assert not (out / "functions").exists()

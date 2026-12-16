@@ -20,7 +20,9 @@ from observability.runtime import (
 )
 from state.session import init_state, get_company_id
 from ui.screen_transition import screen_transition_marker_html
+from ui.layout import render_invalid_invitation
 from state.company_auth import (
+    REGISTRATION_ERROR,
     company_auth_enabled,
     current_company_access,
     invalidate_company_access,
@@ -412,6 +414,15 @@ def _offer_access_retry(exc, trace):
     _signal_ready(trace, "company_access_retry")
 
 
+def _show_invalid_invitation(trace, invitation) -> bool:
+    if invitation is not None or "invite" not in st.query_params:
+        return False
+    trace.set_screen("invitation_error")
+    render_invalid_invitation()
+    _signal_ready(trace, "invitation_error")
+    return True
+
+
 def main() -> None:
     if redirect_core_entry():
         return
@@ -561,7 +572,7 @@ def main() -> None:
                 status="error",
                 metadata={"error_type": type(exc).__name__},
             )
-            st.error(f"Company access is unavailable: {exc}")
+            st.error(REGISTRATION_ERROR if "invite" in st.query_params else f"Company access is unavailable: {exc}")
             _signal_ready(trace, "company_access_error")
             return
         if st.session_state.get("auth_recovery_mode"):
@@ -575,6 +586,8 @@ def main() -> None:
         if access is None:
             # A session can expire after the browser has painted upload progress.
             clear_upload_processing_shell()
+            if _show_invalid_invitation(trace, invitation):
+                return
             with trace.span("server.app_header_render"):
                 render_app_header()
             trace.set_screen("login")
@@ -587,10 +600,7 @@ def main() -> None:
                 if _complete_verified_registration(access.user_id):
                     st.rerun()
             except Exception:
-                st.error(
-                    "We couldn't finish setting up your verified account. "
-                    "Contact support if it keeps happening"
-                )
+                st.error(REGISTRATION_ERROR)
                 _signal_ready(trace, "company_setup_error")
                 return
         if access.company_id is None:

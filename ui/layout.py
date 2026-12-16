@@ -51,6 +51,40 @@ def section_heading_html(title: str, *, heading_class: str, mark_class: str = ""
     )
 
 
+def render_invalid_invitation() -> None:
+    """Use the same status layout as the public shell without showing login controls."""
+    st.markdown(
+        """
+        <style>
+        #invalid-invitation {
+            position: fixed; inset: 0 0 46px; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: 14px; padding: 20px;
+            background: #F1EFEF; text-align: center; text-wrap: balance;
+        }
+        #invalid-invitation .invitation-heading {
+            display: flex; align-items: center; justify-content: center; gap: 12px;
+            padding: 0; margin: 0; color: #3B2E48; font: 400 24px/1.18 "IBM Plex Mono", monospace;
+            letter-spacing: -.045em;
+        }
+        #invalid-invitation img { width: 32px; height: 32px; object-fit: contain; transform: scale(1.38); }
+        #invalid-invitation p {
+            margin: 0; color: #67616C; font: 400 17px/1.4 "Space Grotesk", sans-serif;
+            letter-spacing: -.01em;
+        }
+        @media (max-width: 600px) {
+            #invalid-invitation { gap: 12px; }
+            #invalid-invitation .invitation-heading { flex-direction: column; gap: 16px; max-width: 300px; }
+            #invalid-invitation p { font-size: 16px; }
+        }
+        </style>
+        """
+        '<div id="invalid-invitation" role="status">'
+        f'<div class="invitation-heading" role="heading" aria-level="1"><img src="{_workflow_mark_src()}" alt=""><span>This invitation is no longer valid</span></div>'
+        '<p>Ask the sender for a new link</p></div>',
+        unsafe_allow_html=True,
+    )
+
+
 def post_upload_header_html(
     title: str,
     subtitle: str | None = None,

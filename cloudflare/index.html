@@ -405,6 +405,10 @@
         }
         if (inviteToken && /^[A-Za-z0-9_-]{43}$/.test(inviteToken)) {
           appUrl.searchParams.set("invite", inviteToken);
+        } else if (!recoveryPath && !confirmationPath &&
+                   (outerParams.has("invite") || /^\/(?:start|join)\//.test(window.location.pathname))) {
+          // Preserve invitation intent without forwarding malformed user input.
+          appUrl.searchParams.set("invite", "invalid");
         }
         if (recoveryPath) {
           appUrl.searchParams.set("auth_flow", "recovery");

@@ -654,6 +654,32 @@ def sign_up(email: str, password: str, invitation: InvitationContext) -> None:
     sign_in(email, password)
 
 
+class _RegistrationIssue(RuntimeError):
+    """A known signup failure with safe, actionable form copy."""
+
+    def __init__(self, message: str, field: str = "service"):
+        super().__init__(message)
+        self.field = field
+
+
+REGISTRATION_ERROR = "Sorry, something went wrong. Please try again later"
+
+
+def _registration_feedback(exc: Exception, *, verified: bool) -> dict[str, str]:
+    if isinstance(exc, _RegistrationIssue):
+        return {exc.field: str(exc)}
+    if isinstance(exc, ExistingLoginPasswordError):
+        return {"email": EXISTING_EMAIL_REGISTRATION_MESSAGE}
+    if isinstance(exc, AuthApiError):
+        if exc.code == "email_address_invalid":
+            return {"email": EMAIL_ADDRESS_FORMAT_ERROR}
+        if exc.code == "weak_password":
+            return {"password": "Choose a stronger password that meets the requirements above"}
+        if not verified and exc.code in {"email_exists", "user_already_exists"}:
+            return {"email": EXISTING_EMAIL_REGISTRATION_MESSAGE}
+    return {"service": REGISTRATION_ERROR}
+
+
 def begin_verified_sign_up(
     email: str,
     password: str,
@@ -665,7 +691,7 @@ def begin_verified_sign_up(
     """Create an inactive account and preserve its legal registration context."""
     require_public_invitation_request()
     if not valid_invite_token(invitation.token) or invitation_from_url() != invitation:
-        raise PermissionError("A valid invitation link is required.")
+        raise _RegistrationIssue("This invitation is no longer valid. Request a new link")
     if not company_mail_configured():
         raise RuntimeError("Signup code delivery is unavailable")
     server = _server_client()
@@ -673,10 +699,10 @@ def begin_verified_sign_up(
         documents = current_legal_documents(server)
     contact_email = email.strip()
     if contact_email.lower().endswith(f"@{SCOPED_AUTH_DOMAIN}"):
-        raise ValueError("Enter your contact email address")
+        raise _RegistrationIssue("Enter your contact email address", "email")
     token_hash = invite_token_hash(invitation.token)
     if not reserve_company_mail(server, "company_signup", token_hash):
-        raise ValueError("Wait a minute before trying registration again")
+        raise _RegistrationIssue("Wait one minute before requesting another verification code")
     # Each invitation uses its own Auth identity. A new attempt cannot change
     # the password or confirmation token for a different company account.
     user_id, login_email, code = provision_company_credentials(server, contact_email, password)
@@ -696,7 +722,7 @@ def begin_verified_sign_up(
     try:
         send_company_confirmation(contact_email, organization_name, code)
     except Exception:
-        st.session_state.signup_confirmation_error = "We couldn't send the code. Request a new one in a moment"
+        st.session_state.signup_confirmation_error = REGISTRATION_ERROR
 
 
 def _signup_confirmation(invitation: InvitationContext | None) -> SignupConfirmation | None:
@@ -762,10 +788,10 @@ def _submit_signup_code() -> None:
         elif exc.code in {"over_request_rate_limit", "too_many_requests"}:
             st.session_state.signup_confirmation_error = "Too many attempts. Try again in a moment"
         else:
-            st.session_state.signup_confirmation_error = "We couldn't verify the code. Try again in a moment"
+            st.session_state.signup_confirmation_error = REGISTRATION_ERROR
         return
     except Exception:
-        st.session_state.signup_confirmation_error = "We couldn't verify the code. Try again in a moment"
+        st.session_state.signup_confirmation_error = REGISTRATION_ERROR
         return
     clear_auth_session()
     _store_auth_session(response.session)
@@ -792,7 +818,7 @@ def _resend_signup_code() -> None:
             st.session_state.signup_confirmation = replace(signup, code_length=len(code))
         send_company_confirmation(signup.contact_email, signup.organization_name, code)
     except Exception:
-        st.session_state.signup_confirmation_error = "We couldn't send a new code. Try again in a moment"
+        st.session_state.signup_confirmation_error = REGISTRATION_ERROR
         return
     st.session_state.signup_verification_code = ""
     st.session_state.signup_confirmation_notice = "We sent a new verification code"
@@ -833,7 +859,10 @@ def render_signup_confirmation(signup: SignupConfirmation) -> None:
     with st.form("signup_confirmation_code", enter_to_submit=False):
         delivery, resend = st.columns([3, 1], gap="small", vertical_alignment="center")
         with delivery:
-            st.caption(f"Enter the code sent to {signup.contact_email}")
+            if st.session_state.get("signup_confirmation_error") == REGISTRATION_ERROR:
+                st.caption(signup.contact_email)
+            else:
+                st.caption(f"Enter the code sent to {signup.contact_email}")
         with resend:
             st.form_submit_button("send a new code", on_click=_resend_signup_code)
         st.markdown(f'<span data-signup-code-length="{signup.code_length}" hidden></span>', unsafe_allow_html=True)
@@ -984,41 +1013,9 @@ def _submit_company_creation(
             raise RuntimeError("Sign-in session was not returned.")
         if access.company_id is not None:
             raise ExistingLoginPasswordError(EXISTING_EMAIL_REGISTRATION_MESSAGE)
-    except ExistingLoginPasswordError:
+    except Exception as exc:
         _set_registration_form_errors(
-            "company_creation_error",
-            {"email": EXISTING_EMAIL_REGISTRATION_MESSAGE},
-        )
-        return
-    except PermissionError as exc:
-        _set_registration_form_errors(
-            "company_creation_error",
-            {"service": str(exc)},
-        )
-        return
-    except ValueError as exc:
-        _set_registration_form_errors(
-            "company_creation_error",
-            {"service": str(exc)},
-        )
-        return
-    except AuthApiError as exc:
-        message = (
-            EXISTING_EMAIL_REGISTRATION_MESSAGE
-            if exc.code in {"email_exists", "user_already_exists"}
-            else "We couldn't create your login. Check your email and try again."
-        )
-        field = (
-            "email"
-            if exc.code in {"email_exists", "user_already_exists"}
-            else "service"
-        )
-        _set_registration_form_errors("company_creation_error", {field: message})
-        return
-    except Exception:
-        _set_registration_form_errors(
-            "company_creation_error",
-            {"service": "We couldn't create your login. Try again in a moment."},
+            "company_creation_error", _registration_feedback(exc, verified=legal_documents is not None)
         )
         return
     try:
@@ -1074,35 +1071,9 @@ def _submit_company_join(
         join_company_for_user(access, invitation.token)
         if "invite" in st.query_params:
             del st.query_params["invite"]
-    except ExistingLoginPasswordError:
+    except Exception as exc:
         _set_registration_form_errors(
-            "company_join_error",
-            {"email": EXISTING_EMAIL_REGISTRATION_MESSAGE},
-        )
-    except PermissionError as exc:
-        _set_registration_form_errors(
-            "company_join_error",
-            {"service": str(exc)},
-        )
-    except AuthApiError as exc:
-        message = (
-            EXISTING_EMAIL_REGISTRATION_MESSAGE
-            if exc.code in {"email_exists", "user_already_exists"}
-            else "We couldn't create your login. Check your email and try again."
-        )
-        field = (
-            "email"
-            if exc.code in {"email_exists", "user_already_exists"}
-            else "service"
-        )
-        _set_registration_form_errors("company_join_error", {field: message})
-    except Exception:
-        _set_registration_form_errors(
-            "company_join_error",
-            {"service": (
-                "We couldn't finish joining this company. If your login was "
-                "created, sign in using the same link."
-            )},
+            "company_join_error", _registration_feedback(exc, verified=legal_documents is not None)
         )
 
 
@@ -1581,7 +1552,7 @@ def render_login_or_signup(invitation: InvitationContext | None) -> None:
             signup = _signup_confirmation(invitation)
         except Exception:
             _render_auth_heading("Confirm your email")
-            st.error("We couldn't load your registration. Reload the page and try again")
+            st.error(REGISTRATION_ERROR)
             return
         if signup is not None:
             render_signup_confirmation(signup)
@@ -1599,8 +1570,8 @@ def render_login_or_signup(invitation: InvitationContext | None) -> None:
             try:
                 legal_documents = current_legal_documents(_server_client())
             except Exception:
-                st.error("Registration is temporarily unavailable. Try again later")
-                st.stop()
+                st.error(REGISTRATION_ERROR)
+                return  # Let the caller signal readiness and reveal the error.
         raw_creation_error = st.session_state.get("company_creation_error") or {}
         creation_errors = (
             {raw_creation_error[0]: raw_creation_error[1]}
@@ -1656,8 +1627,8 @@ def render_login_or_signup(invitation: InvitationContext | None) -> None:
             try:
                 legal_documents = current_legal_documents(_server_client())
             except Exception:
-                st.error("Registration is temporarily unavailable. Try again later")
-                st.stop()
+                st.error(REGISTRATION_ERROR)
+                return  # Let the caller signal readiness and reveal the error.
         raw_join_error = st.session_state.get("company_join_error") or {}
         join_errors = (
             {raw_join_error[0]: raw_join_error[1]}

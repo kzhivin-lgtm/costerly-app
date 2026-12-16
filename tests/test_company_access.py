@@ -743,9 +743,10 @@ def test_join_registration_reuses_sign_in_layout_and_loading_contract():
     ]
     assert any(button.label == "Create account" for button in app.button)
     join_source = source.split('invitation.kind == "join"', 1)[1].split(
-        "return", 1
+        '_render_auth_heading("Sign in")', 1
     )[0]
-    assert "use_container_width=True" in join_source
+    submit = join_source.split('st.form_submit_button(', 1)[1].split('on_click=_submit_company_join', 1)[0]
+    assert '"Create account"' in submit and "use_container_width=True" in submit
     assert "bindMemberCreation" in interactions
     assert "Creating account..." in interactions
     assert "'Sign in'," in interactions
