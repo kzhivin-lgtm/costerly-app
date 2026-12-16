@@ -40,8 +40,8 @@ def build_pages(dest, env):
     html = replace_checked(html, "/favicon-large.svg?v=2", "/favicon-staging.svg", count=2)
     manifest = json.loads((source / "version.json").read_text())
     manifest["commit"] = sha
-    # Only the QA project's function receives these bindings. No fallback to
-    # SUPABASE_SERVICE_ROLE_KEY, even if preview settings have been inherited.
+    # The public shell never receives credentials. Use only the explicitly
+    # provisioned Pages secret on the staging hostname, never preview origins.
     fn = (source / "functions/api/runtime-events.js").read_text()
     start = fn.index("  const allowedOrigins = new Set(")
     end = fn.index("  const length =", start)
@@ -49,13 +49,11 @@ def build_pages(dest, env):
   if (new URL(request.url).origin !== origin || request.headers.get("origin") !== origin) {{
     return response(403, "origin not allowed");
   }}
-  const ref = env.QA_SUPABASE_PROJECT_REF;
-  if (!/^[a-z0-9]{{20}}$/.test(ref || "") || ref === "{LIVE_PROJECT}" ||
-      env.QA_SUPABASE_URL !== "https://" + ref + ".supabase.co") {{
-    return response(503, "telemetry unavailable");
-  }}
-""" + fn[end:]
-    fn = fn.replace("env.SUPABASE_", "env.QA_SUPABASE_")
+  const database = {{
+    SUPABASE_URL: "https://{LIVE_PROJECT}.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: env.SHARED_SUPABASE_SERVICE_ROLE_KEY,
+  }};
+""" + fn[end:].replace("env.SUPABASE_", "database.SUPABASE_")
     if (dest.parent / "functions").exists():
         raise ValueError("Refusing to overwrite Pages functions")
     shutil.copytree(source, dest, ignore=shutil.ignore_patterns("functions"))
@@ -75,16 +73,35 @@ def server_environment(env):
     sha = revision(env.get("RAILWAY_GIT_BRANCH"), env.get("RAILWAY_GIT_COMMIT_SHA"))
     if env.get("RAILWAY_ENVIRONMENT_NAME") != "qa":
         raise ValueError("Only the new qa environment may serve staging")
-    ref = env.get("QA_SUPABASE_PROJECT_REF", "")
-    if not re.fullmatch("[a-z0-9]{20}", ref) or ref == LIVE_PROJECT:
-        raise ValueError("A separate Supabase project is required")
-    if env.get("QA_SUPABASE_URL") != f"https://{ref}.supabase.co":
-        raise ValueError("Incorrect staging Supabase URL")
+    keys = ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_ANON_KEY")
+    if any(env.get(key) for key in keys):
+        raise ValueError("Unexpected unscoped database binding on staging")
+    shared = any("SHARED_" + key in env for key in keys)
+    if shared:
+        if env.get("RAILWAY_SERVICE_NAME") != "costerly-qa":
+            raise ValueError("Shared data requires the designated staging service")
+        if env.get("SHARED_SUPABASE_URL") != f"https://{LIVE_PROJECT}.supabase.co":
+            raise ValueError("Unexpected shared Supabase project")
+        for key in ("ANTHROPIC_API_KEY", "GOOGLE_VISION_API_KEY", "MISTRAL_API_KEY"):
+            if not env.get(key, "").strip():
+                raise ValueError(f"Missing staging provider setting: {key}")
+    else:
+        # Keep the original isolated environment available for a deliberate rollback.
+        ref = env.get("QA_SUPABASE_PROJECT_REF", "")
+        if not re.fullmatch("[a-z0-9]{20}", ref) or ref == LIVE_PROJECT:
+            raise ValueError("A separate Supabase project is required in isolated mode")
+        if env.get("QA_SUPABASE_URL") != f"https://{ref}.supabase.co":
+            raise ValueError("Incorrect staging Supabase URL")
+    prefix = "SHARED_" if shared else "QA_"
     result = dict(env, COMPANY_AUTH_ENABLED="true", COSTERLY_PUBLIC_URL=PUBLIC + "/")
-    for key in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_ANON_KEY"):
-        if env.get(key) or not env.get("QA_" + key, "").strip():
-            raise ValueError("Use only staging-specific Supabase bindings")
-        result[key] = env["QA_" + key]
+    for key in keys:
+        value = env.get(prefix + key, "").strip()
+        if not value:
+            raise ValueError(f"Missing staging database binding: {prefix}{key}")
+        result[key] = value
+        result.pop("QA_" + key, None)
+        result.pop("SHARED_" + key, None)
+    result.pop("QA_SUPABASE_PROJECT_REF", None)
     if env.get("COSTERLY_PUBLIC_URL", PUBLIC + "/").rstrip("/") != PUBLIC:
         raise ValueError("Invalid public site for staging")
     if (ROOT / ".streamlit/secrets.toml").exists() or (Path.home() / ".streamlit/secrets.toml").exists():
@@ -103,6 +120,8 @@ def main():
         build_pages(args.output, os.environ)
         return
     env, sha = server_environment(os.environ)
+    mode = "shared" if "SHARED_SUPABASE_URL" in os.environ else "isolated"
+    print(f"Staging {sha[:8]}: {mode} database", flush=True)
     os.chdir(ROOT)
     static = ROOT / "static"
     static.mkdir(exist_ok=True)

@@ -41,6 +41,51 @@ def test_fail_closed(qa, bad):
         staging.server_environment(qa | bad)
 
 
+@pytest.fixture
+def shared(qa):
+    return qa | {
+        "RAILWAY_SERVICE_NAME": "costerly-qa",
+        "SHARED_SUPABASE_URL": f"https://{staging.LIVE_PROJECT}.supabase.co",
+        "SHARED_SUPABASE_ANON_KEY": "shared-publishable",
+        "SHARED_SUPABASE_SERVICE_ROLE_KEY": "shared-server",
+        "ANTHROPIC_API_KEY": "anthropic", "MISTRAL_API_KEY": "ocr",
+        "GOOGLE_VISION_API_KEY": "vision", "CLAUDE_DETECTION_MODEL": "primary",
+        "CLAUDE_DETECTION_FALLBACK_MODEL": "fallback", "RESEND_API_KEY": "mail",
+    }
+
+
+def test_shared_database_separate_server(shared):
+    env, commit = staging.server_environment(shared)
+    assert commit == SHA and env["COSTERLY_PUBLIC_URL"] == staging.PUBLIC + "/"
+    assert env["COMPANY_AUTH_ENABLED"] == "true"
+    for name in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"):
+        assert env[name] == shared["SHARED_" + name]
+        assert "QA_" + name not in env and "SHARED_" + name not in env
+    for name in ("ANTHROPIC_API_KEY", "MISTRAL_API_KEY", "GOOGLE_VISION_API_KEY",
+                 "CLAUDE_DETECTION_MODEL", "CLAUDE_DETECTION_FALLBACK_MODEL", "RESEND_API_KEY"):
+        assert env[name] == shared[name]
+
+
+@pytest.mark.parametrize("bad", [
+    {"RAILWAY_SERVICE_NAME": "costerly-app"}, {"RAILWAY_ENVIRONMENT_NAME": "staging"},
+    {"RAILWAY_GIT_BRANCH": "main"}, {"COSTERLY_PUBLIC_URL": staging.LIVE_CORE},
+    {"SHARED_SUPABASE_URL": f"https://{REF}.supabase.co"},
+    {"SHARED_SUPABASE_SERVICE_ROLE_KEY": " "}, {"SHARED_SUPABASE_ANON_KEY": ""},
+    {"SUPABASE_URL": "inherited"}, {"SUPABASE_SERVICE_ROLE_KEY": "inherited"},
+    {"ANTHROPIC_API_KEY": ""}, {"MISTRAL_API_KEY": ""}, {"GOOGLE_VISION_API_KEY": ""},
+])
+def test_shared_never_mixes_projects_or_servers(shared, bad):
+    with pytest.raises(ValueError):
+        staging.server_environment(shared | bad)
+
+
+@pytest.mark.parametrize("key", ["URL", "ANON_KEY", "SERVICE_ROLE_KEY"])
+def test_partial_shared_bindings_cannot_fall_back(shared, key):
+    shared.pop("SHARED_SUPABASE_" + key)
+    with pytest.raises(ValueError):
+        staging.server_environment(shared)
+
+
 def test_pages(tmp_path):
     out = tmp_path / "site"
     with pytest.raises(ValueError):
@@ -57,6 +102,10 @@ def test_pages(tmp_path):
     assert "<title>costerly.ai</title>" in (staging.ROOT / "cloudflare/index.html").read_text()
     assert not (out / "functions").exists()
     telemetry = (tmp_path / "functions/api/runtime-events.js").read_text()
-    assert "env.SUPABASE_" not in telemetry and "env.QA_SUPABASE_SERVICE_ROLE_KEY" in telemetry
+    assert "env.SUPABASE_" not in telemetry and "env.SHARED_SUPABASE_SERVICE_ROLE_KEY" in telemetry
+    assert "env.QA_SUPABASE_" not in telemetry
+    assert f"https://{staging.LIVE_PROJECT}.supabase.co" in telemetry
+    assert "new URL(request.url).origin !== origin" in telemetry
+    assert "SHARED_SUPABASE" not in html and staging.LIVE_PROJECT not in html
     assert "https://app.costerly.ai" not in telemetry
     assert staging.LIVE_CORE in (staging.ROOT / "cloudflare/index.html").read_text()
