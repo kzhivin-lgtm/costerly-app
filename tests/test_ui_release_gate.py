@@ -5,7 +5,78 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from tools.promote_ui_release import require_successful_gate, require_remote_ruleset, github_token
-from tools.ui_gate_plan import needs_full_gate
+from tools.ui_gate_plan import needs_full_gate, verified_candidate, staging_receipt
+
+
+@pytest.fixture
+def promotion():
+    env = dict(GITHUB_REF="refs/heads/staging", GITHUB_EVENT_NAME="push", GITHUB_RUN_ATTEMPT="1",
+               GITHUB_SHA="abc", GITHUB_REPOSITORY="owner/repo", GITHUB_RUN_ID="8")
+    candidate = dict(id=7, head_sha="abc", event="push", head_branch="codex/test",
+                     path=".github/workflows/ui-contract.yml", status="completed",
+                     conclusion="success", head_repository={"full_name": "owner/repo"})
+    runs = [dict(id=8, status="in_progress"), candidate]
+    jobs = [dict(name="UI release gate", head_sha="abc", conclusion="success")]
+    parts = ["ui-part-abc-" + scope for scope in _complete_parallel_reports()]
+    files = [dict(name=name, expired=False) for name in parts + ["ui-contract-abc"]]
+    api = {
+        "actions/workflows/ui-contract.yml/runs?head_sha=abc&per_page=100": dict(total_count=2, workflow_runs=runs),
+        "actions/runs/7/jobs?per_page=100": dict(jobs=jobs),
+        "actions/runs/7/artifacts?per_page=100": dict(artifacts=files),
+    }
+    return env, api.__getitem__, candidate, jobs, files
+
+
+def test_staging_can_recheck_a_complete_candidate(promotion):
+    env, fetch, *_ = promotion
+    assert verified_candidate(env, fetch) == 7
+
+
+@pytest.mark.parametrize("override", [
+    dict(GITHUB_REF="refs/heads/codex/test"), dict(GITHUB_REF="refs/heads/main"),
+    dict(GITHUB_EVENT_NAME="pull_request"), dict(GITHUB_EVENT_NAME="workflow_dispatch"),
+    dict(GITHUB_RUN_ATTEMPT="2"),
+])
+def test_first_checks_and_retries_never_use_old_reports(promotion, override):
+    env, *_ = promotion
+    assert verified_candidate({**env, **override}, lambda _: pytest.fail("unexpected API query")) is None
+
+
+@pytest.mark.parametrize("change", [
+    dict(head_sha="old"), dict(path="other.yml"), dict(event="pull_request"),
+    dict(head_branch="staging"), dict(head_repository={"full_name": "fork/repo"}),
+    dict(status="queued"), dict(conclusion="cancelled"),
+])
+def test_only_successful_same_repository_candidate_pushes_are_reusable(promotion, change):
+    env, fetch, candidate, *_ = promotion
+    candidate.update(change)
+    assert verified_candidate(env, fetch) is None
+
+
+def test_incomplete_checks_or_any_failed_run_force_full_tests(promotion):
+    env, fetch, candidate, jobs, files = promotion
+    runs = fetch("actions/workflows/ui-contract.yml/runs?head_sha=abc&per_page=100")
+    runs["total_count"] = 3
+    assert verified_candidate(env, fetch) is None
+    runs["workflow_runs"].append(dict(candidate, id=9, conclusion="failure"))
+    assert verified_candidate(env, fetch) is None
+    runs["workflow_runs"].pop()
+    runs["total_count"] = 2
+    jobs[0]["conclusion"] = "skipped"
+    assert verified_candidate(env, fetch) is None
+    jobs[0]["conclusion"] = "success"
+    files[0]["expired"] = True
+    assert verified_candidate(env, fetch) is None
+    files[0]["expired"] = False
+    files.pop()
+    assert verified_candidate(env, fetch) is None
+
+
+def test_actions_unavailable_runs_the_full_suite(monkeypatch, promotion):
+    def unavailable(*args, **kwargs):
+        raise TimeoutError
+    monkeypatch.setattr("urllib.request.urlopen", unavailable)
+    assert staging_receipt(dict(promotion[0], GH_TOKEN="fixture")) is None
 
 
 def check(**changes):
@@ -166,6 +237,12 @@ def test_parallel_workflow_keeps_one_required_final_gate_and_all_shards():
     verify = next(step for step in jobs["ui-release-gate"]["steps"] if step.get("name") == "Verify gate completion")
     assert 'test "$UNIT_RESULT" = success' in verify["run"] and 'test "$BROWSER_RESULT" = success' in verify["run"]
     assert "aggregate_ui_contract.py" in verify["run"]
+    for key in ("unit", "browser"):
+        assert "!needs.plan.outputs.verified_run" in jobs[key]["if"]
+    reuse = next(step for step in jobs["ui-release-gate"]["steps"] if "run-id" in step.get("with", {}))
+    assert reuse["with"]["run-id"] == "${{ needs.plan.outputs.verified_run }}"
+    assert reuse["with"]["pattern"] == "ui-part-${{ github.sha }}-*"
+    assert 'test "$GITHUB_REF" = refs/heads/staging' in verify["run"]
 
 
 @pytest.mark.parametrize("collision", [False, True])

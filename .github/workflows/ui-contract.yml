@@ -16,11 +16,15 @@ concurrency:
 
 jobs:
   plan:
+    permissions:
+      contents: read
+      actions: read
     name: Classify UI candidate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       full: ${{ steps.plan.outputs.full }}
+      verified_run: ${{ steps.plan.outputs.verified_run }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,12 +32,14 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Classify cumulative changes
         id: plan
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/staging' && github.token || '' }}
         run: python3 tools/ui_gate_plan.py >> "$GITHUB_OUTPUT"
 
   unit:
     name: UI Python contract
     needs: plan
-    if: needs.plan.outputs.full == 'true'
+    if: needs.plan.outputs.full == 'true' && !needs.plan.outputs.verified_run
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -61,7 +67,7 @@ jobs:
   browser:
     name: UI browsers (${{ matrix.group }})
     needs: plan
-    if: needs.plan.outputs.full == 'true'
+    if: needs.plan.outputs.full == 'true' && !needs.plan.outputs.verified_run
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -105,6 +111,9 @@ jobs:
           retention-days: 14
 
   ui-release-gate:
+    permissions:
+      contents: read
+      actions: read
     name: UI release gate
     needs: [plan, unit, browser]
     if: always()
@@ -114,15 +123,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download verified candidate shards for staging
+        if: needs.plan.outputs.verified_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.plan.outputs.verified_run }}
+          pattern: ui-part-${{ github.sha }}-*
+          path: .ui-parts/
       - name: Download all shard evidence
         uses: actions/download-artifact@v4
-        if: needs.plan.outputs.full == 'true'
+        if: needs.plan.outputs.full == 'true' && !needs.plan.outputs.verified_run
         with:
           pattern: ui-part-${{ github.sha }}-*
           path: .ui-parts/
       - name: Verify gate completion
         env:
           FULL: ${{ needs.plan.outputs.full }}
+          VERIFIED_RUN: ${{ needs.plan.outputs.verified_run }}
           PLAN_RESULT: ${{ needs.plan.result }}
           UNIT_RESULT: ${{ needs.unit.result }}
           BROWSER_RESULT: ${{ needs.browser.result }}
@@ -130,8 +148,16 @@ jobs:
         run: |
           test "$PLAN_RESULT" = success
           if [ "$FULL" = true ]; then
-            test "$UNIT_RESULT" = success
-            test "$BROWSER_RESULT" = success
+            if [ -n "$VERIFIED_RUN" ]; then
+              test "$GITHUB_EVENT_NAME" = push
+              test "$GITHUB_REF" = refs/heads/staging
+              test "$UNIT_RESULT" = skipped
+              test "$BROWSER_RESULT" = skipped
+              echo "Rechecking all candidate shards from GitHub Actions run $VERIFIED_RUN"
+            else
+              test "$UNIT_RESULT" = success
+              test "$BROWSER_RESULT" = success
+            fi
             python3 tools/aggregate_ui_contract.py --parts .ui-parts --output .ui-artifacts --sha "$CANDIDATE_SHA"
           else
             test "$FULL" = false

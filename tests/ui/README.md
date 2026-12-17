@@ -533,6 +533,13 @@ An administrator can import the JSON ruleset in GitHub, or run the installer
 with a dedicated local `GITHUB_ADMIN_TOKEN` and `--apply`. Never paste tokens
 into chat, commit them or pass them as command-line arguments.
 
+Run the full UI contract on the candidate branch before updating staging.
+On a staging push, GitHub can reuse the four reports from a successful
+`codex/` push in this repository at the same SHA. The required final gate
+validates every report again. Missing or inconclusive history runs the full
+suite. A failed download or invalid report blocks the gate. Re-run all jobs
+to force fresh checks. Keep Railway's Wait for CI enabled.
+
 First test the exact commit on the isolated staging site. Compare the deployed
 Railway revision and the staging wrapper revision with the candidate. Exercise
 the affected workflow and record the owner's explicit production approval for
