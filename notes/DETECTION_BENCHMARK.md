@@ -1,5 +1,9 @@
 # Detection Agent benchmark
 
+## 17 December 2026, staging baseline for Calculation
+
+[verified] [Detection 12.5 and the closed 12.6 experiment](DETECTION_V12_5_STAGING_CHECKPOINT_2026_12_17.md). Apartment, same PDF, three runs on 17 December. Of 29 correct pairs, 13 repeated in 12.5 and 6 in 12.6. More pairs for item 10 did not give repeatable document-wide results. Keep 12.5 as the working baseline.
+
 ## Labor 7.1.7, accepted HSL baseline, 8 December 2026
 
 [verified] Production `26d2cb34` returned 13 objects on Floor 06 and 9
