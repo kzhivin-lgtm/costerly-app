@@ -9,6 +9,7 @@ import io
 import numpy as np
 from PIL import Image
 from .lab import require, digest, snapshot_digest
+from .concepts import projection
 
 ALL=('front','blocks','geometry')
 BG=('blocks','geometry')
@@ -86,6 +87,30 @@ def plan_depth(ink,ends,width):
                 low=round(width*(b-a-1)/(span+1),2),high=round(width*(b-a+1)/(span-1),2))
 
 
+def plan_support(p,z):
+    # A calibrated inset in a wider measured run corroborates a plan even
+    # when the view describes the whole room. Never use an elevation/section.
+    v=z['view']
+    view=p['views'][v]
+    if view['content'] in ('Exterior','Interior','Registered elevation','Assembly overview'):return False
+    if view['projection']=='Top view':return True
+    if view['projection'] not in ('Room plan','Other'):return False
+    description=projection(view.get('description',''))
+    if description in ('section','elevation'):return False
+    if view['projection']=='Other' and description!='plan_view':return False
+    left,right=z['endpoints']
+    for r in p['spatial']['relations']:
+        if (r.get('view')!=v or r['relation']!='within_span' or r['a']!=z['zone']
+                or not set(z['refs']).intersection(r['refs'])):continue
+        for outer in p['boundaries']['measured']:
+            if (outer.get('view')!=v or outer.get('zone')!=r['b'] or outer.get('axis')!='x'
+                    or outer.get('unit')!=z['unit'] or not set(outer['refs']).intersection(r['refs'])):continue
+            a,b=outer['endpoints']
+            if a<left<right<b and isclose((right-left)*outer['mm'],(b-a)*z['mm'],rel_tol=.025):
+                return True
+    return False
+
+
 def projected(book,pack):
     p=book.p
     if pack is None or p['attributes'].get('cabinet_profile')!='projecting':return
@@ -97,7 +122,7 @@ def projected(book,pack):
         if target in p['dimensions'] or target.replace('.','_') not in p['pending']['unresolved']:continue
         matches=[(i,z) for i,z in enumerate(zones) if z.get('zone')==owner and z.get('axis')=='x'
             and z.get('unit')=='package_pixels' and z.get('mm')==d['mm']
-            and p['views'][z['view']]['projection']=='Top view' and set(d['refs'])&set(z['refs'])]
+            and set(d['refs'])&set(z['refs']) and plan_support(p,z)]
         if len(matches)!=1:continue
         i,z=matches[0];v=z['view']
         for image in pack['media']:
@@ -115,8 +140,11 @@ def projected(book,pack):
                 # Preserve the alternative wall line in the range, not as a fact.
                 if not any(max(xs)-min(xs)<=1 for xs in zip(*(s['edges'] for s in samples))):continue
                 if sum(s['low']<=samples[1]['mm']<=s['high'] for s in samples)<2:continue
+            sources=['dimensions/'+key,'boundaries/measured/'+str(i),'evidence/images/'+v]
+            if p['views'][v]['projection']!='Top view':
+                sources.extend(['views/'+v,'spatial/relations'])
             book.add(target,samples[1]['mm'],'alternate_wall_edges' if split else 'projected_rectangle_at_known_width',
-                ['dimensions/'+key,'boundaries/measured/'+str(i),'evidence/images/'+v],
+                sources,
                 stages=BG,unit='mm',band=('edge_scenarios' if split else 'pixel_resolution',low,high),
                 alternatives=sorted({s['mm'] for s in samples if s['mm']!=samples[1]['mm']}) if split else (),
                 detail=dict(assumes_equal_xy_scale=True,edge_samples=samples))

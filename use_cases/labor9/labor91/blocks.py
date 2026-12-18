@@ -50,7 +50,24 @@ def tiled_extent(boxes):
 def outlines(data,front,block):
     """Keep plan, measured contour and visible facade extents in their own frames."""
     result={}
+    by_view=defaultdict(list)
+    for key in block['field_refs']:
+        f=front['fields'][key]
+        if key in front['placements'] and front['layers'][key]=='Exterior' and f['status']!='conflict':
+            by_view[f['view']].append(key)
+
+    def panel_regions(v,ids):
+        return dict(regions=[front['placements'][k] for k in ids],
+                    basis='separate_panel_regions',unit='package_pixels',field_refs=ids,
+                    access_refs=[i for i,r in enumerate(front['overlaps'])
+                                 if r['view']==v and set(r['hosts']).intersection(ids)])
+
     if len(block['roots'])!=1:
+        # Separate panel zones share a kit, never paint over a door or gap.
+        if block['basis']=='panel_kit':
+            for v,ids in by_view.items():
+                owners=sorted({front['fields'][k]['owner'] for k in ids})
+                result[v]=dict(panel_regions(v,ids),owners=owners)
         return result
     root,=block['roots']
     role=data['elements'][root]['role']
@@ -80,11 +97,6 @@ def outlines(data,front,block):
         for v,parts in bands.items():
             result[v]=dict(owner=root,basis='registered_elevation',unit='package_pixels',
                            **({'box':parts[0]} if len(parts)==1 else {'regions':parts}))
-    by_view=defaultdict(list)
-    for key in block['field_refs']:
-        f=front['fields'][key]
-        if key in front['placements'] and front['layers'][key]=='Exterior' and f['status']!='conflict':
-            by_view[f['view']].append(key)
     strips={}
     for e in data['elements'].values():
         if e['scope']!='make' or links.get('components',{}).get(e['role'],{}).get('kind')!='edge_faces':
@@ -102,10 +114,7 @@ def outlines(data,front,block):
         if not box:
             if kind(data['elements'][root]) in ('wall','cladding') and any(
                     r['view']==v and set(r['hosts']).intersection(ids) for r in front['overlaps']):
-                result[v]=dict(regions=[front['placements'][k] for k in ids],owner=root,
-                               basis='separate_panel_regions',unit='package_pixels',field_refs=ids,
-                               access_refs=[i for i,r in enumerate(front['overlaps'])
-                                            if r['view']==v and set(r['hosts']).intersection(ids)])
+                result[v]=dict(panel_regions(v,ids),owner=root)
             continue
         edges=[]
         for side in (0,2):
@@ -258,4 +267,11 @@ def build(data,front):
     result['contents']=contents.transfer(front,blocks)
     from .access import bindings
     result['overlaps']=bindings(front,blocks)
+    from .coverage import scope_audit
+    audit=result['scope_coverage']=scope_audit(data,front,blocks)
+    for issue in audit['gaps']:
+        if issue['element'] not in routing['pending']:
+            pending.append(issue)
+    pending.extend(dict(element=k,stage='understanding',reason='unresolved_make_claim')
+                   for k in audit['unresolved_claims'])
     return dict(result,sha256=digest(result))

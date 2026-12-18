@@ -85,3 +85,49 @@ def audit(data,fields,placements,details,frames,scanned):
         result[k]=dict(status=status,role=e['role'],field_refs=ids,detail_refs=matches,
                        missing_views=missing,unbound_labels=sorted(unbound))
     return result
+
+
+def scope_audit(data,front,blocks):
+    """Trace manufacturing scope. Separate undecided claims from lost assignments
+    and incomplete visual coverage. A feature need not have a facade of its own.
+    """
+    routing=data['routing']
+    routed=set(routing['feature_links'])
+    for path in routing['scenarios'].values():
+        routed.update(path['roots'])
+        routed.update(path['members'])
+    assigned=defaultdict(list)
+    for bid,b in blocks.items():
+        for key in b['roots']+b['members']+b['feature_refs']:
+            assigned[key].append(bid)
+    item_scope={k for zone in routing['item_zones'] for k in zone['elements']}
+    undecided=[]
+    gaps=[]
+    visual={}
+    for k,e in sorted(data['elements'].items()):
+        if e['scope']!='make':
+            if e['scope'] in ('review','uncertain') and (e.get('proposal') or {}).get('scope')=='make':
+                undecided.append(k)
+            continue
+        trace=front['transfer'].get(k)
+        if trace and trace['status'] in ('partial','missing','outline'):
+            visual[k]=trace['status']
+        if k in item_scope or e.get('quantity_status')=='visible_faces_only':
+            continue
+        if k not in routed:
+            gaps.append(dict(element=k,stage='router',reason=routing['pending'].get(k,'missing_route')))
+            continue
+        if not assigned[k]:
+            gaps.append(dict(element=k,stage='blocks',reason='missing_assignment'))
+            continue
+        # A panel region or a door facing needs its own visible field.
+        # An assembly may instead be represented by an envelope or its children.
+        if kind(e) in ('wall','cladding','door_cladding'):
+            ids={fid for fid,f in front['fields'].items() if f['owner']==k
+                 and fid in front['placements'] and f['status']!='conflict'}
+            if not ids:
+                gaps.append(dict(element=k,stage='front',reason='missing_surface'))
+            elif not ids.issubset({fid for bid in assigned[k] for fid in blocks[bid]['field_refs']}):
+                gaps.append(dict(element=k,stage='blocks',reason='untransferred_surface'))
+    return dict(unresolved_claims=undecided,gaps=gaps,visual_limits=visual,
+                without_outline=sorted(bid for bid,b in blocks.items() if not b['outlines']))

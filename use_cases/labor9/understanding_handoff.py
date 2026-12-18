@@ -56,10 +56,21 @@ def _legacy_layers(raw,z,pages):
     """Translate the previous wall-profile result, retaining furniture vs host."""
     e=z['effective']
     permitted={'wall':e['wall_cladding'],'cabinet':e['cabinet'],'door_cladding':e['clad_existing_door']}
+    # A role can describe several regions. Only singleton roles can own a
+    # dimension or finish individually. Require distinct physical evidence
+    # before multiplying units from repeated descriptions of the same role.
+    approved=set()
     members={}
+    regions={el['id']:el['regions'] for el in raw['elements']}
+    def separate(a,b):
+        return any(x['view']==y['view'] and
+                   any(x['box'][i+2]<=y['box'][i] or y['box'][i+2]<=x['box'][i]
+                       for i in (0,1)) for x in regions[a] for y in regions[b])
     for role,ok in permitted.items():
+        if not ok:continue
         matches=[k for k,w in z['source_scope'].items() if w==role]
-        if ok and len(matches)==1:members[role]=matches[0]
+        if len(matches)==1:members[role]=matches[0]
+        approved.update(k for k in matches if all(separate(k,j) for j in matches if j!=k))
     physical={};obs={};claims={}
     for el in raw['elements']:
         k=el['id'];role=z['source_scope'][k];links=[]
@@ -67,7 +78,7 @@ def _legacy_layers(raw,z,pages):
             oid=f'{k}.{j}'
             obs[oid]=dict(region,kind='model_region',unit='relative_1000',page=pages[region['view']])
             links.append(oid)
-        if k in members.values():
+        if k in approved:
             physical[k]=dict(role=role,parent=None,attributes=[],observations=links)
             scope='make'
         elif role in ('cabinet_finish','wall_detail'):scope='attribute_only'
@@ -185,6 +196,10 @@ def _compile(pack,meta,raw,analysis,request_hash):
               for mid,vs,t,mm,box,lane in ev['readings']}
     require(readings.keys()==z['measurements'].keys(),'reading loss')
     dims=_dimensions(e,members,legacy)
+    if legacy:
+        for d in dims.values():
+            group=sorted(k for k,a in layers['physical_elements'].items() if a['role']==d['owner'])
+            if len(group)>1:d['group_refs']=group
     req=_requirements(raw,z,legacy)
     # The original owner remains auditable even when one statement covers
     # several components. Link only components cited by the requirement.
@@ -349,6 +364,11 @@ def validate(packet):
             require(note['refs'] and set(note['refs'])<=readings.keys(),'unbound declared size')
     for k,d in dims.items():
         require(d['element'] is None or d['element'] in elements,'orphan size')
+        if 'group_refs' in d:
+            require(d['element'] is None and len(set(d['group_refs']))>1 and
+                    d['group_refs']==sorted(i for i,e in elements.items()
+                                            if e['scope']=='make' and e['role']==d['owner']),
+                    'ambiguous size group')
         require(d['origin'] in ('explicit','geometry','assumption') and
                 math.isfinite(d['mm']) and d['mm']>0,'invalid dimension')
         require(d['refs'] and all(q in refs or q in dims and q!=k for q in d['refs']),'missing dimension source')

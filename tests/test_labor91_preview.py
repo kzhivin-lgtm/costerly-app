@@ -180,3 +180,78 @@ render_preview("company", "run", {"run":{"file_name":"drawing.pdf"}, "objects":[
     assert not app.exception and len(app.button) == 1
     assert len(usage) == 1
     provider.messages.create.assert_called_once()
+
+
+@pytest.mark.parametrize("role", ["wall", "cabinet", "door_cladding"])
+def test_distinct_zones_keep_identity_but_do_not_inherit_a_shared_size(role):
+    from use_cases.labor9.understanding_handoff import _legacy_layers
+
+    def region(name, left):
+        return dict(id=name, regions=[dict(view="v", box=[left, 10, left+60, 90])])
+
+    z = dict(effective=dict(wall_cladding=True, cabinet=True, clad_existing_door=True),
+             source_scope={"west": role, "east": role, "other": "context"})
+    raw = dict(elements=[region("east", 80), region("other", 200), region("west", 20)])
+    layers, aliases = _legacy_layers(raw, z, {"v": 1})
+    assert set(layers["physical_elements"]) == {"west", "east"}
+    assert role not in aliases
+    raw["elements"][0] = region("east", 20)
+    layers, _ = _legacy_layers(raw, z, {"v": 1})
+    assert not layers["physical_elements"]
+    assert layers["source_claims"]["west"]["scope"] == "review"
+
+
+def test_plan_support_needs_consistent_nested_spans_and_compatible_view():
+    from use_cases.labor9.assumptions import plan_support
+
+    view = dict(projection="Room plan", content="Context", description="תכנית")
+    inner = dict(view="p", zone="unit", axis="x", unit="package_pixels", endpoints=[30, 90],
+                 mm=300, refs=["x"])
+    outer = dict(inner, zone="host", endpoints=[0, 120], mm=600, refs=["y"])
+    rel = dict(view="p", relation="within_span", a="unit", b="host", refs=["x", "y"])
+    p = dict(views={"p": view}, spatial=dict(relations=[rel]), boundaries=dict(measured=[inner, outer]))
+    assert plan_support(p, inner)
+    view["projection"] = "Other"
+    assert plan_support(p, inner)
+    view["projection"] = "Section"
+    assert not plan_support(p, inner)
+    view["projection"] = "Room plan"
+    outer["mm"] = 1000
+    assert not plan_support(p, inner)
+    outer["mm"] = 600
+    rel["view"] = "different"
+    assert not plan_support(p, inner)
+    view["projection"] = "Top view"
+    assert plan_support(p, inner)
+
+
+def test_coverage_distinguishes_unresolved_scope_from_front_and_block_loss():
+    from use_cases.labor9.labor91.coverage import scope_audit
+
+    wall = dict(scope="make", role="wall")
+    data = dict(elements={"a": wall, "b": wall, "c": dict(scope="review", proposal=dict(scope="make")),
+                          "d": dict(scope="make", role="fronts", quantity_status="visible_faces_only"),
+                          "e": dict(scope="make", role="worktop")},
+                routing=dict(feature_links={}, scenarios={"panels": dict(roots=["a", "b"], members={})},
+                             pending={}, item_zones=[dict(elements=["e"])]))
+    front = dict(transfer={}, fields={"f": dict(owner="a", status="registered")}, placements={"f": [1, 2, 3, 4]})
+    kit = dict(roots=["a", "b"], members=[], feature_refs=[], field_refs=[], outlines={})
+    result = scope_audit(data, front, {"kit": kit})
+    assert result["unresolved_claims"] == ["c"]
+    assert result["without_outline"] == ["kit"]
+    assert [(x["element"], x["stage"]) for x in result["gaps"]] == [("a", "blocks"), ("b", "front")]
+    data["routing"]["scenarios"].clear()
+    assert {x["stage"] for x in scope_audit(data, front, {})["gaps"]} == {"router"}
+
+
+def test_panel_group_does_not_bridge_gaps_or_count_conflicting_fields():
+    from use_cases.labor9.labor91.blocks import outlines
+
+    fields = {k: dict(owner=k, view="v", status="conflict" if k=="x" else "registered") for k in "axb"}
+    positions = {k: [i, 0, i+1, 2] for i, k in enumerate("axb")}
+    front = dict(fields=fields, placements=positions, layers=dict.fromkeys(fields, "Exterior"),
+                 overlaps=[dict(view="v", hosts=["b"])])
+    kit = dict(basis="panel_kit", roots=["a", "b"], field_refs=list(fields))
+    group = outlines({}, front, kit)["v"]
+    assert group["regions"] == [positions["a"], positions["b"]]
+    assert group["owners"] == ["a", "b"] and group["access_refs"] == [0]
