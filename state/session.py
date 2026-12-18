@@ -165,6 +165,8 @@ def reset_new_estimate_session(*, clear_upload_widget: bool) -> None:
     # Keep only the review that the user has just left: `Last Estimate` then
     # returns immediately instead of fetching the same completed run again.
     previous_run_id = str(st.session_state.get("current_run_id") or "").strip()
+    # Paid preview results and unconsumed requests never follow Last Estimate.
+    st.session_state.pop("_labor91_preview", None)
     previous_review_cache = st.session_state.get("file_review_data_cache")
     retained_file_review_cache = (
         {previous_run_id: previous_review_cache[previous_run_id]}

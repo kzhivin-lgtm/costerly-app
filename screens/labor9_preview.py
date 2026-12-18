@@ -20,7 +20,7 @@ def _allowed(company_id, run_id):
             and run_id == ss.get("file_review_object_edits_run_id"))
 
 
-def _output(result, media, key):
+def _output(result, media, key, combined):
     cost = result["cost"]
     price = "unknown" if cost is None else f"{Decimal(str(cost)) * 100:.3f}¢"
     st.write(f"Processing {result['seconds']:.2f} s · Understanding API cost {price}")
@@ -29,7 +29,7 @@ def _output(result, media, key):
     if result["error"]:
         st.error(result["error"])
         return
-    stages = result["stages"]
+    stages = combined.get("stages", result["stages"])
     packet, understanding = stages["packet"], stages["understanding"]
     product = packet["product"]
     front, blocks = stages["front"], stages["blocks"]
@@ -37,9 +37,15 @@ def _output(result, media, key):
     st.text(product["description"])
     st.write(f"Project AI · {understanding['project_type']['type']} (selected evidence only)")
     routes = understanding["routing"]
-    st.write("Router · " + (", ".join(routes["scenarios"]) or "No scenario"))
+    st.write(("Card router · " if combined else "Router · ") +
+             (", ".join(routes["scenarios"]) or "No local scenario"))
+    unresolved = len(combined.get("assumptions", []))
+    active = {k: a for k, a in packet["assumptions"].items()
+              if blocks["assumed_scope"].get(k, {}).get("status") != "linked"}
     st.write(f"{understanding['readiness']} · {len(front['placements'])} fields · "
-             f"{len(blocks['blocks'])} blocks · {len(packet['assumptions'])} assumptions")
+             f"{len(blocks['blocks'])} blocks · {len(active)+unresolved} assumptions")
+    if combined:
+        st.caption(combined["summary"])
     st.caption("Preview only. Outlines and service openings are unsuitable for cutting.")
     layer = st.radio("Overlay", ["Front", "Interior", "Blocks"], horizontal=True, key=key + ".layer")
     from use_cases.labor9.overlay import draw
@@ -54,13 +60,15 @@ def _output(result, media, key):
         st.caption("No contours on this layer for the selected view.")
     detail = st.selectbox("Inspect", ["Assumptions", "Understanding", "Router", "Front", "Blocks"],
                           key=key + ".detail")
-    data = {"Assumptions": dict(item=packet["assumptions"], front=front["assumption_updates"],
+    data = {"Assumptions": dict(item=active, front=front["assumption_updates"],
                                 blocks=blocks["assumption_updates"], pending=understanding["pending"]),
             "Understanding": dict(product=product, elements=packet["elements"], views=packet["views"],
                                   dimensions=packet["dimensions"], readings=packet["readings"],
                                   requirements=understanding["source_requirements"],
                                   service_access=understanding["service_access"]),
             "Router": routes, "Front": front, "Blocks": blocks}
+    if combined:
+        data["Assumptions"]["linked_views"] = combined["assumptions"]
     st.json(data[detail], expanded=False)
 
 
@@ -81,38 +89,36 @@ def _panel(company_id, run_id, objects, file_name):
     key = f"labor91.{company_id}.{run_id}"
     item = st.selectbox("Object", list(choices), key=key,
                         format_func=lambda k: f"{k} · {choices[k].get('name') or 'Unnamed'}")
-    row = choices[item]
-    scope = dict(company=company_id, run=run_id, user=ss["auth_user_id"], item=item,
-                 name=str(row.get("name") or "").strip(), file=file_name)
-    try:
-        quantity = Decimal(str(row.get("quantity")))
-        if not quantity.is_finite() or quantity <= 0 or quantity != quantity.to_integral_value():
-            raise ValueError
-        scope["quantity"] = int(quantity)
-    except (ValueError, ArithmeticError):
-        ss.pop(_STATE, None)
-        st.warning("Enter a positive whole quantity in File Review.")
-        return
-
+    from use_cases.labor9 import preview_session as session
     blob = ss.get(_source_bytes_cache_key(run_id)) or ss.get("uploaded_file_bytes")
     if not isinstance(blob, bytes) or not blob:
         ss.pop(_STATE, None)
         st.caption("Waiting for File Review to restore the original PDF.")
         return
-    if ss.get(_STATE, {}).get("scope") != scope:
-        ss.pop(_STATE, None)
-    st.caption("One object only. Stops after Blocks. No estimate changes.")
+    state = session.activate(ss.get(_STATE), ss["auth_user_id"], company_id, run_id,
+                             file_name, blob, choices)
+    ss[_STATE] = state
+    scope = session.selection(*state["key"], item, choices[item])
+    if state["pending"] and state["pending"]["scope"] != scope:
+        state["pending"] = None
+    if not scope:
+        st.warning("Enter a positive whole quantity in File Review.")
+        return
+    st.caption("One object per request. Matching uses completed previews from this Detection only. No estimate changes.")
     if st.button("Prepare evidence", key=key + ".prepare"):
-        ss.pop(_STATE, None)
+        state["pending"] = None
         with st.spinner("Checking the selected views…"):
             try:
                 from db.supabase_client import get_supabase_client
                 from use_cases.labor9.preview import prepare
-                ss[_STATE] = prepare(get_supabase_client(), scope, blob)
+                prepared = prepare(get_supabase_client(), scope, blob)
+                if ss.get(_STATE) is not state or not _allowed(company_id, run_id):
+                    return
+                session.prepare(state, prepared)
             except Exception as exc:
                 st.error(f"Cannot prepare this object ({type(exc).__name__}). Check the PDF and Detection evidence.")
                 return
-    current = ss.get(_STATE)
+    current = state["pending"] or state["cards"].get(item)
     if not current:
         return
     pack = current["pack"]
@@ -138,18 +144,26 @@ def _panel(company_id, run_id, objects, file_name):
             from use_cases.labor9.preview import run_once
             with st.spinner("Running Understanding, Router, Front and Blocks…"):
                 try:
-                    current["result"] = run_once(get_supabase_client(), scope, blob, current)
+                    result = run_once(get_supabase_client(), scope, blob, current)
+                    if ss.get(_STATE) is not state or not _allowed(company_id, run_id):
+                        return
+                    session.finish(state, current, result)
                 except Exception as exc:
-                    ss.pop(_STATE, None)
+                    if ss.get(_STATE) is state:
+                        ss.pop(_STATE, None)
                     st.error(f"Preview unavailable ({type(exc).__name__}). Prepare evidence again.")
                     return
     if "result" in current:
-        _output(current["result"], views[view], key)
+        result = current["result"]
+        combined = {} if result["error"] else session.snapshot(state).get(item, {})
+        _output(result, views[view], key, combined)
     elif "body" not in current:
         st.warning("Request consumed. Check usage before preparing another request.")
 
 
 def render_preview(company_id, run_id, data):
-    if _allowed(company_id, run_id):
+    if not _allowed(company_id, run_id):
+        st.session_state.pop(_STATE, None)
+    else:
         with st.expander("Labor 9.1 · Staging preview"):
             _panel(company_id, run_id, data["objects"], str(data["run"].get("file_name") or ""))

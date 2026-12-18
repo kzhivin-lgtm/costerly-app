@@ -62,7 +62,10 @@ def evidence_fields(data,images):
     fields={}
     pending=[]
     def add(eid,v,box,unit,role,source,status,motion='unknown',claim=None):
-        require(eid in elements and elements[eid]['scope']=='make','field without owner')
+        zone=data['routing']['scope_links'].get('scope.'+eid,{}).get('zone')
+        provisional=(zone and zone['element']==eid==claim and status=='assumed'
+                     and elements[eid]['scope']=='review' and not zone['creates_unit'])
+        require(eid in elements and (elements[eid]['scope']=='make' or provisional),'field without owner')
         require(v in views and unit and len(box)==4 and box[0]<box[2] and box[1]<box[3],
                 'invalid field frame')
         if v in repeated or views[v] not in ELEVATION_PROJECTIONS or data['view_content'][v]=='Context':
@@ -241,4 +244,8 @@ def build(data,images=None):
     result['contents']=contents.classify(data,images,result)
     from .access import resolve
     result['overlaps']=resolve(data,result)
+    zones={key:dict(link['zone'],field_refs=[fid for fid,f in fields.items()
+                     if f.get('claim')==link['zone']['element']]) for key,link in
+           data['routing']['scope_links'].items() if 'zone' in link}
+    if zones:result['conditional_zones']=zones
     return dict(result,sha256=digest(result))

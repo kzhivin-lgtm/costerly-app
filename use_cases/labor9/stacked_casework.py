@@ -40,7 +40,7 @@ def group_in_view(raw,rev,v,p):
     # A model's door/drawer choice must not suppress measured front regions.
     # A frame proposal is not evidence that the parent cabinet already exists.
     if (groups.get('fronts') or (groups.get('drawers') and groups.get('cabinet'))) and len(groups.get('worktop',{}))==1:
-        return dict(plan=p,view=v,fronts={**groups.get('drawers',{}),**groups.get('fronts',{})},
+        return dict(plan=p,view=v,bodies=groups.get('cabinet',{}),fronts={**groups.get('drawers',{}),**groups.get('fronts',{})},
                     top=groups['worktop'],bases=groups.get('plinth',{}))
     if groups.get('drawers') and len(groups.get('worktop',{}))==1 and not groups.get('cabinet'):
         return dict(plan=p,view=v,drawers=groups['drawers'],top=groups['worktop'],bases=groups.get('plinth',{}))
@@ -370,13 +370,22 @@ def layer_links(z,claims,physical,occurrence):
     info=z['stack'];ids=z['effective']['elements'];parent=ids['cabinet']
     def obs(v,q):return occurrence('registered_bounds',v,q,'page_points')
     v=info['view']
-    physical[parent]=dict(role='cabinet',parent=None,attributes=[],origin='registered_geometry',
-                          observations=([obs(info['plan'],info['footprint']['box'])] if 'footprint' in info else [])+[obs(v,info['body'])])
+    observations=([obs(info['plan'],info['footprint']['box'])] if 'footprint' in info else [])+[obs(v,info['body'])]
+    if parent in claims:
+        claims[parent]['resolved_bounds']=observations
+    else:
+        physical[parent]=dict(role='cabinet',parent=None,attributes=[],origin='registered_geometry',
+                              observations=observations)
     claims[ids['worktop']].update(parent=parent,resolved_bounds=[obs(v,info['cap'])])
     for m in info['rows']:
-        claims[m['id']].update(parent=parent,resolved_bounds=[obs(v,q) for q in m.get('columns',[m['box']])],
-            attributes=[dict(role=x['role'],refs=[x['ref']],observations=[obs(v,x['box'])],text=x['text'])
-                        for x in m['features']])
+        boxes=[obs(v,q) for q in m.get('columns',[m['box']])]
+        attrs=[dict(role=x['role'],refs=[x['ref']],observations=[obs(v,x['box'])],text=x['text'])
+               for x in m['features']]
+        if 'sources' in m:
+            physical[m['id']]=dict(role=m['role'],parent=parent,observations=boxes,attributes=attrs,
+                                   origin=dict(method='measured_row',source_claims=m['sources']))
+        else:
+            claims[m['id']].update(parent=parent,resolved_bounds=boxes,attributes=attrs)
     if info['base']=='plinth' and 'plinth' in ids:claims[ids['plinth']]['parent']=parent
 
 def spatial_links(g):
@@ -408,7 +417,14 @@ def validate(z):
         i='xy'.index(s['axis'])
         require((i==plan['arrow']['axis'])==(name=='depth') and across(s,plan['box'],i,.3)
                 and dims['cabinet.'+('plan_width' if info.get('grid') and name=='width' else name)]['refs']==[plan[name]],'wrong plan axis')
-    require(len(ids)==len(set(ids.values())) and ids['cabinet'] not in z['claims'],'duplicate case')
+    require(len(ids)==len(set(ids.values())),'duplicate case')
+    if ids['cabinet'] in z['claims']:
+        owner=info.get('registered_parent',{})
+        claim=z['claims'][ids['cabinet']]
+        require(info.get('grid') and owner.get('id')==ids['cabinet'] and
+                claim['scope']=='make' and claim['role']=='cabinet' and
+                all(within(owner['region'],centre(q)) for row in info['rows'] for q in row['columns']),
+                'unverified existing case')
     for k,q in z['measurements'].items():
         if q.get('basis')!='translated_column':continue
         require(q['status']=='duplicate' and q['source'] in q['anchors'] and

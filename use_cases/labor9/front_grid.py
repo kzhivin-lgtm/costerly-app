@@ -6,7 +6,7 @@ from statistics import median
 from itertools import pairwise
 from .casework_resolution import centre,only
 from .assembly_registration import extent,arrows,across,bounds
-from .role_evidence import contains
+from .role_evidence import contains,unique_caption
 from .stacked_casework import CASE,TOP,FEATURES,within,ratio,base_state,resolve_chain
 from .dimension_lines import candidates
 from .lab import require
@@ -39,10 +39,25 @@ def rows_for(g,vertical,groups,cap):
         if (cells[0][0]-cap[0]>.08*width or cap[2]-cells[-1][2]>.08*width or
             any(not -.25<=b[0]-a[2]<.08*width for a,b in pairwise(cells))):continue
         box=bounds(cells)
-        eid=only(key for key,region in regions.items() if within(region,centre(box)))
-        if not eid:continue
-        rows.append(dict(id=eid,box=box,columns=[list(q) for q in cells],height=k))
-    if not rows or len(rows)!=len(groups) or {m['id'] for m in rows}!=set(groups):return
+        # Match cell centres first. The midpoint of a row falls on a seam
+        # and is not a reliable discriminator between adjacent owners.
+        hits=[{key for key,region in regions.items() if within(region,centre(q))} for q in cells]
+        if any(len(hit)>1 for hit in hits):continue
+        owners=sorted(set().union(*hits))
+        if any(not hit for hit in hits):
+            # A coarse row proposal may miss an outer cell, but never
+            # extend it across a competing claim or an unanchored row.
+            if len(owners)!=1 or not within(regions[owners[0]],centre(box)):continue
+        rows.append(dict(sources=owners,box=box,columns=[list(q) for q in cells],height=k))
+    if not rows or {key for row in rows for key in row['sources']}!=set(groups):return
+    counts={k:sum(k in row['sources'] for row in rows) for k in groups}
+    for row in rows:
+        owners=row['sources']
+        if len(owners)==1 and counts[owners[0]]==1:
+            row['id']=owners[0]
+            del row['sources']
+        else:
+            row['id']='derived.row.'+row['height']
     if any(a['box'][3]>b['box'][1] for a,b in pairwise(rows)):return
     scale=median(ratio(vertical[r['height']]) for r in rows)
     if any(abs(ratio(vertical[r['height']])/scale-1)>.05 for r in rows):return
@@ -174,12 +189,13 @@ def register_detail(z,g,vertical_view):
 def register(z,cfg,views,accept):
     v,p=cfg['view'],cfg['plan'];g=views[v];h=views.get(p)
     e=z['effective'];ids=e['elements'];m=z['measurements'];sp=z['vector_evidence']['spans']
-    if 'cabinet' in ids:return  # never overwrite an independently supported parent
+    parent=ids.get('cabinet')
     vertical={k:s for k,s in sp.items() if s['view']==v and s['axis']=='y'}
     plan_spans={k:s for k,s in sp.items() if s['view']==p}
     top,=cfg['top']
     box=extent(g,cfg['top'][top])
-    note=only(k for k,(b,t) in g['labels'].items() if contains(TOP,t) and within(box,centre(b)))
+    labels={k:(b,t) for k,(b,t) in g['labels'].items() if contains(TOP,t) and within(box,centre(b))}
+    note=unique_caption(labels)
     if not note:return
     options=[]
     for cap in g['quads']:
@@ -190,14 +206,23 @@ def register(z,cfg,views,accept):
         if rows:options.append((cap,fascia,rows))
     if len(options)!=1:return
     cap,fascia,rows=options[0]
+    if any('sources' in row and row['id'] in z['claims'] for row in rows):return
     scale=median(ratio(vertical[x['height']]) for x in rows)
     if abs(ratio(sp[fascia])/scale-1)>.06:return
     bottom=rows[-1]['box'][3];body=[cap[0],cap[3],cap[2],bottom]
+    if parent:
+        # Reuse only an independently registered body covering every measured cell.
+        if parent not in cfg.get('bodies',{}):return
+        region=extent(g,cfg['bodies'][parent])
+        if not all(within(region,centre(q)) for row in rows for q in row['columns']):return
     info=z['stack']=dict(grid=True,view=v,cap=list(cap),body=body,rows=rows,top_ref=note,
                          base='unknown',mounting='unknown',plan=p)
-    parent='derived.'+note
-    require(parent not in z['claims'],'duplicate identity')
-    ids['cabinet']=parent
+    if parent:info['registered_parent']=dict(id=parent,region=region)
+    if len(labels)>1:info['top_refs']=sorted(labels)
+    if not parent:
+        parent='derived.'+note
+        require(parent not in z['claims'],'duplicate identity')
+        ids['cabinet']=parent
     z['registration']={}
     def attach(role,eid):
         for k in list(ids):
@@ -212,7 +237,15 @@ def register(z,cfg,views,accept):
             m[k]=dict(status='duplicate',source=fascia,basis='matching fascia note')
     for row in rows:
         role=row['role']='fronts.'+row['id']
-        attach(role,row['id']);identify_cells(row,g)
+        if 'sources' in row:
+            for source in row['sources']:
+                for key in list(ids):
+                    if ids[key]==source:del ids[key]
+                z['claims'][source]['scope']=z['source_scope'][source]='composite_source'
+            ids[role]=row['id']
+            e['parents'][role]='cabinet'
+        else:attach(role,row['id'])
+        identify_cells(row,g)
         accept(row['height'],role,'front_height')
     for k,s in sp.items():
         if s['view']!=v or s['axis']!='x':continue
@@ -314,6 +347,10 @@ def validate_grid(z):
             require(abs(gap['mm']*scale-(gap['hi']-gap['lo']))<.5 and
                     gap['ref'] in chain['refs'] and gap['digit']>0,'incompatible gap scale')
     for row in info['rows']:
+        if 'sources' in row:
+            require(row['id'] not in z['claims'] and row['sources'] and
+                    all(z['source_scope'].get(k)=='composite_source' for k in row['sources']),
+                    'unbound measured row')
         qs=row['columns']
         require(bounds(qs)==row['box'] and all(b[0]>=a[2]-.25 for a,b in pairwise(qs))
                 and all(abs(q[i]-row['box'][i])<.7 for i in (1,3) for q in qs)

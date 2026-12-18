@@ -16,6 +16,24 @@ def subject(text):
                     r'located|mounted|installed|с|для|в|на|под|над|у|возле|עם|על|בתוך|מתחת|מעל|ליד|באזור)(?=\s)',
                     text,maxsplit=1,flags=re.I)[0].strip()
 
+# A rail mentioned in a description of another item is not its subject.
+RUNNERS=(r'^(?:(?:concealed|hidden|drawer|soft.close|full.extension|telescopic|undermount|side.mount)[ -]+)*'
+         r'(?:runners?|slides?|glides?)\b|^(?:(?:скрыт\w*|шариков\w*|телескопическ\w*)\s+)*направляющ\w*|^מסיל(?:ה|ות)\b')
+
+def accessory(el):
+    """A runner can occupy exactly the same rectangle as its drawer."""
+    name=subject(el['name'])
+    kind=subject(el.get('kind',''))
+    return (contains(RUNNERS,kind) or contains(RUNNERS,name)) and not (
+        contains(FRONT,kind) or contains(FRONT,name) or contains(BODY,kind))
+
+def named_family(el,identify):
+    # Consider a finish or fitting only after both head nouns.
+    for text in (el.get('kind',''),el['name']):
+        head=subject(text)
+        if contains(r'\bhardware\b|фурнитур|פרזול',head) and not contains(HARDWARE,head):continue
+        if family:=identify(head):return family
+
 def primary_component(text):
     head=subject(text)
     # A lamp may be mounted by a pull, or a pull may have lighting.
@@ -28,6 +46,7 @@ def primary_component(text):
         return 'drawers'
 
 def case_component(el):
+    if accessory(el):return "drawer_slides"
     # The head noun of a type has priority over an incidental parent in a name.
     # A named drawer with a separately described face can own that face.
     # A group described only as panels remains neutral about its mechanism.
@@ -55,7 +74,8 @@ def cabinet_by_anchors(elements,refs):
 def component_role(el,ev,roles,title,has):
     primary=case_component(el)
     if primary in ('drawers','worktop','lighting'):return primary
-    if primary=='handle':return
+    if primary in ('handle','drawer_slides'):return
+    if primary=='cabinet' and contains(BODY,subject(el.get('kind',''))) and contains(DRAWER,el['name']):return 'cabinet'
     for role in ('plinth','curved_end','outlet','worktop','closure','lighting','drawers','cabinet','kitchen','shelving','storage'):
         # Other established roles use contextual compounds such as
         # "closure under window lintel" and "sideboard top - stone preparation".
@@ -73,10 +93,29 @@ def component_role(el,ev,roles,title,has):
 
 def grounded_family(el,ev,identify):
     candidates={identify(t) for _,_,t in local_labels(ev,el)}-{None}
-    for text in (el.get('kind',''),el['name']):
-        family=identify(text)
-        if family in candidates:return family
+    family=named_family(el,identify)
+    if family:return family if family in candidates else None
     if len(candidates)==1 and el['scope']=='make':return next(iter(candidates))
+
+def unique_caption(labels):
+    """Collapse only copies/fragments of a single caption on a common baseline.
+
+    Input is {ref: (box, literal)} in one view. Two disjoint occurrences,
+    conflicting qualifiers or unrelated numbers must remain ambiguous.
+    """
+    words={k:re.findall(r'\w+',text.casefold()) for k,(_,text) in labels.items()}
+    if not words:return None
+    def covers(a,b):
+        left,top,right,bottom=labels[a][0]
+        l,t,r,u=labels[b][0]
+        h=min(bottom-top,u-t)
+        w=min(right-left,r-l)
+        if min(w,h)<=0 or min(bottom,u)-max(top,t)<.75*h or min(right,r)-max(left,l)<.8*w:return False
+        seq,part=words[a],words[b]
+        return bool(part) and any(seq[i:i+len(part)]==part for i in range(len(seq)-len(part)+1))
+    # Check every pair to avoid joining two distinct labels via a long OCR box.
+    if any(not (covers(a,b) or covers(b,a)) for a in words for b in words):return None
+    return min(words,key=lambda k:(-len(words[k]),k))
 
 def unique_leader_hits(candidates):
     # Merge the same physical leader from two extraction passes. Preserve ambiguity

@@ -141,7 +141,8 @@ class Evidence:
                 owner=elem.get('parent') or (a.get('details') or {}).get('parent')
                 if part in roots or owner in roots:
                     candidates.add(roots[part] if part in roots else roots[owner])
-                elif not owner and mode in ('include_zone','allow_for_appliance_only'):
+                elif not owner and mode in ('include_zone','allow_for_appliance_only') and (
+                        elem['role'] not in ('cladding','fronts')):
                     candidates={fam for fam in roots.values() if fam in {
                         'cabinet','wardrobe','kitchen','display_cabinet','sideboard','dresser','vanity','tv_unit','shelving'}}
                     if mode=='allow_for_appliance_only':
@@ -153,6 +154,13 @@ class Evidence:
                 choices[fam]['assumption_refs'].append(key)
             links[key]=dict(status='assumed' if accepted else 'unresolved',families=accepted,
                             working=mode,creates_unit=False)
+            # Preserve an observed function even when there is no eligible
+            # assembly. Do not invent a family, owner or quantity.
+            if (not accepted and mode=='include_zone' and elem and elem['scope']=='review'
+                    and not elem['possible_same_as'] and elem['existence']==elem['purpose']=='confirmed'):
+                links[key]['zone']=dict(element=part,role=elem['role'],
+                    observations=list(elem['observations']),sources=list(a['sources']),
+                    owner=None,creates_unit=False)
         return links
 
     def matching_roots(self,target,roots):

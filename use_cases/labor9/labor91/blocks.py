@@ -217,6 +217,12 @@ def build(data,front):
 
     scopes={}
     for key,link in sorted(routing['scope_links'].items()):
+        if 'zone' in link:
+            zone=front['conditional_zones'][key]
+            require(zone['element']==link['zone']['element'] and not zone['creates_unit']
+                    and all(fid in outside for fid in zone['field_refs']),'conditional zone counted')
+            scopes[key]=dict(zone,block_refs=[],working=link['working'],status='owner_pending')
+            continue
         if link['status']!='assumed':
             continue
         bids=sorted({bid for fam in link['families'] for bid in family_ids[fam]})
@@ -275,3 +281,35 @@ def build(data,front):
     pending.extend(dict(element=k,stage='understanding',reason='unresolved_make_claim')
                    for k in audit['unresolved_claims'])
     return dict(result,sha256=digest(result))
+
+
+def bind_registered_upper(result, front, unit):
+    """Claim only the free pair in a document preview. Never alter local inputs."""
+    from .layers import block_layers
+    from . import contents
+    from .access import bindings
+
+    blocks = result["blocks"]
+    fields = unit["fields"]
+    require(len(set(fields)) == 2 and set(fields) <= set(result["unassigned_fields"]),
+            "fields already owned")
+    index = 1
+    while "cabinet."+str(index) in blocks:
+        index += 1
+    bid = "cabinet."+str(index)
+    v = unit["view"]
+    zone = "scope."+unit["fronts"]
+    blocks[bid] = dict(family="cabinet", basis="registered_cross_card", status="candidate",
+        roots=[], members=[], feature_refs=[], scope_refs=[zone], field_refs=fields,
+        views=[v], zone_refs=[], outline_refs=[],
+        band_refs=[i for i,band in enumerate(front["bands"])
+                   if any(fid in fields for col in band["columns"] for fid in col)],
+        outlines={v: dict(unit="package_pixels", box=unit["box"], basis="registered_elevation")})
+    result["assumed_scope"][zone]["block_refs"] = [bid]
+    result["unassigned_fields"] = [f for f in result["unassigned_fields"] if f not in fields]
+    result["operations"][bid] = {k: {n:front["classification"][k][n] for n in
+        ("role","motion","activation","role_status","motion_status","warnings")} for k in fields}
+    result["layer_index"] = block_layers(front,blocks)
+    result["contents"] = contents.transfer(front,blocks)
+    result["overlaps"] = bindings(front,blocks)
+    return bid

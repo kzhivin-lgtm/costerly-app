@@ -2,7 +2,9 @@
 An annotation may establish scope even when no plan link can be made.
 """
 import re
-from .concepts import CLADDING
+from .concepts import CLADDING,MIRROR_CLADDING
+from .casework_zones import TOUCH
+from .role_evidence import named_family
 from collections import defaultdict
 from itertools import pairwise
 from statistics import median
@@ -23,11 +25,14 @@ TERMS={
     'lighting':r'luminaire|גוף תאורה|light fixture|светильник',
     'mirror':r'mirror|חיפוי מראה|зеркал'}
 UPPER=r'ארון עליון|upper (cabinet|cupboard)|верхн\w* шкаф'
-TOUCH=r'טאצ|push.to.open|touch|нажати'
 BRONZE=r'ברונז|bronze|бронз'
 def match(pattern,t):return bool(re.search(pattern,t,re.I))
 def family(t):
     if match(r'^(מגירה|drawer|ящик)',t):return 'drawers'
+    # "Mirror cladding panel" also matches the generic "cladding panel".
+    # A more specific edge or recess still takes precedence.
+    if match(MIRROR_CLADDING,t):
+        return next((k for k in ('corner_trim','recessed_mirror') if match(TERMS[k],t)),'mirror')
     return next((k for k,pat in TERMS.items() if match(pat,t)),None)
 
 def propose(ev,raw,rev):
@@ -36,7 +41,9 @@ def propose(ev,raw,rev):
     items={}
     for el in raw['elements']:
         if el['scope']!='make' or el['id'] in dict(rev['held']):continue
-        kind=family(el['kind']) or family(el['name'])
+        detail=family(el['kind'])
+        kind=detail if detail in ('corner_trim','recessed_mirror') else (
+            named_family(el,family) or detail or family(el['name']))
         if kind:items[el['id']]=dict(kind=kind,regions=el['regions'])
     kinds={q['kind'] for q in items.values()}
     if 'cladding' not in kinds:return
@@ -135,7 +142,7 @@ def local_scope(z,views):
     data.pop('items')
     data.pop('letters')
 
-def marks_in_face(g,keys,spans):
+def marks_in_face(g,keys,spans,*,unique=False):
     """Test an ordered sequence against actual front edges, independent of item names."""
     scale=median((spans[k]['hi']-spans[k]['lo'])/spans[k]['mm'] for k in keys)
     if any(abs((spans[k]['hi']-spans[k]['lo'])/spans[k]['mm']/scale-1)>.07 for k in keys):return
@@ -145,6 +152,7 @@ def marks_in_face(g,keys,spans):
     for x,y,r,b in g['quads']:
         if b-y<.1*sum(widths):continue
         for h in (y,b):rows[round(h,1)].update((x,r))
+    found=None
     for edges in rows.values():
         for start in sorted(edges):
             x=start;hits=[x]
@@ -152,9 +160,14 @@ def marks_in_face(g,keys,spans):
                 end=min(edges,key=lambda a:abs(a-x-w))
                 if abs(end-x-w)>max(1.6,.045*w):break
                 x=end;hits.append(x)
-            else:return hits
+            else:
+                if not unique:return hits
+                if found is not None and any(abs(a-b)>1.6 for a,b in zip(found,hits)):
+                    return None
+                found=hits
+    return found
 
-def pairings(z,views):
+def pairings(z,views,*,unique_edges=False):
     data=z['wall_set'];sp=z['vector_evidence']['spans']
     normal={'recessed_mirror':'corner_trim','screen_niche':'screen_niche','worktop':'worktop'}
     for p,arrows in data['arrows'].items():
@@ -183,7 +196,7 @@ def pairings(z,views):
                             # The niche is on a wall run, not the entire run.
                             if len(keys)!=1:continue
                         elif len(keys)<2:continue
-                        edges=marks_in_face(f,keys,sp)
+                        edges=marks_in_face(f,keys,sp,unique=unique_edges)
                         if not edges:continue
                         if role=='screen_niche' and not any(edges[0]<centre(f['labels'][r][0])[0]<edges[-1]
                               for r in data['observations'][feature][v]):continue

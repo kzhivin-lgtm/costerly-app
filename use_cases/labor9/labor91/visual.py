@@ -7,9 +7,10 @@ import numpy as np
 from ..surface_geometry import intervals
 from .. import lab
 from ..routing_evidence import WALL, kind
+from ..concepts import MIRROR_CLADDING
 
 DOOR_COVER=r'חיפוי\s+ע.ג דלת|door cladding|облицовк\w* двер'
-MIRROR=r'חיפוי מראה|mirror cladding|зеркальн\w+ облицовк'
+
 CABINET_DOOR=r'דלת ארון|cabinet door|двер\w+ шкаф'
 
 
@@ -179,6 +180,9 @@ def read(data,images,fields,add,pending,frames,features):
     accepted={'wall','cladding','door_cladding','upper','mirror','storage','cabinet','shelving','case','shelf'}
     missing=[k for k in data['scope'].get('make',[]) if k not in covered and kind(elements[k]) in accepted
              and not elements[k]['possible_same_as'] and elements[k]['existence']=='confirmed']
+    zones={s['zone']['element'] for s in data['routing']['scope_links'].values()
+           if 'zone' in s and s['zone']['role'] in ('fronts','cladding')}
+    missing.extend(sorted(zones))
     scanned={}
     for v,projection in data['islands'].items():
         if projection not in ('Front elevation','Rear view','Side view') or data['view_content'][v]=='Context':
@@ -231,6 +235,12 @@ def read(data,images,fields,add,pending,frames,features):
                 role=kind(e)
                 info=data['attributes']['features'].get(e['role'],{})
                 near=any(r.get('kind')=='model_region' and r.get('box') and inside(r['box'],cx,cy) for r in rows)
+                if eid in zones:
+                    refs=sorted(t['ref'] for t in e['evidence']['captions']
+                                if t['placement']=='inside' and t['view']==v and t['ref'] in tags)
+                    if near and refs:
+                        owners[eid]=('unresolved_front' if role=='fronts' else 'fixed_panel',refs,'unknown')
+                    continue
                 if role=='shelf':
                     continue
                 if role=='upper':
@@ -238,7 +248,7 @@ def read(data,images,fields,add,pending,frames,features):
                     if refs and info.get('fronts'):
                         owners[eid]=('unresolved_front',refs,info.get('operation','unknown'))
                     continue
-                rx={'wall':WALL,'cladding':WALL,'door_cladding':DOOR_COVER,'mirror':MIRROR}.get(role,CABINET_DOOR)
+                rx={'wall':WALL,'cladding':WALL,'door_cladding':DOOR_COVER,'mirror':MIRROR_CLADDING}.get(role,CABINET_DOOR)
                 refs=sorted(ref for ref,t in tags.items() if re.search(rx,t,re.I))
                 if not refs:
                     continue
@@ -255,7 +265,13 @@ def read(data,images,fields,add,pending,frames,features):
                     owners[eid]=('fixed_panel',refs,'unknown')
             if len(owners)==1:
                 eid,(field,refs,motion)=next(iter(owners.items()))
-                add(eid,v,box,'package_pixels',field,['aligned_raster',cell['id'],refs],'candidate',motion)
+                if eid in zones:
+                    if not any(f['view']==v and f['unit']=='package_pixels' and f['box']==box
+                               for f in fields.values()):
+                        add(eid,v,box,'package_pixels',field,['conditional_zone',cell['id'],refs],
+                            'assumed',motion,claim=eid)
+                else:
+                    add(eid,v,box,'package_pixels',field,['aligned_raster',cell['id'],refs],'candidate',motion)
             elif owners:
                 pending.append(dict(view=v,candidate=cell['id'],reason='competing_field_owners'))
         # Approximate regions may stop short of an edge. Extend only a

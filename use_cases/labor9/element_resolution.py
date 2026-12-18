@@ -12,7 +12,8 @@ from PIL import Image
 
 import numpy as np
 from .concepts import BODY, DRAWER, SHELF, TOP, CLADDING
-from .role_evidence import contains, subject
+from .role_evidence import contains, subject, accessory, case_component
+from .casework_zones import TOUCH
 from .casework_resolution import centre
 from .lab import require
 
@@ -34,6 +35,7 @@ FEATURE = (r'\b(?:cut[ -]?out|groov(?:e|ing)|rough.in|section detail|finish requ
            r'light(?:ing| fitting)?.{0,18}(?:recess|slot)|חריץ|הכנת חשמל|паз для|вырез')
 
 def family(el):
+    if accessory(el):return "feature"
     head=subject(el['kind'])
     # Reject operations as stand-alone objects, but keep the shelf with a slot.
     if contains(FEATURE,head):return 'feature'
@@ -159,6 +161,13 @@ def resolve(pack,raw,review,z):
     for key,view,box,text in ev['labels']:captions[view].append((key,box,text))
     for eid,el in claims.items():
         role=family(el)
+        # An activation mark corroborates a proposed leaf, never the body
+        # behind it or the direction in which the leaf moves.
+        if (eid not in ids and case_component(el)=='fronts' and role not in ('drawers','feature')
+                and any(review['roles'].get(r['view'])=='elevation' and
+                        any(contains(TOUCH,t) and caption_match(r['box'],b)=='inside'
+                            for _,b,t in captions[r['view']]) for r in el['regions'])):
+            role='fronts'
         evidence=dict(registered=ids.get(eid),captions=[],outlines=[])
         records[eid]=dict(family=role,evidence=evidence,possible_same_as=[],declared=[],
                           scope=z['source_scope'][eid],hold=held.get(eid))
@@ -175,7 +184,7 @@ def resolve(pack,raw,review,z):
             row=records[eid];proof=row['evidence']
             if row['family']=='feature':continue
             if outline(ink,box) or outline(dark,box):proof['outlines'].append(dict(view=v,box=box))
-            rx=FUNCTIONS.get(row['family'])
+            rx=TOUCH if row['family']=='fronts' else FUNCTIONS.get(row['family'])
             if not rx:continue
             for key,b,t in local:
                 where=caption_match(box,b)

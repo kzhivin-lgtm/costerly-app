@@ -12,6 +12,7 @@ TOP=r'countertop|worktop|משטח (?:כיור|אבן)|столешниц'
 CABINET_FACE=r'(?:cabinet|cupboard|wardrobe)\s+(?:doors?|fronts?)\b|(?:חזית|דלת)\s+(?:ה)?ארון|дверц|фасад\w* шкафа'
 GLASS=r'\bglass\b|זכוכית|стекл[оа]|стёкл'
 MIRROR=r'\bmirrors?\b|מראה|מראות|зеркал'
+MIRROR_CLADDING=r'חיפוי מראה|\bmirror[ -]+cladding\b|зеркальн\w+ облицовк'
 PROJECTIONS={
     'perspective':r'\b(?:axonometric|isometric|perspective|render(?:ing)?)\b|перспектив|аксонометр|изометри|פרספקטיב|איזומטר',
     'plan_view':r'\bplan\b|top[ _-]?view|plan_view|horizontal (?:section|cut)|תכני?ת|מבט על|план\b|вид сверху',

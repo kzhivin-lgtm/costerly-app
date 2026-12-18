@@ -7,7 +7,7 @@ from .understanding_layers import represent,separate_components
 from .spatial_structure import build
 from .physical_boundaries import analyze
 
-def run(pack,meta,raw,ref=None,left=(),*,source):
+def run(pack,meta,raw,ref=None,left=(),*,source,projection_index=None):
     from pathlib import Path
     from . import geometry_channels
     lab.require(lab.snapshot_digest(pack)==meta['package_sha256'],'wrong package')
@@ -35,6 +35,13 @@ def run(pack,meta,raw,ref=None,left=(),*,source):
                          **physical_evidence(local,marks=marks,shapes=features))
             if resolution.physical_chain(anchors,{q[0]:q for q in pack['evidence']['readings']}):
                 z=resolution.resolve(pack,raw,anchors)
+                # This early return bypasses the general vector branch. Only an
+                # explicitly requested projection index needs native witnesses.
+                if projection_index is not None:
+                    from .cross_card import capture
+                    with pymupdf.open(stream=blob,filetype='pdf') as doc:
+                        frames=cv.extract(doc,pack,meta,edge_views=set(),stroke_views=set())
+                    projection_index.update(capture(frames,z,meta))
                 spatial=build(pack,z,anchors=anchors)
                 return dict(z,spatial=spatial,boundaries=analyze(z,spatial))
     rev=review_marks.adjudicate(pack,raw,inspected=inspected)
@@ -83,6 +90,9 @@ def run(pack,meta,raw,ref=None,left=(),*,source):
                 row['facing']=directions.get(v)
                 row['id']=lab.snapshot_digest([meta['source_sha256'],row['mark'],v,row['box']])[:16]
             right.extend(rows)
+    if projection_index is not None and not z.get("raster_only"):
+        from .cross_card import capture
+        projection_index.update(capture(views,z,meta))
     identities=pi.identify(list(left),right,z,rev,pack,dict(local=local))
     layers=represent(pack,raw,z,rev,scope,identities)
     spatial=build(pack,z,views=views,layers=layers)

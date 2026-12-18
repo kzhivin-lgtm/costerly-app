@@ -241,7 +241,7 @@ def scope(book):
         if el['role'] in ('cold_storage_zone','dishwasher_zone'):
             book.add('scope.'+eid,'allow_for_appliance_only','appliance_label_not_supply',refs,
                      alternatives=['supply_appliance_separately'])
-        elif el['role'] in ('storage','drawers','hanging','locked_storage','mobile_unit','shelving','cabinet'):
+        elif el['role'] in ('storage','drawers','hanging','locked_storage','mobile_unit','shelving','cabinet','fronts','cladding'):
             parent=[k for k,q in p['elements'].items() if eid in q['evidence'].get('storage_columns',[])]
             if len(parent)>1 or (parent and p['elements'][parent[0]]['scope'] not in ('make','review')):continue
             if parent:refs.append('elements/'+parent[0])

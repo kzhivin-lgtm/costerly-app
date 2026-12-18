@@ -255,3 +255,239 @@ def test_panel_group_does_not_bridge_gaps_or_count_conflicting_fields():
     group = outlines({}, front, kit)["v"]
     assert group["regions"] == [positions["a"], positions["b"]]
     assert group["owners"] == ["a", "b"] and group["access_refs"] == [0]
+
+
+def test_assembly_names_distinguish_fitting_and_surface():
+    from use_cases.labor9.role_evidence import named_family, case_component
+    from use_cases.labor9.wall_zones import family
+    from use_cases.labor9.wall_ensemble import family as finish
+
+    for label in ('Pivot door', 'Pivot door, brass handle', 'Pivot door with a pull handle'):
+        assert named_family(dict(kind=label, name='Door'), family) == 'door'
+    assert named_family(dict(kind='Door hardware', name='Conical pull handle'), family) == 'handle'
+    assert case_component(dict(kind='Mobile ladder with rail', name='סולם + מסילה')) != 'drawer_slides'
+    assert finish('Mirror cladding panel') == 'mirror'
+    assert finish('Corner mirror cladding') == 'corner_trim'
+    assert finish('Recessed mirror cladding') == 'recessed_mirror'
+    for label in ('Drawer slides', 'Направляющие для ящиков', 'מסילות למגירות'):
+        assert case_component(dict(kind=label, name=label)) == 'drawer_slides'
+    assert case_component(dict(kind='Drawer with slides', name='Drawer')) == 'drawers'
+
+
+def test_caption_witness_needs_containment_and_same_location():
+    from use_cases.labor9.role_evidence import unique_caption
+
+    group = dict(full=([0, 2, 100, 12], 'Touch opening'), part=([0, 2, 40, 12], 'Touch'))
+    assert unique_caption(group) == 'full'
+    assert unique_caption(dict(group, other=([1, 2, 45, 12], 'Latch'))) is None
+    assert unique_caption(dict(group, other=([0, 22, 40, 32], 'Touch'))) is None
+    assert unique_caption(dict(group, other=([60, 2, 100, 12], 'opening'))) is None
+
+
+def test_measured_rows_follow_cells_independent_of_proposal_count():
+    from use_cases.labor9.front_grid import rows_for
+
+    cells = [(0, 100, 49, 150), (51, 100, 100, 150),
+             (0, 151, 49, 201), (51, 151, 100, 201)]
+    grid = dict(clip=[0, 0, 1000, 1000], quads=cells)
+    spans = dict(a=dict(lo=100, hi=150, line=42, mm=500),
+                 b=dict(lo=151, hi=201, line=42, mm=500))
+
+    def measure(groups):
+        return rows_for(grid, spans, groups, [0, 80, 100, 99])
+
+    whole = [0, 100, 100, 201]
+    for proposals in (dict(group=whole), dict(top=[0, 100, 100, 150], bottom=[0, 151, 100, 201]),
+                      {str(i): box for i, box in enumerate(cells)}):
+        rows = measure(proposals)
+        assert [row['height'] for row in rows] == ['a', 'b']
+        assert [tuple(c) for row in rows for c in row['columns']] == cells
+        assert {k for row in rows for k in row.get('sources', [row['id']])} == set(proposals)
+    assert measure(dict(first=whole, conflict=whole)) is None
+    assert measure(dict(first=whole, outside=[700, 100, 800, 201])) is None
+
+
+def test_unassigned_observation_is_preserved_without_creating_a_unit():
+    from use_cases.labor9.routing_evidence import Evidence
+
+    element = dict(role='fronts', scope='review', possible_same_as=[],
+                   existence='confirmed', purpose='confirmed', observations=['o'])
+    key = 'scope.leaf'
+    data = dict(elements={'leaf': element},
+                assumptions={key: dict(working='include_zone', sources=['elements/leaf'])})
+    context = SimpleNamespace(p=data, labels={})
+    choices, pending = {}, {}
+    link = Evidence.scope(context, choices, {}, pending)[key]
+    assert not choices and key in pending
+    assert link['status'] == 'unresolved' and not link['creates_unit']
+    assert link['zone']['owner'] is None and link['zone']['observations'] == ['o']
+    for veto in (dict(possible_same_as=['other']), dict(purpose='unknown'), dict(scope='excluded')):
+        data['elements']['leaf'] = dict(element, **veto)
+        assert 'zone' not in Evidence.scope(context, {}, {}, {})[key]
+
+
+def test_registered_plan_survives_initial_elevation_review():
+    from use_cases.labor9.understanding_handoff import _views
+
+    raw = dict(views=[dict(view="p", projection="Elevation", content="Detail")])
+    review = dict(roles={"p": "elevation"})
+    analysis = dict(layers={}, review=review, resolution=dict(roles={"p": "plan_view"}))
+    view = _views(raw, analysis, dict(crop_frames={"p": {}}))["p"]
+    assert view["projection"] == "Top view"
+    assert view["source_projection"] == "Elevation"
+    assert review["roles"]["p"] == "elevation"
+
+
+@pytest.fixture(name='split_evidence')
+def projection_pair():
+    # Three measured bays on a plan, with a divided upper unit on a separate view.
+    shared = dict(company="tenant", run="run", source="document", registry="registry", local=[])
+    arrow = dict(tip=[50, 50], axis=1, sign=-1, letter="D")
+    spans = {str(i): dict(view="p", axis="x", lo=l, hi=r, line=20, mm=(r-l)*10)
+             for i, (l, r) in enumerate([(0, 20), (20, 80), (80, 100)])}
+    a = dict(page=1, rotate=0, quads=[], labels={"n": ([35, 5, 65, 12], "Upper cabinet")})
+    b = dict(page=1, rotate=0, quads=[(0, 0, 20, 42), (20, 0, 80, 42), (80, 0, 100, 42),
+                                      (20, 0, 50, 42), (50, 0, 80, 42)],
+             labels={"left": ([25, 10, 35, 15], "Touch"), "right": ([65, 10, 75, 15], "Touch"),
+                     "w": ([35, 55, 65, 65], "Worktop")})
+    plan = dict(shared, item="plan", views={"p": a}, projections={"p": "Top view"},
+                spans=spans, arrows={"p": [arrow]})
+    face = dict(shared, item="front", views={"v": b}, projections={"v": "Front elevation"},
+                spans={}, arrows={})
+    return plan, face
+
+
+def test_projection_match_independent_of_order_and_corroboration(split_evidence):
+    from use_cases.labor9.cross_card import match
+
+    plan, face = split_evidence
+    assert not match([face])
+    plan["participants"] = [dict(element="unit", view="p", refs=["n"])]
+    face["participants"] = [dict(element="pair", view="v", refs=["left", "right"]),
+                            dict(element="other", view="another", refs=["left"])]
+    link, = match([plan, face])
+    assert link["plan_elements"] == ["unit"] and link["face_elements"] == ["pair"]
+    assert match([face, plan]) == [link]
+    assert link["intervals_mm"] == [200, 600, 200] and link["status"] == "unique_projection"
+    assert link["upper"]["fronts"] == 2 and link["upper"]["width_ref"] == "1"
+    del face["views"]["v"]["labels"]["left"]
+    assert match([plan, face])[0]["upper"] is None
+    plan["spans"]["1"]["mm"] += 150
+    assert not match([plan, face])
+
+
+def test_projection_rejects_foreign_repeated_and_ambiguous_evidence(split_evidence):
+    from use_cases.labor9.cross_card import match
+
+    plan, face = split_evidence
+    for key in ("company", "run", "source", "registry"):
+        with pytest.raises(ValueError, match="scope"):
+            match([plan, {**face, key: "different"}])
+    with pytest.raises(ValueError, match="duplicate"):
+        match([plan, face, face])
+    rivals = match([plan, face, dict(face, item="other")])
+    assert [r["status"] for r in rivals] == ["ambiguous", "ambiguous"]
+    assert not match([dict(plan, mark="a"), dict(face, mark="b")])
+    assert not match([dict(plan, arrows={}), face])
+    assert not match([plan, dict(face, projections={"v": "Room plan"})])
+    face["views"]["v"]["page"] += 1
+    assert not match([plan, face])
+
+
+def test_projection_never_picks_first_of_two_identical_bays(split_evidence):
+    from use_cases.labor9.cross_card import match
+
+    plan, face = split_evidence
+    quads = face["views"]["v"]["quads"]
+    quads.extend([(l+200, t, r+200, b) for l, t, r, b in quads])
+    assert not match([plan, face])
+
+
+def test_new_detection_isolates_preview_even_when_pdf_is_identical(sample, monkeypatch):
+    from copy import deepcopy
+    from use_cases.labor9 import preview_session as memory
+
+    client, scope, blob, facts, provider, _ = sample
+    args = ("user", "company", "run", "drawing.pdf", blob)
+    choices = {"one": dict(name="Cabinet", quantity=2)}
+    state = memory.activate(None, *args, choices)
+    prep = preview.prepare(client, scope, blob)
+    memory.prepare(state, prep)
+    result = preview.run_once(client, scope, blob, prep)
+    memory.finish(state, prep, result)
+    assert memory.activate(state, *args, choices)["cards"]["one"] is prep
+    for pos, value in enumerate(["other-user", "other-company", "new-run", "other.pdf", blob+b"x"]):
+        changed = list(args)
+        changed[pos] = value
+        fresh = memory.activate(state, *changed, choices)
+        assert not fresh["cards"] and fresh["pending"] is None
+    for row in ({}, {"one": dict(name="New", quantity=2)}, {"one": dict(name="Cabinet", quantity=1)}):
+        assert not memory.activate(deepcopy(state), *args, row)["cards"]
+    monkeypatch.setattr(repositories, "fetch_latest_ocr_result",
+                        lambda *a, **kw: dict(ocr_event_id="replaced", ocr_result=dict(evidence=dict(cycle_facts=facts))))
+    next_card = preview.prepare(client, scope, blob)
+    memory.prepare(state, next_card)
+    assert not state["cards"] and not state["combined"]
+    with pytest.raises(ValueError, match="superseded"):
+        memory.finish(state, prep, result)
+    assert "body" in next_card
+    provider.messages.create.assert_called_once()
+
+
+def test_upload_reset_drops_preview(monkeypatch):
+    from state import session
+
+    class Session(dict):
+        __setattr__ = dict.__setitem__
+        __getattr__ = dict.get
+
+    state = Session(current_run_id="prior", _labor91_preview={"cards": {"a": {}}})
+    monkeypatch.setattr(session.st, "session_state", state)
+    session.reset_new_estimate_session(clear_upload_widget=False)
+    assert "_labor91_preview" not in state
+
+
+def test_linked_upper_requires_two_free_doors_in_the_measured_bay():
+    from use_cases.labor9.document_blocks import _upper
+
+    link = dict(upper=dict(box=[0, 0, 100, 200], division=50, width_ref="w", operation="touch", fronts=2),
+                plan_elements=["A"], face_elements=["B"], elevation="v")
+    plan = dict(index=dict(spans=dict(w=dict(mm=900))),
+                stages=dict(blocks=dict(assumed_scope={"scope.A":dict(role="cabinet", status="owner_pending")})))
+    ids = ["f1", "f2"]
+    front = dict(fields={i:dict(view="v") for i in ids},
+                 classification={i:dict(role="door", activation="touch") for i in ids},
+                 frames={"v":dict(width=100, height=200, scale=1, origin=[0,0])},
+                 placements=dict(f1=[0,0,49,200], f2=[51,0,100,200]))
+    face = dict(stages=dict(front=front, blocks=dict(unassigned_fields=ids,
+        assumed_scope={"scope.B":dict(role="fronts", field_refs=ids, status="owner_pending")})))
+    assert _upper(link, plan, face)["width_mm"] == 900
+    face["stages"]["blocks"]["unassigned_fields"] = ["f1"]
+    assert _upper(link, plan, face) is None
+    face["stages"]["blocks"]["unassigned_fields"] = ids
+    front["placements"]["f2"] = [22, 10, 44, 40]
+    assert _upper(link, plan, face) is None
+
+
+def test_competing_projections_revoke_the_link_without_adding_pairwise_counts(split_evidence):
+    from use_cases.labor9.document_blocks import reconcile
+
+    plan, face = split_evidence
+    def saved(index):
+        k = index["item"]
+        scope = dict(user="u", company="tenant", run="run", item=k, quantity=1)
+        meta = dict(company="tenant", run="run", source_sha256="document",
+                    registry_sha256="registry", ocr_event_id="event", package_sha256=k)
+        packet = dict(product=dict(quantity=1), sha256=k)
+        return dict(scope=scope, meta=meta, result=dict(index=dict(index, packet=k, package=k),
+            stages=dict(packet=packet, blocks=dict(sha256=k, blocks={}))))
+    batch = {r["item"]:saved(r) for r in (plan, face, dict(face, item="rival"))}
+    result = reconcile(batch)
+    for view in result.values():
+        assert view["stages"]["blocks"]["blocks"] == {}
+        note, = view["assumptions"]
+        assert note["quantity_range"] == [1, 3] and not note["creates_unit"]
+    assert "document" not in batch["front"]["result"]["stages"]["blocks"]
+    batch["front"]["meta"]["ocr_event_id"] = "stale"
+    with pytest.raises(ValueError, match="mixed Detection"):
+        reconcile(batch)

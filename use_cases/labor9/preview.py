@@ -55,7 +55,7 @@ def _published(client, scope):
     facts = ((ocr or {}).get("ocr_result") or {}).get("evidence", {}).get("cycle_facts")
     lab.require(facts and ocr.get("ocr_event_id"), "missing Detection evidence")
     stamp = lab.snapshot_digest([card, ocr["ocr_event_id"], facts])
-    return facts, dict(card, run_id=run, object_name=scope["name"], quantity=scope["quantity"]), stamp
+    return facts, dict(card, run_id=run, object_name=scope["name"], quantity=scope["quantity"]), stamp, ocr["ocr_event_id"]
 
 
 @contextmanager
@@ -112,23 +112,28 @@ def request(pack, meta):
 def prepare(client, scope, blob):
     start = perf_counter()
     authorize(client, scope)
-    facts, card, stamp = _published(client, scope)
+    facts, card, stamp, event_id = _published(client, scope)
     with _original(blob) as path:
         (pack, meta), = detection_input.build(facts, [card], path, company=scope["company"], run=card["run_id"])
+    meta["ocr_event_id"] = event_id
     body = request(pack, meta)
     return dict(scope=scope.copy(), stamp=stamp, pack=pack, meta=meta, body=body,
                 signature=lab.snapshot_digest([scope, stamp, meta, body]), seconds=perf_counter() - start)
 
 
-def resolve(path, pack, meta, raw, request_hash):
+def resolve(path, pack, meta, raw, request_hash, *, projection_index=None):
     lab.require(lab.digest(path.read_bytes()) == meta["source_sha256"], "source changed")
     lab.validate(raw, pack["evidence"])
-    analysis = offline_understanding.run(pack, meta, raw, source=path)
+    index = {} if projection_index is not None else None
+    analysis = offline_understanding.run(pack, meta, raw, source=path, projection_index=index)
     packet = understanding_handoff._compile(pack, meta, raw, analysis, request_hash)
     key = meta["object"]
     images = {key: {m["view"]: base64.b64decode(m["png"], validate=True) for m in pack["media"]}}
     projection.bind({key: packet}, images, [path])
     stages = pipeline.run({key: packet}, images=images)[key]
+    if index:
+        from .cross_card import bind
+        projection_index.update(bind(index, packet))
     return dict(packet=packet, **stages)
 
 
@@ -139,7 +144,7 @@ def run_once(client, scope, blob, prepared):
     start = perf_counter()
     authorize(client, scope)
     lab.require(scope == prepared["scope"], "selection changed")
-    _, _, stamp = _published(client, scope)
+    _, _, stamp, _ = _published(client, scope)
     pack, meta = prepared["pack"], prepared["meta"]
     # Consume before any network submission. Even a timeout cannot be retried by a rerun.
     body = prepared.pop("body")
@@ -169,7 +174,10 @@ def run_once(client, scope, blob, prepared):
             lab.validate(raw, pack["evidence"])
             stage = "Understanding, Front and Blocks"
             with _original(blob) as path:
-                result["stages"] = resolve(path, pack, meta, raw, lab.snapshot_digest(body))
+                index = {}
+                result["stages"] = resolve(path, pack, meta, raw, lab.snapshot_digest(body),
+                                           projection_index=index)
+                result["index"] = index
         except Exception:
             event["status"] = "failed"
             raise

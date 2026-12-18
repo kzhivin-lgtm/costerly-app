@@ -25,6 +25,11 @@ STAGES = ('front','blocks','geometry')
 
 def _views(raw,analysis,meta):
     roles=analysis.get('review',{}).get('roles',{}) if 'layers' in analysis else {}
+    # Measured projection assignments can supersede the initial review.
+    # Keep legacy component identifiers out of the projection vocabulary.
+    resolved=analysis.get('resolution',{}).get('roles',{})
+    roles={**roles,**{v:role for v,role in resolved.items()
+                      if role in ('plan_view','section','elevation')}}
     result={}
     for row in raw['views']:
         v=row['view']
