@@ -1,0 +1,50 @@
+"""Validation and single-object Understanding request contract."""
+from pathlib import Path
+import base64, hashlib
+from use_cases.cycle_facts.registry import canonical_bytes, snapshot_digest, validate_scope
+from tools.estimation_understanding_contract import _object
+ROOT=Path(__file__).resolve().parent
+MODEL='claude-sonnet-4-6'
+def require(ok,message):
+    if not ok: raise ValueError(message)
+def digest(data):return hashlib.sha256(data).hexdigest()
+def coords(b):return [b[k] for k in ('top_left_x','top_left_y','bottom_right_x','bottom_right_y')]
+def schema():
+    text={'type':'string'}
+    arr=lambda typ:{'type':'array','items':typ}
+    choice=lambda s:dict(type='string',enum=s.split())
+    region=_object(dict(view=text,box=arr({'type':'integer'})))
+    return _object(dict(product=text,category=text,brief=text,
+        views=arr(_object(dict(view=text,projection=text,content=text))),
+        elements=arr(_object(dict(id=text,name=text,kind=text,scope=choice('make host context excluded uncertain'),
+                         evidence=text,regions=arr(region)))),
+        measurements=arr(_object(dict(id=text,element=text,role=text,
+                               status=choice('usable context duplicate rejected unresolved'),basis=text))),
+        requirements=arr(_object(dict(element=text,requirement=text,evidence=text))),
+        uncertainties=arr(text)))
+def request(package,origin):
+    require(snapshot_digest(package)==origin['package_sha256'],'package changed')
+    data=package['evidence']
+    ids=[v['view'] for v in data['views']]
+    require(data['item']==origin['object'] and set(ids)==set(origin['crop_frames']),'scope mismatch')
+    require([m['view']for m in package['media']]==ids and len(ids)==len(set(ids)),'media mismatch')
+    require(all(set(m[1])<=set(ids) for m in data['readings']) and all(x[1] in ids for x in data['labels']),'off-scope text')
+    content=[dict(type='text',text=canonical_bytes(data).decode())]
+    for m in package['media']:
+        require(digest(base64.b64decode(m['png'],validate=True))==m['sha256'],'media changed')
+        content.extend([dict(type='text',text=m['view']),dict(type='image',source={'type':'base64','media_type':'image/png','data':m['png']})])
+    return dict(model=MODEL,max_tokens=6000,thinking={'type':'disabled'},system=(ROOT/'understanding.txt').read_text(),
+                output_config={'effort':'medium','format':{'type':'json_schema','schema':schema()}},
+                messages=[dict(role='user',content=content)])
+def validate(result,e):
+    ids=[x['id']for x in result['elements']]
+    views=[v['view']for v in e['views']]
+    require(len(ids)==len(set(ids)) and ids and '?' not in ids,'element IDs')
+    require(sorted(x['view']for x in result['views'])==sorted(views),'projection coverage')
+    require(sorted(x['id']for x in result['measurements'])==sorted(m[0]for m in e['readings']),'measurement coverage')
+    for x in result['measurements']+result['requirements']:
+        require(x['element'] in ids+['?'],'unknown owner')
+    for el in result['elements']:
+        for r in el['regions']:
+            a,b,c,d=r['box']
+            require(r['view'] in views and 0<=a<c<=1000 and 0<=b<d<=1000,'invalid region')

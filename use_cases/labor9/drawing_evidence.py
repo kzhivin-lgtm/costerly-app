@@ -1,0 +1,566 @@
+"""Resolve item-local dimensions from captions and measured, aligned drawing views.
+The model proposes roles. A printed value, a physical owner and a view witness
+are independent. No view proposal supplies a measurement by itself.
+"""
+from collections import defaultdict
+import re
+from itertools import pairwise
+import io,base64
+from PIL import Image
+import numpy as np
+from .casework_resolution import centre,only
+from .element_resolution import overlap,validate,verified_bindings,FUNCTIONS
+from .concepts import BODY,DRAWER
+from .surface_geometry import intervals,rect
+from . import tick_dimensions as ticks
+from . import front_evidence as faces
+from .lab import require
+
+AXES={
+ 'width':r'width|ширин\w*|רוחב|w|ш',
+ 'height':r'height|высот\w*|גובה|h|в',
+ 'depth':r'depth|глубин\w*|עומק|d|г'}
+UNIT=r'cm|mm|см|мм|ס["״”]?מ|מ["״”]?מ'
+AXIS='|'.join(AXES.values())
+NUMBER=r'\d+(?:[.,]\d+)?'
+FIELD=re.compile(r'(?<![^\W\d_])(?P<axis>'+AXIS+r')\s*[:=]?\s*(?P<n>'+NUMBER+r')\s*(?P<u>'+UNIT+r')?',re.I)
+
+def mm(number,unit):
+    return float(number.replace(',','.'))*(10 if unit.lower().startswith(('с','c','ס')) else 1)
+
+def specifications(text):
+    """Never infer axis order for an unlabeled tuple or units from the PDF default."""
+    text=re.sub(r'(?<=\d)\s*[xх×*]\s*(?=[^\W\d_])',' ',text,flags=re.I)
+    fields=list(FIELD.finditer(text))
+    if len(fields)!=3:return {}
+    if any(re.search(r'[^\s,;:/xх×*|]',text[a.end():b.start()],re.I) for a,b in pairwise(fields)):return {}
+    units={m['u'].lower() for m in fields if m['u']}
+    if not units or (len(units)>1 and any(not m['u'] for m in fields)):return {}
+    out={}
+    for m in fields:
+        axis=only(k for k,rx in AXES.items() if re.fullmatch(rx,m['axis'],re.I))
+        if not axis or axis in out:return {}
+        out[axis]=mm(m['n'],m['u'] or next(iter(units)))
+    return out if min(out.values())>0 else {}
+
+def usable(row):
+    return not row['hold'] and not row['possible_same_as'] and row['scope'] in ('make','review')
+
+class Evidence:
+    def __init__(self,pack,raw,z):
+        self.z=z;self.e=z['effective'];self.ev=pack['evidence']
+        self.excluded=[q for q in raw['elements'] if q['scope']=='excluded']
+        self.elements={q['id']:q for q in raw['elements'] if q['scope']=='make'}
+        self.records=z['element_decisions'];self.ledger=z['measurements']
+        self.read={q[0]:q for q in self.ev['readings']}
+        self.proposals={q['id']:q for q in raw['measurements']}
+        self.media={m['view']:m['png'] for m in pack['media']}
+        self.images={}
+        self.grays={}
+        self.labels={k:(v,b,t) for k,v,b,t in self.ev['labels']}
+        self.facts=dict(axes=[],bands=[],registrations=[],choices={},components={})
+        self.ids=self.e['elements']
+
+    def gray(self,v):
+        if v not in self.grays:
+            with Image.open(io.BytesIO(base64.b64decode(self.media[v]))) as image:
+                self.grays[v]=np.asarray(image.convert('L'))
+        return self.grays[v]
+
+    def canonical(self,k):
+        return self.ledger[k].get('source',k) if self.ledger[k]['status']=='duplicate' else k
+
+    def promote(self,eid,role,parent=None):
+        if not eid or not usable(self.records[eid]):return False
+        if role in self.ids and self.ids[role]!=eid:return False
+        if parent and (parent not in self.ids or self.ids[parent]==eid):return False
+        for old in list(self.ids):
+            if self.ids[old]==eid and old!=role:
+                if any(d['owner']==old for d in self.e['dimensions'].values()):return False
+                del self.ids[old]
+        self.ids[role]=eid
+        self.z['source_scope'][eid]='make'
+        row=self.records[eid]
+        row.update(scope='make',existence='confirmed',purpose='confirmed')
+        row['evidence']['registered']=role
+        self.e['observed_elements'][eid]=dict(role=role,scope='make',identity='distinct_candidate')
+        if parent:self.e['parents'][role]=parent
+        return True
+
+    def bind(self,role,axis,value,refs,method):
+        key=role+'.'+axis
+        if not value or value<=0 or not refs or key in self.e['dimensions']:return False
+        readings=list(dict.fromkeys(self.canonical(k) for k in refs if k in self.read))
+        if any(self.read[k][3]!=value or self.ledger[k]['status']!='unresolved' for k in readings):return False
+        extra=[k for k in refs if k not in self.read]
+        if not readings and not any(k.startswith('sheet.') for k in extra):return False
+        self.e['dimensions'][key]=dict(owner=role,role=axis,mm=value,refs=readings+extra,
+                                        evidence_method=method)
+        for k in readings:
+            self.ledger[k]=dict(status='confirmed',owner=role,role=axis,mm=value,
+                                view=self.read[k][1][0],basis=method)
+        return True
+
+    def choice(self,key,working,unit,refs,basis,**details):
+        self.facts['choices'][key]=dict(working=working,unit=unit,refs=refs,basis=basis,details=details)
+
+    def box(self,eid,v):
+        return only(q['box'] for q in self.elements[eid]['regions'] if q['view']==v)
+
+    def matches(self,v,rx,lo=0,hi=1000):
+        return [(k,b) for k,(w,b,t) in self.labels.items()
+                if w==v and lo<=centre(b)[0]<=hi and re.search(rx,t,re.I)]
+
+    def reconcile(self):
+        # An overlapping OCR copy with the wrong proposed axis must not veto
+        # two independent printed spans. Retain the rejected interpretation.
+        for k,m in self.proposals.items():
+            if m['status']!='duplicate' or self.ledger[k]['status']!='unresolved':continue
+            _,vs,_,value,box,_=self.read[k]
+            peers=[j for j,(_,views,_,n,b,_) in self.read.items()
+                   if j!=k and views==vs and n==value and value and overlap(box,b)>.5 and self.proposals[j]['element']==m['element']
+                   and self.proposals[j]['status']=='usable' and self.ledger[j]['status']=='unresolved']
+            if len(peers)==1:
+                self.ledger[k]=dict(status='duplicate',source=peers[0],basis='overlap_equal_literal')
+
+        from .dimension_repeats import flatten_aliases
+        flatten_aliases(self.ledger,{k:(tuple(vs),n) for k,vs,_,n,_,_ in self.ev['readings']})
+
+    def keep_supported(self):
+        """Preserve named physical scope even where no scale can be established."""
+        notes=' '.join(self.ev['sheet_text'])
+        for eid,row in self.records.items():
+            if row['scope']!='review' or not usable(row) or row['purpose']!='confirmed':continue
+            role=row['family'];proof=row['evidence']
+            if role=='storage' and proof.get('storage_columns') and re.search(BODY,notes,re.I):
+                if not self.promote(eid,role):continue
+                for j in proof['storage_columns']:
+                    sub=self.records[j]
+                    if sub['scope']=='review' and sub['purpose']=='confirmed':
+                        self.promote(j,sub['family']+'.'+j,role)
+            elif role in ('shelving','cabinet') and proof['captions'] and (
+                   proof['outlines'] or row['declared']) and re.search(FUNCTIONS[role],notes,re.I):
+                if re.search(FUNCTIONS['cold_storage_zone'],self.elements[eid]['name'],re.I):continue
+                self.promote(eid,role+'.'+eid)
+
+    def schedule(self):
+        notes=[(i,s,specifications(s)) for i,s in enumerate(self.ev['sheet_text'])]
+        matches=[(i,s,d) for i,s,d in notes if d and re.search(BODY,s,re.I)]
+        if len(matches)!=1:return
+        i,s,d=matches[0]
+        owners=[k for k,row in self.records.items() if usable(row) and row['family'] in ('storage','cabinet')
+                and row['evidence']['outlines'] and re.search(BODY,self.elements[k]['kind'],re.I)]
+        # A single schedule tuple can describe only one independently supported object.
+        owner=only(owners)
+        if not owner:return
+        supporting=defaultdict(list)
+        for k,q in self.proposals.items():
+            if q['element']!=owner or q['status']!='usable' or self.ledger[k]['status']!='unresolved':continue
+            axis=only(a for a,rx in AXES.items() if re.search(r'\b(?:'+rx+r')\b',q['role'],re.I))
+            if not axis or not re.search(r'overall|total|габарит|общ\w*|כולל',q['role'],re.I):continue
+            if self.read[k][3]!=d[axis]:return
+            supporting[axis].append(k)
+        if len(supporting)<2:return
+        role=self.records[owner]['family']
+        if not self.promote(owner,role):return
+        note='sheet.'+str(i)
+        for axis,value in d.items():self.bind(role,axis,value,supporting[axis]+[note],'signed_axes')
+        views={q['view'] for q in self.records[owner]['evidence']['outlines']}
+        shared=[v for v in sorted(views) if all(any(self.read[k][1]==[v] for k in supporting[a])
+                                              for a in ('width','height'))]
+        if len(shared)<2:return
+        proof=[k for a in ('width','height') for k in supporting[a]]
+        self.reconcile()
+        self.facts['registrations'].append(dict(views=shared,method='shared_envelope',owner=role,refs=proof))
+        for v in shared:self.interior(owner,role,v,d)
+        for v in shared:self.facade(owner,role,v,proof)
+
+    def interior(self,owner,role,v,d):
+        cols=self.records[owner]['evidence'].get('storage_columns',[])
+        cols=[eid for eid in cols if self.box(eid,v) and usable(self.records[eid])]
+        if len(cols)<2:return
+        cols.sort(key=lambda eid:self.box(eid,v)[0])
+        rows=[(k,q,self.read[k][3],centre(self.read[k][4])) for k,q in self.proposals.items()
+              if self.read[k][1]==[v] and q['status']=='usable' and self.read[k][3]
+              and self.ledger[k]['status']=='unresolved']
+        widths=[]
+        for eid in cols:
+            x,y,r,b=self.box(eid,v)
+            match=only((k,n,c) for k,q,n,c in rows if q['element']==eid and x<c[0]<r and
+                       re.search(AXES['width'],q['role'],re.I))
+            if not match:return
+            widths.append(match)
+        if max(c[1] for k,n,c in widths)-min(c[1] for k,n,c in widths)>25:return
+        residual=d['width']-sum(n for k,n,c in widths)
+        if not 0<=residual<.05*d['width']:return
+        # Compare centre spacings with proportional widths, not an equal-bay template.
+        scales=[(b[2][0]-a[2][0])*2/(a[1]+b[1]) for a,b in pairwise(widths)]
+        if min(scales)<=0 or max(scales)>1.08*min(scales):return
+        edges=[widths[0][2][0]-widths[0][1]*scales[0]/2]
+        for k,n,c in widths:edges.append(edges[-1]+n*np.median(scales))
+        for index,(eid,(k,n,c)) in enumerate(zip(cols,widths)):
+            key=self.records[eid]['family']+'.'+str(index+1)
+            if self.promote(eid,key,role) and self.bind(key,'width',n,[k],'labelled_columns'):
+                if self.records[eid]['family']=='drawers':
+                    self.drawer_stack(v,key,k,edges[index],edges[index+1],self.box(eid,v))
+                self.facts['axes'].append((v,key,float(edges[index]),float(edges[index+1]),[k],'relative_1000'))
+        if residual:self.choice(role+'.width_residual',residual,'mm',[k for k,n,c in widths],
+                                'unallocated_envelope_difference',owner=role,axis='width',distribute=False,
+                                not_extra_parts=True)
+        # Split heights only for a distinct upper zone and a lower compartment.
+        body=self.box(owner,v)
+        height=[(k,q['element'],n,c) for k,q,n,c in rows if re.search(AXES['height'],q['role'],re.I)]
+        upper=only((k,eid,n,c) for k,eid,n,c in height if eid!=owner and eid in self.records
+                   and self.box(eid,v) and self.box(eid,v)[3]<=min(self.box(j,v)[1] for j in cols)+5
+                   and overlap(body,self.box(eid,v))>.95 and self.records[eid]['evidence']['outlines'])
+        if not upper:return
+        k,eid,n,c=upper
+        lower=only((j,h) for j,p,h,u in height if p==owner and u[1]>c[1] and abs(c[0]-u[0])<30
+                   and 0<=d['height']-n-h<.06*d['height'])
+        if not lower or not self.promote(eid,'upper',role):return
+        j,h=lower
+        self.bind('upper','height',n,[k],'adjacent_zone_heights')
+        self.bind(role,'lower_height',h,[j],'adjacent_zone_heights')
+        delta=d['height']-h-n
+        self.facts['bands'].extend([(0,h,[j],role),(h,h+n,[k,j],'upper')])
+        if delta:self.choice(role+'.height_residual',delta,'mm',[j,k],'unallocated_envelope_difference',
+                             owner=role,axis='height',distribute=False,not_extra_parts=True)
+        # Explicitly labelled fittings take precedence over resemblance to loose objects.
+        upper_box=self.box(eid,v)
+        if re.search(DRAWER,self.elements[eid]['name'],re.I) or any(
+            upper_box[1]<=centre(b)[1]<=upper_box[3] for _,b in self.matches(v,DRAWER)):return
+        gray=self.gray(v)
+        px=[round(x*gray.shape[1]/1000) for x in edges]
+        if px[0]<0 or px[-1]>gray.shape[1]:return
+        _,t,_,bottom=rect(upper_box,gray)
+        boxes=faces.inset_contents(gray,px,t,bottom,(px[-1]-px[0])*n/sum(m for _,m,_ in widths))
+        if boxes:
+            self.choice('upper.contents','exclude_from_supply','choice',[k]+[x for x,_,_ in widths],
+                        'repeated_isolated_silhouettes',view=v,regions=boxes,coordinate_unit='package_pixels',
+                        owner='upper',classification='likely_loose',not_drawer_count=True)
+
+    def drawer_stack(self,v,role,ref,left,right,box):
+        # The caption establishes drawers. Repeated short centred bars inside
+        # the column support a preliminary count, never a hardware order.
+        gray=self.gray(v)
+        l,t,r,b=rect([left,box[1],right,box[3]],gray)
+        if not 0<=l<r<=gray.shape[1] or r-l<40:return
+        tile=gray[t:b,l:r]
+        def bars(threshold):
+            hits=[]
+            for y,z in intervals((tile<threshold).mean(1)>.10):
+                if z-y>.05*(r-l):continue
+                runs=intervals((tile[y:z+1]<threshold).any(0))
+                if any(.12<(c-a)/(r-l)<.45 and abs(a+c-(r-l))<.13*(r-l) for a,c in runs):
+                    hits.append(t+(y+z)/2)
+            return hits
+        a,b=bars(140),bars(165)
+        if len(a)<3 or len(a)!=len(b) or max(abs(x-y) for x,y in zip(a,b))>3:return
+        gaps=np.diff(a)
+        if min(gaps)>.06*(r-l) and max(gaps)<1.12*min(gaps):
+            regions=faces.bounded_stack(gray,l,r,a)
+            if regions and regions[0][1]>=t and regions[-1][3]<=rect(box,gray)[3]:
+                self.choice(role+'.visible_drawers',len(a),'count',[ref],'bounded_handle_rows',
+                            view=v,rows_px=a,regions=regions,coordinate_unit='package_pixels',not_hardware=True)
+
+    def facade(self,owner,role,v,proof):
+        eid=only(k for k,row in self.records.items() if k!=owner and usable(row)
+                 and self.box(k,v) and row['evidence']['outlines']
+                 and re.search(r'front|facade|door panels|חזית|фасад',self.elements[k]['name'],re.I)
+                 and overlap(self.box(k,v),self.box(owner,v))>.9)
+        if not eid:return
+        # Repeated strong boundaries spanning most of a face. Do not interpret
+        # intervening dimension lines as divisions or infer a motion mechanism.
+        gray=self.gray(v)
+        l,t,r,b=rect(self.box(eid,v),gray)
+        lines=[(a+c)/2 for a,c in intervals((gray[t:b]<165).mean(0)>.85)
+               if c-a<.01*(r-l) and l-.04*(r-l)<a<r+.04*(r-l)]
+        if not 3<=len(lines)<=80:return
+        span=lines[-1]-lines[0]
+        if abs(span/(r-l)-1)>.08:return
+        candidates=[]
+        for n in range(2,len(lines)):
+            gap=span/n
+            if all(min(abs(x-lines[0]-j*gap) for x in lines)<.035*gap for j in range(1,n)):
+                candidates.append(n)
+        if not candidates or max(candidates)<.75*(len(lines)-1):return
+        if self.promote(eid,'fronts',role):
+            count=max(candidates)
+            edges=[min(lines,key=lambda x:abs(x-lines[0]-i*span/count)) for i in range(count+1)]
+            self.choice('fronts.columns',count,'count',proof,'repeated_full_height_boundaries',
+                        view=v,edges_px=edges,not_door_count=True)
+            dims=self.e['dimensions']
+            zones=['upper.height',role+'.lower_height']
+            if not all(k in dims for k in zones+[role+'.width',role+'.height']):return
+            if any(self.read[k][1]==[v] for z in zones for k in dims[z]['refs']):return
+            heights=[dims[z]['mm'] for z in zones]
+            residual=dims[role+'.height']['mm']-sum(heights)
+            match=faces.tiers(gray,edges,span/dims[role+'.width']['mm'],heights,residual)
+            if not match:return
+            cuts,rim=match
+            cells=[dict(row=i+1,column=j+1,view=v,box=[x,a,y,b],unit='package_pixels',
+                        height_ref=zones[i],nominal_height_mm=heights[i],motion='unknown',status='inferred')
+                   for i,(a,b) in enumerate(pairwise(cuts)) for j,(x,y) in enumerate(pairwise(edges))]
+            self.facts.setdefault('cells',{})['fronts']=cells
+            self.choice('fronts.count',len(cells),'count',proof+[k for z in zones for k in dims[z]['refs']],
+                        'continuous_grid_matching_internal_heights',view=v,rows_px=cuts,not_hardware=True)
+            rem=self.facts['choices'].get(role+'.height_residual')
+            if rim and rem and rem['working']==residual:
+                rem.update(basis='visible_perimeter_difference')
+                rem['details'].update(view=v,location='above_and_below_fronts',not_plinth=True,**rim)
+
+    def paired(self):
+        plan=only(v for v,a in self.z['roles'].items() if a=='plan_view')
+        front=only(v for v,a in self.z['roles'].items() if a=='elevation')
+        if not plan or not front:return
+        self.images={v:self.gray(v)<236 for v in (plan,front)}
+        def spans(v):
+            return ticks.measured_rows(self.images[v],[(k,mm,b) for k,vs,t,mm,b,_ in self.ev['readings']
+                if vs==[v] and self.ledger[k]['status'] in ('unresolved','duplicate')])
+        top,face=spans(plan),spans(front)
+        link=ticks.register(top,face)
+        if not link:return
+        zones,marks,controls=link
+        zones_refs=[s['ref'] for s in zones]
+        self.reconcile()
+        self.facts['registrations'].append(dict(method='matching_partitions',views=[plan,front],
+            refs=controls+zones_refs,front_points=marks,plan_points=[zones[0]['lo']]+[s['hi'] for s in zones]))
+        w=self.images[front].shape[1]
+        sides=[]
+        for i,(seg,(left,right)) in enumerate(zip(zones,pairwise(marks))):
+            # Map a region to a zone by its centre and verify a local function label.
+            lo=1000*left/w;hi=1000*right/w
+            candidates=[k for k,row in self.records.items() if usable(row) and self.box(k,front)
+                        and lo<centre(self.box(k,front))[0]<hi
+                        and row['family'] in ('drawers','cabinet','cold_storage_zone')]
+            eid=only(candidates)
+            if not eid:continue
+            desc=self.elements[eid]['name']+' '+self.elements[eid]['kind']
+            cold=bool(re.search(FUNCTIONS['cold_storage_zone'],desc,re.I))
+            role='opening' if cold else 'base.'+str(i+1)
+            rx=FUNCTIONS['cold_storage_zone'] if cold else DRAWER+'|'+BODY
+            if not self.matches(front,rx,lo,hi):continue
+            if self.ledger[self.canonical(seg['ref'])]['status']!='unresolved':continue
+            if cold:
+                # An opening is a reference region. Never add a carcass or appliance.
+                self.z['source_scope'][eid]=self.records[eid]['scope']='context'
+                self.e['observed_elements'][eid].update(scope='context',role='cold_storage_zone')
+                self.records[eid]['purpose']='confirmed'
+                self.records[eid]['evidence']['captions'].extend(
+                    dict(ref=k,view=front,placement='registered_zone') for k,_ in self.matches(front,rx,lo,hi))
+                for q in self.excluded:
+                    if not re.search(rx,q['name']+' '+q['kind'],re.I):continue
+                    if any(region['view']==front and overlap(region['box'],self.box(eid,front))>.85
+                           for region in q['regions']):self.z['source_scope'][q['id']]='excluded'
+                role+='.'+str(i+1)
+            elif not self.promote(eid,role):continue
+            axis='width' if cold else 'zone_width'
+            if not self.bind(role,axis,seg['mm'],[seg['ref']],'aligned_zone'):continue
+            self.facts['axes'].extend([(plan,role,seg['lo'],seg['hi'],[seg['ref']],'package_pixels'),
+                                       (front,role,left,right,[seg['ref']],'package_pixels')])
+            if cold:
+                self.facts['components'][role]=dict(scope='context',claim=eid,kind='appliance_opening')
+                continue
+            depth=only(s for s in top if s['axis']=='y' and
+                       ((i==0 and s['line']<seg['lo']) or (i==len(zones)-1 and s['line']>seg['hi']))
+                       and any(v==front and lo<centre(b)[0]<hi and n==s['mm']
+                               and re.search(AXES['depth'],t,re.I)
+                               for _,vs,t,n,b,_ in self.ev['readings'] for v in vs))
+            if depth:self.bind(role,'depth',depth['mm'],[depth['ref']],'plan_depth_with_callout')
+            sides.append((role,eid,left,right))
+        self.surfaces(plan,front,top,face)
+        self.fronts(front,face,sides)
+
+    def surfaces(self,plan,front,top,face):
+        # A common elevation line carrying multiple adjacent measured surfaces.
+        # A higher independent outline with its own callout is not a second worktop.
+        w=self.images[front].shape[1]
+        horizontal=[q for q in face if q['axis']=='x']
+        for eid,row in self.records.items():
+            if row['family']!='shelving' or not usable(row) or not self.box(eid,front):continue
+            depths=[d for d in row['declared'] if d['axis']=='depth' and d['status']=='explicit']
+            if len(depths)!=1:continue
+            pairs=[(a,b) for a in horizontal for b in top if b['axis']=='x' and a['mm']==b['mm']
+                   and self.proposals[a['ref']]['element']==eid and self.proposals[b['ref']]['element']==eid
+                   and re.search(r'shelf|полк|מדף',self.proposals[a['ref']]['role'],re.I)]
+            if len(pairs)!=1:continue
+            a,b=pairs[0]
+            if 'shelf' in self.ids and self.ids['shelf']!=eid:continue
+            if not self.promote(eid,'shelf'):continue
+            self.bind('shelf','width',a['mm'],[a['ref'],b['ref']],'registered_shelf')
+            self.bind('shelf','depth',depths[0]['mm'],depths[0]['refs'],'labelled_depth')
+            radii=[k for k,vs,t,mm,box,lane in self.ev['readings'] if vs==[plan]
+                   and self.proposals[k]['element']==eid and re.search(r'\bR\s*=',t,re.I)
+                   and any(n==mm and views==[front] and re.search(r'radius|רדיוס|радиус',text,re.I)
+                           for _,views,text,n,_,_ in self.ev['readings'])]
+            if len(radii)==1:self.bind('shelf','radius',self.read[radii[0]][3],radii,'radius_callout')
+        for row in ticks.chains(face):
+            if not all(re.search(r'counter|worktop|פלטה|столеш',self.proposals[x['ref']]['role'],re.I)
+                       for x in row):continue
+            for j,s in enumerate(row):
+                lo,hi=s['lo']*1000/w,s['hi']*1000/w
+                labels=self.matches(front,FUNCTIONS['worktop'],lo,hi)
+                if not labels:continue
+                labels=[(k,b) for k,b in labels if not any(overlap(b,c)>.8 and
+                        c[2]-c[0]<.85*(b[2]-b[0]) for _,c in labels)]
+                # Read depth under the local worktop heading, separately from
+                # the base cabinet depth. Require a printed unit.
+                candidates=[(k,mm) for k,vs,t,mm,b,_ in self.ev['readings'] if vs==[front]
+                    and lo<centre(b)[0]<hi and re.search(AXES['depth'],t,re.I)
+                    and re.search(UNIT,t,re.I) and self.proposals[k]['status'] in ('usable','duplicate')
+                    and any(0<=b[1]-box[3]<40 and box[0]<=centre(b)[0]<=box[2] and min(abs(b[j]-box[j]) for j in (0,2))<32 for _,box in labels)]
+                role='worktop.'+str(j+1)
+                if len({n for k,n in candidates})!=1:continue
+                key='derived.'+role
+                if role in self.ids or key in self.z['source_scope']:continue
+                if any(self.ledger[self.canonical(k)]['status']!='unresolved' for k in
+                       [s['ref']]+[k for k,n in candidates]):continue
+                self.ids[role]=key
+                self.e.setdefault('component_sources',{})[key]=dict(role=role,refs=[x for x,_ in labels],
+                    origin='registered_work_surface')
+                self.bind(role,'width',s['mm'],[s['ref']],'worktop_region')
+                self.bind(role,'depth',candidates[0][1],[k for k,n in candidates],'worktop_callout')
+                self.facts['components'][role]=dict(kind='surface_region',not_piece_count=True)
+
+    def fronts(self,v,spans,sides):
+        ink=self.images[v];h,w=ink.shape
+        if not sides:return
+        vertical=[s for s in spans if s['axis']=='y']
+        # A front height needs matching drawn top/bottom edges across the run.
+        def edge(y,left,right):
+            return ink[max(0,round(y)-1):round(y)+2,round(left):round(right)].any(0).mean()>.81
+        candidates=[s for s in vertical if all(edge(y,a,b) for y in (s['lo'],s['hi'])
+                                                for _,_,a,b in sides)]
+        if not candidates:return
+        main=max(candidates,key=lambda s:s['mm'])
+        t,b=main['lo'],main['hi'];scale=(b-t)/main['mm']
+        if b-t<20:return
+        ref=main['ref']
+        # The shared extent belongs to the front row, not one specific drawer.
+        role='front_row'
+        self.facts['components'][role]=dict(kind='shared_front_zone',members=[r for r,_,_,_ in sides])
+        self.bind(role,'height',main['mm'],[ref],'shared_horizontal_edges')
+        floor=0
+        if 'plinth' in self.ids:
+            pid=self.ids['plinth']
+            possible=[(k,self.read[k][3]) for k,q in self.proposals.items()
+                      if q['element']==pid and self.read[k][1]==[v] and self.read[k][3]
+                      and re.search(AXES['height'],q['role'],re.I)
+                      and q['status']=='usable' and self.ledger[k]['status']=='unresolved']
+            base=only((k,n) for k,n in possible if b+n*scale<h-1 and
+                      all(edge(b+n*scale,l,r) for _,_,l,r in sides))
+            if base:
+                k,floor=base
+                self.bind('plinth','height',floor,[k],'labelled_base_at_scale')
+                self.facts['bands'].append((0,floor,[k],'plinth'))
+        self.facts['bands'].append((floor,floor+main['mm'],[ref],role))
+        strip=ink[round(t)+2:round(b)-1]
+        boundaries=[(l+r)/2 for l,r in intervals(strip.mean(0)>.92) if r-l<=4]
+        chains=[(line,pts) for line,pts in ticks.tick_rows(ink) if b<line<=b+(b-t)]
+        labels_mm=[(k,n,centre(box)[1]*h/1000,(box[3]-box[1])*h/1000)
+                   for k,vs,_,n,box,_ in self.ev['readings'] if vs==[v] and n and n>0
+                   and self.proposals[k]['status'] in ('usable','duplicate')]
+        margins=defaultdict(list)
+        for key,eid,a,u in sides:
+            edges=[x for x in boundaries if a-2<=x<=u+2]
+            cells=[]
+            for x,y in pairwise(edges):
+                if y-x<max(10,.06*(u-a)):continue
+                rows=[(l+r)/2 for l,r in intervals(ink[:,round(x)+2:round(y)-1].mean(1)>.90)
+                      if t-2<=l<=b+2]
+                if len(rows)<2 or abs(rows[0]-t)+abs(rows[-1]-b)>4:continue
+                cells.append((x,y,rows))
+            if not cells:continue
+            tile=sum(y-x for x,y,_ in cells)
+            if tile<.85*(u-a):continue
+            refs=[ref]+self.e['dimensions'][key+'.zone_width']['refs']
+            self.choice(key+'.visible_width',round(tile/scale,1),'mm',refs,'scaled_visible_fields',
+                        not_carcass_width=True,view=v,edges=[(x,y) for x,y,_ in cells])
+            doors=[];drawers=[]
+            for x,y,lines in cells:
+                if len(lines)>2:
+                    labels=self.matches(v,DRAWER,1000*x/w,1000*y/w)
+                    if all(any(l<centre(box)[1]*h/1000<r for _,box in labels) for l,r in pairwise(lines)):
+                        drawers.extend([[x,l,y,r] for l,r in pairwise(lines)])
+                else:
+                    # A single tall field with a matching horizontal span supports
+                    # a front count, not any opening mechanism.
+                    if any(s['axis']=='x' and abs(s['lo']-x)+abs(s['hi']-y)<3 for s in spans):
+                        doors.append([x,t,y,b])
+            # A missing tick label may be bridged by an adjacent equal-height,
+            # equal-width outlined field, as an assumption only.
+            direct=doors.copy()
+            for x,y,lines in cells:
+                if len(lines)!=2 or [x,t,y,b] in direct:continue
+                if any(min(abs(x-r),abs(y-l))<=2 and abs((r-l)-(y-x))<=2 for l,_,r,_ in direct):
+                    doors.append([x,t,y,b])
+            for label,items in [('drawers',drawers),('tall_fronts',doors)]:
+                if items:self.choice(key+'.'+label,len(items),'count',refs,'closed_front_fields',
+                    regions=items,view=v,coordinate_unit='package_pixels',not_hardware=True)
+            for side,l,r,width,lines,readings in faces.edge_strips(boundaries,cells,chains,labels_mm,scale):
+                if not any((x==r if side=='left' else y==l) for x,_,y,_ in drawers+doors):continue
+                margins[l,r].append(dict(view=v,box=[l,t,r,b],unit='package_pixels',owner=key,
+                    owner_id=eid,side=side,width_mm=width,height_ref='front_row.height',
+                    chain_rows_px=lines,chain_refs=readings,status='inferred',not_extra_board=True))
+            for i,s in enumerate(self.ev['sheet_text']):
+                note=re.search(r'(?:כל הארונות|each cabinet|кажд\w* шкаф\w*)\s*[:\-]?\s*(\d+)\s*(?:מדפים|shelves|полк\w*)',s,re.I)
+                if note and int(note[1])>0 and doors:
+                    self.choice(key+'.shelves',int(note[1]),'count',['sheet.'+str(i)]+refs,
+                                'per_cabinet_note',per_enclosure=True)
+                    break
+
+        # One visible edge cannot be charged to both adjoining enclosures.
+        unique=[rows[0] for rows in margins.values() if len(rows)==1]
+        group='derived.closure'
+        if not unique or 'closure' in self.ids or group in self.z['source_scope']:return
+        self.ids['closure']=group
+        self.e.setdefault('component_sources',{})[group]=dict(role='closure',refs=[],
+            origin='registered_edge_fields',purpose='review',edge_fields=unique)
+        self.facts.setdefault('cells',{})['closure']=unique
+        self.facts['components']['closure']=dict(kind='edge_faces',not_piece_count=True)
+        evidence=sorted({k for cell in unique for k in cell['chain_refs']})
+        self.choice('closure.count',len(unique),'count',[ref]+evidence,'paired_edge_dimension_chains',
+                    view=v,interpretation='likely_closure_faces',not_piece_count=True,
+                    included_in_run=True,not_deducted_from_zone=True)
+
+def augment(pack,raw,z):
+    """Only extend a general result when the other registration paths have no spans."""
+    if (z.get('profile')!='general' or z['effective']['dimensions'] or z['vector_evidence']['spans']
+            or any(k in z for k in ('assembly','casework','wall_set','stack','wall_registration'))):return
+    obj=Evidence(pack,raw,z)
+    obj.schedule()
+    if not obj.facts['registrations']:
+        elevations=sorted(v for v,a in z['roles'].items() if a=='elevation')
+        plan=only(v for v,a in z['roles'].items() if a=='plan_view')
+        if plan and len(elevations)>1:
+            from . import multi_projection
+            multi_projection.register(obj,plan,elevations)
+        else:obj.paired()
+    before=dict(obj.ids)
+    obj.keep_supported()
+    if not obj.facts['registrations'] and not obj.e['dimensions'] and before==obj.ids:return
+    z['drawing_links']=obj.facts
+    for eid,claim in z.get('claims',{}).items():
+        claim['scope']=z['source_scope'][eid]
+        if eid in obj.ids.values():claim['role']=only(r for r,k in obj.ids.items() if k==eid)
+    for eid,row in obj.records.items():
+        if row['scope']!='make':continue
+        row['bindings']=verified_bindings(z,eid,obj.ev)
+        row['dimensions']='has_verified_bindings' if row['bindings'] else 'unverified'
+    validate(z,obj.ev)
+
+def spatial_links(g):
+    data=g.z['drawing_links']
+    for key,info in data['components'].items():g.node(key,**info)
+    for view,zone,lo,hi,refs,unit in data['axes']:
+        g.axis(view,'x',zone,lo,hi,refs,unit)
+    for view,axis,zone,lo,hi,refs in data.get('plan_axes',[]):
+        g.axis(view,axis,zone,lo,hi,refs,'package_pixels')
+    for level in data.get('level_chains',[]):
+        g.band(level['low'],level['high'],level['refs'],members=level['members'],
+               view=level['view'],status='relative_from_common_datum')
+    for low,high,refs,zone in data['bands']:
+        g.band(low,high,refs,zone=zone,status='relative_from_base')
+    for child,parent in g.z['effective']['parents'].items():
+        if child in g.nodes and parent in g.nodes:
+            g.link(child,'part_of',parent,[g.nodes[child]['claim']])

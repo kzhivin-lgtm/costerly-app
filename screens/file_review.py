@@ -1435,6 +1435,11 @@ def render_file_review_screen(
             else "Project is restoring its source file. Please wait a moment."
         )
 
+    from use_cases.labor9 import preview_enabled
+    if preview_enabled():
+        from screens.labor9_preview import render_preview
+        render_preview(company_id, str(run_id), data)
+
     # This fragment can issue a full rerun when deferred work becomes terminal.
     # Keep it after the two terminal actions so that an interrupted File Review
     # render cannot leave a completed new run without any way to continue.

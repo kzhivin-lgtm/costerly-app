@@ -1,0 +1,182 @@
+"""No database, customer files, provider credentials or network required."""
+import json
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pymupdf
+import pytest
+
+from agents import anthropic_adapter as adapter
+from db import repositories
+from use_cases.labor9 import preview, preview_enabled
+from use_cases.labor9.overlay import draw
+from use_cases.platform_admin import PlatformAccess
+
+
+@pytest.fixture
+def sample(monkeypatch):
+    for k, value in dict(RAILWAY_ENVIRONMENT_NAME="qa", RAILWAY_SERVICE_NAME="costerly-qa",
+                         RAILWAY_GIT_BRANCH="staging", COSTERLY_PUBLIC_URL="https://staging.costerly.ai/").items():
+        monkeypatch.setenv(k, value)
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=500, height=300)
+        page.draw_rect((30, 40, 190, 270))
+        page.insert_text((50, 65), "Cabinet")
+        page.insert_text((320, 140), "Other")
+        blob = doc.tobytes()
+    scope = dict(company="company", run="run", user="user", item="one", file="drawing.pdf",
+                 name="Cabinet", quantity=2)
+    card = dict(company_id="company", run_id="run", object_id="one", object_name="Detection name",
+                quantity=1, evidence_page_refs=[dict(page_number=1, source_view_ids=["v1"])])
+    def box(x, y, r, b):
+        return dict(top_left_x=x, top_left_y=y, bottom_right_x=r, bottom_right_y=b)
+    facts = dict(company_id="company", run_id="run", contract_version="cycle_facts_v1",
+                 unit_context=dict(effective_unit="mm"), source_sha256=preview.lab.digest(blob),
+                 coordinate_frames=[dict(page_number=1, fusion_dimensions=dict(width=500, height=300))],
+                 views=[dict(page_number=1, visual_group_id="v1", bbox=box(0, 0, 230, 300)),
+                        dict(page_number=1, visual_group_id="v2", bbox=box(270, 0, 500, 300))],
+                 observations=[dict(id="a", page_number=1, text="Cabinet", view_ids=["v1"], bbox=box(45, 50, 100, 65)),
+                               dict(id="b", page_number=1, text="OTHER_LABEL", view_ids=["v2"], bbox=box(310, 110, 398, 140)),
+                               dict(id="c", page_number=1, text="600", view_ids=["v1"], bbox=box(55, 80, 85, 90))],
+                 measurements=[dict(id="source1", view_ids=["v1"], source_ids=["c"],
+                                    original_text="600", value_mm=600)])
+    client = MagicMock()
+    client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [card]
+    monkeypatch.setattr("use_cases.platform_admin.require_platform_access", lambda *_: PlatformAccess("user", "platform_admin"))
+    monkeypatch.setattr("db.company_access.assert_run_owned", lambda *_: None)
+    monkeypatch.setattr(repositories, "fetch_latest_ocr_result",
+                        lambda *a, **kw: dict(ocr_event_id="ocr", ocr_result=dict(evidence=dict(cycle_facts=facts))))
+    raw = dict(product="Cabinet", category="cabinet", brief="Sample",
+               views=[dict(view="v1", projection="elevation", content="cabinet")],
+               elements=[dict(id="E1", name="Cabinet", kind="cabinet", scope="make", evidence="sample",
+                              regions=[dict(view="v1", box=[100, 100, 900, 900])])],
+               measurements=[dict(id="M01", element="?", role="unknown", status="unresolved", basis="sample")],
+               requirements=[], uncertainties=[])
+    provider = MagicMock()
+    provider.with_options.return_value = provider
+    provider.messages.create.return_value = SimpleNamespace(
+        model=preview.lab.MODEL, stop_reason="end_turn", usage=SimpleNamespace(input_tokens=100, output_tokens=50),
+        content=[SimpleNamespace(type="text", text=json.dumps(raw))])
+    monkeypatch.setattr(adapter, "get_anthropic_client", lambda: provider)
+    usage = []
+    monkeypatch.setattr(repositories, "insert_agent_usage_event", lambda _, event: usage.append(event))
+    return client, scope, blob, facts, provider, usage
+
+
+def test_one_object_through_blocks(sample):
+    client, scope, blob, _, provider, usage = sample
+    prepared = preview.prepare(client, scope, blob)
+    provider.messages.create.assert_not_called()
+    body = prepared["body"]
+    assert "OTHER_LABEL" not in str(body)
+    assert prepared["pack"]["evidence"]["quantity"] == 2
+    assert [m["view"] for m in prepared["pack"]["media"]] == ["v1"]
+    assert sum(c["type"] == "image" for c in body["messages"][0]["content"]) == 2
+    result = preview.run_once(client, scope, blob, prepared)
+    assert not result["error"], result
+    assert result["recorded"] and float(result["cost"]) > 0 and len(usage) == 1
+    assert usage[0]["operation"] == "labor91_understanding_preview"
+    assert "base64" not in str(usage)
+    assert set(result["stages"]) == {"packet", "understanding", "front", "blocks"}
+    for layer in ("Front", "Interior", "Blocks"):
+        image, _ = draw(prepared["pack"]["media"][0], result["stages"], layer)
+        assert image.startswith(b"\x89PNG")
+    with pytest.raises(KeyError):
+        preview.run_once(client, scope, blob, prepared)
+    provider.with_options.assert_called_once_with(max_retries=0, timeout=480)
+    provider.messages.create.assert_called_once()
+
+
+@pytest.mark.parametrize("key", ["RAILWAY_ENVIRONMENT_NAME", "RAILWAY_SERVICE_NAME",
+                                  "RAILWAY_GIT_BRANCH", "COSTERLY_PUBLIC_URL"])
+def test_closed_outside_qa(sample, monkeypatch, key):
+    monkeypatch.delenv(key)
+    assert not preview_enabled()
+    with pytest.raises(PermissionError):
+        preview.prepare(*sample[:3])
+    sample[0].table.assert_not_called()
+
+
+@pytest.mark.parametrize("change", ["user", "company", "item", "quantity", "blob", "registry", "body", "role"])
+def test_recheck_before_send(sample, monkeypatch, change):
+    client, scope, blob, facts, provider, usage = sample
+    prepared = preview.prepare(client, scope, blob)
+    if change == "blob":
+        blob += b"foreign"
+    elif change == "registry":
+        facts["revision"] = "changed"
+    elif change == "body":
+        prepared["body"]["system"] = "changed"
+    elif change == "role":
+        monkeypatch.setattr("use_cases.platform_admin.require_platform_access",
+                            lambda *_: PlatformAccess("user", "platform_viewer"))
+    else:
+        scope[change] = "other"
+    with pytest.raises((PermissionError, ValueError)):
+        preview.run_once(client, scope, blob, prepared)
+    provider.messages.create.assert_not_called()
+    assert not usage
+
+
+def test_partial_answer_is_charged_but_never_passed_on(sample):
+    client, scope, blob, _, provider, usage = sample
+    prepared = preview.prepare(client, scope, blob)
+    provider.messages.create.return_value.stop_reason = "max_tokens"
+    result = preview.run_once(client, scope, blob, prepared)
+    assert result["error"] and "stages" not in result and float(result["cost"]) > 0
+    assert len(usage) == 1 and usage[0]["status"] == "failed"
+    assert "body" not in prepared
+
+
+def test_timeout_has_unknown_cost(sample):
+    client, scope, blob, _, provider, usage = sample
+    prepared = preview.prepare(client, scope, blob)
+    provider.messages.create.side_effect = TimeoutError
+    result = preview.run_once(client, scope, blob, prepared)
+    assert result["error"] and "stages" not in result and result["cost"] is None
+    provider.messages.create.assert_called_once()
+    assert "body" not in prepared and not usage
+
+
+
+def test_file_review_preview_no_implicit_calls(sample, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from screens import labor9_preview
+
+    client, _, blob, _, provider, usage = sample
+    monkeypatch.setattr(labor9_preview, "get_company_id", lambda: "company")
+    monkeypatch.setattr("db.supabase_client.get_supabase_client", lambda: client)
+    app = AppTest.from_string("""
+import streamlit as st
+from use_cases.platform_admin import PlatformAccess
+from screens.labor9_preview import render_preview
+ss = st.session_state
+ss.auth_user_id = ss._platform_access_user_id = 'user'
+ss._platform_access = PlatformAccess("user", ss.role)
+ss.current_run_id = ss.file_review_object_edits_run_id = "run"
+ss.file_review_object_edits = {"two": {"ignored": True}}
+render_preview("company", "run", {"run":{"file_name":"drawing.pdf"}, "objects":[
+    {"object_id":"one","name":"Cabinet","quantity":"2"},
+    {"object_id":"two","name":"Other","quantity":"1"}]})
+""", default_timeout=20)
+    app.session_state["uploaded_file_bytes"] = blob
+    app.session_state["role"] = "platform_viewer"
+    app.run()
+    assert not app.exception and not app.button
+    app.session_state["role"] = "platform_admin"
+    app.run()
+    assert not app.exception and len(app.selectbox[0].options) == 1
+    client.table.assert_not_called()
+    app.button[0].click().run()
+    assert not app.exception and not app.error
+    provider.messages.create.assert_not_called()
+    assert app.button[1].label == "Run Understanding"
+    app.button[1].click().run()
+    assert not app.exception and not app.error
+    assert app.subheader[0].value == "Cabinet"
+    app.radio[0].set_value("Blocks").run()
+    assert not app.exception and not app.error
+    app.radio[0].set_value("Interior").run()
+    assert not app.exception and len(app.button) == 1
+    assert len(usage) == 1
+    provider.messages.create.assert_called_once()

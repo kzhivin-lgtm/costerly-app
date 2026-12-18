@@ -15,6 +15,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 UNIT_TESTS = [
+    "tests/test_labor91_preview.py",
     "tests/test_detection_v125.py",
     "tests/test_detection_v124.py",
     "tests/test_detection_v11.py", "tests/test_detection_11_1.py", "tests/test_detection_11_3.py", "tests/test_detection_11_4.py",
