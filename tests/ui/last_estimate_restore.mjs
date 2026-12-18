@@ -2,6 +2,52 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {statePath,reportPath} from './support.mjs';
 
+// Real wrapper and Streamlit restore, with only the test page's 15s deadline
+// accelerated. A timeout must leave Reload available and the old app inert.
+async function checkSlowFileReview(browser,url){
+ const page=await browser.newPage();
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.addInitScript(()=>{
+   if(window!==top)return;
+   window.slowReview=[];
+   addEventListener('message',({data})=>{
+    if(['costerly:transition-click','costerly:transition-failed','costerly:app-ready'].includes(data?.type))
+     slowReview.push({type:data.type,id:data.transitionId,name:data.transition,screen:data.screen,reason:data.reason});
+   });
+  });
+  await page.goto(url);
+  await page.locator('iframe.is-ready').waitFor();
+  const frame=await(await page.locator('#costerly-app-frame').elementHandle()).contentFrame();
+  await frame.waitForFunction(()=>window.__costerlyWorkflowTransition?.enabled());
+  await frame.evaluate(()=>{
+   const timer=window.setTimeout;
+   window.setTimeout=function(fn,ms,...args){
+    if(ms===15000 && document.getElementById('costerly-workflow-transition')){
+     window.setTimeout=timer;
+     return timer(fn,80,...args);
+    }
+    return timer(fn,ms,...args);
+   };
+  });
+  await frame.getByRole('button',{name:'Last Estimate',exact:true}).click();
+  const cover=frame.locator('#costerly-workflow-transition');
+  await cover.getByRole('button',{name:'Reload page'}).waitFor({timeout:4000});
+  assert.ok(await frame.locator('.stApp').evaluate(n=>n.inert));
+  await cover.waitFor({state:'hidden',timeout:18000});
+  await page.waitForFunction(()=>slowReview.some(x=>x.screen==='file_review' && x.id));
+  const events=await page.evaluate(()=>slowReview);
+  const click=events.find(x=>x.type==='costerly:transition-click' && x.name==='last_estimate');
+  assert.ok(click?.id);
+  assert.deepEqual(events.filter(x=>x.id===click.id).map(x=>x.type==='costerly:transition-click'?x.name:x.reason||x.screen),
+   ['last_estimate','destination_not_ready','file_review']);
+  assert.ok(await frame.getByRole('button',{name:/^continue to project$/i}).isEnabled());
+  assert.equal(await frame.locator('.stApp').evaluate(n=>n.inert),false);
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+}
+
 export async function checkLastEstimateRestore(browser,url){
  writeFileSync(statePath('scenario.json'),JSON.stringify({last_estimate_latency:true,labor_ready:true}));
  const page=await browser.newPage({viewport:{width:1280,height:1000}});
@@ -62,6 +108,7 @@ export async function checkLastEstimateRestore(browser,url){
   result.fullReloadMs=reloadMs;
   writeFileSync(reportPath('last-estimate-restore.json'),JSON.stringify(result,null,2));
   await page.screenshot({path:reportPath('file-review-full-reload.png'),fullPage:true});
+  await checkSlowFileReview(browser,url);
   return result;
  }catch(error){
   writeFileSync(reportPath('last-estimate-restore-failure.json'),JSON.stringify(await page.evaluate(()=>restoreMessages),null,2));

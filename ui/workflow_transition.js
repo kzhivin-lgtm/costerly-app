@@ -337,9 +337,14 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
     }
 
     function showFailure(transition, reason = "destination_not_ready") {
-        if (pending !== transition || transition.failed) return;
-        transition.failed = true;
-        stopWatching(transition);
+        if (pending !== transition || transition.failed || transition.timedOut) return;
+        // A slow File Review can still finish restoring its PDF. Keep the same
+        // receipt/DOM checks alive until it settles, the user reloads or we dispose.
+        transition.timedOut = reason === "destination_not_ready" && transition.target === "file_review";
+        if (!transition.timedOut) {
+            transition.failed = true;
+            stopWatching(transition);
+        }
         transition.status.textContent = reason === "destination_not_ready"
             ? "This page is taking longer to open." : reason === "version_unconfirmed"
             ? "The app update is not ready yet. Reload to retry." : "Could not open this page.";
@@ -347,8 +352,15 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
         reload.type = "button";
         reload.textContent = "Reload page";
         reload.className = "costerly-workflow-retry";
-        reload.addEventListener("click", () => post({type: "costerly:workflow-navigation-reload",
-            transitionId: transition.id, ...(transition.returnPath ? {returnPath: transition.returnPath} : {})}));
+        reload.addEventListener("click", () => {
+            if (pending !== transition) return;
+            if (transition.timedOut) {
+                transition.failed = true;
+                stopWatching(transition);
+            }
+            post({type: "costerly:workflow-navigation-reload", transitionId: transition.id,
+                ...(transition.returnPath ? {returnPath: transition.returnPath} : {})});
+        });
         transition.cover.append(reload);
         reload.focus({preventScroll: true});
         post({type: "costerly:transition-failed", transitionId: transition.id,
