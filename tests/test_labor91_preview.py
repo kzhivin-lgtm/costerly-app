@@ -139,6 +139,71 @@ def test_timeout_has_unknown_cost(sample):
 
 
 
+@pytest.fixture
+def pilot(monkeypatch):
+    from hashlib import sha256
+
+    monkeypatch.setattr("use_cases.labor9._PILOT_OWNER", sha256(b"labor91:company:user").hexdigest())
+    monkeypatch.setattr("use_cases.platform_admin.require_platform_access", MagicMock(side_effect=PermissionError))
+    check = MagicMock()
+    monkeypatch.setattr("db.company_access.assert_company_owner", check)
+    return check
+
+
+def test_pilot_is_scoped_and_rechecked_before_provider(sample, pilot, monkeypatch):
+    client, scope, blob, _, provider, usage = sample
+    for field in ("user", "company"):
+        with pytest.raises(PermissionError):
+            preview.prepare(client, dict(scope, **{field: "other"}), blob)
+    pilot.assert_not_called()
+    prepared = preview.prepare(client, scope, blob)
+    pilot.assert_called_once_with(client, "user", "company")
+    pilot.side_effect = PermissionError
+    with pytest.raises(PermissionError):
+        preview.run_once(client, scope, blob, prepared)
+    assert pilot.call_count == 2
+    provider.messages.create.assert_not_called()
+    assert not usage
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "staging")
+    pilot.side_effect = None
+    with pytest.raises(PermissionError):
+        preview.prepare(client, scope, blob)
+    assert pilot.call_count == 2
+
+
+def test_pilot_panel_without_platform_role(sample, pilot, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    client, _, blob, _, provider, usage = sample
+    owner = SimpleNamespace(user_id="user", company_id="company", role="member")
+    monkeypatch.setattr("state.company_auth.current_company_access", lambda: owner)
+    monkeypatch.setattr("screens.labor9_preview.get_company_id", lambda: "company")
+    monkeypatch.setattr("db.supabase_client.get_supabase_client", lambda: client)
+    app = AppTest.from_string("""
+import streamlit as st
+from screens.labor9_preview import render_preview
+ss = st.session_state
+ss.auth_user_id = "user"
+ss.current_run_id = ss.file_review_object_edits_run_id = "run"
+render_preview("company", "run", {"run":{"file_name":"drawing.pdf"},
+    "objects":[{"object_id":"one","name":"Cabinet","quantity":"2"}]})
+""", default_timeout=20)
+    app.session_state["uploaded_file_bytes"] = blob
+    app.run()
+    assert not app.exception and not app.button
+    owner.role = "owner"
+    app.run()
+    assert not app.exception and [b.label for b in app.button] == ["Prepare evidence"]
+    client.table.assert_not_called()
+    app.button[0].click().run()
+    assert not app.exception and not app.error and app.button[1].label == "Run Understanding"
+    owner.role = "member"
+    app.run()
+    assert not app.exception and not app.button and "_labor91_preview" not in app.session_state
+    provider.messages.create.assert_not_called()
+    assert not usage
+
+
 def test_file_review_preview_no_implicit_calls(sample, monkeypatch):
     from streamlit.testing.v1 import AppTest
     from screens import labor9_preview

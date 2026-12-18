@@ -17,15 +17,18 @@ from .labor91 import pipeline, projection
 
 
 def authorize(client, scope):
-    from db.company_access import assert_run_owned
+    from db.company_access import assert_company_owner, assert_run_owned
     from use_cases.platform_admin import require_platform_access
-    from . import preview_enabled
+    from . import pilot_owner, preview_enabled
 
     if not preview_enabled() or not all(scope.get(k) for k in ("user", "company", "run", "item")):
         raise PermissionError("Preview unavailable")
-    access = require_platform_access(client, scope["user"])
-    if access.role != "platform_admin" or access.user_id != scope["user"]:
-        raise PermissionError("Preview unavailable")
+    if pilot_owner(scope["user"], scope["company"]):
+        assert_company_owner(client, scope["user"], scope["company"])
+    else:
+        access = require_platform_access(client, scope["user"])
+        if access.role != "platform_admin" or access.user_id != scope["user"]:
+            raise PermissionError("Preview unavailable")
     assert_run_owned(client, scope["run"], scope["company"])
 
 

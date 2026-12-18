@@ -1,11 +1,11 @@
-"""Staff-only QA preview. No work or external requests on File Review entry."""
+"""Staging-only preview for staff and the designated company owner."""
 import base64
 from decimal import Decimal
 
 import streamlit as st
 
 from state.session import get_company_id
-from use_cases.labor9 import preview_enabled
+from use_cases.labor9 import pilot_owner, preview_enabled
 
 _STATE = "_labor91_preview"
 
@@ -14,10 +14,15 @@ def _allowed(company_id, run_id):
     ss = st.session_state
     access = ss.get("_platform_access")
     user = ss.get("auth_user_id")
-    return (preview_enabled() and user and user == ss.get("_platform_access_user_id")
-            and user == getattr(access, "user_id", None) and access.role == "platform_admin"
-            and company_id == get_company_id() and run_id == ss.get("current_run_id")
-            and run_id == ss.get("file_review_object_edits_run_id"))
+    if not (preview_enabled() and user and company_id == get_company_id() and run_id
+            and run_id == ss.get("current_run_id") == ss.get("file_review_object_edits_run_id")):
+        return False
+    if pilot_owner(user, company_id):
+        from state.company_auth import current_company_access
+        owner = current_company_access()
+        return bool(owner and owner.user_id == user and owner.company_id == company_id and owner.role == "owner")
+    return (user == ss.get("_platform_access_user_id") and user == getattr(access, "user_id", None)
+            and access.role == "platform_admin")
 
 
 def _output(result, media, key, combined):
