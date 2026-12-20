@@ -44,11 +44,11 @@ def register(obj, views):
     if len(pages)==1 and all(role+'.'+a in obj.e['dimensions'] for a in ('width','height')):
         _depth(obj,role,only(pages))
     spans = obj.z['vector_evidence']['spans']
+    # Interior and exterior are often both elevations. Only the exterior
+    # carries the labelled door row validated below. Never pool their spans.
     v = only(v for v in views if obj.z['roles'][v]=='elevation' and obj.box(eid,v)
-             and any(s['view']==v for s in spans.values()))
+             and obj.matches(v,DOOR) and any(s['view']==v for s in spans.values()))
     if not v:
-        return
-    if any(obj.z['roles'][r['view']]=='elevation' and r['view']!=v for r in obj.elements[eid]['regions']):
         return
     local = {k:s for k,s in spans.items() if s['view']==v and s.get('mm',0)>0
              and (obj.ledger[k]['status']=='unresolved' or
@@ -160,20 +160,18 @@ def _interior(obj,role,owner,front,width,spans):
     if len(groups)<2 or any(abs(a[1]-b[0])>20 for a,b in pairwise(groups)):
         return
     body = obj.box(owner,inside)
-    if groups[0][0]>body[0]+50 or groups[-1][1]<body[2]-50:
-        return
     for ids in bays.values():
         intervals = sorted(obj.box(eid,inside)[1::2] for eid in ids)
         if any(a[1]>b[0] for a,b in pairwise(intervals)):
             return
     refs = [k for k,s in spans.items() if s['view']==inside and s['axis']=='x'
-            and obj.proposals[k]['element']==owner and obj.ledger[k]['status']=='unresolved']
-    if not refs:
-        return
+            and obj.ledger[k]['status']=='unresolved']
     layout = []
     for a,b in groups:
         ratio = (b-a)/(groups[-1][1]-groups[0][0])
-        value = only(k for k in refs if abs(spans[k]['mm']/spans[width]['mm']-ratio)<.04)
+        # A bay width can be attached to the cabinet or a shelf in that bay.
+        value = only(k for k in refs if obj.proposals[k]['element'] in (owner,*bays[a,b])
+                     and a<centre(obj.read[k][4])[0]<b and 0<spans[k]['mm']<spans[width]['mm'])
         backup = None
         if not value:
             # A cropped dimension without both ticks can guide a working value only.
@@ -186,20 +184,22 @@ def _interior(obj,role,owner,front,width,spans):
     matched = [b['span'] for b in layout if b['span']]
     if not matched or len(set(matched))!=len(matched):
         return
+    # Clear widths exclude sides and dividers. Compare their relative shares,
+    # never treat a cropped reading as another confirmed outer dimension.
+    sizes = [obj.read[k][3] if (k:=b['span'] or b['working_span']) else 0 for b in layout]
+    total = sum(sizes)
+    if not (all(sizes) and .90*spans[width]['mm']<=total<spans[width]['mm']
+            and all(abs(n/total-b['ratio'])<=.04 for n,b in zip(sizes,layout))):
+        if (len(matched)==len(layout) or groups[0][0]>body[0]+50 or groups[-1][1]<body[2]-50
+                or any(abs(spans[b['span']]['mm']/spans[width]['mm']-b['ratio'])>=.04
+                       for b in layout if b['span'])):
+            return
+        for b in layout:
+            b['working_span']=None
     for group in layout:
         for eid in group['elements']:
             if not obj.promote(eid,'shelving.'+eid,role):
                 return
-    # Clear widths exclude sides and dividers. Compare their relative shares,
-    # never treat a cropped reading as another confirmed outer dimension.
-    if any(b['working_span'] for b in layout):
-        sizes = [obj.read[b['span'] or b['working_span']][3] if b['span'] or b['working_span'] else 0
-                 for b in layout]
-        total = sum(sizes)
-        if (not all(sizes) or not .90*spans[width]['mm']<=total<spans[width]['mm']
-                or any(abs(n/total-b['ratio'])>.04 for n,b in zip(sizes,layout))):
-            for b in layout:
-                b['working_span']=None
     working = [b['working_span'] for b in layout if b['working_span']]
     obj.choice(role+'.shelf_bays',len(layout),'count',[width,*matched,*working],
                'aligned_internal_shelf_labels',bays=layout,view=inside)

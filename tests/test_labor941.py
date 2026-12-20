@@ -1,6 +1,7 @@
 """Offline integration guard for local evidence, parts and cost reconciliation."""
 from copy import deepcopy
 
+import numpy as np
 import pytest
 
 from tests.test_labor91_geometry import add_block, field, sample_input, signed
@@ -114,3 +115,58 @@ def test_same_leaf_inventory_after_body_confirmation(label, confirmed):
     assert obj.facts["cells"]["door.R"][0]["motion"] == "unknown"
     if confirmed:
         assert obj.e["dimensions"]["cabinet.height"]["evidence_method"] == "existing"
+
+
+def test_slash_cut_by_crop_still_requires_an_inside_dimension_line():
+    pdf = casework_vectors.pdf
+    with pdf.open() as doc:
+        page = doc.new_page(width=200, height=100)
+        for y in (20, 40):
+            page.draw_polyline([(9, y+1), (10, y), (11, y-1)])
+        page.draw_line((10.4,20), (160,20))
+        clip = pdf.Rect(10.2, 0, 190, 100)
+        png = page.get_pixmap(matrix=pdf.Matrix(1.5,1.5), clip=clip).tobytes("png")
+        pack = dict(media=[dict(view="v", page=1, sha256=casework_vectors.lab.digest(png))],
+                    evidence=dict(labels=[], readings=[]))
+        frame = dict(frame=list(clip), source_size=[200,100], page=1, rotate=0)
+        view = casework_vectors.extract(doc, pack, dict(crop_frames={"v":frame}))["v"]
+        assert view["ticks"] == [(10,20)]
+        assert not view["strokes"]
+
+
+@pytest.mark.parametrize("second,conflict", [("elevation",False), ("plan_view",False), ("elevation",True)])
+def test_labelled_elevation_with_a_second_view(second, conflict):
+    from use_cases.labor9.drawing_evidence import Evidence
+
+    def element(key, kind, left, right):
+        regions = [dict(view="outside", box=[left,0,right,1000])]
+        if key=="body":
+            regions.append(dict(view="inside", box=[0,0,1000,1000]))
+        return dict(id=key, kind=kind, name=kind, scope="make", regions=regions)
+
+    elements = [element("body","storage",0,1000),element("left","door",0,500),element("right","door",500,1000)]
+    records = {e["id"]:dict(family=e["kind"],scope="make",hold=False,possible_same_as=False) for e in elements}
+    labels = [("a","outside",[50,100,120,150],"Door"),("b","outside",[710,100,810,150],"Door")]
+    if conflict:
+        labels += [("c","inside",[80,100,150,150],"Door"),("d","inside",[720,100,820,150],"Door")]
+    spans, proposals, readings = {}, [], []
+    for key,owner,axis,lo,hi in [("w","body","x",0,100),("h","body","y",0,200),
+                                  ("x","left","x",0,50),("y","right","x",50,100),
+                                  ("z","body","y",10,185)]:
+        v = "inside" if key=="z" else "outside"
+        spans[key] = dict(view=v, axis=axis, mm=(hi-lo)*10,lo=lo,hi=hi)
+        proposals.append(dict(id=key, element=owner,status="usable"))
+        readings.append([key,[v],"",spans[key]["mm"]])
+    data = dict(effective=dict(elements={"storage":"body"},dimensions={}),element_decisions=records,
+                measurements={k:dict(status="unresolved") for k in spans},vector_evidence=dict(spans=spans),
+                roles=dict(inside=second,outside="elevation"))
+    ev = Evidence(dict(media=[],evidence=dict(readings=readings,labels=labels,sheet_text=[])),
+                  dict(elements=elements,measurements=proposals),data)
+    ev.grays["outside"] = np.zeros((200,100))
+    measured_case.register(ev, {k:dict(page=1, clip=[0,0,100,200]) for k in data["roles"]})
+    if conflict:
+        assert not ev.e["dimensions"]
+    else:
+        assert ev.e["dimensions"]["storage.width"]["mm"]==1000
+        assert ev.e["dimensions"]["storage.height"]["refs"]==["h"]
+        assert ev.ledger["z"]["status"]=="unresolved"

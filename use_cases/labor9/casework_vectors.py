@@ -91,13 +91,17 @@ def extract(doc,pack,prov,*,edge_views=None,stroke_views=None):
             items=d['items']
             if len(items)>1 and clip.intersects(bounds):
                 quads.extend(closed_rectangles(items,transform,clip))
-            if not clip.contains(bounds):continue
+            # A cut slash still marks a dimension when its axis stroke is
+            # inside the crop. Only _register_slashes may snap it to that stroke.
+            inside=clip.contains(bounds)
+            if not inside and not (len(items)==2 and clip.intersects(bounds)):continue
             l,t,r,b=rect=tuple(round(x,2) for x in bounds)
             if len(items)==2 and 1<r-l<6 and abs((r-l)-(b-t))<.2 and all(q[0]=='l' for q in items):
                 a,mid,n,c=[pdf.Point(p)*transform for q in items for p in q[1:3]]
                 if (abs(a.x-c.x)>r-l-.1 and abs(a.y-c.y)>b-t-.1
                         and all(abs(p.x-(l+r)/2)<.1 and abs(p.y-(t+b)/2)<.1 for p in (mid,n))):
                     slashes.add((round((l+r)/2,2),round((t+b)/2,2)))
+            if not inside:continue
             if need_ink and d.get('type')=='s' and .2<max(r-l,b-t)<16 and d.get('width'):
                 label_ink.append((round(d['width'],3),rect))
             # Preserve local stroke order for matching repeated vector labels.
