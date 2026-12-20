@@ -1,9 +1,9 @@
-"""Staging-only Labor 9.1 experiment. Keep imports lazy on File Review."""
+"""Staging-only Labor 9.1 preview and Labor 9.2 document calculation. Keep imports lazy on File Review."""
 import hashlib
 import os
 
 
-# Temporary Labor 9.1 pilot only. Remove this binding when the owner ends the
+# Temporary staging pilot only. Remove this binding when the owner ends the
 # experiment. Pin the verified company/user pair, never a reusable contact email.
 _PILOT_OWNER = "19cd2ba69778d6e9fd1800c8504636ccf5185abd51df7d7b1e69d51dc33956d2"
 

@@ -556,3 +556,117 @@ def test_competing_projections_revoke_the_link_without_adding_pairwise_counts(sp
     batch["front"]["meta"]["ocr_event_id"] = "stale"
     with pytest.raises(ValueError, match="mixed Detection"):
         reconcile(batch)
+
+@pytest.mark.parametrize("caption", [
+    "1. Ниша с полками и дверкой 70х40х15 см",
+    "Cabinet with drawers and clothes rail",
+    "ארון עם דלתות ומגירות",
+    "יחידה 70×40×15 ס״מ",
+])
+def test_caption_ownership_and_ocr_duplicates(caption):
+    from use_cases.labor9.detection_input import sheet_notes
+
+    def row(text, views=()):
+        return dict(text=text, view_ids=list(views),
+                    bbox=dict(top_left_x=10, top_left_y=100, bottom_right_x=450, bottom_right_y=150))
+    rows = [row(caption), row(caption + " ."), row("Legend: drawers and shelves"),
+            row("ארון מגירות 050-1234567"), row("Cabinet for a@example.com"),
+            row("Cabinet 100x50 cm", ["other"]), row("Проект шкаф с ящиками")]
+    assert sheet_notes(rows, shared=False) == [caption]
+    assert sheet_notes(rows, shared=True) == []
+    conflicting = [row("Door 70x40 cm"), row("Door 70x41 cm")]
+    assert len(sheet_notes(conflicting, shared=False)) == 2
+
+
+def test_geometry_input_preserves_scope_and_rejects_mixed_stages(sample):
+    from copy import deepcopy
+    from use_cases.labor9.labor91 import geometry_input
+
+    client, scope, blob, _, _, _ = sample
+    prepared = preview.prepare(client, scope, blob)
+    stages = preview.run_once(client, scope, blob, prepared)["stages"]
+    original = deepcopy(stages)
+    data = geometry_input.build(stages)
+    assert data["product"]["quantity"] == 2
+    assert data["source"] == stages["packet"]["source"]
+    assert data["dimensions"] == stages["packet"]["dimensions"]
+    assert data["fields"].keys() == stages["front"]["fields"].keys()
+    assert data["blocks"] == stages["blocks"]["blocks"]
+    data["product"].clear()
+    assert stages == original
+    stages["blocks"]["front"] = "foreign"
+    with pytest.raises(ValueError, match="modified"):
+        geometry_input.build(stages)
+    blocks = stages["blocks"]
+    blocks.pop("sha256")
+    blocks["sha256"] = preview.lab.snapshot_digest(blocks)
+    with pytest.raises(ValueError, match="mixed"):
+        geometry_input.build(stages)
+
+
+def test_geometry_field_ownership_cannot_duplicate_or_silently_drop_fields():
+    from use_cases.labor9.labor91.geometry_input import _ownership
+
+    front = dict(fields={"A": {}, "B": {}})
+    blocks = dict(blocks={"a": dict(field_refs=["A"]), "b": dict(field_refs=[])},
+                  operations={"a": {"A": {}}, "b": {}}, unassigned_fields=["B"])
+    assert _ownership(front, blocks) == {"A": "a", "B": None}
+    blocks["unassigned_fields"].clear()
+    with pytest.raises(ValueError, match="field loss"):
+        _ownership(front, blocks)
+    blocks["blocks"]["b"]["field_refs"].append("A")
+    blocks["operations"]["b"]["A"] = {}
+    with pytest.raises(ValueError, match="duplicate"):
+        _ownership(front, blocks)
+
+
+@pytest.mark.parametrize(("direction", "height", "split"), [
+    ("vertical", 2050, False), ("horizontal", 2050, True), ("vertical", 2800, True),
+])
+def test_directional_face_preserves_physical_axes_and_real_stock_limits(direction, height, split):
+    from use_cases.labor9.labor91.wardrobe import _orient_blank
+    from use_cases.wood_cnc_calculation import Blank, StockBatch, layout_joinable_sheet
+
+    dims = {"length": dict(mm=410, refs=["horizontal"]), "width": dict(mm=height, refs=["vertical"])}
+    face = dict(role="door_front", dimensions=dims)
+    _orient_blank(face, direction)
+    assert face["face_axes_mm"] == {"horizontal": 410, "vertical": height}
+    assert dims["length"]["refs"] == [direction]
+    blank = Blank("door", dims["length"]["mm"], dims["width"]["mm"], 1, rotation_allowed=False)
+    layout = layout_joinable_sheet(StockBatch("stock", "sheet", 2440, 1220, 18, (blank,)))
+    assert bool(layout["splits"]) == split
+    assert not layout["unplaced"]
+
+
+def test_wardrobe_no_unrequested_rotation_or_foreign_view():
+    from use_cases.labor9.labor91.wardrobe import _orient_blank, _view
+
+    for role, direction in (("door_front", None), ("drawer_front", "vertical"), ("fixed_panel", "vertical")):
+        row = dict(role=role, dimensions=dict(length={"mm": 450}, width={"mm": 2000}))
+        _orient_blank(row, direction)
+        assert row["dimensions"]["length"]["mm"] == 450
+    with pytest.raises(ValueError, match="different view image"):
+        _view({"evidence": {"images": {"v": "other"}}}, "v", {"v": b"wrong"})
+
+
+def test_drawer_cell_ambiguity_does_not_create_an_instance():
+    from use_cases.labor9.labor91.wardrobe import _single, _cells
+
+    cell = {"id": "a", "bbox": [5, 10, 105, 80]}
+    assert _single(_cells([16, 22, 92, 65], [cell]), "match") is cell
+    with pytest.raises(ValueError, match="ambiguous"):
+        _single(_cells([16, 22, 92, 65], [cell, dict(cell, id="b")]), "ambiguous")
+    assert not list(_cells([10, 15, 12, 19], [cell]))
+
+
+def test_rail_count_uses_only_registered_hanging_zones_once(monkeypatch):
+    import numpy as np
+    from use_cases.labor9.labor91 import wardrobe
+
+    zone = dict(view="inner", element="H", role="hanging_zone", status="located",
+                unit="relative_1000", x_span=[0, 1000])
+    layout = dict(view_id="inner", shelves=[dict(bbox_px=[0, 90, 200, 95])], bbox_px=[0, 0, 200, 400])
+    monkeypatch.setattr(wardrobe, "_lines", lambda *_: [(12, 30, 188, 35), (9, 90, 191, 95), (0, 130, 200, 135)])
+    data = dict(contents=dict(zones=[zone, dict(zone), dict(zone, view="other")]))
+    hits = wardrobe._rails(data, layout, np.zeros((400, 200)))
+    assert [row["source"]["quantity"] for row in hits] == [1]

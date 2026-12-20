@@ -124,12 +124,16 @@ def prepare(client, scope, blob):
                 signature=lab.snapshot_digest([scope, stamp, meta, body]), seconds=perf_counter() - start)
 
 
-def resolve(path, pack, meta, raw, request_hash, *, projection_index=None):
+def compile_packet(path, pack, meta, raw, request_hash, *, projection_index=None):
     lab.require(lab.digest(path.read_bytes()) == meta["source_sha256"], "source changed")
     lab.validate(raw, pack["evidence"])
+    analysis = offline_understanding.run(pack, meta, raw, source=path, projection_index=projection_index)
+    return understanding_handoff._compile(pack, meta, raw, analysis, request_hash)
+
+
+def resolve(path, pack, meta, raw, request_hash, *, projection_index=None):
     index = {} if projection_index is not None else None
-    analysis = offline_understanding.run(pack, meta, raw, source=path, projection_index=index)
-    packet = understanding_handoff._compile(pack, meta, raw, analysis, request_hash)
+    packet = compile_packet(path, pack, meta, raw, request_hash, projection_index=index)
     key = meta["object"]
     images = {key: {m["view"]: base64.b64decode(m["png"], validate=True) for m in pack["media"]}}
     projection.bind({key: packet}, images, [path])

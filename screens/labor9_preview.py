@@ -166,9 +166,33 @@ def _panel(company_id, run_id, objects, file_name):
         st.warning("Request consumed. Check usage before preparing another request.")
 
 
+def _start_document(company_id, run_id, user, estimate_id):
+    from screens.file_review import _continue_to_objects_estimation
+
+    ss = st.session_state
+    plan = ss.get("objects_estimation_launch_plan") or {}
+    if (not _allowed(company_id,run_id) or ss.get("auth_user_id") != user
+            or plan.get("estimate_id") != estimate_id or plan.get("reuse_existing_estimate")
+            or not plan.get("seed_rows") or not plan.get("file_bytes")
+            or ss.get("objects_estimation_launch_request") or ss.get("estimation_batch_future")):
+        return
+    order = tuple(row["object_key"] for row in plan["seed_rows"])
+    _continue_to_objects_estimation(company_id=company_id,run_id=run_id,labor92=(user,order))
+
+
 def render_preview(company_id, run_id, data):
     if not _allowed(company_id, run_id):
         st.session_state.pop(_STATE, None)
     else:
+        plan = st.session_state.get("objects_estimation_launch_plan") or {}
+        if (plan.get("run_id") == run_id and plan.get("company_id") == company_id
+                and not plan.get("reuse_existing_estimate") and plan.get("seed_rows")
+                and plan.get("file_bytes") and str(plan.get("file_name")).lower().endswith(".pdf")):
+            with st.expander("Labor 9.2 · Staging"):
+                st.caption(f'{len(plan["seed_rows"])} items · One paid Understanding request per item. '
+                           'The estimate is saved automatically.')
+                st.button("Calculate and save with Labor 9.2", key=f"labor92.{company_id}.{run_id}",
+                          on_click=_start_document, args=(company_id,run_id,st.session_state["auth_user_id"],
+                                                        plan["estimate_id"]))
         with st.expander("Labor 9.1 · Staging preview"):
             _panel(company_id, run_id, data["objects"], str(data["run"].get("file_name") or ""))

@@ -93,7 +93,8 @@ def front_material_groups(materials):
             source_choice = "mdf"
         elif material["family"] in {"plywood", "plywood_special"}:
             source_choice = "laminated_plywood" if surface.startswith("laminated") else "plywood"
-            if surface == "raw" and all(_specified_oil(part) for part in sources):
+            if (surface == "raw" or material.get("constraints", {}).get("finish") == "oil") and all(
+                    _specified_oil(part) for part in sources):
                 source_choice = "plywood_oil"
         if "acrylic" in surface:
             source_choice = "source"
@@ -139,6 +140,17 @@ def classify_front_materials(base, effective, groups, choices):
     front_ids = {part_id for group in groups for part_id in group["part_ids"]}
     original_ids = {(material.get("material_role"), material.get("unit"), _source_reference_key(material)):
                     material["requirement_id"] for material in base["materials"] if _source_reference_key(material)}
+    # A plinth can inherit the selected front stock while other non-front
+    # pieces stay on the original sheet. Only split IDs when the material
+    # planner actually separated those destinations.
+    destinations = {}
+    for i, material in enumerate(effective["materials"]):
+        if material.get("unit") is not None:
+            continue
+        for source in material.get("part_sources", ()):
+            pid = source["part_id"]
+            if pid in origins and pid not in front_ids:
+                destinations.setdefault(origins[pid], set()).add(i)
     materials, requirement_by_part = [], {}
     for material in effective["materials"]:
         if material.get("unit") is not None:
@@ -153,6 +165,9 @@ def classify_front_materials(base, effective, groups, choices):
             origin = origins.get(part_id, material["requirement_id"])
             is_front = part_id in front_ids
             requirement = (f"{origin}-{'front' if is_front else 'body'}" if origin in mixed else origin)
+            if (not is_front and source.get("role") in PLINTH_MATERIAL_ROLES
+                    and len(destinations.get(origin, ())) > 1):
+                requirement += "-plinth"
             partitions.setdefault(requirement, []).append(source)
             requirement_by_part[part_id] = requirement
         if not partitions:

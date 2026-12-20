@@ -34,7 +34,7 @@ from use_cases.project_suggestions import selected_project_id
 from db.supabase_client import get_supabase_client
 from db.workflow_routes import ensure_object_workflow_route_tokens, workflow_route_key
 from state.company_auth import company_auth_enabled
-from state.session import invalidate_object_detail_cache
+from state.session import get_company_id, invalidate_object_detail_cache
 
 
 @dataclass(frozen=True)
@@ -228,7 +228,13 @@ def _start_prepared_estimation_launch() -> None:
                 file_bytes=file_bytes, saved_inputs=request["saved_inputs"], saved_ocr=request["saved_ocr"])
             st.session_state.objects_estimation_future_id = estimate_id
             return
+        pilot = request.get("labor92")
+        if pilot and (pilot[0] != st.session_state.get("auth_user_id") or company_id != get_company_id()
+                      or run_id != st.session_state.get("current_run_id")
+                      or estimate_id != st.session_state.get("current_estimate_id")):
+            raise PermissionError("The active Labor 9.2 estimate has changed.")
         st.session_state.estimation_batch_future = submit_prepared_estimation_job(
+            **({"labor92":pilot} if pilot else {}),
             estimate_id=estimate_id,
             run_id=run_id,
             company_id=company_id,
@@ -979,6 +985,19 @@ def _render_objects_table_content(
         cache_warning=screen_state.cache_warning,
     )
     data = _data_with_progress(screen_state.data, estimate_id)
+    plan = data.get("material_plan") or {}
+    if plan.get("calculation_version") == "labor9.2":
+        from use_cases.labor9 import preview_enabled
+        if preview_enabled():
+            audit = plan.get("labor92_check") or {}
+            label = "Labor 9.2"
+            if audit.get("partial") or plan.get("status") == "needs_review":
+                label += " · Preliminary estimate"
+            if plan.get("uncosted_items"):
+                label += f' · {len(plan["uncosted_items"])} items without a cost'
+            if audit.get("unpriced"):
+                label += f' · {audit["unpriced"]} unpriced requirements at calculation'
+            st.caption(label)
     _prefetch_completed_object_details(estimate_id=estimate_id, company_id=str(company_id or ""), data=data)
     data = _with_object_navigation_readiness(data, estimate_id)
     _render_pricing_table(data, estimate_id=estimate_id, run_id=run_id, company_id=company_id, header_slots=header_slots)

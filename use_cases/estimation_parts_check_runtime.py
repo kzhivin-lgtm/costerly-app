@@ -60,7 +60,7 @@ def _source_event(client, company_id, run_id, *, before=None):
     raise ValueError("Published Detection evidence is unavailable")
 
 
-def _request_provider(company_id, run_id, estimate_id, file_name, usage_events):
+def _request_provider(company_id, run_id, estimate_id, file_name, usage_events, *, version=VERSION):
     from anthropic import APIError
     from agents.anthropic_adapter import build_agent_usage_event, extract_text_from_claude_response, get_anthropic_client
     from agents.estimation_v4_1_material_facts_agent import _create_message_with_hard_timeout, _json_object
@@ -76,7 +76,7 @@ def _request_provider(company_id, run_id, estimate_id, file_name, usage_events):
         event = build_agent_usage_event(
             agent_name="estimation", operation="estimation_v9_parts_check_request",
             company_id=company_id, run_id=run_id, file_name=file_name, object_id=None, object_name=None,
-            model=request["model"], prompt_version=VERSION, response=response, started_at=started,
+            model=request["model"], prompt_version=version, response=response, started_at=started,
             finished_at=datetime.now(UTC).isoformat(),
             request_diagnostics={"estimate_id": estimate_id, "stage": stage, "stop_reason": response.stop_reason},
         )
@@ -162,8 +162,10 @@ def _read_report_payload(client, *, company_id, run_id, estimate_id, digest):
 
 
 @contextmanager
-def _running_report(key):
+def _running_report(key, *, exclusive=False):
     with _LOCK:
+        if exclusive and key in _RUNNING:
+            raise RuntimeError("This estimate is already being calculated")
         _RUNNING.add(key)
     try:
         yield
@@ -186,13 +188,13 @@ def _write_source_pdf(path, file_name, file_bytes):
 
 
 def run_parts_check_for_estimate(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inputs, ocr_package,
-                                 prepare_sheet_layout=None, record_cost=None, on_stage=None):
+                                 prepare_sheet_layout=None, record_cost=None, on_stage=None, labor92_user=None):
     """Return the saved report to the same estimate worker that will price it."""
     key = (company_id, run_id, estimate_id)
-    with _running_report(key):
+    with _running_report(key, exclusive=bool(labor92_user)):
         return _run(client=client, estimate_id=estimate_id, run_id=run_id, company_id=company_id,
                     file_name=file_name, file_bytes=file_bytes, inputs=inputs, ocr_package=ocr_package,
-                    prepare_sheet_layout=prepare_sheet_layout, record_cost=record_cost, on_stage=on_stage)
+                    prepare_sheet_layout=prepare_sheet_layout, record_cost=record_cost, on_stage=on_stage, labor92_user=labor92_user)
 
 
 def _store_report(client, *, report, company_id, run_id, estimate_id):
@@ -205,7 +207,12 @@ def _store_report(client, *, report, company_id, run_id, estimate_id):
 
 
 def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inputs, ocr_package,
-         prepare_sheet_layout=None, record_cost=None, on_stage=None):
+         prepare_sheet_layout=None, record_cost=None, on_stage=None, labor92_user=None):
+    version = VERSION
+    if labor92_user:
+        from use_cases.labor9.runtime92 import VERSION as version
+        from use_cases.labor9.preview import authorize
+        authorize(client,dict(user=labor92_user,company=company_id,run=run_id,item=estimate_id))
     usage_events = []
     usage_unavailable = False
     status = "failed"
@@ -224,6 +231,9 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                 client, company_id=company_id, run_id=run_id, estimate_id=estimate_id,
                 digest=prior[0]["raw_usage"].get("report_sha256"),
             ))
+            if (cached.get("estimation_version") == "labor9.2") != bool(labor92_user):
+                stage = "version_conflict"
+                raise ValueError("Estimate already belongs to another calculation version")
             if record_cost is not None:
                 record_cost(0.0)
             return cached
@@ -242,24 +252,30 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                                      run_id=evidence_run, source_sha256=original_sha256)
             if evidence_run != run_id:
                 registry = {**registry, "run_id": run_id, "restored_from_run": evidence_run}
-        context = build_context(inputs=inputs, event=detection, ocr_package=ocr_package,
-                                include_measurements=True, published_partition=True,
-                                **({"registry_snapshot": registry} if registry is not None else {}))
         details["detection_event_id"] = detection["id"]
         stage = "run_parts_check"
-        from tools.probe_estimation_v9 import run_parts_check
-
         directory = TemporaryDirectory(prefix="costerly-parts-check-")
         folder = Path(directory.name)
         pdf = folder / "source.pdf"
         _write_source_pdf(pdf, file_name, file_bytes)
-        report = run_parts_check(pdf=pdf, detection_context=context, output=folder / "output",
-                                 inputs=inputs, on_stage=on_stage, request_provider=_request_provider(
-                                     company_id, run_id, estimate_id, file_name, usage_events))
+        if labor92_user:
+            from use_cases.labor9.runtime92 import build_report
+            report = build_report(pdf=pdf, registry=registry, inputs=inputs, company=company_id,
+                                  run=run_id, user=labor92_user, event_id=detection["id"], on_stage=on_stage,
+                                  invoke=_request_provider(company_id, run_id, estimate_id, file_name,
+                                                           usage_events, version=version))
+        else:
+            from tools.probe_estimation_v9 import run_parts_check
+            context = build_context(inputs=inputs, event=detection, ocr_package=ocr_package,
+                                    include_measurements=True, published_partition=True,
+                                    **({"registry_snapshot": registry} if registry is not None else {}))
+            report = run_parts_check(pdf=pdf, detection_context=context, output=folder / "output",
+                                     inputs=inputs, on_stage=on_stage, request_provider=_request_provider(
+                                         company_id, run_id, estimate_id, file_name, usage_events))
         expected_objects = {row["input_payload"]["object"]["object_id"] for row in inputs}
         if report["stage"] != "Parts Check" or set(report["objects"]) != expected_objects:
             raise ValueError("Parts Check must report every accepted File Review object")
-        report.update(estimation_version=VERSION, run_id=run_id, estimate_id=estimate_id,
+        report.update(estimation_version=version, run_id=run_id, estimate_id=estimate_id,
                       source_pdf_sha256=original_sha256, detection_event_id=detection["id"], input_ids=input_ids)
         if (folder / "output" / "result.json").exists():
             report["overlay_revision"] = uuid4().hex
@@ -267,6 +283,8 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
             try:
                 report["sheet_layout"] = prepare_sheet_layout(report)
             except Exception as exc:
+                if labor92_user:
+                    raise
                 report_runtime_failure("parts_check.sheet_layout", exc, rfq_run_id=run_id, estimate_id=estimate_id)
                 _LOG.exception("Could not prepare the CNC layout for estimate %s", estimate_id)
         stage = "publish_parts_check"
@@ -289,6 +307,9 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
             except Exception:
                 _LOG.exception("Could not queue Estimation overlays for %s", estimate_id)
     except Exception as exc:
+        if stage == "version_conflict":
+            # A refused request must not shadow an existing successful receipt.
+            raise
         report_runtime_failure(f"parts_check.{stage}", exc, rfq_run_id=run_id, estimate_id=estimate_id)
         details.update(failure_stage=stage, error_type=type(exc).__name__)
         if isinstance(exc, PartsCheckRequestError):
@@ -306,7 +327,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
     # The status makes the report discoverable. Publish it independently of model metrics.
     insert_agent_usage_event(client, {
         "company_id": company_id, "run_id": run_id, "file_name": file_name, "agent_name": "estimation",
-        "operation": OPERATION, "model": "deterministic", "prompt_version": VERSION, "status": status,
+        "operation": OPERATION, "model": "deterministic", "prompt_version": version, "status": status,
         "input_tokens": 0, "output_tokens": 0,
         "started_at": started, "finished_at": datetime.now(UTC).isoformat(), "raw_usage": details,
     })

@@ -1,0 +1,374 @@
+"""Local Geometry -> Parts, using existing construction recipes. No persistence or provider access."""
+from collections import Counter, defaultdict
+from copy import deepcopy
+
+from use_cases import estimation_cb_geometry_parts as cb
+from use_cases import estimation_display_parts as display
+from use_cases.estimation_node_contract import issue_part_references
+from ..lab import require, snapshot_digest
+from . import geometry, wardrobe
+
+SHEET = cb._CARCASS_STOCK_MM
+BACK = cb.STANDARD_BACKING_THICKNESS_MM
+SURFACE = "visible facade stock"
+CARCASS = "carcass sheet stock"
+
+
+def _sheet(role, length, width, *, thickness=None, material=SURFACE, quantity=1, **extra):
+    return dict(cb.part(role,quantity,material=material,length=length,width=width,
+                        thickness=thickness or cb.stock(SHEET)),**extra)
+
+
+def _measurement(d):
+    return dict(value_mm=d["mm"],method=d["basis"],sources=[dict(source_id=k) for k in d["refs"]],
+                **{k:d[k] for k in ("policy","reason") if k in d})
+
+
+def _field_ref(fid, field):
+    return field["view"]+":"+fid
+
+
+def _faces(block):
+    rows, sizes = [], {}
+    for fid, f in block["fields"].items():
+        if f.get("pending"):
+            continue
+        dims = f["dimensions"]
+        if not all(dims.get(a,{}).get("mm") for a in ("width","height")):
+            block["issues"].append("missing_face_span:"+fid)
+            continue
+        ref = _field_ref(fid,f)
+        role = f["role"]
+        if role == "door":
+            role = {"hinged":"hinged_door","lift_up":"lift_up"}.get(f["motion"],"unresolved_front")
+        if role == "open_shelf":
+            role = "fixed_open_shelf"
+        if role == "unresolved_front":
+            block["issues"].append("front_type_or_motion:"+fid)
+        rows.append(dict(view_id=f["view"],candidate_id=fid,role=role))
+        sizes[ref] = (dims["width"],dims["height"])
+    return rows,sizes
+
+
+def registered_stock(g):
+    """Resolve thickness before deriving clearances, without re-reading drawings."""
+    notes = defaultdict(list)
+    for r in g["source_requirements"].values():
+        role = {"carcass":"carcass","fronts":"facade"}.get(r["selector"])
+        if (role and r["status"] == "selector" and r["polarity"] == "required"
+                and r.get("thickness_mm") and r["thickness_mm"] > 0 and "material" in r["kinds"]
+                and r["refs"] and not r.get("reasons") and not r.get("element_ids")):
+            notes[role].append(r)
+    return {role:dict(mm=rows[0]["thickness_mm"],basis="ocr_material_note",
+                      refs=[ref for r in rows for ref in r["refs"]],source_text=[r["quote"] for r in rows])
+            for role,rows in notes.items() if len({r["thickness_mm"] for r in rows})==1}
+
+
+def _box(env, divisions=0, *, stock=None):
+    return display._box(env["width"],env["height"],env["depth"],(stock or {}).get("carcass") or cb.stock(SHEET),
+                        CARCASS,cb.stock(BACK),divisions)
+
+
+def _display_faces(env, faces, sizes, divisions, *, stock=None):
+    stock = stock or {}
+    rows = []
+    display._front_parts(rows,faces,{},width=env["width"],height=env["height"],depth=env["depth"],
+                         panel_t=stock.get("carcass") or cb.stock(SHEET),face_t=stock.get("facade") or cb.stock(SHEET),
+                         box_material="drawer box sheet stock",
+                         face_material=SURFACE,divisions=divisions,glass=None,glass_t=None,
+                         source_only=True,face_sizes=sizes)
+    return rows
+
+
+def _casework(g, block):
+    env = block["envelope"]
+    if not all(env.get(k,{}).get("mm") for k in ("width","height","depth")):
+        block["issues"].append("incomplete_envelope")
+        return []
+    root, = block["roots"]
+    role = g["elements"][root]["role"]
+    stock = registered_stock(g)
+    if root in g["service_access"]:
+        # Access stays open through the back. A surround is not proof of
+        # an ordinary cabinet back, supplied electrical equipment or hinges.
+        block["issues"].append("service_access_finish_and_cover")
+        return [p for p in _box(env,stock=stock) if p["role"] != "carcass_back"]
+    faces, sizes = _faces(block)
+    fields = block["fields"]
+    if block["family"] == "display_cabinet":
+        counts = Counter(round(fields[f["candidate_id"]]["box"][1]) for f in faces if f["role"]=="drawer")
+        bays = max(counts.values(),default=1)
+        block["issues"].append("display_glazing_and_fittings_review")
+        return _box(env,bays-1,stock=stock) + _display_faces(env,faces,sizes,bays,stock=stock)
+    outer = [f for f in faces if fields[f["candidate_id"]]["layer"] != "Interior"]
+    inner = [f for f in faces if fields[f["candidate_id"]]["layer"] == "Interior"]
+    vids = {f["view_id"] for f in outer}
+    if len(vids) != 1:
+        block["issues"].append("ambiguous_or_missing_front_view")
+        return _box(env,stock=stock)
+    vid, = vids
+    view = dict(g["frames"][vid],view_id=vid,candidates=[])
+    positions = defaultdict(list)
+    for f in outer:
+        fid = f["candidate_id"]
+        box = fields[fid]["box"]
+        view["candidates"].append(dict(id=fid,bbox=box))
+        positions[tuple(round(x) for x in box[::2])].append((box[1],fid))
+    plan = dict(appearances=[dict(view_id=vid,bbox=block["outlines"][vid])],
+                positions=[[fid for _,fid in sorted(positions[x])] for x in sorted(positions)])
+    rows, review = cb.casework_parts(plan,{k:_measurement(v) for k,v in env.items()},
+                                    {vid:view},{},outer,face_sizes=sizes,stock_notes=stock)
+    block["review"] = review
+    if g["working_values"].get(role+".bottom") == "omit":
+        rows = [r for r in rows if r["role"] != "carcass_bottom"]
+        block["issues"].append("equipment_clearances")
+    if inner:
+        # An internal drawer behind doors is not an extra external bay.
+        for face in inner:
+            ref = face["view_id"]+":"+face["candidate_id"]
+            width, height = sizes[ref]
+            if face["role"] != "drawer":
+                block["issues"].append("interior_role:"+ref)
+                continue
+            opening = cb.derived("construction_assumption",[width,stock.get("carcass") or cb.stock(SHEET)],
+                                 lambda w,t:w-2*t-26,reason="Drawer field less sides and runner clearance.")
+            sizes[ref] = (width,height,opening)
+            rows.extend(_display_faces(env,[face],sizes,1,stock=stock))
+    n = g["working_values"].get(role+".shelves")
+    if isinstance(n,int) and not isinstance(n,bool) and n>0:
+        top = next(r for r in rows if r["role"]=="carcass_top")
+        width = top["dimensions"]["length"]
+        divs = sum(r["quantity"] for r in rows if r["role"]=="drawer_bay_divider")
+        if divs:
+            width = cb.derived("construction_assumption",[width,cb.stock(SHEET)],
+                               lambda w,t:(w-divs*t)/(divs+1),reason="One shelf bay, layout unconfirmed.")
+        from .composition import _shelf_depth
+        rows.append(_sheet("cabinet_shelf",width,_shelf_depth(rows,env["depth"]),material=CARCASS,quantity=n,
+                           count_refs=[role+".shelves"]))
+        block["issues"].append("shelf_positions")
+    return rows
+
+
+def _panels(g, block):
+    rows = []
+    for fid, f in block["fields"].items():
+        dims = f["dimensions"]
+        if not all(dims.get(k,{}).get("mm") for k in ("width","height")):
+            block["issues"].append("missing_panel_span:"+fid)
+            continue
+        owner = g["elements"].get(f["owner"],{})
+        if owner.get("role") in ("mirror","glass","glazing"):
+            block["issues"].append("separate_glass_or_mirror:"+fid)
+            continue
+        door = block["family"]=="door"
+        panel = _sheet("door_front" if door else "fixed_panel",dims["width"],dims["height"],
+                       thickness=dims.get("thickness"),instance_ref=_field_ref(fid,f))
+        if door:
+            block["issues"].append("door_hardware:"+f["motion"])
+        for evidence in g["overlap_evidence"]:
+            if fid not in evidence["hosts"]:
+                continue
+            if evidence["action"]=="frame_opening":
+                panel.setdefault("openings",[]).append(dict(element=evidence["element"],
+                    view=evidence["view"], box=evidence["opening"], unit=evidence["unit"],
+                    boundary=evidence.get("boundary"), approved_for_cutting=False))
+                block["issues"].append("service_cutout_verify:"+fid)
+            elif evidence.get("service"):
+                block["issues"].append("access_review:"+fid)
+        rows.append(panel)
+    if not rows:
+        block["issues"].append("unresolved_panel_layout")
+    return rows
+
+
+def _shelves(g, block):
+    env = block["envelope"]
+    root, = block["roots"]
+    role = g["elements"][root]["role"]
+    zone = g["spatial"]["zones"].get(role,{})
+    if block["fields"]:
+        return _casework(g,block)
+    n = zone.get("visible_horizontal_rows")
+    if not n and block["family"]=="hanging_shelf":
+        n = 1
+    if not n or not all(k in env for k in ("width","depth")):
+        block["issues"].append("shelf_count_or_span")
+        return []
+    block["issues"].append("shelf_thickness_mounting_and_outline")
+    thickness = env.get("thickness")
+    owner = thickness["owner"] if thickness else root
+    material = "steel" if g["elements"][owner]["role"] == "steel_shelves" else SURFACE
+    return [_sheet("fixed_open_shelf",env["width"],env["depth"],quantity=n,count_refs=[role],
+                   thickness=thickness,material=material,element_id=owner)]
+
+
+def _linked_wardrobe(g, block):
+    geo = block["linked_geometry"]
+    parts, _ = wardrobe.parts(g,geo)
+    body, = parts["blocks"]
+    block["review"] = body["review"]
+    block["opening_assumptions"] = geo["assumptions"]
+    block["interior_layout"] = geo["block"]["interior_layout"]
+    block["rails"] = geo["rails"]
+    # Keep the original contour reference, with the field ID as a separate link.
+    refs = {d["view_id"]+":"+d["contour_id"]:d["field"] for d in geo["block"]["interior_drawers"]}
+    for row in body["parts"]:
+        if row.get("instance_ref") in refs:
+            row["field_id"] = refs[row["instance_ref"]]
+    return body["parts"]
+
+
+def _recipe(g, block):
+    family = block["family"]
+    if family in geometry.PANELS:
+        return _panels(g,block)
+    if len(block["roots"]) != 1:
+        block["issues"].append("ambiguous_primary_owner")
+        return []
+    if family in ("hanging_shelf","shelving"):
+        return _shelves(g,block)
+    if family in geometry.CASEWORK:
+        if "linked_geometry" in block:
+            return _linked_wardrobe(g,block)
+        return _casework(g,block)
+    block["issues"].append("unsupported_construction")
+    return []
+
+
+_PRIMARY = {"door_front","drawer_front","lift_up_front","fixed_panel","unresolved_front",
+            "fixed_open_shelf","pull_out_shelf"}
+
+
+def _verify(stage):
+    require(stage["sha256"] == snapshot_digest({k:v for k,v in stage.items() if k != "sha256"}),
+            "modified stage")
+
+
+def _link_fields(block, rows):
+    refs = {_field_ref(fid,f):fid for fid,f in block["fields"].items()}
+    links = {}
+    for row in rows:
+        fid = row.get("field_id") or refs.get(row.get("instance_ref"))
+        if not fid:
+            continue
+        require(fid in block["fields"], "part linked to a foreign field")
+        row["field_id"] = fid
+        if row["role"] not in _PRIMARY:
+            continue
+        require(fid not in links, "field counted twice")
+        links[fid] = dict(part_id=row["part_id"], role=row["role"])
+    for fid, f in block["fields"].items():
+        if fid not in links:
+            links[fid] = dict(status="pending", reason=f.get("pending","unresolved_geometry_or_recipe"))
+        else:
+            uncertain = f.get("role_status") in ("assumed","candidate") or links[fid]["role"]=="unresolved_front"
+            links[fid]["status"] = "provisional" if uncertain else "represented"
+    return links
+
+
+def front_requirements(g):
+    """A selector applies only to its carriers. An equivalent brand keeps the required finish."""
+    import re
+    from use_cases.estimation_cb_material_demand import _ACRYLIC_FINISH, _ACRYLIC_PAINT
+
+    notes = []
+    requests = g["source_requirements"]
+    handles = [r for r in requests.values() if r["selector"] == "handle"]
+    for key, r in requests.items():
+        if not r.get("refs"):
+            continue
+        if (r["selector"] == "handle" and len(handles) == 1 and r["status"] == "selector"
+                and r["polarity"] == "required" and "hardware" in r["kinds"]
+                and "hardware.handle" in r["terms"]):
+            kind, roles = "hardware", ["handle"]
+        elif (r["selector"] == "drawer" and r["status"] == "selector" and r["polarity"] == "required"
+              and "hardware" in r["kinds"] and any(t.startswith("brand.") for t in r["terms"])):
+            kind, roles = "hardware", ["drawer_slide"]
+        elif (r["selector"] == "item" and r["status"] == "review"
+              and set(r.get("reasons", ())) <= {"unspecified_scope"} and "finish" in r["kinds"]
+              and r["polarity"] == "alternative" and "qualifier.equivalent" in r["terms"]
+              and _ACRYLIC_FINISH.search(r["quote"]) and not _ACRYLIC_PAINT.search(r["quote"])
+              and len(re.findall(r"\b(?:or|или|או)\b", r["quote"], re.I)) == 1
+              and re.search(r"\b(?:or equivalent|или (?:аналог|эквивалент)|או שווה ערך)\b", r["quote"], re.I)
+              and not any(other["selector"] in {"item","fronts"} and "finish" in other["kinds"]
+                          and k != key for k,other in requests.items())):
+            kind, roles = "finish", ["door_front","drawer_front","lift_up_front"]
+        else:
+            continue
+        notes.append(dict(id=key, kind=kind, scope="all_matching_parts", roles=roles,
+                          polarity="required", quote=r["quote"], value=r["quote"],
+                          source_ref=r["refs"][0], source_refs=r["refs"], quantity=None,
+                          thickness_mm=None, concepts=r["terms"]))
+    return notes
+
+
+def compile_parts(g, geometry_stage, *, door_grain=None):
+    """One bill per instance. Quantity belongs to the item, never to each nested assembly."""
+    _verify(g)
+    _verify(geometry_stage)
+    require(geometry_stage["input"] == g["sha256"] and geometry_stage["blocks"].keys() == g["blocks"].keys(),
+            "foreign geometry")
+    require(door_grain in (None,"vertical","horizontal"),"invalid door grain")
+    oid = g["source"]["item"]
+    obj = dict(blocks=[],shared_parts=[],quantity=g["product"].get("quantity"))
+    result = dict(stage="CB Parts", version="Labor 9.1", status="preliminary_requires_review",
+                  source_audit_sha256=g["sha256"], input=geometry_stage["sha256"], provider_calls=0,
+                  objects={oid:obj}, source=g["source"], assumptions=g["assumptions"],
+                  source_requirements=g["source_requirements"], door_grain=door_grain,
+                  readiness="ready_with_assumptions", approved_for_cutting=False)
+    # Surface zones are footprints, not a count of blanks. One registry per item.
+    result["surface_regions"] = {k:v for k,v in g["spatial"]["zones"].items()
+                                 if v.get("kind") == "surface_region"}
+    result["review"] = {k:g[k] for k in ("front_pending","block_pending","coverage_gaps","scope_coverage",
+                         "unassigned_fields","assumed_scope","interfaces","feature_links","content_links")}
+    from use_cases.estimation_requirements import append_front_handle
+    handles = [r for r in front_requirements(g) if "handle" in r["roles"]]
+    issued = set()
+    for bid, src in geometry_stage["blocks"].items():
+        block = deepcopy(src)
+        rows = _recipe(g,block)
+        for row in rows:
+            row.update(block_id=bid,owner_id=row.get("inventory_item_id",bid))
+        issue_part_references(rows)
+        for row in rows:
+            require(row["part_id"] not in issued,"duplicate part ID")
+            issued.add(row["part_id"])
+        links = _link_fields(block,rows)
+        obj["blocks"].append(dict(block_id=bid,construction=block["family"],roots=block["roots"],
+            members=block["members"],envelope=block["envelope"],parts=rows,field_links=links,
+            issues=list(dict.fromkeys(block["issues"])),review=block.get("review",[]),
+            opening_assumptions=block.get("opening_assumptions",[])))
+    from .composition import complete, scope_links
+    complete(g,geometry_stage,obj)
+    scopes = [*obj["blocks"],*obj["shared_parts"]]
+    # Issue accessory references after existing construction has stable IDs.
+    for req in handles:
+        for scope in scopes:
+            rows = scope["parts"]
+            start = len(rows)
+            for front in rows[:start]:
+                if front["role"] in {"door_front", "drawer_front", "lift_up_front"}:
+                    append_front_handle(rows, front, req)
+            for row in rows[start:]:
+                row.update(block_id=scope.get("block_id"), owner_id=scope.get("block_id") or scope["id"])
+            if len(rows) > start:
+                issue_part_references(rows)
+    obj["supplementary_scope"] = scope_links(g,geometry_stage,obj)
+    all_ids = [row["part_id"] for scope in scopes for row in scope["parts"]]
+    require(len(set(all_ids)) == len(all_ids),"duplicate final part ID")
+    # Restrict the legacy estimator's peer lookup to one physical assembly.
+    for block in scopes:
+        scoped = dict(objects={oid:dict(blocks=[block],shared_parts=[])})
+        cb.finalize_part_dimensions(scoped)
+        result["geometry_finalization"] = scoped["geometry_finalization"]
+        for row in block["parts"]:
+            wardrobe._orient_blank(row,door_grain)
+            missing = [k for k,d in row["dimensions"].items() if not d.get("mm") or d["mm"] <= 0]
+            status = "provisional" if row.get("construction_basis") else "represented"
+            row.update(missing_dimensions=missing,status="pending" if missing else status)
+            if row.get("field_id") and row["status"] == "represented":
+                row["status"] = block["field_links"][row["field_id"]]["status"]
+            if missing:
+                block["issues"].append("incomplete_dimensions:"+row["part_id"])
+    result["review"]["without_direct_part_link"] = sorted(obj["supplementary_scope"])
+    return deepcopy(dict(result,sha256=snapshot_digest(result)))

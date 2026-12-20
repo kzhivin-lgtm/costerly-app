@@ -265,6 +265,21 @@ def _inherit_internal_fronts(obj, planner, requirements):
                                           "door_refs": [d.get("instance_ref") for d in doors]}
 
 
+def append_front_handle(rows, p, req):
+    """Add a single handle allowance for the same grounded front, even on replay."""
+    from use_cases.estimation_cb_geometry_parts import part
+    ref=p.get("instance_ref")
+    if ref and not any(x["role"]=="handle" and x.get("instance_ref")==ref for x in rows):
+        handle_name="Edge handle" if "hardware.edge_handle" in req.get("concepts", ()) else "Handle"
+        rows.append({**part("handle",p["quantity"],material=handle_name),
+            "unit":"piece","instance_ref":ref,"count_refs":[ref,req["source_ref"]],
+            "quantity_basis":"construction_assumption", "construction_policy":VERSION,
+            "construction_basis":"One handle per grounded moving front with explicit handle specification.",
+            "source_requirement_ids":[req["id"]],
+            "material_note":{"basis":"ocr_material_note","source_text":[req["quote"]],"refs":req.get("source_refs", [req["source_ref"]]),
+                             "canonical_name_hint":handle_name}})
+
+
 def apply_source_requirements(parts, analyze):
     """Apply only uniquely scoped source facts; retain every unsupported request."""
     from use_cases.estimation_cb_geometry_parts import CASEWORK_BASES, part, derived, dimension
@@ -376,16 +391,7 @@ def apply_source_requirements(parts, analyze):
                     continue
                 if (req["kind"] == "hardware" and p["role"] in {"door_front","drawer_front","lift_up_front"}
                         and "hardware.handle" in req.get("concepts", ())):
-                    ref=p.get("instance_ref")
-                    if ref and not any(x["role"]=="handle" and x.get("instance_ref")==ref for x in scope["parts"]):
-                        handle_name="Edge handle" if "hardware.edge_handle" in req.get("concepts", ()) else "Handle"
-                        scope["parts"].append({**part("handle",p["quantity"],material=handle_name),
-                            "unit":"piece","instance_ref":ref,"count_refs":[ref,req["source_ref"]],
-                            "quantity_basis":"construction_assumption", "construction_policy":VERSION,
-                            "construction_basis":"One handle per grounded moving front with explicit handle specification.",
-                            "source_requirement_ids":[req["id"]],
-                            "material_note":{"basis":"ocr_material_note","source_text":[req["quote"]],"refs":req.get("source_refs", [req["source_ref"]]),
-                                             "canonical_name_hint":handle_name}})
+                    append_front_handle(scope["parts"], p, req)
                 if (lighting and p["role"] not in {"light_fixture", "led_strip_run"}):
                     ref=p.get("instance_ref")
                     linear = p["role"] == "fixed_open_shelf" and bool(LIGHTING_GROOVE.search(semantic))

@@ -7,6 +7,65 @@ from . import lab
 from .freeze_marks import area,intersection,clipped
 
 NOTE=re.compile(r'^(?:מיקום פר|ת[י]?אור פר|גמר |הערות\s*:|כולל תעל|תעלות לד|דלת עובי|חזיתות\s*-|ידיות\s*:|description\b|finish\b|notes?\b|описание|отделка|примечания)',re.I)
+CONTACT = re.compile(r'@|www\.|https?://|05\d[- ]?\d{7}|(?<!\d)\+?\d(?:[- ().]*\d){8,}(?!\d)', re.I)
+REFERENCE = re.compile(r'^(?:legend|מקרא|условные обозначения|экспликация|project|проект|פרויקט|'
+                       r'drawn by|архитектор|architect|אדריכל|address|адрес|כתובת|client|заказчик|לקוח)\b', re.I)
+DIMENSION = re.compile(r'\d\s*(?:[xх×]\s*[^\W\d_]?\.?\s*\d|(?:mm|cm|мм|см|ס[״"]?מ|מ[״"]?מ)\b)', re.I)
+COMPONENT = re.compile(r'\b(?:door|drawer|shelv|shelf|cabinet|panel|wardrobe|rail|plywood|veneer|'
+                       r'двер|ящик|полк|полоч|шкаф|панел|штанг|фанер|шпон|'
+                       r'[ולהב]?(?:דלת|מגיר|מדפ|מדף|ארו[ןנ]|חיפוי|מוט|פורניר))', re.I)
+
+
+def sheet_notes(rows, shared):
+    """Only scoped annotations. A page with a foreign view never gains a caption."""
+    candidates = []
+    for obs in rows:
+        text = obs['text'].strip()
+        if obs['view_ids'] or not text or CONTACT.search(text):
+            continue
+        if NOTE.search(text) and len(text) <= 155:
+            if not shared or re.match(r'^(גמר |finish\b|отделка)', text, re.I):
+                candidates.append((text, obs))
+        elif (not shared and obs.get('bbox') and len(text) <= 400
+              and not any(REFERENCE.search(line.strip()) for line in text.splitlines())
+              and sum(ch.isalpha() for ch in text) >= 5
+              and (DIMENSION.search(text) or (len(text.split()) >= 3 and COMPONENT.search(text)))):
+            candidates.append((text, obs))
+
+    # OCR often emits a paragraph, lines and words in the same rectangle.
+    # Preserve conflicting numbers even when two readings overlap.
+    def normalize(s):
+        return re.sub(r'[\W_]', '', re.sub(r'(?<=\d)[х×](?=\d)', 'x', s.casefold()))
+
+    def contained(short, long):
+        needle, haystack = normalize(short), normalize(long)
+        if needle in haystack:
+            return True
+        # Allow one dropped OCR letter within an otherwise identical line.
+        if len(needle) < 20:
+            return False
+        start = haystack.find(needle[:8])
+        if start < 0:
+            return False
+        window = haystack[start:start+len(needle)+1]
+        i = next((i for i, (a, b) in enumerate(zip(needle, window)) if a != b), len(window))
+        return needle == window[:i] + window[i+1:]
+
+    kept = []
+    for text, obs in sorted(candidates, key=lambda pair: (-len(normalize(pair[0])), -area(lab.coords(pair[1]["bbox"])) if pair[1].get("bbox") else 0)):
+        box = lab.coords(obs['bbox']) if obs.get('bbox') else None
+        digits = re.findall(r'\d+(?:[.,]\d+)?', text)
+        if box and area(box) > 0 and any(
+                other and area(intersection(box, other)) >= .85 * area(box)
+                and (not digits or any(digits == values[i:i+len(digits)] for i in range(len(values))))
+                and contained(text, literal)
+                for literal, other, values in kept):
+            continue
+        kept.append((text, box, digits))
+    chosen = {text for text, _, _ in kept}
+    return list(dict.fromkeys(text for text, _ in candidates if text in chosen))
+
+
 def orientation(rows):
     # Long alphabetic annotation baselines vote; digits can be dimension labels.
     tally=Counter()
@@ -19,6 +78,15 @@ def orientation(rows):
     angle,count=tally.most_common(1)[0]
     return angle if count>=3 and count>=1.5*tally[90-angle] else None
 
+def validate_cards(views, cards, *, company, run):
+    """Check every selected view before starting paid work on a document."""
+    for card in cards:
+        lab.require(card['company_id']==company and card['run_id']==run,'foreign card')
+        for page in card['evidence_page_refs']:
+            for v in page['source_view_ids']:
+                lab.require(v in views and views[v]['page_number']==page['page_number'],'wrong view page')
+
+
 def build(cf,cards,source,*,company,run,angles=None):
     blob=Path(source).read_bytes()
     lab.validate_scope(cf,company_id=company,run_id=run,source_sha256=lab.digest(blob))
@@ -27,11 +95,7 @@ def build(cf,cards,source,*,company,run,angles=None):
            for row in cf['coordinate_frames']}
     observations=cf['observations'];by_page=defaultdict(list)
     for row in observations:by_page[row['page_number']].append(row)
-    for card in cards:
-        lab.require(card['company_id']==company and card['run_id']==run,'foreign card')
-        for page in card['evidence_page_refs']:
-            for v in page['source_view_ids']:
-                lab.require(views[v]['page_number']==page['page_number'],'wrong view page')
+    validate_cards(views,cards,company=company,run=run)
     registry=lab.snapshot_digest(cf)
     index={q['id']:q for q in observations}
     # File Review already established membership. Never regroup or add a
@@ -86,11 +150,7 @@ def build(cf,cards,source,*,company,run,angles=None):
                 readings.append([mid,[v],m['original_text'],m['value_mm'],pos,m.get('lane')])
         for pg in sorted({m['page'] for m in media}):
             shared=any(v not in boxes and obj['page_number']==pg for v,obj in views.items())
-            for obs in by_page[pg]:
-                text=obs['text'].strip()
-                if obs['view_ids'] or not NOTE.search(text) or len(text)>155:continue
-                if shared and not re.match(r'^(גמר |finish\b|отделка)',text,re.I):continue
-                notes.append(f'p{pg} '+text)
+            notes.extend(f'p{pg} '+text for text in sheet_notes(by_page[pg], shared))
         ev=dict(item=key,quantity=quantity,unit_hint=cf['unit_context']['effective_unit'],
             card_hint=card['object_name'],
             sheet_text=list(dict.fromkeys(notes)),views=[dict(view=m['view'],page=m['page']) for m in media],

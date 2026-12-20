@@ -554,7 +554,7 @@ def load_objects_estimation_data(estimate_id: str, *, parallel_reads: bool = Fal
         checked = checked_objects.get(object_id) or {}
         visible_materials = _object_visible_materials(material_plan, checked, object_id)
         status = str(row.get("status") or "pending")
-        self_cost = row.get("self_cost_ex_vat")
+        self_cost = None if object_id in material_plan.get("uncosted_items",()) else row.get("self_cost_ex_vat")
         priced = status in {"completed", "review_required"} and self_cost is not None
         sale_price_unit = _suggested_sale_price(self_cost, markup_percent) if priced else None
         sale_price_overridden = priced and row.get("object_id") in sale_price_overrides
@@ -705,7 +705,8 @@ def refresh_objects_estimation_prices(estimate_id: str, cached: dict[str, Any], 
         if obj is None:
             continue
         quantity = _number(obj.get("quantity"), 1)
-        cost = obj.get("self_cost_ex_vat")
+        active_plan = plan if refresh_inputs else (cached.get("material_plan") or {})
+        cost = None if oid in active_plan.get("uncosted_items",()) else obj.get("self_cost_ex_vat")
         price = overrides.get(oid, _suggested_sale_price(cost, _number(settings.get("sale_price_markup_percent"), 30)))
         inputs = {}
         if refresh_inputs:
@@ -2453,6 +2454,7 @@ def apply_material_plan_allocations(
     preserve_labor: bool = False,
     pricing_only: bool = False,
     source_lines: Any = None,
+    saved_summaries: dict | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Project rounded purchase costs back into the owning Object Detail rows."""
     # A partial plan is still authoritative for the requirements it actually
@@ -2666,6 +2668,8 @@ def apply_material_plan_allocations(
         )
 
         if cost_summary:
+            if saved_summaries is not None:
+                saved_summaries[object_id] = cost_summary
             receipts[object_id] = _project_detail_receipt(
                 {**object_context, "object_id": object_id}, object_rows, plan_snapshot, cost_summary)
             receipts[object_id]["self_cost"]["vat_percent"] = _number(settings.get("vat_percent"), 18)
@@ -3046,6 +3050,8 @@ def _recalculate_object_estimate_totals(
     cost_context: dict[str, Any] | None = None,
     include_receipt: bool = False,
 ) -> dict[str, Any] | None:
+    if object_id in (plan_snapshot or {}).get("uncosted_items", ()):
+        return None
     if object_row is None:
         objects_df = fetch_rfq_object_estimates(client, estimate_id)
         matching = objects_df[objects_df["object_id"] == object_id]

@@ -92,10 +92,12 @@ def material_plan_input_fingerprint(
     material_norm_overrides: Mapping[tuple[str, str], Mapping[str, Any]] | None = None,
     material_purchase_overrides: Mapping[str, Mapping[str, Any]] | None = None,
     material_default_variants: Sequence[Mapping[str, Any]] = (),
+    size_all_sheets: bool = False,
 ) -> str:
     """Fingerprint the complete Material Engine input, including manual norms."""
     payload = {
         "facts_by_object": facts_by_object,
+        **({"size_all_sheets": True} if size_all_sheets else {}),
         "material_norm_overrides": {
             f"{object_id}:{requirement_id}": dict(value)
             for (object_id, requirement_id), value in sorted((material_norm_overrides or {}).items())
@@ -1762,6 +1764,7 @@ def build_material_plan(
     allow_estimator_allowance: bool = True,
     catalog_selection: bool = False,
     resolve_oversized_cnc: bool = False,
+    size_all_sheets: bool = False,
 ) -> MaterialEngineResult:
     """Build one document-wide purchase plan from facts and approved norms.
 
@@ -2095,6 +2098,11 @@ def build_material_plan(
                 if solid_trace and any(c.authority == 'israel_reference' for c in compatible):
                     applied_defaults.append({'object_id': str(object_id), 'material_requirement_id': requirement_id,
                                              **solid_trace})
+            # Coating is applied after cutting. It does not require a different raw sheet.
+            required_stock = {k:v for k,v in material.get("constraints", {}).items() if k != "finish"}
+            if required_stock:
+                from use_cases.material_constraints import prefer_compatible
+                selection_key, compatible = prefer_compatible(compatible, required_stock, selection_key)
             for candidate in compatible:
                 candidates[candidate.candidate_id] = candidate
             candidate_ids = tuple(candidate.candidate_id for candidate in compatible)
@@ -2346,7 +2354,7 @@ def build_material_plan(
         ))
         reasons.add("assumption_fallback")
     plan = plan_material_purchases(demands=demands, candidates=tuple(candidates.values())) if demands else None
-    if plan and resolve_oversized_cnc:
+    if plan and (resolve_oversized_cnc or size_all_sheets):
         parts = {}
         for object_id, raw_facts in facts_by_object.items():
             facts = raw_facts.get("facts_payload", raw_facts)
@@ -2359,7 +2367,8 @@ def build_material_plan(
                     "rotation_allowed": part.get("cnc_rotation_allowed", part.get("rotation_allowed", False)),
                 }
                 parts[reference] = parts[f"{reference}:assumption"] = evidence
-        plan = route_oversized_cnc_parts(plan, demands=demands, candidates=candidates, parts=parts)
+        plan = route_oversized_cnc_parts(plan, demands=demands, candidates=candidates, parts=parts,
+                                         size_all_sheets=size_all_sheets)
     plan = _apply_purchase_quantity_overrides(plan, material_purchase_overrides or {})
     if plan and plan.status == "needs_review":
         unresolved.extend(plan.unresolved_demand_ids)

@@ -124,7 +124,7 @@ def _regular_stock(stock, line, by_id, parts, candidates):
     return min(regular, key=lambda entry: entry[:3])[3] if regular else stock
 
 
-def _ensure_stock_count(line, candidates, demands, parts):
+def _ensure_stock_count(line, candidates, demands, parts, *, layout_primary=False):
     candidate = candidates[line.candidate_id]
     locked = []
     thickness = 0.0
@@ -145,7 +145,9 @@ def _ensure_stock_count(line, candidates, demands, parts):
     candidate = replace(
         candidate, label_specifications={
             **dict(candidate.label_specifications or {}),
-            "cnc_sheet_sizing": {"thickness_mm": thickness or 17.0, "locked_part_ids": sorted(locked)},
+            "cnc_sheet_sizing": {"thickness_mm": thickness or 17.0, "locked_part_ids": sorted(locked),
+                                 **({"layout_primary": True} if layout_primary and all(
+                                     a.demand_id in parts for a in line.allocations) else {})},
         },
     )
     candidates[candidate.candidate_id] = candidate
@@ -155,7 +157,7 @@ def _ensure_stock_count(line, candidates, demands, parts):
     return replace(line, purchase_quantity=quantity, total_cost=quantity * line.price_per_purchase_unit)
 
 
-def route_oversized_cnc_parts(plan, *, demands, candidates, parts):
+def route_oversized_cnc_parts(plan, *, demands, candidates, parts, size_all_sheets=False):
     """Keep regular stock and route only oversize parts to compatible larger stock."""
     by_id = {demand.demand_id: demand for demand in demands}
     revised = {}
@@ -190,12 +192,18 @@ def route_oversized_cnc_parts(plan, *, demands, candidates, parts):
             for allocation in line.allocations:
                 original = by_id[allocation.demand_id]
                 revised.setdefault(original.demand_id, replace(original, compatible_candidate_ids=(stock.candidate_id,)))
-    if not revised:
+        elif size_all_sheets and any(a.demand_id in parts for a in line.allocations):
+            # Even if every part fits individually, the batch may need
+            # more sheets than its area implies. Keep the selected format.
+            affected_keys.add(line.selection_key)
+    if not affected_keys:
         return plan
-    by_id.update(revised)
-    updated = plan_material_purchases(demands=tuple(by_id.values()), candidates=tuple(candidates.values()))
+    updated = plan
+    if revised:
+        by_id.update(revised)
+        updated = plan_material_purchases(demands=tuple(by_id.values()), candidates=tuple(candidates.values()))
     return replace(updated, lines=tuple(
-        _ensure_stock_count(line, candidates, by_id, parts)
+        _ensure_stock_count(line, candidates, by_id, parts, layout_primary=size_all_sheets)
         if line.selection_key in affected_keys else line
         for line in updated.lines
     ))

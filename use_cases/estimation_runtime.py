@@ -125,7 +125,11 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
     norms.update(norm_edits or {})
     purchases.update({key: {"purchase_quantity": value} for key, value in (purchase_edits or {}).items()})
     report_estimation_stage(on_stage, "material_context_ready")
+    is92 = parts_report.get("estimation_version") == "labor9.2"
+    if is92:
+        review_order = review_order or list(parts_report["objects"])
     calculation = calculate_cb_materials(
+        **({"size_all_sheets":True} if is92 else {}),
         parts_report=parts_report, input_rows=input_rows, catalog_context=catalog_context,
         material_norm_overrides=norms, material_purchase_overrides=purchases, material_review_order=review_order,
         front_panel_choices=front_panel_choices,
@@ -133,6 +137,13 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
     calculation["material_plan"]["object_quantities"] = {
         oid: float(facts["quantity"]) for oid, facts in calculation["facts_by_object"].items()
     }
+    if is92:
+        plan = calculation["material_plan"]
+        plan["calculation_version"] = "labor9.2"
+        priced = {a["object_id"] for a in plan["object_material_costs"] if a["cost_ex_vat"] is not None}
+        plan["uncosted_items"] = sorted(set(calculation["facts_by_object"]) - priced)
+        if plan["uncosted_items"]:
+            plan["status"] = "needs_review"
     report_estimation_stage(on_stage, "material_plan_ready")
     return calculation
 
@@ -168,9 +179,22 @@ def _build_and_persist_material_plan(*, client, estimate_id, company_id, parts_r
         _LOG.warning("Assumption follow-up failed for estimate %s", estimate_id, exc_info=True)
     report_estimation_stage(on_stage, "assumptions_checked")
 
+    check_document = snapshot.get("calculation_version") == "labor9.2" and not rebuild
+    summaries = {}
     apply_material_plan_allocations(client, estimate_id=estimate_id, plan_snapshot=snapshot,
+                                    **({"saved_summaries":summaries} if check_document else {}),
                                     **({"protected_approval_objects": protected_approval_objects}
                                        if protected_approval_objects is not None else {}))
+    if check_document:
+        from use_cases.labor9.labor91.document import reconcile
+        if summaries.keys() != facts_by_object.keys() - set(snapshot["uncosted_items"]):
+            raise ValueError("Labor 9.2 did not save every priced item summary")
+        audit = reconcile(parts_report, dict(plan=snapshot,facts=facts_by_object,summaries=summaries))
+        snapshot["labor92_check"] = dict(complete=audit["complete"],partial=audit["partial"],
+            issues=audit["issues"], inherited_finishes=audit["inherited_finishes"],
+            unpriced=sum(len(v.get("unpriced_requirements",())) for v in snapshot["parts_check"].values()))
+        if audit["partial"]:
+            snapshot["status"] = "needs_review"
     report_estimation_stage(on_stage, "allocations_published")
     upsert_rfq_estimate_material_plan(
         client, estimate_id=estimate_id, company_id=company_id, plan_payload=snapshot,
@@ -1015,6 +1039,7 @@ def submit_prepared_estimation_job(
     edits_changed: bool,
     ignored_object_ids: set[str],
     create_shell: bool,
+    labor92=None,
 ) -> Future:
     """Queue the existing durable launch after Objects has painted its seed rows.
 
@@ -1042,6 +1067,7 @@ def submit_prepared_estimation_job(
         edits_changed=edits_changed,
         ignored_object_ids=set(ignored_object_ids),
         create_shell=create_shell,
+        **({"labor92":labor92} if labor92 else {}),
         shell_ready=shell_ready,
     )
     future.estimate_shell_ready = shell_ready
@@ -1067,8 +1093,15 @@ def _persist_prepared_launch_and_run(
     ignored_object_ids: set[str],
     create_shell: bool,
     shell_ready: Event | None = None,
+    labor92=None,
 ) -> dict[str, object]:
     """Persist an accepted launch snapshot, then run Estimation."""
+    if labor92:
+        from use_cases.labor9.preview import authorize
+        user, order = labor92
+        if not create_shell or not order or len(set(order)) != len(order) or not file_name.lower().endswith(".pdf"):
+            raise ValueError("Labor 9.2 requires a new PDF estimate with a unique roster")
+        authorize(get_supabase_client(),dict(user=user,company=company_id,run=run_id,item=order[0]))
     save_file_review_run_metadata(
         run_id=run_id,
         values=metadata_values,
@@ -1101,6 +1134,7 @@ def _persist_prepared_launch_and_run(
         file_bytes=file_bytes,
         ignored_object_ids=ignored_object_ids,
         shell=shell,
+        **({"labor92":labor92} if labor92 else {}),
     )
 
 
@@ -1113,6 +1147,7 @@ def _run_estimation_job(
     file_bytes: bytes,
     ignored_object_ids: set[str],
     shell: dict[str, object] | None,
+    labor92=None,
 ) -> dict[str, object]:
     """Build the checked parts and price them from the immutable File Review handoff."""
     created_inputs: list[dict[str, object]] = []
@@ -1145,6 +1180,12 @@ def _run_estimation_job(
                 versions={"detection": DETECTION_PROMPT_VERSION},
             )
             created_inputs = handoff["created_inputs"]
+        if labor92:
+            order = labor92[1]
+            indexed = {row["input_payload"]["object"]["object_id"]:row for row in created_inputs}
+            if len(created_inputs) != len(order) or set(indexed) != set(order):
+                raise ValueError("Labor 9.2 requires every accepted File Review item")
+            created_inputs = [indexed[oid] for oid in order]
     except Exception as exc:
         report_runtime_failure("estimation.handoff", exc, rfq_run_id=run_id, estimate_id=estimate_id)
         _mark_handoff_failure(
@@ -1158,12 +1199,15 @@ def _run_estimation_job(
     return calculate_saved_inputs(client=client, estimate_id=estimate_id, run_id=run_id,
                                   company_id=company_id, file_name=file_name, file_bytes=file_bytes,
                                   saved_inputs=created_inputs, saved_ocr=ocr["ocr_result"] if created_inputs else None,
-                                  shell=shell)
+                                  shell=shell, **({"labor92_user":labor92[0]} if labor92 else {}))
 
 
 def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name, file_bytes,
-                           saved_inputs, saved_ocr, shell):
+                           saved_inputs, saved_ocr, shell, labor92_user=None):
     """Start at the same Parts Check boundary for first calculations and explicit reruns."""
+    version = VERSION
+    if labor92_user:
+        from use_cases.labor9.runtime92 import VERSION as version
     created_inputs = saved_inputs
     if created_inputs:
         object_ids = [row["input_payload"]["object"]["object_id"] for row in created_inputs]
@@ -1200,6 +1244,7 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
                 client=client, estimate_id=estimate_id, run_id=run_id, company_id=company_id,
                 file_name=file_name, file_bytes=file_bytes, inputs=created_inputs, ocr_package=saved_ocr,
                 prepare_sheet_layout=prepare_sheet_layout, record_cost=record_parts_cost,
+                **({"labor92_user":labor92_user} if labor92_user else {}),
                 on_stage=on_stage,
             )
             if report is None:
@@ -1229,7 +1274,7 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
                 "estimate_id": estimate_id, "run_id": run_id, "shell": shell,
                 "estimation": {"status": "completed_with_failures", "estimated_objects": 0,
                                "failed_objects": {row["input_id"]: f"{stage}_technical_failure" for row in created_inputs}},
-                "estimation_version": VERSION,
+                "estimation_version": version,
                 "cost_usd": cost_usd,
             }
         finally:
@@ -1239,7 +1284,7 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
             "estimate_id": estimate_id, "run_id": run_id, "shell": shell,
             "estimation": {"status": "completed" if snapshot["status"] == "planned" else "review_required",
                            "estimated_objects": len(created_inputs), "failed_objects": {}},
-            "estimation_version": VERSION,
+            "estimation_version": version,
             "cost_usd": cost_usd,
         }
     if shell and int(shell.get("object_count") or 0) == 0:
@@ -1252,7 +1297,7 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
                 "estimated_objects": 0,
                 "failed_objects": {},
             },
-            "estimation_version": VERSION,
+            "estimation_version": version,
             "cost_usd": 0.0,
         }
     raise RuntimeError("Estimation input handoff produced no estimable objects.")

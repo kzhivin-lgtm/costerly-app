@@ -1843,6 +1843,7 @@ def _continue_to_objects_estimation(
     *,
     company_id: str,
     run_id: str,
+    labor92=None,
 ) -> None:
     """Swap to the already-prepared Objects state without rebuilding it."""
     action_started_at = time.perf_counter()
@@ -1917,6 +1918,7 @@ def _continue_to_objects_estimation(
             **plan,
             "estimate_id": estimate_id,
             "create_shell": True,
+            **({"labor92":labor92} if labor92 else {}),
             "cycle_started_at": action_started_at,
         }
         # `app.py` may validate screen ownership before Objects gets its first

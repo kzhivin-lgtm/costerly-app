@@ -260,7 +260,16 @@ def cnc_sized_sheet_quantity(candidate, demands, area_quantity):
         candidate.candidate_id, "sheet", float(length), float(width), sizing["thickness_mm"], tuple(blanks),
         common_cut=candidate.material_family == "melamine_faced_particleboard",
     )
-    return max(area_quantity, Decimal(layout_joinable_sheet(batch)["stock_count"]))
+    layout = layout_joinable_sheet(batch)
+    count = Decimal(layout["stock_count"])
+    # Fully placed stock already includes trim, kerf and actual offcuts.
+    # Keep the area floor for legacy, mixed and incomplete purchases.
+    if (sizing.get("layout_primary") and not layout["unplaced"] and count > 0
+            and len(blanks)==len(demands) and all(
+                str(d.unit or "").strip().casefold() not in {"sheet","sheets"} and _demand_area(d) is None
+                for d in demands)):
+        return count
+    return max(area_quantity, count)
 
 
 def _place_sheet_parts(

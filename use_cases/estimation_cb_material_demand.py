@@ -373,7 +373,7 @@ def _physical_unit(row, role, measurements):
 
 
 def _worktop_requirements(row, part_source, object_quantity, families, materials, review_items,
-                          family_alias_context, *, kitchen, parts):
+                          family_alias_context, *, kitchen, parts, guarded=False):
     outline = row.get("worktop_outline") or {}
     surfaces = outline.get("surfaces") or ()
     count = row["quantity"]
@@ -440,6 +440,14 @@ def _worktop_requirements(row, part_source, object_quantity, families, materials
             "part_sources": [physical_source],
             **({"area_basis": outline["area_basis"]} if area_resolved else {"geometry_pending": True}),
         }
+        if guarded and explicit:
+            from use_cases.material_constraints import constraints_for, fixed_thickness
+            constraints = constraints_for(row, family, stock_notes)
+            if family in {"plywood", "plywood_special", "mdf_hdf", "faced_mdf", _LDSP_FAMILY} and fixed_thickness(
+                    measurements.get("thickness", {})):
+                constraints["thickness_mm"] = specification["thickness_mm"] = surface_thickness
+            if constraints:
+                materials[part_id, surface["id"]]["constraints"] = constraints
         if (family == "timber_solid_wood_panel" and area_resolved
                 and physical_source.get("solid_wood_recipe", {}).get("stock_form") == "ready_panel"):
             # Each demand keeps its part ID and uses the finished contour area.
@@ -590,6 +598,9 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
     object_id = obj["object_id"]
     object_quantity = obj["quantity"]
     kitchen = is_kitchen_name(obj.get("object_name"))
+    from use_cases.material_constraints import constraints_for, fixed_thickness
+    from use_cases.estimation_front_panels import _specified_oil
+    guarded = parts_report.get("enforce_material_constraints", False)
     stage = parts_report["stage"]
     if stage not in {"CB Parts", "Parts Check"} or not _positive(object_quantity):
         raise ValueError("Parts demand requires an immutable object input with a positive quantity")
@@ -674,7 +685,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             if row["role"] == "shared_worktop":
                 _worktop_requirements(
                     row, part_source, object_quantity, allowed_material_families, materials, review_items,
-                    family_alias_context, kitchen=kitchen, parts=parts,
+                    family_alias_context, kitchen=kitchen, parts=parts, guarded=guarded,
                 )
                 continue
             unit = _physical_unit(row, role, measurements)
@@ -725,6 +736,8 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                 material_refs = tuple(dict.fromkeys([*material_refs, *measurements.get("thickness", {}).get("refs", ())]))
             preferences = (source_family,) if source_family else _ROLE_FAMILY_PREFERENCE.get(role, ())
             thickness = measurements.get("thickness", {})
+            constraints = constraints_for(row, source_family, notes) if guarded else {}
+            oil = guarded and source_family in {"plywood","plywood_special"} and _specified_oil(row)
             default_backing = (
                 role == "backing_sheet" and not notes and not source_family
                 and ("plywood" in allowed_material_families or _BACKING_FAMILY in allowed_material_families)
@@ -852,6 +865,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             if (role in {"carcass_sheet", "internal_sheet"} and source_family == "plywood" and not exterior_surface
                     and thickness_mm == _DEFAULT_PANEL_THICKNESS_MM and not material_spec.get("surface")
                     and not finish_requests and not _PLYWOOD_COATING.search(" ".join(notes))
+                    and not constraints.get("species") and not oil
                     and not _SPECIFIC_PLYWOOD.search(" ".join(notes)) and standard_laminate):
                 spec["surface"] = _DEFAULT_PANEL_SURFACE
             if default_panel:
@@ -866,7 +880,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             plain_worktop = (row["role"] == "tabletop" and not notes and has_sheet_geometry
                              and any(cue["finish"] == "plain" for cue in row.get("finish_surfaces", ())))
             premium = (visible_plywood and thickness_mm == _FRONT_PLYWOOD_MM
-                       and birch_stock and not _SPECIFIC_PLYWOOD.search(" ".join(notes)))
+                       and birch_stock and not constraints.get("species") and not _SPECIFIC_PLYWOOD.search(" ".join(notes)))
             if visible_plywood:
                 if plain_plywood_sizes is None:
                     plain_plywood_sizes = _plain_plywood_sizes(catalogs or {})
@@ -976,8 +990,15 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                     elif solid_recipe['stock_form'] == 'ready_panel' and solid_recipe['species']:
                         name = f"{solid_recipe['species'].title()} edge-glued solid wood panel"
                         identity_hint = None
+            if (oil and not choice and not acrylic and spec.get("surface") in (None, "raw")
+                    and family in {"plywood","plywood_special"}):
+                part_source["inherited_front_choice"] = "plywood_oil"
+                constraints["finish"] = "oil"
+            if (guarded and not unit and not solid_recipe and not layup and fixed_thickness(thickness)
+                    and family in {"plywood", "plywood_special", "mdf_hdf", "faced_mdf", _LDSP_FAMILY}):
+                constraints["thickness_mm"] = spec["thickness_mm"] = thickness["mm"]
             key = (demand_role, family, name, basis, unit, tuple(sorted(spec.items())), fallback_reason,
-                   variant, finish_group)
+                   variant, finish_group, tuple(sorted(constraints.items())))
             if role == "mirror" or family == "mirror":
                 # Keep the legacy grouping slot so later requirements keep their saved override IDs.
                 materials.setdefault(key, {})
@@ -998,6 +1019,8 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                     "specification": spec, "basis": basis, "evidence_refs": [],
                     "quantity": 0 if unit else None, "unit": unit, "part_sources": [],
                 }
+                if constraints:
+                    materials[key]["constraints"] = constraints
                 if pending_sheet and not fallback_reason:
                     materials[key]["geometry_pending"] = True
                 if role in {"drawer_slide", "pull_out_shelf_slide"}:
@@ -1169,7 +1192,7 @@ def _checked_parts_for_estimate(rows, estimated, estimated_counts, glass_part_id
 
 def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
                            material_norm_overrides=None, material_purchase_overrides=None, material_review_order=(),
-                           front_panel_choices=None):
+                           front_panel_choices=None, size_all_sheets=False):
     """Calculate one document through the existing estimate-wide Material Plan."""
     facts = build_cb_material_facts(parts_report=parts_report, input_rows=input_rows, catalog_context=catalog_context,
                                     front_panel_choices=front_panel_choices)
@@ -1177,11 +1200,13 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
     catalogs = catalog_context["catalogs"]
     fingerprint = material_plan_input_fingerprint(
         facts_by_object=facts, material_default_variants=catalogs.get("material_default_variants") or (),
+        size_all_sheets=size_all_sheets,
         material_norm_overrides=material_norm_overrides, material_purchase_overrides=material_purchase_overrides,
     )
     result = build_material_plan(
         facts_by_object=facts, catalogs=catalogs, material_norm_overrides=material_norm_overrides,
         material_purchase_overrides=material_purchase_overrides, resolve_oversized_cnc=True,
+        size_all_sheets=size_all_sheets,
     )
     snapshot = settle_material_purchases(
         material_plan_snapshot(result, input_fingerprint=fingerprint),

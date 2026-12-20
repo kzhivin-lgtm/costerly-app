@@ -3,6 +3,15 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
+## Labor 9.2 pilot, local verification only
+
+File Review offers Calculate and save with Labor 9.2 for a prepared new PDF
+estimate under the staging pilot access rules. Show the item count, paid request
+per item and automatic save before launch. Keep Continue to Project unchanged.
+Opening a saved estimate must never start paid work. Show incomplete estimates
+as preliminary in Project, with the count of items lacking cost. Keep these
+items visible without a suggested sale price.
+
 ## Labor 8.11, Project quantities and prices, 15 December 2026
 
 Use narrow no-break spaces between thousands in Add Object and Edit Object.

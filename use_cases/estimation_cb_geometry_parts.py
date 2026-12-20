@@ -737,7 +737,7 @@ def _wardrobe_widths(view, printed, boxes, ids, width, body):
     return result
 
 
-def casework_parts(block, measurements, views, printed, front, *, stock_notes=None):
+def casework_parts(block, measurements, views, printed, front, *, stock_notes=None, face_sizes=None):
     appearance, = block["appearances"]
     view = views[appearance["view_id"]]
     vid = view["view_id"]
@@ -883,6 +883,14 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
                 face_h = derived("scaled_projection", [inside_h], lambda h: h*median(peers)/(bottom-top),
                                  reason="Scale equal drawer heights within the linked interior elevation.")
         ref = f"{face_view['view_id']}:{cid}"
+        # Registered dimensions from Front can fill missing spans. Never override
+        # an observed value or a conflict found by the native geometry path.
+        if face_sizes and ref in face_sizes:
+            w, h = face_sizes[ref]
+            if length["mm"] is None and not length.get("reason"):
+                length = w
+            if face_h["mm"] is None and not face_h.get("reason"):
+                face_h = h
         face_part = part(CASEWORK_FRONT_PARTS.get(role, "unresolved_front"), material="visible facade stock",
                          length=length, width=face_h, thickness=face_t)
         if role == "drawer" and ref in block.get("drawer_evidence", {}):

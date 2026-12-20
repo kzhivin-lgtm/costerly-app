@@ -328,6 +328,23 @@ def test_reference_candidates_require_the_exact_pricing_key():
     assert [candidate.reference_price_id for candidate in candidates] == ["price-18"]
 
 
+@pytest.mark.parametrize("length,width,pieces,area_count,layout_count", [
+    (1300,700,2,1,2),  # Area fits, both blanks together do not.
+    (2350,1180,1,2,1),  # The waste factor would buy an unnecessary second sheet.
+])
+def test_layout_primary_only_for_opted_in_complete_blanks(length,width,pieces,area_count,layout_count):
+    facts = _facts("cab", "side", length=length, width=width)
+    facts["contract_version"] = "cb_parts_material_demand_v1"
+    facts["parts"][0].update(component_role="carcass_side", quantity=pieces)
+    args = dict(facts_by_object={"cab":facts}, resolve_oversized_cnc=True,
+                catalogs=_catalogs(_offer("sheet",price="100")))
+    original, = build_material_plan(**args).plan.lines
+    checked, = build_material_plan(**args,size_all_sheets=True).plan.lines
+    assert original.purchase_quantity == area_count
+    assert checked.purchase_quantity == layout_count
+    assert checked.total_cost == Decimal(100)*layout_count
+
+
 def test_plan_combines_part_demands_across_objects_before_sheet_rounding():
     result = build_material_plan(
         facts_by_object={

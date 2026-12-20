@@ -1,0 +1,183 @@
+"""Labor 9.2 staging launch, immutable evidence and versioned reopening, without providers."""
+import json
+from concurrent.futures import Future
+from copy import deepcopy
+from unittest.mock import MagicMock
+
+import pytest
+
+from tests.test_labor91_preview import sample
+from use_cases import estimation, estimation_parts_check_runtime as pc, estimation_runtime as rt
+from use_cases.labor9 import runtime92
+
+
+def test_one_explicit_launch_and_no_implicit_reopen(sample,monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from screens import objects, labor9_preview
+
+    _,_,blob,_,provider,_ = sample
+    submitted = []
+    monkeypatch.setattr(labor9_preview,"get_company_id",lambda:"company")
+    monkeypatch.setattr(objects,"get_company_id",lambda:"company")
+    monkeypatch.setattr(objects,"submit_prepared_estimation_job",lambda **kw:submitted.append(kw) or Future())
+    app = AppTest.from_string("""
+import streamlit as st
+from screens.labor9_preview import render_preview
+from screens.objects import _start_prepared_estimation_launch
+from use_cases.platform_admin import PlatformAccess
+ss = st.session_state
+ss.auth_user_id = ss._platform_access_user_id = 'user'
+ss._platform_access = PlatformAccess('user','platform_admin')
+ss.current_run_id = ss.file_review_object_edits_run_id = 'run'
+if ss.get("screen") == "objects":
+    _start_prepared_estimation_launch()
+else:
+    render_preview("company","run",dict(run=dict(file_name="drawing.pdf"),
+        objects=[dict(object_id="one",name="Cabinet",quantity=2)]))
+""",default_timeout=20)
+    app.session_state["uploaded_file_bytes"] = blob
+    plan = dict(run_id="run",company_id="company",estimate_id="estimate",file_bytes=blob,
+                file_name="drawing.pdf",screen_state={},seed_rows=[dict(object_key="one")])
+    app.session_state["objects_estimation_launch_plan"] = dict(plan,reuse_existing_estimate=True)
+    app.run()
+    assert not app.exception and not any("9.2" in b.label for b in app.button)
+    app.session_state["objects_estimation_launch_plan"] = plan
+    app.run()
+    assert not submitted
+    button, = [b for b in app.button if "9.2" in b.label]
+    button.click().run()
+    app.run()
+    assert not app.exception and len(submitted) == 1
+    assert submitted[0]["labor92"] == ("user",("one",))
+    assert submitted[0]["estimate_id"] == "estimate" and submitted[0]["create_shell"]
+    provider.messages.create.assert_not_called()
+
+
+def _input(facts):
+    ref = dict(company_id="company",run_id="run",source_sha256=facts["source_sha256"])
+    obj = dict(object_id="one",quantity=2,object_name="Cabinet",
+               evidence_pages=[dict(page_number=1,source_view_ids=["v1"])])
+    return dict(input_id="revision",input_payload=dict(company_id="company",run_id="run",
+                object=obj,evidence=dict(cycle_facts_ref=ref)))
+
+
+@pytest.mark.parametrize("case",["duplicate","foreign","disabled","unknown_last_view"])
+def test_invalid_batch_stops_before_any_request(sample,case,monkeypatch,tmp_path):
+    _,_,blob,facts,_,_ = sample
+    pdf = tmp_path/"drawing.pdf"
+    pdf.write_bytes(blob)
+    row = _input(facts)
+    inputs = [row]
+    if case == "duplicate":
+        inputs.append(deepcopy(row))
+    elif case == "unknown_last_view":
+        other = deepcopy(row)
+        other["input_id"] = "second"
+        other["input_payload"]["object"].update(object_id="two",evidence_pages=[
+            dict(page_number=1,source_view_ids=["unpublished"])])
+        inputs.append(other)
+    elif case == "foreign":
+        row["input_payload"]["company_id"] = "other"
+    else:
+        monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME","production")
+    invoke = MagicMock()
+    with pytest.raises(ValueError):
+        runtime92.build_report(pdf=pdf,registry=facts,inputs=inputs,company="company",run="run",
+                               user="user",event_id="event",invoke=invoke)
+    invoke.assert_not_called()
+
+
+def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,monkeypatch,tmp_path):
+    from use_cases.cycle_facts import storage
+    client,_,blob,facts,provider,_ = sample
+    events, requests = [], []
+    artifact = tmp_path/"saved"
+    raw = json.loads(provider.messages.create.return_value.content[0].text)
+    def invoke(stage,body,validate):
+        requests.append(stage)
+        assert "OTHER_LABEL" not in str(body)
+        return validate(raw)
+    monkeypatch.setattr(pc,"_request_provider",lambda *a,**kw:invoke)
+    monkeypatch.setattr(pc,"_reports",lambda *a:events[-1:])
+    monkeypatch.setattr(pc,"_source_event",lambda *a:dict(id="event"))
+    monkeypatch.setattr(storage,"load_registry",lambda **kw:facts)
+    monkeypatch.setattr(pc,"_upload_immutable_artifact",lambda **kw:artifact.write_bytes(kw["payload"]))
+    monkeypatch.setattr(pc,"download_evidence_artifact",lambda **kw:artifact.read_bytes())
+    monkeypatch.setattr(pc,"insert_agent_usage_event",lambda _,e:events.append(e))
+    monkeypatch.setattr(pc,"insert_agent_usage_events",lambda *a:None)
+    key = dict(client=client,estimate_id="estimate",company_id="company",run_id="run")
+    args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
+                ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
+    report = pc.run_parts_check_for_estimate(**args)
+    assert report["estimation_version"] == "labor9.2" and report["enforce_material_constraints"]
+    assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
+    assert "local_replay" not in report and "overlay_revision" not in report
+    assert events[0]["prompt_version"] == "labor9.2"
+    client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
+    restored = json.loads(pc.load_parts_check(**key)["payload"])
+    assert restored == json.loads(json.dumps(report))
+    assert pc.run_parts_check_for_estimate(**args) == restored
+    with pc._running_report(("company","run","estimate")):
+        with pytest.raises(RuntimeError,match="already being calculated"):
+            pc.run_parts_check_for_estimate(**args)
+    with pytest.raises(ValueError,match="another calculation version"):
+        pc.run_parts_check_for_estimate(**dict(args,labor92_user=None))
+    assert json.loads(pc.load_parts_check(**key)["payload"]) == restored
+    assert requests == ["labor92_understanding:one"] and len(events)==1
+    artifact.write_bytes(b"{}")
+    with pytest.raises(ValueError,match="changed"):
+        pc.load_parts_check(**key)
+    provider.messages.create.assert_not_called()
+
+
+def test_stale_preview_access_cannot_create_shell(sample,monkeypatch):
+    monkeypatch.setenv("RAILWAY_GIT_BRANCH","main")
+    write = MagicMock()
+    monkeypatch.setattr(rt,"get_supabase_client",lambda:sample[0])
+    monkeypatch.setattr(rt,"save_file_review_run_metadata",write)
+    with pytest.raises(PermissionError):
+        rt._persist_prepared_launch_and_run(company_id="company",estimate_id="e",run_id="run",file_name="x.pdf",
+             file_bytes=sample[2],object_edits={},metadata_values={},edits_changed=False,
+             ignored_object_ids=set(),create_shell=True,labor92=("user",("one",)))
+    write.assert_not_called()
+
+
+def test_unpriced_item_cannot_turn_into_zero_on_reopen():
+    assert estimation._recalculate_object_estimate_totals(
+        None,estimate_id="e",object_id="empty",plan_snapshot=dict(uncosted_items=["empty"])) is None
+
+def test_document_plan_publishes_only_with_all_priced_receipts(monkeypatch):
+    import pandas as pd
+    from tests.test_labor91_geometry import _checked_example
+    from use_cases.labor9.labor91 import document, parts_check, wardrobe
+
+    g, resolved, bill, row = _checked_example(monkeypatch)
+    item = parts_check.build(g, resolved, bill, row)
+    report, rows = document.combine([(item, row)], object_order=list(item["objects"]), company_id="company")
+    report.update(estimation_version=runtime92.VERSION, enforce_material_constraints=True, estimate_id="estimate")
+    catalog = dict(company_id="company", families=["plywood", "hardware_hinge", "edge_banding"], catalogs={})
+    baseline = wardrobe.price_batch(deepcopy(report), rows, catalog=catalog, settings=dict(
+        production_monthly_hours=160, vat_percent=18), monthly={}, machinery={}, hourly_rate=100)
+    monkeypatch.setattr(rt, "build_estimation_material_context", lambda *a, **kw: catalog)
+    monkeypatch.setattr(rt, "fetch_rfq_estimate_material_norm_overrides", lambda *a: pd.DataFrame())
+    monkeypatch.setattr(rt, "fetch_rfq_estimate_material_purchase_overrides", lambda *a: pd.DataFrame())
+    monkeypatch.setattr(rt, "_publish_material_demand_lines", lambda *a, **kw: None)
+    monkeypatch.setattr(rt, "persist_material_assumption_fallbacks", lambda **kw: 0)
+    save = MagicMock()
+    monkeypatch.setattr(rt, "upsert_rfq_estimate_material_plan", save)
+    args = dict(client=None, estimate_id="estimate", company_id="company", parts_report=report, input_rows=rows)
+    calculation = rt._calculate_material_plan(**args, review_order=())
+    report["sheet_layout"] = rt.build_sheet_layout(report, calculation["material_plan"])
+    monkeypatch.setattr(estimation, "apply_material_plan_allocations", lambda *a, **kw: {})
+    with pytest.raises(ValueError, match="every priced item"):
+        rt._build_and_persist_material_plan(**args, calculation=calculation)
+    save.assert_not_called()
+    monkeypatch.setattr(estimation, "apply_material_plan_allocations",
+                        lambda *a, saved_summaries, **kw: saved_summaries.update(baseline["summaries"]))
+    rt._build_and_persist_material_plan(**args, calculation=calculation)
+    save.assert_called_once()
+    restored = json.loads(json.dumps(save.call_args.kwargs["plan_payload"], allow_nan=False))
+    assert restored["calculation_version"] == runtime92.VERSION
+    assert restored["object_material_costs"] == baseline["plan"]["object_material_costs"]
+    assert restored["labor92_check"]["complete"] and not restored["uncosted_items"]
+    assert restored["labor92_check"]["partial"] and restored["status"] == "needs_review"

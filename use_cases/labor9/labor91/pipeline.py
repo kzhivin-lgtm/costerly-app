@@ -22,7 +22,7 @@ def understand(p,context):
 
 
 def prepare(p,u,stage):
-    lab.require(stage in ('front','blocks') and p['sha256']==u['input'],'invalid consumer or input')
+    lab.require(stage in ('front','blocks','geometry') and p['sha256']==u['input'],'invalid consumer or input')
     lab.require(lab.snapshot_digest({k:v for k,v in u.items() if k!='sha256'})==u['sha256'],'modified routing')
     data=handoff.stage_input(p,stage)
     for k in ('project_type','routing','source_requirements','pending','readiness'):
@@ -94,3 +94,28 @@ def run(packets,*,workers=1,images=None):
         return dict(map(one,sorted(packets)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return dict(pool.map(one,sorted(packets)))
+
+
+def run_geometry_parts(stages, images=None, *, door_grain=None):
+    """Explicit local continuation of one completed Front/Blocks snapshot."""
+    from . import geometry, parts
+    g, resolved = geometry.resolve(stages, images)
+    bill = parts.compile_parts(g, resolved, door_grain=door_grain)
+    return dict(geometry=resolved, parts=bill)
+
+def run_parts_check(stages, images, *, catalog, settings, monthly, machinery, hourly_rate,
+                    input_row=None, door_grain=None):
+    """Explicit local replay. Never invoked by File Review or preview reruns."""
+    from . import parts_check
+    return parts_check.run(stages,images,input_row=input_row,door_grain=door_grain,
+                           catalog=catalog,settings=settings,monthly=monthly,
+                           machinery=machinery,hourly_rate=hourly_rate)
+
+def run_document(items, *, object_order, **pricing):
+    """One offline document from saved stages, with an independent expected roster."""
+    from . import document, parts_check
+    records = []
+    for item in items:
+        _, _, report, row = parts_check.prepare_item(company_id=pricing["catalog"]["company_id"], **item)
+        records.append((report,row))
+    return document.price_checked(records, object_order=object_order, **pricing)
