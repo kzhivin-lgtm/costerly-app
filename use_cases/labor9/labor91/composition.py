@@ -522,8 +522,12 @@ def _labelled_glazing(g, blocks, add):
                     if (d-y)>.12*(r-x) or not y-.1*(r-x)<=(z[1]+z[3])/2<=d+.1*(r-x):
                         continue
                     depth = _shelf_depth(b["parts"],env["depth"])
+                    # A glass shelf alone is not a machining instruction. Keep
+                    # the established supplier-quote route for marked processing.
+                    special = re.search(r"hole|notch|cut.?out|bevel|drill|radius|curved|отверст|вырез|"
+                                        r"фаск|сверл|радиус|חור|קידוח|מגרעת|פאזה",text,re.I)
                     blank = _sheet(recipe,width,depth,thickness=cb.stock(8),material="clear glass",
-                                   special_processing=True,count_refs=[ref])
+                                   special_processing=bool(special),count_refs=[ref])
                     reason = "Fixed glass shelf. Verify usable depth, edge finish and assumed 8 mm stock."
                 else:
                     if not y<=(z[1]+z[3])/2<=d or len(rows)!=1:

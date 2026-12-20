@@ -75,3 +75,21 @@ def test_preserve_individual_roles(role):
     result=front_ai.validate(dict(observations=[obs(role=role)]),frames())
     assert result["observations"][0]["role"]==role
     assert role in front_resolution.FIELD_ROLES or role in front_resolution.RECIPES or role=="opening"
+
+
+@pytest.mark.parametrize("text,special",[("Fixed glass shelf",False),("Glass shelf with a notch",True),
+    ("Стеклянная полка с вырезом",True),("מדף זכוכית",False),("מדף זכוכית עם קידוח",True)])
+def test_glass_shelf_purchasing_and_duplicate_source(text,special):
+    from use_cases.labor9.labor91.composition import _labelled_glazing
+    from use_cases.estimation_glass_parts import finished_glass_part
+    rows=[]
+    candidate=dict(role="glass_shelf",view="v",owner="case",label="label",contour="C01",box=[10,100,490,106])
+    g=dict(front_components=[candidate,candidate],frames={"v":dict(width=500,height=800)},
+           evidence=dict(labels=[["label","v",[150,95,850,115],text]]))
+    block=dict(family="display_cabinet",roots=["case"],parts=[],outlines={"v":[0,0,500,800]},
+               envelope={k:dict(mm=v,refs=["d"]) for k,v in [("width",1000),("height",1600),("depth",400)]})
+    _labelled_glazing(g,{"bid":block},lambda bid,eid,parts,reason:rows.extend(parts))
+    pane,=rows
+    quoted=finished_glass_part(pane,pane["dimensions"],family="glass",multiplier=1)
+    assert pane["role"]=="glass_panel" and quoted["quantity"]==1
+    assert quoted["standard_rectangle"] is not special
