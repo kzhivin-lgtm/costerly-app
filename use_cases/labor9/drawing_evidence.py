@@ -312,8 +312,14 @@ class Evidence:
                    and overlap(body,self.box(eid,v))>.95 and self.records[eid]['evidence']['outlines'])
         if not upper:return
         k,eid,n,c=upper
-        lower=only((j,h) for j,p,h,u in height if p==owner and u[1]>c[1] and abs(c[0]-u[0])<30
-                   and 0<=d['height']-n-h<.06*d['height'])
+        # A dimension on the interior can be labelled as belonging to the
+        # leaf opposite it. Transfer only a unique, independently witnessed span.
+        aligned=[(j,p,h) for j,p,h,u in height if u[1]>c[1] and abs(c[0]-u[0])<30
+                 and 0<=d['height']-n-h<.06*d['height']]
+        direct=[(j,h) for j,p,h in aligned if p==owner]
+        lower=only(direct)
+        if aligned and not direct:
+            lower=self._cross_view_height(owner,role,v,d,n,aligned)
         if not lower or not self.promote(eid,'upper',role):return
         j,h=lower
         # A paired, aligned chain that closes against an independent height
@@ -368,12 +374,25 @@ class Evidence:
                 self.choice(role+'.visible_drawers',len(a),'count',[ref],'bounded_handle_rows',
                             view=v,rows_px=a,regions=regions,coordinate_unit='package_pixels',not_hardware=True)
 
-    def facade(self,owner,role,v,proof):
+    def _cross_view_height(self,owner,role,v,d,upper,aligned):
+        registration=only(r for r in self.facts['registrations'] if r['method']=='shared_envelope'
+                          and r['owner']==role and v in r['views'])
+        if not registration:return
+        peer=only(w for w in registration['views'] if w!=v)
+        if not peer:return
+        grid=self._facade_grid(owner,peer)
+        if not grid:return
+        target,edges=grid
+        scale=(edges[-1]-edges[0])/d['width']
+        return only((ref,h) for ref,proposed,h in aligned if proposed==target and
+                    faces.tiers(self.gray(peer),edges,scale,[upper,h],d['height']-upper-h))
+
+    def _facade_grid(self,owner,v):
         eid=only(k for k,row in self.records.items() if k!=owner and
                  (usable(row) or (row['hold']=='door motion unsupported' and not row['possible_same_as']
                                   and row['scope']=='review'))
                  and self.box(k,v) and row['evidence']['outlines']
-                 and re.search(r'front|facade|door panels|חזית|фасад',self.elements[k]['name'],re.I)
+                 and k in self.elements and re.search(r'front|facade|door panels|חזית|דלתות|фасад|дверц|створк',self.elements[k]['name'],re.I)
                  and overlap(self.box(k,v),self.box(owner,v))>.9)
         if not eid:return
         # Repeated strong boundaries spanning most of a face. Do not interpret
@@ -391,13 +410,21 @@ class Evidence:
             if all(min(abs(x-lines[0]-j*gap) for x in lines)<.035*gap for j in range(1,n)):
                 candidates.append(n)
         if not candidates or max(candidates)<.75*(len(lines)-1):return
+        count=max(candidates)
+        return eid,[min(lines,key=lambda x:abs(x-lines[0]-i*span/count)) for i in range(count+1)]
+
+    def facade(self,owner,role,v,proof):
+        grid=self._facade_grid(owner,v)
+        if not grid:return
+        eid,edges=grid
+        gray=self.gray(v)
+        span=edges[-1]-edges[0]
         # An opening-type hold cannot invalidate an independently measured grid.
         # Motion stays unknown in each cell and in the original review.
         if self.records[eid]['hold']=='door motion unsupported':
             self.records[eid]['hold']=None
         if self.promote(eid,'fronts',role):
-            count=max(candidates)
-            edges=[min(lines,key=lambda x:abs(x-lines[0]-i*span/count)) for i in range(count+1)]
+            count=len(edges)-1
             self.choice('fronts.columns',count,'count',proof,'repeated_full_height_boundaries',
                         view=v,edges_px=edges,not_door_count=True)
             dims=self.e['dimensions']

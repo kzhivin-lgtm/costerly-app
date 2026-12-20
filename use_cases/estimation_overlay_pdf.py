@@ -390,6 +390,8 @@ def build_overlay_pdfs(pdf_bytes, result, views, *, project_name="", parts_repor
                 fronts[vid].append(mark)
             total_blocks = len(obj["planner"]["blocks"])
             for layer, by_view in (("front", fronts), ("block", blocks)):
+                if obj.get("marked_layers_only") and not any(by_view.values()):
+                    continue
                 selected = _covering_views(owned, projections, by_view, layer=layer)
                 displayed = {mark[3] for vid in selected for mark in blocks[vid]} if layer == "block" else set()
                 with pymupdf.open() as output:

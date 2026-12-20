@@ -171,6 +171,55 @@ def repeated_fields(data,v,gray,fields,add):
     return decisions
 
 
+def closed_front_grid(edges, boxes, ratio):
+    """Recover only complete aligned rows within an independently sized case."""
+    if len(edges)<3 or not ratio or ratio<=0 or min(np.diff(edges))<12:
+        return []
+    cols=[]
+    for left,right in zip(edges,edges[1:]):
+        tolerance=max(3,.05*(right-left))
+        column=sorted((t,b) for x,t,r,b in boxes
+                      if abs(x-left)<=tolerance and abs(r-right)<=tolerance)
+        if not column or len(column)>32 or (cols and len(column)!=len(cols[0])):
+            return []
+        cols.append(column)
+    rows=[]
+    for row in zip(*cols):
+        starts, ends=zip(*row)
+        if max(np.ptp(starts),np.ptp(ends))>3 or min(ends)-max(starts)<8:
+            return []
+        t,b=float(np.median(starts)),float(np.median(ends))
+        if rows and not 0<=t-rows[-1][1]<=max(6,.06*min(b-t,rows[-1][1]-rows[-1][0])):
+            return []
+        rows.append((t,b))
+    if abs((edges[-1]-edges[0])/(rows[-1][1]-rows[0][0])/ratio-1)>.06:
+        return []
+    # Adjacent inner contours share the centre of the separator stroke.
+    cuts=[rows[0][0],*((a[1]+b[0])/2 for a,b in zip(rows,rows[1:])),rows[-1][1]]
+    return [[x,t,r,b] for t,b in zip(cuts,cuts[1:]) for x,r in zip(edges,edges[1:])]
+
+
+def _recover_fronts(data,v,boxes,fields,add):
+    proposal=data['assumptions'].get('fronts.columns',{})
+    detail=proposal.get('details') or {}
+    if (detail.get('view')!=v or proposal.get('basis')!='repeated_full_height_boundaries'
+            or data['view_content'][v]!='Exterior' or any(f['view']==v for f in fields.values())):
+        return
+    owners=[k for k in data['scope']['make'] if data['elements'][k]['role']=='fronts'
+            and any(data['observations'][i]['view']==v for i in data['elements'][k]['observations'])]
+    if len(owners)!=1:return
+    eid,=owners
+    e=data['elements'][eid]
+    check=data['aspect_checks'].get(e['parent'])
+    if not check or e['possible_same_as'] or e['cells'] or e['existence']!='confirmed':return
+    edges=detail.get('edges_px',[])
+    if len(edges)!=proposal['working']+1:return
+    cells=closed_front_grid(edges,[c['bbox'] for c in boxes],check['ratio'])
+    for index,box in enumerate(cells):
+        add(eid,v,box,'package_pixels','unresolved_front',
+            ['closed_front_grid','fronts.columns',index],'assumed')
+
+
 def read(data,images,fields,add,pending,frames,features):
     from .enrichment import scan
     covered={f['owner'] for f in fields.values()}
@@ -207,6 +256,7 @@ def read(data,images,fields,add,pending,frames,features):
         boxes=raster_candidates(pixels)
         scanned[v]=dict(candidates=len(boxes),sha256=data['evidence']['images'][v])
         if projection=='Front elevation':
+            _recover_fronts(data,v,boxes,fields,add)
             for eid,rows in local.items():
                 check=data['aspect_checks'].get(eid)
                 regions=[r['box'] for r in rows if r['kind']=='model_region']

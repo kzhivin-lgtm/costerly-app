@@ -223,7 +223,13 @@ def _start_prepared_estimation_launch() -> None:
     try:
         if "saved_inputs" in request:
             from use_cases.estimation_runtime import submit_recalculation
+            replay = request.get("labor92_replay")
+            if replay and (replay != st.session_state.get("auth_user_id") or company_id != get_company_id()
+                           or run_id != st.session_state.get("current_run_id")
+                           or estimate_id != st.session_state.get("current_estimate_id")):
+                raise PermissionError("The active estimate has changed.")
             st.session_state.estimation_batch_future = submit_recalculation(
+                **({"labor92_user":replay} if replay else {}),
                 estimate_id=estimate_id, run_id=run_id, company_id=company_id, file_name=file_name,
                 file_bytes=file_bytes, saved_inputs=request["saved_inputs"], saved_ocr=request["saved_ocr"])
             st.session_state.objects_estimation_future_id = estimate_id
@@ -986,17 +992,21 @@ def _render_objects_table_content(
     )
     data = _data_with_progress(screen_state.data, estimate_id)
     plan = data.get("material_plan") or {}
-    if plan.get("calculation_version") in ("labor9.2", "labor9.3"):
+    if plan.get("calculation_version") in ("labor9.2", "labor9.3", "labor9.4"):
         from use_cases.labor9 import preview_enabled
         if preview_enabled():
             audit = plan.get("labor92_check") or {}
             label = "Labor " + plan["calculation_version"][5:]
             if audit.get("partial") or plan.get("status") == "needs_review":
                 label += " · Preliminary estimate"
+            if plan.get("incomplete_items"):
+                label += f' · Partial cost · Items with missing components: {len(plan["incomplete_items"])}'
             if plan.get("review_pending"):
                 label += f' · {len(plan["review_pending"])} items with unresolved checks'
             if plan.get("uncosted_items"):
                 label += f' · {len(plan["uncosted_items"])} items without a cost'
+            if audit.get("scope") == "original_calculation":
+                label += " · Checks apply to the original calculation"
             if audit.get("unpriced"):
                 label += f' · {audit["unpriced"]} unpriced requirements at calculation'
             st.caption(label)

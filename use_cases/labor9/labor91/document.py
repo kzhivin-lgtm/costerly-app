@@ -140,8 +140,22 @@ def reconcile(report, priced):
                                unpriced_rows=audit["unpriced_rows"]))
     check("document_purchases","total",totals["purchases"],sum(_cents(l["total_cost"]) for l in plan["lines"]))
     check("document_cost","total",totals["self_cost"],sum(v for k,v in totals.items() if k != "self_cost"))
+    incomplete = []
+    for oid in roster:
+        obj = report["objects"][oid]
+        if "expected_components" in obj:
+            check_now = parts_check.composition_check(obj)
+            if not check_now["complete"]:
+                # Separate known unresolved inventory from losses after Parts Check.
+                known = obj.get("composition_check",{}).get("gaps",[])
+                new = [gap for gap in check_now["gaps"] if gap not in known]
+                if new:
+                    issues.append(dict(code="composition_gap",object_id=oid,issues=new))
+                incomplete.append(oid)
+        elif not obj.get("composition_check",{}).get("complete",True):
+            incomplete.append(oid)
     return dict(issues=issues,complete=not issues,inherited_finishes=inherited,
-                partial=bool(issues or inherited or any(
+                incomplete_items=incomplete,partial=bool(issues or inherited or incomplete or any(
                 t["cost_audit"]["partial"] for t in traces.values())),coverage=traces,
                 formats=formats,totals=dict(totals),currency="ILS",unit="agorot")
 

@@ -243,7 +243,7 @@ def _compile(pack,meta,raw,analysis,request_hash):
                                     if z.get(k)]+[link['method'] for link in links.get('registrations',[])]),
         views=views,repeats=review.get('repeated',[]),observations=layers['observations'],
         elements=elements,requirements=req,readings=readings,dimensions=dims,
-        attributes=dict(finish=e.get('finish',{}),features=layers.get('features',e.get('features',{})),
+        attributes=dict(production=raw.get('production',[]),finish=e.get('finish',{}),features=layers.get('features',e.get('features',{})),
                         declared_items=layers.get('declared_items',{}),profiles=layers.get('profile_notes',[]),
                         source_facts=e.get('source_facts',{}),cabinet_profile=e.get('cabinet_profile')),
         evidence=dict(labels=ev['labels'],sheet_text=ev['sheet_text'],context=ev.get('sheet_context',[]),

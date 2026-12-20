@@ -1,4 +1,4 @@
-"""Staging-only evidence preview and Labor 9.3 document calculation. Keep imports lazy on File Review."""
+"""Staging-only evidence preview and Labor 9.4 document calculation. Keep imports lazy on File Review."""
 import hashlib
 import os
 

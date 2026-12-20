@@ -2,18 +2,18 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from . import group_review as review
+from . import group_review as review, artifacts
 from math import isfinite
 
 from use_cases.estimation_progress import report_estimation_stage
 from . import cross_card, detection_input, document_blocks, lab, preview, preview_enabled
 from .labor91 import document, parts_check, pipeline, projection
 
-VERSION = "labor9.3"
+VERSION = "labor9.4"
 
 
 def _cards(inputs, company, run, registry, digest):
-    lab.require(preview_enabled() and registry and inputs, "Labor 9.3 needs staging and published evidence")
+    lab.require(preview_enabled() and registry and inputs, "Labor 9.4 needs staging and published evidence")
     lab.validate_scope(registry, company_id=company, run_id=run, source_sha256=digest)
     cards, revisions = {}, set()
     for row in inputs:
@@ -73,19 +73,50 @@ def _resolve(pdf, inputs, batch, compiled, images, company, previous=None):
         if previous and previous[oid][0] == signature:
             records[oid] = previous[oid]
             continue
-        _, _, item, _ = parts_check.prepare_item(resolved,images[oid],company_id=company,input_row=row)
+        geometry, bill, item, _ = parts_check.prepare_item(resolved,images[oid],company_id=company,input_row=row)
         item["objects"][oid]["labor92_source"] = dict(package=packets[oid]["source"]["package"],
                                                       links=resolved["blocks"].get("document",{}))
+        item["_accepted"] = artifacts.accepted(geometry,bill,resolved["front"],packets[oid],oid)
+        item["objects"][oid]["geometry_review"] = item["_accepted"]["risks"]
         records[oid] = signature, item, row
     return records
 
 
 def _review(invoke, number, ids, batch, images, raw, objects):
     body, witnesses = review.request(ids,batch,images,raw,objects)
-    return invoke(f"labor93_review:{number}",body,lambda r: review.validate(r,witnesses))
+    return invoke(f"labor93_review:{number}",body,lambda r: review.partition(r,witnesses))
 
 
-def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke, on_stage=None):
+def _settle_changes(resolve,compiled,changes,records,checks):
+    """Reconcile once normally. Isolate failing edits locally, never re-query a model."""
+    candidate = {**compiled,**changes}
+    try:
+        updated = resolve(candidate,records)
+        for oid,(_,item,_) in updated.items():
+            before = records[oid][1]["objects"][oid]
+            revised = item["objects"][oid]
+            lab.require(not before["parts"] or revised["parts"],"review removed all parts")
+            lab.require(not before["composition_check"]["complete"]
+                        or revised["composition_check"]["complete"],"review lost components")
+    except (KeyError,ValueError,TypeError) as exc:
+        if len(changes)==1:
+            oid, = changes
+            checks[oid].update(pending=True,error=type(exc).__name__)
+            return records
+        # Preserve interactions across projections by checking each subset against
+        # the full document, carrying forward only previously accepted changes.
+        middle = len(changes)//2
+        for ids in (list(changes)[:middle],list(changes)[middle:]):
+            subset = {k:changes[k] for k in ids}
+            records = _settle_changes(resolve,compiled,subset,records,checks)
+            compiled = {**compiled,**{k:v for k,v in subset.items() if checks[k]["applied"]}}
+        return records
+    for oid in changes:
+        checks[oid]["applied"] = True
+    return updated
+
+
+def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke, on_stage=None, output=None):
     """Keep PDF access on this thread. Worker threads never read session state."""
     cards = _cards(inputs,company,run,registry,lab.digest(pdf.read_bytes()))
     batch, images, signatures, jobs, raw, compiled = {}, {}, {}, {}, {}, {}
@@ -113,6 +144,7 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
     objects = {k:item["objects"][k] for k,(_,item,_) in records.items()}
     checks, changes = {}, {}
     groups = review.groups(batch)
+    omissions = {oid:review.omissions(oid,ids,batch,images,raw) for ids in groups for oid in ids}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         reviews = [pool.submit(_review,invoke,i,ids,batch,images,raw,objects)
                    for i,ids in enumerate(groups,1)]
@@ -125,35 +157,59 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
                                        cost_unknown=getattr(exc,"usage_unavailable",True))
                 continue
             for oid in ids:
-                own = [m for m in edits if m["object_id"]==oid]
-                checks[oid] = dict(group=number,pending=any(m["kind"]=="issue" for m in own),
-                                   proposed=own, applied=False)
-                if not any(m["kind"]!="issue" for m in own):
-                    continue
-                try:
-                    fixed = review.apply(raw[oid], batch[oid]["pack"]["evidence"], own)
-                    changes[oid] = _compile(pdf,batch[oid],fixed,lab.snapshot_digest([signatures[oid],own]))
-                except (KeyError, ValueError, TypeError, StopIteration) as exc:
-                    checks[oid].update(pending=True,error=type(exc).__name__)
+                result = edits[oid]
+                own = result["proposed"]
+                checks[oid] = dict(result, group=number, applied=False,
+                                   pending=bool(result["rejected"] or result.get("unassigned")
+                                                or any(m["kind"]=="issue" for m in own)))
+                fixed, accepted = raw[oid], []
+                for edit in own:
+                    if edit["kind"]=="issue":
+                        continue
+                    try:
+                        fixed = review.apply(fixed, batch[oid]["pack"]["evidence"], [edit])
+                    except (KeyError, ValueError, TypeError, StopIteration) as exc:
+                        result["rejected"].append(dict(target=edit["target"],reason=str(exc)[:160]))
+                        checks[oid]["pending"] = True
+                    else:
+                        accepted.append(edit)
+                if accepted:
+                    checks[oid]["accepted"] = accepted
+                    try:
+                        changes[oid] = _compile(pdf,batch[oid],fixed,lab.snapshot_digest([signatures[oid],accepted]))
+                    except (KeyError, ValueError, TypeError, StopIteration) as exc:
+                        checks[oid].update(pending=True,error=type(exc).__name__)
     if changes:
-        try:
-            updated = _resolve(pdf,inputs,batch,{**compiled,**changes},images,company,records)
-            for oid,(_,item,_) in updated.items():
-                lab.require(not objects[oid]["parts"] or item["objects"][oid]["parts"],
-                            "review removed all parts")
-        except (KeyError, ValueError, TypeError) as exc:
-            for oid in changes:
-                checks[oid].update(pending=True,error=type(exc).__name__)
-        else:
-            records = updated
-            for oid in changes:
-                checks[oid]["applied"] = True
+        def resolve_changes(candidate, previous):
+            return _resolve(pdf,inputs,batch,candidate,images,company,previous)
+        records = _settle_changes(resolve_changes,compiled,changes,records,checks)
     for oid,(_,item,_) in records.items():
-        item["objects"][oid]["labor93_review"] = checks[oid]
+        obj = item["objects"][oid]
+        omitted = omissions[oid]
+        if omitted or obj["production_check"]["pending"]:
+            checks[oid].update(pending=True,omitted=omitted)
+        obj["labor93_review"] = checks[oid]
     report, _ = document.combine([(item,row) for _,item,row in records.values()],
                                  object_order=list(cards), company_id=company)
     for key in ("local_replay","provider_calls","overlay_revision"):
         report.pop(key,None)
     report.update(estimation_version=VERSION,enforce_material_constraints=True,review_groups=groups)
+    from use_cases.cycle_facts.registry import record_calculation
+    report["cycle_facts"] = record_calculation({"revision":0, **registry}, dict(objects={
+        oid:dict(blocks=item["_accepted"]["blocks"]) for oid,(_,item,_) in records.items()}))
+    for sheet in report["sheets"]:
+        owners = [k for k,b in batch.items() if any(r["page"]==sheet["page"]
+                  for r in b["meta"]["crop_frames"].values())]
+        if owners and all(not checks[k]["pending"] for k in owners):
+            sheet["status"] = "reviewed"
+    if (report["sheets"] and all(s.get("status")=="reviewed" for s in report["sheets"])
+            and not report["unassigned_source_findings"] and not any(
+                o["inventory_issues"] or not o["composition_check"]["complete"] for o in report["objects"].values())):
+        report.update(source_coverage="reviewed",source_inventory_verified=True)
+    if output is not None:
+        try:
+            artifacts.publish_inputs(records,batch,output)
+        except (OSError,KeyError,ValueError,TypeError) as exc:
+            report["overlay_error"] = type(exc).__name__
     report_estimation_stage(on_stage,"parts_ready")
     return report

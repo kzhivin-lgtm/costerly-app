@@ -35,7 +35,7 @@ class PartsCheckRequestError(RuntimeError):
 
 
 def _reports(client, company_id, run_id, estimate_id):
-    return (client.table("agent_usage_events").select("status,raw_usage")
+    return (client.table("agent_usage_events").select("status,raw_usage,prompt_version")
             .eq("company_id", company_id).eq("run_id", run_id).eq("operation", OPERATION)
             .eq("raw_usage->>estimate_id", estimate_id).order("created_at", desc=True).limit(1).execute().data or [])
 
@@ -234,7 +234,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                 client, company_id=company_id, run_id=run_id, estimate_id=estimate_id,
                 digest=prior[0]["raw_usage"].get("report_sha256"),
             ))
-            if (cached.get("estimation_version") in ("labor9.2","labor9.3")) != bool(labor92_user):
+            if (cached.get("estimation_version") in ("labor9.2","labor9.3", "labor9.4")) != bool(labor92_user):
                 stage = "version_conflict"
                 raise ValueError("Estimate already belongs to another calculation version")
             if record_cost is not None:
@@ -263,7 +263,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
         _write_source_pdf(pdf, file_name, file_bytes)
         if labor92_user:
             from use_cases.labor9.runtime92 import build_report
-            report = build_report(pdf=pdf, registry=registry, inputs=inputs, company=company_id,
+            report = build_report(output=folder / "output", pdf=pdf, registry=registry, inputs=inputs, company=company_id,
                                   run=run_id, user=labor92_user, event_id=detection["id"], on_stage=on_stage,
                                   invoke=_request_provider(company_id, run_id, estimate_id, file_name,
                                                            usage_events, version=version))
@@ -277,6 +277,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                                          company_id, run_id, estimate_id, file_name, usage_events))
         if labor92_user:
             usage_unavailable = any(o["labor93_review"].get("cost_unknown") for o in report["objects"].values())
+            details["estimation_version"] = version
             details["review_groups"] = report["review_groups"]
             details["usage_unavailable"] = usage_unavailable
         expected_objects = {row["input_payload"]["object"]["object_id"] for row in inputs}

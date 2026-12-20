@@ -102,6 +102,12 @@ def _envelope(g, block, fields, boxes, notes):
     width = _by_role(g, eid, "width", "body_span", "run_span", "plan_width", "zone_width")
     height = _by_role(g, eid, "height") or _height_chain(g, role)
     depth = _by_role(g, eid, "depth")
+    if family == "standard":
+        thickness = _by_role(g,eid,"thickness")
+        if thickness and width and (height or depth):
+            return dict(width=width,height=height or depth,thickness=thickness)
+        if not (width and height and depth):
+            notes.append("standard_unresolved_envelope")
     if not height and family in PANELS and len(bands := _bands(g, role)) == 1:
         height = dimension(bands[0]["interval_mm"], "derived_dimension", bands[0]["refs"])
     if family == "display_cabinet" and not height:
@@ -419,12 +425,26 @@ def resolve(stages, images=None):
                     "linked wardrobe requires saved view images")
             try:
                 block["linked_geometry"] = wardrobe.geometry(g,images,block_id=bid)
+            except wardrobe.UnresolvedBays as exc:
+                # The linked adapter already checked unique closed drawer cells,
+                # ownership and registration. Preserve those independent fields
+                # only when their own interior has a physical frame for scaling.
+                block["issues"].append("unresolved_linkage:"+str(exc))
+                for f in inside:
+                    dims = f["dimensions"]
+                    frame = g["blocks"][bid]["outlines"].get(f["view"],{})
+                    if (frame.get("basis")=="closed_with_matching_aspect"
+                            and all(dims.get(axis,{}).get("mm",0)>0 for axis in ("width","height"))):
+                        f["role_status"]="assumed"
+                        block["issues"].append("independent_drawer_span")
+                    else:
+                        f["pending"]="unresolved_linkage"
             except ValueError as exc:
                 block["issues"].append("unresolved_linkage:"+str(exc))
                 for f in inside:
                     f["pending"] = "unresolved_linkage"
             for f in block["fields"].values():
-                if "linked_geometry" in block or f in inside:
+                if "linked_geometry" in block or (f in inside and f.get("pending")):
                     f["projection_spans"] = f.pop("dimensions")
                     f["dimensions"] = {}
     # A door insert and adjacent wall share a tier only if both edges coincide.
@@ -443,4 +463,7 @@ def resolve(stages, images=None):
                 peers[0],basis="derived_dimension",reason="Both edges align with a registered wall tier.")
     result = dict(stage="Block Geometry", version="Labor 9.1", input=g["sha256"],
                   source_audit_sha256=g["sha256"], blocks=blocks, provider_calls=0)
+    from .feature_instances import register
+    if slots := register(g,blocks,images):
+        result["feature_instances"] = slots
     return g, dict(result,sha256=snapshot_digest(result))

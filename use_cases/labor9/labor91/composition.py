@@ -200,13 +200,69 @@ def _surface(g, eid, width, depth, kitchen):
     return row
 
 
-def _features(g, blocks, add, shared):
+def _instance_parts(g,eid,slots,blocks,add,shared):
+    """Generate once per physical slot. Keep unresolved slots in Geometry for the audit."""
+    from use_cases.estimation_display_parts import glass_box_parts, _source_lighting_length
+    from .parts import _sheet, registered_stock
+    stock = registered_stock(g)
+    common = []
+    owners = set()
+    for slot in slots:
+        ref,kind = slot["ref"],slot["kind"]
+        bid = slot["owners"][0]
+        if kind=="glass_box":
+            rows = [p for p in blocks[bid]["parts"] if p["role"]=="pull_out_shelf"
+                    and p.get("instance_ref")==ref and p["quantity"]==1]
+            if len(rows)!=1:
+                continue
+            dims = rows[0]["dimensions"]
+            thickness = geometry._by_role(g,eid,"thickness") or cb.stock(4)
+            if not dims["length"].get("mm") or (dims["width"].get("mm") or 0)<=2*thickness["mm"]:
+                continue
+            walls = glass_box_parts(dims["length"],dims["width"],slot["height"],thickness,
+                                    scope_id=bid,ref=ref,planes=("front","back","left","right"))
+            add(bid,eid,walls,"Repeated shelf rims. Assume four tempered glass walls, verify height and stock.")
+            continue
+        if kind=="infill":
+            row = _sheet("closure_exterior_skin",slot["width"],slot["height"],
+                         thickness=stock.get("facade"),instance_ref=ref)
+            add(bid,eid,[row],"Detached fascia aligned with the bay. Verify panel height and fixing.")
+            continue
+        owners.update(slot["owners"])
+        mirror = _sheet("mirror_glass",slot["height"],slot["width"],thickness=cb.stock(4),
+                        material=_finish(g,eid,"mirror"),instance_ref=ref)
+        if kind=="mirror":
+            common.append(mirror)
+            if len(slot["owners"])>1:
+                common.append(_sheet("mirror_mounting_panel",slot["height"],slot["width"],
+                                     material="panel stock",thickness=stock.get("carcass"),instance_ref=ref))
+            reason = "Mirror in registered opening. Assume backing only in a free gap between cases."
+        elif kind=="mirror_light":
+            source = dict(view_id=slot["overview"],annotation_id=slot["caption"])
+            length = _source_lighting_length(dict(source_refs=[source]),[mirror],{})
+            row = dict(cb.part("led_strip_run",material="LED strip",length=length),unit="run",instance_ref=ref)
+            temp = g["elements"][eid]["role"].split(".")[-1]
+            if temp.isdigit():
+                row.update(colour_temperature_k=int(temp),colour_temperature_status="specified")
+            common.append(row)
+            reason = "Adjacent lighting callout. Assume mirror perimeter, verify path."
+    if common:
+        shared(eid,sorted(owners),common,reason)
+
+
+def _features(g, blocks, add, shared, instances):
     from .parts import _sheet, _display_faces
     for eid,e in sorted(g["elements"].items()):
         if e["scope"] != "make":
             continue
         kind = _kind(e)
         owners = _owners(g,eid,blocks)
+        if slots := instances.get(eid):
+            _instance_parts(g,eid,slots,blocks,add,shared)
+            covered = {k for s in slots for k in s["owners"]}
+            owners = [k for k in owners if k not in covered]
+            if kind!="glazing":
+                continue
         if kind=="glazing":
             for bid in owners:
                 _display(g,eid,bid,blocks[bid],add)
@@ -442,7 +498,7 @@ def complete(g, geometry_stage, obj):
     for bid,b in blocks.items():
         _faces(g,b,b["parts"])
         _interiors(g,bid,b,b["parts"],add)
-    _features(g,blocks,add,shared)
+    _features(g,blocks,add,shared,geometry_stage.get("feature_instances",{}))
     _zone_features(g,blocks,shared)
     _shelf_lighting(g,blocks,add)
     _specified_rail(g,blocks,add)
@@ -656,9 +712,7 @@ def _shelf_lighting(g,blocks,add):
                 _apply_shelf_lighting(scope,shelf,dict(id=key,source_ref=req["refs"][0]))
                 add(bid,eid,scope["parts"][1:],"Integrated lighting groove along the shelf.")
 
-def _display(g,eid,bid,b,add):
-    """Only price a gross front pane over an aligned bay, never infer a glass box."""
-    from .parts import _sheet
+def _display_region(g,eid,b):
     if b["family"]!="display_cabinet" or not b["envelope"].get("width"):
         return
     outlines = g["elements"][eid].get("evidence",{}).get("outlines",[])
@@ -670,11 +724,20 @@ def _display(g,eid,bid,b,add):
     vid = o["view"]
     frame, body = g["frames"][vid], b["outlines"][vid]
     left,top,right,bottom = [n*frame[a]/1000 for n,a in zip(o["box"],("width","height")*2)]
-    if not (left <= body[0] < body[2] <= right and top < body[1]
+    if (left <= body[0] < body[2] <= right and top < body[1]
             and abs(bottom-body[1]) <= .06*frame["height"]):
+        return vid,body,bottom-top
+
+
+def _display(g,eid,bid,b,add):
+    """Fallback gross pane only when no repeated closed rim was registered."""
+    from .parts import _sheet
+    region = _display_region(g,eid,b)
+    if not region:
         return
+    vid,body,span = region
     width = b["envelope"]["width"]
-    h = _working((bottom-top)*width["mm"]/_span(body),[vid,eid],
+    h = _working(span*width["mm"]/_span(body),[vid,eid],
                  "Approximate height of the glazed zone at the registered bay scale.")
     add(bid,eid,[_sheet("glass_panel",width,h,thickness=cb.stock(6),material="clear glass")],
         "One provisional front pane per aligned display bay. Other planes and seams unknown.")

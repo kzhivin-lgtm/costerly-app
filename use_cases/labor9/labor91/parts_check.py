@@ -200,8 +200,45 @@ def _specifications(g, compiled, analyze):
                 roles=["fixed_open_shelf","tabletop","shared_worktop"],polarity="required",
                 quote=req["quote"],value=req["quote"],source_ref=req["refs"][0],
                 source_refs=req["refs"],quantity=None,thickness_mm=None,concepts=req["terms"]))
+    # Retain scoped manufacturing instructions on existing parts only. A generic
+    # reference to hardware, lighting or a decor must not create more units.
+    annotations = {
+        "cabinet_interior":("finish",["cabinet_shelf","carcass_side","carcass_top","carcass_bottom","carcass_back"]),
+        "internal_shelves":("quantity",["cabinet_shelf"]),
+        "cabinet_depth":("dimension",["carcass_side"]),
+        "shelf":("operation",["fixed_open_shelf"]),
+        "hinge":("hardware",["hinge"]),
+        "lighting":("operation",["led_strip_run"]),
+    }
+    for key,req in g["source_requirements"].items():
+        selector = req["selector"]
+        if (selector not in annotations or not req["refs"] or req["polarity"]!="required"
+                or req["status"] not in ("bound","selector") or any(r["id"]==key for r in notes)):
+            continue
+        kind,roles = annotations[selector]
+        if kind not in req["kinds"] and not (kind=="finish" and "decor" in req["kinds"]):
+            continue
+        owners = [b.get("block_id") or b.get("id") for b in [*obj["blocks"],*obj["shared_parts"]]
+                  if req["status"]=="selector" or set(b["roots"]).intersection(req["element_ids"])]
+        if not owners:
+            continue
+        if selector=="shelf":
+            candidates = [p for b in [*obj["blocks"],*obj["shared_parts"]]
+                          if (b.get("block_id") or b.get("id")) in owners
+                          for p in b["parts"] if p["role"] in roles]
+            if len(candidates)!=1 or candidates[0].get("quantity")!=1:
+                continue
+        # Quantity belongs to Geometry. Do not regenerate an existing shelf.
+        notes.append(dict(id=key,kind=kind,scope="all_matching_parts",scope_ids=owners,
+                          roles=roles,polarity="required",quote=req["quote"],value=req["quote"],
+                          source_ref=req["refs"][0],source_refs=req["refs"],quantity=None,
+                          thickness_mm=None,concepts=req["terms"]))
     analyze["understanding"] = {oid:dict(source_requirements=notes)}
     apply_source_requirements(compiled,analyze)
+    from ..production import attach
+    obj["production_check"] = attach(g,obj)
+    for i in obj["production_check"]["pending"]:
+        analyze["understanding_issues"][oid].append(dict(reason="production_binding_pending",observation=i))
     from use_cases.estimation_cb_geometry_parts import apply_sheet_layups
     apply_sheet_layups(compiled)
     # Keep missing portions of compound requirements visible, even if one target was matched.
@@ -229,7 +266,10 @@ def _specifications(g, compiled, analyze):
                            review_part_ids=targets,unlinked_elements=[e for e in req["element_ids"]
                            if not any(e in b["roots"] and any(p["part_id"] in links+targets for p in b["parts"])
                                       for b in [*obj["blocks"],*obj["shared_parts"]])])
-        if not links and req["status"] in ("selector","bound"):
+        if links and req["selector"]=="shelf" and "operation" in req["kinds"]:
+            analyze["understanding_issues"][oid].append(dict(reason="operation_cost_review",
+                                                            source_ref=key,role=req["selector"]))
+        if not links and req["status"] in ("selector","bound") and req["polarity"]!="excluded":
             analyze["understanding_issues"][oid].append(dict(reason="source_specification_review",
                                                             source_ref=key,role=req["selector"]))
     return review
@@ -262,12 +302,22 @@ def build(g, resolved, bill, input_row):
     for row in result["parts"]:
         if row.get("field_id") in fields:
             row["field_status"] = fields[row["field_id"]]["status"]
-    result.update(element_links=elements,field_links=fields,requirement_links=requirements,
+    mounts = {b["block_id"]:b["wall_mount"] for b in obj["blocks"] if b.get("wall_mount")}
+    for block in result["blocks"]:
+        if block["id"] in mounts:
+            block["wall_mount"] = mounts[block["id"]]
+    result.update(production_check=obj["production_check"],
+                  element_links=elements,field_links=fields,requirement_links=requirements,
                   labor91_assumptions=dict(working=bill["assumptions"],door_grain=bill["door_grain"],
                       openings=[a for b in obj["blocks"] for a in b["opening_assumptions"]],
                       review=[s for b in obj["blocks"] for s in b["review"]]),
                   incoming_requirements=g["source_requirements"],surface_regions=bill["surface_regions"],
                   labor91_review=bill["review"])
+    if instances := resolved.get("feature_instances"):
+        result["feature_instances"] = deepcopy(instances)
+    from .expectations import expected
+    result["expected_components"] = expected(g,resolved)
+    result["composition_check"] = composition_check(result)
     report.update(run_id=g["source"]["run"],estimate_id="local-"+audit[:20],
                   input_ids=[input_row["input_id"]],overlay_revision=audit[:32],
                   source_pdf_sha256=g["source"]["document"],estimation_version="labor9.1",
@@ -361,6 +411,139 @@ def coverage(report, facts, plan):
                 unallocated_requirements=[m["requirement_id"] for m in facts["materials"]
                                           if costs.get(m["requirement_id"]) is None],
                 sheet_issues=report["sheet_layout"]["issues"])
+
+
+def _component_gaps(item, by_id):
+    """Check each registered occurrence, not just totals across the item."""
+    gaps = []
+    def compare(rows,expected,**source):
+        counts = Counter()
+        for row in rows:
+            qty = row.get("quantity")
+            if isinstance(qty,bool) or not isinstance(qty,(float,int)) or not isfinite(qty) or qty<=0:
+                gaps.append(dict(source,role=row["role"],reason="unknown_quantity"))
+                continue
+            counts[row["role"]] += qty
+        for role,n in expected.items():
+            if counts[role]!=n:
+                gaps.append(dict(source,role=role,reason="component_quantity",
+                                 expected=n,actual=counts[role]))
+
+    recipes = {"glass_box":{"glass_box_long_wall":2,"glass_box_end_wall":2},
+               "mirror":{"mirror_glass":1}, "mirror_light":{"led_strip_run":1},
+               "infill":{"closure_exterior_skin":1}}
+    for eid,slots in item.get("feature_instances",{}).items():
+        linked = set(item["element_links"][eid]["part_ids"])
+        expected = {(s["ref"],s["owners"][0] if s["kind"] in ("glass_box","infill")
+                     else "shared."+eid):s for s in slots}
+        buckets = defaultdict(list)
+        for pid,p in by_id.items():
+            if p.get("element_id")!=eid:
+                if pid in linked:
+                    gaps.append(dict(element=eid,part_id=pid,reason="foreign_component"))
+                continue
+            if pid not in linked:
+                gaps.append(dict(element=eid,part_id=pid,reason="unlinked_component"))
+            key = (p.get("instance_ref"),p.get("owner_id"))
+            if key not in expected:
+                # Gross glazing may remain on a different, unregistered bay.
+                if not (p["role"]=="glass_panel" and all(key[1] not in s["owners"] for s in slots)):
+                    gaps.append(dict(element=eid,part_id=pid,reason="unmatched_instance"))
+                continue
+            buckets[key].append(p)
+        for key,s in expected.items():
+            recipe = recipes[s["kind"]].copy()
+            if s["kind"]=="mirror" and len(s["owners"])>1:
+                recipe["mirror_mounting_panel"] = 1
+            compare(buckets[key],recipe,element=eid,instance=key[0])
+
+    fields = item.get("field_links",{})
+    # If projection failed, one gross pane must not certify a whole bank
+    # of sliding tiers. Keep the allowance but surface the unresolved form.
+    shelves = Counter(f.get("block_id") for f in fields.values() if f.get("role")=="pull_out_shelf")
+    for p in by_id.values():
+        bid = p.get("block_id")
+        eid = p.get("element_id")
+        if (p["role"]=="glass_panel" and bid and shelves[bid]>1
+                and (item.get("element_links",{}).get(eid,{}).get("role") or "").split(".")[0]=="glazing"):
+            gaps.append(dict(element=eid,block=bid,reason="unresolved_glazing_form"))
+    groups, pooled = defaultdict(list), defaultdict(list)
+    for p in by_id.values():
+        if p.get("field_id"):
+            groups[p["field_id"],p.get("block_id")].append(p)
+        elif p["role"]=="drawer_slide" and p.get("block_id"):
+            pooled[p["block_id"]].append(p)
+    for bid,rows in pooled.items():
+        # Some existing recipes issue a single slide pack for the whole bank.
+        drawers = sum(f.get("block_id")==bid and f.get("role")=="drawer" for f in fields.values())
+        compare(rows,{"drawer_slide":2*drawers},block=bid)
+    for fid,f in fields.items():
+        if f.get("role")=="pull_out_shelf":
+            recipe = {"pull_out_shelf":1,"pull_out_shelf_slide":2}
+        elif f.get("role")=="drawer":
+            recipe = {"drawer_front":1,"drawer_box_side":2,"drawer_box_end":2,
+                      "drawer_box_bottom":1,"drawer_slide":0 if f.get("block_id") in pooled else 2}
+        else:
+            continue
+        compare(groups[fid,f.get("block_id")],recipe,field=fid)
+    # These counts refer to the whole item. A dropped field must not erase
+    # the minimum used to verify the handoff from Understanding.
+    visible = {"drawers.visible_fields":"drawer","shelving.pull_out.visible_fields":"pull_out_shelf",
+               "shelving.open.visible_fields":"fixed_open_shelf"}
+    working = item.get("labor91_assumptions",{}).get("working",{})
+    for source,role in visible.items():
+        value = working.get(source,{})
+        if value.get("unit")=="count" and type(value.get("working")) is int:
+            actual = sum(f.get("role")==role and f.get("part_id") in by_id for f in fields.values())
+            if actual!=value["working"]:
+                gaps.append(dict(source=source,role=role,reason="field_quantity",
+                                 expected=value["working"],actual=actual))
+    return gaps
+
+
+def composition_check(item):
+    """Trace manufacturing scope to physical primaries before checking prices."""
+    by_id = {p["part_id"]:p for p in item["parts"]}
+    from use_cases.estimation_node_contract import SEMANTIC_PART_ROLES
+    from .expectations import gaps as construction_gaps
+    gaps = _component_gaps(item,by_id) + list(construction_gaps(item))
+    elements = item.get("element_links",{})
+    primaries = {**SEMANTIC_PART_ROLES,
+                 "glazing":SEMANTIC_PART_ROLES["glazed_zone"],"infill":SEMANTIC_PART_ROLES["window_closure"],
+                 "fronts":{"door_front","drawer_front","lift_up_front","fixed_panel","unresolved_front"},
+                 "drawers":{"drawer_front"}}
+    for eid,e in elements.items():
+        if e["scope"]!="make" or e["status"] in ("operation","boundary"):
+            continue
+        matches = [by_id[k] for k in e["part_ids"] if k in by_id]
+        role = (e.get("role") or "").split(".")[0]
+        if not matches or (role in primaries and not any(p["role"] in primaries[role] for p in matches)):
+            gaps.append(dict(element=eid,role=role,reason="no_linked_part"))
+    for fid,f in item.get("field_links",{}).items():
+        part = by_id.get(f.get("part_id"))
+        if not part or part.get("role")=="unresolved_front":
+            gaps.append(dict(field=fid,reason="missing_part" if not part else "unknown_front_type"))
+    # Counts may overlap (a column can contain several fronts). Compare each
+    # lower bound to its own owner, never add those counts to the bill.
+    for key,a in item.get("labor91_assumptions",{}).get("working",{}).items():
+        family,_,suffix = key.rpartition(".")
+        if a.get("unit")!="count" or type(a.get("working")) is not int:
+            continue
+        if suffix=="visible_drawers" or a.get("basis")=="aligned_closed_drawer_rows":
+            roles = {"drawer_front"}
+        elif family=="fronts" and suffix in ("columns","count"):
+            roles = primaries["fronts"]
+        else:
+            continue
+        owners = [k for k,e in elements.items() if e["role"]==family and e["scope"]=="make"]
+        if len(owners)!=1:
+            gaps.append(dict(source=key,reason="ambiguous_count_owner"))
+            continue
+        ids = set(elements[owners[0]]["part_ids"])
+        actual = sum(p["quantity"] for k,p in by_id.items() if k in ids and p["role"] in roles)
+        if actual<a["working"]:
+            gaps.append(dict(source=key,reason="missing_components",minimum=a["working"],actual=actual))
+    return dict(complete=bool(by_id) and not gaps,gaps=gaps)
 
 
 def prepare_item(stages, images, *, company_id, input_row=None, door_grain=None):

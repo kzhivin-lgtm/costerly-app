@@ -95,7 +95,9 @@ def _zooms(pack):
 
 
 def request(pack, meta):
+    from .production import PROMPT
     body = lab.request(pack, meta)
+    body["system"] += PROMPT
     content = body["messages"][0]["content"]
     for view, box, png in _zooms(pack):
         content.extend([
@@ -108,7 +110,7 @@ def request(pack, meta):
                        "reference in basis. For duplicates name the primary measurement ID. Check for repeated "
                        "views of the same assembly across sheets. Never add repeated spans or counts. Keep the "
                        "full set of reading IDs. If labels use mixed units, cite the actual printed unit.")
-    body["max_tokens"] = min(24000, max(6000, 3100 + 88 * len(pack["evidence"]["readings"])))
+    body["max_tokens"] = min(24000, max(8500, 6100 + 88 * len(pack["evidence"]["readings"])))
     return body
 
 

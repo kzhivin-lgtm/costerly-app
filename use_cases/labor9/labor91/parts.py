@@ -138,7 +138,13 @@ def _casework(g, block):
             if face["role"] != "drawer":
                 block["issues"].append("interior_role:"+ref)
                 continue
-            opening = cb.derived("construction_assumption",[width,stock.get("carcass") or cb.stock(SHEET)],
+            panel = stock.get("carcass") or cb.stock(SHEET)
+            # Deduct both case sides, both drawer sides and slide clearance.
+            # The existing drawer recipe also needs 40 mm below the face.
+            if width["mm"]<=4*panel["mm"]+26 or height["mm"]<=40:
+                block["issues"].append("insufficient_drawer_clearance:"+ref)
+                continue
+            opening = cb.derived("construction_assumption",[width,panel],
                                  lambda w,t:w-2*t-26,reason="Drawer field less sides and runner clearance.")
             sizes[ref] = (width,height,opening)
             rows.extend(_display_faces(env,[face],sizes,1,stock=stock))
@@ -228,6 +234,16 @@ def _linked_wardrobe(g, block):
 
 def _recipe(g, block):
     family = block["family"]
+    if family=="standard" and len(block["roots"])==1:
+        env = block["envelope"]
+        if "thickness" in env and not block["fields"]:
+            block["issues"].append("verify_standard_panel")
+            return [_sheet("fixed_panel",env["height"],env["width"],thickness=env["thickness"])]
+        if all(env.get(k,{}).get("mm") for k in ("height","depth","width")):
+            block["issues"].append("verify_standard_carcass")
+            return _casework(g,block)
+        block["issues"].extend(["standard_dimensions_unresolved","unsupported_construction"])
+        return []
     if family in geometry.PANELS:
         return _panels(g,block)
     if len(block["roots"]) != 1:

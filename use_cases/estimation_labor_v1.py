@@ -72,7 +72,8 @@ def _sheet_lines(plan):
     # Standalone purchases supply cost, never new manufacturing blanks.
     return [{**line, 'allocations':[a for a in line['allocations']
             if not str(a.get('material_requirement_id','')).startswith('additional-material-')]}
-            for line in plan.get('lines', ()) if line.get('purchase_kind') == 'sheet' and _family(line) in SHEET_FAMILIES
+            for line in plan.get('lines', ()) if line.get('purchase_kind') == 'sheet'
+            and (_family(line) in SHEET_FAMILIES or line.get('assumed_panel_layout'))
             and any(not str(a.get('material_requirement_id','')).startswith('additional-material-') for a in line['allocations'])]
 
 

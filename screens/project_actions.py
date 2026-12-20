@@ -49,6 +49,8 @@ def _start_recalculation(company_id, run_id, estimate_id, request_id):
     _mark_estimation_batch_started(new_id)
     state.objects_navigation_ready = dict(company_id=company_id, run_id=run_id, estimate_id=new_id,
         data=prepared_objects_data_from_seed_rows(seeds), data_error=None, cache_warning=None)
+    if plan.get("labor92_replay"):
+        plan = dict(plan, labor92_replay=user_id)
     state.objects_estimation_launch_request = dict(plan, estimate_id=new_id, cycle_started_at=perf_counter())
     state.pop("_latest_estimate_route:" + company_id, None)
 

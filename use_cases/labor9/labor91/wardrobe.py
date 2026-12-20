@@ -14,6 +14,10 @@ from use_cases.estimation_casework_notes import rail_count
 from ..lab import require, digest, snapshot_digest
 
 
+class UnresolvedBays(ValueError):
+    """All drawer identities are verified, but the dividers cannot be placed."""
+
+
 def _single(rows, reason):
     rows = list(rows)
     require(len(rows) == 1, reason)
@@ -101,14 +105,16 @@ def geometry(g, images, *, block_id=None):
     require(inside != front and reg.get("method") == "shared_envelope"
             and {inside, front} <= set(reg["views"]) and reg["owner"] == g["elements"][root]["role"],
             "interior not linked")
-    body = assembly["outlines"][front]["box"]
+    body = assembly["outlines"].get(front,{}).get("box")
+    require(body, "incomplete exterior grid")
     block = dict(id=bid, basis="visible_front_band", wardrobe=True, floor_casework=True,
                  appearances=[dict(view_id=front,bbox=body)],
                  positions=[[fid for y,fid in sorted(columns[c])] for c in sorted(columns)],
                  interior_drawers=drawers, wardrobe_labels=[])
     image = cv2.imdecode(np.frombuffer(images[inside], dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
     layout = interior_layout(block, views, lambda vid: image if vid == inside else None)
-    require(layout is not None, "interior bay boundaries unresolved")
+    if layout is None:
+        raise UnresolvedBays("interior bay boundaries unresolved")
     block["interior_layout"] = layout
     for d in confirmed:
         if d["role"] not in ("height", "lower_height") or d["mm"] >= measures["height"]["value_mm"]:

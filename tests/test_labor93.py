@@ -179,3 +179,78 @@ def test_printed_grid_requires_a_visible_separator_and_independent_height():
     g["dimensions"]["height"]["mm"]=100
     assert _printed_face_grid(g,block,"a")
     assert {axis:d["mm"] for axis,d in field["dimensions"].items()}==dict(width=500,height=100)
+
+
+def test_cross_view_height_requires_matching_registered_grid():
+    import numpy as np
+    from use_cases.labor9.drawing_evidence import Evidence
+    doc = Evidence.__new__(Evidence)
+    doc.facts = {"registrations":[dict(method="shared_envelope",owner="cab",views=["inside","face"])]}
+    doc._facade_grid = lambda owner,view: ("leaf",[10,60,110])
+    gray = np.full((152,120),255,dtype=np.uint8)
+    gray[[10,50,140],10:110] = 0
+    doc.gray = lambda view:gray
+    def recover(candidates):
+        return doc._cross_view_height("body","cab","inside",dict(width=1000,height=1320),400,candidates)
+    candidate = ("span","leaf",900)
+    assert recover([candidate]) == ("span",900)
+    assert not recover([("span","other",900)])
+    assert not recover([candidate,("conflict","leaf",899)])
+    gray[50,62:110] = 255
+    assert not recover([candidate])
+
+
+def test_closed_grid_fallback_has_no_guessed_rows_or_shared_gaps():
+    from use_cases.labor9.labor91.visual import closed_front_grid
+    boxes = [[12,11,57,49],[63,12,108,49],[12,52,58,110],[62,52,108,110]]
+    def grid(rows):
+        return closed_front_grid([10,60,110],rows,1)
+    cells = grid(boxes)
+    assert len(cells)==4 and cells[0][3]==cells[2][1]
+    assert not grid(boxes[:-1])
+    assert not grid(boxes+[boxes[0]])
+    assert not closed_front_grid([10,60,110],boxes,2)
+    assert not grid([*boxes[:2],[12,70,58,110],[62,70,108,110]])
+
+
+def test_review_partition_ignores_bad_view_but_retains_other_items_and_valid_siblings():
+    witnesses = {k:({"v1":{"v1","M01"}},{"E1"},set()) for k in ("one","two")}
+    valid = correction()
+    issue = correction(kind="issue",source="v1",target="v1",object_id="two")
+    bad = correction(kind="issue",source="v1",target="v2")
+    result = group_review.partition({"corrections":[bad,valid,issue]},witnesses)
+    assert result["one"]["proposed"]==[valid]
+    assert result["one"]["rejected"]==[dict(index=0,reason="wrong view")]
+    assert result["two"]==dict(proposed=[issue],rejected=[])
+    conflict = group_review.partition({"corrections":[valid,correction(value="height")]},witnesses)
+    assert not conflict["one"]["proposed"] and len(conflict["one"]["rejected"])==2
+
+
+def test_local_review_does_not_lose_unrelated_edits_on_invalid_inventory():
+    def inventory(k,ok):
+        return None,dict(objects={k:dict(parts=[1] if ok else [],composition_check=dict(complete=ok))}),None
+    def resolve(packets,previous):
+        return {k:inventory(k,v!="invalid") for k,v in packets.items()}
+    compiled = dict(a="initial",b="initial",c="initial")
+    records = resolve(compiled,{})
+    checks = {k:dict(applied=False) for k in compiled}
+    result = runtime92._settle_changes(resolve,compiled,dict(a="ok",b="invalid",c="ok"),records,checks)
+    assert checks["a"]["applied"] and checks["c"]["applied"]
+    assert not checks["b"]["applied"] and checks["b"]["pending"]
+    assert result["b"]==records["b"]
+
+
+def test_scope_to_parts_checks_ownership_and_does_not_count_hardware_as_drawers():
+    from use_cases.labor9.labor91.parts_check import composition_check
+    item = dict(parts=[dict(part_id="box",role="carcass_side",quantity=2),
+                       dict(part_id="slide",role="drawer_slide",quantity=4)],
+                element_links={"e":dict(scope="make",role="drawers.2",status="linked",part_ids=["slide"]),
+                               "x":dict(scope="make",role="worktop",status="operation",part_ids=[])},
+                labor91_assumptions=dict(working={"drawers.2.visible_drawers":dict(unit="count",working=2)}))
+    assert not composition_check(item)["complete"]
+    item["parts"].append(dict(part_id="elsewhere",role="drawer_front",quantity=2))
+    assert not composition_check(item)["complete"]
+    item["element_links"]["e"]["part_ids"].append("elsewhere")
+    assert composition_check(item)["complete"]
+    item["field_links"]={"unbound":dict(status="pending")}
+    assert not composition_check(item)["complete"]

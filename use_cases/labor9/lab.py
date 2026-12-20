@@ -10,6 +10,7 @@ def require(ok,message):
 def digest(data):return hashlib.sha256(data).hexdigest()
 def coords(b):return [b[k] for k in ('top_left_x','top_left_y','bottom_right_x','bottom_right_y')]
 def schema():
+    from . import production
     text={'type':'string'}
     arr=lambda typ:{'type':'array','items':typ}
     choice=lambda s:dict(type='string',enum=s.split())
@@ -21,7 +22,7 @@ def schema():
         measurements=arr(_object(dict(id=text,element=text,role=text,
                                status=choice('usable context duplicate rejected unresolved'),basis=text))),
         requirements=arr(_object(dict(element=text,requirement=text,evidence=text))),
-        uncertainties=arr(text)))
+        production=production.schema(),uncertainties=arr(text)))
 def request(package,origin):
     require(snapshot_digest(package)==origin['package_sha256'],'package changed')
     data=package['evidence']
@@ -42,6 +43,8 @@ def validate(result,e):
     require(len(ids)==len(set(ids)) and ids and '?' not in ids,'element IDs')
     require(sorted(x['view']for x in result['views'])==sorted(views),'projection coverage')
     require(sorted(x['id']for x in result['measurements'])==sorted(m[0]for m in e['readings']),'measurement coverage')
+    from . import production
+    production.validate(result.get('production',[]),ids,views)
     for x in result['measurements']+result['requirements']:
         require(x['element'] in ids+['?'],'unknown owner')
     for el in result['elements']:

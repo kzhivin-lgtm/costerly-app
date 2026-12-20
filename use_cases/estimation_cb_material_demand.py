@@ -1284,6 +1284,19 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
     if quote := wood_lacquer_quote(catalogs, catalog_context["company_id"]):
         snapshot["wood_lacquer_quote"] = quote
     snapshot["parts_check"] = coverage
+    if size_all_sheets:
+        # Retain the assumption and its price. A panel still needs a physical
+        # layout when its precise material is unresolved.
+        panels = {(oid,p.get("part_id")) for oid,obj in parts_report["objects"].items()
+                  for p in obj["parts"] if p["role"] in {
+                      "unresolved_front","door_front","drawer_front","lift_up_front","fixed_panel",
+                      "cabinet_shelf","carcass_top","carcass_bottom","carcass_side","carcass_back"}}
+        for line in snapshot["lines"]:
+            if (line.get("authority")=="assumption" and line.get("purchase_kind")=="sheet"
+                    and ":material:" in line["selection_key"] and line["allocations"]
+                    and all(a.get("part_id") and (a["object_id"],a["part_id"]) in panels
+                            for a in line["allocations"])):
+                line["assumed_panel_layout"] = True
     snapshot["front_panel_groups"] = {oid: item["front_panel_groups"] for oid, item in facts.items()}
     snapshot["front_panel_choices"] = {oid: dict(choices) for oid, choices in (front_panel_choices or {}).items()}
     raw_mdf_parts = {f"{oid}:{part_id}" for oid, item in facts.items()

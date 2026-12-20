@@ -125,7 +125,7 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
     norms.update(norm_edits or {})
     purchases.update({key: {"purchase_quantity": value} for key, value in (purchase_edits or {}).items()})
     report_estimation_stage(on_stage, "material_context_ready")
-    is92 = parts_report.get("estimation_version") in ("labor9.2","labor9.3")
+    is92 = parts_report.get("estimation_version") in ("labor9.2","labor9.3", "labor9.4")
     if is92:
         review_order = review_order or list(parts_report["objects"])
     calculation = calculate_cb_materials(
@@ -140,12 +140,14 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
     if is92:
         plan = calculation["material_plan"]
         plan["calculation_version"] = parts_report["estimation_version"]
-        if plan["calculation_version"] == "labor9.3":
+        if plan["calculation_version"] in ("labor9.3","labor9.4"):
+            plan["incomplete_items"] = [oid for oid,obj in parts_report["objects"].items()
+                                        if not obj.get("composition_check",{}).get("complete",True)]
             plan["review_pending"] = [oid for oid,obj in parts_report["objects"].items()
                                       if obj.get("labor93_review",{}).get("pending",True)]
         priced = {a["object_id"] for a in plan["object_material_costs"] if a["cost_ex_vat"] is not None}
         plan["uncosted_items"] = sorted(set(calculation["facts_by_object"]) - priced)
-        if plan["uncosted_items"] or plan.get("review_pending"):
+        if plan["uncosted_items"] or plan.get("review_pending") or plan.get("incomplete_items"):
             plan["status"] = "needs_review"
     report_estimation_stage(on_stage, "material_plan_ready")
     return calculation
@@ -182,7 +184,10 @@ def _build_and_persist_material_plan(*, client, estimate_id, company_id, parts_r
         _LOG.warning("Assumption follow-up failed for estimate %s", estimate_id, exc_info=True)
     report_estimation_stage(on_stage, "assumptions_checked")
 
-    check_document = snapshot.get("calculation_version") in ("labor9.2","labor9.3") and not rebuild
+    check_document = snapshot.get("calculation_version") in ("labor9.2","labor9.3", "labor9.4") and (
+        not rebuild or snapshot["calculation_version"] == "labor9.4")
+    if check_document and rebuild:
+        parts_report = dict(parts_report, sheet_layout=build_sheet_layout(parts_report,snapshot))
     summaries = {}
     apply_material_plan_allocations(client, estimate_id=estimate_id, plan_snapshot=snapshot,
                                     **({"saved_summaries":summaries} if check_document else {}),
@@ -223,6 +228,12 @@ def _mark_material_plan_failed(client, *, estimate_id, company_id, reason, prese
         _LOG.exception("Could not publish the material plan failure for estimate %s", estimate_id)
 
 
+def _mark_edited_calculation(snapshot):
+    # A partial edit receipt cannot certify an entire changed estimate.
+    if snapshot.get("calculation_version")=="labor9.4" and snapshot.get("labor92_check"):
+        snapshot["labor92_check"] = dict(snapshot["labor92_check"],scope="original_calculation")
+
+
 def _recalculate_material_plan_job(*, estimate_id: str, run_id: str, company_id: str,
                                    purchase_only: bool = False, norm_keys: frozenset[str] = frozenset(),
                                    purchase_keys: frozenset[str] | None = None,
@@ -260,6 +271,7 @@ def _recalculate_material_plan_job(*, estimate_id: str, run_id: str, company_id:
 
                 apply_material_plan_allocations(client, estimate_id=estimate_id, plan_snapshot=snapshot,
                                                 changed_requirements=changed)
+                _mark_edited_calculation(snapshot)
                 snapshot["input_fingerprint"] = None
                 upsert_rfq_estimate_material_plan(client, estimate_id=estimate_id, company_id=company_id,
                                                  plan_payload=snapshot, plan_status=snapshot["status"])
@@ -454,6 +466,7 @@ def _recalculate_edited_material_lines(
         **({'pricing_only':True} if price_only else {}),
         **({'source_lines':source_lines} if source_lines is not None else {}),
     )
+    _mark_edited_calculation(snapshot)
     publication = upsert_rfq_estimate_material_plan(
         client, estimate_id=estimate_id, company_id=company_id,
         plan_payload=snapshot, plan_status=snapshot["status"],
@@ -757,6 +770,7 @@ def _recalculate_front_panel_materials(client, *, estimate_id, run_id, company_i
                                         changed_requirements=affected, changed_quantity_objects=set(quantity_edits) | set(route_edits),
                                         preserve_labor=not bool(route_edits) and not bool(quantity_edits) and not bool(snapshot.get('_sheet_technology_changed')),
                                         protected_approval_objects=set(quantities) - edited_objects - set(quantity_edits))
+        _mark_edited_calculation(snapshot)
         try:
             publication = upsert_rfq_estimate_material_plan(client, estimate_id=estimate_id, company_id=company_id,
                                              plan_payload=snapshot, plan_status=snapshot["status"])
@@ -1022,10 +1036,11 @@ def submit_estimation_job(
     )
 
 
-def submit_recalculation(*, estimate_id, company_id, run_id, file_name, file_bytes, saved_inputs, saved_ocr):
+def submit_recalculation(*, estimate_id, company_id, run_id, file_name, file_bytes, saved_inputs, saved_ocr, labor92_user=None):
     return _ESTIMATION_EXECUTOR.submit(
         calculate_saved_inputs, client=get_supabase_client(), estimate_id=estimate_id, company_id=company_id,
         run_id=run_id, file_name=file_name, file_bytes=file_bytes, saved_inputs=saved_inputs,
+        **({"labor92_user":labor92_user} if labor92_user else {}),
         saved_ocr=saved_ocr, shell={"estimate_id": estimate_id, "run_id": run_id,
                                     "object_count": len(saved_inputs), "status": "pending"})
 
