@@ -102,6 +102,8 @@ def _envelope(g, block, fields, boxes, notes):
     width = _by_role(g, eid, "width", "body_span", "run_span", "plan_width", "zone_width")
     height = _by_role(g, eid, "height") or _height_chain(g, role)
     depth = _by_role(g, eid, "depth")
+    if depth and g["dimensions"].get(role+".depth",{}).get("includes_fronts"):
+        depth["includes_fronts"] = True
     if family == "standard":
         thickness = _by_role(g,eid,"thickness")
         if thickness and width and (height or depth):
@@ -244,7 +246,9 @@ def _face_dimensions(g, block, f, scales):
             result[key] = d
             continue
         if f["owner"] and (d := _by_role(g, f["owner"], "front_"+key)):
-            if _span(box,axis) >= .9*_span(outline,axis) or key == "height":
+            if (_span(box,axis) >= .9*_span(outline,axis) or key == "height"
+                    or (g["elements"][f["owner"]]["role"] or "").startswith("door.")
+                    and len(g["elements"][f["owner"]]["cells"])==1):
                 result[key] = d
                 continue
         if key in env:

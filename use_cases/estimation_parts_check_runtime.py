@@ -234,7 +234,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                 client, company_id=company_id, run_id=run_id, estimate_id=estimate_id,
                 digest=prior[0]["raw_usage"].get("report_sha256"),
             ))
-            if (cached.get("estimation_version") in ("labor9.2","labor9.3", "labor9.4")) != bool(labor92_user):
+            if (cached.get("estimation_version") in ("labor9.2","labor9.3", "labor9.4", "labor9.4.1")) != bool(labor92_user):
                 stage = "version_conflict"
                 raise ValueError("Estimate already belongs to another calculation version")
             if record_cost is not None:

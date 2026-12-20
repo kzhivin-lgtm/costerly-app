@@ -103,6 +103,9 @@ def interpret(text):
 
 
 def target(text):
+    from tools.estimation_casework_geometry import _CABINET_DEPTH
+    if _CABINET_DEPTH.search(text):
+        return 'matching','cabinet_depth'
     if match(EVERY,text):
         return 'all_cabinets',('internal_shelves' if match(SHELF,text) else 'cabinet')
     if match(TOP,text) and match(SHELF,text):

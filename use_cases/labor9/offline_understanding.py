@@ -72,7 +72,7 @@ def run(pack,meta,raw,ref=None,left=(),*,source,projection_index=None):
         separate_components(z,pack['evidence'])
         resolve_elements(pack,raw,rev,z)
         from .drawing_evidence import augment
-        augment(pack,raw,z)
+        augment(pack,raw,z,views)
         if 'drawing_links' in z:cr.revalidate(z,raw,pack['evidence'])
         z=dimension_sources.classify(z,pack['evidence'])
         local=(dict(profile='general',panels=[],scope=z['source_scope'],side_links=[],bindings={})

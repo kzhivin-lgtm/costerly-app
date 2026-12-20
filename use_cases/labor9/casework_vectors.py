@@ -36,6 +36,24 @@ def arrow_head(items,transform):
             if abs(tip[1-axis]-(a[1-axis]+b[1-axis])/2)>.12*width:continue
             return tip,axis,1 if height>0 else -1
 
+def _register_slashes(marks,lines,ticks):
+    """A CAD slash is usable only on a dimension stroke. Snap short end gaps locally."""
+    from collections import defaultdict
+    axes=defaultdict(list)
+    for x,y in marks:
+        for a,b in ((x,y),(y,x)):
+            axes[round(a)].append((a,b))
+    for i,(l,t,r,b) in enumerate(lines):
+        vertical=abs(l-r)<.1 and b-t>5
+        if not vertical and not (abs(t-b)<.1 and r-l>5):continue
+        axis,lo,hi=(l,t,b) if vertical else (t,l,r)
+        for bucket in range(round(axis)-1,round(axis)+2):
+            for a,pos in axes.get(bucket,()):
+                if abs(a-axis)<.1 and lo-.5<=pos<=hi+.5:
+                    ticks.add((a,pos) if vertical else (pos,a))
+                    lo,hi=min(lo,pos),max(hi,pos)
+        lines[i]=(l,lo,r,hi) if vertical else (lo,t,hi,b)
+
 def extract(doc,pack,prov,*,edge_views=None,stroke_views=None):
     # Reproduce each registered crop before using its vector data. Fail closed on drift.
     views={}
@@ -66,7 +84,7 @@ def extract(doc,pack,prov,*,edge_views=None,stroke_views=None):
         words=[(centre(b),t) for b,t in text_boxes]
         quads=[];ticks=set();leaders=[];lines=[];edges=set();arrows=set()
         need_strokes=need_edges if stroke_views is None else v in stroke_views
-        strokes=[];circles=[]
+        strokes=[];circles=[];slashes=set()
         for d in pg.get_cdrawings():
             if 'rect' not in d:continue
             bounds=pdf.Rect(d['rect'])*transform
@@ -75,6 +93,11 @@ def extract(doc,pack,prov,*,edge_views=None,stroke_views=None):
                 quads.extend(closed_rectangles(items,transform,clip))
             if not clip.contains(bounds):continue
             l,t,r,b=rect=tuple(round(x,2) for x in bounds)
+            if len(items)==2 and 1<r-l<6 and abs((r-l)-(b-t))<.2 and all(q[0]=='l' for q in items):
+                a,mid,n,c=[pdf.Point(p)*transform for q in items for p in q[1:3]]
+                if (abs(a.x-c.x)>r-l-.1 and abs(a.y-c.y)>b-t-.1
+                        and all(abs(p.x-(l+r)/2)<.1 and abs(p.y-(t+b)/2)<.1 for p in (mid,n))):
+                    slashes.add((round((l+r)/2,2),round((t+b)/2,2)))
             if need_ink and d.get('type')=='s' and .2<max(r-l,b-t)<16 and d.get('width'):
                 label_ink.append((round(d['width'],3),rect))
             # Preserve local stroke order for matching repeated vector labels.
@@ -103,6 +126,7 @@ def extract(doc,pack,prov,*,edge_views=None,stroke_views=None):
             if len(items)==3 and all(q[0]=='l' for q in items):
                 if (head:=arrow_head(items,transform)):arrows.add(head)
                 leaders.append(tuple(tuple(pdf.Point(x)*transform) for x in (items[0][1],items[-1][-1])))
+        if slashes:_register_slashes(slashes,lines,ticks)
         views[v]=dict(label_ink=label_ink,circles=circles,strokes=strokes,arrow_heads=sorted(arrows),clip=tuple(clip),
                       reading_lanes={k:lane for k,vs,_,_,_,lane in pack['evidence']['readings'] if vs==[v]},
                       quads=quads,ticks=sorted(ticks),leaders=leaders,words=words,text_boxes=text_boxes,

@@ -52,6 +52,10 @@ def _views(raw,analysis,meta):
             label='Interior'
         elif re.search(r'\b(?:exterior|closed (?:front|doors)|outside view)\b',text):
             label='Exterior'
+        choices=analysis.get('resolution',{}).get('drawing_links',{}).get('choices',{})
+        if axis=='Top view' and label=='Interior' and any(
+                a['working']=='interior_elevation' and a['details'].get('view')==v for a in choices.values()):
+            axis='Front elevation'
         result[v]=dict(projection=axis,content=label,description=content,
                        source_projection=row['projection'],frame=meta['crop_frames'][v])
     return result

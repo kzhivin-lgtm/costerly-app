@@ -146,7 +146,7 @@ def verified_bindings(z,eid,ev):
     def supported(d):
         if not d.get('refs') or d.get('status','confirmed')!='confirmed':return False
         if d.get('source')=='explicit_mm':return set(d['refs'])<=labels
-        return all((k.startswith('sheet.') and d.get('evidence_method')=='signed_axes')
+        return all((k.startswith('sheet.') and d.get('evidence_method') in ('signed_axes','cabinet_depth_note'))
                    or z['measurements'].get(k,{}).get('status')=='confirmed' for k in d['refs'])
     return sorted(k for k,d in active['dimensions'].items()
                   if active['elements'].get(d['owner'])==eid and supported(d))

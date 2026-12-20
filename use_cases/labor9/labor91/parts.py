@@ -21,7 +21,7 @@ def _sheet(role, length, width, *, thickness=None, material=SURFACE, quantity=1,
 
 def _measurement(d):
     return dict(value_mm=d["mm"],method=d["basis"],sources=[dict(source_id=k) for k in d["refs"]],
-                **{k:d[k] for k in ("policy","reason") if k in d})
+                **{k:d[k] for k in ("policy","reason","includes_fronts") if k in d})
 
 
 def _field_ref(fid, field):
@@ -80,6 +80,31 @@ def _display_faces(env, faces, sizes, divisions, *, stock=None):
     return rows
 
 
+def _labelled_shelves(g,rows,layout,env):
+    from .composition import _shelf_depth
+    side = next(r["dimensions"] for r in rows if r["role"]=="carcass_side")
+    depth = _shelf_depth(rows,side["width"])
+    clear = env["width"]["mm"]-(len(layout)+1)*side["thickness"]["mm"]
+    sources = [b["span"] or b.get("working_span") for b in layout]
+    measured = [g["readings"][k]["source_mm"] if k else None for k in sources]
+    remaining = clear-sum(x or 0 for x in measured)
+    weight = sum(b["ratio"] for b,n in zip(layout,measured) if not n)
+    if any(b.get("working_span") for b in layout) and (remaining<0 or remaining>clear*.05):
+        sources = [b["span"] for b in layout]
+        measured = [g["readings"][k]["source_mm"] if k else None for k in sources]
+        remaining = clear-sum(x or 0 for x in measured)
+        weight = sum(b["ratio"] for b,n in zip(layout,measured) if not n)
+    if remaining < 0 or (weight and not remaining) or (not weight and remaining>clear*.05):
+        return
+    for bay,value,key in zip(layout,measured,sources):
+        refs = env["width"]["refs"] + ([key] if value else [])
+        width = cb.dimension(value or remaining*bay["ratio"]/weight,"construction_assumption",refs)
+        width["reason"] = "Internal shelf bay, clearances and support to verify."
+        for eid in bay["elements"]:
+            rows.append(_sheet("cabinet_shelf",width,depth,material=CARCASS,element_id=eid,
+                               thickness=side["thickness"],count_refs=[eid],shelf_mounting="casework"))
+
+
 def _casework(g, block):
     env = block["envelope"]
     if not all(env.get(k,{}).get("mm") for k in ("width","height","depth")):
@@ -124,8 +149,26 @@ def _casework(g, block):
         positions[tuple(round(x) for x in box[::2])].append((box[1],fid))
     plan = dict(appearances=[dict(view_id=vid,bbox=block["outlines"][vid])],
                 positions=[[fid for _,fid in sorted(positions[x])] for x in sorted(positions)])
+    plinth = [eid for eid,e in g["elements"].items() if e["role"]=="plinth" and e["parent"]==root]
+    layout = g["assumptions"].get(role+".shelf_bays",{}).get("details",{}).get("bays",[])
+    if len(plinth)==1:
+        plan["floor_casework"] = True
+    if layout and not block.get("shelf_bays"):
+        plan["interior_layout"] = dict(bays=len(layout))
     rows, review = cb.casework_parts(plan,{k:_measurement(v) for k,v in env.items()},
                                     {vid:view},{},outer,face_sizes=sizes,stock_notes=stock)
+    if plinth:
+        for row in rows:
+            if row["role"]=="plinth_visible_run":
+                row["element_id"]=plinth[0]
+    if plan.get("interior_layout"):
+        _labelled_shelves(g,rows,layout,env)
+    for eid,e in g["elements"].items():
+        if e.get("parent")==root and (e.get("role") or "").startswith("coat_hook."):
+            key = e["role"]+".count"
+            if qty := g["working_values"].get(key):
+                rows.append(dict(cb.part("coat_hook",qty,material="Coat hook"),element_id=eid,
+                                 unit="piece",count_refs=[key],quantity_basis="construction_assumption"))
     block["review"] = review
     if g["working_values"].get(role+".bottom") == "omit":
         rows = [r for r in rows if r["role"] != "carcass_bottom"]

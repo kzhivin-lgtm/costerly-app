@@ -1,0 +1,116 @@
+"""Offline integration guard for local evidence, parts and cost reconciliation."""
+from copy import deepcopy
+
+import pytest
+
+from tests.test_labor91_geometry import add_block, field, sample_input, signed
+from tools.replay_labor941 import check_stage
+from use_cases.labor9 import casework_vectors, measured_case, source_requirements
+from use_cases.labor9.labor91 import geometry_input, parts_check
+
+
+@pytest.mark.parametrize("text", [
+    'עומק הארון 20 ס"מ כולל דלתות',
+    "Глубина шкафа 20 см включая двери",
+    "Cabinet depth 20 cm including doors",
+])
+def test_cabinet_depth_is_not_a_door_dimension(text):
+    assert source_requirements.target(text) == ("matching", "cabinet_depth")
+    row = measured_case.depth_note(["p2 "+text, "p1 Cabinet depth 450 mm"], {2})
+    assert row["value_mm"] == 200 and row["includes_fronts"]
+    assert measured_case.depth_note(["p2 "+text, "p2 Cabinet depth 450 mm"], {2}) is None
+
+
+@pytest.mark.parametrize("text", ["Cabinet depth 400", "Cabinet depth up to 400 mm", "Door depth 40 mm"])
+def test_no_implicit_cabinet_depth(text):
+    assert measured_case.depth_note(["p3 "+text], {3}) is None
+
+
+def test_diagonal_requires_an_aligned_stroke():
+    lines = [(2, 10, 2, 30), (10, 6, 40, 6)]
+    marks = set()
+    casework_vectors._register_slashes([(2, 9.65), (40.3, 6), (2, 31), (12, 12)], lines, marks)
+    assert marks == {(2, 9.65), (40.3, 6)}
+    assert lines == [(2, 9.65, 2, 30), (10, 6, 40.3, 6)]
+
+
+def test_dangling_part_on_an_otherwise_valid_owner():
+    item = dict(parts=[dict(role="carcass_side", part_id="a", quantity=2)],
+                element_links={"unit": dict(scope="make", role="storage", status="linked", part_ids=["a","b"])})
+    assert parts_check.composition_check(item)["gaps"] == [
+        dict(element="unit", part_ids=["b"], reason="dangling_part_link")]
+    assert not parts_check.composition_check(dict(parts=[]))["complete"]
+
+
+@pytest.mark.parametrize("mode,roles", [
+    ("cabinet", ["hinge", "door_front", "carcass_back"]),
+    ("drawers", ["drawer_bay_divider", "drawer_front"]),
+    ("niche", ["hinge", "cabinet_shelf", "fixed_panel", "door_front"]),
+])
+def test_loss_before_ids_reaches_the_cost_audit(monkeypatch, mode, roles):
+    data = sample_input()
+    data["source"].update(run="run", document="pdf", package="packet")
+    data["evidence"]["labels"] = []
+    data["views"]["v"] = dict(page=1)
+    data["feature_links"] = {}
+    add_block(data, "case", "cabinet", width=800, height=750, depth=480)
+    data["blocks"]["case"]["basis"] = "registered_run"
+    if mode=="niche":
+        data["assumptions"]["case.depth"] = dict(working=480, unit="mm", basis="caption",
+            details=dict(recipe="shelved_niche", shelves=None, refs_for_parts=["note"]))
+    elif mode=="drawers":
+        for i in range(2):
+            field(data, "case", str(i), "drawer", [i*100,0,(i+1)*100,80], motion="pull_out")
+    else:
+        field(data, "case", "front", "door", [0,0,180,200], motion="hinged")
+    monkeypatch.setattr(geometry_input, "build", lambda x: signed(deepcopy(x)))
+    tape = dict(reference_position_id="edge", family_id="tape", family_code="edge_banding",
+                canonical_name="PVC edge band, 0.8 mm, up to 24 mm wide",display_label="PVC Edge Banding",
+                specifications=dict(width=24,thickness=0.8,width_thickness=dict(width_mm=24,thickness_mm=0.8)),
+                supply_formats=[dict(supply_format_id="roll",purchase_unit="roll",minimum_purchase_quantity=1,
+                    purchasable_dimensions=dict(width_mm=24,length_mm=50000,thickness_mm=.8))],
+                prices=[dict(effective_from="2020-01-01",status="active",model_price_id="price",material_id="edge",market_code="IL",currency="ILS",
+                             price_typical=1,price_low=.5,price_high=2,unit="m",price_scope="material_only")])
+    pricing = dict(catalog=dict(company_id="company", families=["plywood","hardware_hinge","edge_banding"],
+                                catalogs=dict(reference_positions=[tape],
+                                    material_families=[dict(family_id="tape",family_code="edge_banding",active=True)],
+                                    material_pricing_policies=[dict(family_id="tape",active=True,
+                                        purchase_format_policy="not_required",
+                                        pricing_key_attribute_codes=["width_thickness"])])), settings=dict(production_monthly_hours=160, vat_percent=18),
+                   monthly={}, machinery={}, hourly_rate=100)
+    base, changes = check_stage(data, {}, company="company", pricing=pricing, roles=roles)
+    assert not base["incomplete"] and set(changes)==set(roles)
+
+
+@pytest.mark.parametrize("label", ["Door", "דלת", "Дверь"])
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_same_leaf_inventory_after_body_confirmation(label, confirmed):
+    import numpy as np
+    from use_cases.labor9.drawing_evidence import Evidence
+
+    boxes = {"unit":[0,0,1000,1000], "L":[0,0,500,920], "R":[500,0,1000,920]}
+    dims = {"width":("unit","x",0,100), "height":("unit","y",0,200),
+            "inner":("unit","y",4,184), "left":("L","x",1,50), "right":("R","x",50,99)}
+    elements = [dict(id=k, name="Cabinet" if k=="unit" else label, kind="panel",
+                     scope="make", regions=[dict(view="v",box=b)]) for k,b in boxes.items()]
+    spans = {k:dict(axis=a,lo=l,hi=r,mm=(r-l)*10,view="v") for k,(_,a,l,r) in dims.items()}
+    measurements = [dict(id=k,element=d[0],status="usable") for k,d in dims.items()]
+    z = dict(effective=dict(elements={"cabinet":"unit"}, dimensions={}, parents={}, observed_elements={}),
+             element_decisions={k:dict(family="cabinet" if k=="unit" else "unknown", scope="make",
+                hold=None, possible_same_as=[], evidence={}) for k in boxes},
+             roles={"v":"elevation"}, vector_evidence=dict(spans=spans), source_scope={},
+             measurements={k:dict(status="unresolved") for k in dims})
+    evidence = dict(sheet_text=["p3 Cabinet depth 45 cm including doors"],
+                    readings=[[k,["v"],str(s["mm"]),s["mm"],[],None] for k,s in spans.items()],
+                    labels=[["a","v",[220,300,300,350],label],["b","v",[710,310,780,340],label]])
+    obj = Evidence(dict(media=[],evidence=evidence),dict(elements=elements,measurements=measurements),z)
+    obj.grays["v"] = np.zeros((200,100))
+    if confirmed:
+        assert obj.bind("cabinet","height",2000,["height"],"existing")
+    measured_case.register(obj,{"v":dict(clip=[0,0,100,200],page=3)})
+    assert set(obj.facts["cells"]) == {"door.L","door.R"}
+    assert obj.e["dimensions"]["cabinet.depth"]["mm"] == 450
+    assert obj.e["dimensions"]["door.R.front_width"]["mm"] == 490
+    assert obj.facts["cells"]["door.R"][0]["motion"] == "unknown"
+    if confirmed:
+        assert obj.e["dimensions"]["cabinet.height"]["evidence_method"] == "existing"

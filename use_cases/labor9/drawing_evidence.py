@@ -661,23 +661,29 @@ class Evidence:
                     view=v,interpretation='likely_closure_faces',not_piece_count=True,
                     included_in_run=True,not_deducted_from_zone=True)
 
-def augment(pack,raw,z):
-    """Only extend a general result when the other registration paths have no spans."""
-    if (z.get('profile')!='general' or z['effective']['dimensions'] or z['vector_evidence']['spans']
+def augment(pack,raw,z,views=None):
+    """Partial vector registrations do not settle scope or every axis."""
+    if (z.get('profile')!='general'
             or any(k in z for k in ('assembly','casework','wall_set','stack','wall_registration'))):return
     obj=Evidence(pack,raw,z)
-    obj.schedule()
-    obj.captioned_casework()
-    if not obj.facts['registrations']:
+    initial_dims=set(obj.e['dimensions'])
+    initial_ids=dict(obj.ids)
+    if not obj.e['dimensions']:
+        obj.schedule()
+        obj.captioned_casework()
+    if not obj.facts['registrations'] and not obj.e['dimensions']:
         elevations=sorted(v for v,a in z['roles'].items() if a=='elevation')
         plan=only(v for v,a in z['roles'].items() if a=='plan_view')
         if plan and len(elevations)>1:
             from . import multi_projection
             multi_projection.register(obj,plan,elevations)
         else:obj.paired()
-    before=dict(obj.ids)
     obj.keep_supported()
-    if not obj.facts['registrations'] and not obj.e['dimensions'] and before==obj.ids:return
+    if views:
+        from .measured_case import register
+        register(obj,views)
+    if (not any(obj.facts.values()) and initial_dims==obj.e['dimensions'].keys()
+            and initial_ids==obj.ids):return
     z['drawing_links']=obj.facts
     for eid,claim in z.get('claims',{}).items():
         claim['scope']=z['source_scope'][eid]

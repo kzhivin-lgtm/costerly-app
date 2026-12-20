@@ -386,10 +386,10 @@ def coverage(report, facts, plan):
         if element["scope"] != "make":
             continue
         if element["part_ids"]:
-            states = {trace[pid]["status"] for pid in element["part_ids"]}
+            states = {trace.get(pid,{}).get("status","missing_part") for pid in element["part_ids"]}
             element["price_states"] = sorted(states)
             element["unpriced_parts"] = [pid for pid in element["part_ids"]
-                                         if trace[pid]["status"] not in ("allocated","assumed_price")]
+                                         if trace.get(pid,{}).get("status","missing_part") not in ("allocated","assumed_price")]
             continue
         if element["status"] in ("operation","boundary"):
             continue
@@ -515,6 +515,9 @@ def composition_check(item):
     for eid,e in elements.items():
         if e["scope"]!="make" or e["status"] in ("operation","boundary"):
             continue
+        missing = sorted(set(e["part_ids"])-by_id.keys())
+        if missing:
+            gaps.append(dict(element=eid,part_ids=missing,reason="dangling_part_link"))
         matches = [by_id[k] for k in e["part_ids"] if k in by_id]
         role = (e.get("role") or "").split(".")[0]
         if not matches or (role in primaries and not any(p["role"] in primaries[role] for p in matches)):

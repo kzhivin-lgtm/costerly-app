@@ -149,7 +149,8 @@ def registered(g,views):
     if 'drawing_links' in z:
         from .drawing_evidence import spatial_links
         spatial_links(g)
-        return
+        # Leaf cells or a new caption alone must not disable the measured plan.
+        if any(z['drawing_links'].get(key) for key in ('axes','plan_axes','registrations')):return
     datums={k:q['mm'] for k,q in z['measurements'].items() if q.get('role')=='datum' and q['status']=='confirmed'}
     if 'wall_set' in z:
         from . import wall_ensemble

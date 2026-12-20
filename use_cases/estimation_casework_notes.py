@@ -333,6 +333,10 @@ def add_casework_fittings(parts, analyze, inventory):
         scope["review"].extend(notes)
 
 
+def niche_shelf_count(height, count):
+    return count or max(2, round((height-200) / (200+17)))
+
+
 def niche_parts(width, height, depth, refs, count):
     """Shared preliminary shelf, support, leaf and hinge recipe."""
     from use_cases.estimation_cb_geometry_parts import dimension, part, stock
@@ -346,7 +350,7 @@ def niche_parts(width, height, depth, refs, count):
     thickness = stock(17)
     # The remaining dimension follows only after both opening axes have independent witnesses.
     support = assumed(depth, "Assume two full-depth hinge and shelf supports inside the opening.")
-    qty = count or max(2, round((height-200) / (200+17)))
+    qty = niche_shelf_count(height, count)
     rows = [
         {**part("cabinet_shelf", qty, material="internal shelf panel", thickness=thickness,
                 length=assumed(width-34, "Allow two 17 mm supports."), width=measured(depth)),

@@ -1,4 +1,4 @@
-"""Labor 9.4 staging launch, immutable evidence and versioned reopening, without providers."""
+"""Labor 9.4.1 staging launch, immutable evidence and versioned reopening, without providers."""
 import json
 from concurrent.futures import Future
 from copy import deepcopy
@@ -113,10 +113,10 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor9.4" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor9.4.1" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
     assert "local_replay" not in report and "overlay_revision" not in report
-    assert events[0]["prompt_version"] == "labor9.4"
+    assert events[0]["prompt_version"] == "labor9.4.1"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))

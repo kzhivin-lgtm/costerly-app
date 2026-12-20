@@ -608,7 +608,7 @@ def cabinet_specification_depth(requirements, pages):
         if not 0 < value <= 10000:
             continue
         concepts = {row["id"] for row in lookup(quote)}
-        faces = "part.door" in concepts or bool(re.search(r"\b(?:fronts?|facades?|фасад\w*|двер\w*)\b", quote, re.I))
+        faces = "part.door" in concepts or bool(re.search(r"\b(?:doors?|fronts?|facades?|דלתות|דלת|фасад\w*|двер\w*)\b", quote, re.I))
         includes_fronts = faces and ("qualifier.including" in concepts or bool(
             re.search(r"\b(?:incl\.?|with|включая|вместе с)\b", quote, re.I)))
         candidates.append((value, includes_fronts, ref, quote))

@@ -320,12 +320,21 @@ def sources(base,ev):
         for k in d['refs']:
             if k.startswith('sheet.'):
                 from .drawing_evidence import specifications
+                if d.get('evidence_method')=='cabinet_depth_note':
+                    from .measured_case import depth_note
+                    note=depth_note(ev['sheet_text'],{d['page']})
+                    lab.require(note and d['role']=='depth' and note['value_mm']==d['mm']
+                                and [s['source_id'].split(':')[0] for s in note['sources']]==d['refs'],
+                                'unsupported depth')
+                    continue
                 lab.require(d.get('evidence_method')=='signed_axes' and
                             specifications(ev['sheet_text'][int(k.split('.')[1])]).get(d['role'])==d['mm'],
                             'unsupported specification')
             else:lab.require(by_id[k]==d['mm'],'unsupported dimension')
         explicit[name]=record('explicit',d['mm'],d.get('status','confirmed'),d['refs'],role=d['role'])
         if 'evidence_method' in d:explicit[name]['method']=d['evidence_method']
+        if d.get('evidence_method')=='cabinet_depth_note':
+            explicit[name]['includes_fronts']=note['includes_fronts']
     for k,q in base['measurements'].items():
         if q.get('role')=='datum':
             explicit['reference.level.'+k]=record('explicit',q['mm'],'confirmed',[k],role='datum')

@@ -1,7 +1,41 @@
 """Check the pre-Parts construction decisions against the final, priced inventory."""
 from collections import Counter
+from use_cases.estimation_casework_notes import niche_shelf_count
 from use_cases.estimation_structural_bom import _hinges_per_facade
 from . import geometry, parts
+
+
+def _drawer_supports(block):
+    """Count boundaries adjacent to exterior drawers, not the number of fronts."""
+    fields = [f for f in block["fields"].values() if f.get("box") and not f.get("pending")
+              and f.get("layer")!="Interior"]
+    if block["family"]=="display_cabinet":
+        rows = Counter(round(f["box"][1]) for f in fields if f["role"]=="drawer")
+        return max(rows.values(),default=1)-1
+    if len({f["view"] for f in fields})!=1:
+        return 0
+    columns = {}
+    for f in fields:
+        key = tuple(round(x) for x in f["box"][::2])
+        columns[key] = columns.get(key,False) or f["role"]=="drawer"
+    ordered = [columns[k] for k in sorted(columns)]
+    return sum(a or b for a,b in zip(ordered,ordered[1:]))
+
+
+def _linked_doors(native):
+    from use_cases.estimation_casework_notes import door_tiers, wardrobe_tier_labels
+    from use_cases.estimation_cb_geometry_parts import interval
+    block = native["block"]
+    appearance, = block["appearances"]
+    vid, body = appearance["view_id"], appearance["bbox"]
+    ids = {f["candidate_id"] for f in native["faces"] if f["view_id"]==vid and f["role"]=="hinged_door"}
+    bands = {c["id"]:interval(c["bbox"],"y") for c in native["views"][vid]["candidates"] if c["id"] in ids}
+    height, width = (native["measures"][k]["value_mm"] for k in ("height","width"))
+    tiers = door_tiers(block.get("wardrobe_height_notes",()),height,set(bands.values()),width,body[2]-body[0],
+                       labels=list(wardrobe_tier_labels(block,native["views"],body)))
+    plinth = block.get("floor_casework") and not block.get("wall_mount") and height and height>250 and (
+        not tiers or height-sum(t["mm"] for t in tiers.values())>=20)
+    return {fid:tiers.get(band,{}).get("mm") for fid,band in bands.items()},plinth
 
 
 def expected(g, resolved):
@@ -18,12 +52,14 @@ def expected(g, resolved):
         key = role+".depth"
         detail = g["assumptions"].get(key,{}).get("details") or {}
         family = b["family"]
+        doors = {}
         if detail.get("recipe")=="shelved_niche":
-            expect("cabinet_shelf",detail.get("shelves"))
+            height = b["envelope"].get("height",{}).get("mm")
+            if height:
+                expect("cabinet_shelf",niche_shelf_count(height,detail.get("shelves")))
+                expect("hinge",_hinges_per_facade(height))
+            expect("fixed_panel",2)
             expect("door_front",1)
-            h = b["envelope"].get("height",{}).get("mm")
-            if h:
-                expect("hinge",_hinges_per_facade(h))
         elif family in geometry.CASEWORK or (family in ("shelving","hanging_shelf") and b["fields"]):
             expect("carcass_side",2)
             expect("carcass_top",1)
@@ -31,9 +67,24 @@ def expected(g, resolved):
                 expect("carcass_bottom",1)
             if root not in g["service_access"]:
                 expect("carcass_back",1)
-            interior = b.get("linked_geometry",{}).get("block",{}).get("interior_layout",{})
+            native = b.get("linked_geometry",{})
+            interior = native.get("block",{}).get("interior_layout",{})
+            layout = g["assumptions"].get(role+".shelf_bays",{}).get("details",{}).get("bays",[])
+            if native:
+                doors, plinth = _linked_doors(native)
+                if plinth:
+                    expect("plinth_visible_run",1)
+            elif any(e.get("role")=="plinth" and e.get("parent")==root for e in g["elements"].values()):
+                expect("plinth_visible_run",1)
+            if interior or layout:
+                expect("carcass_divider",interior.get("bays",len(layout))-1)
+            else:
+                expect("drawer_bay_divider",_drawer_supports(b))
+            hooks = sum(g["working_values"].get(e["role"]+".count",0) for e in g["elements"].values()
+                        if e.get("parent")==root and (e.get("role") or "").startswith("coat_hook."))
+            expect("coat_hook",hooks)
             count = g["working_values"].get(role+".shelves") or len(interior.get("shelves",[]))
-            expect("cabinet_shelf",count or sum(len(bay["levels"]) for bay in b.get("shelf_bays",())))
+            expect("cabinet_shelf",count or sum(len(x["elements"]) for x in layout) or sum(len(bay["levels"]) for bay in b.get("shelf_bays",())))
         elif family in ("shelving","hanging_shelf"):
             expect("fixed_open_shelf",g["spatial"]["zones"].get(role,{}).get("visible_horizontal_rows") or 1)
         for fid,f in b["fields"].items():
@@ -42,10 +93,12 @@ def expected(g, resolved):
             ref = f["view"]+":"+fid
             if handles:
                 expect("handle",1,ref)
-            if f["role"]=="door" and f.get("motion")=="hinged":
-                height = f.get("dimensions",{}).get("height",{}).get("mm")
+            if f["role"]=="door" and (f.get("motion")=="hinged" or fid in doors):
+                height = doors.get(fid) or f.get("dimensions",{}).get("height",{}).get("mm")
                 if height:
                     expect("hinge",_hinges_per_facade(height),ref)
+                elif fid in doors:
+                    rules.append(dict(block=bid,role="hinge",quantity=1,ref=ref,minimum=True))
     return rules
 
 
@@ -59,5 +112,5 @@ def gaps(item):
     for rule in item.get("expected_components",()):
         key = rule["block"],rule["role"]
         actual = counts[key,rule["ref"]]
-        if actual!=rule["quantity"]:
+        if actual<rule["quantity"] or (not rule.get("minimum") and actual>rule["quantity"]):
             yield dict(rule,actual=actual,reason="construction_quantity")
