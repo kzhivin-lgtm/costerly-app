@@ -62,3 +62,21 @@ def test_unresolved_evidence_has_review_priority():
     p = dict(readings={"m":dict(decision=dict(status="unresolved"))})
     chosen = group_review._views("obj",list(range(5)),images,e,p)
     assert chosen[0]=="h" and len(chosen)*5<=group_review.MAX_VIEWS
+
+
+def test_assumed_panel_is_laid_out_without_changing_its_material_identity():
+    from use_cases.estimation_labor_v1 import _sheet_lines
+    row = dict(selection_key="assumption:owner:material:sheet", purchase_kind="sheet",
+               allocations=[dict(material_requirement_id="req")])
+    assert not _sheet_lines(dict(lines=[row]))
+    sheet = dict(row,assumed_panel_layout=True)
+    assert _sheet_lines(dict(lines=[sheet])) == [sheet]
+    assert not _sheet_lines(dict(lines=[dict(sheet,purchase_kind="piece")]))
+
+
+def test_edit_cannot_claim_revalidation_of_initial_cost():
+    from use_cases.estimation_runtime import _mark_edited_calculation
+    audit = dict(complete=True)
+    changed = dict(calculation_version="labor9.4",labor92_check=audit)
+    _mark_edited_calculation(changed)
+    assert changed["labor92_check"]["scope"]=="original_calculation" and "scope" not in audit
