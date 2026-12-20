@@ -170,3 +170,25 @@ def test_labelled_elevation_with_a_second_view(second, conflict):
         assert ev.e["dimensions"]["storage.width"]["mm"]==1000
         assert ev.e["dimensions"]["storage.height"]["refs"]==["h"]
         assert ev.ledger["z"]["status"]=="unresolved"
+
+
+@pytest.mark.parametrize("other_top,expected", [(260, ["top"]), (160, [])])
+def test_inside_caption_beats_proximity_but_not_a_second_inside_claim(other_top,expected):
+    import base64
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+    from use_cases.labor9 import element_resolution
+
+    image = Image.new("L",(200,200),255)
+    ImageDraw.Draw(image).rectangle((85,32,115,39),outline=0)
+    png = BytesIO()
+    image.save(png,"PNG")
+    pack = dict(evidence=dict(labels=[("label","v",[400,140,600,220],"Shelf")],readings=[]),
+                media=[dict(view="v",png=base64.b64encode(png.getvalue()))])
+    elements = [dict(id=k,name="Shelf",kind="fixed shelf",scope="make",evidence="Shelf",
+                     regions=[dict(view="v",box=[100,y,900,y+150])])
+                for k,y in (("top",80),("bottom",other_top))]
+    z = dict(effective=dict(elements={},dimensions={}),source_scope={"top":"review","bottom":"review"},
+             measurements={},claims={})
+    element_resolution.resolve(pack,dict(elements=elements,measurements=[]),dict(held={},roles={}),z)
+    assert [k for k,r in z["element_decisions"].items() if r["evidence"]["captions"]] == expected

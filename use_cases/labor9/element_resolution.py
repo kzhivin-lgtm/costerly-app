@@ -191,9 +191,10 @@ def resolve(pack,raw,review,z):
                 if not where or not contains(rx,t):continue
                 if where=='column' and key not in z.get('claims',{}).get(eid,{}).get('references',[]):
                     if len(t.strip())<4 or t.casefold() not in claims[eid]['evidence'].casefold():continue
-                # A label under two competing claims is not two witnesses.
+                # A label inside a region outranks an adjacent column heading.
+                # Equal placements remain ambiguous and must not be counted twice.
                 rivals=[i for i,q in regions[v] if i!=eid and records[i]['family']==row['family']
-                        and caption_match(q,b)]
+                        and (other:=caption_match(q,b)) and (where=='column' or other=='inside')]
                 if not rivals:
                     proof['captions'].append(dict(ref=key,view=v,placement=where))
         for (a,x),(b,y) in combinations(regions[v],2):
