@@ -2744,6 +2744,7 @@
         "ווים למעילים"
       ],
       "english": "coat hook",
+      "calculation_aliases": ["ווי תלייה", "ווי תליה", "ווים לתלייה", "coat-hook", "крючков", "крючками"],
       "status": "curated_seed",
       "interpretation": "context_required",
       "rule": "An individually mounted hook for clothing. Distinguish from rails, cable hardware and light fixtures. Preserve the evidence for each separate hook.",

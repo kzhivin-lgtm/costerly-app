@@ -165,3 +165,53 @@ def test_front_component_is_checked_even_when_recipe_is_absent():
     rows=item["labor95_front"]["observations"]
     rows.append(dict(rows[0],index=4))
     assert not composition_check(item)["complete"]
+
+
+@pytest.mark.parametrize("carrier,attachment",[
+    ("Hinged door", "Concealed hinges"), ("דלת","צירים נסתרים"),
+    ("Дверь с петлями","Мебельные петли"), ("Drawer","Drawer slides"),
+    ("Фасад", "Ручка"), ("Cabinet door", "Door handle"),
+])
+def test_overlapping_hardware_does_not_hide_the_leaf_or_clear_real_duplicates(carrier,attachment):
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    from use_cases.labor9 import element_resolution
+
+    png = BytesIO()
+    Image.new("L",(100,100),255).save(png,"PNG")
+    pack = dict(evidence=dict(labels=[],readings=[]),media=[dict(view="v",png=base64.b64encode(png.getvalue()))])
+    def claim(key,kind,box):
+        return dict(id=key,name=kind,kind=kind,scope="make",evidence=kind,regions=[dict(view="v",box=box)])
+    elements = [claim("leaf",carrier,[10,10,900,900]),claim("fitting",attachment,[10,700,900,920]),
+                claim("duplicate",carrier,[12,11,901,900])]
+    z = dict(effective=dict(elements={},dimensions={}),source_scope={x["id"]:"review" for x in elements},
+             measurements={},claims={})
+    element_resolution.resolve(pack,dict(elements=elements,measurements=[]),dict(held={},roles={}),z)
+    result=z["element_decisions"]
+    assert result["leaf"]["possible_same_as"]==["duplicate"]
+    assert result["duplicate"]["possible_same_as"]==["leaf"]
+    assert not result["fitting"]["possible_same_as"]
+
+
+@pytest.mark.parametrize("caption,matched",[
+    ("ווי תלייה למעילים",True), ("крючки для одежды",True), ("Coat hooks",True),
+    ("мебельная штанга",False), ("מוט תלייה",False), ("Clothes rail",False),
+    ("Hanging rail with coat hooks",False), ("מוט תלייה עם ווי תלייה",False),
+    ("Штанга и крючки",False), ("Without coat hooks",False), ("крючки или полка",False),
+])
+def test_rail_requires_distinct_evidence_from_a_counted_hook_row(caption,matched):
+    entry=dict(role="coat_hook.a",scope="make",purpose="confirmed",existence="confirmed",
+               possible_same_as=[],evidence=dict(captions=[dict(ref="ref",view="inside",placement="inside")]))
+    count=dict(basis="regular_row_at_hook_caption",working=4,details=dict(view="inside",marks=[1,2,3,4]))
+    data=dict(elements={"a":entry},assumptions={"coat_hook.a.count":count})
+    row=dict(view="inside",label="ref")
+    labels={"ref":("inside",[1,2,3,4],caption)}
+    assert front_resolution._hook_owner(data,row,labels)==("a" if matched else None)
+    assert not front_resolution._hook_owner(data,dict(row,view="other"),labels)
+    count["working"]=3
+    assert not front_resolution._hook_owner(data,row,labels)
+    count["working"]=4
+    data["elements"]["b"]=dict(entry,role="coat_hook.b")
+    data["assumptions"]["coat_hook.b.count"]=count
+    assert not front_resolution._hook_owner(data,row,labels)

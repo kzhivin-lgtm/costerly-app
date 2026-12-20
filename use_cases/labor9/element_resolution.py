@@ -12,7 +12,7 @@ from PIL import Image
 
 import numpy as np
 from .concepts import BODY, DRAWER, SHELF, TOP, CLADDING
-from .role_evidence import contains, subject, accessory, case_component
+from .role_evidence import contains, subject, accessory, case_component, identity_class
 from .casework_zones import TOUCH
 from .casework_resolution import centre
 from .lab import require
@@ -24,7 +24,7 @@ FUNCTIONS = {
     'dishwasher_zone': r'dishwasher|מדיח|посудомо',
     'mobile_unit': r'\bmobile\b|on castors|נייד|על גלגלים|мобильн|передвижн',
     'locked_storage': r'locked|lockable|אחסון נעול|запираем',
-    'hanging': r'hanging|(?:short-|double-|long-)?hang rails?\b|garments?|clothes rail|שמלות|תלי+ה|штанг|длинн\w* вещи',
+    'hanging': r'\b(?:coat|clothes|garment)[ -]hooks?\b|крюч(?:ки|ок)|ווי תליה|hanging|(?:short-|double-|long-)?hang rails?\b|garments?|clothes rail|שמלות|תלי+ה|штанг|длинн\w* вещи',
     'drawers': DRAWER,
     'worktop': TOP + r'|פלטה עליונה|משטח עבודה|work surface',
     'shelving': SHELF + r'|מדף|стеллаж',
@@ -156,6 +156,7 @@ def resolve(pack,raw,review,z):
     ev=pack['evidence'];e=z['effective']
     ids={eid:role for role,eid in e['elements'].items()}
     claims={q['id']:q for q in raw['elements'] if q['scope']=='make'}
+    identity = {eid:identity_class(el) for eid,el in claims.items()}
     held=dict(review['held'])
     records={};regions=defaultdict(list);captions=defaultdict(list)
     for key,view,box,text in ev['labels']:captions[view].append((key,box,text))
@@ -199,6 +200,7 @@ def resolve(pack,raw,review,z):
                     proof['captions'].append(dict(ref=key,view=v,placement=where))
         for (a,x),(b,y) in combinations(regions[v],2):
             if a==b or records[a]['family']!=records[b]['family']:continue
+            if identity[a] and identity[b] and identity[a]!=identity[b]:continue
             if overlap(x,y)<.8:continue
             if a in ids and b in ids:continue
             records[a]['possible_same_as'].append(b)

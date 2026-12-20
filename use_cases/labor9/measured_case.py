@@ -3,7 +3,8 @@ import re
 from itertools import pairwise
 from .casework_resolution import only, centre
 from .drawing_evidence import usable
-from .source_requirements import NEG, UNCERTAIN, ALT
+from .role_evidence import identity_class
+from .source_requirements import NEG, UNCERTAIN, ALT, hook_caption
 from tools.estimation_casework_geometry import cabinet_specification_depth
 
 DOOR = r'\b(?:door|дверь|דלת)\b'
@@ -143,6 +144,8 @@ def register(obj, views):
     for child,r in obj.records.items():
         box = obj.box(child,v)
         if child==eid or not box or not usable(r):
+            continue
+        if identity_class(obj.elements[child])=='fitting':
             continue
         if not re.search(DOOR,obj.elements[child]['kind']+' '+obj.elements[child]['name'],re.I):
             continue
@@ -301,7 +304,7 @@ def _interior(obj,role,owner,front,width,spans,views):
             if levels[eid]:
                 captions[eid] = labels
                 bays.setdefault(tuple(box[::2]),[]).append(eid)
-        if r['family']=='hanging' and any(re.search(r'крюч|coat hooks?|ווי תלייה',t,re.I) for t in titles):
+        if r['family']=='hanging' and any(hook_caption(t) for t in titles):
             marks = [centre(b) for _,b in obj.matches(inside,r'^[Oo0○]$',box[0],box[2])
                      if box[1]<=centre(b)[1]<=box[3]]
             gaps = [b[0]-a[0] for a,b in pairwise(sorted(marks))]

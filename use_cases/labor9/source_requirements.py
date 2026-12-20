@@ -35,6 +35,12 @@ def terms(text):
     return tuple(sorted({x['id'] for x in lookup(text,calculation=True)}))
 
 
+def hook_caption(text):
+    """A literal hook specification is not evidence of a clothes rail."""
+    return ("hardware.coat_hook" in terms(text)
+            and not re.search(NEG+'|'+UNCERTAIN+'|'+ALT,text,re.I))
+
+
 def clauses(evidence):
     for section,key in [('sheet_text','sheet'),('context','context')]:
         for i,src in enumerate(evidence[section]):

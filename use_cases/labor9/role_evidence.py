@@ -27,6 +27,23 @@ def accessory(el):
     return (contains(RUNNERS,kind) or contains(RUNNERS,name)) and not (
         contains(FRONT,kind) or contains(FRONT,name) or contains(BODY,kind))
 
+# Physical identity is narrower than a routing family. "Unknown" on both
+# sides is not enough to equate a fitting with the board that carries it.
+FITTING = (r'\b(?:hardware|fittings?|hinges?|gas[ -]?(?:springs?|lifts?)|handles?|'
+           r'фурнитур\w*|петл(?:я|и|ю|ей|ям|ями|ях)|ручк\w*|газлифт\w*|פרזול|ציר(?:ים)?|ידית|ידיות|בוכנ(?:ה|ות))\b')
+
+
+def identity_class(el):
+    """Only distinguish explicit hosts and hardware. Unknowns still require review."""
+    for text in (el.get("kind",""),el.get("name","")):
+        head = subject(text)
+        if contains(FITTING,head) or contains(RUNNERS,head):
+            return "fitting"
+        if contains(FRONT,head) or contains(BODY,head) or contains(DRAWER,head) or contains(SHELF,head):
+            return "carrier"
+    return None
+
+
 def named_family(el,identify):
     # Consider a finish or fitting only after both head nouns.
     for text in (el.get('kind',''),el['name']):

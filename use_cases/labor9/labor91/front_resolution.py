@@ -3,6 +3,7 @@ from collections import Counter
 import re
 
 from ..lab import require
+from ..source_requirements import hook_caption, terms
 from ..routing_evidence import kind
 from .enrichment import area, intersection, same, DOORTEXT, DRAWER
 from .layers import assembly
@@ -43,6 +44,31 @@ def _owners(data, frames, row):
                 yield eid,e,region
 
 
+def _hook_owner(data, row, labels):
+    """Resolve a rail proposal only against its own labelled, counted hook row."""
+    ref, view = row["label"], row["view"]
+    if not ref or ref not in labels or labels[ref][0]!=view:
+        return
+    text = labels[ref][2]
+    if (not hook_caption(text) or "hardware.wardrobe_rail" in terms(text)
+            or re.search(r"\b(?:rails?|rods?|штанг\w*|מוט(?:ות)?)\b",text,re.I)):
+        return
+    owners = []
+    for eid,e in data["elements"].items():
+        if (kind(e)!="coat_hook" or e["scope"]!="make" or e["possible_same_as"]
+                or e["existence"]!="confirmed" or e["purpose"]!="confirmed"):
+            continue
+        count = data["assumptions"].get(e["role"]+".count",{})
+        details = count.get("details",{})
+        if (count.get("basis")=="regular_row_at_hook_caption" and details.get("view")==view
+                and count.get("working")==len(details.get("marks",()))>0
+                and any(c["view"]==view and c["ref"]==ref and c["placement"]=="inside"
+                        for c in e["evidence"]["captions"])):
+            owners.append(eid)
+    if len(owners)==1:
+        return owners[0]
+
+
 def integrate(data, frames, fields, add, pending, reading, scans):
     require(reading["package"]==data["source"]["package"],"foreign Front package")
     result = []
@@ -58,6 +84,10 @@ def integrate(data, frames, fields, add, pending, reading, scans):
             continue
         if v not in frames:
             row["reason"]="non_elevation"
+            continue
+        if role=="rail" and (hooks := _hook_owner(data,row,labels)):
+            row.update(source_role=role,role="hook",owner=hooks,status="component",
+                       basis="registered_hook_row")
             continue
         if role in FIELD_ROLES:
             matches = []
