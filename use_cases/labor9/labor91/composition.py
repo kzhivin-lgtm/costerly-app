@@ -471,6 +471,74 @@ def _specified_rail(g, blocks, add):
             "Item caption specifies a rail. Verify its placement and quantity.")
 
 
+def _labelled_glazing(g, blocks, add):
+    """Only fill missing glass recipes with a printed, localized witness.
+    A pane, a tray and a reflective lining are different cost carriers."""
+    import re
+    from .parts import _sheet
+    from .projection import pixels
+    from .motion import NEGATIVE
+    from .enrichment import same
+    labels = {k:(v,q,t) for k,v,q,t in g.get("evidence",{}).get("labels",[])}
+    types = {"glass_shelf":(r"glass|стекл|זכוכית",r"shel(?:f|ves)|полк|מדף|מדפי","glass_panel"),
+             "mirror":(r"mirror|зеркал|מראה",r"back|задн|גב","mirror_glass")}
+    for bid,b in blocks.items():
+        if b["family"]!="display_cabinet" or len(b["roots"])!=1:
+            continue
+        root, = b["roots"]
+        env = b["envelope"]
+        if not all(env.get(k,{}).get("mm") for k in ("width","depth","height")):
+            continue
+        for kind,(material,part,recipe) in types.items():
+            if any(p["role"]==recipe or (kind=="glass_shelf" and p["role"]=="fixed_open_shelf")
+                   for p in b["parts"]):
+                continue
+            rows = [r for r in g.get("front_components",[]) if r["role"]==kind and r["owner"]==root
+                    and r["contour"] and r["label"] in labels]
+            if len({r["view"] for r in rows})!=1:
+                continue
+            v = rows[0]["view"]
+            outer = b["outlines"].get(v)
+            if not outer or v not in g["frames"]:
+                continue
+            scale = env["width"]["mm"]/(outer[2]-outer[0])
+            if abs((outer[3]-outer[1])*scale/env["height"]["mm"]-1)>.05:
+                continue
+            used = []
+            for row in rows:
+                ref = row["label"]
+                view,region,text = labels[ref]
+                if (view!=v or re.search(NEGATIVE,text,re.I) or not re.search(material,text,re.I)
+                        or not re.search(part,text,re.I)):
+                    continue
+                z = pixels(g["frames"][v],region,"relative_1000")
+                x,y,r,d = row["box"]
+                if (not z or not x<=(z[0]+z[2])/2<=r or (r-x)<.3*(outer[2]-outer[0])
+                        or any(same(row["box"],box) or k==ref for k,box in used)):
+                    continue
+                refs = [ref,v,*env["width"]["refs"]]
+                width = _working((r-x)*scale,refs,"Panel width scaled within the measured case.")
+                if kind=="glass_shelf":
+                    if (d-y)>.12*(r-x) or not y-.1*(r-x)<=(z[1]+z[3])/2<=d+.1*(r-x):
+                        continue
+                    depth = _shelf_depth(b["parts"],env["depth"])
+                    blank = _sheet(recipe,width,depth,thickness=cb.stock(8),material="clear glass",
+                                   special_processing=True,count_refs=[ref])
+                    reason = "Fixed glass shelf. Verify usable depth, edge finish and assumed 8 mm stock."
+                else:
+                    if not y<=(z[1]+z[3])/2<=d or len(rows)!=1:
+                        continue
+                    lower = [f["box"][1] for f in b["fields"].values() if f["view"]==v and f.get("box")
+                             and f["role"]=="drawer" and f["box"][1]>=d and x<f["box"][0]+.5*(f["box"][2]-f["box"][0])<r]
+                    end = min(lower,default=d)
+                    height = _working((end-y)*scale,refs,"Assume continuous back lining across shelf tiers.")
+                    blank = _sheet(recipe,height,width,thickness=cb.stock(4),material="mirror",count_refs=[ref])
+                    reason = "Mirror back panel. Verify extent behind shelves and assumed 4 mm stock."
+                used.append((ref,row["box"]))
+                blank["front_label"]=ref
+                add(bid,root,[blank],reason)
+
+
 def complete(g, geometry_stage, obj):
     """Extend existing owners. Shared regions have independent IDs, not extra cabinets."""
     original = {b["block_id"]: b for b in obj["blocks"]}
@@ -500,6 +568,7 @@ def complete(g, geometry_stage, obj):
         _interiors(g,bid,b,b["parts"],add)
     _features(g,blocks,add,shared,geometry_stage.get("feature_instances",{}))
     _zone_features(g,blocks,shared)
+    _labelled_glazing(g,blocks,add)
     _shelf_lighting(g,blocks,add)
     _specified_rail(g,blocks,add)
     for scope in [*original.values(),*obj["shared_parts"]]:

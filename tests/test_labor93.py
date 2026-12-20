@@ -60,6 +60,8 @@ def test_group_review_uses_frozen_inputs_and_never_retries(sample,monkeypatch,tm
     monkeypatch.setattr(runtime92.preview,"compile_packet",compile_spy)
     def invoke(stage,body,validate):
         seen.append(stage)
+        if "front:" in stage:
+            return validate({"observations":[]})
         if "understanding" in stage:
             return validate(source)
         assert "OTHER_LABEL" not in str(body)
@@ -78,7 +80,7 @@ def test_group_review_uses_frozen_inputs_and_never_retries(sample,monkeypatch,tm
     assert bool(audit.get("applied")) == (mode=="fix")
     assert roles == (["unknown","overall width"] if mode=="fix" else ["unknown"])
     assert source["measurements"][0]["role"]=="unknown"
-    assert seen == ["labor93_understanding:one","labor93_review:1"]
+    assert sorted(seen)==["labor93_review:1","labor93_understanding:one","labor95_front:one"] and seen[-1]=="labor93_review:1"
 
 
 def test_parallel_understanding_identity_and_single_group(sample,tmp_path):
@@ -97,11 +99,13 @@ def test_parallel_understanding_identity_and_single_group(sample,tmp_path):
         calls.append(stage)
         if "review" in stage:
             return validate({"corrections":[]})
+        if "front:" in stage:
+            return validate({"observations":[]})
         sync.wait()
         return validate(json.loads(provider.messages.create.return_value.content[0].text))
     report = runtime92.build_report(pdf=pdf,registry=facts,inputs=rows,company="company",
                         run="run",user="user",event_id="event",invoke=invoke)
-    assert len(calls)==4 and calls[-1]=="labor93_review:1"
+    assert len(calls)==7 and calls[-1]=="labor93_review:1"
     assert list(report["objects"])==["one","two","three"]
     assert report["review_groups"]==[["one","two","three"]]
 

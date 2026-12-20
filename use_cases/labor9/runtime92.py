@@ -2,18 +2,19 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from . import group_review as review, artifacts
+from . import group_review as review, artifacts, front_ai
+from .labor91 import front_resolution
 from math import isfinite
 
 from use_cases.estimation_progress import report_estimation_stage
 from . import cross_card, detection_input, document_blocks, lab, preview, preview_enabled
 from .labor91 import document, parts_check, pipeline, projection
 
-VERSION = "labor9.4.2"
+VERSION = "labor9.5"
 
 
 def _cards(inputs, company, run, registry, digest):
-    lab.require(preview_enabled() and registry and inputs, "Labor 9.4.2 needs staging and published evidence")
+    lab.require(preview_enabled() and registry and inputs, "Labor 9.5 needs staging and published evidence")
     lab.validate_scope(registry, company_id=company, run_id=run, source_sha256=digest)
     cards, revisions = {}, set()
     for row in inputs:
@@ -59,8 +60,9 @@ def _compile(pdf, entry, raw, signature):
 
 def _resolve(pdf, inputs, batch, compiled, images, company, previous=None):
     packets = {oid: deepcopy(pair[0]) for oid,pair in compiled.items()}
-    projection.bind(packets, images, [pdf])
-    stages = pipeline.run(packets, images=images, workers=WORKERS)
+    projection.bind(packets,images,[pdf],prepared={k:e["native"] for k,e in batch.items()})
+    stages = pipeline.run(packets,images=images,workers=WORKERS,
+                          readings={k:e["front_ai"] for k,e in batch.items()})
     for oid, result in stages.items():
         batch[oid]["result"] = dict(index=compiled[oid][1], stages=dict(result,packet=packets[oid]))
     combined = document_blocks.reconcile(batch)
@@ -74,6 +76,7 @@ def _resolve(pdf, inputs, batch, compiled, images, company, previous=None):
             records[oid] = previous[oid]
             continue
         geometry, bill, item, _ = parts_check.prepare_item(resolved,images[oid],company_id=company,input_row=row)
+        item["objects"][oid]["labor95_front"] = front_resolution.audit(resolved["front"],item["objects"][oid])
         item["objects"][oid]["labor92_source"] = dict(package=packets[oid]["source"]["package"],
                                                       links=resolved["blocks"].get("document",{}))
         item["_accepted"] = artifacts.accepted(geometry,bill,resolved["front"],packets[oid],oid)
@@ -96,6 +99,9 @@ def _settle_changes(resolve,compiled,changes,records,checks):
             before = records[oid][1]["objects"][oid]
             revised = item["objects"][oid]
             lab.require(not before["parts"] or revised["parts"],"review removed all parts")
+            def covered(obj):
+                return {r["index"] for r in obj.get("labor95_front",{}).get("observations",[]) if r.get("part_ids")}
+            lab.require(covered(before)<=covered(revised),"review lost independently located component")
             lab.require(not before["composition_check"]["complete"]
                         or revised["composition_check"]["complete"],"review lost components")
     except (KeyError,ValueError,TypeError) as exc:
@@ -121,6 +127,7 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
     cards = _cards(inputs,company,run,registry,lab.digest(pdf.read_bytes()))
     batch, images, signatures, jobs, raw, compiled = {}, {}, {}, {}, {}, {}
     report_estimation_stage(on_stage,"inputs_ready")
+    visual_jobs = {}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         try:
             for oid,card in cards.items():
@@ -129,14 +136,18 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
                 body = preview.request(pack,meta)
                 signatures[oid] = lab.snapshot_digest(body)
                 jobs[oid] = pool.submit(_understand,invoke,oid,body,pack["evidence"])
+                native = front_ai.planes(pdf,pack,meta)
+                visual_jobs[oid] = pool.submit(front_ai.read,invoke,oid,pack,meta,native)
                 images[oid] = {m["view"]:base64.b64decode(m["png"],validate=True) for m in pack["media"]}
                 batch[oid] = dict(scope=dict(company=company,run=run,user=user,item=oid,quantity=card["quantity"]),
-                                  meta=meta,pack=pack)
+                                  meta=meta,pack=pack,native=native)
             for oid, job in jobs.items():
                 raw[oid] = job.result()
                 compiled[oid] = _compile(pdf,batch[oid],raw[oid],signatures[oid])
+            for oid,job in visual_jobs.items():
+                batch[oid]["front_ai"] = job.result()
         finally:
-            for job in jobs.values():
+            for job in (*jobs.values(),*visual_jobs.values()):
                 job.cancel()
     report_estimation_stage(on_stage,"understanding_ready")
     records = _resolve(pdf,inputs,batch,compiled,images,company)
@@ -186,7 +197,9 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
     for oid,(_,item,_) in records.items():
         obj = item["objects"][oid]
         omitted = omissions[oid]
-        if omitted or obj["production_check"]["pending"]:
+        if obj["labor95_front"].get("cost_unknown"):
+            checks[oid]["cost_unknown"] = True
+        if omitted or obj["production_check"]["pending"] or obj["labor95_front"]["pending"]:
             checks[oid].update(pending=True,omitted=omitted)
         obj["labor93_review"] = checks[oid]
     report, _ = document.combine([(item,row) for _,item,row in records.values()],

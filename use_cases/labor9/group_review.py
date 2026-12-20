@@ -164,6 +164,9 @@ def request(ids, batch, images, raw, objects):
                        resolved_sizes={k:d.get("mm") for k,d in list(p["dimensions"].items())[:32]},
                        projection_count=len(images[oid]), omitted=omissions(oid,ids,batch,images,raw),
                        provisional_dimensions=obj.get("geometry_review",[])[:18],
+                       independent_front=[[r["view"],r["role"],r.get("reason"),r["cue"][:80]]
+                                          for r in obj.get("labor95_front",{}).get("observations",[])
+                                          if r["status"]=="pending"][:MAX_ELEMENTS],
                        missing_components=obj.get("composition_check",{}).get("gaps",[])[:12],
                        production=[[x["element"],x["view"],x["role"],x["finish"]]
                                    for x in result.get("production",[]) if x["view"] in views],

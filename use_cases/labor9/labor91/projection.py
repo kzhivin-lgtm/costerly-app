@@ -60,7 +60,7 @@ def extract_planes(doc,p,frames):
     return result
 
 
-def bind(packets,images,paths):
+def bind(packets,images,paths,*,prepared=None):
     by_document=defaultdict(list)
     for name,p in packets.items():
         by_document[p['source']['document']].append(name)
@@ -77,7 +77,9 @@ def bind(packets,images,paths):
                 frames={v:row['frame'] for v,row in p['views'].items()
                         if row['projection'] in ELEVATION_PROJECTIONS and row['content']!='Context'
                         and row.get('frame',{}).get('frame')}
-                native=extract_planes(doc,p,frames)
+                source = (prepared or {}).get(name)
+                native = ({v:source[v] for v in frames} if source is not None
+                          else extract_planes(doc,p,frames))
                 maps={}
                 for v,m in native.items():
                     maps[v]=dict(origin=m['origin'],scale=1.5,sha256=p['evidence']['images'][v],

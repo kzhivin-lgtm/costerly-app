@@ -85,13 +85,19 @@ def test_loss_before_ids_reaches_the_cost_audit(monkeypatch, mode, roles):
 
 @pytest.mark.parametrize("label", ["Door", "דלת", "Дверь"])
 @pytest.mark.parametrize("confirmed", [False, True])
-def test_same_leaf_inventory_after_body_confirmation(label, confirmed):
+@pytest.mark.parametrize("grouped",[False,True])
+def test_same_leaf_inventory_after_body_confirmation(label, confirmed, grouped):
     import numpy as np
     from use_cases.labor9.drawing_evidence import Evidence
 
     boxes = {"unit":[0,0,1000,1000], "L":[0,0,500,920], "R":[500,0,1000,920]}
     dims = {"width":("unit","x",0,100), "height":("unit","y",0,200),
             "inner":("unit","y",4,184), "left":("L","x",1,50), "right":("R","x",50,99)}
+    if grouped:
+        boxes.pop("R")
+        boxes["L"]=[0,0,1000,920]
+        dims["right"]=("L","x",50,99)
+        dims["subtotal"]=("L","x",1,99)
     elements = [dict(id=k, name="Cabinet" if k=="unit" else label, kind="panel",
                      scope="make", regions=[dict(view="v",box=b)]) for k,b in boxes.items()]
     spans = {k:dict(axis=a,lo=l,hi=r,mm=(r-l)*10,view="v") for k,(_,a,l,r) in dims.items()}
@@ -109,6 +115,12 @@ def test_same_leaf_inventory_after_body_confirmation(label, confirmed):
     if confirmed:
         assert obj.bind("cabinet","height",2000,["height"],"existing")
     measured_case.register(obj,{"v":dict(clip=[0,0,100,200],page=3)})
+    if grouped:
+        assert len(obj.facts["cells"]["door.L"])==2
+        assert obj.facts["choices"]["door.L.count"]["working"]==2
+        assert obj.ledger["subtotal"]["status"]=="unresolved"
+        assert [obj.e["dimensions"][c["width_ref"]]["mm"] for c in obj.facts["cells"]["door.L"]]==[490,490]
+        return
     assert set(obj.facts["cells"]) == {"door.L","door.R"}
     assert obj.e["dimensions"]["cabinet.depth"]["mm"] == 450
     assert obj.e["dimensions"]["door.R.front_width"]["mm"] == 490

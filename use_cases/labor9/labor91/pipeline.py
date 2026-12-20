@@ -71,14 +71,14 @@ def prepare(p,u,stage):
     return data
 
 
-def run_item(p,context,images=None):
+def run_item(p,context,images=None,reading=None):
     u=understand(p,context)
-    f=front.build(prepare(p,u,'front'),images)
+    f=front.build(prepare(p,u,'front'),images,reading)
     b=blocks.build(prepare(p,u,'blocks'),f)
     return dict(understanding=u,front=f,blocks=b)
 
 
-def run(packets,*,workers=1,images=None):
+def run(packets,*,workers=1,images=None,readings=None):
     """Only independent items run concurrently, with file context frozen first."""
     by_doc=defaultdict(list)
     for p in packets.values():
@@ -89,7 +89,8 @@ def run(packets,*,workers=1,images=None):
     contexts={doc:project.classify(group) for doc,group in by_doc.items()}
     def one(key):
         p=packets[key]
-        return key,run_item(p,contexts[p['source']['document']],images[key] if images is not None else None)
+        return key,run_item(p,contexts[p['source']['document']],images[key] if images is not None else None,
+                            readings[key] if readings is not None else None)
     if workers==1:
         return dict(map(one,sorted(packets)))
     with ThreadPoolExecutor(max_workers=workers) as pool:

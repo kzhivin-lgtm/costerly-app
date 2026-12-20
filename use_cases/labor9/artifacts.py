@@ -71,6 +71,21 @@ def publish_inputs(records, batch, output):
                     continue
                 if box := _box(front["placements"].get(fid),frame,region,view):
                     faces.append(dict(view_id=vid,bbox_px=box,role=link["role"],candidate_id=fid))
+            # Keep the same two downloadable layers. Supplemental components
+            # are drawn only when they reached a bill, never a rejected guess.
+            seen = set()
+            for component in item["objects"][oid].get("labor95_front",{}).get("observations",[]):
+                if (component["view"]!=vid or component["status"]!="component" or not component.get("part_ids")
+                        or component["role"] not in ("mirror","glass_shelf","glass_panel","glass_box",
+                                                    "support_leg","internal_shelf","plinth","partition")):
+                    continue
+                key = (component["role"],tuple(component["box"]))
+                if key in seen:
+                    continue
+                seen.add(key)
+                if box := _box(component["box"],frame,region,view):
+                    faces.append(dict(view_id=vid,bbox_px=box,role=component["role"],
+                                      candidate_id="component-"+str(component["index"])))
             for bid,outlines in data["outlines"].items():
                 if box := _box(outlines.get(vid),frame,region,view):
                     blocks.setdefault(bid,[]).append(dict(view_id=vid,bbox=box))
@@ -80,9 +95,9 @@ def publish_inputs(records, batch, output):
                         box = _box(observed["box"],dict(width=1000,height=1000),region,view)
                         if box:
                             blocks.setdefault(bid,[]).append(dict(view_id=vid,bbox=box))
-        if faces or blocks:
+        if batch[oid]["meta"]["crop_frames"]:
             result["understanding"][oid] = dict(name=row["input_payload"]["object"]["object_name"])
-            result["objects"][oid] = dict(marked_layers_only=True,front=dict(faces=faces),
+            result["objects"][oid] = dict(front=dict(faces=faces),
                 planner=dict(blocks=[dict(id=k,appearances=v) for k,v in blocks.items()]))
     if result["objects"]:
         geometry = output / "geometry"

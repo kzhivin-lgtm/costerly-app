@@ -19,6 +19,12 @@ _FRONT_STYLES = {
     "mirror": ("Mirrors", "#6A40B3"),
     "fixed_open_shelf": ("Open shelves", "#B45309"),
     "support_leg": ("Legs", "#007495"),
+    "glass_shelf": ("Glass shelves", "#007495"),
+    "glass_panel": ("Glass panels", "#007495"),
+    "glass_box": ("Glass boxes", "#007495"),
+    "internal_shelf": ("Internal shelves", "#B45309"),
+    "plinth": ("Plinths", "#59636F"),
+    "partition": ("Partitions", "#59636F"),
 }
 _SURFACE_STYLES = {
     "worktop_surface": ("Worktop surfaces", "#B05A16"),

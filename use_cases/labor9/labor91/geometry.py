@@ -102,6 +102,14 @@ def _envelope(g, block, fields, boxes, notes):
     width = _by_role(g, eid, "width", "body_span", "run_span", "plan_width", "zone_width")
     height = _by_role(g, eid, "height") or _height_chain(g, role)
     depth = _by_role(g, eid, "depth")
+    if not depth and family in CASEWORK and len(g["blocks"])==1:
+        from ..measured_case import depth_note
+        labels = [(k,t) for k,v,_,t in g.get("evidence",{}).get("labels",[]) if v in boxes]
+        note = depth_note(["p1 "+t for _,t in labels],{1})
+        if note:
+            refs = [labels[int(s["source_id"].split(".")[1].split(":")[0])][0] for s in note["sources"]]
+            depth = dict(dimension(note["value_mm"],"printed_dimension",refs),
+                         includes_fronts=note["includes_fronts"])
     if depth and g["dimensions"].get(role+".depth",{}).get("includes_fronts"):
         depth["includes_fronts"] = True
     if family == "standard":
@@ -241,7 +249,14 @@ def _face_dimensions(g, block, f, scales):
                 for a,k in enumerate(("width","height"))}
     result = {}
     root, = block["roots"]
+    cells = g["elements"].get(f["owner"],{}).get("cells",[])
+    refs = [c["width_ref"] for c in cells if c.get("width_ref") and c.get("view")==vid
+            and c["unit"]=="package_pixels" and list(c["box"])==list(box)]
+    if len(refs)==1 and (leaf := _size(g,refs[0],f["owner"])):
+        result["width"] = leaf
     for axis,key in enumerate(("width","height")):
+        if key in result:
+            continue
         if (d := _by_role(g, root, "front_"+key)) and _span(box,axis) >= .9*_span(outline,axis):
             result[key] = d
             continue

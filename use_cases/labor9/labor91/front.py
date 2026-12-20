@@ -50,7 +50,7 @@ def annotations(data):
                 finishes=data['attributes']['finish'])
 
 
-def evidence_fields(data,images):
+def evidence_fields(data,images,reading=None):
     elements=data['elements']
     views=data['islands']
     obs=data['observations']
@@ -170,10 +170,14 @@ def evidence_fields(data,images):
         scanned,revisions=read(data,images,fields,add,pending,maps,details)
         from .enrichment import relate_details
         relate_details(data,maps,images,details)
+    independent = None
+    if reading is not None:
+        from .front_resolution import integrate
+        independent = integrate(data,maps,fields,add,pending,reading,scanned)
     # Supplemental fields must not renumber the original fields on a replay.
-    keys=sorted(fields,key=lambda k:(fields[k]['sources'][0][0]=='nested_panel',fields[k]['sources'][0][0] in ('repeated_pull','registered_row','labelled_closed_face','labelled_inside','labelled_in_bay'),k))
+    keys=sorted(fields,key=lambda k:(fields[k]['sources'][0][0]=='front_ai',fields[k]['sources'][0][0]=='nested_panel',fields[k]['sources'][0][0] in ('repeated_pull','registered_row','labelled_closed_face','labelled_inside','labelled_in_bay'),k))
     ordered={'F'+str(i+1):fields[k] for i,k in enumerate(keys)}
-    return ordered,pending,scanned,revisions,maps,details
+    return ordered,pending,scanned,revisions,maps,details,independent
 
 
 def group_fields(data,fields):
@@ -191,9 +195,9 @@ def group_fields(data,fields):
     return result
 
 
-def build(data,images=None):
+def build(data,images=None,reading=None):
     require(data['stage']=='front','wrong stage')
-    fields,issues,scanned,revisions,maps,details=evidence_fields(data,images)
+    fields,issues,scanned,revisions,maps,details,independent=evidence_fields(data,images,reading)
     placements={}
     for fid,f in fields.items():
         box=pixels(maps.get(f['view']),f['box'],f['unit'])
@@ -239,6 +243,8 @@ def build(data,images=None):
                 pending=issues,**annotations(data))
     # Keep the source-level observations for audit. This is the resolved
     # separation used by Blocks, including contents spanning several leaves.
+    if independent is not None:
+        result['independent']=independent
     result['separation']=physical.separate(data,images,result)
     from . import contents
     result['contents']=contents.classify(data,images,result)

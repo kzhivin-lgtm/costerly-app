@@ -1,4 +1,4 @@
-"""Labor 9.4.2 staging launch, immutable evidence and versioned reopening, without providers."""
+"""Labor 9.5 staging launch, immutable evidence and versioned reopening, without providers."""
 import json
 from concurrent.futures import Future
 from copy import deepcopy
@@ -94,12 +94,27 @@ def test_invalid_batch_stops_before_any_request(sample,case,monkeypatch,tmp_path
 def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,monkeypatch,tmp_path):
     from use_cases.cycle_facts import storage
     client,_,blob,facts,provider,_ = sample
+    from use_cases import estimation_overlay_runtime as overlays
+    from use_cases.estimation_overlay_pdf import build_overlay_pdfs
+    from ui.object_detail_view import overlay_controls_html
+    from pathlib import Path
+    published = {}
+    def publish(directory, **kw):
+        root = Path(directory.name)
+        result = json.loads((root/"output/result.json").read_text())
+        views = json.loads((root/"output/geometry/estimation-offline-all-islands-evidence.json").read_text())
+        for oid,layer,pdf in build_overlay_pdfs((root/"source.pdf").read_bytes(),result,views["documents"]["document"]):
+            published[kw["revision"],oid,layer] = pdf
+        directory.cleanup()
+    monkeypatch.setattr(overlays,"queue_overlay_pdfs",publish)
     events, requests = [], []
     artifact = tmp_path/"saved"
     raw = json.loads(provider.messages.create.return_value.content[0].text)
     def invoke(stage,body,validate):
         requests.append(stage)
         assert "OTHER_LABEL" not in str(body)
+        if "front:" in stage:
+            return validate({"observations":[]})
         return validate({"corrections":[]}) if "review" in stage else validate(raw)
     monkeypatch.setattr(pc,"_request_provider",lambda *a,**kw:invoke)
     monkeypatch.setattr(pc,"_reports",lambda *a:events[-1:])
@@ -113,13 +128,17 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor9.4.2" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor9.5" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
-    assert "local_replay" not in report and "overlay_revision" not in report
-    assert events[0]["prompt_version"] == "labor9.4.2"
+    assert "local_replay" not in report and report["overlay_revision"]
+    assert events[0]["prompt_version"] == "labor9.5"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))
+    controls = overlay_controls_html(restored["overlay_revision"],"one")
+    for layer in ("front","block"):
+        assert f'data-overlay-layer="{layer}"' in controls
+        assert published[restored["overlay_revision"],"one",layer].startswith(b"%PDF")
     assert pc.run_parts_check_for_estimate(**args) == restored
     with pc._running_report(("company","run","estimate")):
         with pytest.raises(RuntimeError,match="already being calculated"):
@@ -127,7 +146,7 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     with pytest.raises(ValueError,match="another calculation version"):
         pc.run_parts_check_for_estimate(**dict(args,labor92_user=None))
     assert json.loads(pc.load_parts_check(**key)["payload"]) == restored
-    assert requests == ["labor93_understanding:one","labor93_review:1"] and len(events)==1
+    assert sorted(requests)==["labor93_review:1","labor93_understanding:one","labor95_front:one"] and requests[-1]=="labor93_review:1" and len(events)==1
     artifact.write_bytes(b"{}")
     with pytest.raises(ValueError,match="changed"):
         pc.load_parts_check(**key)

@@ -33,6 +33,52 @@ def _depth(obj,role,page):
                 obj.e['dimensions'][role+'.depth']['page']=page
 
 
+def _dimensioned_body(obj, views, eid, role):
+    """An outer rectangle with two separate aligned dimension lines can establish
+    a case even without doors. Ignore inner frames and ambiguous projections."""
+    if (obj.ids or obj.e['dimensions'] or obj.records[eid].get('purpose')!='confirmed'
+            or obj.records[eid].get('existence')!='confirmed'):
+        return
+    matches = []
+    for v,view in views.items():
+        region = obj.box(eid,v)
+        if not region or obj.z['roles'][v]!='elevation' or not view.get('lines'):
+            continue
+        x,y,r,b = view['clip']
+        cx,cy = centre(region)
+        for rect in set(map(tuple,view.get('quads',[]))):
+            l,t,u,d = rect
+            if not (l<x+cx*(r-x)/1000<u and t<y+cy*(b-y)/1000<d):
+                continue
+            if not (l<u and t<d and any(l<=a<c<=u and t<=h<j<=d and (a,h,c,j)!=rect
+                                     for a,h,c,j in view['quads'])):
+                continue
+            refs = []
+            for axis,rx in enumerate((r'width|ширин|רוחב',r'height|высот|גובה')):
+                start,end = rect[axis::2]
+                transverse = 1-axis
+                lines = [q[transverse] for q in view['lines'] if
+                         abs(q[transverse]-q[transverse+2])<.4 and
+                         abs(min(q[axis::2])-start)<.6 and abs(max(q[axis::2])-end)<.6 and
+                         not rect[transverse]<=q[transverse]<=rect[transverse+2]]
+                key = only(k for k,(box,_,mm) in view.get('readings',{}).items()
+                    if box and mm and mm>0 and k in obj.proposals and obj.proposals[k]['element']==eid
+                    and obj.proposals[k]['status']=='usable' and obj.ledger[k]['status']=='unresolved'
+                    and re.search(rx,obj.proposals[k]['role'],re.I)
+                    and abs(centre(box)[axis]-(start+end)/2)<.12*(end-start)
+                    and any(abs(centre(box)[transverse]-line)<2*min(box[2]-box[0],box[3]-box[1])
+                            for line in lines))
+                if key:
+                    refs.append(key)
+            if len(set(refs))==2 and abs((u-l)/(d-t)*obj.read[refs[1]][3]/obj.read[refs[0]][3]-1)<.025:
+                matches.append((v,refs))
+    if len(matches)==1 and obj.promote(eid,role):
+        v,refs = matches[0]
+        for axis,k in zip(('width','height'),refs):
+            obj.bind(role,axis,obj.read[k][3],[k],'aligned_case_dimensions')
+        _depth(obj,role,views[v]['page'])
+
+
 def register(obj, views):
     owners = [k for k,r in obj.records.items() if r['family'] in ('storage','cabinet')
               and r['scope'] in ('make','review')]
@@ -52,6 +98,7 @@ def register(obj, views):
     v = only(v for v in views if obj.z['roles'][v]=='elevation' and obj.box(eid,v)
              and obj.matches(v,DOOR) and any(s['view']==v for s in spans.values()))
     if not v:
+        _dimensioned_body(obj,views,eid,role)
         return
     local = {k:s for k,s in spans.items() if s['view']==v and s.get('mm',0)>0
              and (obj.ledger[k]['status']=='unresolved' or
@@ -89,7 +136,7 @@ def register(obj, views):
     _depth(obj,role,views[v]['page'])
     if 'plinth' in obj.ids and obj.matches(v,r'צוקל|цокол|plinth|toe.?kick'):
         obj.e['parents'].setdefault('plinth',role)
-    _interior(obj,role,eid,v,w,spans)
+    _interior(obj,role,eid,v,w,spans,views)
     # A model region locates a label. Only measured endpoints establish
     # leaf width and the continuous row inside the overall dimension.
     leaves = []
@@ -99,20 +146,25 @@ def register(obj, views):
             continue
         if not re.search(DOOR,obj.elements[child]['kind']+' '+obj.elements[child]['name'],re.I):
             continue
-        label = only(k for k,b in obj.matches(v,DOOR,box[0],box[2]) if box[1]<=centre(b)[1]<=box[3])
-        if not label:
+        # One proposal can cover an entire bank. Bind each distinct caption
+        # to its own dimension endpoints. A span across two captions is a subtotal.
+        labels = {k for k,b in obj.matches(v,DOOR,box[0],box[2]) if box[1]<=centre(b)[1]<=box[3]}
+        if not labels:
+            continue
+        matched = {}
+        factor = 1000/obj.gray(v).shape[1]
+        for key,s in local.items():
+            if (s['axis']!='x' or obj.proposals[key]['element']!=child
+                    or abs(scale(key)/scale(w)-1)>=.03
+                    or not local[w]['lo']-.5<=s['lo']<s['hi']<=local[w]['hi']+.5):
+                continue
+            l,right = pixels(s)
+            label = only(k for k,_ in obj.matches(v,DOOR,l*factor,right*factor))
+            if label in labels:
+                matched.setdefault(label,[]).append(key)
+        if labels!=matched.keys() or any(len(keys)!=1 for keys in matched.values()):
             return
-        def aligned(s):
-            l,r = pixels(s)
-            # A dimension spanning two door captions is not a leaf width.
-            factor = 1000/obj.gray(v).shape[1]
-            return only(k for k,_ in obj.matches(v,DOOR,l*factor,r*factor))==label
-        key = only(k for k,s in local.items() if s['axis']=='x' and obj.proposals[k]['element']==child
-                   and aligned(s) and abs(scale(k)/scale(w)-1)<.03
-                   and local[w]['lo']-.5<=s['lo']<s['hi']<=local[w]['hi']+.5)
-        if not key:
-            return
-        leaves.append((local[key]['lo'],child,key))
+        leaves.extend((local[k]['lo'],child,k) for k, in matched.values())
     leaves.sort()
     if len(leaves)<2 or any(abs(local[a]['hi']-x)>.5 for (_,_,a),(x,_,_) in pairwise(leaves)):
         return
@@ -137,11 +189,14 @@ def register(obj, views):
         if not obj.promote(child,name,role):
             continue
         left,right = pixels(local[k])
-        obj.bind(name,'front_width',local[k]['mm'],[k],'labelled_leaf')
-        obj.facts.setdefault('cells',{})[name]=[dict(row=1,column=col,view=v,unit='package_pixels',
-            box=[left,top,right,bottom],height_ref=role+'.front_height',status='inferred',
-            motion='hinged' if hinged else 'unknown')]
-        obj.choice(name+'.count',1,'count',[k,inner],'labelled_leaf_in_dimension_chain',
+        cells = obj.facts.setdefault('cells',{}).setdefault(name,[])
+        axis = 'front_width' if sum(c==child for _,c,_ in leaves)==1 else 'front_width_'+str(col)
+        obj.bind(name,axis,local[k]['mm'],[k],'labelled_leaf')
+        cells.append(dict(row=1,column=col,view=v,unit='package_pixels',
+            box=[left,top,right,bottom],height_ref=role+'.front_height',width_ref=name+'.'+axis,
+            status='inferred',motion='hinged' if hinged else 'unknown'))
+        obj.choice(name+'.count',len(cells),'count',[inner,*[ref for _,c,ref in leaves if c==child]],
+                   'labelled_leaf_in_dimension_chain',
                    motion_refs=[ref for ref,_ in obj.matches(v,HINGE)] if hinged else [])
 
 
@@ -156,7 +211,7 @@ def _shelf_rows(labels):
     return rows
 
 
-def _interior(obj,role,owner,front,width,spans):
+def _interior(obj,role,owner,front,width,spans,views):
     # Group separate shelf labels by bay. A second view never contributes extra doors.
     inside = only(r['view'] for r in obj.elements[owner]['regions'] if r['view']!=front)
     if not inside:
@@ -192,6 +247,28 @@ def _interior(obj,role,owner,front,width,spans):
                     and obj.promote(eid,'coat_hook.'+eid,role)):
                 obj.choice('coat_hook.'+eid+'.count',len(marks),'count',[],
                            'regular_row_at_hook_caption',view=inside,marks=marks)
+    # Prefer a unique measured clear opening around the printed shelf
+    # caption to approximate model boxes. Clear openings exclude dividers.
+    registered = {}
+    if bays and inside in views:
+        clip = views[inside]['clip']
+        factor = 1000/(clip[2]-clip[0])
+        for ids in bays.values():
+            for eid in ids:
+                centers = [centre(obj.labels[k][1])[0] for k in levels[eid]]
+                key = only(k for k,s in spans.items() if s['view']==inside and s['axis']=='x'
+                           and obj.proposals[k]['element'] in (owner,eid)
+                           and obj.ledger[k]['status']=='unresolved' and 0<s['mm']<spans[width]['mm']
+                           and all((s['lo']-clip[0])*factor<x<(s['hi']-clip[0])*factor for x in centers))
+                if key:
+                    registered.setdefault(key,[]).append(eid)
+        bands = sorted((spans[k]['lo'],spans[k]['hi'],k) for k in registered)
+        if (len(bands)>1 and sum(map(len,registered.values()))==sum(map(len,bays.values()))
+                and all(0<=b[0]-a[1]<.12*(bands[-1][1]-bands[0][0]) for a,b in pairwise(bands))
+                and .9<=sum(spans[k]['mm'] for k in registered)/spans[width]['mm']<1):
+            edges = [bands[0][0], *[(a[1]+b[0])/2 for a,b in pairwise(bands)],bands[-1][1]]
+            bays = {((x-clip[0])*factor,(r-clip[0])*factor):registered[k]
+                    for (x,r),(_,_,k) in zip(pairwise(edges),bands)}
     groups = sorted(bays)
     if len(groups)<2 or any(abs(a[1]-b[0])>20 for a,b in pairwise(groups)):
         return

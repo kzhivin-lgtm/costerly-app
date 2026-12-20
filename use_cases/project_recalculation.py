@@ -75,7 +75,7 @@ def _read_reviewed_inputs(client, company_id, run_id, estimate_id, objects):
     payload = load_estimation_original(client=client, company_id=company_id, stored=original)
     from use_cases.labor9 import preview_enabled
     version = report.get("estimation_version") or (events[0].get("prompt_version") if events else None)
-    pilot = preview_enabled() and version in ("labor9.2","labor9.3","labor9.4", "labor9.4.1", "labor9.4.2")
+    pilot = preview_enabled() and version in ("labor9.2","labor9.3","labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5")
     return dict(**({"labor92_replay":True} if pilot else {}), file_name=runs[0]["file_name"], file_bytes=payload, saved_inputs=inputs,
                 saved_ocr=package, company_id=company_id, run_id=run_id)
 
