@@ -9,11 +9,11 @@ from use_cases.estimation_progress import report_estimation_stage
 from . import cross_card, detection_input, document_blocks, lab, preview, preview_enabled
 from .labor91 import document, parts_check, pipeline, projection
 
-VERSION = "labor9.5.1"
+VERSION = "labor9.5.2"
 
 
 def _cards(inputs, company, run, registry, digest):
-    lab.require(preview_enabled() and registry and inputs, "Labor 9.5.1 needs staging and published evidence")
+    lab.require(preview_enabled() and registry and inputs, "Labor 9.5.2 needs staging and published evidence")
     lab.validate_scope(registry, company_id=company, run_id=run, source_sha256=digest)
     cards, revisions = {}, set()
     for row in inputs:
