@@ -992,7 +992,7 @@ def _render_objects_table_content(
     )
     data = _data_with_progress(screen_state.data, estimate_id)
     plan = data.get("material_plan") or {}
-    if plan.get("calculation_version") in ("labor9.2", "labor9.3", "labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5"):
+    if plan.get("calculation_version") in ("labor9.2", "labor9.3", "labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1"):
         from use_cases.labor9 import preview_enabled
         if preview_enabled():
             audit = plan.get("labor92_check") or {}
