@@ -41,10 +41,11 @@ owner to forward an email. Continue monitoring each corrected candidate. A
 pending or failed check never permits publication. This uses existing GitHub
 checks and the publisher, without a separate notification or monitoring system.
 
-Detection deployment titles use the subject of the exact commit promoted to
-main. Before pushing a release candidate, verify that its subject starts with
-`Detection <version>:` followed by a short description. Keep the release subject
-on the commit sent to the gate if a report or other documentation is included.
+For combined Labor and Detection deployments, use the release commit subject
+`Labor <version> · Detection <version> · <short description>` on the candidate
+and on staging. Verify both version numbers before pushing. Detection-only
+releases keep their existing `Detection <version>:` subject. Keep the same
+release subject when documentation is included.
 
 Owner scope rule,21November2026: during interface construction, add only the
 requested UI. Do not introduce unrequested notices, warnings, status badges,

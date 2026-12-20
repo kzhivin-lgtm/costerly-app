@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from agents.detection_version import DETECTION_1117
 import hashlib
 import os
 import re
@@ -133,12 +132,16 @@ class CoordinateOCR:
     """Overlap bounded local CPU work with the existing OCR request pipeline."""
 
     def __init__(self) -> None:
+        # Docker runs prefetch_models before the application package is copied.
+        from agents.detection_version import DETECTION_1117
+
+        self._detection_1117 = DETECTION_1117
         self.directory = Path(os.getenv("DETECTION_COORDINATE_OCR_MODEL_DIR", "/opt/costerly-models/detection-ocr"))
         self.enabled = os.getenv("DETECTION_COORDINATE_OCR_ENABLED", "1") == "1"
         self.available = all((self.directory / _model_name(task)).is_file() for task in _MODELS)
         self.pending: dict[Future, int] = {}
         self.skipped: list[int] = []
-        if not DETECTION_1117:
+        if not self._detection_1117:
             self.timings = {}
 
     def submit(self, page_number: int, page_bytes: bytes) -> None:
@@ -148,7 +151,7 @@ class CoordinateOCR:
             self.skipped.append(page_number)
             return
         try:
-            if DETECTION_1117:
+            if self._detection_1117:
                 future = _POOL.submit(read_page_labels, page_bytes, self.directory)
             else:
                 queued = time.perf_counter()
@@ -175,14 +178,14 @@ class CoordinateOCR:
         if not self.enabled or not self.available:
             return [], {"status": "disabled" if not self.enabled else "models_unavailable"}
         frames = {page["page_number"]: page.get("dimensions") or {} for page in pages}
-        if DETECTION_1117:
+        if self._detection_1117:
             done, pending = wait(self.pending, timeout=_MAX_WAIT_SECONDS)
             missing = {self.pending[future]: "timeout" for future in pending}
         else:
             done, pending = wait(self.pending, timeout=0 if ready_only else _MAX_WAIT_SECONDS)
             missing = {self.pending[future]: "not_ready" if ready_only else "timeout" for future in pending}
         missing.update({page: "capacity" for page in self.skipped})
-        if DETECTION_1117:
+        if self._detection_1117:
             for future in pending:
                 future.cancel()
         else:
@@ -211,7 +214,7 @@ class CoordinateOCR:
                 if bbox["bottom_right_x"] > bbox["top_left_x"] and bbox["bottom_right_y"] > bbox["top_left_y"]:
                     labels.append({**row, "page_number": page, "bbox": bbox})
             completed.append(page)
-        if DETECTION_1117:
+        if self._detection_1117:
             return labels, {
                 "engine": _ENGINE_NAME,
                 "status": "partial" if missing else "complete",

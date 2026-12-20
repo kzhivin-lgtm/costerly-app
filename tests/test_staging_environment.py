@@ -110,3 +110,28 @@ def test_pages(tmp_path):
     assert "SHARED_SUPABASE" not in html and staging.LIVE_PROJECT not in html
     assert "https://app.costerly.ai" not in telemetry
     assert staging.LIVE_CORE in (staging.ROOT / "cloudflare/index.html").read_text()
+
+
+def test_coordinate_ocr_build_entrypoint_works_before_app_copy(tmp_path):
+    """Docker copies only this script into /model-build before COPY . /app."""
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    script = tmp_path / "detection_coordinate_ocr.py"
+    script.write_bytes((Path(__file__).parents[1]/"agents"/script.name).read_bytes())
+    # Stop at the first asset request. No network, project imports or model files.
+    probe = """
+import runpy, sys, urllib.request
+def stop_at_asset(url, **kwargs):
+    assert url.startswith('https://') and url.endswith('.onnx')
+    print('prefetch reached')
+    raise SystemExit(0)
+urllib.request.urlopen = stop_at_asset
+sys.argv = ['detection_coordinate_ocr.py', 'models']
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+    result = subprocess.run([sys.executable, "-I", "-B", "-c", probe], cwd=tmp_path,
+                            capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    assert "prefetch reached" in result.stdout
