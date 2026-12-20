@@ -37,11 +37,14 @@ def register(obj, views):
     owners = [k for k,r in obj.records.items() if r['family'] in ('storage','cabinet')
               and r['scope'] in ('make','review')]
     eid = only(owners)
-    role = only(k for k,x in obj.ids.items() if x==eid)
-    if not role or not usable(obj.records[eid]) or obj.facts.get('cells'):
+    if not eid or not usable(obj.records[eid]) or obj.facts.get('cells'):
         return
+    roles = [k for k,x in obj.ids.items() if x==eid]
+    if len(roles)>1:
+        return
+    role = only(roles) or obj.records[eid]['family']
     pages = {views[r['view']]['page'] for r in obj.elements[eid]['regions'] if r['view'] in views}
-    if len(pages)==1 and all(role+'.'+a in obj.e['dimensions'] for a in ('width','height')):
+    if roles and len(pages)==1 and all(role+'.'+a in obj.e['dimensions'] for a in ('width','height')):
         _depth(obj,role,only(pages))
     spans = obj.z['vector_evidence']['spans']
     # Interior and exterior are often both elevations. Only the exterior
@@ -72,7 +75,23 @@ def register(obj, views):
         return (s['hi']-s['lo'])/s['mm']
     if abs(scale(w)/scale(h)-1)>.03:
         return
-    # The two outside dimensions must surround a continuous measured door row.
+    if any(role+'.'+axis in obj.e['dimensions'] and obj.e['dimensions'][role+'.'+axis]['mm']!=local[k]['mm']
+           for axis,k in [('width',w),('height',h)]):
+        return
+    # Confirm the owner from the measured enclosure before resolving children.
+    # A doubtful leaf must not erase an independently measured cabinet.
+    if not roles and not any(r['view']==v for r in obj.records[eid]['evidence']['outlines']):
+        return
+    if not roles and not obj.promote(eid,role):
+        return
+    for axis,k in [('width',w),('height',h)]:
+        obj.bind(role,axis,local[k]['mm'],[k],'enclosing_elevation')
+    _depth(obj,role,views[v]['page'])
+    if 'plinth' in obj.ids and obj.matches(v,r'צוקל|цокол|plinth|toe.?kick'):
+        obj.e['parents'].setdefault('plinth',role)
+    _interior(obj,role,eid,v,w,spans)
+    # A model region locates a label. Only measured endpoints establish
+    # leaf width and the continuous row inside the overall dimension.
     leaves = []
     for child,r in obj.records.items():
         box = obj.box(child,v)
@@ -85,10 +104,12 @@ def register(obj, views):
             return
         def aligned(s):
             l,r = pixels(s)
-            return l<=centre(obj.labels[label][1])[0]*obj.gray(v).shape[1]/1000<=r
+            # A dimension spanning two door captions is not a leaf width.
+            factor = 1000/obj.gray(v).shape[1]
+            return only(k for k,_ in obj.matches(v,DOOR,l*factor,r*factor))==label
         key = only(k for k,s in local.items() if s['axis']=='x' and obj.proposals[k]['element']==child
-                   and aligned(s) and abs(scale(k)/scale(w)-1)<.03 and
-                   abs(s['mm']/local[w]['mm']-(box[2]-box[0])/(obj.box(eid,v)[2]-obj.box(eid,v)[0]))<.09)
+                   and aligned(s) and abs(scale(k)/scale(w)-1)<.03
+                   and local[w]['lo']-.5<=s['lo']<s['hi']<=local[w]['hi']+.5)
         if not key:
             return
         leaves.append((local[key]['lo'],child,key))
@@ -97,13 +118,14 @@ def register(obj, views):
         return
     if not .90<=sum(local[k]['mm'] for _,_,k in leaves)/local[w]['mm']<=1.015:
         return
-    if any(role+'.'+axis in obj.e['dimensions'] and obj.e['dimensions'][role+'.'+axis]['mm']!=local[k]['mm']
-           for axis,k in [('width',w),('height',h)]):
-        return
-    for axis,k in [('width',w),('height',h)]:
-        obj.bind(role,axis,local[k]['mm'],[k],'enclosing_elevation')
-    _depth(obj,role,views[v]['page'])
-    inner = only(k for k,s in local.items() if k!=h and s['axis']=='y' and obj.proposals[k]['element']==eid
+    # A tall span ending at the plinth is a clear opening, even if the
+    # proposal names the plinth. Require both endpoints inside this case.
+    boundaries = {eid, *(child for _,child,_ in leaves)}
+    if 'plinth' in obj.ids and obj.box(obj.ids['plinth'],v):
+        boundaries.add(obj.ids['plinth'])
+    inner = only(k for k,s in local.items() if k!=h and s['axis']=='y'
+                 and obj.proposals[k]['element'] in boundaries
+                 and local[h]['lo']-.5<=s['lo']<s['hi']<=local[h]['hi']+.5
                  and .75< s['mm']/local[h]['mm'] <1 and abs(scale(k)/scale(h)-1)<.03)
     if not inner or not obj.bind(role,'front_height',local[inner]['mm'],[inner],'inner_elevation_span'):
         return
@@ -121,9 +143,17 @@ def register(obj, views):
             motion='hinged' if hinged else 'unknown')]
         obj.choice(name+'.count',1,'count',[k,inner],'labelled_leaf_in_dimension_chain',
                    motion_refs=[ref for ref,_ in obj.matches(v,HINGE)] if hinged else [])
-    if 'plinth' in obj.ids and obj.matches(v,r'צוקל|цокол|plinth|toe.?kick'):
-        obj.e['parents'].setdefault('plinth',role)
-    _interior(obj,role,eid,v,w,spans)
+
+
+def _shelf_rows(labels):
+    """One printed row per level. A word and its OCR phrase overlap."""
+    end = -1
+    rows = []
+    for key,box in sorted(labels,key=lambda pair:pair[1][1]):
+        if box[1]>end:
+            rows.append(key)
+        end = max(end,box[3])
+    return rows
 
 
 def _interior(obj,role,owner,front,width,spans):
@@ -138,15 +168,21 @@ def _interior(obj,role,owner,front,width,spans):
         # Preserve the original view. A vertical interior cannot establish the plan depth.
         obj.choice(role+'.interior_view','interior_elevation','choice',tall,
                    'vertical_span_exceeds_overall_depth',view=inside,original='plan_view')
-    bays = {}
+    bays, levels = {}, {}
     for eid,r in obj.records.items():
+        if eid==owner or r['family'] not in ('shelving','hanging'):
+            continue
         box = obj.box(eid,inside)
         if not box or not usable(r) or r['purpose']!='confirmed':
             continue
         titles = [obj.labels[c['ref']][2] for c in r['evidence']['captions']
                   if c['view']==inside and c['placement']=='inside']
-        if r['family']=='shelving' and any(re.search(r'полк|shel(?:f|ves)|מדף',t,re.I) for t in titles):
-            bays.setdefault(tuple(box[::2]),[]).append(eid)
+        if r['family']=='shelving':
+            levels[eid] = _shelf_rows((c['ref'],obj.labels[c['ref']][1])
+                for c in r['evidence']['captions'] if c['view']==inside and c['placement']=='inside'
+                and re.search(r'полк|shel(?:f|ves)|מדף',obj.labels[c['ref']][2],re.I))
+            if levels[eid]:
+                bays.setdefault(tuple(box[::2]),[]).append(eid)
         if r['family']=='hanging' and any(re.search(r'крюч|coat hooks?|ווי תלייה',t,re.I) for t in titles):
             marks = [centre(b) for _,b in obj.matches(inside,r'^[Oo0○]$',box[0],box[2])
                      if box[1]<=centre(b)[1]<=box[3]]
@@ -180,7 +216,8 @@ def _interior(obj,role,owner,front,width,spans):
                           and obj.read[k][1]==[inside] and obj.read[k][3] and a<centre(obj.read[k][4])[0]<b
                           and re.search(r'width|ширин|רוחב',m['role'],re.I)
                           and 0<obj.read[k][3]<spans[width]['mm'])
-        layout.append(dict(elements=bays[a,b],ratio=ratio,span=value,working_span=backup))
+        layout.append(dict(elements=bays[a,b],ratio=ratio,span=value,working_span=backup,
+                           levels={k:levels[k] for k in bays[a,b] if len(levels[k])>1}))
     matched = [b['span'] for b in layout if b['span']]
     if not matched or len(set(matched))!=len(matched):
         return

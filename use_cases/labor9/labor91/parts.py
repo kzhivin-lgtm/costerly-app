@@ -101,8 +101,9 @@ def _labelled_shelves(g,rows,layout,env):
         width = cb.dimension(value or remaining*bay["ratio"]/weight,"construction_assumption",refs)
         width["reason"] = "Internal shelf bay, clearances and support to verify."
         for eid in bay["elements"]:
-            rows.append(_sheet("cabinet_shelf",width,depth,material=CARCASS,element_id=eid,
-                               thickness=side["thickness"],count_refs=[eid],shelf_mounting="casework"))
+            for ref in bay.get("levels",{}).get(eid,[eid]):
+                rows.append(_sheet("cabinet_shelf",width,depth,material=CARCASS,element_id=eid,
+                                   thickness=side["thickness"],count_refs=[ref],shelf_mounting="casework"))
 
 
 def _casework(g, block):

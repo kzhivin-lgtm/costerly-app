@@ -192,3 +192,20 @@ def test_inside_caption_beats_proximity_but_not_a_second_inside_claim(other_top,
              measurements={},claims={})
     element_resolution.resolve(pack,dict(elements=elements,measurements=[]),dict(held={},roles={}),z)
     assert [k for k,r in z["element_decisions"].items() if r["evidence"]["captions"]] == expected
+
+
+def test_grouped_shelves_count_distinct_levels_without_duplicate_ocr_words():
+    rows = measured_case._shelf_rows([("upper",[25,50,75,90]),("upper_word",[40,55,71,80]),
+                                      ("lower",[25,175,75,210]),("lower_word",[40,180,71,205])])
+    assert rows==["upper","lower"]
+
+
+def test_checked_quantity_for_grouped_shelves_uses_levels():
+    from use_cases.labor9.labor91 import expectations
+    data = sample_input()
+    add_block(data,"storage","wardrobe",width=1300,height=2200,depth=470)
+    bays = [{"elements":["a"]},{"elements":["b"],"levels":{"b":["top","bottom"]}}]
+    data["assumptions"]["storage.shelf_bays"] = dict(details=dict(bays=bays))
+    block = dict(data["blocks"]["storage"],fields={})
+    rules = expectations.expected(data,dict(blocks={"unit":block}))
+    assert [r["quantity"] for r in rules if r["role"]=="cabinet_shelf"]==[3]

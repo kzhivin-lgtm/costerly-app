@@ -1080,11 +1080,34 @@ def _consume_project_naming(run_id, company_id):
     return True
 
 
+def _resume_progress(estimate_id, state):
+    """A reload loses the session Future, not the process-owned calculation."""
+    if not estimate_id or state.data_error or isinstance(st.session_state.get("estimation_batch_future"), Future):
+        return False
+    progress = get_estimate_progress(estimate_id)
+    return bool(progress and any(row.get("object_key") in progress["objects"]
+                and objects_pricing.row_status(row) in {"pending", "running"}
+                for row in state.data.get("rows", ())))
+
+
+def _resumed_objects_state(estimate_id, initial_state):
+    if (get_estimate_progress(estimate_id) or {}).get("active"):
+        return initial_state
+    cached = st.session_state.get("objects_estimation_data_cache", {}).get(estimate_id)
+    if cached and cached.get("rows") and all(objects_pricing.row_status(row) in
+            {"completed", "review_required", "failed"} for row in cached["rows"]):
+        return ObjectsScreenState(data=cached)
+    # The other session may already have cleared the worker. Read the
+    # authoritative rows once, including totals and status, not just prices.
+    st.session_state.setdefault("objects_estimation_cache_dirty", set()).add(estimate_id)
+    return _persisted_objects_state(estimate_id)
+
+
 def _render_live_objects_content(
     *, estimate_id: str | None, run_id: str | None, company_id: str,
     initial_state: ObjectsScreenState, live: bool,
     header_slots: objects_workflow.ObjectsHeaderSlots | None = None,
-    preparing_details: bool = False, naming_refresh: bool = False,
+    preparing_details: bool = False, naming_refresh: bool = False, resumed: bool = False,
 ) -> None:
     """Safely refresh persisted Estimation rows without mutating React-owned DOM."""
     if st.session_state.get("screen") not in {None, "objects"}:
@@ -1105,7 +1128,9 @@ def _render_live_objects_content(
     # The first fragment render stays on the already prepared seed rows so the
     # Objects transition is not delayed by an extra Supabase read. Timed
     # fragment reruns then replace the seed with persisted per-object results.
-    if not live or (naming_refresh and not isinstance(st.session_state.get("estimation_batch_future"), Future)):
+    if resumed:
+        screen_state = _resumed_objects_state(estimate_id, initial_state)
+    elif not live or (naming_refresh and not isinstance(st.session_state.get("estimation_batch_future"), Future)):
         st.session_state.pop("objects_live_poll_estimate_id", None)
         screen_state = initial_state
     elif st.session_state.get("objects_live_poll_estimate_id") != estimate_id:
@@ -1144,7 +1169,9 @@ def _render_live_objects_content(
                 cache_warning=screen_state.cache_warning,
             ),
         )
-    if preparing_details and not live and not _object_navigation_pending(routed_data, estimate_id):
+    if resumed and screen_state is not initial_state and not _object_navigation_pending(routed_data, estimate_id):
+        objects_workflow.stop_completed_preparation_refresh()
+    elif preparing_details and not live and not _object_navigation_pending(routed_data, estimate_id):
         objects_workflow.stop_completed_preparation_refresh()
     elif (naming_refresh and not _project_naming_pending(run_id)
             and not _project_manual_names_pending(run_id)
@@ -1264,7 +1291,9 @@ def render_objects_screen(
     if _final_approval_ready(screen_state.data):
         _load_existing_proposal_url(company_id=company_id, estimate_id=estimate_id, data=screen_state.data)
     naming_refresh=_project_naming_pending(run_id) or _project_manual_names_pending(run_id)
-    live = bool(estimate_id and (isinstance(st.session_state.get("estimation_batch_future"), Future) or naming_refresh))
+    resumed = _resume_progress(estimate_id,screen_state)
+    live = bool(estimate_id and (isinstance(st.session_state.get("estimation_batch_future"), Future)
+                                 or naming_refresh or resumed))
     # Terminal rows are actionable independently of the presentation cache.
     # Keep native bridges present while the active calculation fragment runs.
     action_data = _data_with_progress(screen_state.data, estimate_id)
@@ -1281,7 +1310,7 @@ def render_objects_screen(
         estimate_id=estimate_id, run_id=run_id, company_id=company_id,
         initial_state=screen_state, live=live,
         header_slots=header_slots,
-        preparing_details=preparing_details, naming_refresh=naming_refresh,
+        preparing_details=preparing_details, naming_refresh=naming_refresh, resumed=resumed,
     )
 
     # Actions and JavaScript runtimes remain outside the timed fragment. They

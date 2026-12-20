@@ -338,9 +338,10 @@ function workflowTransitionController(coreWindow, traceId, revision, receipt) {
 
     function showFailure(transition, reason = "destination_not_ready") {
         if (pending !== transition || transition.failed || transition.timedOut) return;
-        // A slow File Review can still finish restoring its PDF. Keep the same
-        // receipt/DOM checks alive until it settles, the user reloads or we dispose.
-        transition.timedOut = reason === "destination_not_ready" && transition.target === "file_review";
+        // A late PDF or Project render still has to pass the same receipt
+        // and DOM checks. Keep the existing watcher alive until then or reload.
+        transition.timedOut = reason === "destination_not_ready" &&
+            (transition.target === "file_review" || transition.name === "file_review_to_objects");
         if (!transition.timedOut) {
             transition.failed = true;
             stopWatching(transition);

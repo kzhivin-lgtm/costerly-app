@@ -177,3 +177,29 @@ def test_project_pricing_minima_and_quote_only_architectural_split():
     assert [row["sale_price_total"] for row in rows] == [1800, 1200]
     manual, _ = _objects_project_pricing(rows, {"delivery": 0}, delivery_minimum=500)
     assert manual[0]["sale_price_unit"] == 0
+
+
+def test_restored_session_follows_active_worker_and_reloads_totals_once(monkeypatch):
+    from screens import objects
+    estimate = "restored-calculation"
+    pending = objects.ObjectsScreenState(data={"rows":[{"object_key":"a","status":"running"}]})
+    saved = {"rows":[{"object_key":"a","status":"review_required","self_cost_unit":725}]}
+    state = {"objects_estimation_data_cache":{estimate:pending.data}}
+    monkeypatch.setattr(objects.st, "session_state", state)
+    reads = []
+    monkeypatch.setattr(objects, "load_objects_estimation_data", lambda key:reads.append(key) or saved)
+    token = progress.begin_estimate_progress(estimate, ["a"])
+    try:
+        assert not objects._resume_progress("unrelated",pending)
+        assert objects._resume_progress(estimate,pending)
+        assert objects._resumed_objects_state(estimate,pending) is pending
+        assert not reads
+        progress.set_estimate_stage(estimate,token,"inventory_ready")
+        assert objects._data_with_progress(pending.data,estimate)["rows"][0]["progress_percent"]==65
+        progress.finish_estimate_progress(estimate,token)
+        progress.clear_estimate_progress(estimate)
+        for _ in range(2):
+            assert objects._resumed_objects_state(estimate,pending).data==saved
+        assert reads==[estimate]
+    finally:
+        progress.clear_estimate_progress(estimate)

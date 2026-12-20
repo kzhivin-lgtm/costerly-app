@@ -84,7 +84,9 @@ def expected(g, resolved):
                         if e.get("parent")==root and (e.get("role") or "").startswith("coat_hook."))
             expect("coat_hook",hooks)
             count = g["working_values"].get(role+".shelves") or len(interior.get("shelves",[]))
-            expect("cabinet_shelf",count or sum(len(x["elements"]) for x in layout) or sum(len(bay["levels"]) for bay in b.get("shelf_bays",())))
+            labelled = sum(len(bay.get("levels",{}).get(eid,[eid]))
+                           for bay in layout for eid in bay["elements"])
+            expect("cabinet_shelf",count or labelled or sum(len(bay["levels"]) for bay in b.get("shelf_bays",())))
         elif family in ("shelving","hanging_shelf"):
             expect("fixed_open_shelf",g["spatial"]["zones"].get(role,{}).get("visible_horizontal_rows") or 1)
         for fid,f in b["fields"].items():
