@@ -204,7 +204,10 @@ def validate(response, witnesses):
         sources, ids, labels = witnesses[oid]
         view, ref = edit["view"], edit["source"]
         count[oid] += 1
-        lab.require(count[oid]<=MAX_EDITS and ref in sources.get(view,set()),"unsupported witness")
+        # Only non-mutating issues may cite multiple independent witnesses.
+        refs = [s.strip() for s in ref.split(",")] if kind=="issue" and isinstance(ref,str) else [ref]
+        lab.require(count[oid]<=MAX_EDITS and len(refs)==len(set(refs))
+                    and all(s in sources.get(view,set()) for s in refs),"unsupported witness")
         lab.require(all(isinstance(edit[k],str) and edit[k].strip() and len(edit[k])<=300
                         for k in ("reason","target","value")),"invalid correction")
         key = oid, kind, target

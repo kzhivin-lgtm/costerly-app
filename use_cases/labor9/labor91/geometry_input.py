@@ -56,7 +56,13 @@ def build(stages):
         data["working_values"][key] = change["working"]
 
     if "independent" in f:
-        data["front_components"] = [r for r in f["independent"]["observations"] if r["status"]=="component"]
+        assignments = {}
+        for bid,block in b["blocks"].items():
+            for ref in block.get("component_refs",()):
+                require(ref not in assignments,"duplicate Front component ownership")
+                assignments[ref] = bid
+        data["front_components"] = [dict(r,block=assignments.get(r["index"]))
+                                    for r in f["independent"]["observations"] if r["status"]=="component"]
     data.update(front_sha256=f["sha256"], blocks_sha256=b["sha256"], fields=fields,
                 frames=f["frames"], view_roles=f["view_roles"], view_content=f["view_content"],
                 repeated_views=f["repeated_views"], details=f["details"], contents=f["contents"],

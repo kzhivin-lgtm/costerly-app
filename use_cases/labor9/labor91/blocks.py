@@ -172,6 +172,16 @@ def build(data,front):
             blocks[bid]['field_refs'].append(fid)
         else:
             outside.append(fid)
+    # Route non-field observations once, using the same root/member ownership as fields.
+    for row in front.get("independent",{}).get("observations",()):
+        if row["status"]!="component":
+            continue
+        key = row["owner"]
+        bid = owner.get(key) or owner.get(elements[key].get("parent")) or surfaces.get(key)
+        if bid:
+            blocks[bid].setdefault("component_refs",[]).append(row["index"])
+        else:
+            pending.append(dict(reason="unassigned_front_component",observation=row["index"]))
     for bid,b in blocks.items():
         b['outline_refs']=[[v,k] for v,scan in front['raster_checks'].items()
                            for k in scan.get('envelopes',{}) if owner.get(k)==bid]

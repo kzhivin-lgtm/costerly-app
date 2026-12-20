@@ -93,3 +93,75 @@ def test_glass_shelf_purchasing_and_duplicate_source(text,special):
     quoted=finished_glass_part(pane,pane["dimensions"],family="glass",multiplier=1)
     assert pane["role"]=="glass_panel" and quoted["quantity"]==1
     assert quoted["standard_rectangle"] is not special
+
+
+def test_split_shared_shelf_row_only_with_coherent_bay_spans():
+    from types import SimpleNamespace
+    from use_cases.labor9.measured_case import _measured_bays
+    spans = {k:dict(view="inside",axis="x",lo=l,hi=r,line=700,mm=(r-l)*2)
+             for k,l,r in [("left",20,475),("right",495,980)]}
+    boxes = {"case":[0,0,1000,900],"left":[20,0,480,900],"right":[490,0,990,900]}
+    captions = {"upper":[("word",[145,50,190,68]),("phrase",[100,52,190,72]),("other",[600,52,690,72])],
+                "lower":[("second",[600,302,690,322])]}
+    obj = SimpleNamespace(box=lambda k,v:boxes[k],elements=boxes,
+        records={k:dict(hold=False,possible_same_as=[],scope="review") for k in boxes},
+        proposals={k:dict(element=k) for k in spans},ledger={k:dict(status="unresolved") for k in spans},
+        labels={ref:("inside",box,"Shelf") for values in captions.values() for ref,box in values})
+    def layout():
+        return _measured_bays(obj,"case","inside",[0,0,1000,900],spans,2000,captions)
+    left,right = layout()
+    assert left["levels"]=={"upper":["phrase"]}
+    assert right["levels"]=={"upper":["other"],"lower":["second"]}
+    obj.records["right"]["scope"]="excluded"
+    assert not layout()
+    obj.records["right"]["scope"]="review"
+    spans["right"]["line"]=200
+    assert not layout()
+    spans["right"]["line"]=700
+    spans["right"]["mm"]=1700
+    assert not layout()
+
+
+@pytest.mark.parametrize("text",["Handles: edge handle","Ручки: торцевые","אופן פתיחה: ידית רוכבת"])
+def test_local_hardware_notes_are_scoped_and_deduplicated(text):
+    from use_cases.labor9.detection_input import sheet_notes
+    row = dict(text=text,view_ids=[],bbox=dict(top_left_x=2,top_left_y=2,bottom_right_x=50,bottom_right_y=12))
+    additional = []
+    assert sheet_notes([row,row],False,local=additional)==[]
+    assert additional==[text]
+    additional.clear()
+    assert sheet_notes([row],True,local=additional)==[]
+    assert not additional
+
+
+def test_issues_may_cite_several_known_labels_but_cannot_change_scope():
+    from use_cases.labor9.group_review import partition
+    edit=dict(object_id="one",view="v",kind="issue",target="v",box=[],source="a, b",
+              reason="Two labels",value="Check count")
+    witnesses={"one":({"v":{"a","b"},"w":{"c"}},{"root"},{"a","b","c"})}
+    result=partition(dict(corrections=[edit,dict(edit,source="a, c"),
+                      dict(edit,kind="scope",target="root",value="make"),dict(edit,source="a, a")]),witnesses)
+    assert result["one"]["proposed"]==[edit]
+    assert len(result["one"]["rejected"])==3
+
+
+def test_front_component_is_checked_even_when_recipe_is_absent():
+    from use_cases.labor9.labor91.parts_check import composition_check
+    row=dict(role="internal_shelf",index=3,view="v",owner="root",label="caption",status="component")
+    front=dict(independent=dict(observations=[row],rejected=[]),fields={})
+    item=dict(parts=[],element_links={"root":dict(part_ids=[],scope="review")},field_links={})
+    assignment=[dict(row,block="b")]
+    item["labor95_front"]=front_resolution.audit(front,item,assignment)
+    assert composition_check(item)["gaps"][0]["reason"]=="missing_front_component"
+    part=dict(role="cabinet_shelf",part_id="p",block_id="b",front_label="caption",quantity=1)
+    item["parts"].append(part)
+    item["element_links"]["root"]["part_ids"].append("p")
+    item["labor95_front"]=front_resolution.audit(front,item,assignment)
+    assert composition_check(item)["complete"]
+    for change in (dict(block_id="other"),dict(front_label="foreign"),dict(role="door_front"),dict(quantity=0)):
+        item["parts"]=[dict(part,**change)]
+        assert not composition_check(item)["complete"]
+    item["parts"]=[part]
+    rows=item["labor95_front"]["observations"]
+    rows.append(dict(rows[0],index=4))
+    assert not composition_check(item)["complete"]

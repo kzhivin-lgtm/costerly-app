@@ -3,7 +3,6 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from . import group_review as review, artifacts, front_ai
-from .labor91 import front_resolution
 from math import isfinite
 
 from use_cases.estimation_progress import report_estimation_stage
@@ -76,7 +75,6 @@ def _resolve(pdf, inputs, batch, compiled, images, company, previous=None):
             records[oid] = previous[oid]
             continue
         geometry, bill, item, _ = parts_check.prepare_item(resolved,images[oid],company_id=company,input_row=row)
-        item["objects"][oid]["labor95_front"] = front_resolution.audit(resolved["front"],item["objects"][oid])
         item["objects"][oid]["labor92_source"] = dict(package=packets[oid]["source"]["package"],
                                                       links=resolved["blocks"].get("document",{}))
         item["_accepted"] = artifacts.accepted(geometry,bill,resolved["front"],packets[oid],oid)

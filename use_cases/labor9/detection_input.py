@@ -16,9 +16,14 @@ COMPONENT = re.compile(r'\b(?:door|drawer|shelv|shelf|cabinet|panel|wardrobe|rai
                        r'[ולהב]?(?:דלת|מגיר|מדפ|מדף|ארו[ןנ]|חיפוי|מוט|פורניר))', re.I)
 
 
-def sheet_notes(rows, shared):
+# Explicit hardware specifications outside projections can be resolved locally.
+HARDWARE_NOTE = re.compile(r'^(?:אופן פתיחה|ידית|opening method|handles?|способ открывания|ручк[аи])\s*:',re.I)
+
+
+def sheet_notes(rows, shared, *, local=None):
     """Only scoped annotations. A page with a foreign view never gains a caption."""
     candidates = []
+    supplemental = []
     for obs in rows:
         text = obs['text'].strip()
         if obs['view_ids'] or not text or CONTACT.search(text):
@@ -31,6 +36,8 @@ def sheet_notes(rows, shared):
               and sum(ch.isalpha() for ch in text) >= 5
               and (DIMENSION.search(text) or (len(text.split()) >= 3 and COMPONENT.search(text)))):
             candidates.append((text, obs))
+        elif not shared and local is not None and len(text)<=155 and HARDWARE_NOTE.search(text):
+            supplemental.append((text,obs))
 
     # OCR often emits a paragraph, lines and words in the same rectangle.
     # Preserve conflicting numbers even when two readings overlap.
@@ -52,7 +59,7 @@ def sheet_notes(rows, shared):
         return needle == window[:i] + window[i+1:]
 
     kept = []
-    for text, obs in sorted(candidates, key=lambda pair: (-len(normalize(pair[0])), -area(lab.coords(pair[1]["bbox"])) if pair[1].get("bbox") else 0)):
+    for text, obs in sorted(candidates+supplemental, key=lambda pair: (-len(normalize(pair[0])), -area(lab.coords(pair[1]["bbox"])) if pair[1].get("bbox") else 0)):
         box = lab.coords(obs['bbox']) if obs.get('bbox') else None
         digits = re.findall(r'\d+(?:[.,]\d+)?', text)
         if box and area(box) > 0 and any(
@@ -63,6 +70,8 @@ def sheet_notes(rows, shared):
             continue
         kept.append((text, box, digits))
     chosen = {text for text, _, _ in kept}
+    if local is not None:
+        local.extend(dict.fromkeys(t for t,_ in supplemental if t in chosen))
     return list(dict.fromkeys(text for text, _ in candidates if text in chosen))
 
 
@@ -148,9 +157,12 @@ def build(cf,cards,source,*,company,run,angles=None):
                 taken.add(m['id'])
                 mid=f'M{len(readings)+1:02}';mapping[mid]=m['id']
                 readings.append([mid,[v],m['original_text'],m['value_mm'],pos,m.get('lane')])
+        local_notes=[]
         for pg in sorted({m['page'] for m in media}):
             shared=any(v not in boxes and obj['page_number']==pg for v,obj in views.items())
-            notes.extend(f'p{pg} '+text for text in sheet_notes(by_page[pg], shared))
+            hardware=[]
+            notes.extend(f'p{pg} '+text for text in sheet_notes(by_page[pg], shared,local=hardware))
+            local_notes.extend(f'p{pg} '+text for text in hardware)
         ev=dict(item=key,quantity=quantity,unit_hint=cf['unit_context']['effective_unit'],
             card_hint=card['object_name'],
             sheet_text=list(dict.fromkeys(notes)),views=[dict(view=m['view'],page=m['page']) for m in media],
@@ -159,5 +171,5 @@ def build(cf,cards,source,*,company,run,angles=None):
         pack=dict(evidence=ev,media=media)
         yield pack,dict(object=key,company=company,run=run,source_objects=[key],source_sha256=cf['source_sha256'],
             package_sha256=lab.snapshot_digest(pack),registry_sha256=registry,crop_frames=regions,
-            measurement_ids=mapping,outside=omitted,review=review,mark=None,
+            measurement_ids=mapping,local_notes=local_notes,outside=omitted,review=review,mark=None,
             source_quantities=[dict(id=x['object_id'],value=x.get('quantity'),explicit=x.get('quantity_explicit')) for x in cards])

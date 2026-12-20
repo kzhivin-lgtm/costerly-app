@@ -202,13 +202,74 @@ def register(obj, views):
 
 def _shelf_rows(labels):
     """One printed row per level. A word and its OCR phrase overlap."""
-    end = -1
+    end = float('-inf')
     rows = []
+    widest = 0
     for key,box in sorted(labels,key=lambda pair:pair[1][1]):
         if box[1]>end:
             rows.append(key)
+            widest = 0
+        # Use the complete caption rather than a narrower OCR word on the same row.
+        if box[2]-box[0]>widest:
+            rows[-1] = key
+            widest = box[2]-box[0]
         end = max(end,box[3])
     return rows
+
+
+def _measured_bays(obj, owner, inside, clip, spans, width, captions):
+    """Partition captions by physical clear spans before collapsing repeated OCR rows."""
+    if not captions:
+        return
+    scale = 1000/(clip[2]-clip[0])
+    body = obj.box(owner,inside)
+    if not body:
+        return
+    openings = []
+    for key,s in spans.items():
+        if (s["view"]!=inside or s["axis"]!="x" or obj.ledger[key]["status"]!="unresolved"
+                or not 0<s["mm"]<width):
+            continue
+        target = obj.proposals[key]["element"]
+        lo,hi = ((s[k]-clip[0])*scale for k in ("lo","hi"))
+        if target!=owner and target not in captions:
+            # A separate compartment may own its width. Its extent must match
+            # the same opening and lie inside this case, not an adjacent unit.
+            zone = obj.box(target,inside) if target in obj.elements else None
+            if (not zone or not usable(obj.records[target]) or
+                    max(abs(lo-zone[0]),abs(hi-zone[2]))>100 or
+                    not body[1]<=centre(zone)[1]<=body[3]):
+                continue
+        if body[0]-75<=lo<hi<=body[2]+75:
+            openings.append((lo,hi,key))
+    openings.sort()
+    total = sum(spans[k]["mm"] for _,_,k in openings)
+    if (len(openings)<2 or not .9*width<=total<width or
+            any(not 0<=b[0]-a[1]<.12*(body[2]-body[0]) for a,b in pairwise(openings))):
+        return
+    lines = [spans[k].get("line") for _,_,k in openings]
+    if None in lines or max(lines)-min(lines)>.03*(clip[3]-clip[1]):
+        return
+    length = sum(r-l for l,r,_ in openings)
+    assigned = set()
+    layout = []
+    for lo,hi,key in openings:
+        ratio = (hi-lo)/length
+        if abs(spans[key]["mm"]/total-ratio)>.04:
+            return
+        levels = {}
+        for eid,labels in captions.items():
+            selected = [(ref,box) for ref,box in labels if lo<centre(box)[0]<hi]
+            if selected:
+                levels[eid] = _shelf_rows(selected)
+                assigned.update((eid,ref) for ref,_ in selected)
+        labels = [(ref,obj.labels[ref][1]) for refs in levels.values() for ref in refs]
+        if not levels or len(_shelf_rows(labels))!=len(labels):
+            # Two competing owners for one physical level cannot both be charged.
+            return
+        layout.append(dict(elements=list(levels),ratio=ratio,span=key,working_span=None,levels=levels))
+    if len(assigned)==sum(map(len,captions.values())):
+        return layout
 
 
 def _interior(obj,role,owner,front,width,spans,views):
@@ -223,7 +284,7 @@ def _interior(obj,role,owner,front,width,spans,views):
         # Preserve the original view. A vertical interior cannot establish the plan depth.
         obj.choice(role+'.interior_view','interior_elevation','choice',tall,
                    'vertical_span_exceeds_overall_depth',view=inside,original='plan_view')
-    bays, levels = {}, {}
+    bays, levels, captions = {}, {}, {}
     for eid,r in obj.records.items():
         if eid==owner or r['family'] not in ('shelving','hanging'):
             continue
@@ -233,10 +294,12 @@ def _interior(obj,role,owner,front,width,spans,views):
         titles = [obj.labels[c['ref']][2] for c in r['evidence']['captions']
                   if c['view']==inside and c['placement']=='inside']
         if r['family']=='shelving':
-            levels[eid] = _shelf_rows((c['ref'],obj.labels[c['ref']][1])
+            labels = [(c['ref'],obj.labels[c['ref']][1])
                 for c in r['evidence']['captions'] if c['view']==inside and c['placement']=='inside'
-                and re.search(r'полк|shel(?:f|ves)|מדף',obj.labels[c['ref']][2],re.I))
+                and re.search(r'полк|shel(?:f|ves)|מדף',obj.labels[c['ref']][2],re.I)]
+            levels[eid] = _shelf_rows(labels)
             if levels[eid]:
+                captions[eid] = labels
                 bays.setdefault(tuple(box[::2]),[]).append(eid)
         if r['family']=='hanging' and any(re.search(r'крюч|coat hooks?|ווי תלייה',t,re.I) for t in titles):
             marks = [centre(b) for _,b in obj.matches(inside,r'^[Oo0○]$',box[0],box[2])
@@ -247,6 +310,15 @@ def _interior(obj,role,owner,front,width,spans,views):
                     and obj.promote(eid,'coat_hook.'+eid,role)):
                 obj.choice('coat_hook.'+eid+'.count',len(marks),'count',[],
                            'regular_row_at_hook_caption',view=inside,marks=marks)
+    if inside in views:
+        layout = _measured_bays(obj,owner,inside,views[inside]['clip'],spans,spans[width]['mm'],captions)
+        if layout:
+            for eid in captions:
+                if not obj.promote(eid,'shelving.'+eid,role):
+                    return
+            obj.choice(role+'.shelf_bays',len(layout),'count',[width,*[b['span'] for b in layout]],
+                       'aligned_internal_shelf_labels',bays=layout,view=inside)
+            return
     # Prefer a unique measured clear opening around the printed shelf
     # caption to approximate model boxes. Clear openings exclude dividers.
     registered = {}

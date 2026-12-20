@@ -419,6 +419,11 @@ def resolve(stages, images=None):
     scales = dict(_calibrations(g,blocks))
     for bid, block in blocks.items():
         recovered = {}
+        # Retain physical identity even if the drawing groups several shelves in one element.
+        for row in g.get("front_components",()):
+            if row["block"]==bid and row["role"]=="internal_shelf" and row["label"]:
+                labels = block.setdefault("shelf_labels",{}).setdefault(row["view"],{})
+                labels.setdefault(row["label"],row["index"])
         if block["family"]=="wall_panels":
             for view in block["outlines"]:
                 if view not in scales:

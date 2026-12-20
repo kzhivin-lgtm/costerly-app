@@ -275,7 +275,7 @@ def _specifications(g, compiled, analyze):
     return review
 
 
-def build(g, resolved, bill, input_row):
+def build(g, resolved, bill, input_row, *, front=None):
     """Retain the original inventory, dispositions and IDs across the handoff."""
     for stage in (g,resolved,bill):
         parts._verify(stage)
@@ -317,6 +317,9 @@ def build(g, resolved, bill, input_row):
         result["feature_instances"] = deepcopy(instances)
     from .expectations import expected
     result["expected_components"] = expected(g,resolved)
+    if front is not None and "independent" in front:
+        from .front_resolution import audit as audit_front
+        result["labor95_front"] = audit_front(front,result,g.get("front_components",()))
     result["composition_check"] = composition_check(result)
     report.update(run_id=g["source"]["run"],estimate_id="local-"+audit[:20],
                   input_ids=[input_row["input_id"]],overlay_revision=audit[:32],
@@ -506,7 +509,8 @@ def composition_check(item):
     by_id = {p["part_id"]:p for p in item["parts"]}
     from use_cases.estimation_node_contract import SEMANTIC_PART_ROLES
     from .expectations import gaps as construction_gaps
-    gaps = _component_gaps(item,by_id) + list(construction_gaps(item))
+    from .front_resolution import component_gaps
+    gaps = _component_gaps(item,by_id) + list(construction_gaps(item)) + list(component_gaps(item,by_id))
     elements = item.get("element_links",{})
     primaries = {**SEMANTIC_PART_ROLES,
                  "glazing":SEMANTIC_PART_ROLES["glazed_zone"],"infill":SEMANTIC_PART_ROLES["window_closure"],
@@ -556,7 +560,7 @@ def prepare_item(stages, images, *, company_id, input_row=None, door_grain=None)
     bill = parts.compile_parts(g,resolved,door_grain=door_grain,input_row=input_row)
     if input_row is None:
         input_row = replay_input(g,company_id)
-    report = build(g,resolved,bill,input_row)
+    report = build(g,resolved,bill,input_row,front=stages["front"])
     return resolved, bill, report, input_row
 
 

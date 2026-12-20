@@ -250,7 +250,7 @@ def _compile(pack,meta,raw,analysis,request_hash):
         attributes=dict(production=raw.get('production',[]),finish=e.get('finish',{}),features=layers.get('features',e.get('features',{})),
                         declared_items=layers.get('declared_items',{}),profiles=layers.get('profile_notes',[]),
                         source_facts=e.get('source_facts',{}),cabinet_profile=e.get('cabinet_profile')),
-        evidence=dict(labels=ev['labels'],sheet_text=ev['sheet_text'],context=ev.get('sheet_context',[]),
+        evidence=dict(labels=ev['labels'],sheet_text=ev['sheet_text']+meta.get('local_notes',[]),context=ev.get('sheet_context',[]),
                       images={m['view']:m['sha256'] for m in pack['media']}),
         spatial={k:v for k,v in analysis['spatial'].items() if k not in ('ready_for_blocks','release_to_estimate')},
         boundaries={k:v for k,v in analysis['boundaries'].items() if k not in ('ready_for_blocks','release_to_estimate')},

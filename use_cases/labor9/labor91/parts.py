@@ -80,7 +80,7 @@ def _display_faces(env, faces, sizes, divisions, *, stock=None):
     return rows
 
 
-def _labelled_shelves(g,rows,layout,env):
+def _labelled_shelves(g,rows,layout,env,labels=None):
     from .composition import _shelf_depth
     side = next(r["dimensions"] for r in rows if r["role"]=="carcass_side")
     depth = _shelf_depth(rows,side["width"])
@@ -102,8 +102,11 @@ def _labelled_shelves(g,rows,layout,env):
         width["reason"] = "Internal shelf bay, clearances and support to verify."
         for eid in bay["elements"]:
             for ref in bay.get("levels",{}).get(eid,[eid]):
-                rows.append(_sheet("cabinet_shelf",width,depth,material=CARCASS,element_id=eid,
-                                   thickness=side["thickness"],count_refs=[ref],shelf_mounting="casework"))
+                shelf = _sheet("cabinet_shelf",width,depth,material=CARCASS,element_id=eid,
+                               thickness=side["thickness"],count_refs=[ref],shelf_mounting="casework")
+                if labels and ref in labels:
+                    shelf.update(front_label=ref,front_observation=labels[ref])
+                rows.append(shelf)
 
 
 def _casework(g, block):
@@ -163,7 +166,8 @@ def _casework(g, block):
             if row["role"]=="plinth_visible_run":
                 row["element_id"]=plinth[0]
     if plan.get("interior_layout"):
-        _labelled_shelves(g,rows,layout,env)
+        inside = g["assumptions"][role+".shelf_bays"]["details"].get("view")
+        _labelled_shelves(g,rows,layout,env,block.get("shelf_labels",{}).get(inside))
     for eid,e in g["elements"].items():
         if e.get("parent")==root and (e.get("role") or "").startswith("coat_hook."):
             key = e["role"]+".count"

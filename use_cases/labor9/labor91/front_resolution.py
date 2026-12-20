@@ -157,13 +157,40 @@ def integrate(data, frames, fields, add, pending, reading, scans):
     return dict(reading,observations=result)
 
 
-def audit(front, item):
+def component_gaps(item, by_id):
+    """Recheck scoped observations even if downstream construction omitted the whole family."""
+    used = Counter()
+    for row in item.get("labor95_front",{}).get("observations",()):
+        role = row["role"]
+        if role not in RECIPES or not row.get("owner") or row["status"]=="excluded":
+            continue
+        if row["status"]=="pending" and row.get("reason") not in ("no_matching_part","unbound_glass_box"):
+            continue
+        claim = dict(observation=row["index"],role=role,owner=row["owner"])
+        ids = row.get("part_ids",[])
+        if not ids:
+            yield dict(claim,reason="missing_front_component")
+            continue
+        linked = item.get("element_links",{}).get(row["owner"],{}).get("part_ids",[])
+        for pid in ids:
+            part = by_id.get(pid)
+            used[pid]+=1
+            if (not part or pid not in linked or not part["role"].startswith(RECIPES[role])
+                    or row.get("block") and part.get("block_id")!=row["block"]
+                    or part.get("front_label") and part["front_label"]!=row.get("label")
+                    or part.get("front_observation",row["index"])!=row["index"]
+                    or used[pid]>(part.get("quantity") or 0)):
+                yield dict(claim,part_id=pid,reason="invalid_front_component")
+
+
+def audit(front, item, components=()):
     """Trace every observation to a field or a source-owned component. Never charge a second appearance."""
     info = front["independent"]
     links = {src[1]:fid for fid,f in front["fields"].items() for src in f["sources"] if src[0]=="front_ai"}
     rows = []
     used = Counter()
     by_id = {p["part_id"]:p for p in item["parts"]}
+    assignments = {c["index"]:c.get("block") for c in components}
     used_boxes = set()
     for obs in info["observations"]:
         row = dict(obs)
@@ -180,6 +207,9 @@ def audit(front, item):
                 continue
         elif row["status"]=="component":
             ids = set(item["element_links"].get(row["owner"],{}).get("part_ids",[]))
+            if row["index"] in assignments:
+                row["block"] = assignments[row["index"]]
+                ids = {pid for pid in ids if row["block"] and by_id.get(pid,{}).get("block_id")==row["block"]}
             if row["role"]=="glass_box":
                 # A tray has several walls, each with its own quantity. Match the
                 # physical slot once, never exchange wall count for tray count.
@@ -205,6 +235,7 @@ def audit(front, item):
             for p in item["parts"]:
                 pid = p["part_id"]
                 if (pid in ids and (not p.get("front_label") or p["front_label"]==row["label"])
+                        and p.get("front_observation",row["index"])==row["index"]
                         and p["role"].startswith(RECIPES.get(row["role"],()))
                         and used[pid]<(p.get("quantity") or 0)):
                     row["part_ids"]=[pid]
