@@ -132,7 +132,10 @@ def load_estimation_cycle_cost(*, client, company_id, run_id, estimate_id):
     reports = _reports(client, company_id, run_id, estimate_id)
     if not reports or reports[0]["status"] != "succeeded":
         return None
-    amount = (reports[0].get("raw_usage") or {}).get("request_cost_usd")
+    raw = reports[0].get("raw_usage") or {}
+    if raw.get("usage_unavailable"):
+        return None
+    amount = raw.get("request_cost_usd")
     if amount is not None:
         return _request_cost_usd([{"total_cost_usd": amount}], usage_unavailable=False)
     events = (
@@ -231,7 +234,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                 client, company_id=company_id, run_id=run_id, estimate_id=estimate_id,
                 digest=prior[0]["raw_usage"].get("report_sha256"),
             ))
-            if (cached.get("estimation_version") == "labor9.2") != bool(labor92_user):
+            if (cached.get("estimation_version") in ("labor9.2","labor9.3")) != bool(labor92_user):
                 stage = "version_conflict"
                 raise ValueError("Estimate already belongs to another calculation version")
             if record_cost is not None:
@@ -272,6 +275,10 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
             report = run_parts_check(pdf=pdf, detection_context=context, output=folder / "output",
                                      inputs=inputs, on_stage=on_stage, request_provider=_request_provider(
                                          company_id, run_id, estimate_id, file_name, usage_events))
+        if labor92_user:
+            usage_unavailable = any(o["labor93_review"].get("cost_unknown") for o in report["objects"].values())
+            details["review_groups"] = report["review_groups"]
+            details["usage_unavailable"] = usage_unavailable
         expected_objects = {row["input_payload"]["object"]["object_id"] for row in inputs}
         if report["stage"] != "Parts Check" or set(report["objects"]) != expected_objects:
             raise ValueError("Parts Check must report every accepted File Review object")

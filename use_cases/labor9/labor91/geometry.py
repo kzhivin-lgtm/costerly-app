@@ -45,7 +45,7 @@ def _size(g, key, owner=None):
 def _by_role(g, eid, *axes):
     role = g["elements"][eid]["role"]
     for axis in axes:
-        value = _size(g, f"{role}.{axis}", eid)
+        value = _size(g, f"{role}.{axis}", eid) or _size(g, f"{eid}.envelope.{axis}", eid)
         if value:
             return value
 
@@ -248,9 +248,66 @@ def _face_dimensions(g, block, f, scales):
     return result
 
 
+def _printed_face_grid(g, block, eid):
+    """Recover a full measured grid even when a face chain omits the surrounding frame."""
+    root = g["elements"][eid]
+    if root.get("quantity_status") != "measured_with_faces":
+        return False
+    cells = {(c["view"],tuple(c["box"])):c for c in root["cells"]}
+    if not cells or len(cells)!=len(block["fields"]):
+        return False
+    updates, rows = [], defaultdict(list)
+    for field in block["fields"].values():
+        view, box = field["view"], field["box"]
+        if not box or field["role"]!="drawer" or field["owner"]!=eid:
+            return False
+        cell = cells.get((view,tuple(box)))
+        if not cell:
+            return False
+        frame = g["frames"][view]
+        def center(b):
+            return ((b[0]+b[2])*frame["width"]/2000,(b[1]+b[3])*frame["height"]/2000)
+        def inside(point):
+            return box[0]<point[0]<box[2] and box[1]<point[1]<box[3]
+        marks = [(ref,center(b)) for ref,v,b,t in g["evidence"]["labels"]
+                 if v==view and t.strip().lower() in {"x","х","×","*"} and inside(center(b))]
+        if len(marks)!=1:
+            return False
+        ref,(x,y) = marks[0]
+        values = []
+        for key, reading in g["readings"].items():
+            if (reading["views"]!=[view] or reading["unit"]!="relative_1000"
+                    or not reading.get("source_mm") or reading["source_mm"]<=0
+                    or reading["proposal"]["status"] in ("context","rejected")):
+                continue
+            point = center(reading["box"])
+            if inside(point) and abs(point[1]-y)<.1*_span(box,1):
+                values.append((point[0],key,reading["source_mm"]))
+        if len(values)!=2:
+            return False
+        (a,left,w),(b,right,h) = sorted(values)
+        height = g["dimensions"][cell["height_ref"]]
+        if not (a<x<b and h==height["mm"] and height["status"]=="confirmed"
+                and .9 < (w/h)/(_span(box,0)/_span(box,1)) < 1.1):
+            return False
+        rows[cell["row"]].append((w,h))
+        updates.append((field,dict(width=dimension(w,"printed_dimension",[left,ref]),
+                                   height=dimension(h,"printed_dimension",[right,ref,*height["refs"]]))))
+    if (not block["envelope"].get("width") or
+            any(not .85 <= sum(w for w,h in row)/block["envelope"]["width"]["mm"] <= 1
+                for row in rows.values())):
+        return False
+    for field, dims in updates:
+        field["dimensions"].update(dims)
+    block["issues"].append("verify_frame_and_clearances")
+    return True
+
+
 def _row_chain(g, block):
     """Apply a complete labelled row chain, once per tier across columns."""
     if len(block["roots"]) != 1 or "height" not in block["envelope"]:
+        return
+    if _printed_face_grid(g,block,block["roots"][0]):
         return
     role = g["elements"][block["roots"][0]]["role"] or ""
     rows = [k for k in g["dimensions"] if k.startswith(role+".row.") and k.endswith(".height")]

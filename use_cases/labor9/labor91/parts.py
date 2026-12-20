@@ -93,6 +93,14 @@ def _casework(g, block):
         # an ordinary cabinet back, supplied electrical equipment or hinges.
         block["issues"].append("service_access_finish_and_cover")
         return [p for p in _box(env,stock=stock) if p["role"] != "carcass_back"]
+    detail = g["assumptions"].get(role+".depth",{}).get("details") or {}
+    if detail.get("recipe") == "shelved_niche" and not block["fields"]:
+        from use_cases.estimation_casework_notes import niche_parts
+        rows, notes = niche_parts(env["width"]["mm"],env["height"]["mm"],env["depth"]["mm"],
+                                  detail["refs_for_parts"],detail["shelves"])
+        block["review"] = notes
+        block["issues"].append("assumed_niche_fittings")
+        return rows
     faces, sizes = _faces(block)
     fields = block["fields"]
     if block["family"] == "display_cabinet":
@@ -302,7 +310,38 @@ def front_requirements(g):
     return notes
 
 
-def compile_parts(g, geometry_stage, *, door_grain=None):
+def _push_latches(g, geometry_stage, scopes, input_row):
+    """Translate checked leaf identities to the shared 8.11 hardware rule."""
+    from use_cases.estimation_door_hardware import _opening_note_refs, append_push_latches
+
+    observations, grounded = defaultdict(set), set()
+    for block in geometry_stage["blocks"].values():
+        for fid, f in block["fields"].items():
+            if f.get("pending") or f["role"]!="door" or f["motion"]!="hinged" or not f.get("box"):
+                continue
+            ref = _field_ref(fid,f)
+            classification = g["fields"][fid]["classification"]
+            if "multiple_activation_signals" in classification.get("warnings",()):
+                continue
+            grounded.add(ref)
+            if classification.get("activation")=="touch":
+                observations[ref].add("door_without_handle")
+            if classification.get("activation")=="handle":
+                observations[ref].add("door_with_pull")
+    if not grounded:
+        return
+    notes = _opening_note_refs(input_row) if input_row else []
+    starts = [len(scope["parts"]) for scope in scopes]
+    append_push_latches(scopes, grounded, observations, notes)
+    for scope, start in zip(scopes,starts):
+        rows = scope["parts"]
+        for row in rows[start:]:
+            row.update(block_id=scope.get("block_id"),owner_id=scope.get("block_id") or scope["id"])
+        if len(rows)>start:
+            issue_part_references(rows)
+
+
+def compile_parts(g, geometry_stage, *, door_grain=None, input_row=None):
     """One bill per instance. Quantity belongs to the item, never to each nested assembly."""
     _verify(g)
     _verify(geometry_stage)
@@ -353,6 +392,7 @@ def compile_parts(g, geometry_stage, *, door_grain=None):
                 row.update(block_id=scope.get("block_id"), owner_id=scope.get("block_id") or scope["id"])
             if len(rows) > start:
                 issue_part_references(rows)
+    _push_latches(g,geometry_stage,scopes,input_row)
     obj["supplementary_scope"] = scope_links(g,geometry_stage,obj)
     all_ids = [row["part_id"] for scope in scopes for row in scope["parts"]]
     require(len(set(all_ids)) == len(all_ids),"duplicate final part ID")

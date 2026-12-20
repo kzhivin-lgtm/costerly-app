@@ -287,8 +287,7 @@ def _exclude_shower_context(obj, inventory_object, requirements):
 
 
 def add_casework_fittings(parts, analyze, inventory):
-    from use_cases.estimation_cb_geometry_parts import dimension, part, stock
-    from use_cases.estimation_structural_bom import _hinges_per_facade
+    from use_cases.estimation_cb_geometry_parts import part
 
     for oid, obj in parts["objects"].items():
         requirements = analyze.get("understanding", {}).get(oid, {}).get("source_requirements", ())
@@ -329,24 +328,36 @@ def add_casework_fittings(parts, analyze, inventory):
             obj["shared_parts"].append(scope)
             inventory["objects"][oid]["items"].append(dict(id=ident, role="fixed_panel", kind="element",
                 quantity=1, children=[], source_refs=[{"source_ref": refs[0]}]))
-        def measured(value):
-            return dimension(value, "source_note_dimension", refs)
-        def assumed(value, reason):
-            return {**dimension(value, "construction_assumption", refs), "reason": reason}
-        thickness = stock(17)
-        # The remaining dimension follows only after both opening axes have independent witnesses.
-        support = assumed(depth, "Assume two full-depth hinge and shelf supports inside the opening.")
-        qty = count or max(2, round((height-200) / (200+17)))
-        scope["parts"] = [
-            {**part("cabinet_shelf", qty, material="internal shelf panel", thickness=thickness,
-                    length=assumed(width-34, "Allow two 17 mm supports."), width=measured(depth)),
-             "shelf_mounting": "casework", "count_refs": refs,
-             "quantity_basis": "source_count" if count else "construction_assumption"},
-            part("fixed_panel", 2, material="side support panel", length=measured(height), width=support, thickness=thickness),
-            {**part("door_front", material="visible facade stock", length=measured(width),
-                    width=measured(height), thickness=thickness), "instance_ref": refs[0]},
-            {**part("hinge", _hinges_per_facade(height), material="hinge hardware"),
-             "unit": "piece", "instance_ref": refs[0]}]
-        scope["review"].append("Assumed two side supports, overlay door and standard hinges. Verify clearances.")
-        if not count:
-            scope["review"].append("Shelf count estimated using approximately 200 mm clear spacing.")
+        rows, notes = niche_parts(width, height, depth, refs, count)
+        scope["parts"] = rows
+        scope["review"].extend(notes)
+
+
+def niche_parts(width, height, depth, refs, count):
+    """Shared preliminary shelf, support, leaf and hinge recipe."""
+    from use_cases.estimation_cb_geometry_parts import dimension, part, stock
+    from use_cases.estimation_structural_bom import _hinges_per_facade
+
+    notes = []
+    def measured(value):
+        return dimension(value, "source_note_dimension", refs)
+    def assumed(value, reason):
+        return {**dimension(value, "construction_assumption", refs), "reason": reason}
+    thickness = stock(17)
+    # The remaining dimension follows only after both opening axes have independent witnesses.
+    support = assumed(depth, "Assume two full-depth hinge and shelf supports inside the opening.")
+    qty = count or max(2, round((height-200) / (200+17)))
+    rows = [
+        {**part("cabinet_shelf", qty, material="internal shelf panel", thickness=thickness,
+                length=assumed(width-34, "Allow two 17 mm supports."), width=measured(depth)),
+         "shelf_mounting": "casework", "count_refs": refs,
+         "quantity_basis": "source_count" if count else "construction_assumption"},
+        part("fixed_panel", 2, material="side support panel", length=measured(height), width=support, thickness=thickness),
+        {**part("door_front", material="visible facade stock", length=measured(width),
+                width=measured(height), thickness=thickness), "instance_ref": refs[0]},
+        {**part("hinge", _hinges_per_facade(height), material="hinge hardware"),
+         "unit": "piece", "instance_ref": refs[0]}]
+    notes.append("Assumed two side supports, overlay door and standard hinges. Verify clearances.")
+    if not count:
+        notes.append("Shelf count estimated using approximately 200 mm clear spacing.")
+    return rows, notes

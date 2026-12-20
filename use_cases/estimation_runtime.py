@@ -125,7 +125,7 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
     norms.update(norm_edits or {})
     purchases.update({key: {"purchase_quantity": value} for key, value in (purchase_edits or {}).items()})
     report_estimation_stage(on_stage, "material_context_ready")
-    is92 = parts_report.get("estimation_version") == "labor9.2"
+    is92 = parts_report.get("estimation_version") in ("labor9.2","labor9.3")
     if is92:
         review_order = review_order or list(parts_report["objects"])
     calculation = calculate_cb_materials(
@@ -139,10 +139,13 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
     }
     if is92:
         plan = calculation["material_plan"]
-        plan["calculation_version"] = "labor9.2"
+        plan["calculation_version"] = parts_report["estimation_version"]
+        if plan["calculation_version"] == "labor9.3":
+            plan["review_pending"] = [oid for oid,obj in parts_report["objects"].items()
+                                      if obj.get("labor93_review",{}).get("pending",True)]
         priced = {a["object_id"] for a in plan["object_material_costs"] if a["cost_ex_vat"] is not None}
         plan["uncosted_items"] = sorted(set(calculation["facts_by_object"]) - priced)
-        if plan["uncosted_items"]:
+        if plan["uncosted_items"] or plan.get("review_pending"):
             plan["status"] = "needs_review"
     report_estimation_stage(on_stage, "material_plan_ready")
     return calculation
@@ -179,7 +182,7 @@ def _build_and_persist_material_plan(*, client, estimate_id, company_id, parts_r
         _LOG.warning("Assumption follow-up failed for estimate %s", estimate_id, exc_info=True)
     report_estimation_stage(on_stage, "assumptions_checked")
 
-    check_document = snapshot.get("calculation_version") == "labor9.2" and not rebuild
+    check_document = snapshot.get("calculation_version") in ("labor9.2","labor9.3") and not rebuild
     summaries = {}
     apply_material_plan_allocations(client, estimate_id=estimate_id, plan_snapshot=snapshot,
                                     **({"saved_summaries":summaries} if check_document else {}),
@@ -188,12 +191,12 @@ def _build_and_persist_material_plan(*, client, estimate_id, company_id, parts_r
     if check_document:
         from use_cases.labor9.labor91.document import reconcile
         if summaries.keys() != facts_by_object.keys() - set(snapshot["uncosted_items"]):
-            raise ValueError("Labor 9.2 did not save every priced item summary")
+            raise ValueError("Labor 9 did not save every priced item summary")
         audit = reconcile(parts_report, dict(plan=snapshot,facts=facts_by_object,summaries=summaries))
         snapshot["labor92_check"] = dict(complete=audit["complete"],partial=audit["partial"],
             issues=audit["issues"], inherited_finishes=audit["inherited_finishes"],
             unpriced=sum(len(v.get("unpriced_requirements",())) for v in snapshot["parts_check"].values()))
-        if audit["partial"]:
+        if audit["partial"] or snapshot.get("review_pending"):
             snapshot["status"] = "needs_review"
     report_estimation_stage(on_stage, "allocations_published")
     upsert_rfq_estimate_material_plan(
@@ -1100,7 +1103,7 @@ def _persist_prepared_launch_and_run(
         from use_cases.labor9.preview import authorize
         user, order = labor92
         if not create_shell or not order or len(set(order)) != len(order) or not file_name.lower().endswith(".pdf"):
-            raise ValueError("Labor 9.2 requires a new PDF estimate with a unique roster")
+            raise ValueError("Labor 9 requires a new PDF estimate with a unique roster")
         authorize(get_supabase_client(),dict(user=user,company=company_id,run=run_id,item=order[0]))
     save_file_review_run_metadata(
         run_id=run_id,
@@ -1184,7 +1187,7 @@ def _run_estimation_job(
             order = labor92[1]
             indexed = {row["input_payload"]["object"]["object_id"]:row for row in created_inputs}
             if len(created_inputs) != len(order) or set(indexed) != set(order):
-                raise ValueError("Labor 9.2 requires every accepted File Review item")
+                raise ValueError("Labor 9 requires every accepted File Review item")
             created_inputs = [indexed[oid] for oid in order]
     except Exception as exc:
         report_runtime_failure("estimation.handoff", exc, rfq_run_id=run_id, estimate_id=estimate_id)

@@ -1843,7 +1843,6 @@ def _continue_to_objects_estimation(
     *,
     company_id: str,
     run_id: str,
-    labor92=None,
 ) -> None:
     """Swap to the already-prepared Objects state without rebuilding it."""
     action_started_at = time.perf_counter()
@@ -1913,6 +1912,12 @@ def _continue_to_objects_estimation(
         st.session_state.approved_object_keys = set()
         st.session_state.last_estimation_result = None
         st.session_state.last_estimation_error = None
+        from screens.labor9_preview import _allowed
+        labor92 = None
+        if (plan.get("seed_rows") and plan.get("file_bytes")
+                and str(plan.get("file_name")).lower().endswith(".pdf")
+                and _allowed(company_id, run_id)):
+            labor92 = (st.session_state["auth_user_id"], tuple(row["object_key"] for row in plan["seed_rows"]))
         _mark_estimation_batch_started(estimate_id)
         st.session_state.objects_estimation_launch_request = {
             **plan,

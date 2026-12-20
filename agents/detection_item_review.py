@@ -1,4 +1,5 @@
 """Resolve split packages using the author's item-number field and local view evidence."""
+from agents.detection_version import DETECTION_1117
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
@@ -14,6 +15,9 @@ MAX_VIEWS = 6
 MAX_LOCAL_FACTS = 40  # Plus at most one verified adjacent caption.
 OWNER_ROLES = ("depiction", "component", "reference", "other", "uncertain")
 REPEAT_KINDS = {"plan_view", "plan", "technical_drawing", "detail", "detail_view"}
+if DETECTION_1117:
+    TECHNICAL = {"technical_drawing", "plan_view", "plan", "elevation", "front_elevation", "section", "section_view",
+                 "detail", "detail_view", "technical_detail", "left_elevation", "right_elevation", "interior_view", "bottom_view", "side_elevation", "rear_elevation"}
 RULE = """Read the title block: establish which fabricated item the item-number field designates.
 In Hebrew, מספר פריט / מספר הפריט / מס׳ פריט / מס' פריט identify the item.
 מספר פריטים and כמות are quantity. מספר גיליון is a sheet number.
@@ -187,11 +191,15 @@ def counterevidence(row, answer, facts):
 
 
 def view_facts(package, turn=0, *, for_group=False):
-    """Only printed-item review enumerates facts in a bounded owner schema."""
+    if not DETECTION_1117:
+        """Only printed-item review enumerates facts in a bounded owner schema."""
     from agents.detection_shared_sources import rectangle
     frame = rectangle(package.get("bbox"))
-    rows = [f for f in package["source_facts"] if f.get("bbox") and f.get("text")
-            and (for_group or len(f["text"]) <= 100)]
+    if DETECTION_1117:
+        rows = [f for f in package["source_facts"] if f.get("bbox") and 0 < len(f.get("text","")) <= 100]
+    else:
+        rows = [f for f in package["source_facts"] if f.get("bbox") and f.get("text")
+                and (for_group or len(f["text"]) <= 100)]
     rows.sort(key=lambda f:(not bool(CAPTION.match(f["text"].strip())),
                             not any(c.isalpha() for c in f["text"]), -len(f["text"])))
     facts, seen = {}, set()
@@ -205,8 +213,12 @@ def view_facts(package, turn=0, *, for_group=False):
         for _ in range(turn if where else 0):
             where = [where[1],1000-where[0]]
         facts[f["fact_id"]] = {"text":text, "center_in_view_1000":where}
-        if not for_group and len(facts) >= MAX_LOCAL_FACTS:
-            break
+        if DETECTION_1117:
+            if len(facts) >= MAX_LOCAL_FACTS:
+                break
+        else:
+            if not for_group and len(facts) >= MAX_LOCAL_FACTS:
+                break
     return facts
 
 
@@ -349,14 +361,19 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
     marks = printed_item_marks(usage["drawing_text"]["page_readings"])
     # The frozen inventory and proof graph already identify object views.
     # A projection label (including unknown) is not an ownership decision.
-    by_id = {v["visual_group_id"]: v for v in usage["view_evidence_packages"]}
-    pages = {canonical[v]: p for v, (p, kind) in views.items()
-             if v in canonical and canonical[v] in by_id
-             and by_id[canonical[v]].get("evidence_class") in (None, "object_evidence")
-             and not requires_technical_attachment(kind)}
+    if DETECTION_1117:
+        pages = {canonical[v]: p for v, (p, kind) in views.items() if v in canonical and kind in TECHNICAL}
+    else:
+        by_id = {v["visual_group_id"]: v for v in usage["view_evidence_packages"]}
+        pages = {canonical[v]: p for v, (p, kind) in views.items()
+                 if v in canonical and canonical[v] in by_id
+                 and by_id[canonical[v]].get("evidence_class") in (None, "object_evidence")
+                 and not requires_technical_attachment(kind)}
     kinds = {canonical[v]: kind for v, (_, kind) in views.items() if v in canonical}
     verified_details = {canonical.get(row["view"], row["view"])
                         for row in usage.get("detail_parent_checks", []) if row["status"] == "verified"}
+    if DETECTION_1117:
+        by_id = {v["visual_group_id"]: v for v in usage["view_evidence_packages"]}
     captions = usage.get("drawing_text", {}).get("exterior_captions", {})
     owners = {v: tuple(c["visual_group_ids"]) for c in usage["proof_graph_components"] for v in c["visual_group_ids"]}
     item_pages = defaultdict(set)
@@ -532,17 +549,24 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
         record["accepted_pairs"] = [[e["group_id_a"],e["group_id_b"]] for e in edges]
         # Stronger standard for reversing a negative pair. A number field,
         # or one inscription visible in both crops, isn't independent proof.
-        number_ids = {marks[p][0][k] for p in sheets for k in ("label_ref", "value_ref")}
-        record["independent_pairs"] = [
-            [a, b] for a, b in record["accepted_pairs"]
-            if all(bindings[v]["fact"] not in number_ids and bindings[v]["fact"] not in facts[other]
-                   for v, other in ((a, b), (b, a)))
-        ]
+        if not DETECTION_1117:
+            number_ids = {marks[p][0][k] for p in sheets for k in ("label_ref", "value_ref")}
+            record["independent_pairs"] = [
+                [a, b] for a, b in record["accepted_pairs"]
+                if all(bindings[v]["fact"] not in number_ids and bindings[v]["fact"] not in facts[other]
+                       for v, other in ((a, b), (b, a)))
+            ]
         return edges, record
 
-    with ThreadPoolExecutor(max_workers=min(2,len(queue))) as pool:
-        for added, record in pool.map(visual,queue[:MAX_REVIEWS]):
-            edges.extend(added)
-            audits.append(record)
+    if DETECTION_1117:
+        with ThreadPoolExecutor(max_workers=min(2,len(queue))) as pool:
+            for added, record in pool.map(visual,queue[:MAX_REVIEWS]):
+                edges.extend(added)
+                audits.append(record)
+    else:
+        with ThreadPoolExecutor(max_workers=min(2,len(queue))) as pool:
+            for added, record in pool.map(visual,queue[:MAX_REVIEWS]):
+                edges.extend(added)
+                audits.append(record)
     audits.extend({"mark":m,"pages":sorted(s),"status":"deferred"} for m,s,_,_ in queue[MAX_REVIEWS:])
     return edges, audits

@@ -385,6 +385,36 @@ def scope_links(g, geometry_stage, obj):
     return result
 
 
+def _specified_rail(g, blocks, add):
+    """Use the existing rail policy only on an unambiguous item caption."""
+    from use_cases.estimation_casework_notes import rail_count
+    if len(blocks)!=1:
+        return
+    bid, block = next(iter(blocks.items()))
+    if (len(block["roots"])!=1 or block["family"] not in geometry.CASEWORK
+            or not block["parts"] or any(p["role"]=="wardrobe_rail" for p in block["parts"])):
+        return
+    eid, = block["roots"]
+    notes = []
+    for row in g["source_requirements"].values():
+        if "hardware.wardrobe_rail" not in row["terms"] or row["origin"]!="sheet":
+            continue
+        if row["polarity"]!="required" or row["reasons"]:
+            return
+        if (row["element_ids"] and row["element_ids"]!=[eid]) or not row["refs"]:
+            return
+        notes.append(dict(polarity="required", concepts=row["terms"], quote=row["quote"],
+                          source_ref=row["refs"][0]))
+    if len(notes)!=1:
+        return
+    hit = rail_count([], notes)
+    if hit:
+        quantity, refs, counted = hit
+        add(bid,eid,[dict(cb.part("wardrobe_rail",quantity,material="Wardrobe rail"),
+            unit="piece",count_refs=refs,quantity_basis="source_count" if counted else "construction_assumption")],
+            "Item caption specifies a rail. Verify its placement and quantity.")
+
+
 def complete(g, geometry_stage, obj):
     """Extend existing owners. Shared regions have independent IDs, not extra cabinets."""
     original = {b["block_id"]: b for b in obj["blocks"]}
@@ -415,6 +445,7 @@ def complete(g, geometry_stage, obj):
     _features(g,blocks,add,shared)
     _zone_features(g,blocks,shared)
     _shelf_lighting(g,blocks,add)
+    _specified_rail(g,blocks,add)
     for scope in [*original.values(),*obj["shared_parts"]]:
         issue_part_references(scope["parts"])
     for bid,b in original.items():

@@ -1,4 +1,4 @@
-"""Labor 9.2 staging launch, immutable evidence and versioned reopening, without providers."""
+"""Labor 9.3 staging launch, immutable evidence and versioned reopening, without providers."""
 import json
 from concurrent.futures import Future
 from copy import deepcopy
@@ -32,6 +32,9 @@ ss.current_run_id = ss.file_review_object_edits_run_id = 'run'
 if ss.get("screen") == "objects":
     _start_prepared_estimation_launch()
 else:
+    from screens.file_review import _continue_to_objects_estimation
+    st.button("Continue to Project",on_click=_continue_to_objects_estimation,
+              kwargs=dict(company_id="company", run_id="run"))
     render_preview("company","run",dict(run=dict(file_name="drawing.pdf"),
         objects=[dict(object_id="one",name="Cabinet",quantity=2)]))
 """,default_timeout=20)
@@ -44,7 +47,8 @@ else:
     app.session_state["objects_estimation_launch_plan"] = plan
     app.run()
     assert not submitted
-    button, = [b for b in app.button if "9.2" in b.label]
+    assert [b.label for b in app.button] == ["Continue to Project","Prepare evidence"]
+    button = app.button[0]
     button.click().run()
     app.run()
     assert not app.exception and len(submitted) == 1
@@ -96,7 +100,7 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     def invoke(stage,body,validate):
         requests.append(stage)
         assert "OTHER_LABEL" not in str(body)
-        return validate(raw)
+        return validate({"corrections":[]}) if "review" in stage else validate(raw)
     monkeypatch.setattr(pc,"_request_provider",lambda *a,**kw:invoke)
     monkeypatch.setattr(pc,"_reports",lambda *a:events[-1:])
     monkeypatch.setattr(pc,"_source_event",lambda *a:dict(id="event"))
@@ -109,10 +113,10 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor9.2" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor9.3" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
     assert "local_replay" not in report and "overlay_revision" not in report
-    assert events[0]["prompt_version"] == "labor9.2"
+    assert events[0]["prompt_version"] == "labor9.3"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))
@@ -123,7 +127,7 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     with pytest.raises(ValueError,match="another calculation version"):
         pc.run_parts_check_for_estimate(**dict(args,labor92_user=None))
     assert json.loads(pc.load_parts_check(**key)["payload"]) == restored
-    assert requests == ["labor92_understanding:one"] and len(events)==1
+    assert requests == ["labor93_understanding:one","labor93_review:1"] and len(events)==1
     artifact.write_bytes(b"{}")
     with pytest.raises(ValueError,match="changed"):
         pc.load_parts_check(**key)

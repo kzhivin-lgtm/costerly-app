@@ -24,7 +24,7 @@ FUNCTIONS = {
     'dishwasher_zone': r'dishwasher|מדיח|посудомо',
     'mobile_unit': r'\bmobile\b|on castors|נייד|על גלגלים|мобильн|передвижн',
     'locked_storage': r'locked|lockable|אחסון נעול|запираем',
-    'hanging': r'hanging|garments?|clothes rail|שמלות|תלי+ה|штанг|длинн\w* вещи',
+    'hanging': r'hanging|(?:short-|double-|long-)?hang rails?\b|garments?|clothes rail|שמלות|תלי+ה|штанг|длинн\w* вещи',
     'drawers': DRAWER,
     'worktop': TOP + r'|פלטה עליונה|משטח עבודה|work surface',
     'shelving': SHELF + r'|מדף|стеллаж',

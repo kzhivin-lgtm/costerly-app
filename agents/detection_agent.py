@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from agents.detection_version import DETECTION_1117
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -1270,10 +1271,11 @@ def run_detection_agent(
     if isinstance(visual_registry_usage, dict):
         raw_usage = dict(visual_registry_usage.get("raw_usage") or {})
         raw_usage["v8_4_1_presentation_evidence"] = presentation_evidence_audit
-        from agents.ocr_comparison import ACTIVE_COMPARISON
-        paired = ACTIVE_COMPARISON.get()
-        if ocr_package and paired is not None and hasattr(paired, "refresh_coordinates"):
-            paired.refresh_coordinates(ocr_package, final=True)
+        if not DETECTION_1117:
+            from agents.ocr_comparison import ACTIVE_COMPARISON
+            paired = ACTIVE_COMPARISON.get()
+            if ocr_package and paired is not None and hasattr(paired, "refresh_coordinates"):
+                paired.refresh_coordinates(ocr_package, final=True)
         if ocr_package and (ocr_package.get("evidence") or {}).get("numeric_labels"):
             raw_usage["coordinate_dimension_audit"] = _audit_coordinate_fingerprints(
                 ocr_package=ocr_package, visual_map=presentation_visual_map,

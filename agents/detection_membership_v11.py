@@ -1,11 +1,64 @@
 """Technical grouping, independent of annotation and whole-plan ownership."""
+from agents.detection_version import DETECTION_1117
 from copy import deepcopy
 import re
 
 from agents.detection_view_text import ANNOTATION_MEMBERSHIP_INSTRUCTION
 
 # Only the technical decision belongs here. Annotation and render ownership follow separately.
-TECHNICAL_RULE = """# Membership review
+if DETECTION_1117:
+    TECHNICAL_RULE = """# Membership review
+
+Group the fixed Views that depict the same physical fabricated item. Inspect
+the page and crops. Return supported multi-View object_hypotheses in schema
+JSON. Omit standalone Views. Keep all IDs, boundaries and classes fixed.
+
+Assess the complete proposed assembly together. Ground every member with a visible
+connection to the supported group. If one member lacks support, keep the supported
+subset and leave that member outside it. For each connection, cite concrete evidence visible in the connected Views.
+Use an explicit object-specific drawing relation or two complementary types
+of evidence. A distinctive matching construction or topology can be
+corroborated by a unique measured width in the supplied outline context.
+Shared page, finish, material, proximity or generic shape alone proves
+nothing. Keep independently drawn products separate.
+
+Use direct_shared_structure only with a structural_witness. The witness
+must show the joined named parts. It can be a complete endpoint containing
+the other partial View, or a third fixed View showing the physical join.
+Enter the witness ID, both part labels and the visible connection. A
+continuous depiction wrongly split into boxes is a boundary issue.
+
+For a visual observation list the exact View IDs for both endpoints and
+for any third structural witness. The runtime forms the visual source
+reference from the View ID and assigns its standard evidence strength.
+Use printed OCR IDs only when the cited text itself supports the connection.
+Copy the exact ID without display brackets or following text. Never guess or substitute an ID.
+Cite every view supported by a group observation. If a separate view only
+explains the connection, keep it out of group_ids. Include the witness in
+group_ids when it also depicts the same fabrication. Read the authored
+projection captions and corresponding arrows in any orientation. Check
+the side, front and top together when shared spans describe different
+physical axes. Different finishes alone do not distinguish products.
+Respect distinct printed product numbers, even when the plan is shared.
+Hebrew title blocks use מספר פריט / מספר הפריט / מס׳ פריט / מס' פריט for the
+item number. Preserve its letters and leading zeros. מספר פריטים or כמות
+denote quantity. מספר גיליון denotes the sheet. תיאור פריט / תאור פריט
+describes the item. מיקום פריט gives location. Read values within their cells.
+Do not interpret projection letters, finish codes or sheet numbers as product IDs.
+
+Compare every queued pair using identifiers, topology,
+geometry, dimensions and construction. Check supported cross-page relations.
+For a proposed group, check each new view against every member and the
+whole construction. A missing dimension is neutral. Different axes can
+explain different lengths. Cite explicit_document_relation only with
+two distinct localized caption fact IDs showing the same printed product number,
+one per view. A distinctive visual fact can be corroborated by
+independent runtime measurements. For source_fact_ids copy only issued technical view IDs,
+their registry_view:<ID> references or localized fact IDs in the inventory. S rectangles,
+X/Q pairs, item numbers, context-only readings and dimension values cannot be cited as proof IDs.
+Record the strongest facts you can see."""
+else:
+    TECHNICAL_RULE = """# Membership review
 
 Group the fixed Views that depict the same physical fabricated item. Inspect
 the page and crops. Return supported multi-View object_hypotheses in schema
@@ -372,10 +425,14 @@ def ownership_request(request, *, sources, marks, annotations, views, caption_pa
             blocks.extend([label, image])
     if not blocks:
         return None
-    from agents.detection_local_context import ownership_lines
-    inventory = {v["group_id"]: (v["page_number"],) for v in views}
-    lines = [line for line in ownership_lines(content[-1]["text"], pages, inventory)
-             if not re.match(r"^(?:Q\d+\||X\d+ |REQUIRED (?:CROSS|SAME)-)", line)]
+    if DETECTION_1117:
+        lines = [line for line in content[-1]["text"].splitlines()
+                 if not re.match(r"^(?:Q\d+\||X\d+ |REQUIRED (?:CROSS|SAME)-)", line)]
+    else:
+        from agents.detection_local_context import ownership_lines
+        inventory = {v["group_id"]: (v["page_number"],) for v in views}
+        lines = [line for line in ownership_lines(content[-1]["text"], pages, inventory)
+                 if not re.match(r"^(?:Q\d+\||X\d+ |REQUIRED (?:CROSS|SAME)-)", line)]
     schema = {"type": "object", "properties": tasks, "required": list(tasks), "additionalProperties": False}
     return {**request, "membership_stage": "ownership",
             "messages": [{"role": "user", "content": [*blocks, {"type": "text", "text": "\n".join(lines)}]}],

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from agents.detection_version import DETECTION_1117
 import copy
 import math
 import re
@@ -2647,27 +2648,38 @@ def compile_detection_v5_merge_edges(
             continue
         kinds = {fact["evidence_type"] for fact in row["semantic_facts"]}
         direct_label = any(fact["evidence_type"] == "explicit_document_relation" and fact["strength"] == "direct" for fact in row["semantic_facts"])
-        weighted = row["semantic_facts"]
-        if coverage_confirmations:
-            def added(fact):
-                return (pair, fact["evidence_type"], fact["observation"].strip()) in coverage_confirmations
-
-            weighted = [f for f in row["semantic_facts"] if not added(f)]
-            for fact in filter(added, row["semantic_facts"]):
-                previous = [f for f in weighted if f["evidence_type"] == fact["evidence_type"]]
-                if not previous or fact["strength"] != "standard":
-                    weighted.append(fact)
-                # Keep every observation for the audit. A repeat of the same
-                # standard evidence type on this pair cannot add points.
-        semantic_points = sum(
-            (
-                100 if fact["strength"] == "direct" else
-                55 if fact["strength"] == "single_object_sheet" else
-                0 if fact["evidence_type"] == "explicit_document_relation" else
-                _V5_SEMANTIC_POINTS[fact["evidence_type"]]
+        if DETECTION_1117:
+            semantic_points = sum(
+                (
+                    100 if fact["strength"] == "direct" else
+                    55 if fact["strength"] == "single_object_sheet" else
+                    0 if fact["evidence_type"] == "explicit_document_relation" else
+                    _V5_SEMANTIC_POINTS[fact["evidence_type"]]
+                )
+                for fact in row["semantic_facts"]
             )
-            for fact in weighted
-        )
+        else:
+            weighted = row["semantic_facts"]
+            if coverage_confirmations:
+                def added(fact):
+                    return (pair, fact["evidence_type"], fact["observation"].strip()) in coverage_confirmations
+
+                weighted = [f for f in row["semantic_facts"] if not added(f)]
+                for fact in filter(added, row["semantic_facts"]):
+                    previous = [f for f in weighted if f["evidence_type"] == fact["evidence_type"]]
+                    if not previous or fact["strength"] != "standard":
+                        weighted.append(fact)
+                    # Keep every observation for the audit. A repeat of the same
+                    # standard evidence type on this pair cannot add points.
+            semantic_points = sum(
+                (
+                    100 if fact["strength"] == "direct" else
+                    55 if fact["strength"] == "single_object_sheet" else
+                    0 if fact["evidence_type"] == "explicit_document_relation" else
+                    _V5_SEMANTIC_POINTS[fact["evidence_type"]]
+                )
+                for fact in weighted
+            )
         edge_score = min(100.0, row["dimension_score"] + semantic_points)
         identity_fact = bool(kinds.intersection({
             "explicit_document_relation", "matching_topology", "unique_geometry",
@@ -2696,15 +2708,26 @@ def compile_detection_v5_merge_edges(
                 and row["dimension_score"] >= 100.0
                 and bool(row["dimension_facts"])
             )
-        merge = allow_runtime_merges and pair not in blocked_pairs and (
-            direct_label
-            or dimension_anchor
-            or semantic_proof
-            or pixel_corroboration
-            or horizontal_corroboration
-            or (row["dimension_score"] >= 85 and bool(kinds))
-            or (edge_score >= 95 and identity_fact)
-        )
+        if DETECTION_1117:
+            merge = allow_runtime_merges and pair not in blocked_pairs and (
+                direct_label
+                or dimension_anchor
+                or semantic_proof
+                or pixel_corroboration
+                or horizontal_corroboration
+                or (row["dimension_score"] >= 85 and bool(kinds))
+                or (edge_score >= 100 and identity_fact)
+            )
+        else:
+            merge = allow_runtime_merges and pair not in blocked_pairs and (
+                direct_label
+                or dimension_anchor
+                or semantic_proof
+                or pixel_corroboration
+                or horizontal_corroboration
+                or (row["dimension_score"] >= 85 and bool(kinds))
+                or (edge_score >= 95 and identity_fact)
+            )
         facts = [*row["dimension_facts"], *[
             {
                 "evidence_type": fact["evidence_type"],

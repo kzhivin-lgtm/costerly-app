@@ -1,5 +1,6 @@
 """Review strong dimension links that still cross independently assembled objects."""
 
+from agents.detection_version import DETECTION_1117
 from base64 import b64encode
 import json
 
@@ -69,8 +70,13 @@ def review_split_candidates(candidates, crops, packages, *, model, stream, compo
     eligible = {}
     for view in ids:
         registry_id = f"registry_view:{view}"
-        facts = {item["fact_id"]: str(item["text"]) for item in facts_by_view.get(view, [])
-                 if isinstance(item.get("fact_id"), str) and item.get("text")}
+        if DETECTION_1117:
+            facts = {item["fact_id"]: str(item["text"])[:96] for item in facts_by_view.get(view, [])
+                     if isinstance(item.get("fact_id"), str) and item.get("text")}
+            facts = dict(list(facts.items())[:32])
+        else:
+            facts = {item["fact_id"]: str(item["text"]) for item in facts_by_view.get(view, [])
+                     if isinstance(item.get("fact_id"), str) and item.get("text")}
         eligible[view] = {registry_id, *facts}
         content.extend([
             {"type": "text", "text": json.dumps({"view": view, "image_source": registry_id, "facts": facts},

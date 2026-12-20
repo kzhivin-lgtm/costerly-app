@@ -1,5 +1,6 @@
 """Run the verified ordinary Haiku membership recovery inside a single RFQ."""
 
+from agents.detection_version import DETECTION_1117
 from base64 import b64decode, standard_b64encode
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
@@ -66,7 +67,19 @@ PAIR_RULE = (
     "Compare features across elevations, plans and sections with allowance for the difference in viewpoint. "
     "Find visually corresponding components even when the two crops show different overall silhouettes."
 )
-LOCAL_RULE = """Resolve only the listed pairs, using the page as context and each supplied crop as a fixed view.
+if DETECTION_1117:
+    LOCAL_RULE = """Resolve only the listed pairs, using the page as context and each supplied crop as a fixed view.
+Check each candidate against every member and the assembled construction together.
+Use the complete assembly to interpret each view. A different projection or a missing feature alone cannot contradict ownership. Existing groups are comparison context. Only answer the requested pairs.
+Answer each P slot only for its printed pair. Use same, different, reference or unresolved.
+Set both_visible true only when the two endpoint crops themselves show your evidence.
+For same, describe corresponding distinctive topology or geometry in both crops.
+If support is unclear, use unresolved. Do not copy identifiers into the observations.
+For a reference explain the callout. Different requires a specific contradiction; unresolved means evidence is insufficient.
+Dimensions on different physical axes can differ. A shared plan can reference multiple items.
+Keep independent products separate. Never infer ownership from a shared page or a single number."""
+else:
+    LOCAL_RULE = """Resolve only the listed pairs, using the page as context and each supplied crop as a fixed view.
 Check each candidate against every member and the assembled construction together.
 Existing groups are comparison context. Only answer the requested pairs.
 Answer each P slot only for its printed pair. Use same, different, reference or unresolved.
@@ -245,8 +258,9 @@ def focused_page_questions(usage, views, canonical, queue, components):
     disputed = {frozenset(canonical.get(v, v) for v in issue["endpoints"])
                 for issue in usage.get("scoped_reference_issues", ())
                 if issue.get("reason") == "third_witness_is_endpoint"}
-    page_counts = Counter(p for v, (p, kind) in views.items()
-                          if canonical.get(v) in owners and not requires_technical_attachment(kind))
+    if not DETECTION_1117:
+        page_counts = Counter(p for v, (p, kind) in views.items()
+                              if canonical.get(v) in owners and not requires_technical_attachment(kind))
     questions = defaultdict(dict)
     for left, right in sorted(sorted(pair) for pair in queue):
         a, b = canonical.get(left), canonical.get(right)
@@ -257,21 +271,37 @@ def focused_page_questions(usage, views, canonical, queue, components):
             continue
         page, kind = views[left]
         other_page, other_kind = views[right]
-        if page != other_page or any(map(requires_technical_attachment, (kind, other_kind))):
-            continue
-        row = dimensions.get(endpoints, {})
-        if endpoints in projection_pairs:
-            reason = "Complementary projections with two authored callouts"
-        elif row.get("dimension_similarity_score", 0) >= 25:
-            reason = "Corresponding measured spans"
-        elif row.get("pixel_outline", {}).get("match") or row.get("pixel_horizontal_span", {}).get("match"):
-            reason = "Corresponding drawn outline"
-        elif len(marks.get(page, marks.get(str(page), []))) == 1 and page_counts[page] == 2:
-            reason = "Single printed product mark and two object views"
-        elif len(marks.get(page, marks.get(str(page), []))) == 1 and kind != other_kind:
-            reason = "Single printed product mark and complementary projections"
+        if DETECTION_1117:
+            if page != other_page or "presentation_render" in (kind, other_kind):
+                continue
         else:
-            continue
+            if page != other_page or any(map(requires_technical_attachment, (kind, other_kind))):
+                continue
+        row = dimensions.get(endpoints, {})
+        if DETECTION_1117:
+            if endpoints in projection_pairs:
+                reason = "Complementary projections with two authored callouts"
+            elif row.get("dimension_similarity_score", 0) >= 25:
+                reason = "Corresponding measured spans"
+            elif row.get("pixel_outline", {}).get("match") or row.get("pixel_horizontal_span", {}).get("match"):
+                reason = "Corresponding drawn outline"
+            elif len(marks.get(page, marks.get(str(page), []))) == 1 and kind != other_kind:
+                reason = "Single printed product mark and complementary projections"
+            else:
+                continue
+        else:
+            if endpoints in projection_pairs:
+                reason = "Complementary projections with two authored callouts"
+            elif row.get("dimension_similarity_score", 0) >= 25:
+                reason = "Corresponding measured spans"
+            elif row.get("pixel_outline", {}).get("match") or row.get("pixel_horizontal_span", {}).get("match"):
+                reason = "Corresponding drawn outline"
+            elif len(marks.get(page, marks.get(str(page), []))) == 1 and page_counts[page] == 2:
+                reason = "Single printed product mark and two object views"
+            elif len(marks.get(page, marks.get(str(page), []))) == 1 and kind != other_kind:
+                reason = "Single printed product mark and complementary projections"
+            else:
+                continue
         if frozenset(endpoints) in disputed:
             reason += ". Compare the two views directly. No independent third view was established."
         questions[page][(left, right)] = reason
@@ -299,14 +329,24 @@ def batch_request(request, pages, views):
     prepared = deepcopy(request)
     blocks = prepared["messages"][0]["content"]
     lines = []
-    for line in local_lines(blocks[-1]["text"], pages, views):
-        if (view := VIEW_ROW.match(line)) and int(view[2]) not in pages:
-            continue
-        if (context := CONTEXT_ROW.match(line)) and int(context[1]) not in pages:
-            continue
-        if (pair := QUEUE_ROW.fullmatch(line)) and not all(g in views and views[g][0] in pages for g in pair.groups()):
-            continue
-        lines.append(line)
+    if DETECTION_1117:
+        for line in blocks[-1]["text"].splitlines():
+            if (view := VIEW_ROW.match(line)) and int(view[2]) not in pages:
+                continue
+            if (context := CONTEXT_ROW.match(line)) and int(context[1]) not in pages:
+                continue
+            if (pair := QUEUE_ROW.fullmatch(line)) and not all(g in views and views[g][0] in pages for g in pair.groups()):
+                continue
+            lines.append(line)
+    else:
+        for line in local_lines(blocks[-1]["text"], pages, views):
+            if (view := VIEW_ROW.match(line)) and int(view[2]) not in pages:
+                continue
+            if (context := CONTEXT_ROW.match(line)) and int(context[1]) not in pages:
+                continue
+            if (pair := QUEUE_ROW.fullmatch(line)) and not all(g in views and views[g][0] in pages for g in pair.groups()):
+                continue
+            lines.append(line)
     images = [
         block
         for label, image in zip(blocks[:-1:2], blocks[1:-1:2], strict=True)
@@ -473,11 +513,18 @@ def dimensional_review_context(usage, canonical_ids, views, queue, page, marked)
         features = sorted(row["features"], key=lambda feature: -feature["points"])
         if not features:
             continue
-        spans = ", ".join(
-            feature["left_mm"] if feature["left_mm"] == feature["right_mm"]
-            else f"{feature['left_mm']} vs {feature['right_mm']}"
-            for feature in features
-        )
+        if DETECTION_1117:
+            spans = ", ".join(
+                feature["left_mm"] if feature["left_mm"] == feature["right_mm"]
+                else f"{feature['left_mm']} vs {feature['right_mm']}"
+                for feature in features[:4]
+            )
+        else:
+            spans = ", ".join(
+                feature["left_mm"] if feature["left_mm"] == feature["right_mm"]
+                else f"{feature['left_mm']} vs {feature['right_mm']}"
+                for feature in features
+            )
         item = (float(row["dimension_similarity_score"]), left, right, spans)
         for view_id in pair.intersection(marked):
             ranked[view_id].append(item)
@@ -632,11 +679,14 @@ def group_overrides(records, negatives, forbidden, *, different_pairs=frozenset(
             if len(group) < 3:
                 # Only the very same pair can reopen a "different" verdict.
                 # No transitive, shared-source or reference-only exception.
-                pair = tuple(sorted(group))
-                if pair not in different_pairs or not any(
-                    tuple(sorted(link)) == pair for link in record.get("independent_pairs", ())
-                ):
+                if DETECTION_1117:
                     continue
+                else:
+                    pair = tuple(sorted(group))
+                    if pair not in different_pairs or not any(
+                        tuple(sorted(link)) == pair for link in record.get("independent_pairs", ())
+                    ):
+                        continue
             rows = [record["views"][v] for v in group]
             if (any(r["role"] not in {"depiction", "component"} or not r.get("fact")
                     or not r.get("feature", "").strip() for r in rows)
@@ -796,7 +846,8 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     # entire view inventory and its coordinate frames match the first pass.
     # File and rendered pages are immutable for this invocation. Discard
     # the cache with the record/replay log at the end of this single run.
-    frozen_evidence = {}
+    if not DETECTION_1117:
+        frozen_evidence = {}
     crop_cache = {}
     def frozen_crops(*, page_images, visual_groups, coordinate_frames):
         key = adapter._canonical_json([visual_groups, coordinate_frames])
@@ -810,14 +861,24 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
 
     original_semantics = adapter.compile_detection_v5_semantic_facts
     original_merge = adapter.compile_detection_v5_merge_edges
-    primary = run_registry(
-        stage_callback=stage_callback,
-        review_hooks=adapter.DetectionRegistryHooks(
-            observe, capture_ids, original_semantics, original_merge, count_input_tokens,
-            render_review_stream=observe, verify_render_roles=True, view_crop_builder=frozen_crops,
-            membership_inventory=capture_inventory, defer_render_review=True, frozen_evidence=frozen_evidence,
-        ),
-    )
+    if DETECTION_1117:
+        primary = run_registry(
+            stage_callback=stage_callback,
+            review_hooks=adapter.DetectionRegistryHooks(
+                observe, capture_ids, original_semantics, original_merge, count_input_tokens,
+                render_review_stream=observe, verify_render_roles=True, view_crop_builder=frozen_crops,
+                membership_inventory=capture_inventory, defer_render_review=True,
+            ),
+        )
+    else:
+        primary = run_registry(
+            stage_callback=stage_callback,
+            review_hooks=adapter.DetectionRegistryHooks(
+                observe, capture_ids, original_semantics, original_merge, count_input_tokens,
+                render_review_stream=observe, verify_render_roles=True, view_crop_builder=frozen_crops,
+                membership_inventory=capture_inventory, defer_render_review=True, frozen_evidence=frozen_evidence,
+            ),
+        )
     if not memberships:
         return primary
 
@@ -835,9 +896,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     original_text = next(block for block in membership.content if block.type == "text")
     payload = json.loads(original_text.text)
 
-    initial_groups = {frozenset(h["group_ids"]): deepcopy(h["evidence"])
-                      for h in payload.get("object_hypotheses", []) if isinstance(h, dict)
-                      and isinstance(h.get("group_ids"), list) and isinstance(h.get("evidence"), list)}
+    if not DETECTION_1117:
+        initial_groups = {frozenset(h["group_ids"]): deepcopy(h["evidence"])
+                          for h in payload.get("object_hypotheses", []) if isinstance(h, dict)
+                          and isinstance(h.get("group_ids"), list) and isinstance(h.get("evidence"), list)}
 
     def recompile(candidate_payload, *, compile_semantics=original_semantics, compile_merge=original_merge,
                   render_owners=None):
@@ -868,34 +930,46 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
 
         # Keep provenance outside the provider schema. Only the extra observations
         # of a repeated exact set can receive the bounded confirmation weight.
-        extra = set()
-        for group in candidate_payload.get("object_hypotheses", []):
-            members = frozenset(group["group_ids"])
-            base = initial_groups.get(members)
-            if base and group["evidence"][:len(base)] == base:
-                for f in group["evidence"][len(base):]:
-                    cited = {ref.removeprefix("registry_view:") for ref in f["source_fact_ids"]}
-                    participants = sorted(canonical_ids[v] for v in (members & cited) if v in canonical_ids)
-                    for pair in combinations(participants, 2):
-                        extra.add((pair, f["evidence_type"], f["observation"].strip()))
+        if not DETECTION_1117:
+            extra = set()
+            for group in candidate_payload.get("object_hypotheses", []):
+                members = frozenset(group["group_ids"])
+                base = initial_groups.get(members)
+                if base and group["evidence"][:len(base)] == base:
+                    for f in group["evidence"][len(base):]:
+                        cited = {ref.removeprefix("registry_view:") for ref in f["source_fact_ids"]}
+                        participants = sorted(canonical_ids[v] for v in (members & cited) if v in canonical_ids)
+                        for pair in combinations(participants, 2):
+                            extra.add((pair, f["evidence_type"], f["observation"].strip()))
 
-        def merge_confirmations(*args, **kwargs):
-            return compile_merge(*args, **kwargs, coverage_confirmations=extra)
+            def merge_confirmations(*args, **kwargs):
+                return compile_merge(*args, **kwargs, coverage_confirmations=extra)
 
         def verify_inventory(views, queue, matrix):
             if structured != dict(views=views, queue=queue, matrix=matrix):
                 raise RegistryReplayError("Discovery inventory changed during recompilation.")
 
         started = time.perf_counter()
-        result = run_registry(
-            stage_callback=None,
-            review_hooks=adapter.DetectionRegistryHooks(
-                replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, merge_confirmations if extra else compile_merge, replay_input_count,
-                render_review_stream=(replay if render_owners is None else adapter.create_claude_message_streamed),
-                verify_render_roles=True, view_crop_builder=frozen_crops, membership_inventory=verify_inventory,
-                defer_render_review=render_owners is None, render_owners=render_owners, frozen_evidence=frozen_evidence,
-            ),
-        )
+        if DETECTION_1117:
+            result = run_registry(
+                stage_callback=None,
+                review_hooks=adapter.DetectionRegistryHooks(
+                    replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, compile_merge, replay_input_count,
+                    render_review_stream=(replay if render_owners is None else adapter.create_claude_message_streamed),
+                    verify_render_roles=True, view_crop_builder=frozen_crops, membership_inventory=verify_inventory,
+                    defer_render_review=render_owners is None, render_owners=render_owners,
+                ),
+            )
+        else:
+            result = run_registry(
+                stage_callback=None,
+                review_hooks=adapter.DetectionRegistryHooks(
+                    replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, merge_confirmations if extra else compile_merge, replay_input_count,
+                    render_review_stream=(replay if render_owners is None else adapter.create_claude_message_streamed),
+                    verify_render_roles=True, view_crop_builder=frozen_crops, membership_inventory=verify_inventory,
+                    defer_render_review=render_owners is None, render_owners=render_owners, frozen_evidence=frozen_evidence,
+                ),
+            )
         timings["recompilations"].append({
             "seconds": round(time.perf_counter() - started, 4),
             "includes_render_review": render_owners is not None,
@@ -905,7 +979,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         return result
 
     focused_decisions = []
-    negatives, different_pairs = set(), set()
+    if DETECTION_1117:
+        negatives = set()
+    else:
+        negatives, different_pairs = set(), set()
     proposal_context = {}
     deferred_focus = []
     technical_only = is_technical_request(request)
@@ -1144,9 +1221,15 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 pairs = sorted(questions)
                 for start in range(0, len(pairs), FOCUSED_LIMIT):
                     jobs.append((page, {pair: questions[pair] for pair in pairs[start:start+FOCUSED_LIMIT]}))
-            with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
-                local = list(pool.map(review_local, jobs))
-            negatives, different_pairs = focused_exclusions(focused_decisions, canonical_ids)
+            if DETECTION_1117:
+                with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
+                    local = list(pool.map(review_local, jobs))
+                negatives = {tuple(sorted(canonical_ids[v] for v in row["views"])) for row in focused_decisions
+                             if row.get("status") == "answered" and row.get("verdict") in {"different", "reference"}}
+            else:
+                with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
+                    local = list(pool.map(review_local, jobs))
+                negatives, different_pairs = focused_exclusions(focused_decisions, canonical_ids)
             facts = []
             for rows in local:
                 for hypothesis in rows:
@@ -1218,7 +1301,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         for row in (audit(final).get("v7_14_conflict_membership") or {}).get("decisions", ())
         if row["disposition"] == "different_objects"
     }
-    overrides = group_overrides(item_audit, negatives, hard_conflicts, different_pairs=different_pairs)
+    if DETECTION_1117:
+        overrides = group_overrides(item_audit, negatives, hard_conflicts)
+    else:
+        overrides = group_overrides(item_audit, negatives, hard_conflicts, different_pairs=different_pairs)
     if item_edges or forbidden:
         saved_payload, saved_semantics, saved_merge = final_recipe
         def merge_item_edges(dimensions, semantics, prior_merge=saved_merge, **kwargs):

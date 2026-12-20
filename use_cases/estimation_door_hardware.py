@@ -58,21 +58,26 @@ def add_push_latches(parts, analyze, views, input_rows):
         note_refs = _opening_note_refs(inputs[oid]) if oid in inputs else []
         scopes = [*obj["blocks"], *obj["shared_parts"]]
         grounded = {f"{face['view_id']}:{face['candidate_id']}" for faces in leaves.values() for face in faces}
-        door_counts = Counter(row.get("instance_ref") for scope in scopes for row in scope["parts"]
-                              if row["role"] == "door_front")
-        installed = {row.get("instance_ref") for scope in scopes for row in scope["parts"]
-                     if row["role"] in {"push_latch", "handle"}}
-        for scope in scopes:
-            for door in tuple(scope["parts"]):
-                ref = door.get("instance_ref")
-                if (door["role"] != "door_front" or ref not in grounded or ref in installed
-                        or door_counts[ref] != 1 or type(door.get("quantity")) is not int or door["quantity"] < 1):
-                    continue
-                visual = observations[ref]
-                if "door_with_pull" in visual or (not note_refs and "door_without_handle" not in visual):
-                    continue
-                scope["parts"].append({
-                    **part("push_latch", door["quantity"], material="Push latch"),
-                    "unit": "piece", "instance_ref": ref, "count_refs": [ref, *note_refs],
-                    "construction_basis": "One push latch per hinged leaf with no visible pull or explicit hardware specification.",
-                })
+        append_push_latches(scopes, grounded, observations, note_refs)
+
+
+def append_push_latches(scopes, grounded, observations, note_refs):
+    """Only grounded hinged leaves without a competing handle receive a latch."""
+    door_counts = Counter(row.get("instance_ref") for scope in scopes for row in scope["parts"]
+                          if row["role"] == "door_front")
+    installed = {row.get("instance_ref") for scope in scopes for row in scope["parts"]
+                 if row["role"] in {"push_latch", "handle"}}
+    for scope in scopes:
+        for door in tuple(scope["parts"]):
+            ref = door.get("instance_ref")
+            if (door["role"] != "door_front" or ref not in grounded or ref in installed
+                    or door_counts[ref] != 1 or type(door.get("quantity")) is not int or door["quantity"] < 1):
+                continue
+            visual = observations[ref]
+            if "door_with_pull" in visual or (not note_refs and "door_without_handle" not in visual):
+                continue
+            scope["parts"].append({
+                **part("push_latch", door["quantity"], material="Push latch"),
+                "unit": "piece", "instance_ref": ref, "count_refs": [ref, *note_refs],
+                "construction_basis": "One push latch per hinged leaf with no visible pull or explicit hardware specification.",
+            })

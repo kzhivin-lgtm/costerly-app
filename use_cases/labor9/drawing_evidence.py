@@ -30,8 +30,16 @@ def mm(number,unit):
 
 def specifications(text):
     """Never infer axis order for an unlabeled tuple or units from the PDF default."""
+    original=text
     text=re.sub(r'(?<=\d)\s*[xх×*]\s*(?=[^\W\d_])',' ',text,flags=re.I)
     fields=list(FIELD.finditer(text))
+    if len(fields)<3:
+        # Fall back to the established multilingual axis lexicon. It still
+        # requires three distinct named axes and one explicit unit.
+        from use_cases.estimation_casework_notes import envelope_notes
+        triple=envelope_notes([dict(kind='dimension',polarity='required',roles=['carcass_side'],
+                                    quote=original,source_ref='sheet')])
+        return {axis:d['mm'] for axis,d in triple.items()}
     if len(fields)!=3:return {}
     if any(re.search(r'[^\s,;:/xх×*|]',text[a.end():b.start()],re.I) for a,b in pairwise(fields)):return {}
     units={m['u'].lower() for m in fields if m['u']}
@@ -143,6 +151,95 @@ class Evidence:
                 if re.search(FUNCTIONS['cold_storage_zone'],self.elements[eid]['name'],re.I):continue
                 self.promote(eid,role+'.'+eid)
 
+    def captioned_casework(self):
+        """Recover isolated casework only from a scoped caption AND independent spans."""
+        from use_cases.estimation_casework_notes import niche_dimensions
+        if self.ids or self.e['dimensions']:return
+        notes=self.ev['sheet_text']
+        niche=r'\b(?:ниша|niche|נישה)\b'
+        chest=r'комод|chest of drawers|dresser|שידת מגירות'
+        owners=[k for k,row in self.records.items() if row['family'] in ('shelving','cabinet')
+                and not row['possible_same_as'] and row['hold'] in (None,'door motion unsupported')
+                and row['scope']=='review']
+        eid=only(owners)
+        if not eid:return
+        proposal=self.elements[eid]
+        title=proposal['name']+' '+proposal['kind']
+        spans={}
+        for axis in ('width','height'):
+            span=only(k for k,m in self.proposals.items() if m['element']==eid and m['status']=='usable'
+                      and re.search('|'.join(AXES[axis].split('|')[:-2]),m['role'],re.I)
+                      and re.search(r'overall|total|niche|габарит|общ\w*|ниш|כולל|נישה',m['role'],re.I)
+                      and self.read[k][3] and self.ledger[k]['status']=='unresolved')
+            if not span:return
+            spans[axis]=span
+        w,h=spans.values()
+        view=only(self.read[w][1])
+        if not view or self.read[h][1]!=[view] or not self.box(eid,view):return
+        if re.search(niche,title,re.I):
+            captions=[dict(quote=t,source_ref='sheet.'+str(i),kind='dimension',polarity='required',
+                           roles=['cabinet_shelf','door_front']) for i,t in enumerate(notes)
+                      if re.search(niche,t,re.I) and re.search(r'двер|door|דלת',t,re.I)]
+            from .source_requirements import NEG, UNCERTAIN, ALT
+            if len(captions)!=1 or re.search(NEG+'|'+UNCERTAIN+'|'+ALT,captions[0]['quote'],re.I):return
+            sizes=niche_dimensions(captions+[dict(kind='dimension',polarity='required',source_ref=k,
+                    quote=self.read[k][2],roles=['door_front'],value=a) for a,k in spans.items()])
+            if not sizes or sizes[:2]!=(self.read[w][3],self.read[h][3]):return
+            # The missing axis is inferred by elimination, not a labelled depth.
+            self.records[eid]['hold']=None
+            if not self.promote(eid,'cabinet'):return
+            self.choice('cabinet.depth',sizes[2],'mm',sizes[3],'remaining_caption_axis',owner='cabinet',recipe='shelved_niche',refs_for_parts=sizes[3],shelves=sizes[4])
+            self.choice('cabinet.opening','unknown','choice',sizes[3],'door_motion_not_specified')
+            role='cabinet'
+        elif (re.search(chest,title,re.I) and sum(bool(re.search(chest,t,re.I)) for t in notes)==1
+              and self.z['roles'][view]=='elevation' and any(q['view']==view for q in
+                  self.records[eid]['evidence']['outlines']) and self.promote(eid,'dresser')):
+            role='dresser'
+        else:return
+        for axis,k in spans.items():
+            self.bind(role,axis,self.read[k][3],[k],'caption_and_spans')
+        if role=='dresser':self.drawer_grid(eid,view,w,h)
+
+    def drawer_grid(self,eid,v,w,h):
+        """Require a closed grid with a distinct, aligned printed height per row."""
+        from types import SimpleNamespace
+        from use_cases.cycle_facts.raster_contours import raster_candidates
+        with Image.open(io.BytesIO(base64.b64decode(self.media[v]))) as im:
+            if im.width*im.height>5_000_000:return
+            pix=SimpleNamespace(width=im.width,height=im.height,n=3,samples_mv=im.convert('RGB').tobytes())
+        body=self.box(eid,v)
+        cells=[c['bbox'] for c in raster_candidates(pix) if
+               overlap([x*1000/s for x,s in zip(c['bbox'],[pix.width,pix.height]*2)],body)>.93]
+        if not 2<=len(cells)<=80:return
+        heights=[]
+        for k,q in self.proposals.items():
+            if q['status']!='usable' or q['element'] not in self.elements or self.read[k][1]!=[v]:continue
+            if q['element']==eid:continue
+            el=self.elements[q['element']]
+            if not re.search(DRAWER,el['kind']+' '+el['name'],re.I):continue
+            if not re.search(r'height|высот|גובה',q['role'],re.I):continue
+            x,y=centre(self.read[k][4])
+            if body[0]<x<body[2] or not self.read[k][3]:continue
+            if self.ledger[k]['status']!='unresolved' and self.ledger[k].get('role')!='datum':return
+            row=sorted(c for c in cells if c[1]<=y*pix.height/1000<c[3])
+            if not row or any(b[0]<a[2]-2 for a,b in pairwise(row)):return
+            heights.append((y,k,row))
+        heights.sort()
+        if len(heights)<2 or sorted(c for _,_,row in heights for c in row)!=sorted(cells):return
+        if not .85<=sum(self.read[k][3] for _,k,_ in heights)/self.read[h][3]<=1:return
+        scale=(max(c[2] for c in cells)-min(c[0] for c in cells))/self.read[w][3]
+        if not all(.85<=(c[3]-c[1])/self.read[k][3]/scale<=1.15 for _,k,row in heights for c in row):return
+        registered=[]
+        for i,(_,k,row) in enumerate(heights,1):
+            key=f'dresser.row.{i}.height'
+            self.ledger[k]=dict(status='unresolved')
+            self.bind('dresser',f'row.{i}.height',self.read[k][3],[k],'aligned_closed_drawer_row')
+            registered.extend(dict(view=v,box=c,unit='package_pixels',motion='drawer',height_ref=key,
+                                   status='inferred',row=i,column=j) for j,c in enumerate(row,1))
+        self.facts.setdefault('cells',{})['dresser']=registered
+        self.choice('dresser.count',len(cells),'count',[w,h]+[k for _,k,_ in heights],
+                    'aligned_closed_drawer_rows',view=v,not_hardware=True)
+
     def schedule(self):
         notes=[(i,s,specifications(s)) for i,s in enumerate(self.ev['sheet_text'])]
         matches=[(i,s,d) for i,s,d in notes if d and re.search(BODY,s,re.I)]
@@ -158,7 +255,7 @@ class Evidence:
             if q['element']!=owner or q['status']!='usable' or self.ledger[k]['status']!='unresolved':continue
             axis=only(a for a,rx in AXES.items() if re.search(r'\b(?:'+rx+r')\b',q['role'],re.I))
             if not axis or not re.search(r'overall|total|габарит|общ\w*|כולל',q['role'],re.I):continue
-            if self.read[k][3]!=d[axis]:return
+            if self.read[k][3]!=d[axis]:continue
             supporting[axis].append(k)
         if len(supporting)<2:return
         role=self.records[owner]['family']
@@ -182,7 +279,7 @@ class Evidence:
         cols.sort(key=lambda eid:self.box(eid,v)[0])
         rows=[(k,q,self.read[k][3],centre(self.read[k][4])) for k,q in self.proposals.items()
               if self.read[k][1]==[v] and q['status']=='usable' and self.read[k][3]
-              and self.ledger[k]['status']=='unresolved']
+              and (self.ledger[k]['status']=='unresolved' or self.ledger[k].get('role')=='datum')]
         widths=[]
         for eid in cols:
             x,y,r,b=self.box(eid,v)
@@ -219,6 +316,11 @@ class Evidence:
                    and 0<=d['height']-n-h<.06*d['height'])
         if not lower or not self.promote(eid,'upper',role):return
         j,h=lower
+        # A paired, aligned chain that closes against an independent height
+        # supersedes a tentative level mark on that same span.
+        for ref in (k,j):
+            if self.ledger[ref].get('role')=='datum':
+                self.ledger[ref]=dict(status='unresolved')
         self.bind('upper','height',n,[k],'adjacent_zone_heights')
         self.bind(role,'lower_height',h,[j],'adjacent_zone_heights')
         delta=d['height']-h-n
@@ -233,7 +335,10 @@ class Evidence:
         px=[round(x*gray.shape[1]/1000) for x in edges]
         if px[0]<0 or px[-1]>gray.shape[1]:return
         _,t,_,bottom=rect(upper_box,gray)
-        boxes=faces.inset_contents(gray,px,t,bottom,(px[-1]-px[0])*n/sum(m for _,m,_ in widths))
+        # Candidate boxes are search windows. Admit a nearby measured band edge,
+        # still requiring a unique pair of lines within 5% of the printed height.
+        span=(px[-1]-px[0])*n/sum(m for _,m,_ in widths)
+        boxes=faces.inset_contents(gray,px,max(0,t-.15*span),bottom+.15*span,span)
         if boxes:
             self.choice('upper.contents','exclude_from_supply','choice',[k]+[x for x,_,_ in widths],
                         'repeated_isolated_silhouettes',view=v,regions=boxes,coordinate_unit='package_pixels',
@@ -264,7 +369,9 @@ class Evidence:
                             view=v,rows_px=a,regions=regions,coordinate_unit='package_pixels',not_hardware=True)
 
     def facade(self,owner,role,v,proof):
-        eid=only(k for k,row in self.records.items() if k!=owner and usable(row)
+        eid=only(k for k,row in self.records.items() if k!=owner and
+                 (usable(row) or (row['hold']=='door motion unsupported' and not row['possible_same_as']
+                                  and row['scope']=='review'))
                  and self.box(k,v) and row['evidence']['outlines']
                  and re.search(r'front|facade|door panels|חזית|фасад',self.elements[k]['name'],re.I)
                  and overlap(self.box(k,v),self.box(owner,v))>.9)
@@ -284,6 +391,10 @@ class Evidence:
             if all(min(abs(x-lines[0]-j*gap) for x in lines)<.035*gap for j in range(1,n)):
                 candidates.append(n)
         if not candidates or max(candidates)<.75*(len(lines)-1):return
+        # An opening-type hold cannot invalidate an independently measured grid.
+        # Motion stays unknown in each cell and in the original review.
+        if self.records[eid]['hold']=='door motion unsupported':
+            self.records[eid]['hold']=None
         if self.promote(eid,'fronts',role):
             count=max(candidates)
             edges=[min(lines,key=lambda x:abs(x-lines[0]-i*span/count)) for i in range(count+1)]
@@ -529,6 +640,7 @@ def augment(pack,raw,z):
             or any(k in z for k in ('assembly','casework','wall_set','stack','wall_registration'))):return
     obj=Evidence(pack,raw,z)
     obj.schedule()
+    obj.captioned_casework()
     if not obj.facts['registrations']:
         elevations=sorted(v for v,a in z['roles'].items() if a=='elevation')
         plan=only(v for v,a in z['roles'].items() if a=='plan_view')

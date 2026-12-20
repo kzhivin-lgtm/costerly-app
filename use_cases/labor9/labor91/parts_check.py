@@ -202,6 +202,8 @@ def _specifications(g, compiled, analyze):
                 source_refs=req["refs"],quantity=None,thickness_mm=None,concepts=req["terms"]))
     analyze["understanding"] = {oid:dict(source_requirements=notes)}
     apply_source_requirements(compiled,analyze)
+    from use_cases.estimation_cb_geometry_parts import apply_sheet_layups
+    apply_sheet_layups(compiled)
     # Keep missing portions of compound requirements visible, even if one target was matched.
     review = {}
     attached = defaultdict(list)
@@ -363,7 +365,9 @@ def coverage(report, facts, plan):
 
 def prepare_item(stages, images, *, company_id, input_row=None, door_grain=None):
     g, resolved = geometry.resolve(stages, images)
-    bill = parts.compile_parts(g,resolved,door_grain=door_grain)
+    if input_row is not None:
+        _identity(g,input_row)
+    bill = parts.compile_parts(g,resolved,door_grain=door_grain,input_row=input_row)
     if input_row is None:
         input_row = replay_input(g,company_id)
     report = build(g,resolved,bill,input_row)

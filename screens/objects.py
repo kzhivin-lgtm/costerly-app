@@ -232,7 +232,7 @@ def _start_prepared_estimation_launch() -> None:
         if pilot and (pilot[0] != st.session_state.get("auth_user_id") or company_id != get_company_id()
                       or run_id != st.session_state.get("current_run_id")
                       or estimate_id != st.session_state.get("current_estimate_id")):
-            raise PermissionError("The active Labor 9.2 estimate has changed.")
+            raise PermissionError("The active estimate has changed.")
         st.session_state.estimation_batch_future = submit_prepared_estimation_job(
             **({"labor92":pilot} if pilot else {}),
             estimate_id=estimate_id,
@@ -986,13 +986,15 @@ def _render_objects_table_content(
     )
     data = _data_with_progress(screen_state.data, estimate_id)
     plan = data.get("material_plan") or {}
-    if plan.get("calculation_version") == "labor9.2":
+    if plan.get("calculation_version") in ("labor9.2", "labor9.3"):
         from use_cases.labor9 import preview_enabled
         if preview_enabled():
             audit = plan.get("labor92_check") or {}
-            label = "Labor 9.2"
+            label = "Labor " + plan["calculation_version"][5:]
             if audit.get("partial") or plan.get("status") == "needs_review":
                 label += " · Preliminary estimate"
+            if plan.get("review_pending"):
+                label += f' · {len(plan["review_pending"])} items with unresolved checks'
             if plan.get("uncosted_items"):
                 label += f' · {len(plan["uncosted_items"])} items without a cost'
             if audit.get("unpriced"):

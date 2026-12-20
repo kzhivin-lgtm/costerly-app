@@ -79,9 +79,9 @@ def linked_clauses(evidence):
 
 def interpret(text):
     kinds={name for name,rx in SIGNALS.items() if match(rx,text)}
-    if not kinds and not match(NEG+'|'+EVERY+'|'+SHELF+'|'+TOP,text):
-        return None
     ids=terms(text)
+    if not kinds and not match(NEG+'|'+EVERY+'|'+SHELF+'|'+TOP,text) and 'hardware.wardrobe_rail' not in ids:
+        return None
     kinds.update(x.split('.')[0] for x in ids if x.split('.')[0] in
                  {'hardware','material','finish','operation'})
     if not kinds and not match(NEG+'|'+EVERY,text):

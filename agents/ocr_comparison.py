@@ -1,5 +1,6 @@
 """Collect page evidence from both OCR providers for this RFQ."""
 
+from agents.detection_version import DETECTION_1117
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 
@@ -54,25 +55,27 @@ class OCRComparison:
         self.key = get_secret("GOOGLE_VISION_API_KEY")
         self.inputs = {}
         self.fusion = None
-        self.coordinates = None
-
-    def defer_coordinates(self, job, frames):
-        self.coordinates = job, frames
-        return job.collect(frames, ready_only=True, final=False)
-
-    def refresh_coordinates(self, package, *, final=False):
-        if self.coordinates is None:
-            return
-        job, frames = self.coordinates
-        labels, audit = job.collect(frames, ready_only=True, final=final)
-        package.setdefault("evidence", {})["numeric_labels"] = labels
-        if not final:
-            audit["reread_pages_ready"] = audit.get("pages_completed", [])
-        elif "reread_pages_ready" in package.get("coordinate_ocr", {}):
-            audit["reread_pages_ready"] = package["coordinate_ocr"]["reread_pages_ready"]
-        package["coordinate_ocr"] = audit
-        if final:
+        if not DETECTION_1117:
             self.coordinates = None
+
+    if not DETECTION_1117:
+        def defer_coordinates(self, job, frames):
+            self.coordinates = job, frames
+            return job.collect(frames, ready_only=True, final=False)
+
+        def refresh_coordinates(self, package, *, final=False):
+            if self.coordinates is None:
+                return
+            job, frames = self.coordinates
+            labels, audit = job.collect(frames, ready_only=True, final=final)
+            package.setdefault("evidence", {})["numeric_labels"] = labels
+            if not final:
+                audit["reread_pages_ready"] = audit.get("pages_completed", [])
+            elif "reread_pages_ready" in package.get("coordinate_ocr", {}):
+                audit["reread_pages_ready"] = package["coordinate_ocr"]["reread_pages_ready"]
+            package["coordinate_ocr"] = audit
+            if final:
+                self.coordinates = None
 
     def _event(self, operation, model, metadata, status, cost=None):
         event = {"company_id": self.company_id, "run_id": self.run_id, "file_name": self.file_name,
@@ -116,7 +119,8 @@ class OCRComparison:
             meta.update(provider_status="failed", error=_error_code(exc))
         meta["api_seconds"] = round(monotonic() - start, 3)
         meta["finished_at"] = datetime.now(UTC).isoformat()
-        started = monotonic()
+        if not DETECTION_1117:
+            started = monotonic()
         if response is not None:
             try:
                 blob = gzip.compress(json.dumps(response, ensure_ascii=False).encode(), mtime=0)
@@ -125,15 +129,17 @@ class OCRComparison:
                 meta["response_ref"] = stored.storage_ref
             except Exception as exc:
                 meta["storage_error"] = _error_code(exc)
-        meta["storage_seconds"] = round(monotonic() - started, 4)
-        ledger_start = monotonic()
+        if not DETECTION_1117:
+            meta["storage_seconds"] = round(monotonic() - started, 4)
+            ledger_start = monotonic()
         ok = meta["provider_status"] == "succeeded" and "response_ref" in meta
         try:
             self._event(f"ocr_comparison_{stage}_{provider}", model, meta, "succeeded" if ok else "failed", cost)
         except Exception as exc:
             meta["ledger_error"] = _error_code(exc)
             print(f"[OCR comparison] {self.run_id} page {number} ledger: {meta['ledger_error']}")
-        meta["ledger_seconds"] = round(monotonic() - ledger_start, 4)
+        if not DETECTION_1117:
+            meta["ledger_seconds"] = round(monotonic() - ledger_start, 4)
         return meta, readings
 
     def submit_page(self, number, data):
@@ -147,9 +153,10 @@ class OCRComparison:
             views = [{**g,"visual_group_id":g["group_id"]} for g in groups if g["evidence_class"] == "object_evidence"]
             rows = []
             # Freeze a snapshot only after the primary providers are ready.
-            for _, future in self.inputs.values():
-                future.result()
-            self.refresh_coordinates(package)
+            if not DETECTION_1117:
+                for _, future in self.inputs.values():
+                    future.result()
+                self.refresh_coordinates(package)
             # Use Detection's page frames, including local renders for missing Mistral pages.
             self._finish(package.get("pages", []), package.get("evidence") or {},
                          package.get("ocr_delivery") or {}, views, rows,
@@ -158,7 +165,8 @@ class OCRComparison:
         package.setdefault("evidence", {})["paired_ocr"] = self.fusion
 
     def finish(self, package, usage_events):
-        self.refresh_coordinates(package, final=True)
+        if not DETECTION_1117:
+            self.refresh_coordinates(package, final=True)
         if self.fusion is not None:
             package.setdefault("evidence", {})["paired_ocr"] = self.fusion
             return

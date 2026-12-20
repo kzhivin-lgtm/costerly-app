@@ -1,4 +1,5 @@
 """Accounting for every technical view without inferring ownership from omissions."""
+from agents.detection_version import DETECTION_1117
 from collections import Counter
 from copy import deepcopy
 
@@ -119,16 +120,17 @@ def recovery_plan(status, questions, usage, canonical, views, queue, hypotheses,
     # Recover isolated uncertain projections that received no local question.
     # Only use issued same-sheet comparisons. Never reopen an independent owner
     # or infer ownership from the fact that these views share a sheet.
-    isolated = {v for v, state in pending.items() if state in PENDING}
-    isolated.difference_update(v for pair in pairs for v in pair)
-    extra = set()
-    for edge in queue:
-        if len(edge) != 2 or not isolated.intersection(edge) or not edge <= status.keys():
-            continue
-        a, b = sorted(edge)
-        if views[a][0] == views[b][0] and all(pending[v] != "standalone" for v in edge):
-            extra.add((a, b))
-    pairs = sorted(set(pairs) | extra)
+    if not DETECTION_1117:
+        isolated = {v for v, state in pending.items() if state in PENDING}
+        isolated.difference_update(v for pair in pairs for v in pair)
+        extra = set()
+        for edge in queue:
+            if len(edge) != 2 or not isolated.intersection(edge) or not edge <= status.keys():
+                continue
+            a, b = sorted(edge)
+            if views[a][0] == views[b][0] and all(pending[v] != "standalone" for v in edge):
+                extra.add((a, b))
+        pairs = sorted(set(pairs) | extra)
     targets = target_ids(pending, pairs, hypotheses, views)
     # Use the same local context for an uncertain set as for a reopened one.
     # A strong pair nominates views for inspection, never for automatic ownership.
@@ -200,14 +202,24 @@ def recovery_request(request, pairs, views, canonical, components, target):
     if not filtered:
         raise ValueError("No image for unresolved technical views")
     lines = []
-    for line in local_lines(content[-1]["text"], pages, views):
-        if (m := VIEW_ROW.match(line)) and m[1] not in scope:
-            continue
-        if (m := CONTEXT_ROW.match(line)) and int(m[1]) not in pages:
-            continue
-        if (m := QUEUE_ROW.fullmatch(line)) and not set(m.groups()) <= scope:
-            continue
-        lines.append(line)
+    if DETECTION_1117:
+        for line in content[-1]["text"].splitlines():
+            if (m := VIEW_ROW.match(line)) and m[1] not in scope:
+                continue
+            if (m := CONTEXT_ROW.match(line)) and int(m[1]) not in pages:
+                continue
+            if (m := QUEUE_ROW.fullmatch(line)) and not set(m.groups()) <= scope:
+                continue
+            lines.append(line)
+    else:
+        for line in local_lines(content[-1]["text"], pages, views):
+            if (m := VIEW_ROW.match(line)) and m[1] not in scope:
+                continue
+            if (m := CONTEXT_ROW.match(line)) and int(m[1]) not in pages:
+                continue
+            if (m := QUEUE_ROW.fullmatch(line)) and not set(m.groups()) <= scope:
+                continue
+            lines.append(line)
     lines.extend(["Unresolved comparisons (candidates only): " + json.dumps(pairs),
                   "Confirmed groups, do not split or join them: " + json.dumps(context)])
     prepared["messages"][0]["content"] = [*filtered, dict(type="text", text="\n".join(lines))]
@@ -300,13 +312,16 @@ def supplement(payload, answer, targets, scope, pairs):
             members = set(group["group_ids"])
             for field in FIELDS:
                 combined[field] = [v for v in combined[field] if v not in (members & targets) - addressed]
-            previous = next((h for h in combined["object_hypotheses"]
-                             if set(h["group_ids"]) == members), None)
-            if previous is None:
-                combined["object_hypotheses"].append(deepcopy(group))
-            elif (len(members) == len(group["group_ids"]) and
-                  not members.intersection(addressed) and group.get("hypothesis_reason")):
-                _combine_confirmation(previous, group)
+            if DETECTION_1117:
+                combined["object_hypotheses"].append(group)
+            else:
+                previous = next((h for h in combined["object_hypotheses"]
+                                 if set(h["group_ids"]) == members), None)
+                if previous is None:
+                    combined["object_hypotheses"].append(deepcopy(group))
+                elif (len(members) == len(group["group_ids"]) and
+                      not members.intersection(addressed) and group.get("hypothesis_reason")):
+                    _combine_confirmation(previous, group)
     return combined
 
 

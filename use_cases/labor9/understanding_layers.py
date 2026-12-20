@@ -190,7 +190,11 @@ def represent(pack,raw,resolution,review,scope,identity):
     if 'drawing_links' in resolution:
         out['features']=dict(drawing_links=resolution['drawing_links'])
         for role,cells in resolution['drawing_links'].get('cells',{}).items():
-            physical[ids[role]].update(cells=cells,quantity_status='visible_faces_only')
+            # On a measured casework root, the grid describes its children.
+            # It must not replace the identity or quantity of the case itself.
+            measured = all(role+'.'+axis in resolution['effective']['dimensions'] for axis in ('width','height'))
+            physical[ids[role]].update(cells=cells,quantity_status=(
+                'measured_with_faces' if measured and role=='dresser' else 'visible_faces_only'))
     if wall:out['features']=resolution['effective']['features']
     if 'assembly' in resolution:
         out['pending_elements']=resolution['effective']['pending_elements']

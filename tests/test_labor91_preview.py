@@ -196,7 +196,7 @@ render_preview("company", "run", {"run":{"file_name":"drawing.pdf"},
     assert not app.exception and [b.label for b in app.button] == ["Prepare evidence"]
     client.table.assert_not_called()
     app.button[0].click().run()
-    assert not app.exception and not app.error and app.button[1].label == "Run Understanding"
+    assert not app.exception and not app.error and len(app.button) == 1
     owner.role = "member"
     app.run()
     assert not app.exception and not app.button and "_labor91_preview" not in app.session_state
@@ -235,16 +235,10 @@ render_preview("company", "run", {"run":{"file_name":"drawing.pdf"}, "objects":[
     app.button[0].click().run()
     assert not app.exception and not app.error
     provider.messages.create.assert_not_called()
-    assert app.button[1].label == "Run Understanding"
-    app.button[1].click().run()
-    assert not app.exception and not app.error
-    assert app.subheader[0].value == "Cabinet"
-    app.radio[0].set_value("Blocks").run()
-    assert not app.exception and not app.error
-    app.radio[0].set_value("Interior").run()
-    assert not app.exception and len(app.button) == 1
-    assert len(usage) == 1
-    provider.messages.create.assert_called_once()
+    assert [b.label for b in app.button] == ["Prepare evidence"]
+    app.run()
+    assert not app.exception and not app.error and not usage
+    provider.messages.create.assert_not_called()
 
 
 @pytest.mark.parametrize("role", ["wall", "cabinet", "door_cladding"])

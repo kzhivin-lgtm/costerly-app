@@ -3,14 +3,15 @@
 These rules apply to every Costerly AI screen and workflow. A missing interaction
 state is a product defect, not optional polish.
 
-## Labor 9.2 pilot, local verification only
+## Labor 9.3 staging candidate, local verification only
 
-File Review offers Calculate and save with Labor 9.2 for a prepared new PDF
-estimate under the staging pilot access rules. Show the item count, paid request
-per item and automatic save before launch. Keep Continue to Project unchanged.
-Opening a saved estimate must never start paid work. Show incomplete estimates
-as preliminary in Project, with the count of items lacking cost. Keep these
-items visible without a suggested sale price.
+For an eligible staging pilot user, Continue to Project starts a new PDF
+estimate with automatic save for the active File Review items. The only
+secondary action is Prepare evidence inside Evidence. It is read-only and
+makes no model calls. Opening a saved estimate must not start paid work.
+Retain the standard path outside the pilot. In Project distinguish saved
+9.2 and 9.3 results and show pending checks and estimates without costs.
+Do not present a missing price as zero.
 
 ## Labor 8.11, Project quantities and prices, 15 December 2026
 

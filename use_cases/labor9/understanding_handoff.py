@@ -331,7 +331,7 @@ def validate(packet):
     for eid,row in elements.items():
         require(all(k in obs for k in row['observations']+row['source_observations']),'dangling observation')
         require(all(k in elements and k!=eid for k in row['possible_same_as']),'bad duplicate link')
-        if row.get('quantity_status')=='visible_faces_only':
+        if row.get('quantity_status') in ('visible_faces_only','measured_with_faces'):
             cells=row['cells']
             key=row['role']+'.count'
             choices=packet['attributes']['features']['drawing_links']['choices']
