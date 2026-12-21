@@ -99,6 +99,9 @@ def conflicts(entry, obj):
         if gap.get("reason") in ("missing_components","missing_front_component","no_linked_part",
                                  "missing_part","unknown_front_type","missing_construction_component"):
             yield gap
+        if (gap.get("reason") == "construction_quantity" and
+                gap.get("role") in ("pull_out_shelf", "pull_out_shelf_slide")):
+            yield gap
 
 
 def needs_review(entry, obj):

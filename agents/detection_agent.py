@@ -14,7 +14,6 @@ from agents.anthropic_adapter import (
     build_detection_page_evidence_inventory,
     build_detection_v5_dimension_fingerprints,
     build_detection_view_evidence_packages,
-    infer_detection_v5_bare_dimension_unit,
     build_detection_v5_membership_view_crops,
     build_detection_v5_review_coordinate_frames,
     build_detection_v5_review_page_context_images,
@@ -462,15 +461,13 @@ def _audit_coordinate_fingerprints(
         group_bboxes=boxes,
         source_facts=facts,
     )
-    unit, unit_reason = infer_detection_v5_bare_dimension_unit(
-        packages, document_unit=existing_unit,
-    )
+    unit, unit_reason = existing_unit, "inherited_registry_unit"
     return {
         "status": "audit_only",
         "unit": unit,
         "unit_basis": "existing_registry_unit" if existing_unit == unit and unit != "unknown" else unit_reason,
         "view_fingerprints": build_detection_v5_dimension_fingerprints(
-            packages, document_unit=unit, inventory_namespace="coordinate",
+            packages, document_unit=unit, inventory_namespace="coordinate", vocabulary=ocr_package.get("length_aliases"),
         ),
         "view_readings": {
             package["visual_group_id"]: package["source_facts"] for package in packages

@@ -4,7 +4,7 @@ import re
 
 from ..lab import require
 from ..concepts import FRONT, OPEN_SHELF
-from ..source_requirements import hook_caption, terms
+from ..source_requirements import hook_caption, terms, tray_specification, PIECES
 from ..routing_evidence import kind
 from .enrichment import area, intersection, same, DOORTEXT, DRAWER
 from .layers import assembly
@@ -95,7 +95,7 @@ def _child_witness(data, frames, owner, row):
             # the matching region marks only the shelf and its compartment.
             fraction=intersection(z,row["box"])/area(row["box"])
             x,y,b,d=row["box"]
-            if fraction>=.65 or (row["role"]=="internal_shelf" and fraction>.5
+            if fraction>=.65 or (row["role"]=="internal_shelf" and intersection(z,row["box"])>.5*min(area(z),area(row["box"]))
                     and z[0]<=(x+b)/2<=z[2] and z[1]<=(y+d)/2<=z[3]):
                 candidates.append(eid)
                 break
@@ -169,6 +169,7 @@ def integrate(data, frames, fields, add, pending, reading, scans):
     skipped = {v for p in data["repeats"] for v in p["views"][1:]}
     paths = {root:family for family,path in data["routing"]["scenarios"].items() for root in path["roots"]}
     labels = {ref:(v,box,t) for ref,v,box,t in data["evidence"]["labels"]}
+    trays = tray_specification(data)
     proven = {}
     for eid, element in data["elements"].items():
         reg = element.get("evidence", {}).get("resolution", {})
@@ -184,12 +185,24 @@ def integrate(data, frames, fields, add, pending, reading, scans):
         if v in skipped or data["view_content"].get(v)=="Context":
             row.update(status="excluded",reason="repeat_or_context")
             continue
+        if (trays and role == "pull_out_shelf" and row["motion"] == "pull_out"
+                and v in trays["views"] and trays["owner"] in paths
+                and paths[trays["owner"]] != "display_cabinet"):
+            label = labels.get(row["label"])
+            counts = re.findall(PIECES, label[2], re.I) if label and label[0] == v else []
+            if not trays["quantity"] or any(int(n) != trays["quantity"] for n in counts):
+                row.update(reason="conflicting_tray_count")
+                continue
+            if v not in frames or _child_witness(data, frames, trays["owner"], row):
+                row.update(owner=trays["owner"], element=trays["element"], status="component",
+                           quantity=trays["quantity"], count_refs=trays["refs"])
+                continue
         if v not in frames:
             # A detail may show multiple positions of a single tray. Only an
             # explicit quantity in its local callout authorizes repetition.
             label = labels.get(row["label"])
             if role=="pull_out_shelf" and label and label[0]==v and row["motion"]=="pull_out":
-                counts = re.findall(r"\b([1-9]\d?)\s*(?:шт|pcs?|pieces|יחידות)\b",label[2],re.I)
+                counts = re.findall(PIECES,label[2],re.I)
                 matches=[k for k in paths if _child_witness(data,frames,k,row)]
                 if len(counts)==len(matches)==1 and re.search(r"pull.out|выдвиж|נשלף",label[2],re.I):
                     row.update(owner=matches[0],status="component",quantity=int(counts[0]))
@@ -253,7 +266,8 @@ def integrate(data, frames, fields, add, pending, reading, scans):
         if measured:
             roots = measured
         if (role=="open_shelf" and len(roots)==1 and row["motion"]=="fixed" and not row["contour"]
-                and data["islands"][v]=="Side view" and row["label"] in labels
+                and data["islands"][v] in ("Side view", "Front elevation", "Rear view")
+                and row["label"] in labels and labels[row["label"]][0] == v
                 and re.search(OPEN_SHELF,labels[row["label"]][2],re.I)
                 and box[3]-box[1]>.5*frames[v]["height"]):
             owner, = roots

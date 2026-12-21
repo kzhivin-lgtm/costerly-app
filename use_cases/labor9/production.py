@@ -31,15 +31,13 @@ def schema():
 
 
 def validate(rows,ids,views):
-    from .lab import require
+    from .lab import require, valid_region
     require(isinstance(rows,list) and len(rows)<=LIMIT,"production evidence limit")
     for x in rows:
         require(x["element"] in ids and x["view"] in views and x["role"] in ROLES+list(OTHER)
                 and x["finish"] in FINISH and all(isinstance(x[k],str) for k in ("group","source","evidence")),
                 "invalid production evidence")
-        box = x["box"]
-        require(len(box)==4 and all(type(n) is int for n in box)
-                and 0<=box[0]<box[2]<=1000 and 0<=box[1]<box[3]<=1000,"invalid observation box")
+        require(valid_region(x["box"]), "invalid observation box")
 
 
 def _overlap(g,part,obs):

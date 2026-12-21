@@ -315,11 +315,12 @@ def bind_vectors(base,views):
 
 def sources(base,ev):
     explicit={};geometry={}
+    schedule = None
     by_id={k:mm for k,vs,s,mm,b,lane in ev['readings']}
     for name,d in base['effective']['dimensions'].items():
         for k in d['refs']:
             if k.startswith('sheet.'):
-                from .drawing_evidence import specifications
+                from .drawing_evidence import signed_schedule
                 if d.get('evidence_method')=='cabinet_depth_note':
                     from .measured_case import depth_note
                     note=depth_note(ev['sheet_text'],{d['page']})
@@ -327,9 +328,16 @@ def sources(base,ev):
                                 and [s['source_id'].split(':')[0] for s in note['sources']]==d['refs'],
                                 'unsupported depth')
                     continue
-                lab.require(d.get('evidence_method')=='signed_axes' and
-                            specifications(ev['sheet_text'][int(k.split('.')[1])]).get(d['role'])==d['mm'],
-                            'unsupported specification')
+                if schedule is None:
+                    schedule = signed_schedule(ev["sheet_text"])
+                scope = d.get("schedule_scope", "whole")
+                expected, refs = schedule.get(scope, {}).get(d["role"], (None, ()))
+                owner = d["owner"]
+                eid = base["effective"]["elements"].get(owner)
+                correct_owner = (scope == "whole" or scope == "main" and owner == "cabinet"
+                                 or scope == "return" and owner == f"cabinet.{eid}")
+                lab.require(d.get("evidence_method") == "signed_axes" and eid and correct_owner
+                            and expected == d["mm"] and k in refs, "unsupported specification")
             else:lab.require(by_id[k]==d['mm'],'unsupported dimension')
         explicit[name]=record('explicit',d['mm'],d.get('status','confirmed'),d['refs'],role=d['role'])
         if 'evidence_method' in d:explicit[name]['method']=d['evidence_method']

@@ -42,6 +42,54 @@ def hook_caption(text):
             and not re.search(NEG+'|'+UNCERTAIN+'|'+ALT,text,re.I))
 
 
+PULL_SHELF = (r"\b(?:pull[ _-]?out|sliding|extendable)[ _-]+(?:\w+[ _-]+){0,2}(?:shel(?:f|ves)|trays?)\b"
+              r"|выдвижн\w*\s+пол(?:к\w*|ок)|מד(?:ף|פים)\s+נשלפ\w*|מדף\s+נשלף")
+PIECES = r"\b([1-9]\d?)\s*(?:шт|pcs?|pieces|יחידות)\b"
+
+
+def tray_specification(data):
+    """An item-wide quantity is usable only for one named bank with one parent."""
+    candidates = []
+    for eid, elem in data.get("elements", {}).items():
+        claim = elem.get("proposal") or {}
+        if claim.get("scope") == "make" and re.search(
+                PULL_SHELF, claim.get("kind", "") + " " + claim.get("name", ""), re.I):
+            candidates.append((eid, elem, claim.get("parent")))
+    if len(candidates) != 1:
+        return
+    eid, elem, parent = candidates[0]
+    if (not parent or parent not in data["elements"] or elem.get("parent") not in (None, parent)
+            or elem.get("possible_same_as") or elem.get("scope") not in ("make", "review")):
+        return
+    views = {data["observations"][ref]["view"] for ref in elem.get("source_observations", ())}
+    if not views:
+        return
+    counts, refs = set(), []
+    for i, text in enumerate(data.get("evidence", {}).get("sheet_text", ())):
+        for line in re.split(r"[;\n]", re.sub(r"^p\d+\s+", "", text)):
+            if not re.search(PULL_SHELF, line, re.I):
+                continue
+            if re.search(NEG + "|" + ALT + "|" + UNCERTAIN + r"|\d\s*[-–/]\s*\d", line, re.I):
+                return
+            direct = re.findall(r"(?<![\d.,])\b([1-9]\d?)\s+(?:" + PULL_SHELF + ")", line, re.I)
+            marked = re.findall(PIECES, line, re.I)
+            if direct or marked:
+                counts.update(map(int, direct + marked))
+                refs.append(f"sheet.{i}")
+    if not refs:
+        return
+    for ref, view, _, text in data["evidence"].get("labels", ()):
+        if view in views and re.search(PULL_SHELF, text, re.I):
+            if re.search(NEG + "|" + ALT + "|" + UNCERTAIN, text, re.I):
+                return dict(owner=parent, element=eid, views=sorted(views), refs=refs+[ref], quantity=None)
+            marked = re.findall(PIECES, text, re.I)
+            if marked:
+                counts.update(map(int, marked))
+                refs.append(ref)
+    return dict(owner=parent, element=eid, views=sorted(views), refs=list(dict.fromkeys(refs)),
+                quantity=next(iter(counts)) if len(counts) == 1 else None)
+
+
 def clauses(evidence):
     for section,key in [('sheet_text','sheet'),('context','context')]:
         for i,src in enumerate(evidence[section]):

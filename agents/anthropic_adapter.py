@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from agents.detection_version import DETECTION_1117
+from agents import document_scale
 import base64
 import copy
 from collections import Counter
@@ -2046,6 +2047,10 @@ def extract_detection_document_dimension_unit_profile(
     guess, and intentionally does not convert any value.
     """
     matches: dict[str, set[int]] = {}
+    vocabulary = (ocr_package or {}).get("length_aliases") or document_scale.BASE
+    for fact in build_detection_page_evidence_inventory(ocr_package):
+        for unit in document_scale.explicit_units(fact["text"], vocabulary):
+            matches.setdefault(unit, set()).add(fact["page_number"])
     for page in (ocr_package or {}).get("pages") or []:
         if not isinstance(page, dict):
             continue
@@ -2070,6 +2075,8 @@ def extract_detection_document_dimension_unit_profile(
             strings.append(annotation)
         for text in strings:
             source = str(text or "")
+            for unit in document_scale.explicit_units(source, vocabulary):
+                matches.setdefault(unit, set()).add(page_number)
             for unit, pattern in _DOCUMENT_DIMENSION_UNIT_PATTERNS:
                 if pattern.search(source):
                     matches.setdefault(unit, set()).add(page_number)
@@ -2102,13 +2109,17 @@ def format_detection_document_dimension_unit_profile(
     unit = str(profile.get("unit") or "unknown")
     status = str(profile.get("status") or "unknown")
     pages = ", ".join(str(page) for page in profile.get("evidence_pages") or [])
+    if document_scale.request_scale(profile):
+        return ("DOCUMENT DIMENSION UNIT PROFILE: ambiguous. Set drawing_scale to mm, cm or m "
+                "only if the drawings, proportions and construction context support one physical scale. "
+                "Otherwise use unknown. Preserve literal labels. Do not change grouping.")
     if unit == "unknown":
         return (
             "DOCUMENT DIMENSION UNIT PROFILE: unknown. Do not infer a unit; "
             "return only literal numeric readings."
         )
     return (
-        f"DOCUMENT DIMENSION UNIT PROFILE: {unit}, determined from explicit OCR "
+        f"DOCUMENT DIMENSION UNIT PROFILE: {unit}, basis {status}, OCR "
         f"markers on page(s) {pages or '?'}. Bare numeric dimensions in this "
         "document use this one profile."
     )
@@ -9315,6 +9326,7 @@ def build_detection_v5_dimension_fingerprints(
     view_evidence_packages: list[dict[str, Any]], *, document_unit: str, inventory_namespace: str,
     pixel_outlines: dict[str, tuple[int, int]] | None = None,
     pixel_horizontal_spans: dict[str, int] | None = None,
+    vocabulary=None,
 ) -> list[dict[str, Any]]:
     """Keep printed occurrences and measured page-pixel outlines in each View fingerprint."""
     conversion = decimal_length_factors()
@@ -9331,11 +9343,11 @@ def build_detection_v5_dimension_fingerprints(
             continue
         for fact in package.get("source_facts") or []:
             text = str(fact.get("text") or "").strip()
-            match = _V5_DIMENSION_TEXT_RE.match(text)
-            if not match:
+            reading = document_scale.printed_reading(text, vocabulary or document_scale.BASE)
+            if not reading:
                 continue
-            raw_value = Decimal(match.group(1).replace(",", "."))
-            explicit_unit = (match.group(2) or "").lower()
+            raw_value = Decimal(reading[0].replace(",", "."))
+            explicit_unit = reading[1]
             if explicit_unit:
                 value_mm = raw_value * conversion[explicit_unit]
             elif document_unit in conversion:
@@ -11096,12 +11108,22 @@ def run_anthropic_detection_visual_registry_agent(
         group_bboxes=candidate_group_bboxes,
         source_facts=source_facts,
     )
-    candidate_unit, candidate_unit_reason = infer_detection_v5_bare_dimension_unit(
-        candidate_packages,
-        document_unit=str(document_dimension_unit_profile.get("unit") or "unknown"),
-    )
+    vocabulary = (ocr_package or {}).get("length_aliases") or document_scale.BASE
+    if document_scale.request_scale(document_dimension_unit_profile):
+        labels = ((ocr_package or {}).get("evidence") or {}).get("numeric_labels") or ()
+        page_facts = build_detection_page_evidence_inventory(ocr_package)
+        page_facts.extend({**label, "fact_id": f"coordinate-{i}"} for i, label in enumerate(labels)
+                          if isinstance(label, dict) and _detection_bbox(label.get("bbox")))
+        document_dimension_unit_profile = document_scale.page_profile(
+            document_dimension_unit_profile, page_facts, vocabulary, infer_detection_v5_bare_dimension_unit)
+    candidate_unit = document_dimension_unit_profile["unit"]
+    candidate_unit_reason = document_dimension_unit_profile.get("reason", document_dimension_unit_profile["status"])
+    scale_votes = []
+    if document_scale.request_scale(document_dimension_unit_profile):
+        proposal_schema["properties"]["drawing_scale"] = {"type":"string", "enum":["mm","cm","m","unknown"]}
+        proposal_schema["required"].append("drawing_scale")
     candidate_dimension_inventory = build_detection_v5_dimension_fingerprints(
-        candidate_packages, document_unit=candidate_unit, inventory_namespace="source",
+        candidate_packages, document_unit=candidate_unit, inventory_namespace="source", vocabulary=vocabulary,
     )
     _, candidate_dimension_audit = compile_detection_v5_dimension_graph(
         candidate_dimension_inventory,
@@ -11214,6 +11236,10 @@ def run_anthropic_detection_visual_registry_agent(
     def parse_discovery_response(raw_text: str, *, pages: list[int], attempt="primary") -> Any:
         if raw_text:
             payload = json.loads(raw_text)
+            if isinstance(payload, dict):
+                vote = payload.pop("drawing_scale", None)
+                if isinstance(vote, str) and attempt == "primary":
+                    scale_votes.append(vote)
             if ordinary_haiku_discovery:
                 if isinstance(payload, dict) and "sheets" in payload:
                     from agents.detection_page_receipts import scoped_candidate_exceptions
@@ -12417,6 +12443,7 @@ def run_anthropic_detection_visual_registry_agent(
             # Membership, classifications, and boundaries.
             proposal_scope_payload = global_scope_payload
             document_scope = global_scope
+    document_dimension_unit_profile = document_scale.finish_profile(document_dimension_unit_profile, scale_votes)
     review_groups = proposal_for_review["visual_groups"]
     if role_corrections:
         review_groups = [
@@ -12510,8 +12537,8 @@ def run_anthropic_detection_visual_registry_agent(
                      and not requires_technical_attachment(row.get("representation_kind"))]
         packages = build_detection_view_evidence_packages(visual_groups=technical, source_facts=review_source_facts,
                      group_bboxes={row["group_id"]:row["bbox"] for row in technical})
-        unit, _ = infer_detection_v5_bare_dimension_unit(packages, document_unit=document_dimension_unit_profile.get("unit") or "unknown")
-        inventory = build_detection_v5_dimension_fingerprints(packages, document_unit=unit, inventory_namespace="source")
+        unit = document_dimension_unit_profile["unit"]
+        inventory = build_detection_v5_dimension_fingerprints(packages, document_unit=unit, inventory_namespace="source", vocabulary=vocabulary)
         if ordinary_haiku_discovery:
             from agents.detection_projections import comparison_sets
             projection_sets = comparison_sets(inventory, technical, page_readings)
@@ -13849,16 +13876,11 @@ def run_anthropic_detection_visual_registry_agent(
                                 "group_id_a": pair[0], "group_id_b": pair[1],
                             })
         semantic_facts.extend(v714_conflict_semantic_facts)
-        effective_dimension_unit, dimension_unit_reason = infer_detection_v5_bare_dimension_unit(
-            [
-                package for package in view_evidence_packages
-                if package["visual_group_id"] not in presentation_render_group_ids
-            ],
-            document_unit=str(document_dimension_unit_profile.get("unit") or "unknown"),
-        )
+        effective_dimension_unit = document_dimension_unit_profile["unit"]
+        dimension_unit_reason = document_dimension_unit_profile.get("reason", document_dimension_unit_profile["status"])
         payload["dimension_inventory"] = build_detection_v5_dimension_fingerprints(
             view_evidence_packages,
-            document_unit=effective_dimension_unit,
+            document_unit=effective_dimension_unit, vocabulary=vocabulary,
             inventory_namespace="source",
             pixel_outlines={
                 group_id_mapping[group_id]: outline

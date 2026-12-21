@@ -465,11 +465,19 @@ def scope_links(g, geometry_stage, obj):
 
 
 def _specified_trays(g, blocks, add):
+    from ..source_requirements import tray_specification
     from .parts import _display_faces
+    spec = tray_specification(g)
     for bid,block in blocks.items():
         trays = [c for c in g.get("front_components",()) if c["block"]==bid and
                  c["role"]=="pull_out_shelf" and c.get("quantity") and c.get("element")]
-        if (not trays or len({(c["element"],c["quantity"],c["label"]) for c in trays})!=1
+        if spec and spec["owner"] in block["roots"]:
+            if (not spec["quantity"] or any(c["element"] != spec["element"] or
+                    c["quantity"] != spec["quantity"] for c in trays)):
+                continue
+            if not trays:
+                trays = [dict(spec, view=spec["views"][0], label="", count_refs=spec["refs"])]
+        if (not trays or len({(c["element"],c["quantity"]) for c in trays})!=1
                 or block["family"] not in geometry.CASEWORK or len(block["roots"])!=1
                 or not block["parts"] or not all(k in block["envelope"] for k in ("width","height","depth"))
                 or any(p["role"] in ("pull_out_shelf","carcass_divider","drawer_bay_divider") for p in block["parts"])):
@@ -478,7 +486,8 @@ def _specified_trays(g, blocks, add):
         faces = [dict(view_id=source["view"],candidate_id=source["element"]+"."+str(i),role="pull_out_shelf")
                  for i in range(source["quantity"])]
         parts=_display_faces(block["envelope"],faces,{},1)
-        for row in parts:row["count_refs"]=[source["label"]]
+        for row in parts:
+            row["count_refs"] = source.get("count_refs") or [source["label"]]
         add(bid,source["element"],parts,"Printed tray count. Assumed clear opening and runner length.")
 
 

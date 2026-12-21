@@ -39,6 +39,8 @@ def _linked_doors(native):
 
 
 def expected(g, resolved):
+    from ..source_requirements import tray_specification
+    trays = tray_specification(g)
     rules = []
     handles = [r for r in parts.front_requirements(g) if "handle" in r["roles"]]
     for bid, b in resolved["blocks"].items():
@@ -61,6 +63,9 @@ def expected(g, resolved):
             expect("fixed_panel",2)
             expect("door_front",1)
         elif family in geometry.CASEWORK or (family in ("shelving","hanging_shelf") and b["fields"]):
+            if trays and trays["owner"] == root and trays["quantity"]:
+                expect("pull_out_shelf", trays["quantity"])
+                expect("pull_out_shelf_slide", 2 * trays["quantity"])
             expect("carcass_side",2)
             expect("carcass_top",1)
             if g["working_values"].get(role+".bottom")!="omit":

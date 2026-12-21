@@ -80,7 +80,7 @@ def test_error_visible_while_peer_active(monkeypatch, trace, reason, label):
 
 def test_limits_and_reopen(monkeypatch, trace):
     diagnostics, entries = trace
-    assert {"labor10", "labor10.1"} <= set(DOCUMENT_VERSIONS)
+    assert {"labor10", "labor10.1", "labor10.2"} <= set(DOCUMENT_VERSIONS)
     monkeypatch.setattr(adapter, "get_anthropic_client", lambda: SimpleNamespace(with_options=SimpleNamespace))
     sent = []
     def send(client, *, timeout_seconds, **kwargs):

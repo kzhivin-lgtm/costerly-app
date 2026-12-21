@@ -789,6 +789,11 @@ def process_uploaded_rfq(
     detection_started = time.perf_counter()
     comparison_token = ACTIVE_COMPARISON.set(comparison)
     try:
+        if detection_ocr_package:
+            from agents.document_scale import aliases, BASE
+            vocabulary = aliases(client)
+            if vocabulary != BASE:
+                detection_ocr_package = dict(detection_ocr_package, length_aliases=vocabulary)
         detection_result = run_detection_agent(
             file_name=file_name,
             company_id=company_id,

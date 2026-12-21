@@ -34,10 +34,10 @@ def schedule_axes(text):
                                quote=text,source_ref="sheet")])
 
 
-def specifications(text):
+def specifications(text, parsed=None):
     """Never infer axis order for an unlabeled tuple or units from the PDF default."""
     if ";" in text or "\n" in text:
-        result = schedule_axes(text)
+        result = parsed if parsed is not None else schedule_axes(text)
         if result["conflicts"]:
             return {}
         if len(result["axes"]) == 3:
@@ -62,6 +62,40 @@ def specifications(text):
         if not axis or axis in out:return {}
         out[axis]=mm(m['n'],m['u'] or next(iter(units)))
     return out if min(out.values())>0 else {}
+
+def signed_schedule(notes):
+    """Read the scoped sheet notes once per pass, with one source list per physical axis."""
+    candidates = defaultdict(lambda: defaultdict(list))
+    local = defaultdict(lambda: defaultdict(list))
+    for i, text in enumerate(notes):
+        if not re.search(BODY, text, re.I):
+            continue
+        parsed = schedule_axes(text)
+        if parsed["conflicts"]:
+            return {}
+        values = specifications(text, parsed)
+        if not values:
+            continue
+        ref = f"sheet.{i}"
+        for axis, value in values.items():
+            candidates[axis][value].append(ref)
+        for axis, lengths in parsed["local_axes"].items():
+            for value in lengths:
+                local[axis][value].append(ref)
+    if len(candidates) != 3 or any(len(group) != 1 for group in candidates.values()):
+        return {}
+    whole = {axis: next(iter(values.items())) for axis, values in candidates.items()}
+    if not local:
+        return {"whole": whole}
+    # A partial return is not a second full-width unit. Only disjoint, named
+    # sections whose dimensions close the total can inherit the common height.
+    if set(local) != {"main", "return", "return_span"} or any(len(v) != 1 for v in local.values()):
+        return {}
+    main, side, span = (next(iter(local[k].items())) for k in ("main", "return", "return_span"))
+    if main[0] + side[0] != whole["width"][0]:
+        return {}
+    return {"main": dict(whole, width=main), "return": dict(whole, width=span, depth=side)}
+
 
 def usable(row):
     return not row['hold'] and not row['possible_same_as'] and row['scope'] in ('make','review')
@@ -113,15 +147,20 @@ class Evidence:
         if parent:self.e['parents'][role]=parent
         return True
 
-    def bind(self,role,axis,value,refs,method):
+    def bind(self,role,axis,value,refs,method,*,scope=None):
         key=role+'.'+axis
         if not value or value<=0 or not refs or key in self.e['dimensions']:return False
         readings=list(dict.fromkeys(self.canonical(k) for k in refs if k in self.read))
+        if method == "signed_axes":
+            # A superseded OCR number cannot veto its independent written source.
+            readings = [k for k in readings if self.read[k][3] == value and self.ledger[k]["status"] == "unresolved"]
         if any(self.read[k][3]!=value or self.ledger[k]['status']!='unresolved' for k in readings):return False
         extra=[k for k in refs if k not in self.read]
         if not readings and not any(k.startswith('sheet.') for k in extra):return False
         self.e['dimensions'][key]=dict(owner=role,role=axis,mm=value,refs=readings+extra,
                                         evidence_method=method)
+        if scope:
+            self.e['dimensions'][key]['schedule_scope'] = scope
         for k in readings:
             self.ledger[k]=dict(status='confirmed',owner=role,role=axis,mm=value,
                                 view=self.read[k][1][0],basis=method)
@@ -258,54 +297,94 @@ class Evidence:
         self.choice('dresser.count',len(cells),'count',[w,h]+[k for _,k,_ in heights],
                     'aligned_closed_drawer_rows',view=v,not_hardware=True)
 
-    def section_sizes(self, owners, spec, overall):
-        """A dimensioned return has its own axes. Do not price the whole width twice."""
-        sizes = spec["width_components"]
-        if not sizes or not spec["return_span"]:
+    def section_sizes(self, owners, schedule):
+        """Identify the two physical owners. A repeated number is optional evidence."""
+        def votes(eid):
+            element = self.elements[eid]
+            text = " ".join((element.get("kind", ""), element.get("name", ""))).replace("_", " ")
+            roles = set()
+            if re.search(r"\bmain\b|основн\w*|ראשי", text, re.I):
+                roles.add("main")
+            if re.search(r"\b(?:return|side)\b|боков\w*|торцев\w*|יחידת צד", text, re.I):
+                roles.add("return")
+            return roles
+
+        names = {k: votes(k) for k in owners}
+        if any(len(v) > 1 for v in names.values()):
             return
-        # Require one closed chain, distinct adjacent outlines and corresponding
-        # lengths in the drawing. Never decide ownership by list order.
-        def support(eid, value):
-            return [k for k,q in self.proposals.items() if q["element"]==eid
-                    and q["status"] in ("duplicate","usable") and self.read[k][3]==value
-                    and self.ledger[k]["status"]=="unresolved"]
-        main = only(k for k in owners if support(k,sizes["main"]))
-        side = only(k for k in owners if support(k,sizes["return"]) and support(k,spec["return_span"]))
-        if not main or not side or main == side or not support(main,overall["height"]):
+        pairs = [(a, b) for a, b in (owners, owners[::-1])
+                 if "return" not in names[a] and "main" not in names[b]]
+        if len(pairs) > 1:
+            # A return can be identified by its footprint even if the main
+            # width is missing from OCR. The adjacent cabinet may have the
+            # same depth as the return's width, so the measured axis matters.
+            def support(eid, part, axis, *, width=False):
+                return any(q["element"] == eid and q["status"] in ("duplicate", "usable")
+                           and self.read[k][3] == schedule[part][axis][0]
+                           and (not width or re.search(r"\b(?:" + AXES["width"] + r")\b", q["role"], re.I))
+                           for k, q in self.proposals.items())
+            main = only(k for k in owners if support(k, "main", "width", width=True))
+            side = only(k for k in owners if support(k, "return", "width", width=True)
+                        and support(k, "return", "depth"))
+            if main or side:
+                pairs = [(a, b) for a, b in pairs if (not main or a == main) and (not side or b == side)]
+            else:
+                pairs = [(a, b) for a, b in pairs if support(a, "main", "width")
+                         and support(b, "return", "depth") and support(b, "return", "width")]
+        if len(pairs) != 1:
             return
-        for a in self.records[main]["evidence"]["outlines"]:
-            for b in self.records[side]["evidence"]["outlines"]:
-                if a["view"]!=b["view"]: continue
-                left,right=sorted([a["box"],b["box"]])
-                if max(abs(left[2]-right[0]), abs(left[1]-right[1]), abs(left[3]-right[3]))>25:continue
-                return [(main,"cabinet",dict(overall,width=sizes["main"])),
-                        (side,"cabinet."+side,dict(width=spec["return_span"],depth=sizes["return"],height=overall["height"]))]
+        main, side = pairs[0]
+        return [(main, "cabinet", "main"), (side, "cabinet." + side, "return")]
+
+    def section_children(self, sections):
+        """Keep an explicitly nested shelf bank with its one matching section."""
+        bodies = {k:role for k,role,_ in sections if self.ids.get(role)==k}
+        if len(bodies)!=len(sections):
+            return
+        for role,k in self.ids.items():
+            child = self.elements.get(k, {})
+            parent = child.get("parent")
+            if (role.split(".")[0]!="shelving" or parent not in bodies or not usable(self.records[k])
+                    or role in self.e["parents"] or any(d["owner"]==role for d in self.e["dimensions"].values())):
+                continue
+            matches = {eid for eid in bodies for r in self.elements[eid].get("regions", ())
+                       for c in child.get("regions", ())
+                       if r["view"]==c["view"] and overlap(r["box"],c["box"])>=.95}
+            if matches=={parent} and bodies[parent] not in self.e["parents"]:
+                self.e["parents"][role] = bodies[parent]
 
     def schedule(self, *, sections_only=False):
-        notes=[(i,s,specifications(s)) for i,s in enumerate(self.ev['sheet_text'])]
-        matches=[(i,s,d) for i,s,d in notes if d and re.search(BODY,s,re.I)]
-        if len(matches)!=1:return
-        i,s,d=matches[0]
-        owners=[k for k,row in self.records.items() if usable(row) and row['family'] in ('storage','cabinet')
-                and row['evidence']['outlines'] and re.search(BODY,self.elements[k]['kind'],re.I)]
-        spec=schedule_axes(s)
-        if spec["width_components"] and len(owners)==2:
-            sections=self.section_sizes(owners,spec,d)
-            if not sections:return
-            for eid,role,axes in sections:
-                if not self.promote(eid,role):continue
-                for axis,value in axes.items():
-                    refs=[k for k,q in self.proposals.items() if q["element"]==eid and
-                          q["status"] in ("usable","duplicate") and self.read[k][3]==value
-                          and self.ledger[k]["status"]=="unresolved"]
-                    if axis=="height":
-                        self.bind(role,axis,value,refs+["sheet."+str(i)],"signed_axes")
-                    elif refs:self.bind(role,axis,value,refs,"dimensioned_section")
+        schedule = signed_schedule(self.ev["sheet_text"])
+        if not schedule:
             return
-        if sections_only:return
-        # A single schedule tuple can describe only one independently supported object.
-        owner=only(owners)
-        if not owner:return
+        owners = [k for k, row in self.records.items() if k in self.elements and usable(row)
+                  and row["family"] in ("storage", "cabinet") and row["evidence"]["outlines"]
+                  and re.search(BODY, self.elements[k]["kind"] + " " + self.elements[k].get("name", ""), re.I)]
+        if "whole" not in schedule:
+            sections = self.section_sizes(owners, schedule) if len(owners) == 2 else None
+            if not sections:
+                return
+            # Check both roles before promoting either. Keep any other registered owner.
+            for eid, role, scope in sections:
+                claim = self.z.get("assembly", {}).get("proposals", {}).get(eid)
+                if (self.ids.get(role, eid) != eid or
+                        ("assembly" in self.z and (not claim or claim["held"] or claim["original"] != "make"))):
+                    return
+            for eid, role, scope in sections:
+                if not self.promote(eid, role):
+                    continue
+                for axis, (value, refs) in schedule[scope].items():
+                    # Keep matching reading IDs when available. Sheet sources stand on their own.
+                    readings = [k for k, q in self.proposals.items() if q["element"] == eid
+                                and q["status"] in ("usable", "duplicate") and self.read[k][3] == value
+                                and self.ledger[k]["status"] == "unresolved"]
+                    self.bind(role, axis, value, readings + refs, "signed_axes", scope=scope)
+            self.section_children(sections)
+            return
+        owner = only(owners)
+        if not owner:
+            return
+        d = {axis: value for axis, (value, _) in schedule["whole"].items()}
         supporting=defaultdict(list)
         for k,q in self.proposals.items():
             if q['element']!=owner or q['status'] not in ('usable','duplicate') or self.ledger[k]['status']!='unresolved':continue
@@ -313,11 +392,12 @@ class Evidence:
             if not axis or not re.search(r'overall|total|габарит|общ\w*|כולל',q['role'],re.I):continue
             if self.read[k][3]!=d[axis]:continue
             supporting[axis].append(k)
-        if len(supporting)<2:return
         role=self.records[owner]['family']
         if not self.promote(owner,role):return
-        note='sheet.'+str(i)
-        for axis,value in d.items():self.bind(role,axis,value,supporting[axis]+[note],'signed_axes')
+        for axis, (value, refs) in schedule["whole"].items():
+            self.bind(role, axis, value, supporting[axis] + refs, "signed_axes", scope="whole")
+        if sections_only:
+            return
         views={q['view'] for q in self.records[owner]['evidence']['outlines']}
         shared=[v for v in sorted(views) if all(any(self.read[k][1]==[v] for k in supporting[a])
                                               for a in ('width','height'))]

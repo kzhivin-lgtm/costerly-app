@@ -27,3 +27,9 @@ def same_measurement_text(left, right):
 
 def decimal_length_factors():
     return {unit: Decimal(str(factor)) for unit, factor in LENGTH_FACTORS.items()}
+
+
+def dimension_digits(text):
+    """Join grouped thousands in measurement contexts, never across lines."""
+    text = normalize_measurement_text(text)
+    return re.sub(r"(?<![\w.,])([1-9]\d?) (?=\d{3}(?!\d))", r"\1", text)

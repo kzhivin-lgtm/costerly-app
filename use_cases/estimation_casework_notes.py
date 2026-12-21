@@ -86,9 +86,8 @@ def read_envelope(requirements):
                 or not set(req.get("roles", ())) & {"carcass_side", "carcass_top", "carcass_bottom", "carcass_back"}):
             continue
         quote = req["quote"]
-        # Join thousands only within a labelled length, retaining the literal for audit.
-        normalized = re.sub(r"(?<![\d.,])(\d{1,3})[ \u00a0\u202f]+(\d{3})(?=\s*(?:mm|мм|cm|см|מ[״\x22]?מ|ס[״\x22]?מ)\b)",r"\1\2",quote,flags=re.I)
-        for reading in text_measurements(normalized):
+        # The shared measurement reader normalizes grouped thousands.
+        for reading in text_measurements(quote):
             axis, mm = reading["property"], reading.get("value_mm")
             if not mm or axis not in {"width", "height", "depth"}:
                 continue
@@ -114,14 +113,8 @@ def read_envelope(requirements):
                                      and not _LOCAL.search(r.get("quote", ""))]).items():
         if axis not in conflicts:
             result.setdefault(axis, note)
-    composition = {}
-    if all(len(local.get(k, ())) == 1 for k in ("main", "return")):
-        widths = {key: next(iter(local[key])) for key in ("main","return")}
-        if sum(widths.values()) == result.get("width", {}).get("mm"):
-            composition = widths
-    span = local.get("return_span", set())
-    return dict(axes=result, conflicts=conflicts, width_components=composition,
-                return_span=next(iter(span)) if composition and len(span)==1 else None)
+    return dict(axes=result, conflicts=conflicts,
+                local_axes={key: sorted(vals) for key, vals in local.items()})
 
 
 def wardrobe_tier_labels(block, views, body):

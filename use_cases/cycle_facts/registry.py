@@ -31,7 +31,8 @@ def _id(kind, value):
 
 def text_measurements(text, *, document_unit='unknown'):
     """Normalize once using resolved units; retain ambiguous clauses independently."""
-    normalized = normalize_measurement_text(text)
+    from use_cases.cycle_facts.units import dimension_digits
+    normalized = dimension_digits(text)
     result = []
     properties = list(_PROPERTIES.finditer(normalized))
     for index, prop in enumerate(properties):

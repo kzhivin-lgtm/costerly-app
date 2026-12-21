@@ -111,7 +111,7 @@ def _settle_changes(resolve,compiled,changes,records,checks):
             lab.require(linked(before)<=linked(revised),"review lost linked element")
             lab.require(not before["composition_check"]["complete"]
                         or revised["composition_check"]["complete"],"review lost components")
-    except (KeyError,ValueError,TypeError) as exc:
+    except (KeyError, ValueError, TypeError, IndexError, StopIteration, ArithmeticError) as exc:
         if len(changes)==1:
             oid, = changes
             checks[oid].update(pending=True,error=type(exc).__name__)
@@ -186,7 +186,7 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
         for number,(ids,job) in enumerate(zip(groups,reviews),1):
             try:
                 edits = job.result()
-            except (RuntimeError, ValueError, KeyError, TypeError, TimeoutError) as exc:
+            except (RuntimeError, ValueError, KeyError, TypeError, IndexError, StopIteration, OSError) as exc:
                 for oid in ids:
                     checks[oid] = dict(group=number,pending=True,error=type(exc).__name__,
                                        cost_unknown=getattr(exc,"usage_unavailable",True))
@@ -203,7 +203,7 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
                         continue
                     try:
                         fixed = review.apply(fixed, batch[oid]["pack"]["evidence"], [edit])
-                    except (KeyError, ValueError, TypeError, StopIteration) as exc:
+                    except (KeyError, ValueError, TypeError, IndexError, StopIteration) as exc:
                         result["rejected"].append(dict(target=edit["target"],reason=str(exc)[:160]))
                         checks[oid]["pending"] = True
                     else:
@@ -212,7 +212,7 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
                     checks[oid]["accepted"] = accepted
                     try:
                         changes[oid] = _compile(pdf,batch[oid],fixed,lab.snapshot_digest([signatures[oid],accepted]))
-                    except (KeyError, ValueError, TypeError, StopIteration) as exc:
+                    except (KeyError, ValueError, TypeError, IndexError, StopIteration, ArithmeticError) as exc:
                         checks[oid].update(pending=True,error=type(exc).__name__)
     if changes:
         def resolve_changes(candidate, previous):

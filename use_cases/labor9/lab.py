@@ -54,6 +54,11 @@ def expand(result, evidence):
     readings.extend(dict(id=i, element="?", role="unassigned", status="unresolved",
                          basis="no measurement assignment returned")
                     for i,*_ in evidence["readings"] if i not in seen)
+    # Optional observations can be rejected in isolation. Never clamp a box,
+    # move a source to another view or remove an element from the inventory.
+    from . import production
+    views = {v["view"] for v in evidence["views"]}
+    withheld = []
     # Parent links are hints. A missing, foreign or circular hint must
     # never convey ownership to a different front or cancel valid readings.
     parents = {e["id"]:e.get("parent") for e in result["elements"]}
@@ -65,10 +70,33 @@ def expand(result, evidence):
             key=parents[key]
         if key in seen or (el.get("parent") and el["parent"] not in parents):
             el=dict(el,parent="?")
-        elements.append(el)
+        regions = []
+        for index, region in enumerate(el["regions"]):
+            if region["view"] in views and valid_region(region["box"]):
+                regions.append(region)
+            else:
+                withheld.append(f"Rejected region {index} of {el['id']} (invalid view or box)")
+        elements.append(dict(el, regions=regions))
     expanded = dict(result,measurements=readings,elements=elements)
+    if "production" in result:
+        accepted = []
+        for index, obs in enumerate(result["production"]):
+            try:
+                production.validate([obs], parents, views)
+            except ValueError as exc:
+                withheld.append(f"Rejected production observation {index} ({exc})")
+            else:
+                accepted.append(obs)
+        expanded["production"] = accepted
+    if withheld:
+        expanded["uncertainties"] = [*result.get("uncertainties", []), *withheld]
     validate(expanded, evidence)
     return expanded
+
+
+def valid_region(box):
+    return (isinstance(box, list) and len(box) == 4 and all(type(n) is int for n in box)
+            and 0 <= box[0] < box[2] <= 1000 and 0 <= box[1] < box[3] <= 1000)
 
 
 def validate(result,e):
@@ -83,5 +111,4 @@ def validate(result,e):
         require(x['element'] in ids+['?'],'unknown owner')
     for el in result['elements']:
         for r in el['regions']:
-            a,b,c,d=r['box']
-            require(r['view'] in views and 0<=a<c<=1000 and 0<=b<d<=1000,'invalid region')
+            require(r['view'] in views and valid_region(r['box']),'invalid region')
