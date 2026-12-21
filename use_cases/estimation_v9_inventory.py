@@ -491,6 +491,8 @@ def check_parts(analyze, inventory_with_parts, parts):
                     "glazing_review"):
             if key in parts["objects"][oid]:
                 result[key] = deepcopy(parts["objects"][oid][key])
+        if "envelope_audit" in analyze["objects"][oid]:
+            result["envelope_audit"] = deepcopy(analyze["objects"][oid]["envelope_audit"])
         result["direct_label_reviews"] = deepcopy(analyze["objects"][oid]["front"].get("direct_label_reviews", {}))
         result["locator_source_proposal"] = deepcopy(analyze["objects"][oid]["planner"].get("locator_source_proposal", {}))
         result["locator_grounding"] = deepcopy(analyze["objects"][oid]["planner"].get("locator_grounding", []))

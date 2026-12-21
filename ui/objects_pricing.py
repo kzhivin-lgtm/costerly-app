@@ -541,6 +541,7 @@ def _pricing_table_html(
         tab_status = "complete"
     return (
         f'<div class="objects-pricing-card" data-calculation-progress="{tab_status}" '
+        f'data-prices-ready="{int(tab_status == "complete" and all(row.get("sale_price_unit") is not None for row in rows))}" '
         f'data-estimate-id="{_estimate_key(estimate_id)}" data-vat-percent="{_number(summary.get("vat_percent"), 18)}">'
         f'{cycle_html}'
         f'{_pricing_table_header_html()}'

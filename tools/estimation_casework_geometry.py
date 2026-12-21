@@ -742,6 +742,9 @@ def critical_geometry_requests(analyze, geometry):
                 continue  # The current geometry contract measures glass separately from the envelope.
             measurements = readings[block["id"]]["measurements"]
             review = critical_geometry_review_reasons(measurements)
+            review = {a: msg for a, msg in review.items() if measurements[a].get("method") != "source_note_dimension"}
+            for axis, values in readings[block["id"]].get("envelope_conflicts", {}).items():
+                review[axis] = f"Conflicting explicit {axis} readings in mm: {values}. Check ownership on this axis."
             missing = [axis for axis in critical_axes(block)
                        if not measurements.get(axis, {}).get("value_mm") or (
                            measurements[axis].get("policy") == CRITICAL_GEOMETRY_POLICY

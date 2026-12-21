@@ -2483,13 +2483,14 @@ def install_objects_price_input_guard(
                 const card = livePricing?.querySelector('[data-calculation-progress]');
                 if (!card || card.dataset.estimateId !== ESTIMATE_ID) return;
                 const value = card.dataset.calculationProgress;
-                if (value === previousTabValue) return;
-                previousTabValue = value;
-                parentWindow.top.postMessage({type: "costerly:calculation-progress", estimateId: ESTIMATE_ID, value}, "*");
+                const state = value + ":" + card.dataset.pricesReady;
+                if (state === previousTabValue) return;
+                previousTabValue = state;
+                parentWindow.top.postMessage({type: "costerly:calculation-progress", estimateId: ESTIMATE_ID, value, pricesReady: card.dataset.pricesReady === "1"}, "*");
             }
             const tabObserver = livePricing && new MutationObserver(publishCalculationProgress);
             tabObserver?.observe(livePricing, {childList: true, subtree: true, attributes: true,
-                                               attributeFilter: ["data-calculation-progress"]});
+                                               attributeFilter: ["data-calculation-progress", "data-prices-ready"]});
             publishCalculationProgress();
             seedManualPricesFromDom();
             seedQuantitiesFromDom();

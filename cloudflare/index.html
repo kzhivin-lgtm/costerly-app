@@ -167,7 +167,7 @@
       })();
     </script>
     <title>costerly.ai</title>
-    <meta name="costerly-wrapper-version" content="labor-v8.11-b20261215180800-casework-lacquer" />
+    <meta name="costerly-wrapper-version" content="labor-v8.12-detection-v11.18-b20261221154000-scale" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -365,7 +365,7 @@
         initialStatus.className = 'costerly-workflow-status';
         initialStatus.innerHTML = 'Loading<span class="costerly-waiting-dots">…</span>';
         initialMask.replaceChildren(initialStatus);
-        const BUILD_VERSION = "labor-v8.11-b20261215180800-casework-lacquer";
+        const BUILD_VERSION = "labor-v8.12-detection-v11.18-b20261221154000-scale";
         const startedAt = performance.now();
         const traceId = crypto.randomUUID();
         const timeline = [];
@@ -527,6 +527,7 @@
         const receivedBuilds = new Set();
         const readyRunIds = new Set();
         const pendingTransitions = [];
+        let calculationClick = null;
         let coveredTransitionId = "";
         let lastReadyScreen = "";
         let lastReadyRunId = "";
@@ -903,6 +904,23 @@
             else if (value === "complete" && calculationTab.progress?.endsWith("%")) calculationTab.progress = successMark;
             else if (value === "failed" && calculationTab.lastValue !== "failed") calculationTab.progress = failureMark;
             else if (value === "idle" && !terminalTabValue(calculationTab.progress)) calculationTab.progress = null;
+            // Existing card observer fires on the DOM update. Bind to a live
+            // calculation, never to an already priced estimate reopened later.
+            if (calculationClick && typeof value === "string" && /^[0-9]{1,2}$/.test(value)) {
+              calculationClick.estimate ??= estimateId;
+            }
+            if (calculationClick?.estimate === estimateId && (value === "failed" || (value === "complete" && event.data.pricesReady === true))) {
+              const click = calculationClick;
+              calculationClick = null;
+              if (value === "complete" && event.data.pricesReady === true) {
+                mark("browser.calculation_prices_ready", {
+                  duration_ms: performance.now() - click.start, screen: "objects",
+                  metadata: {transition_id: click.id, estimate_id: safeRouteValue(estimateId),
+                             visibility: document.visibilityState}
+                });
+                persistTimeline();
+              }
+            }
             calculationTab.lastValue = value;
             drawTabTitle();
             return;
@@ -1095,6 +1113,8 @@
               covered: event.data.workflowNavigation === true && event.data.traceId === traceId,
             };
             pendingTransitions.push(pendingTransition);
+            calculationClick = pendingTransition.name === "file_review_to_objects"
+              ? {start: pendingTransition.startedAt, id: pendingTransition.id, estimate: null} : null;
             if (pendingTransition.covered) coveredTransitionId = pendingTransition.id;
             if (pendingTransition.name === "new_estimate") {
               resetOuterRouteForNewEstimate();

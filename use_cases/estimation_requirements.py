@@ -278,6 +278,13 @@ def apply_source_requirements(parts, analyze):
         for req in requirements:
             state = {"requirement_id": req["id"], "source_ref": req["source_ref"],
                      "kind": req["kind"], "status": "unresolved", "targets": []}
+            envelope = analyze.get("objects", {}).get(oid, {}).get("envelope_audit", {})
+            axes = [axis for axis, note in envelope.get("axes", {}).items()
+                    if req["id"] in note.get("requirement_ids", ()) and axis not in envelope["conflicts"]]
+            if axes and envelope.get("block_id"):
+                state.update(status="applied", targets=[envelope["block_id"]], scope_basis="object_envelope", axes=axes)
+                dispositions.append(state)
+                continue
             bound_depths = [scope["block_id"] for scope in obj["blocks"]
                             if (depth := scope.get("envelope", {}).get("depth", {})).get("basis") == "source_note_dimension"
                             and req["source_ref"] in depth.get("refs", ())] if req["kind"] == "dimension" else []

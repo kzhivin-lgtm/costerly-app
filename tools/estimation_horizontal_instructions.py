@@ -101,7 +101,7 @@ extra copies. Do not invent unseen shelves. An explicit two-per-cabinet clause
 belongs to the applicable cabinet bays, not each door, and must not duplicate
 already represented shelves.
 3. Inspect Top/plan for each shelf's own outline, varying depth, radii, curves,
-column/cable/other cut-outs. Corroborate identity in other linked views. Never
+column/cable/other cut-outs. Use other linked views to resolve conflicting evidence. Never
 replace it with the whole cabinet/worktop bounding box. With no adequate plan,
 retain proven information from other views and leave the missing shape unknown.
 4. Shelves above one another or a worktop, or between cabinets, can share or

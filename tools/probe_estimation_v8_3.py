@@ -1231,6 +1231,9 @@ def run_pipeline(args, source, *, version, request_provider=None, on_stage=None)
                     json.dumps(inventory, ensure_ascii=False, indent=2) + "\n")
                 _write_inventory_check(args.output, inventory, page_reviews)
             add_inventory_geometry(measurements, inventory)
+            if not args.parts_profile:
+                from use_cases.estimation_envelope import apply_envelopes
+                apply_envelopes(result, measurements)
         (args.output / "block-geometry.json").write_text(json.dumps(measurements, ensure_ascii=False, indent=2) + "\n")
         report_estimation_stage(on_stage, "block_geometry_ready")
         if args.cb_parts:

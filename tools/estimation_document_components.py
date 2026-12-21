@@ -349,9 +349,11 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
                 rejected.append({"reason":"surface_depth_owner_or_physical_axis_unproven","supplied":deepcopy(note)});continue
         if not (image or existing or bound_anchor):
             rejected.append({"reason":"unbound_component_dimension_note","supplied":deepcopy(note)});continue
-        text=re.sub(r"(?<=\d)(?=[א-תa-z])"," ",normalize_hebrew(quote))
-        units={"mm":r"(?<!\w)(?:mm|ממ)(?!\w)","cm":r"(?<!\w)(?:cm|סמ)(?!\w)","m":r"(?<!\w)(?:m|metres?|meters?|מטר|מטרים)(?!\w)"}
-        numbers=[float(n.replace(',','.')) for n in re.findall(r"\d+(?:[.,]\d+)?",quote)]
+        from use_cases.cycle_facts.units import dimension_digits
+        text = re.sub(r"(?<=\d)(?=[א-תa-zа-я])", " ", dimension_digits(quote).casefold())
+        units={"mm":r"(?<!\w)(?:mm|мм|ממ)(?!\w)","cm":r"(?<!\w)(?:cm|см|סמ)(?!\w)",
+               "m":r"(?<!\w)(?:m|м|מ|metres?|meters?|מטר|מטרים)(?!\w)"}
+        numbers=[float(n.replace(',','.')) for n in re.findall(r"\d+(?:[.,]\d+)?",text)]
         unit_anchors=[a for a in anchors.values() if a.get("object_id")==oid and a.get("view_id")==vid
                       and a.get("unit_basis") in {"mm","cm","m"} and a.get("binding") != "unbound" and a.get("value_mm",0)>0]
         calibrated_unit=(image and len({a["source_id"] for a in unit_anchors})>=2
@@ -370,6 +372,18 @@ def _note_dimensions(notes, oid, ids, observed, ledger, anchors, *, native_edge=
             source_pairs=[(n,unit_anchors[0]["unit_basis"]) for n in numbers]
         physical_mm=value*factors[unit]
         proofs=[(n,u) for n,u in source_pairs if abs(n*factors[u]-physical_mm)<.01]
+        if existing and len(source_pairs) > 1 and proofs:
+            from use_cases.cycle_facts.registry import text_measurements
+            # A number present elsewhere in a composite note cannot be moved
+            # to another axis simply because its source ID is valid.
+            props = {row["property"] for row in text_measurements(quote) if row.get("value_mm") == physical_mm}
+            if axis == "length" and "width" in props:
+                props.add("length")
+            if axis == "width" and "depth" in props:
+                props.add("width")
+            if props and axis not in props:
+                rejected.append({"reason":"dimension_property_does_not_measure_axis","supplied":deepcopy(note)})
+                continue
         if not bound_anchor and not proofs:
             rejected.append({"reason":"printed_number_or_explicit_unit_missing","supplied":deepcopy(note)});continue
         explicit_unit=bool(printed_units)
@@ -729,10 +743,26 @@ def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None, detail_fram
         # Supplementary review has provisional roles. Explicit moving-shelf
         # evidence cannot become a new fixed board; leave it to typed Front.
         from use_cases.manufacturing_lexicon import lookup
-        shelf_evidence = [o["source"] for surface in group["surfaces"] for o in surface.get("supporting_observations", ())
+        shelf_evidence = [o["source"] for surface in group["surfaces"] for o in surface.get("supporting_observations", surface["observations"])
                           if o["role"] not in {"linked_view_context", "native_footprint_candidate"}
                           and (o["source"].get("source_text") or o["source"].get("evidence"))]
-        if shelf_evidence and all((row.get("quantity") or 0) > 1 for row in shelf_evidence):
+        counts = {r.get("quantity") for r in shelf_evidence
+                  if type(r.get("quantity")) is int and r["quantity"] > 0}
+        if len(counts) > 1:
+            accepted.remove(group)
+            rejected.append({"reason": "conflicting_shelf_counts", "object_id": group["object_id"], "supplied": group})
+            continue
+        if counts and min(counts) > 1:
+            # Several projections may repeat a group count. Consume the count
+            # once, never once per surface, bay, or supporting observation.
+            evidence_ids = {o["id"] for s in group["surfaces"] for o in s.get("supporting_observations", s["observations"])
+                            if o["role"] == "fixed_open_shelf" and o["source"].get("quantity") in counts
+                            and o["source"].get("quantity_basis") in {"visible_count", "explicit_count", "printed_count"}}
+            if evidence_ids and not any(o["id"] in evidence_ids for peer in valid if peer is not group
+                                       for s in peer["surfaces"] for o in s.get("supporting_observations", s["observations"])):
+                group["quantity"] = min(counts)
+                group["quantity_refs"] = sorted(evidence_ids)
+        if counts and min(counts) > 1 and not group.get("quantity"):
             accepted.remove(group)
             rejected.append({"reason": "shelf_group_requires_distinct_physical_planes", "supplied": group})
             continue
@@ -741,7 +771,8 @@ def bind(raw,observed,ledger,anchors=None,views=None, *, parts=None, detail_fram
         def explicit_moving(text):
             return ("part.pullout_shelf" in {row["id"] for row in lookup(text)}
                     and not re.search(r"\b(?:not|without|fixed)\b|לא\s|без\s", text, re.I))
-        if descriptions and all(explicit_moving(text) for text in descriptions):
+        moving = [explicit_moving(text) for text in descriptions]
+        if moving and (all(moving) or (group.get("quantity") and any(moving))):
             accepted.remove(group)
             rejected.append({"reason":"moving_shelf_evidence_cannot_create_fixed_shelf", "supplied":group})
             continue
@@ -1137,9 +1168,9 @@ when their depth changes, keeping them under the same component. Distinguish sta
 their elevation and support. A shared plan outline supplies context and cannot multiply material.
 Treat page-review roles as candidates. Keep cabinet top/bottom, appliances, walls, annotations and
 adjacent parts out of the worktop and shelf inventory unless the source shows a distinct supplied part.
-Return each fixed_open_shelf as its own component with exactly one physical surface.
-Shelf levels and bays with separate material edges are separate components even when their
-captions or dimensions repeat. Use shelf_mounting casework for a shelf carried by cabinets,
+For a counted set of identical shelves return ONE fixed_open_shelf component with ONE
+representative physical surface and the observation carrying the count. Do not repeat its
+members. Distinct sizes, materials or independently observed boards remain separate. Use shelf_mounting casework for a shelf carried by cabinets,
 wall for independent installation, and unknown when the support is unresolved.
 For non-shelf roles use unknown. A shelf against a wall is not necessarily supported by it.
 
@@ -1274,7 +1305,7 @@ views, prices or unrelated changes.
         return invoke(stage,params,validate)
     detail_view_ids = {frame["view_id"] for frame in detail_frames.values()}
 
-    def issues(result, *, search_for_thickness=False):
+    def issues(result):
         verified_surfaces = set()
         for component in result["components"]:
             surfaces = component["surfaces"]
@@ -1303,10 +1334,6 @@ views, prices or unrelated changes.
                         and any(not sizes.get(axis,{}).get("mm") for axis in axes)):
                     rows.append({"reason":"component_dimensions_unresolved","object_id":c["object_id"],
                                  "role":c["role"],"surface_id":surface["id"]})
-                if (search_for_thickness and c["role"] in {"worktop", "fixed_open_shelf"}
-                        and "thickness" not in sizes):
-                    rows.append({"reason":"check_dimension_track_for_printed_thickness","object_id":c["object_id"],
-                                 "role":c["role"],"surface_id":surface["id"]})
         accepted = {(r["object_id"], r["block_id"]): r["dimensions"]
                     for r in result.get("critical_dimensions", ())}
         rows.extend({"reason": "critical_node_dimension_unresolved", "object_id": oid, "block_id": bid, "axis": axis}
@@ -1324,12 +1351,19 @@ views, prices or unrelated changes.
             "observations":len(observed),"represented":0,"unassigned_observation_ids":sorted(observed),
             "status":"binding_failed","error":str(exc),"rejected":[{"reason":str(exc)}]}}
         initial_raw=raw_attempts[-1] if raw_attempts else {"components":[]}
-    initial_issues=issues(result,search_for_thickness=True)
+    # Missing thickness alone is not a contradiction. Keep a missing initial
+    # measurement separate from a request to prove a settled reading again.
+    initial_issues=issues(result)
     calls=0
-    if initial_issues:
+    # Do not ask for a second proof of a single ambiguous label. An
+    # identified physical item with no size, or a supplier requirement
+    # missing from the inventory, still requires first-pass completion.
+    targets = [issue for issue in initial_issues if issue.get("reason") not in {
+        "critical_node_dimension_unresolved", "critical_dimension_owner_axis_unresolved"}]
+    if targets:
         # Protect each physical component, including several shelves with the
         # same role. Role alone is not a physical identity.
-        owners = {issue.get("object_id") for issue in initial_issues}
+        owners = {issue.get("object_id") for issue in targets}
         correction_scope = owners if owners <= active and owners else active
         accepted_ids={c["id"] for c in result["components"]}
         verified_plan_ids = {c["id"] for c in result["components"] if c.get("verified_plan_outline")}
@@ -1455,7 +1489,7 @@ views, prices or unrelated changes.
             "validation_issues": [
                 {**issue, "node_ref": node_reference(issue["object_id"], issue["block_id"])}
                 if (issue.get("object_id"), issue.get("block_id")) in critical_nodes else issue
-                for issue in initial_issues
+                for issue in initial_issues if issue.get("object_id") in correction_scope or issue in targets
             ],
             "protected_components":[c for c in preserved if c["object_id"] in correction_scope],"corrective_call_limit":MAX_CORRECTIVE_CALLS,
             "instruction": (
@@ -2233,6 +2267,9 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
                     row["has_freeform_contours"] = True
         row.update(instance_ref=ident,inventory_item_id=target["id"] if target else ident,count_refs=[ident],
                    quantity_basis="one distinct source-observed component",source_component_binding=deepcopy(component),construction_policy=VERSION)
+        if role == "fixed_open_shelf" and component.get("quantity"):
+            row.update(quantity=component["quantity"], count_refs=component["quantity_refs"],
+                       quantity_basis="one counted set of identical source shelves")
         if role == "fixed_open_shelf" and component.get("shelf_mounting") in SHELF_MOUNTING_TYPES:
             mounting = component["shelf_mounting"]
             row["shelf_mounting"] = ("unknown" if mounting == "casework" and
@@ -2244,7 +2281,7 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
             cabinet["parts"].append(row)
             item = next(item for item in inventory["objects"][oid]["items"] if item["id"] == scope_id)
             item["children"].append({"id": ident, "kind": "element", "role": role,
-                                     "quantity": 1, "source_refs": deepcopy(sources), "children": []})
+                                     "quantity": row["quantity"], "source_refs": deepcopy(sources), "children": []})
         elif target is not None:
             scope_id=target["id"]
             removed=[p for p in target["parts"] if p["role"]=="shared_worktop"]
@@ -2263,7 +2300,7 @@ def compile_components(parts,inventory,analyze,views,geometry,binding):
                    "review":["Source-observed component, with separately bound surface geometry."]}
             obj["shared_parts"].append(scope)
             inventory["objects"][oid]["items"].append({"id":ident,"kind":"element","role":scope["role"],
-                "quantity":1,"source_refs":deepcopy(sources),"children":[]})
+                "quantity":row["quantity"],"source_refs":deepcopy(sources),"children":[]})
         context_sources=[o["source"] for surface in component["surfaces"] for o in surface.get("supporting_observations",())]
         for observation in inventory["objects"][oid].get("observations", ()):
             if observation["kind"] == "printed_callout" and observation["source"] in context_sources:

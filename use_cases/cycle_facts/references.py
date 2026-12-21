@@ -59,6 +59,8 @@ def source_ledger(inputs, object_ids):
 def _quote_tokens(text):
     # Keep every word, number, decimal and arithmetic sign. Only typography,
     # whitespace and sentence punctuation are ignored, never semantic words.
+    # Markdown list prefixes are layout, not minus signs in a measurement.
+    text = re.sub(r"(?m)^\s*[-*•]\s+(?=[—–]?\s*[^\d\s])", "", text)
     return " ".join(re.findall(r"\d+(?:[.,]\d+)?|[-+×*]|[^\W\d_]+", text, re.UNICODE))
 
 

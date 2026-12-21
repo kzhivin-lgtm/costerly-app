@@ -750,6 +750,15 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                               and not notes and not unit and visual_stock.get("surface") == "wood_grain"
                               and visual_stock.get("material", VENEERED_MDF) == VENEERED_MDF
                               and "mdf_hdf" in allowed_material_families)
+            veneer = [r for r in finish_requests if _VENEER.search(_finish_text(r))
+                      and not re.search(r"без шпона|имитаци|ללא פורניר|דמוי|no veneer|veneer look", _finish_text(r), re.I)]
+            if (veneer and not acrylic and not unit and not notes and not row.get("source_exclusions")
+                    and not (front_material_choices or {}).get(part_id) and "mdf_hdf" in allowed_material_families
+                    and role in {"internal_sheet","visible_sheet","carcass_sheet"}):
+                visible_veneer = True
+                material_refs = tuple(dict.fromkeys([*material_refs, *(r["source_ref"] for r in veneer if r.get("source_ref"))]))
+            if finish_requests:
+                part_source["finish_requirement_ids"] = [r["id"] for r in finish_requests if r.get("id")]
             inherit_project = (project_plywood and visible_veneer and row["role"] in FRONT_PART_ROLES
                                and not finish_requests and not row.get("source_exclusions")
                                and not row.get("sheet_layup") and "plywood" in allowed_material_families)
@@ -885,6 +894,13 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             if visible_veneer:
                 name = "Veneered MDF"
                 spec.update(board_type="mdf", surface="veneer_two_sided")
+                if veneer:
+                    identity_hint = None
+                    literal = " ".join(_finish_text(req) for req in veneer)
+                    if re.search(r"односторон|one[ -]sided|single[ -]sided|חד[ -]צדדי", literal, re.I):
+                        spec["surface"] = "veneer_one_sided"
+                    if re.search(r"\boak\b|дуб\w*|אלון", literal, re.I):
+                        spec["species"] = "oak"
             if acrylic and not incompatible_note and family in {
                 "plywood", "plywood_special", "mdf_hdf", "faced_mdf", "melamine_faced_particleboard",
             }:
@@ -1259,6 +1275,8 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
     if quote := wood_lacquer_quote(catalogs, catalog_context["company_id"]):
         snapshot["wood_lacquer_quote"] = quote
     snapshot["parts_check"] = coverage
+    from use_cases.estimation_purchase_audit import purchase_audit
+    snapshot["purchase_audit"] = purchase_audit(parts_report, facts, snapshot["lines"], catalogs)
     snapshot["front_panel_groups"] = {oid: item["front_panel_groups"] for oid, item in facts.items()}
     snapshot["front_panel_choices"] = {oid: dict(choices) for oid, choices in (front_panel_choices or {}).items()}
     raw_mdf_parts = {f"{oid}:{part_id}" for oid, item in facts.items()
