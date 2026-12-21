@@ -7,6 +7,7 @@ import logging
 from threading import Event, RLock
 from typing import Mapping, NamedTuple
 
+from use_cases.labor9 import DOCUMENT_VERSIONS, RECHECK_VERSIONS, REVIEW_VERSIONS
 from use_cases.estimation import start_estimation_for_run
 from use_cases.rfq_processing import apply_file_review_edits, save_file_review_run_metadata
 from agents.anthropic_adapter import DETECTION_PROMPT_VERSION
@@ -125,7 +126,7 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
     norms.update(norm_edits or {})
     purchases.update({key: {"purchase_quantity": value} for key, value in (purchase_edits or {}).items()})
     report_estimation_stage(on_stage, "material_context_ready")
-    is92 = parts_report.get("estimation_version") in ("labor9.2","labor9.3", "labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2")
+    is92 = parts_report.get("estimation_version") in DOCUMENT_VERSIONS
     if is92:
         review_order = review_order or list(parts_report["objects"])
     calculation = calculate_cb_materials(
@@ -140,7 +141,7 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
     if is92:
         plan = calculation["material_plan"]
         plan["calculation_version"] = parts_report["estimation_version"]
-        if plan["calculation_version"] in ("labor9.3","labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2"):
+        if plan["calculation_version"] in REVIEW_VERSIONS:
             plan["incomplete_items"] = [oid for oid,obj in parts_report["objects"].items()
                                         if not obj.get("composition_check",{}).get("complete",True)]
             plan["review_pending"] = [oid for oid,obj in parts_report["objects"].items()
@@ -184,8 +185,8 @@ def _build_and_persist_material_plan(*, client, estimate_id, company_id, parts_r
         _LOG.warning("Assumption follow-up failed for estimate %s", estimate_id, exc_info=True)
     report_estimation_stage(on_stage, "assumptions_checked")
 
-    check_document = snapshot.get("calculation_version") in ("labor9.2","labor9.3", "labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2") and (
-        not rebuild or snapshot["calculation_version"] in ("labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2"))
+    check_document = snapshot.get("calculation_version") in DOCUMENT_VERSIONS and (
+        not rebuild or snapshot["calculation_version"] in RECHECK_VERSIONS)
     if check_document and rebuild:
         parts_report = dict(parts_report, sheet_layout=build_sheet_layout(parts_report,snapshot))
     summaries = {}
@@ -230,7 +231,7 @@ def _mark_material_plan_failed(client, *, estimate_id, company_id, reason, prese
 
 def _mark_edited_calculation(snapshot):
     # A partial edit receipt cannot certify an entire changed estimate.
-    if snapshot.get("calculation_version") in ("labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2") and snapshot.get("labor92_check"):
+    if snapshot.get("calculation_version") in RECHECK_VERSIONS and snapshot.get("labor92_check"):
         snapshot["labor92_check"] = dict(snapshot["labor92_check"],scope="original_calculation")
 
 

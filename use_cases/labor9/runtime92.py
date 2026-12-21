@@ -6,14 +6,14 @@ from . import group_review as review, artifacts, front_ai
 from math import isfinite
 
 from use_cases.estimation_progress import report_estimation_stage
-from . import cross_card, detection_input, document_blocks, lab, preview, preview_enabled
+from . import PILOT_VERSION, cross_card, detection_input, document_blocks, lab, preview, preview_enabled
 from .labor91 import document, parts_check, pipeline, projection
 
-VERSION = "labor9.5.2"
+VERSION = PILOT_VERSION
 
 
 def _cards(inputs, company, run, registry, digest):
-    lab.require(preview_enabled() and registry and inputs, "Labor 9.5.2 needs staging and published evidence")
+    lab.require(preview_enabled() and registry and inputs, "Labor 10 needs staging and published evidence")
     lab.validate_scope(registry, company_id=company, run_id=run, source_sha256=digest)
     cards, revisions = {}, set()
     for row in inputs:
@@ -155,11 +155,17 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
             for job in (*jobs.values(),*visual_jobs.values()):
                 job.cancel()
     report_estimation_stage(on_stage,"understanding_ready")
-    records = _resolve(pdf,inputs,batch,compiled,images,company)
+    from use_cases import labor10
+    labor10.validate_document(inputs, batch, company)
+    records = labor10.resolve_compiled(pdf, inputs, batch, compiled, images, company)
     report_estimation_stage(on_stage,"inventory_ready")
     objects = {k:item["objects"][k] for k,(_,item,_) in records.items()}
     checks, changes = {}, {}
-    groups = review.groups(batch)
+    targets = {oid: entry for oid, entry in batch.items()
+               if review.needs_review(entry, objects[oid])}
+    groups = review.groups(targets) if targets else []
+    for oid in batch.keys() - targets.keys():
+        checks[oid] = dict(group=None, applied=False, pending=False, skipped="no_open_checks")
     omissions = {oid:review.omissions(oid,ids,batch,images,raw) for ids in groups for oid in ids}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         reviews = [pool.submit(_review,invoke,i,ids,batch,images,raw,objects)
@@ -197,14 +203,14 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
                         checks[oid].update(pending=True,error=type(exc).__name__)
     if changes:
         def resolve_changes(candidate, previous):
-            return _resolve(pdf,inputs,batch,candidate,images,company,previous)
+            return labor10.resolve_compiled(pdf, inputs, batch, candidate, images, company, previous)
         records = _settle_changes(resolve_changes,compiled,changes,records,checks)
     for oid,(_,item,_) in records.items():
         obj = item["objects"][oid]
-        omitted = omissions[oid]
+        omitted = omissions.get(oid, [])
         if obj["labor95_front"].get("cost_unknown"):
             checks[oid]["cost_unknown"] = True
-        if omitted or obj["production_check"]["pending"] or obj["labor95_front"]["pending"]:
+        if omitted or obj["labor10_resolution"]["questions"] or obj["production_check"]["pending"] or obj["labor95_front"]["pending"]:
             checks[oid].update(pending=True,omitted=omitted)
         obj["labor93_review"] = checks[oid]
     report, _ = document.combine([(item,row) for _,item,row in records.values()],

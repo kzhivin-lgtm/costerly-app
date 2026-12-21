@@ -22,6 +22,7 @@ from ui import objects_workflow
 from ui.screen_transition import (
     OBJECTS_MARKER_ID,
 )
+from use_cases.labor9 import DOCUMENT_VERSIONS
 from use_cases.estimation import load_objects_estimation_data, refresh_objects_estimation_prices, load_object_detail_data
 from use_cases.estimation_runtime import submit_prepared_estimation_job
 from use_cases.estimation_parts_check_runtime import load_estimation_cycle_cost, load_parts_check
@@ -992,7 +993,7 @@ def _render_objects_table_content(
     )
     data = _data_with_progress(screen_state.data, estimate_id)
     plan = data.get("material_plan") or {}
-    if plan.get("calculation_version") in ("labor9.2", "labor9.3", "labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2"):
+    if plan.get("calculation_version") in DOCUMENT_VERSIONS:
         from use_cases.labor9 import preview_enabled
         if preview_enabled():
             audit = plan.get("labor92_check") or {}

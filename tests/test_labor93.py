@@ -76,6 +76,8 @@ def test_group_review_uses_frozen_inputs_and_never_retries(sample,monkeypatch,tm
     report = runtime92.build_report(pdf=pdf,registry=facts,inputs=[_input(facts)],company="company",
                         run="run",user="user",event_id="event",invoke=invoke)
     audit = report["objects"]["one"]["labor93_review"]
+    trace = report["objects"]["one"]["labor10_resolution"]
+    assert trace["phase"] == "final" and trace["preliminary"] != trace["final"]
     assert audit["pending"] == (mode!="fix")
     assert bool(audit.get("applied")) == (mode=="fix")
     assert roles == (["unknown","overall width"] if mode=="fix" else ["unknown"])

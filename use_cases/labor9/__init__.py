@@ -1,6 +1,14 @@
-"""Staging-only evidence preview and Labor 9.5.2 document calculation. Keep imports lazy on File Review."""
+"""Staging-only evidence preview and Labor 10 document calculation. Keep imports lazy on File Review."""
 import hashlib
 import os
+
+
+# Existing estimates keep their original version on reopen. These families
+# describe the persisted material-plan checks introduced with each version.
+PILOT_VERSION = "labor10"
+RECHECK_VERSIONS = ("labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2", PILOT_VERSION)
+REVIEW_VERSIONS = ("labor9.3", *RECHECK_VERSIONS)
+DOCUMENT_VERSIONS = ("labor9.2", *REVIEW_VERSIONS)
 
 
 # Temporary staging pilot only. Remove this binding when the owner ends the

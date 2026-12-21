@@ -1,4 +1,4 @@
-"""Labor 9.5.2 staging launch, immutable evidence and versioned reopening, without providers."""
+"""Labor 10 staging launch, immutable evidence and versioned reopening, without providers."""
 import json
 from concurrent.futures import Future
 from copy import deepcopy
@@ -128,13 +128,15 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor9.5.2" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor10" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
     assert "local_replay" not in report and report["overlay_revision"]
-    assert events[0]["prompt_version"] == "labor9.5.2"
+    assert events[0]["prompt_version"] == "labor10"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))
+    audit = restored["objects"]["one"]["labor10_resolution"]
+    assert audit["phase"] == "final" and audit["preliminary"] != audit["final"]
     controls = overlay_controls_html(restored["overlay_revision"],"one")
     for layer in ("front","block"):
         assert f'data-overlay-layer="{layer}"' in controls

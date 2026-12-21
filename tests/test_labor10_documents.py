@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image
 import pytest
 
+from tests.test_labor91_preview import sample
 from use_cases import labor10
 from use_cases.labor10 import supports
 from use_cases.labor9 import runtime92 as rt
@@ -160,3 +161,44 @@ def test_mirror_backing_review_is_scoped_to_one_mount():
     assert [q["refs"] for q in labor10._coverage_questions({},item)] == [["actual"]]
     item["parts"][1]["instance_ref"] = "actual"
     assert not list(labor10._coverage_questions({},item))
+
+
+def test_no_review_for_closed_evidence_but_unbound_parts_need_it():
+    entry = dict(result=dict(stages=dict(packet=dict(readings={},assumptions={"stock": 18}))))
+    item = dict(labor10_resolution=dict(questions=[]), composition_check=dict(complete=True),
+                labor95_front={}, production_check=dict(pending=[]))
+    assert not rt.review.needs_review(entry, item)
+    for change in (dict(labor10_resolution=dict(questions=[dict(reason="unbound_candidate")])),
+                   dict(composition_check=dict(complete=False)), dict(labor95_front=dict(error="timeout")),
+                   dict(production_check=dict(pending=[0]))):
+        assert rt.review.needs_review(entry, dict(item, **change))
+
+
+@pytest.mark.parametrize("targets", [[], ["second"]])
+def test_staging_only_reviews_targeted_objects_and_keeps_document_order(sample, monkeypatch, tmp_path, targets):
+    import json
+    from tests.test_labor92_runtime import _input
+
+    _,_,blob,facts,provider,_ = sample
+    pdf = tmp_path / "drawing.pdf"
+    pdf.write_bytes(blob)
+    rows = [_input(facts), _input(facts)]
+    rows[1]["input_id"] = "other"
+    rows[1]["input_payload"]["object"]["object_id"] = "second"
+    monkeypatch.setattr(rt.review, "needs_review", lambda entry,obj: entry["scope"]["item"] in targets)
+    reviewed = []
+    def invoke(stage, body, validate):
+        if "review:" in stage:
+            summary = json.loads(body["messages"][0]["content"][0]["text"])
+            reviewed.append(summary["object_id"])
+            return validate(dict(corrections=[]))
+        if "front:" in stage:
+            return validate(dict(observations=[]))
+        return validate(json.loads(provider.messages.create.return_value.content[0].text))
+    report = rt.build_report(pdf=pdf, registry=facts, inputs=rows, company="company",
+                             run="run", user="user", event_id="event", invoke=invoke)
+    assert report["estimation_version"] == "labor10"
+    assert reviewed == targets
+    assert list(report["objects"]) == ["one","second"]
+    assert report["objects"]["one"]["labor93_review"]["skipped"] == "no_open_checks"
+    assert all(x["labor10_resolution"]["phase"] == "final" for x in report["objects"].values())

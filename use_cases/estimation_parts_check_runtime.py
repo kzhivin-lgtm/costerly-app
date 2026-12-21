@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from db.repositories import insert_agent_usage_event, insert_agent_usage_events
 from observability.runtime import report_runtime_failure
+from use_cases.labor9 import DOCUMENT_VERSIONS
 from use_cases.estimation_artifacts import _upload_immutable_artifact, download_evidence_artifact
 from use_cases.estimation_detection_context_v7 import build_context
 from use_cases.estimation_originals import ORIGINALS_BUCKET
@@ -234,7 +235,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                 client, company_id=company_id, run_id=run_id, estimate_id=estimate_id,
                 digest=prior[0]["raw_usage"].get("report_sha256"),
             ))
-            if (cached.get("estimation_version") in ("labor9.2","labor9.3", "labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2")) != bool(labor92_user):
+            if (cached.get("estimation_version") in DOCUMENT_VERSIONS) != bool(labor92_user):
                 stage = "version_conflict"
                 raise ValueError("Estimate already belongs to another calculation version")
             if record_cost is not None:

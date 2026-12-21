@@ -1,11 +1,11 @@
-"""Labor 10 candidate. Offline entry point, through Parts Check only."""
+"""Labor 10 resolution shared by the staging worker and offline replay."""
 from base64 import b64decode
 
 from use_cases.labor9 import lab, runtime92
 from .resolution import preliminary, finalize
 from use_cases.labor9.labor91 import geometry, pipeline
 
-VERSION = "labor10"
+VERSION = runtime92.VERSION
 
 
 def _stages(packets, images, readings, batch, *, workers):
@@ -68,9 +68,8 @@ def _coverage_questions(packet, item):
                 yield dict(element=eid, reason="lighting_path_unconfirmed", view=view, refs=[key])
 
 
-def resolve_to_parts(pdf, inputs, batch, company):
-    """Consume pinned packages and saved answers, never an API client or a price plan."""
-    entries = {oid: dict(entry) for oid, entry in batch.items()}
+def validate_document(inputs, entries, company):
+    """Check the frozen roster and its Detection identity on both entry points."""
     by_id = {row["input_payload"]["object"]["object_id"]: row["input_payload"] for row in inputs}
     lab.require(set(entries) == set(by_id) and len(inputs) == len(entries) and
                 len({entry["meta"]["run"] for entry in entries.values()}) == 1,
@@ -81,7 +80,6 @@ def resolve_to_parts(pdf, inputs, batch, company):
         lab.require(len({e["scope"]["user"] for e in entries.values()}) == 1 and
                     len({runtime92.document_blocks.generation(e) for e in entries.values()}) == 1,
                     "mixed Detection revisions")
-    compiled, images = {}, {}
     for oid, entry in entries.items():
         pack, meta = entry["pack"], entry["meta"]
         lab.require(meta["company"] == company and meta["object"] == oid and
@@ -89,14 +87,15 @@ def resolve_to_parts(pdf, inputs, batch, company):
         payload = by_id[oid]
         lab.require(payload["run_id"]==meta["run"] and payload["company_id"]==company and
                     payload["object"]["quantity"]==pack["evidence"]["quantity"],"foreign input")
-        compiled[oid] = runtime92._compile(pdf, entry, entry["answer"], entry["request_hash"])
-        images[oid] = {m["view"]:b64decode(m["png"], validate=True)
-                       for m in pack["media"]}
-        entry["native"] = runtime92.front_ai.planes(pdf, pack, meta)
-    records = runtime92._resolve(pdf, inputs, entries, compiled, images, company,
+
+
+def resolve_compiled(pdf, inputs, entries, compiled, images, company, previous=None):
+    """Resolve one frozen document, including a locally recompiled Review edit."""
+    records = runtime92._resolve(pdf, inputs, entries, compiled, images, company, previous,
                                  staged_resolution=_stages)
-    results = {}
-    for oid,entry in entries.items():
+    for oid, entry in entries.items():
+        if previous and records[oid] is previous[oid]:
+            continue
         item = records[oid][1]["objects"][oid]
         stages = entry["result"]["stages"]
         questions = list(stages["packet"]["resolution"]["questions"])
@@ -108,5 +107,29 @@ def resolve_to_parts(pdf, inputs, batch, company):
             r=item["production_check"]["observations"][index]
             questions.append(dict(production=index, view=r["view"], element=r["element"],
                                   reason="production_binding_pending"))
+        packet = stages["packet"]
+        item["labor10_resolution"] = dict(phase=packet["resolution"]["phase"],
+            preliminary=packet["resolution"]["preliminary"], final=packet["sha256"],
+            questions=questions)
+    return records
+
+
+def resolve_to_parts(pdf, inputs, batch, company):
+    """Consume pinned packages and saved answers, never an API client or a price plan."""
+    entries = {oid: dict(entry) for oid, entry in batch.items()}
+    validate_document(inputs, entries, company)
+    compiled, images = {}, {}
+    for oid, entry in entries.items():
+        pack, meta = entry["pack"], entry["meta"]
+        compiled[oid] = runtime92._compile(pdf, entry, entry["answer"], entry["request_hash"])
+        images[oid] = {m["view"]:b64decode(m["png"], validate=True)
+                       for m in pack["media"]}
+        entry["native"] = runtime92.front_ai.planes(pdf, pack, meta)
+    records = resolve_compiled(pdf, inputs, entries, compiled, images, company)
+    results = {}
+    for oid,entry in entries.items():
+        item = records[oid][1]["objects"][oid]
+        stages = entry["result"]["stages"]
+        questions = item["labor10_resolution"]["questions"]
         results[oid]=dict(version=VERSION, stages=stages, item=item, questions=questions)
     return results
