@@ -88,6 +88,10 @@ def evidence_fields(data,images,reading=None):
         if (e['possible_same_as'] and not e['cells']) or e['existence']!='confirmed':
             continue
         role=kind(e)
+        registration=e.get('evidence',{}).get('resolution',{})
+        for cell in registration.get('cells',[]):
+            add(eid,registration['view'],cell['box'],'package_pixels',cell['role'],
+                ['registered_cell',cell['index'],cell['labels']],'registered')
         field_role={'fronts':'unresolved_front','front':'unresolved_front','door':'door',
                     'drawers':'drawer','drawer':'drawer','cladding':'fixed_panel',
                     'door_cladding':'fixed_panel','wall':'fixed_panel'}.get(role)

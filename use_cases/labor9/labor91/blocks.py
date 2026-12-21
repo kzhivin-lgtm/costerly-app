@@ -177,7 +177,9 @@ def build(data,front):
         if row["status"]!="component":
             continue
         key = row["owner"]
-        bid = owner.get(key) or owner.get(elements[key].get("parent")) or surfaces.get(key)
+        registration = elements[key].get("evidence",{}).get("resolution",{})
+        measured_root = registration.get("bases",{}).get(str(row["index"]))
+        bid = owner.get(measured_root) or owner.get(key) or owner.get(elements[key].get("parent")) or surfaces.get(key)
         if bid:
             blocks[bid].setdefault("component_refs",[]).append(row["index"])
         else:

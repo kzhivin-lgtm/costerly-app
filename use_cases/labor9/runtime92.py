@@ -57,11 +57,14 @@ def _compile(pdf, entry, raw, signature):
     return packet, cross_card.bind(index,packet) if index else {}
 
 
-def _resolve(pdf, inputs, batch, compiled, images, company, previous=None):
+def _resolve(pdf, inputs, batch, compiled, images, company, previous=None, *, staged_resolution=None):
     packets = {oid: deepcopy(pair[0]) for oid,pair in compiled.items()}
     projection.bind(packets,images,[pdf],prepared={k:e["native"] for k,e in batch.items()})
-    stages = pipeline.run(packets,images=images,workers=WORKERS,
-                          readings={k:e["front_ai"] for k,e in batch.items()})
+    readings = {k:e["front_ai"] for k,e in batch.items()}
+    if staged_resolution is None:
+        stages = pipeline.run(packets,images=images,workers=WORKERS,readings=readings)
+    else:
+        packets, stages = staged_resolution(packets, images, readings, batch, workers=WORKERS)
     for oid, result in stages.items():
         batch[oid]["result"] = dict(index=compiled[oid][1], stages=dict(result,packet=packets[oid]))
     combined = document_blocks.reconcile(batch)

@@ -277,6 +277,9 @@ def _features(g, blocks, add, shared, instances):
         if kind=="closure":
             _closure(g,eid,owners,blocks,shared)
         if kind=="plinth":
+            bases=e.get("evidence",{}).get("resolution",{}).get("bases")
+            if bases:
+                owners=[key for key,b in blocks.items() if set(b["roots"]) & set(bases.values())]
             height = geometry._by_role(g,eid,"height")
             for bid in owners:
                 b = blocks[bid]

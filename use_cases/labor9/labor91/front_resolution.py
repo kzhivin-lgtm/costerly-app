@@ -29,6 +29,7 @@ RECIPES = {
     "lighting":("lighting","led_","mirror_light"), "support_leg":("support_leg","leg"),
     "handle":("handle",), "hinge":("hinge",), "gas_spring":("gas_spring",),
     "mounting":("mounting","wall_mount"), "worktop":("worktop","countertop"),
+    "standalone_shelf":("fixed_open_shelf",),
 }
 
 
@@ -75,6 +76,14 @@ def integrate(data, frames, fields, add, pending, reading, scans):
     skipped = {v for p in data["repeats"] for v in p["views"][1:]}
     paths = {root:family for family,path in data["routing"]["scenarios"].items() for root in path["roots"]}
     labels = {ref:(v,box,t) for ref,v,box,t in data["evidence"]["labels"]}
+    proven = {}
+    for eid, element in data["elements"].items():
+        reg = element.get("evidence", {}).get("resolution", {})
+        if reg.get("kind") in ("worktop", "hanging_shelf"):
+            for index in reg["front"]:
+                proven[index] = (eid, reg["kind"])
+        for index in reg.get("bases", []):
+            proven[int(index)] = (eid, "plinth")
     for obs in reading["observations"]:
         row = dict(obs,status="pending")
         result.append(row)
@@ -84,6 +93,14 @@ def integrate(data, frames, fields, add, pending, reading, scans):
             continue
         if v not in frames:
             row["reason"]="non_elevation"
+            continue
+        if row["index"] in proven:
+            eid, kind_name = proven[row["index"]]
+            row.update(owner=eid, status="component", basis="registered_instance")
+            if kind_name == "hanging_shelf":
+                row.update(role="standalone_shelf", source_role=role)
+            if kind_name == "worktop":
+                row["shared_surface"] = True
             continue
         if role=="rail" and (hooks := _hook_owner(data,row,labels)):
             row.update(source_role=role,role="hook",owner=hooks,status="component",
@@ -114,6 +131,11 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                     row["reason"]="conflicting_motion"
                     continue
                 if f["status"]!="conflict" and f["role"]=="unresolved_front" and role in ("door","drawer"):
+                    # A caption outside a measured cell cannot authorize a drawer.
+                    # Keep the field for the independent opening-mark classifier.
+                    if role=="drawer" and any(k[0]=="registered_cell" for k in f["sources"]):
+                        row["reason"]="drawer_without_local_caption"
+                        continue
                     f.update(role=role,status="assumed")
                 if f["motion"]=="unknown" and row["motion"] in DOOR_MOTIONS and f["role"]=="door":
                     f["motion"]=row["motion"]
@@ -187,6 +209,14 @@ def integrate(data, frames, fields, add, pending, reading, scans):
     return dict(reading,observations=result)
 
 
+def _component_roles(row):
+    """The linker and the independent coverage check use the same role boundary."""
+    roles = RECIPES.get(row["role"], ())
+    if row["role"] == "worktop" and row.get("shared_surface") and row.get("basis") == "registered_instance":
+        return roles + ("shared_worktop",)
+    return roles
+
+
 def component_gaps(item, by_id):
     """Recheck scoped observations even if downstream construction omitted the whole family."""
     used = Counter()
@@ -205,7 +235,7 @@ def component_gaps(item, by_id):
         for pid in ids:
             part = by_id.get(pid)
             used[pid]+=1
-            if (not part or pid not in linked or not part["role"].startswith(RECIPES[role])
+            if (not part or pid not in linked or not part["role"].startswith(_component_roles(row))
                     or row.get("block") and part.get("block_id")!=row["block"]
                     or part.get("front_label") and part["front_label"]!=row.get("label")
                     or part.get("front_observation",row["index"])!=row["index"]
@@ -237,7 +267,7 @@ def audit(front, item, components=()):
                 continue
         elif row["status"]=="component":
             ids = set(item["element_links"].get(row["owner"],{}).get("part_ids",[]))
-            if row["index"] in assignments:
+            if row["index"] in assignments and not row.get("shared_surface"):
                 row["block"] = assignments[row["index"]]
                 ids = {pid for pid in ids if row["block"] and by_id.get(pid,{}).get("block_id")==row["block"]}
             if row["role"]=="glass_box":
@@ -262,11 +292,12 @@ def audit(front, item, components=()):
                     continue
                 row.update(status="pending",reason="unbound_glass_box")
                 continue
+            roles = _component_roles(row)
             for p in item["parts"]:
                 pid = p["part_id"]
                 if (pid in ids and (not p.get("front_label") or p["front_label"]==row["label"])
                         and p.get("front_observation",row["index"])==row["index"]
-                        and p["role"].startswith(RECIPES.get(row["role"],()))
+                        and p["role"].startswith(roles)
                         and used[pid]<(p.get("quantity") or 0)):
                     row["part_ids"]=[pid]
                     used[pid]+=1
