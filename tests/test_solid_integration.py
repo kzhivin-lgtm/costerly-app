@@ -171,9 +171,9 @@ def test_butcher_surfaces_and_floating_shelf_share_area_pricing_and_keep_mountin
     ]
     worktop = _part('shared_worktop', quantity=1, material_note=note, dimensions=layout(2880, 360),
         worktop_outline={'area_basis': 'gross_plan_outline', 'surfaces': surfaces})
-    shelf = _part('fixed_open_shelf', owner_id='shelf', quantity=1, material_note=note,
+    shelf = _part('fixed_open_shelf', owner_id='shelf', quantity=1, shelf_mounting='wall', material_note=note,
                   dimensions=layout(1830, 220), source_component_binding={'id': 'shelf'})
-    supported = _part('fixed_open_shelf', owner_id='other', quantity=1, material_hint='Shelf rests on cabinets',
+    supported = _part('fixed_open_shelf', owner_id='other', quantity=1, shelf_mounting='casework', material_hint='Shelf rests on cabinets',
                       source_component_binding={'id': 'other'})
     report = {'stage': 'Parts Check', 'run_id': 'run-1',
               'objects': {'object-1': {'parts': [worktop, shelf, supported, _part('cabinet_shelf', quantity=1)]}}}
@@ -187,14 +187,14 @@ def test_butcher_surfaces_and_floating_shelf_share_area_pricing_and_keep_mountin
     demands = result['facts_by_object']['object-1']['materials']
     assert all(m['specification']['thickness_mm'] == 40 for m in demands if m['family'] == family)
     kit, = (m for m in demands if m.get('material_role') == 'wall_mounting_kit')
-    assert (kit['quantity'], kit['unit']) == (2, 'set')
-    assert {part['owner_id'] for part in kit['part_sources']} == {'shelf', 'other'}
+    assert (kit['quantity'], kit['unit']) == (1, 'set')
+    assert {part['owner_id'] for part in kit['part_sources']} == {'shelf'}
     reserve, = (m['assumption_price'] for m in plan['assumption_fallbacks'] if m['material_requirement_id'] == kit['requirement_id'])
     assert (reserve['amount'], reserve['unit'], reserve['basis_kind']) == (80, 'set', 'estimator_allowance')
     from use_cases.estimation import _material_rows_from_plan
     row, = (row for row in _material_rows_from_plan(plan, object_id='object-1')
             if row['item'] == 'Wall mounting kit')
-    assert (row['purchase_quantity_value'], row['purchase_unit'], row['total']) == (2, 'set', 160)
+    assert (row['purchase_quantity_value'], row['purchase_unit'], row['total']) == (1, 'set', 80)
 
 
 @pytest.mark.parametrize(("quoted_unit", "quantity"), [("m2", 2), ("sheet", 1)])

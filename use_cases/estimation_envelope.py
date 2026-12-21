@@ -6,15 +6,32 @@ from use_cases.estimation_casework_notes import envelope_notes
 from use_cases.estimation_node_contract import CASEWORK_BASES
 
 _LOCAL = re.compile(
-    r"секци|част[иь]|ниш[аиуы]|полк|проём|проем|двер|фасад|короб[ак]|цокол|панел|"
-    r"\b(?:section|bay|opening|shelf|door|panel|plinth|niche|cutout|drawer|module)\b|"
-    r"מדף|דלת|נישה|מגירה|פתח|יחידת צד|≈|~|\b(?:approx|about|около)", re.I)
+    r"секци|част[иь]|ниш[аиуы]|полк|полок|проём|проем|двер|фасад|короб[ак]|цокол|панел|"
+    r"\b(?:section|bay|opening|shelf|shelves|doors?|panels?|plinth|niche|cutout|drawer|module)\b|"
+    r"מדף|מדפים|דלת|נישה|מגירה|פתח|יחידת צד|≈|~|\b(?:approx|about|около)", re.I)
 _MAIN = re.compile(r"основн\w+ (?:част|секци)|main (?:section|body)|חלק ראשי", re.I)
 _RETURN = re.compile(r"боков\w+ секци|торцев\w+ секци|side section|return section|יחידת צד", re.I)
 
 
 def read_envelope(requirements):
     """Ignore localized dimensions even if labelled as a carcass role."""
+    # Scope local qualifiers to individual statements while keeping source IDs.
+    # A caption ending in a colon also owns the following dimension list.
+    statements = []
+    for req in requirements:
+        if req.get("kind") != "dimension":
+            continue
+        local_heading = False
+        for line in re.split(r"[;\n]", req.get("quote") or ""):
+            line = line.strip()
+            if not line:
+                continue
+            if line.endswith(":"):
+                local_heading = bool(_LOCAL.search(line))
+                continue
+            if not local_heading:
+                statements.append({**req, "quote": line})
+    requirements = statements
     values, local = {}, {}
     for req in requirements:
         if (req.get("polarity") != "required" or req.get("kind") != "dimension"
@@ -41,7 +58,7 @@ def read_envelope(requirements):
         mm, rows = next(iter(candidates.items()))
         result[axis] = dict(mm=mm, basis="source_note_dimension", source_quote=rows[0]["quote"],
                             refs=list(dict.fromkeys(r["source_ref"] for r in rows)),
-                            requirement_ids=[r["id"] for r in rows if r.get("id")])
+                            requirement_ids=list(dict.fromkeys(r["id"] for r in rows if r.get("id"))))
     for axis, note in envelope_notes([r for r in requirements if r.get("kind") == "dimension"
                                      and not _LOCAL.search(r.get("quote", ""))]).items():
         if axis not in conflicts:

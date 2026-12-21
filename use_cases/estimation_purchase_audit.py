@@ -75,10 +75,32 @@ def purchase_audit(report, facts, lines, catalogs):
     for oid in facts:
         obj = report["objects"][oid]
         states = {r["requirement_id"]: r for r in obj.get("requirement_dispositions", ())}
+        by_role = defaultdict(list)
+        for part in obj.get("parts", ()):
+            if part.get("quantity"):
+                by_role[part["role"]].append(part)
+        if (any(r.get("polarity") == "required" and "carcass_side" in r.get("roles", ())
+                for r in obj.get("source_requirements", ())) and not by_role["carcass_side"]):
+            issues.append(dict(object_id=oid, reason="casework_without_body_parts"))
+        for face in obj.get("front_part_dispositions", ()):
+            if face.get("status") in {"ownership_pending", "ownership_conflict", "pending_decomposition"}:
+                issues.append(dict(object_id=oid, source_ref=face["id"], reason="front_without_owner_or_part"))
+        for row in by_role["fixed_open_shelf"]:
+            if row.get("shelf_mounting") not in {"wall", "casework"}:
+                issues.append(dict(object_id=oid, part_id=row.get("part_id"), reason="shelf_mounting_unknown"))
         for req in obj.get("source_requirements", ()):
-            if req.get("polarity") != "required" or req.get("kind") not in {"material", "finish", "hardware", "quantity"}:
+            if req.get("polarity") != "required":
                 continue
+            # A dimension note can also call for a fitting. A board bought for
+            # the same note cannot satisfy an independently named fitting.
             rid = req["id"]
+            for concept, role in (("hardware.wardrobe_rail", "wardrobe_rail"), ("hardware.handle", "handle")):
+                if concept in req.get("concepts", ()) and not any(
+                        receipts[oid, m] for part in by_role[role] for m in sources[oid, part.get("part_id")]):
+                    issues.append(dict(object_id=oid, source_requirement_id=rid, role=role,
+                                       reason="fitting_without_purchase"))
+            if req.get("kind") not in {"material", "finish", "hardware", "quantity"}:
+                continue
             ids = links[oid, rid]
             keys = sorted({m for pid in ids for m in sources[oid, pid]})
             purchases = sorted({i for m in keys for i in receipts[oid, m]})

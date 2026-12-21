@@ -191,11 +191,15 @@ def test_role_review_preserves_its_valid_decisions_and_reports_unresolved_faces(
                      "worktop_view_id": "foreign-view"})
 
     reviewed, features = review_elevations(invoke, views, views, {"view": []}, {"view": "Front elevation"},
-                                          faces, set(), [], audit=audit)
+                                          faces, set(), [], audit=audit,
+                                          fixed_sources={("view", f["candidate_id"]): {
+                                              "source_text":"Fixed", "evidence":"leader to fixed panel"} for f in faces})
     assert [(r["candidate_id"], r["role"]) for r in reviewed] == [
-        ("C01", "fixed_surface"), ("C02", "unresolved_front"), ("C03", "unresolved_front")]
+        ("C01", "fixed_surface")]
     assert not features
+    assert [r["original_role"] for r in audit] == ["lift_up"]*3
     assert [(r["candidate_id"], r["reason"]) for r in audit] == [
+        ("C01", "front_role_review_resolved"),
         ("C02", "front_role_review_pending"), ("C03", "front_role_review_pending")]
 
 

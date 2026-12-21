@@ -64,6 +64,8 @@ def _object_coverage(obj, output):
                 parts_by_ref[ref].append((scope_id, row))
 
     components = []
+    repeat_owners = {f"{v['view_id']}:{cid}": b["id"] for b in planner["blocks"]
+                     for v in b.get("repeat_projections", ()) for slot in v["positions"] for cid in slot}
     seen_front = set()
     for face in obj["front"]["faces"]:
         role = face["role"]
@@ -72,6 +74,10 @@ def _object_coverage(obj, output):
         if key in seen_front and face.get("candidate_id"):
             continue
         seen_front.add(key)
+        if ref in repeat_owners:
+            components.append(dict(id=ref, role=role, source="front", scope_ids=[repeat_owners[ref]],
+                                   status="repeat_projection"))
+            continue
         matching = [(sid, row) for sid, row in parts_by_ref[ref] if row["role"] in SEMANTIC_PART_ROLES.get(role, ())]
         block_ids = owners[ref] | {sid for sid, _ in matching}
         status = _part_status([row for _, row in matching]) if block_ids else "ownership_pending"
@@ -113,9 +119,11 @@ def _object_coverage(obj, output):
     diagnostics = {key: planner[key] for key in (
         "unassigned_candidates", "unresolved", "locator_issues", "reported_unresolved_edges", "annotation_ownership_pending",
     ) if planner.get(key)}
-    has_gaps = not (components or blocks) or diagnostics or any(row["status"] != "represented" for row in [*components, *blocks])
+    reviews = [row for row in obj["front"].get("audit", ()) if row.get("conflict")]
+    has_gaps = not (components or blocks) or diagnostics or any(row["status"] not in {"represented", "repeat_projection"} for row in [*components, *blocks])
     return {"status": "gaps_found" if has_gaps else "tracked_sources_reconciled", "blocks": blocks,
             "components": components, "planner_diagnostics": diagnostics,
+            **({"front_role_reviews": reviews} if reviews else {}),
             "front_instance_counts": obj["front"].get("instance_counts", {})}
 
 

@@ -2719,6 +2719,7 @@
         "ידיות"
       ],
       "english": "handle",
+      "calculation_aliases": ["with handles", "с ручками", "с ручкой"],
       "status": "curated_seed",
       "interpretation": "context_required",
       "rule": "Reference aid only. Preserve source wording, scope, units, exceptions and alternatives. Never select a catalog SKU from a term alone."

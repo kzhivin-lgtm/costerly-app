@@ -381,7 +381,12 @@ def apply_source_requirements(parts, analyze):
                     p.setdefault("source_exclusions", []).append(deepcopy(req))
                     state["reason"] = "explicit_exclusion_retained_for_adjudication"
                     continue
-                if (req["kind"] == "hardware" and p["role"] in {"door_front","drawer_front","lift_up_front"}
+                specifies_handle = req["kind"] == "hardware" or (
+                    req["kind"] == "operation" and re.search(
+                        r"\b(?:with handles?|с ручками|с ручкой|עם ידיות|עם ידית)\b", req["quote"], re.I)
+                    and not re.search(r"\b(?:not with|without handles?|без ручек|без ручки|ללא ידיות)\b",
+                                      req["quote"], re.I))
+                if (specifies_handle and p["role"] in {"door_front","drawer_front","lift_up_front"}
                         and "hardware.handle" in req.get("concepts", ())):
                     ref=p.get("instance_ref")
                     if ref and not any(x["role"]=="handle" and x.get("instance_ref")==ref for x in scope["parts"]):

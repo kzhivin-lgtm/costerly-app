@@ -60,8 +60,82 @@ def wardrobe_layout(source, views, projections, faces, understanding):
                   if row["role"] == "drawer"]
 
 
+def register_casework_views(report, views, faces, understanding, components):
+    """Keep one cut list for a measured cabinet and repeat projections of its front."""
+    from use_cases.estimation_envelope import read_envelope
+
+    bodies = [c["source"] for c in components if c["role"] in {"floor_casework", "wall_hung_casework"}]
+    if len(bodies) != 1 or bodies[0].get("quantity") != 1:
+        return
+    main = bodies[0]["view_id"]
+    blocks = report["blocks"]
+    primary = [b for b in blocks if b["view_id"] == main]
+    if len(primary) != 1:
+        return
+    body, = primary
+    # Independent body evidence survives an uncertain opening mechanism.
+    body["observed_casework"] = True
+    content = understanding.get("view_content", {})
+    if len(blocks) < 2 or content.get(main) != "Exterior" or len(body["positions"]) < 2:
+        return
+    axes = read_envelope(understanding.get("source_requirements", ()))["axes"]
+    if not all(axis in axes for axis in ("width", "height", "depth")):
+        return
+    roles = {(r["view_id"], r["candidate_id"]): r["role"] for r in faces}
+    def columns(block):
+        vid = block["view_id"]
+        boxes = {c["id"]: c["bbox"] for c in views[vid]["candidates"]}
+        x, y, right, bottom = block["bbox"]
+        if right <= x or bottom <= y:
+            return []
+        cols = []
+        for slot in block["positions"]:
+            if any(roles.get((vid, cid)) not in {"hinged_door", "unresolved_front", "fixed_panel"}
+                   or cid not in boxes for cid in slot):
+                return []
+            panels = sorted((boxes[cid] for cid in slot), key=lambda b:b[1])
+            a, b, c, d = envelope(panels)
+            # Horizontal seams and column widths are normalized within the view.
+            cols.append(((c-x)/(right-x), (c-a)/(bottom-y),
+                         [(p[3]-y)/(bottom-y) for p in panels[:-1]]))
+        return sorted(cols)
+    cols = columns(body)
+    x, y, right, bottom = body["bbox"]
+    if not cols or abs((right-x)/(bottom-y) / (axes["width"]["mm"]/axes["height"]["mm"]) - 1) > .10:
+        return
+    repeated = []
+    for other in blocks:
+        vid = other["view_id"]
+        if (vid == main or other.get("matching_plan_spans") or views[vid]["page"] == views[main]["page"]
+                or sum(b["view_id"] == vid for b in blocks) != 1):
+            continue
+        secondary = columns(other)
+        if not secondary:
+            continue
+        left, top, r, b = other["bbox"]
+        # Require a shared internal seam, not merely similar outer proportions.
+        if content.get(vid) == "Exterior":
+            if (len(secondary) < 2 or len(secondary) > len(cols)
+                    or abs((r-left)/(b-top) / ((right-x)/(bottom-y)) - 1) > .04
+                    or not all(any(abs(edge-c[0]) <= .02 for c in cols[:-1]) for edge, _, _ in secondary[:-1])
+                    or any(seams for _, _, seams in secondary)):
+                continue
+        elif content.get(vid) == "Interior" and len(secondary) == 1:
+            _, aspect, seams = secondary[0]
+            if not seams or sum(abs(aspect/ratio-1) <= .10 and len(seams) == len(rows)
+                                and all(abs(a-b) <= .025 for a,b in zip(seams, rows))
+                                for _, ratio, rows in cols if ratio > 0) != 1:
+                continue
+        else:
+            continue
+        repeated.append(other)
+    if repeated:
+        body["repeat_projections"] = [{"view_id": b["view_id"], "positions": b["positions"]} for b in repeated]
+        report["blocks"] = [b for b in blocks if b not in repeated]
+
+
 def orthographic_blocks(*, views, projections, faces, detection, frame_pairs=None, extensions=None,
-                        understanding=None):
+                        understanding=None, components=()):
     elevations = sorted(vid for vid, role in projections.items() if role in ELEVATION_PROJECTIONS)
     if not elevations:
         return {"elevation_ids": [], "blocks": [], "object_parts": []}
@@ -90,6 +164,8 @@ def orthographic_blocks(*, views, projections, faces, detection, frame_pairs=Non
         if len(options) == 1:
             plan, elevation = options.pop()
             report = build_report(views, faces, detection, elevations, plan, elevation)
+    if not layout and not frame_pairs and not extensions:
+        register_casework_views(report, views, faces, understanding or {}, components)
     result = compose_v11(report, views, faces, projections, detection, frame_pairs=frame_pairs, extensions=extensions)
     if layout and len(result["blocks"]) == 1:
         parent, = result["blocks"]
@@ -573,6 +649,7 @@ def assemble_native_front_blocks(*, views, projections, detection, faces, review
         ident = obj["object_id"]
         own_views = {vid: view for vid, view in views.items() if view["object_id"] == ident}
         own_projections = {vid: projections[vid] for vid in own_views}
+        own_components = [c for c in component_observations or () if c["source"]["view_id"] in own_views]
         raw = [row for row in faces if row["view_id"] in own_views]
         own_marked = [vid for vid in own_views if vid in marked_sources]
         own_labelled = [vid for vid in own_views if vid in labelled_sources]
@@ -604,7 +681,8 @@ def assemble_native_front_blocks(*, views, projections, detection, faces, review
             grounded = ground_front(revised["faces"], views=own_views, projections=own_projections)
             plan = orthographic_blocks(views=own_views, projections=own_projections,
                                        faces=grounded["faces"], detection=detection, frame_pairs=own_pairs,
-                                       extensions=extensions, understanding=(understanding or {}).get(ident))
+                                       extensions=extensions, understanding=(understanding or {}).get(ident),
+                                       components=own_components)
             primary = {appearance["view_id"] for block in plan["blocks"] for appearance in block["appearances"]
                        if appearance.get("matching_plan_spans")}
             if primary and own_review:
@@ -616,7 +694,8 @@ def assemble_native_front_blocks(*, views, projections, detection, faces, review
                     grounded["audit"].extend(profiles["audit"])
                     plan = orthographic_blocks(views=own_views, projections=own_projections,
                                                faces=grounded["faces"], detection=detection, frame_pairs=own_pairs,
-                                               extensions=extensions, understanding=(understanding or {}).get(ident))
+                                               extensions=extensions, understanding=(understanding or {}).get(ident),
+                                               components=own_components)
             grounded["audit"].extend(revised["audit"])
             represented = {(a["view_id"],cid) for b in plan["blocks"] for a in b["appearances"]
                            for group in b.get("positions", ()) for cid in group}
@@ -636,7 +715,7 @@ def assemble_native_front_blocks(*, views, projections, detection, faces, review
             elif feature["role"] == "worktop" and not any(row["role"] == "worktop" for row in plan["object_parts"]):
                 plan["object_parts"].append(feature)
         if component_observations is not None:
-            observations = [row for row in component_observations if row["source"]["view_id"] in own_views]
+            observations = own_components
             grounded["components"] = [row for row in observations
                                       if row["role"] not in DOOR_OPENING_ROLES | {"material_callout"}]
             grounded["material_callouts"] = [row["source"] for row in observations

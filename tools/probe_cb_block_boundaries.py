@@ -395,10 +395,13 @@ def compose_v11(report, views, readings, projections, detection, *, frame_pairs=
                       for parent in structural for appearance in parent["appearances"])
         if covered:
             continue
-        if all(roles[(vid, cid)] == "unresolved_front" for slot in block["positions"] for cid in slot):
+        if not block.get("observed_casework") and all(
+                roles[(vid, cid)] == "unresolved_front" for slot in block["positions"] for cid in slot):
             unassigned.append(block)
             continue
-        retained.append({"basis": block["basis"], "positions": block["positions"], "appearances": [
+        retained.append({"basis": block["basis"], "positions": block["positions"],
+                         **({"repeat_projections": block["repeat_projections"]} if block.get("repeat_projections") else {}),
+                         "appearances": [
             {k: block[k] for k in ("view_id", "bbox", "matching_plan_spans") if k in block}
         ]})
     blocks = [{**block, "id": f"B{index:02}"}

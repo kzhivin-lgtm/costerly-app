@@ -1035,7 +1035,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                                              "source_quantity": row["quantity"], "source_unit": row.get("unit"),
                                              "measurements": measurements,
                                              **({'solid_wood_recipe': solid_recipe} if solid_recipe else {})})
-            if row["role"] == "fixed_open_shelf" and row.get("shelf_mounting") != "casework":
+            if row["role"] == "fixed_open_shelf" and row.get("shelf_mounting") == "wall":
                 _mounting_requirement(part_source, quantity, materials)
             if unit:
                 material["quantity"] += quantity * measurements["length"]["mm"] / 1000 if unit == "m" else quantity

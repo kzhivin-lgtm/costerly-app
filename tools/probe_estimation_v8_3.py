@@ -692,7 +692,7 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
 
     native_motion = native_motion or {}
     fixed_sources = fixed_sources or {}
-    candidates, content = [], []
+    candidates, content, direct = [], [], []
     covered = {(row["view_id"], row["candidate_id"]) for row in corrections} | protected
     for vid in views:
         if projections[vid] in ELEVATION_PROJECTIONS:
@@ -700,9 +700,19 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
                      and row["role"] in {"hinged_door", "unresolved_front", "lift_up"}
                      and (vid, row["candidate_id"]) not in covered]
             for face in faces:
-                candidates.append(face)
+                key = vid, face["candidate_id"]
+                fixed = fixed_sources.get(key)
+                native = native_motion.get(key)
+                # No second vote on an uncontradicted reading. Missing marks
+                # are not evidence that a physical leaf is fixed.
+                if fixed and (native or face["role"] in {"hinged_door", "lift_up"}):
+                    candidates.append(face)
+                elif fixed or native:
+                    decision = validate_elevation_motion(face, {}, native, fixed)
+                    if decision:
+                        direct.append({"view_id": vid, "candidate_id": key[1], **decision})
     if not candidates:
-        return corrections, []
+        return direct + corrections, []
     keys = {(face["view_id"], face["candidate_id"]) for face in candidates}
     by_id = {f"{vid}:{cid}": (vid, cid) for vid, cid in sorted(keys)}
     candidate_views = {vid for vid, _ in keys}
@@ -718,6 +728,8 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
                              "Inspect this panel's own handle and opening strokes here."}, image_block(tile)])
     content.append(payload({"review_candidates": [
         {"id": f'{face["view_id"]}:{face["candidate_id"]}', "bbox_px": face["bbox_px"],
+         "front_role": face["role"],
+         "fixed_note": fixed_sources[(face["view_id"], face["candidate_id"])].get("source_text"),
          "owned_native_evidence": native_motion.get((face["view_id"], face["candidate_id"]))}
         for face in candidates
     ]}))
@@ -765,23 +777,32 @@ def review_elevations(invoke, views, frames, images, projections, front, protect
         vid = raw.get("worktop_view_id")
         return accepted, vid if isinstance(vid, str) and vid in frames and views[vid]["object_id"] in object_ids else None
 
+    failure = None
     try:
         reviewed, vid = invoke("front-role-review", params, bind)
-    except (RuntimeError, ValueError):
+    except (RuntimeError, ValueError) as exc:
+        failure = getattr(exc, "reason", type(exc).__name__)
         reviewed, vid = [], None
-    confirmed = {(row["view_id"], row["candidate_id"]) for row in reviewed}
-    audit.extend({"view_id": view_id, "candidate_id": candidate_id, "reason": "front_role_review_pending"}
-                 for view_id, candidate_id in sorted(keys - confirmed))
     features = ([{"role": "worktop", "id": "worktop", "view_id": vid,
                   "quantity": 1, "status": "recognized, full outline unresolved"}] if vid else [])
     by_key = {(row["view_id"], row["candidate_id"]): row for row in reviewed}
     decisions = []
     for face in candidates:
         key = face["view_id"], face["candidate_id"]
-        decision = validate_elevation_motion(face, by_key.get(key, {}), native_motion.get(key), fixed_sources.get(key))
-        if decision:
-            decisions.append({"view_id": key[0], "candidate_id": key[1], **decision})
-    return decisions + corrections, features
+        proposed = by_key.get(key)
+        trace = dict(view_id=key[0], candidate_id=key[1], conflict="opening_vs_fixed_note",
+                     original_role=face["role"], proposed_role=(proposed or {}).get("role"))
+        if not proposed:
+            # A missing or malformed response has no authority to change a face.
+            audit.append(dict(trace, reason="front_role_review_pending", retained_role=face["role"],
+                              error=failure or "missing_or_invalid_decision"))
+            continue
+        decision = validate_elevation_motion(face, proposed, native_motion.get(key), fixed_sources[key])
+        pending = decision["role"] == "unresolved_front"
+        audit.append(dict(trace, reason="front_role_review_pending" if pending else "front_role_review_resolved",
+                          retained_role=decision["role"], motion_basis=decision["motion_basis"]))
+        decisions.append({"view_id": key[0], "candidate_id": key[1], **decision})
+    return direct + decisions + corrections, features
 
 
 def leader_packet(view):

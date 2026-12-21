@@ -850,6 +850,20 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
     for face_view, cid, role, box in faces:
         length, face_h = equal_faces or tuple(casework_span(face_view, printed, axis, interval(box, axis), [cid])
                                               for axis in ("x", "y"))
+        if block.get("repeat_projections") and face_view is view and not extensions:
+            # Only the registered whole exterior spans the stated envelope.
+            # Local printed panel dimensions still override any inferred scale.
+            def panel_span(axis, full, prior):
+                start, end = interval(body, axis)
+                low, high = interval(box, axis)
+                if (full.get("basis") != "source_note_dimension" or not full.get("mm")
+                        or not start <= low < high <= end or prior.get("basis") == "printed_dimension"):
+                    return prior
+                return direct_span(view, printed, axis, (low, high), [cid]) or derived(
+                    "scaled_projection", [full], lambda mm: mm * (high-low)/(end-start),
+                    reason="Panel span within the registered full elevation and explicit overall dimension.")
+            length = panel_span("x", width, length)
+            face_h = panel_span("y", height, face_h)
         if wardrobe and role == "hinged_door" and face_view is view:
             length = door_widths.get(cid, length)
             face_h = direct_span(view, printed, "y", interval(box, "y"), [cid]) or tiers.get(interval(box, "y"), face_h)
