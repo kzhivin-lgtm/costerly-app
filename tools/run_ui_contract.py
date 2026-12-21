@@ -20,6 +20,7 @@ UNIT_TESTS = [
     "tests/test_labor93_feature_instances.py", "tests/test_labor94.py", "tests/test_labor941.py",
     "tests/test_labor95_front.py", "tests/test_labor9_local_mark_sampling.py",
     "tests/test_labor10_resolution.py", "tests/test_labor10_documents.py", "tests/test_labor101.py",
+    "tests/test_labor102.py",
     "tests/test_detection_v125.py",
     "tests/test_detection_v124.py",
     "tests/test_detection_v11.py", "tests/test_detection_11_1.py", "tests/test_detection_11_3.py", "tests/test_detection_11_4.py",
