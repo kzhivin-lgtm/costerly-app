@@ -12,7 +12,7 @@ from PIL import Image
 
 import numpy as np
 from .concepts import BODY, DRAWER, SHELF, TOP, CLADDING
-from .role_evidence import contains, subject, accessory, case_component, identity_class
+from .role_evidence import contains, subject, accessory, case_component, identity_class, constituent
 from .casework_zones import TOUCH
 from .casework_resolution import centre
 from .lab import require
@@ -35,7 +35,7 @@ FEATURE = (r'\b(?:cut[ -]?out|groov(?:e|ing)|rough.in|section detail|finish requ
            r'light(?:ing| fitting)?.{0,18}(?:recess|slot)|חריץ|הכנת חשמל|паз для|вырез')
 
 def family(el):
-    if accessory(el):return "feature"
+    if accessory(el) or constituent(el):return "feature"
     head=subject(el['kind'])
     # Reject operations as stand-alone objects, but keep the shelf with a slot.
     if contains(FEATURE,head):return 'feature'

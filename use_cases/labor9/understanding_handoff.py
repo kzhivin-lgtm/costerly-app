@@ -46,7 +46,7 @@ def _views(raw,analysis,meta):
             if re.search(r'\bside(?:/\w+)? (?:view|elevation)|сбоку|מבט צד',text):axis='Side view'
             elif re.search(r'\b(?:rear|back)(?:/[^ ]+)? (?:face|view|elevation)|сзади',text):axis='Rear view'
         content=row['content']
-        label=content if content in ('Exterior','Interior','Construction detail','Context') else 'Unknown'
+        label='Construction detail' if content=='Detail' else content if content in ('Exterior','Interior','Construction detail','Context') else 'Unknown'
         if axis=='Room plan':label='Context'
         elif re.search(r'\b(?:interior|internal)\b|внутренн|חלוקה פנימית',text):
             label='Interior'
@@ -113,7 +113,7 @@ def _elements(raw,z,layers):
             observations=a.get('observations',c['observations']),source_observations=c['observations'],
             attributes=a.get('attributes',[]),possible_same_as=decision.get('possible_same_as',[]),
             evidence=decision.get('evidence',{}),declared=decision.get('declared',[]),
-            proposal={field:el[field] for field in ('name','kind','scope','evidence')})
+            proposal={field:el[field] for field in ('name','kind','scope','evidence','parent') if field in el})
     for k,a in physical.items():
         if k not in result:
             result[k]=dict(scope='make',parent=a.get('parent'),role=a['role'],existence='confirmed',

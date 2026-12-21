@@ -62,7 +62,18 @@ def primary_component(text):
     if contains(r'\bdrawers?\b|מגיר(?:ה|ות)|ящик',head) and not contains(r'drawer fronts?|фасад|חזית',head):
         return 'drawers'
 
+# A constituent of a carcass is not a second cabinet.
+BOARD = (r"\b(?:carcass|cabinet|wardrobe|casework)[ _-]+(?:side|back|bottom|top|divider)s?(?:[ _-]+panels?)?$|"
+         r"^(?:side|back|bottom|top|divider)[ _-]+panels?$|"
+         r"^(?:боковин\w*|задн\w* стенк\w*|дно|крышк\w*) (?:шкаф|корпус)\w*|^(?:דופן|גב|תחתית) (?:ה)?ארון")
+
+
+def constituent(el):
+    return any(contains(BOARD,subject(el.get(key,''))) for key in ('kind','name'))
+
+
 def case_component(el):
+    if constituent(el):return "panel"
     if accessory(el):return "drawer_slides"
     # The head noun of a type has priority over an incidental parent in a name.
     # A named drawer with a separately described face can own that face.
@@ -91,7 +102,7 @@ def cabinet_by_anchors(elements,refs):
 def component_role(el,ev,roles,title,has):
     primary=case_component(el)
     if primary in ('drawers','worktop','lighting'):return primary
-    if primary in ('handle','drawer_slides'):return
+    if primary in ('handle','drawer_slides','panel'):return
     if primary=='cabinet' and contains(BODY,subject(el.get('kind',''))) and contains(DRAWER,el['name']):return 'cabinet'
     for role in ('plinth','curved_end','outlet','worktop','closure','lighting','drawers','cabinet','kitchen','shelving','storage'):
         # Other established roles use contextual compounds such as

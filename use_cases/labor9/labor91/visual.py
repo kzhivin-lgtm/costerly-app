@@ -256,6 +256,8 @@ def read(data,images,fields,add,pending,frames,features):
         boxes=raster_candidates(pixels)
         scanned[v]=dict(candidates=len(boxes),sha256=data['evidence']['images'][v])
         if projection=='Front elevation':
+            if data['view_content'][v]=='Exterior' and data['aspect_checks']:
+                scanned[v]['closed_boxes']=[list(c['bbox']) for c in boxes]
             _recover_fronts(data,v,boxes,fields,add)
             for eid,rows in local.items():
                 check=data['aspect_checks'].get(eid)

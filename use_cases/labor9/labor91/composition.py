@@ -104,8 +104,10 @@ def _recovered_shelves(block, rows, add):
                          shelf_level_px=level,bay_box=bay["box"])
             if bay["upper"]:
                 row["feature_alias"] = bay["upper"]
+            if "front_observation" in bay:
+                row["front_observation"]=bay["front_observation"]
             add(block["id"],bay["element"],[row],
-                "Paired dashed lines in a bounded bay. Verify divisions and shelf depth.")
+                "Paired shelf edges in a bounded bay. Verify divisions and shelf depth.")
 
 
 def _interiors(g, bid, block, rows, add):
@@ -175,6 +177,24 @@ def _interiors(g, bid, block, rows, add):
         add(bid,eid,[dict(cb.part("wardrobe_rail",len(groups),material="Wardrobe rail"),
                           unit="piece",count_refs=sorted(set.union(*groups)))],
             "One rail per non-overlapping labelled bay. Vertical repetition unknown.")
+
+
+    # Independent Front can see the inside even when no dashed-line grid
+    # was available. Use the existing clear opening and fixture recipes.
+    if block["family"] not in geometry.CASEWORK or len(block["roots"])!=1:return
+    root, = block["roots"]
+    visible = [c for c in g.get("front_components",()) if c["block"]==bid and c["owner"]==root]
+    tops = [p for p in rows if p["role"]=="carcass_top"]
+    if len(tops)!=1 or any(p["role"] in ("carcass_divider","drawer_bay_divider") for p in rows):return
+    levels = [c for c in visible if c["role"]=="internal_shelf" and c["layer"]=="Interior"]
+    if (levels and len({c["view"] for c in levels})==1
+            and not any(p["role"] in ("cabinet_shelf","fixed_open_shelf","interior_shelf") for p in rows)):
+        levels.sort(key=lambda c:c["box"][1])
+        if all(a["box"][3]<=b["box"][1] for a,b in zip(levels,levels[1:])):
+            for c in levels:
+                shelf=_sheet("cabinet_shelf",tops[0]["dimensions"]["length"],_shelf_depth(rows,env["depth"]),
+                             material=CARCASS,front_observation=c["index"],view_id=c["view"])
+                add(bid,c.get("element",root),[shelf],"Visible shelf. Assumed clear width and depth of the single bay.")
 
 
 def _in_zone(g,eid,vid,box):
@@ -444,12 +464,36 @@ def scope_links(g, geometry_stage, obj):
     return result
 
 
+def _specified_trays(g, blocks, add):
+    from .parts import _display_faces
+    for bid,block in blocks.items():
+        trays = [c for c in g.get("front_components",()) if c["block"]==bid and
+                 c["role"]=="pull_out_shelf" and c.get("quantity") and c.get("element")]
+        if (not trays or len({(c["element"],c["quantity"],c["label"]) for c in trays})!=1
+                or block["family"] not in geometry.CASEWORK or len(block["roots"])!=1
+                or not block["parts"] or not all(k in block["envelope"] for k in ("width","height","depth"))
+                or any(p["role"] in ("pull_out_shelf","carcass_divider","drawer_bay_divider") for p in block["parts"])):
+            continue
+        source = trays[0]
+        faces = [dict(view_id=source["view"],candidate_id=source["element"]+"."+str(i),role="pull_out_shelf")
+                 for i in range(source["quantity"])]
+        parts=_display_faces(block["envelope"],faces,{},1)
+        for row in parts:row["count_refs"]=[source["label"]]
+        add(bid,source["element"],parts,"Printed tray count. Assumed clear opening and runner length.")
+
+
 def _specified_rail(g, blocks, add):
     """Use the existing rail policy only on an unambiguous item caption."""
     from use_cases.estimation_casework_notes import rail_count
-    if len(blocks)!=1:
+    visible = [c for c in g.get("front_components",()) if c["role"]=="rail" and c.get("block") in blocks]
+    owners = {c["block"] for c in visible}
+    if len(owners)==1:
+        bid, = owners
+        block=blocks[bid]
+    elif len(blocks)==1:
+        bid, block = next(iter(blocks.items()))
+    else:
         return
-    bid, block = next(iter(blocks.items()))
     if (len(block["roots"])!=1 or block["family"] not in geometry.CASEWORK
             or not block["parts"] or any(p["role"]=="wardrobe_rail" for p in block["parts"])):
         return
@@ -458,7 +502,7 @@ def _specified_rail(g, blocks, add):
     for row in g["source_requirements"].values():
         if "hardware.wardrobe_rail" not in row["terms"] or row["origin"]!="sheet":
             continue
-        if row["polarity"]!="required" or row["reasons"]:
+        if row["polarity"]!="required" or set(row["reasons"])-({"unspecified_scope"} if visible else set()):
             return
         if (row["element_ids"] and row["element_ids"]!=[eid]) or not row["refs"]:
             return
@@ -469,7 +513,8 @@ def _specified_rail(g, blocks, add):
     hit = rail_count([], notes)
     if hit:
         quantity, refs, counted = hit
-        add(bid,eid,[dict(cb.part("wardrobe_rail",quantity,material="Wardrobe rail"),
+        claim = visible[0].get("element",eid) if len(visible)==1 else eid
+        add(bid,claim,[dict(cb.part("wardrobe_rail",quantity,material="Wardrobe rail"),
             unit="piece",count_refs=refs,quantity_basis="source_count" if counted else "construction_assumption")],
             "Item caption specifies a rail. Verify its placement and quantity.")
 
@@ -578,6 +623,7 @@ def complete(g, geometry_stage, obj):
     _labelled_glazing(g,blocks,add)
     _shelf_lighting(g,blocks,add)
     _specified_rail(g,blocks,add)
+    _specified_trays(g,blocks,add)
     for scope in [*original.values(),*obj["shared_parts"]]:
         issue_part_references(scope["parts"])
     for bid,b in original.items():

@@ -341,6 +341,29 @@ def _plinth(p,sheets,observations):
     p["assumptions"].update(book.rows)
 
 
+def _unbound(p):
+    resolved=p["resolution"]
+    for eid,claim in resolved["candidates"].items():
+        if (eid not in resolved["decisions"] and p["elements"][eid]["scope"]=="review"
+                and not any(q["element"]==eid for q in resolved["questions"])):
+            resolved["questions"].append(dict(element=eid,reason="unbound_candidate",refs=claim["notes"]))
+    p["pending"]["resolution"]=resolved["questions"]
+
+
+def needs_geometry(draft):
+    # The two existing local recoveries require a printed depth, or a display
+    # case whose separate support can be registered from the first pass.
+    return (any(c["notes"] for c in draft["resolution"]["candidates"].values())
+            or "display_cabinet" in draft["routing"]["scenarios"])
+
+
+def close_draft(draft):
+    p=deepcopy(draft)
+    p["resolution"].update(phase="final",preliminary=draft["sha256"])
+    _unbound(p)
+    return _seal(p)
+
+
 def finalize(draft, stage, measured, reading, native, images, pack):
     """Resolve only uniquely corroborated claims. Reuse the existing material-independent handoff."""
     handoff.validate(draft)
@@ -369,11 +392,7 @@ def finalize(draft, stage, measured, reading, native, images, pack):
                 continue
             m["parent"]=supports[0]
         _attach(p,eid,m)
-    for eid,claim in resolved["candidates"].items():
-        if (eid not in resolved["decisions"] and p["elements"][eid]["scope"]=="review"
-                and not any(q["element"]==eid for q in resolved["questions"])):
-            resolved["questions"].append(dict(element=eid,reason="unbound_candidate",refs=claim["notes"]))
-    p["pending"]["resolution"]=resolved["questions"]
+    _unbound(p)
     if resolved["decisions"]:
         p["assumptions"]=handoff.assumption_rules.resolve(p,pack)
         _plinth(p,sheets,observations)

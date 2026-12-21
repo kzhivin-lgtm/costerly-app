@@ -92,6 +92,28 @@ def _paired_levels(image, box):
     return [float(level) for level in pairs]
 
 
+def _open_levels(row, image):
+    """Repeated horizontal board edges inside one independently labelled open bay."""
+    from io import BytesIO
+    from PIL import Image
+    import numpy as np
+    from ..surface_geometry import intervals
+    with Image.open(BytesIO(image)) as im:
+        if im.width*im.height>5_000_000:return []
+        gray=np.asarray(im.convert("L"),dtype=float)
+    left,top,right,bottom=map(round,row["box"])
+    inset=round((right-left)*.12)
+    if not (0<=left<right<=gray.shape[1] and 0<=top<bottom<=gray.shape[0] and inset>=2):return []
+    steps=np.diff(gray[top:bottom,left+inset:right-inset],axis=0)
+    edges=[(a,b,steps[a:b+1].mean()) for a,b in intervals((abs(steps)>12).mean(1)>.8)]
+    levels=[]
+    for (lo,_,a),(_,hi,b) in pairwise(edges):
+        if a>0>b and 2<=hi-lo<=.08*(right-left):
+            levels.append(top+(lo+hi)/2)
+    if len(levels)<3 or max(np.diff(levels))>1.5*min(np.diff(levels)):return []
+    return levels
+
+
 def shelf_bays(g, block, images):
     """Recover missing shelves from a closed width chain, upright boundaries and repeated strokes."""
     from .geometry import _by_role
@@ -99,6 +121,13 @@ def shelf_bays(g, block, images):
         return []
     root, = block["roots"]
     role = g["elements"][root]["role"]
+    grouped=[c for c in g.get("front_components",()) if c["owner"]==root and c.get("basis")=="shelf_bank"]
+    if len(grouped)==1 and all(k in block["envelope"] for k in ("width","depth")):
+        row,=grouped
+        vid=row["view"]
+        if vid in images and (levels:=_open_levels(row,images[vid])):
+            return [dict(element=row["element"],view=vid,box=row["box"],levels=levels,
+                         span=block["envelope"]["width"],upper=None,depth=None,front_observation=row["index"])]
     children = {i:e for i,e in g["elements"].items() if e.get("parent")==root and e["scope"]=="make"}
     shelves = [i for i,e in children.items() if e["role"]=="shelves"]
     if (len(shelves)!=1 or any(o.get("owner")==root for o in g.get("interior_observations",[]))

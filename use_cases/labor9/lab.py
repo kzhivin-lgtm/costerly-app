@@ -16,10 +16,10 @@ def schema():
     choice=lambda s:dict(type='string',enum=s.split())
     region=_object(dict(view=text,box=arr({'type':'integer'})))
     return _object(dict(product=text,category=text,brief=text,
-        views=arr(_object(dict(view=text,projection=text,content=text))),
-        elements=arr(_object(dict(id=text,name=text,kind=text,scope=choice('make host context excluded uncertain'),
+        views=arr(_object(dict(view=text,projection=text,content=choice("Interior Exterior Context Unknown Detail")))),
+        elements=arr(_object(dict(id=text,name=text,kind=text,parent=text,scope=choice('make host context excluded uncertain'),
                          evidence=text,regions=arr(region)))),
-        measurements=arr(_object(dict(id=text,element=text,role=text,
+        measurements=arr(_object(dict(ids=arr(text),element=text,role=text,
                                status=choice('usable context duplicate rejected unresolved'),basis=text))),
         requirements=arr(_object(dict(element=text,requirement=text,evidence=text))),
         production=production.schema(),uncertainties=arr(text)))
@@ -37,6 +37,40 @@ def request(package,origin):
     return dict(model=MODEL,max_tokens=6000,thinking={'type':'disabled'},system=(ROOT/'understanding.txt').read_text(),
                 output_config={'effort':'medium','format':{'type':'json_schema','schema':schema()}},
                 messages=[dict(role='user',content=content)])
+def expand(result, evidence):
+    """Restore one row per source ID. Never broadcast a numeric value or merge witnesses."""
+    readings = []
+    for row in result["measurements"]:
+        if "id" in row:  # Archived response
+            readings.append(row)
+            continue
+        ids = row["ids"]
+        require(isinstance(ids,list) and ids and all(isinstance(i,str) for i in ids),"measurement IDs")
+        readings.extend(dict(id=i,element=row["element"],role=row["role"],
+                             status=row["status"],basis=row["basis"]) for i in ids)
+    # The inventory belongs to the source, not to the model. A missing
+    # assignment cannot authorize a value. Foreign and duplicate IDs still fail.
+    seen = {r["id"] for r in readings}
+    readings.extend(dict(id=i, element="?", role="unassigned", status="unresolved",
+                         basis="no measurement assignment returned")
+                    for i,*_ in evidence["readings"] if i not in seen)
+    # Parent links are hints. A missing, foreign or circular hint must
+    # never convey ownership to a different front or cancel valid readings.
+    parents = {e["id"]:e.get("parent") for e in result["elements"]}
+    elements = []
+    for el in result["elements"]:
+        seen, key = set(), el["id"]
+        while key in parents and key not in seen:
+            seen.add(key)
+            key=parents[key]
+        if key in seen or (el.get("parent") and el["parent"] not in parents):
+            el=dict(el,parent="?")
+        elements.append(el)
+    expanded = dict(result,measurements=readings,elements=elements)
+    validate(expanded, evidence)
+    return expanded
+
+
 def validate(result,e):
     ids=[x['id']for x in result['elements']]
     views=[v['view']for v in e['views']]

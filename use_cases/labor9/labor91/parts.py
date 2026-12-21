@@ -352,17 +352,30 @@ def front_requirements(g):
 
     notes = []
     requests = g["source_requirements"]
+    from ..source_requirements import HANDLE
     handles = [r for r in requests.values() if r["selector"] == "handle"]
+    # When a handle is explicitly assigned to a door group, keep that scope.
+    # Other tiers of the same cabinet may have a different opening mechanism.
+    owners = [(eid, (e.get("proposal") or {}).get("parent")) for eid,e in g.get("elements",{}).items()
+              if (e.get("proposal") or {}).get("scope")=="make"
+              and re.fullmatch(HANDLE,e["proposal"]["kind"],re.I)]
     for key, r in requests.items():
         if not r.get("refs"):
             continue
         if (r["selector"] == "handle" and len(handles) == 1 and r["status"] == "selector"
                 and r["polarity"] == "required" and "hardware" in r["kinds"]
-                and "hardware.handle" in r["terms"]):
+                and ("hardware.handle" in r["terms"] or owners)):
+            if owners and (len(owners)!=1 or not owners[0][1] or owners[0][1] not in g["elements"]):
+                continue
             kind, roles = "hardware", ["handle"]
         elif (r["selector"] == "drawer" and r["status"] == "selector" and r["polarity"] == "required"
               and "hardware" in r["kinds"] and any(t.startswith("brand.") for t in r["terms"])):
             kind, roles = "hardware", ["drawer_slide"]
+        elif (r["selector"] == "fronts" and r["status"] == "selector" and "finish" in r["kinds"]
+              and r["polarity"]=="required" and _ACRYLIC_FINISH.search(r["quote"])
+              and not _ACRYLIC_PAINT.search(r["quote"])
+              and sum(n["selector"]=="fronts" and "finish" in n["kinds"] for n in requests.values())==1):
+            kind, roles = "finish", ["door_front","drawer_front","lift_up_front"]
         elif (r["selector"] == "item" and r["status"] == "review"
               and set(r.get("reasons", ())) <= {"unspecified_scope"} and "finish" in r["kinds"]
               and r["polarity"] == "alternative" and "qualifier.equivalent" in r["terms"]
@@ -378,6 +391,10 @@ def front_requirements(g):
                           polarity="required", quote=r["quote"], value=r["quote"],
                           source_ref=r["refs"][0], source_refs=r["refs"], quantity=None,
                           thickness_mm=None, concepts=r["terms"]))
+        if roles==["handle"] and owners:
+            eid, parent = owners[0]
+            notes[-1].update(scope="selected_fields",element=eid,
+                             fields=[k for k,f in g["fields"].items() if f["evidence"].get("claim")==parent])
     return notes
 
 
@@ -457,9 +474,13 @@ def compile_parts(g, geometry_stage, *, door_grain=None, input_row=None):
             rows = scope["parts"]
             start = len(rows)
             for front in rows[:start]:
+                if "fields" in req and front.get("field_id") not in req["fields"]:
+                    continue
                 if front["role"] in {"door_front", "drawer_front", "lift_up_front"}:
                     append_front_handle(rows, front, req)
             for row in rows[start:]:
+                if req.get("element"):
+                    row["element_id"]=req["element"]
                 row.update(block_id=scope.get("block_id"), owner_id=scope.get("block_id") or scope["id"])
             if len(rows) > start:
                 issue_part_references(rows)

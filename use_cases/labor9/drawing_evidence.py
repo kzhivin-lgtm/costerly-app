@@ -28,8 +28,20 @@ FIELD=re.compile(r'(?<![^\W\d_])(?P<axis>'+AXIS+r')\s*[:=]?\s*(?P<n>'+NUMBER+r')
 def mm(number,unit):
     return float(number.replace(',','.'))*(10 if unit.lower().startswith(('с','c','ס')) else 1)
 
+def schedule_axes(text):
+    from use_cases.estimation_casework_notes import read_envelope
+    return read_envelope([dict(kind="dimension",polarity="required",roles=["carcass_side"],
+                               quote=text,source_ref="sheet")])
+
+
 def specifications(text):
     """Never infer axis order for an unlabeled tuple or units from the PDF default."""
+    if ";" in text or "\n" in text:
+        result = schedule_axes(text)
+        if result["conflicts"]:
+            return {}
+        if len(result["axes"]) == 3:
+            return {k:r["mm"] for k,r in result["axes"].items()}
     original=text
     text=re.sub(r'(?<=\d)\s*[xх×*]\s*(?=[^\W\d_])',' ',text,flags=re.I)
     fields=list(FIELD.finditer(text))
@@ -82,6 +94,12 @@ class Evidence:
         if not eid or not usable(self.records[eid]):return False
         if role in self.ids and self.ids[role]!=eid:return False
         if parent and (parent not in self.ids or self.ids[parent]==eid):return False
+        if "assembly" in self.z:
+            from . import assembly_scope
+            claim = self.z["assembly"]["proposals"].get(eid)
+            if not claim or claim["held"] or claim["original"]!="make":return False
+            claim["key"]=role
+            assembly_scope.promote(self.z,eid,"signed_schedule")
         for old in list(self.ids):
             if self.ids[old]==eid and old!=role:
                 if any(d['owner']==old for d in self.e['dimensions'].values()):return False
@@ -240,19 +258,57 @@ class Evidence:
         self.choice('dresser.count',len(cells),'count',[w,h]+[k for _,k,_ in heights],
                     'aligned_closed_drawer_rows',view=v,not_hardware=True)
 
-    def schedule(self):
+    def section_sizes(self, owners, spec, overall):
+        """A dimensioned return has its own axes. Do not price the whole width twice."""
+        sizes = spec["width_components"]
+        if not sizes or not spec["return_span"]:
+            return
+        # Require one closed chain, distinct adjacent outlines and corresponding
+        # lengths in the drawing. Never decide ownership by list order.
+        def support(eid, value):
+            return [k for k,q in self.proposals.items() if q["element"]==eid
+                    and q["status"] in ("duplicate","usable") and self.read[k][3]==value
+                    and self.ledger[k]["status"]=="unresolved"]
+        main = only(k for k in owners if support(k,sizes["main"]))
+        side = only(k for k in owners if support(k,sizes["return"]) and support(k,spec["return_span"]))
+        if not main or not side or main == side or not support(main,overall["height"]):
+            return
+        for a in self.records[main]["evidence"]["outlines"]:
+            for b in self.records[side]["evidence"]["outlines"]:
+                if a["view"]!=b["view"]: continue
+                left,right=sorted([a["box"],b["box"]])
+                if max(abs(left[2]-right[0]), abs(left[1]-right[1]), abs(left[3]-right[3]))>25:continue
+                return [(main,"cabinet",dict(overall,width=sizes["main"])),
+                        (side,"cabinet."+side,dict(width=spec["return_span"],depth=sizes["return"],height=overall["height"]))]
+
+    def schedule(self, *, sections_only=False):
         notes=[(i,s,specifications(s)) for i,s in enumerate(self.ev['sheet_text'])]
         matches=[(i,s,d) for i,s,d in notes if d and re.search(BODY,s,re.I)]
         if len(matches)!=1:return
         i,s,d=matches[0]
         owners=[k for k,row in self.records.items() if usable(row) and row['family'] in ('storage','cabinet')
                 and row['evidence']['outlines'] and re.search(BODY,self.elements[k]['kind'],re.I)]
+        spec=schedule_axes(s)
+        if spec["width_components"] and len(owners)==2:
+            sections=self.section_sizes(owners,spec,d)
+            if not sections:return
+            for eid,role,axes in sections:
+                if not self.promote(eid,role):continue
+                for axis,value in axes.items():
+                    refs=[k for k,q in self.proposals.items() if q["element"]==eid and
+                          q["status"] in ("usable","duplicate") and self.read[k][3]==value
+                          and self.ledger[k]["status"]=="unresolved"]
+                    if axis=="height":
+                        self.bind(role,axis,value,refs+["sheet."+str(i)],"signed_axes")
+                    elif refs:self.bind(role,axis,value,refs,"dimensioned_section")
+            return
+        if sections_only:return
         # A single schedule tuple can describe only one independently supported object.
         owner=only(owners)
         if not owner:return
         supporting=defaultdict(list)
         for k,q in self.proposals.items():
-            if q['element']!=owner or q['status']!='usable' or self.ledger[k]['status']!='unresolved':continue
+            if q['element']!=owner or q['status'] not in ('usable','duplicate') or self.ledger[k]['status']!='unresolved':continue
             axis=only(a for a,rx in AXES.items() if re.search(r'\b(?:'+rx+r')\b',q['role'],re.I))
             if not axis or not re.search(r'overall|total|габарит|общ\w*|כולל',q['role'],re.I):continue
             if self.read[k][3]!=d[axis]:continue
@@ -664,13 +720,17 @@ class Evidence:
 def augment(pack,raw,z,views=None):
     """Partial vector registrations do not settle scope or every axis."""
     if (z.get('profile')!='general'
-            or any(k in z for k in ('assembly','casework','wall_set','stack','wall_registration'))):return
+            or any(k in z for k in ('casework','wall_set','stack','wall_registration'))):return
+    if 'assembly' in z and z['effective']['dimensions']:return
     obj=Evidence(pack,raw,z)
     initial_dims=set(obj.e['dimensions'])
     initial_ids=dict(obj.ids)
     if not obj.e['dimensions']:
-        obj.schedule()
-        obj.captioned_casework()
+        obj.schedule(sections_only="assembly" in z)
+        # An assembly of unmeasured components can still have a signed envelope.
+        # Preserve its existing registration. Never run a second geometry search.
+        if 'assembly' in z and not obj.e['dimensions']:return
+        if 'assembly' not in z:obj.captioned_casework()
     if not obj.facts['registrations'] and not obj.e['dimensions']:
         elevations=sorted(v for v,a in z['roles'].items() if a=='elevation')
         plan=only(v for v,a in z['roles'].items() if a=='plan_view')
@@ -678,8 +738,8 @@ def augment(pack,raw,z,views=None):
             from . import multi_projection
             multi_projection.register(obj,plan,elevations)
         else:obj.paired()
-    obj.keep_supported()
-    if views:
+    if 'assembly' not in z:obj.keep_supported()
+    if views and 'assembly' not in z:
         from .measured_case import register
         register(obj,views)
     if (not any(obj.facts.values()) and initial_dims==obj.e['dimensions'].keys()

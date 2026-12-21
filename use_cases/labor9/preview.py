@@ -106,10 +106,23 @@ def request(pack, meta):
             dict(type="image", source=dict(type="base64", media_type="image/png", data=png)),
         ])
     body["system"] += "\n" + (lab.ROOT / "ordered.txt").read_text()
-    body["system"] += ("\nUse compact field values. For each measurement give a short role and a brief source "
-                       "reference in basis. For duplicates name the primary measurement ID. Check for repeated "
-                       "views of the same assembly across sheets. Never add repeated spans or counts. Keep the "
-                       "full set of reading IDs. If labels use mixed units, cite the actual printed unit.")
+    body["system"] += """
+Use one sentence for the brief. Keep names and reasons short. kind is the physical noun
+(e.g. cabinet, side panel, door, fixed panel, internal shelf, pull-out shelf, rod, handle).
+Use parent = enclosing element ID for a part, empty string for an independent whole,
+? if ambiguous. Do not list one unit per view or treat a constituent panel as another body.
+An opening or clearance modifies the host, it is not another unit. Do not infer a mechanism
+from proportions alone. Use 'Front elevation' for both closed and interior elevations,
+differentiate by content. Separate explicitly different materials or openings.
+For measurements, list all M IDs exactly once. Group IDs only if element, role, status
+and basis all agree. A group of equivalent usable readings is usable. Never mark all
+readings of one value duplicate. Distinguish overall, section and component axes.
+If a drawing explicitly splits a body into differently oriented sections, identify each
+section and its members. An overall dimension refers to the whole, not just one section.
+Keep basis empty for obvious assignments. For duplicates cite the primary ID, for exceptions
+give a brief cue. Never sum repeats. Cite mixed units. No copies of input values or long captions.
+Give production evidence only for identifiable surfaces and installations. Group equal finish
+observations on the same physical region, keep distinct regions separate."""
     body["max_tokens"] = min(24000, max(8500, 6100 + 88 * len(pack["evidence"]["readings"])))
     return body
 
@@ -179,8 +192,7 @@ def run_once(client, scope, blob, prepared):
         stage = "Response validation"
         try:
             lab.require(response.stop_reason == "end_turn", "incomplete response")
-            raw = json.loads(adapter.extract_text_from_claude_response(response))
-            lab.validate(raw, pack["evidence"])
+            raw = lab.expand(json.loads(adapter.extract_text_from_claude_response(response)), pack["evidence"])
             stage = "Understanding, Front and Blocks"
             with _original(blob) as path:
                 index = {}

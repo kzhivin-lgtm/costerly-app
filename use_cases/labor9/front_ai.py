@@ -31,6 +31,14 @@ Look for open shelves, partitions, plinths, rods, hooks, legs, worktops, service
 explicit fittings. In showcases look for glass vs mirror, glass doors, glass boxes on pull-out
 trays, lighting and sliding hardware. Require evidence of motion for pull-outs. Do not count
 decorative glass as an extra wooden panel. Separate independent features from their hosts.
+A shelf observed on a side elevation is still one shelf. Count horizontal panels separately
+from the bottom. Use internal_shelf for fixed shelves within a case. A pull-out tray spanning
+several compartments has one moving frame. Do not split it by contents or internal dividers.
+Use the printed specification where motion is explicit. Leave unsupported motion unknown.
+Compare elevations with and without removable faces. A surface that remains in both may be a
+fixed panel. Do not repeat the same physical field on two elevations. Prefer the view with
+the more complete contour set, including any changes in leaf height.
+Use short cues and do not generate an extra face for a clearance.
 For every observation supply view, contour ID from that view (or empty string), box (empty
 array if contour supplied, otherwise tight integer [left,top,right,bottom] in 0..1000 relative
 to the original crop), role, layer, motion, label (printed label ID from this view or empty),

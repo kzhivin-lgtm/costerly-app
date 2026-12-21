@@ -78,7 +78,8 @@ def test_group_review_uses_frozen_inputs_and_never_retries(sample,monkeypatch,tm
     audit = report["objects"]["one"]["labor93_review"]
     trace = report["objects"]["one"]["labor10_resolution"]
     assert trace["phase"] == "final" and trace["preliminary"] != trace["final"]
-    assert audit["pending"] == (mode!="fix")
+    # A valid edit can leave the item unpriced. No correction discharges a missing bill.
+    assert audit["pending"] == (mode!="fix" or not report["objects"]["one"]["composition_check"]["complete"])
     assert bool(audit.get("applied")) == (mode=="fix")
     assert roles == (["unknown","overall width"] if mode=="fix" else ["unknown"])
     assert source["measurements"][0]["role"]=="unknown"

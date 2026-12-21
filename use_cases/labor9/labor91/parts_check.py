@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from copy import deepcopy
 from math import isfinite
+import re
 
 from use_cases.estimation_object_inventory import reconcile_object_inventory
 from use_cases.estimation_v9_inventory import check_parts
@@ -128,6 +129,36 @@ def _inventory(g, resolved, obj, audit):
         ids = sorted(linked[eid])
         status = "linked" if ids else "pending" if e["scope"] == "make" else e["scope"]
         elements[eid] = dict(role=e["role"],scope=e["scope"],status=status,part_ids=ids)
+        proposal = e.get("proposal") or {}
+        if proposal:
+            elements[eid]["proposed_scope"] = proposal["scope"]
+            elements[eid]["proposed_parent"] = proposal.get("parent")
+        if not ids and e["scope"]=="review" and proposal.get("scope")=="make":
+            parent=proposal.get("parent")
+            source_views={g["observations"][k]["view"] for k in e.get("source_observations",())}
+            if parent in g["elements"] and source_views and not e.get("possible_same_as"):
+                role=proposal.get("kind","")
+                if re.fullmatch(r"rod|clothes rail|hanging rail|штанга|מוט",role,re.I):
+                    matches=[c for c in g.get("front_components",()) if c["role"]=="rail"
+                             and c["owner"]==parent and c["view"] in source_views]
+                    rails=[p for b in obj["blocks"] if parent in b["roots"] for p in b["parts"]
+                           if p["role"]=="wardrobe_rail"]
+                    if len(matches)==len(rails)==1:
+                        elements[eid].update(status="linked",part_ids=[rails[0]["part_id"]])
+                        continue
+            kind = proposal.get("kind","")
+            if re.fullmatch(r"(?:(?:interior|internal|open|empty) )?(?:zone|compartment|opening|clearance)",kind,re.I):
+                elements[eid].update(status="boundary",reason="spatial_zone")
+                continue
+            # A collective hardware claim can refer to an existing fitting
+            # schedule. Never infer a purchase from the name alone.
+            if (len(obj["blocks"])==1 and not e.get("possible_same_as")
+                    and re.search(r"\bhinges?\b|петл[ияи]|ציר",proposal.get("name",""),re.I)
+                    and re.fullmatch(r"hardware|hinges?|fittings?",kind,re.I)):
+                matches = [p["part_id"] for p in obj["blocks"][0]["parts"] if p["role"]=="hinge"]
+                if matches:
+                    elements[eid].update(status="linked",part_ids=matches)
+                    continue
         if not ids and (extra := obj.get("supplementary_scope",{}).get(eid)):
             elements[eid]["supplementary"] = deepcopy(extra)
             if extra["action"] in ("operation","boundary"):
@@ -320,6 +351,12 @@ def build(g, resolved, bill, input_row, *, front=None):
     if front is not None and "independent" in front:
         from .front_resolution import audit as audit_front
         result["labor95_front"] = audit_front(front,result,g.get("front_components",()))
+        for obs in result["labor95_front"]["observations"]:
+            # One physical field can cover a grouped Understanding claim. Keep
+            # the actual part IDs. A parent alone is not component coverage.
+            if obs.get("element") in elements and obs.get("part_ids"):
+                link = elements[obs["element"]]
+                link.update(status="linked",part_ids=sorted(set(link["part_ids"]+obs["part_ids"])))
     result["composition_check"] = composition_check(result)
     report.update(run_id=g["source"]["run"],estimate_id="local-"+audit[:20],
                   input_ids=[input_row["input_id"]],overlay_revision=audit[:32],
@@ -386,7 +423,7 @@ def coverage(report, facts, plan):
         trace[pid] = dict(status=status,role=row["role"],quantity=row["quantity"],demands=demands)
     elements = deepcopy(obj.get("element_links",{}))
     for eid, element in elements.items():
-        if element["scope"] != "make":
+        if element["scope"] != "make" and element.get("proposed_scope") not in ("make","uncertain"):
             continue
         if element["part_ids"]:
             states = {trace.get(pid,{}).get("status","missing_part") for pid in element["part_ids"]}
@@ -517,8 +554,14 @@ def composition_check(item):
                  "fronts":{"door_front","drawer_front","lift_up_front","fixed_panel","unresolved_front"},
                  "drawers":{"drawer_front"}}
     for eid,e in elements.items():
-        if e["scope"]!="make" or e["status"] in ("operation","boundary"):
+        if e.get("status") in ("operation","boundary"):
             continue
+        if e["scope"]!="make":
+            if (e.get("proposed_scope") in ("make","uncertain")
+                    and e["scope"] in ("review","uncertain") and not e["part_ids"]):
+                gaps.append(dict(element=eid,role=e.get("role"),reason="unresolved_component"))
+            if not e["part_ids"]:
+                continue
         missing = sorted(set(e["part_ids"])-by_id.keys())
         if missing:
             gaps.append(dict(element=eid,part_ids=missing,reason="dangling_part_link"))

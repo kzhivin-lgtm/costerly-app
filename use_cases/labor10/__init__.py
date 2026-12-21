@@ -3,7 +3,7 @@ from base64 import b64decode
 from functools import partial
 
 from use_cases.labor9 import lab, runtime92
-from .resolution import preliminary, finalize
+from .resolution import preliminary, finalize, needs_geometry, close_draft
 from use_cases.labor9.labor91 import geometry, pipeline
 
 VERSION = runtime92.VERSION
@@ -13,18 +13,24 @@ def _stages(packets, images, readings, batch, *, workers, diagnostics=None):
     drafts = {oid: preliminary(packet) for oid, packet in packets.items()}
     if diagnostics:
         diagnostics.checkpoint("Front + Blocks")
-    initial = pipeline.run(drafts, images=images, readings=readings, workers=workers)
-    if diagnostics:
-        diagnostics.checkpoint("Geometry + Resolution")
+    targets = {oid for oid, draft in drafts.items() if needs_geometry(draft)}
+    if targets:
+        # Classification uses all siblings. Only affected objects need a trial geometry.
+        initial = pipeline.run(drafts, images=images, readings=readings, workers=workers)
+        if diagnostics:
+            diagnostics.checkpoint("Geometry + Resolution")
     final = {}
     for oid, draft in drafts.items():
+        if oid not in targets:
+            final[oid] = close_draft(draft)
+            continue
         stage = dict(initial[oid], packet=draft)
         _, measured = geometry.resolve(stage, images[oid])
         final[oid] = finalize(draft, stage, measured, readings[oid], batch[oid]["native"], images[oid],
                               batch[oid]["pack"])
     # The document classifier and independent observations must see a consistent
     # revision. No inference in this second pass, no new or edited provider rows.
-    if diagnostics:
+    if diagnostics and targets:
         diagnostics.checkpoint("Final Front + Blocks")
     stages = pipeline.run(final, images=images, readings=readings, workers=workers)
     if diagnostics:

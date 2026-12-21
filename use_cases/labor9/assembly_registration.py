@@ -294,6 +294,9 @@ def projection_axes(z):
     groups=defaultdict(list)
     for d in z['effective']['dimensions'].values():
         for ref in d['refs']:
+            # An OCR specification has no vector endpoints.
+            if ref not in spans and d.get("evidence_method") in ("signed_axes","dimensioned_section"):
+                continue
             s=spans[ref]
             groups[s['view'],s['axis'],s['line']].append(dict(
                 start=s['lo'],end=s['hi'],zone=d['owner'],role=d['role'],refs=[ref]))

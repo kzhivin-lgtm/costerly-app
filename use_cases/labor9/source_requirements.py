@@ -11,11 +11,12 @@ from . import lab
 from use_cases.manufacturing_lexicon import lookup
 from .scenario_router import CABINETS, role, match
 
+HANDLE = r"\b(?:ручек|ручк(?:а|и|ой|ами|у)|handles?|ידית|ידיות)\b"
 SIGNALS = {
     'material':r"фанер|мдф|гипсокартон|plywood|\bmdf\b|butcher.?block|בוצ[׳']?ר|סנדוויץ",
-    'finish':r'тониров|масло|\bлак\b|отделк|шпон|finish|veneer|lacquer|stain|грунт|гравир|גמר|פורניר|אקרילי',
+    'finish':r'акрил|acrylic|тониров|масло|\bлак\b|отделк|шпон|finish|veneer|lacquer|stain|грунт|гравир|גמר|פורניר|אקרילי',
     'decor':r'декор|\bdecor\b|פשתן|גוון',
-    'hardware':r'петли|ручек|ручки|доводчик|толкател|пружин|направляющ|hinge|handle|runner|slide|מסיל|ידית|ידיות|ציר',
+    'hardware':HANDLE+r'|петли|доводчик|толкател|пружин|направляющ|hinge|runner|slide|מסיל|ציר',
     'operation':r'паз|скрытое крепление|подсвет|groove|slot|light(?:ing)?|\bled\b|חריץ|תאור[הת]|תעל(?:ה|ת|ות) לד|מעוגל|צמוד',
     'dimension':r'глубин|толщин|depth|thickness|עומק|עובי',
     'other':r'допуск|примерн|предварител|approval|לאישור|לתיאום',
@@ -49,6 +50,11 @@ def clauses(evidence):
             # Leave shared numbered specifications intact, including parenthetical finishes.
             body=re.sub(r'^p\d+\s+(?:\[[^]]+\]\s*)?','',text)
             chunks=[body] if origin!='sheet' else re.split(r'(?<=[.;!?])\s+(?!\()|\n(?=\S+\s*:)',body)
+            # OCR may return a whole finish schedule as a single HTML string.
+            # Keep cell text under the original source ID. A material in an
+            # adjacent cell cannot qualify the preceding component.
+            if origin=="sheet" and re.search(r"<table\b",body,re.I):
+                chunks=re.split(r"</?t(?:able|r|d|h)\b[^>]*>",body,flags=re.I)
             for chunk in chunks:
                 if chunk.strip() and not (chunk.rstrip().endswith(':') and chunk.count(':')==1):
                     yield origin,key+'.'+str(i),chunk.strip()
@@ -123,11 +129,12 @@ def target(text):
             return 'matching','internal_shelves'
         return 'located_feature','shelf'
     for name,rx in (
+        ('handle',r'\b(?:с|with|עם)\s+'+HANDLE),
         ('fronts',r'фасад|fronts?|חזית'),
         ('drawer',r'ящик|drawer|מגיר'),
         ('door',r'\bdoor\b|двер[ьи]|דלת'),
         ('hinge',r'петли|hinge|ציר'),
-        ('handle',r'ручек|ручки|handle|ידית|ידיות|אופן פתיחה'),
+        ('handle',HANDLE+r'|אופן פתיחה'),
         ('carcass',r'корпус|carcass'),
         ('cabinet_interior',r'פנים הארונות'),
         ('cabinet_depth',r'глубин\w* шкаф|הארונות בעומקים'),
@@ -178,6 +185,10 @@ def extract(packet,routing):
             if modifier and selector=='hinge' and len(re.findall(NEG,text,re.I))==1:
                 info['polarity']='required'
                 info['excluded_modifier']=modifier.group()
+            elif (selector=='handle' and match(HANDLE,prefix) and len(re.findall(NEG,text,re.I))==1
+                  and re.fullmatch(r'\s*(?:без|without|no|ללא|בלי)\s+push[\s-]*(?:pull|to[\s-]*open)\s*[).;]*',text[len(prefix):],re.I)):
+                info['polarity']='required'
+                info['excluded_modifier']=text[len(prefix):].rstrip(').;')
             elif match(r'hinge|петли|blum|ציר|drawer|ящик|מגיר',prefix):
                 info['polarity']='uncertain'
                 review.append('mixed_polarity')

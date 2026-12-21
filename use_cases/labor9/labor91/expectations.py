@@ -40,7 +40,7 @@ def _linked_doors(native):
 
 def expected(g, resolved):
     rules = []
-    handles = any("handle" in r["roles"] for r in parts.front_requirements(g))
+    handles = [r for r in parts.front_requirements(g) if "handle" in r["roles"]]
     for bid, b in resolved["blocks"].items():
         def expect(role, qty, ref=None):
             if isinstance(qty,int) and not isinstance(qty,bool) and qty>0:
@@ -95,7 +95,7 @@ def expected(g, resolved):
             if f.get("pending") or f["role"] not in ("door","drawer"):
                 continue
             ref = f["view"]+":"+fid
-            if handles:
+            if any("fields" not in req or fid in req["fields"] for req in handles):
                 expect("handle",1,ref)
             if f["role"]=="door" and (f.get("motion")=="hinged" or fid in doors):
                 height = doors.get(fid) or f.get("dimensions",{}).get("height",{}).get("mm")

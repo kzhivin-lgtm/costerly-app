@@ -45,8 +45,7 @@ WORKERS = 3
 
 def _understand(invoke, oid, body, evidence):
     def validate(raw):
-        lab.validate(raw, evidence)
-        return raw
+        return lab.expand(raw, evidence)
     return invoke("labor93_understanding:"+oid, body, validate)
 
 
@@ -107,6 +106,9 @@ def _settle_changes(resolve,compiled,changes,records,checks):
             def covered(obj):
                 return {r["index"] for r in obj.get("labor95_front",{}).get("observations",[]) if r.get("part_ids")}
             lab.require(covered(before)<=covered(revised),"review lost independently located component")
+            def linked(obj):
+                return {k for k,r in obj.get("element_links",{}).items() if r["part_ids"]}
+            lab.require(linked(before)<=linked(revised),"review lost linked element")
             lab.require(not before["composition_check"]["complete"]
                         or revised["composition_check"]["complete"],"review lost components")
     except (KeyError,ValueError,TypeError) as exc:
@@ -172,6 +174,8 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
     checks, changes = {}, {}
     targets = {oid: entry for oid, entry in batch.items()
                if review.needs_review(entry, objects[oid])}
+    for oid,entry in targets.items():
+        entry["review_views"]=review.focus_views(entry,objects[oid])
     groups = review.groups(targets) if targets else []
     for oid in batch.keys() - targets.keys():
         checks[oid] = dict(group=None, applied=False, pending=False, skipped="no_open_checks")
@@ -220,7 +224,10 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
         omitted = omissions.get(oid, [])
         if obj["labor95_front"].get("cost_unknown"):
             checks[oid]["cost_unknown"] = True
-        if omitted or obj["labor10_resolution"]["questions"] or obj["production_check"]["pending"] or obj["labor95_front"]["pending"]:
+        if (omitted or obj["labor10_resolution"]["questions"] or not obj["composition_check"]["complete"]
+                or obj["production_check"]["pending"] or obj["labor95_front"]["pending"]):
+            if checks[oid].get("skipped"):
+                checks[oid]["skipped"]="no_actionable_conflict"
             checks[oid].update(pending=True,omitted=omitted)
         obj["labor93_review"] = checks[oid]
     report, _ = document.combine([(item,row) for _,item,row in records.values()],

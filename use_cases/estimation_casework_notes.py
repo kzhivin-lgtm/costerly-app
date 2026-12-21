@@ -51,6 +51,79 @@ def envelope_notes(requirements, *, known=None):
     return result
 
 
+_LOCAL = re.compile(
+    r"секци|част[иь]|ниш[аиуы]|полк|полок|проём|проем|двер|фасад|короб[ак]|цокол|панел|"
+    r"\b(?:section|bay|opening|shelf|shelves|doors?|panels?|plinth|niche|cutout|drawer|module)\b|"
+    r"מדף|מדפים|דלת|נישה|מגירה|פתח|יחידת צד|≈|~|\b(?:approx|about|около)", re.I)
+_MAIN = re.compile(r"основн\w+ (?:част|секци)|main (?:section|body)|חלק ראשי", re.I)
+_RETURN = re.compile(r"боков\w+ секци|торцев\w+ секци|side section|return section|יחידת צד", re.I)
+
+
+def read_envelope(requirements):
+    """Ignore localized dimensions even if labelled as a carcass role."""
+    from use_cases.cycle_facts.registry import text_measurements
+    # Scope local qualifiers to individual statements while keeping source IDs.
+    # A caption ending in a colon also owns the following dimension list.
+    statements = []
+    for req in requirements:
+        if req.get("kind") != "dimension":
+            continue
+        local_heading = False
+        for line in re.split(r"[;\n]", req.get("quote") or ""):
+            line = line.strip()
+            if not line:
+                continue
+            if line.endswith(":"):
+                local_heading = bool(_LOCAL.search(line))
+                continue
+            if not local_heading:
+                statements.append({**req, "quote": line})
+    requirements = statements
+    values, local = {}, {}
+    for req in requirements:
+        if (req.get("polarity") != "required" or req.get("kind") != "dimension"
+                or not req.get("source_ref") or req.get("scope") == "unresolved"
+                or not set(req.get("roles", ())) & {"carcass_side", "carcass_top", "carcass_bottom", "carcass_back"}):
+            continue
+        quote = req["quote"]
+        # Join thousands only within a labelled length, retaining the literal for audit.
+        normalized = re.sub(r"(?<![\d.,])(\d{1,3})[ \u00a0\u202f]+(\d{3})(?=\s*(?:mm|мм|cm|см|מ[״\x22]?מ|ס[״\x22]?מ)\b)",r"\1\2",quote,flags=re.I)
+        for reading in text_measurements(normalized):
+            axis, mm = reading["property"], reading.get("value_mm")
+            if not mm or axis not in {"width", "height", "depth"}:
+                continue
+            if _LOCAL.search(quote):
+                if axis == "width" and _MAIN.search(quote):
+                    local.setdefault("main", set()).add(mm)
+                if axis == "depth" and _RETURN.search(quote):
+                    local.setdefault("return", set()).add(mm)
+                if axis == "width" and _RETURN.search(quote):
+                    local.setdefault("return_span", set()).add(mm)
+                continue
+            values.setdefault(axis, {}).setdefault(mm, []).append(req)
+    result, conflicts = {}, {}
+    for axis, candidates in values.items():
+        if len(candidates) != 1:
+            conflicts[axis] = sorted(candidates)
+            continue
+        mm, rows = next(iter(candidates.items()))
+        result[axis] = dict(mm=mm, basis="source_note_dimension", source_quote=rows[0]["quote"],
+                            refs=list(dict.fromkeys(r["source_ref"] for r in rows)),
+                            requirement_ids=list(dict.fromkeys(r["id"] for r in rows if r.get("id"))))
+    for axis, note in envelope_notes([r for r in requirements if r.get("kind") == "dimension"
+                                     and not _LOCAL.search(r.get("quote", ""))]).items():
+        if axis not in conflicts:
+            result.setdefault(axis, note)
+    composition = {}
+    if all(len(local.get(k, ())) == 1 for k in ("main", "return")):
+        widths = {key: next(iter(local[key])) for key in ("main","return")}
+        if sum(widths.values()) == result.get("width", {}).get("mm"):
+            composition = widths
+    span = local.get("return_span", set())
+    return dict(axes=result, conflicts=conflicts, width_components=composition,
+                return_span=next(iter(span)) if composition and len(span)==1 else None)
+
+
 def wardrobe_tier_labels(block, views, body):
     """Map a marginal label's centre from its linked elevation into front coordinates."""
     frames = {block["appearances"][0]["view_id"]: body}

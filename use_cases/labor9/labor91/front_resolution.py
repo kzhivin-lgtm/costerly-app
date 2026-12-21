@@ -1,8 +1,9 @@
 """Reconcile the independent reading with measured fields and the routed manufacturing scope."""
-from collections import Counter
+from collections import Counter, defaultdict
 import re
 
 from ..lab import require
+from ..concepts import FRONT, OPEN_SHELF
 from ..source_requirements import hook_caption, terms
 from ..routing_evidence import kind
 from .enrichment import area, intersection, same, DOORTEXT, DRAWER
@@ -21,7 +22,7 @@ FEATURES = {
 }
 # Surface ownership does not authorize substituting timber for glass.
 RECIPES = {
-    "glass_box":("glass_box_",), "glass_panel":("glass_panel","tempered_glass","glazing"),
+    "pull_out_shelf":("pull_out_shelf",), "glass_box":("glass_box_",), "glass_panel":("glass_panel","tempered_glass","glazing"),
     "glass_door":("glass_door","glazed_door"), "glass_shelf":("glass_shelf","glass_panel"),
     "mirror":("mirror_glass",), "internal_shelf":("cabinet_shelf","fixed_open_shelf","interior_shelf"),
     "partition":("carcass_divider","drawer_bay_divider"), "plinth":("plinth_visible_run",),
@@ -70,6 +71,98 @@ def _hook_owner(data, row, labels):
         return owners[0]
 
 
+def _child_witness(data, frames, owner, row):
+    """An independently located contour may confirm a child, never a whole product."""
+    pattern={"door":FRONT, "pull_out_shelf":r"pull.?out|выдвиж|נשלף",
+             "internal_shelf":r"shel(?:f|ves)|полк|מדף", "rail":r"rod|rail|штанг|מוט"}.get(row["role"])
+    if not pattern or (row["role"]=="door" and not row["contour"]):return
+    candidates=[]
+    for eid,e in data["elements"].items():
+        claim=e.get("proposal") or {}
+        if (eid==owner or claim.get("parent")!=owner or claim.get("scope")!="make"
+                or e["scope"] not in ("make","review") or e["possible_same_as"]
+                or e.get("parent") not in (None,owner) or not re.search(pattern,claim["kind"],re.I)):
+            continue
+        for key in e["source_observations"]:
+            region = data["observations"][key]
+            if region["view"]!=row["view"]:continue
+            if row["view"] not in frames:
+                if row["label"]:candidates.append(eid)
+                break
+            z=pixels(frames[row["view"]],region["box"],region["unit"])
+            if not z:continue
+            # Interior annotations may cover the entire clear opening, while
+            # the matching region marks only the shelf and its compartment.
+            fraction=intersection(z,row["box"])/area(row["box"])
+            x,y,b,d=row["box"]
+            if fraction>=.65 or (row["role"]=="internal_shelf" and fraction>.5
+                    and z[0]<=(x+b)/2<=z[2] and z[1]<=(y+d)/2<=z[3]):
+                candidates.append(eid)
+                break
+    if len(candidates)==1:
+        row["element"]=candidates[0]
+        return True
+
+
+def _complete_tiers(data, frames, fields, rows, scans, add, skipped):
+    """Prefer a complete measured projection of the same tiers over a partial one."""
+    from .visual import closed_front_grid
+    for owner,check in data.get("aspect_checks",{}).items():
+        accepted=[r for r in rows if r.get("owner")==owner and r["status"]=="added"]
+        if (not accepted or any(r["role"]!="door" or not r.get("element") for r in accepted)
+                or any(len(f["sources"])!=1 or f["sources"][0][0]!="front_ai" for f in fields.values() if f["owner"]==owner)
+                or sum(f["owner"]==owner for f in fields.values())!=len(accepted)):continue
+        tiers=defaultdict(list)
+        for r in accepted:tiers[r["element"]].append(r)
+        counts={len(t) for t in tiers.values()}
+        if len(counts)<2 or sum(max(counts)-len(t) for t in tiers.values())!=1:continue
+        choices=[]
+        for v,scan in scans.items():
+            boxes=scan.get("closed_boxes",[])
+            if (not boxes or v in skipped or v in {r["view"] for r in accepted}
+                    or data["view_content"].get(v)!="Exterior"):continue
+            if any(f["view"]==v for f in fields.values()):continue
+            cells=defaultdict(list)
+            for box in boxes:
+                probe=dict(view=v,box=box,role="door",contour=True)
+                if _child_witness(data,frames,owner,probe) and probe["element"] in tiers:
+                    cells[probe["element"]].append(box)
+            if set(cells)!=set(tiers) or any(len(t)!=max(counts) for t in cells.values()):continue
+            grid=[box for tier in cells.values() for box in tier]
+            columns=sorted(next(iter(cells.values())))
+            edges=[columns[0][0],*((x[2]+y[0])/2 for x,y in zip(columns,columns[1:])),columns[-1][2]]
+            # Only the last tier may end at different heights above an observed opening.
+            bottom=max(b for _,_,_,b in grid)
+            opening=any(r["role"]=="opening" and r.get("owner")==owner for r in rows)
+            aligned=[[x,t,r,bottom if opening and bottom-b<.1*(bottom-t) else b] for x,t,r,b in grid]
+            if closed_front_grid(edges,aligned,check["ratio"]):choices.append((v,cells))
+        if len(choices)!=1:continue
+        v,cells=choices[0]
+        # Match columns in the original elevation first. Coordinates on
+        # different sheets are not interchangeable, even after normalization.
+        columns = sorted(max(tiers.values(),key=len),key=lambda r:r["box"][0])
+        slots = {}
+        for row in accepted:
+            x,y,right,b=row["box"]
+            matches=[i for i,c in enumerate(columns) if c["view"]==row["view"]
+                     and min(right,c["box"][2])-max(x,c["box"][0])>.75*(right-x)]
+            if len(matches)==1:slots[row["element"],matches[0]]=row
+        if len(slots)!=len(accepted):continue
+        for key in [k for k,f in fields.items() if f["owner"]==owner]:del fields[key]
+        for eid,tier in tiers.items():
+            for i,box in enumerate(sorted(cells[eid])):
+                src=slots.get((eid,i))
+                if src:
+                    src["registered_view"]=v
+                    source=["front_ai",src["index"]]
+                    motion=src["motion"]
+                else:
+                    source=["closed_front_grid",eid,i]
+                    motions={r["motion"] for r in tier}
+                    motion="hinged" if motions=={"hinged"} else "unknown"
+                add(owner,v,box,"package_pixels","door",source,"assumed",motion,claim=eid)
+
+
 def integrate(data, frames, fields, add, pending, reading, scans):
     require(reading["package"]==data["source"]["package"],"foreign Front package")
     result = []
@@ -92,6 +185,15 @@ def integrate(data, frames, fields, add, pending, reading, scans):
             row.update(status="excluded",reason="repeat_or_context")
             continue
         if v not in frames:
+            # A detail may show multiple positions of a single tray. Only an
+            # explicit quantity in its local callout authorizes repetition.
+            label = labels.get(row["label"])
+            if role=="pull_out_shelf" and label and label[0]==v and row["motion"]=="pull_out":
+                counts = re.findall(r"\b([1-9]\d?)\s*(?:шт|pcs?|pieces|יחידות)\b",label[2],re.I)
+                matches=[k for k in paths if _child_witness(data,frames,k,row)]
+                if len(counts)==len(matches)==1 and re.search(r"pull.out|выдвиж|נשלף",label[2],re.I):
+                    row.update(owner=matches[0],status="component",quantity=int(counts[0]))
+                    continue
             row["reason"]="non_elevation"
             continue
         if row["index"] in proven:
@@ -150,6 +252,38 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                     if eid in paths and intersection(box,item["box"])>=.95*area(box)}
         if measured:
             roots = measured
+        if (role=="open_shelf" and len(roots)==1 and row["motion"]=="fixed" and not row["contour"]
+                and data["islands"][v]=="Side view" and row["label"] in labels
+                and re.search(OPEN_SHELF,labels[row["label"]][2],re.I)
+                and box[3]-box[1]>.5*frames[v]["height"]):
+            owner, = roots
+            probe=dict(row,role="internal_shelf")
+            if _child_witness(data,frames,owner,probe):
+                row.update(owner=owner,status="component",element=probe["element"],basis="shelf_bank")
+                continue
+        if role in ("internal_shelf","rail"):
+            # A second elevation may not be the registered exterior. Require
+            # both a local parent region and a uniquely matching child then.
+            eligible = roots.copy()
+            if not eligible and row["layer"]=="Interior":
+                for k in paths:
+                    for ref in data["elements"][k].get("source_observations",()):
+                        obs=data["observations"][ref]
+                        if obs["view"]!=v:continue
+                        region=pixels(frames[v],obs["box"],obs["unit"])
+                        if region and intersection(box,region)>.5*area(box):
+                            eligible.add(k)
+            matched=[]
+            for k in eligible:
+                probe=dict(row)
+                if _child_witness(data,frames,k,probe):
+                    matched.append((k,probe["element"]))
+            if len(matched)==1:
+                row.update(status="component",owner=matched[0][0],element=matched[0][1])
+                continue
+        if role=="opening" and len(roots)==1:
+            row.update(status="excluded",reason="boundary_only",owner=next(iter(roots)))
+            continue
         if role not in FIELD_ROLES:
             if len(owners)==1:
                 row.update(owner=next(iter(owners)),status="component")
@@ -181,7 +315,8 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                   "pull_out_shelf":r"pull.out|выдвиж|נשלף"}[role]
             direct = bool(z and intersection(z,box)>.5*area(z) and re.search(rx,caption[2],re.I)
                           and not re.search(NEGATIVE,caption[2],re.I))
-        if not row["contour"] or not (direct or len(owners)==1 and assembly(data,next(iter(owners)))==owner):
+        child = _child_witness(data,frames,owner,row)
+        if not row["contour"] or not (direct or child or len(owners)==1 and assembly(data,next(iter(owners)))==owner):
             row["reason"]="unverified_contour_or_role"
             continue
         layer = data["view_content"][v]
@@ -201,8 +336,9 @@ def integrate(data, frames, fields, add, pending, reading, scans):
             row["reason"]="competing_appearance"
             continue
         add(owner,v,box,"package_pixels",role,["front_ai",row["index"]],
-            "internal" if row["layer"]=="Interior" else "assumed",row["motion"])
+            "internal" if row["layer"]=="Interior" else "assumed",row["motion"],claim=row.get("element"))
         row["status"]="added"
+    _complete_tiers(data,frames,fields,result,scans,add,skipped)
     for row in result:
         if row["status"]=="pending":
             pending.append(dict(reason=row["reason"],source="front_ai",index=row["index"]))
@@ -220,8 +356,21 @@ def _component_roles(row):
 def component_gaps(item, by_id):
     """Recheck scoped observations even if downstream construction omitted the whole family."""
     used = Counter()
-    for row in item.get("labor95_front",{}).get("observations",()):
+    front = item.get("labor95_front",{})
+    if front.get("error"):
+        yield dict(reason="front_unavailable")
+    for rejected in front.get("rejected",()):
+        yield dict(observation=rejected["index"], reason="rejected_front_source")
+    for row in front.get("observations",()):
         role = row["role"]
+        if (row["status"]=="pending" and role!="opening" and
+                (role not in RECIPES or not row.get("owner")
+                 or row.get("reason") not in ("no_matching_part","unbound_glass_box"))):
+            yield dict(observation=row["index"],role=role,reason="unresolved_front_observation",
+                       cause=row.get("reason"))
+            continue
+        if row.get("field") and role in FIELD_ROLES:
+            continue  # Checked against its stable field ID, not a second time as a fitting.
         if role not in RECIPES or not row.get("owner") or row["status"]=="excluded":
             continue
         if row["status"]=="pending" and row.get("reason") not in ("no_matching_part","unbound_glass_box"):
@@ -255,6 +404,26 @@ def audit(front, item, components=()):
     for obs in info["observations"]:
         row = dict(obs)
         rows.append(row)
+        # A visible tier behind the doors may already exist as a cabinet
+        # shelf. Reuse the exact printed label in its own block, never add one.
+        if (row["status"]=="pending" and row["role"]=="open_shelf" and row.get("owner")
+                and row.get("label") and row.get("reason")=="adapter_or_motion"):
+            ids = item["element_links"][row["owner"]]["part_ids"]
+            matched = [k for k in ids if k in by_id and by_id[k]["role"]=="cabinet_shelf"
+                       and row["label"] in by_id[k].get("count_refs",()) and not used[k]]
+            if len(matched)==1:
+                row.update(status="component",source_role=row["role"],role="internal_shelf",part_ids=matched)
+                row.pop("reason",None)
+                used.update(matched)
+                continue
+        if row.get("basis")=="shelf_bank":
+            ids = item["element_links"].get(row["element"],{}).get("part_ids",())
+            hits=[k for k in ids if by_id.get(k,{}).get("role")=="cabinet_shelf"
+                  and by_id[k].get("front_observation")==row["index"]]
+            if hits:
+                row.update(part_ids=hits,role="internal_shelf",source_role=row["role"])
+                used.update(hits)
+                continue
         if row["status"] in ("excluded","pending"):
             continue
         if row["index"] in links:
@@ -293,6 +462,16 @@ def audit(front, item, components=()):
                 row.update(status="pending",reason="unbound_glass_box")
                 continue
             roles = _component_roles(row)
+            if row["role"]=="pull_out_shelf":
+                trays = [p["part_id"] for p in item["parts"] if p["part_id"] in ids and
+                         p["role"]=="pull_out_shelf" and p.get("element_id")==row.get("element")]
+                if len(trays)==row.get("quantity"):
+                    if not any(used[k] for k in trays):
+                        row["part_ids"]=trays
+                        used.update(trays)
+                    else:
+                        row.update(status="excluded",reason="repeated_detail")
+                    continue
             for p in item["parts"]:
                 pid = p["part_id"]
                 if (pid in ids and (not p.get("front_label") or p["front_label"]==row["label"])
