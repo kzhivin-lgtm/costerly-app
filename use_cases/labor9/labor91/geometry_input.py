@@ -56,6 +56,8 @@ def build(stages):
         data["working_values"][key] = change["working"]
 
     if "independent" in f:
+        if f["independent"].get("panel_contours"):
+            data["panel_contours"] = f["independent"]["panel_contours"]
         assignments = {}
         for bid,block in b["blocks"].items():
             for ref in block.get("component_refs",()):
@@ -63,6 +65,10 @@ def build(stages):
                 assignments[ref] = bid
         data["front_components"] = [dict(r,block=assignments.get(r["index"]))
                                     for r in f["independent"]["observations"] if r["status"]=="component"]
+        for r in f["independent"]["observations"]:
+            if (r.get("reason")=="scope_or_owner" and r.get("contour")
+                    and r.get("layer")=="Exterior" and r.get("role")=="door"):
+                data.setdefault("unassigned_faces",{}).setdefault(r["view"],[]).append(r["box"])
     data.update(front_sha256=f["sha256"], blocks_sha256=b["sha256"], fields=fields,
                 frames=f["frames"], view_roles=f["view_roles"], view_content=f["view_content"],
                 repeated_views=f["repeated_views"], details=f["details"], contents=f["contents"],

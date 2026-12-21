@@ -90,9 +90,12 @@ def _recovered_shelves(block, rows, add):
     from .parts import _sheet, CARCASS
     bays = block.get("shelf_bays",[])
     sides = [p["dimensions"]["thickness"] for p in rows if p["role"]=="carcass_side"]
-    if not bays or len(sides)!=1 or any(p["role"]=="cabinet_shelf" for p in rows):
+    if not bays or len(sides)!=1:
         return
+    existing={p.get("element_id") for p in rows if p["role"]=="cabinet_shelf"}
     for bay in bays:
+        if None in existing or bay["element"] in existing:
+            continue
         span = bay["span"]
         if span["mm"]<=2*sides[0]["mm"]:
             continue
@@ -108,6 +111,44 @@ def _recovered_shelves(block, rows, add):
                 row["front_observation"]=bay["front_observation"]
             add(block["id"],bay["element"],[row],
                 "Paired shelf edges in a bounded bay. Verify divisions and shelf depth.")
+
+
+def _tier_shelf(g, block):
+    """Reuse an already sized division explicitly assigned to a fixed interior shelf."""
+    found=defaultdict(set)
+    for field in block.get("fields",{}).values():
+        height=field.get("dimensions",{}).get("height") or {}
+        if field.get("role")!="door" or field.get("pending") or height.get("basis")!="printed_dimension":
+            continue
+        for ref in height.get("refs",()):
+            row=g.get("readings",{}).get(ref,{})
+            proposal=row.get("proposal") or {}
+            if (proposal.get("status") not in ("usable","duplicate") or row.get("source_mm")!=height.get("mm")
+                    or (row.get("decision") or {}).get("status") in ("conflicting","rejected","context","split")):
+                continue
+            # The primary mark may belong to the case, and its duplicate
+            # to the shelf on the interior elevation. Preserve both references.
+            marks=[(ref,row)]
+            if proposal.get("element") in block["roots"]:
+                marks=[(k,r) for k,r in g["readings"].items() if r.get("source_mm")==height["mm"]
+                       and (r.get("proposal") or {}).get("status")=="duplicate"
+                       and (r.get("decision") or {}).get("status") in ("duplicate","unresolved","confirmed")]
+            for key,mark in marks:
+                eid=mark["proposal"].get("element")
+                e=g.get("elements",{}).get(eid,{})
+                claim=e.get("proposal") or {}
+                if (claim.get("kind","").lower().replace(" ","_") not in ("fixed_shelf","fixed_open_shelf")
+                        or claim.get("scope")!="make" or e.get("scope") not in ("make","review")
+                        or e.get("possible_same_as") or claim.get("parent") not in block["roots"]
+                        or e.get("parent") not in (None,claim["parent"])):
+                    continue
+                for obs in e.get("source_observations",()):
+                    view=g["observations"][obs]["view"]
+                    if g["view_content"].get(view)=="Interior" and (key==ref or view in mark.get("views",())):
+                        found[eid,view].update([ref,key])
+    if len(found)==1:
+        (eid,view),refs=next(iter(found.items()))
+        return eid,view,sorted(refs)
 
 
 def _interiors(g, bid, block, rows, add):
@@ -142,7 +183,8 @@ def _interiors(g, bid, block, rows, add):
     existing = {p["role"] for p in rows}
     seen = defaultdict(list)
     for (eid,vid), observations in sorted(shelves.items()):
-        if "cabinet_shelf" in existing or sum(k[0]==eid for k in shelves)>1:
+        if any(p["role"]=="cabinet_shelf" and p.get("element_id") in (None,eid,bid,*block["roots"])
+               for p in rows) or sum(k[0]==eid for k in shelves)>1:
             continue
         outline = block["outlines"][vid]
         pitches = geometry._by_role(g,eid,"spacing")
@@ -187,6 +229,12 @@ def _interiors(g, bid, block, rows, add):
     tops = [p for p in rows if p["role"]=="carcass_top"]
     if len(tops)!=1 or any(p["role"] in ("carcass_divider","drawer_bay_divider") for p in rows):return
     levels = [c for c in visible if c["role"]=="internal_shelf" and c["layer"]=="Interior"]
+    if (not levels and not any(p["role"] in ("cabinet_shelf","fixed_open_shelf","interior_shelf") for p in rows)
+            and (tier:=_tier_shelf(g,block))):
+        eid,view,refs=tier
+        shelf=_sheet("cabinet_shelf",tops[0]["dimensions"]["length"],_shelf_depth(rows,env["depth"]),
+                     material=CARCASS,count_refs=refs,view_id=view)
+        add(bid,eid,[shelf],"Fixed shelf at the measured division. Assumed clear span and shelf depth.")
     if (levels and len({c["view"] for c in levels})==1
             and not any(p["role"] in ("cabinet_shelf","fixed_open_shelf","interior_shelf") for p in rows)):
         levels.sort(key=lambda c:c["box"][1])
@@ -471,11 +519,17 @@ def _specified_trays(g, blocks, add):
     for bid,block in blocks.items():
         trays = [c for c in g.get("front_components",()) if c["block"]==bid and
                  c["role"]=="pull_out_shelf" and c.get("quantity") and c.get("element")]
+        members = ()
         if spec and spec["owner"] in block["roots"]:
-            if (not spec["quantity"] or any(c["element"] != spec["element"] or
-                    c["quantity"] != spec["quantity"] for c in trays)):
+            members = spec.get("members",())
+            if not spec["quantity"]:
                 continue
-            if not trays:
+            if members:
+                if any(c["element"] not in members or c["quantity"]!=1 for c in trays):continue
+                trays = [dict(spec,quantity=1,view=spec["views"][0],label="",count_refs=spec["refs"])]
+            elif any(c["element"]!=spec["element"] or c["quantity"]!=spec["quantity"] for c in trays):
+                continue
+            elif not trays:
                 trays = [dict(spec, view=spec["views"][0], label="", count_refs=spec["refs"])]
         if (not trays or len({(c["element"],c["quantity"]) for c in trays})!=1
                 or block["family"] not in geometry.CASEWORK or len(block["roots"])!=1
@@ -483,12 +537,56 @@ def _specified_trays(g, blocks, add):
                 or any(p["role"] in ("pull_out_shelf","carcass_divider","drawer_bay_divider") for p in block["parts"])):
             continue
         source = trays[0]
-        faces = [dict(view_id=source["view"],candidate_id=source["element"]+"."+str(i),role="pull_out_shelf")
-                 for i in range(source["quantity"])]
-        parts=_display_faces(block["envelope"],faces,{},1)
-        for row in parts:
-            row["count_refs"] = source.get("count_refs") or [source["label"]]
-        add(bid,source["element"],parts,"Printed tray count. Assumed clear opening and runner length.")
+        for eid in members or [source["element"]]:
+            faces = [dict(view_id=source["view"],candidate_id=eid+"."+str(i),role="pull_out_shelf")
+                     for i in range(source["quantity"])]
+            parts=_display_faces(block["envelope"],faces,{},1)
+            for row in parts:
+                row["count_refs"] = source.get("count_refs") or [source["label"]]
+            add(bid,eid,parts,"Printed tray count. Assumed clear opening and runner length.")
+
+
+def _nested_rail(g, blocks):
+    """Locate a signed rail in an interior without relying on a second reading."""
+    from ..element_resolution import contained_feature
+    from ..source_requirements import RAIL_CLAIM
+    from .projection import pixels
+
+    claims = [(k,e) for k,e in g.get("elements",{}).items()
+              if RAIL_CLAIM.fullmatch((e.get("proposal") or {}).get("kind",""))]
+    if len(claims)!=1:
+        return
+    key, child = claims[0]
+    claim = child["proposal"]
+    parent = claim.get("parent")
+    if (claim.get("scope")!="make" or child.get("scope") not in ("review","make")
+            or child.get("possible_same_as") or not parent or child.get("parent") not in (parent,None)):
+        return
+    locations = set()
+    for ref in child.get("source_observations",()):
+        obs = g["observations"][ref]
+        view = obs["view"]
+        if g.get("view_content",{}).get(view)!="Interior":
+            continue
+        frame = g.get("frames",{}).get(view)
+        box = pixels(frame,obs.get("box"),obs.get("unit"))
+        if not box:
+            continue
+        for bid,block in blocks.items():
+            for eid in block["roots"]:
+                root = g["elements"].get(eid,{})
+                for src in root.get("source_observations",()):
+                    region = g["observations"][src]
+                    if region["view"]!=view:
+                        continue
+                    outer = pixels(frame,region.get("box"),region.get("unit"))
+                    if outer and contained_feature(outer,box):
+                        locations.add((bid,eid))
+    if len(locations)==1:
+        (bid,eid), = locations
+        root = g["elements"][eid]
+        if eid==parent and root.get("scope")=="make" and not root.get("possible_same_as"):
+            return bid,key
 
 
 def _specified_rail(g, blocks, add):
@@ -496,13 +594,23 @@ def _specified_rail(g, blocks, add):
     from use_cases.estimation_casework_notes import rail_count
     visible = [c for c in g.get("front_components",()) if c["role"]=="rail" and c.get("block") in blocks]
     owners = {c["block"] for c in visible}
+    child = None
     if len(owners)==1:
         bid, = owners
         block=blocks[bid]
     elif len(blocks)==1:
         bid, block = next(iter(blocks.items()))
     else:
-        return
+        if (any(c["role"]=="rail" for c in g.get("front_components",()))
+                or any(p["role"]=="wardrobe_rail" for b in blocks.values() for p in b["parts"])
+                or not any("hardware.wardrobe_rail" in r["terms"]
+                           for r in g.get("source_requirements",{}).values())):
+            return
+        nested = _nested_rail(g,blocks)
+        if not nested:
+            return
+        bid, child = nested
+        block = blocks[bid]
     if (len(block["roots"])!=1 or block["family"] not in geometry.CASEWORK
             or not block["parts"] or any(p["role"]=="wardrobe_rail" for p in block["parts"])):
         return
@@ -511,7 +619,7 @@ def _specified_rail(g, blocks, add):
     for row in g["source_requirements"].values():
         if "hardware.wardrobe_rail" not in row["terms"] or row["origin"]!="sheet":
             continue
-        if row["polarity"]!="required" or set(row["reasons"])-({"unspecified_scope"} if visible else set()):
+        if row["polarity"]!="required" or set(row["reasons"])-({"unspecified_scope"} if visible or child else set()):
             return
         if (row["element_ids"] and row["element_ids"]!=[eid]) or not row["refs"]:
             return
@@ -522,7 +630,7 @@ def _specified_rail(g, blocks, add):
     hit = rail_count([], notes)
     if hit:
         quantity, refs, counted = hit
-        claim = visible[0].get("element",eid) if len(visible)==1 else eid
+        claim = visible[0].get("element",eid) if len(visible)==1 else child or eid
         add(bid,claim,[dict(cb.part("wardrobe_rail",quantity,material="Wardrobe rail"),
             unit="piece",count_refs=refs,quantity_basis="source_count" if counted else "construction_assumption")],
             "Item caption specifies a rail. Verify its placement and quantity.")
@@ -627,6 +735,14 @@ def complete(g, geometry_stage, obj):
     for bid,b in blocks.items():
         _faces(g,b,b["parts"])
         _interiors(g,bid,b,b["parts"],add)
+        if b.get("end_panels") and b["parts"] and not any(p["role"]=="fixed_panel" for p in b["parts"]):
+            from .parts import _sheet, registered_stock
+            for panel in b["end_panels"]:
+                row = _sheet("fixed_panel",panel["height"],panel["width"],
+                             thickness=registered_stock(g).get("facade"),
+                             view_id=panel["view"],panel_box=panel["box"],
+                             instance_ref=panel["ref"],count_refs=[panel["ref"]])
+                add(bid,panel["element"],[row],"Labelled end cladding. Fixed installation assumed.")
     _features(g,blocks,add,shared,geometry_stage.get("feature_instances",{}))
     _zone_features(g,blocks,shared)
     _labelled_glazing(g,blocks,add)

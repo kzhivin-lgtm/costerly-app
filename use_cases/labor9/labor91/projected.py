@@ -5,6 +5,87 @@ from statistics import median
 from use_cases.estimation_cb_geometry_parts import dimension
 
 
+def panel_stacks(g, blocks):
+    """Local panel caption + signed end span + full-height stack. No motion inferred."""
+    proposals = {}
+    for view, entry in g.get("panel_contours",{}).items():
+        if any(f["view"]==view for b in blocks.values() for f in b["fields"].values()):
+            continue
+        owners = []
+        for bid,b in blocks.items():
+            depth,h = (b["envelope"].get(k,{}) for k in ("depth","height"))
+            if (len(b["roots"])!=1 or depth.get("basis")!="printed_dimension"
+                    or h.get("basis")!="printed_dimension" or not depth.get("mm") or not h.get("mm")):
+                continue
+            owner = g["elements"].get(b["roots"][0],{})
+            if owner.get("scope","make")!="make" or owner.get("possible_same_as"):
+                continue
+            for ref in depth["refs"]:
+                d = g["readings"].get(ref,{}).get("decision") or {}
+                if (d.get("status")=="confirmed" and d.get("basis")=="signed_axes"
+                        and (not d.get("owner") or d["owner"]==owner.get("role"))
+                        and d.get("view")==view and d.get("role")=="depth" and d.get("mm")==depth["mm"]):
+                    owners.append((bid,depth,h))
+                    break
+        if len(owners)!=1:
+            continue
+        bid,depth,height = owners[0]
+        if any(f["role"] in ("fixed_panel","door_cladding") for f in blocks[bid]["fields"].values()):
+            continue
+        boxes = sorted(entry["boxes"].items(),key=lambda x:x[1][1])
+        if len(boxes)<2:
+            continue
+        left,top,right,_ = boxes[0][1]
+        span,h = boxes[-1][1][3]-top,height["mm"]
+        if span<=0 or abs((right-left)*h/(span*depth["mm"])-1)>.15:
+            continue
+        if any(abs(l-left)>3 or abs(r-right)>3 or y>=bottom for _,(l,y,r,bottom) in boxes):
+            continue
+        cuts,refs = [0],[view,*entry["refs"],*height["refs"]]
+        for (_,a),(_,b) in pairwise(boxes):
+            if not 0<=b[1]-a[3]<=max(5,span*.015):
+                break
+            cut = round(h*((a[3]+b[1])/2-top)/span)
+            # Only use a printed tier that also aligns in a same-height
+            # elevation showing this very end alongside its neighbour.
+            aligned = {}
+            for peer in blocks.values():
+                if peer["envelope"].get("height",{}).get("mm")!=h:
+                    continue
+                for field in peer["fields"].values():
+                    v = field["view"]
+                    level = field.get("dimensions",{}).get("height",{})
+                    if (level.get("basis")=="printed_dimension" and v in peer.get("outlines",{})
+                            and abs(field["box"][1]-peer["outlines"][v][1])<=3
+                            and abs(level["mm"]-cut)<=.015*h
+                            and any(v in g["readings"].get(k,{}).get("views",[]) for k in depth["refs"])):
+                        aligned[level["mm"]] = level["refs"]
+            if len(aligned)==1:
+                cut = next(iter(aligned))
+                refs.extend(aligned[cut])
+            cuts.append(cut)
+        else:
+            cuts.append(h)
+            if any(end<=start for start,end in pairwise(cuts)):
+                continue
+            matches = [k for k,e in g["elements"].items()
+                       if ((e.get("proposal") or {}).get("kind") or "").lower().replace(" ","_") in ("fixed_panel","side_panel")
+                       and any(g["observations"].get(i,{}).get("view")==view for i in e.get("source_observations",()))]
+            if len(matches)>1:
+                continue
+            if matches:
+                child = g["elements"][matches[0]]
+                if (child.get("scope") not in ("make","review") or child.get("possible_same_as")
+                        or child.get("parent") not in (None,blocks[bid]["roots"][0])):
+                    continue
+            rows = [dict(view=view,box=box,ref=view+":"+cid,width=depth,
+                         element=matches[0] if matches else blocks[bid]["roots"][0],
+                         height=dimension(end-start,"scaled_projection",list(dict.fromkeys(refs))))
+                    for (cid,box),(start,end) in zip(boxes,pairwise(cuts))]
+            proposals.setdefault(bid,[]).append(rows)
+    return {bid:options[0] for bid,options in proposals.items() if len(options)==1}
+
+
 def panel_spans(g, block, view):
     """Recover a panel grid only when independent plan widths and stacked heights agree."""
     plane = "wall."+view
@@ -122,12 +203,73 @@ def shelf_bays(g, block, images):
     root, = block["roots"]
     role = g["elements"][root]["role"]
     grouped=[c for c in g.get("front_components",()) if c["owner"]==root and c.get("basis")=="shelf_bank"]
+    if not grouped and not block.get("fields"):
+        # A labelled bank can have measured strokes even when Front described
+        # only some levels. Prefer the full region of this same physical child.
+        from .front_resolution import open_bank_label, _child_witness
+        from .projection import pixels
+        labels = {ref:(v,box,t) for ref,v,box,t in g.get("evidence",{}).get("labels",())}
+        for eid,e in g["elements"].items():
+            if (e.get("parent") or (e.get("proposal") or {}).get("parent"))!=root:
+                continue
+            if any(c["owner"]==root and c.get("role") in ("internal_shelf","open_shelf")
+                   and c.get("element") not in (None,eid) for c in g.get("front_components",())):
+                continue
+            for k in e.get("source_observations",()):
+                obs=g["observations"][k]
+                v=obs["view"]
+                if v not in images or v not in g["frames"] or not open_bank_label(labels,v,""):
+                    continue
+                box=pixels(g["frames"][v],obs["box"],obs["unit"])
+                probe=dict(view=v,box=box,role="internal_shelf")
+                if (box and box[3]-box[1]>.5*g["frames"][v]["height"]
+                        and _child_witness(g,g["frames"],root,probe) and probe["element"]==eid):
+                    grouped.append(probe)
+        # The section itself may be the shelf bank. Restrict this to a
+        # uniquely labelled region with no competing child or second case.
+        if not grouped:
+            section=g["elements"][root]
+            for key in section.get("source_observations",()):
+                obs=g["observations"][key]
+                v=obs["view"]
+                if (v not in images or v not in g["frames"] or not open_bank_label(labels,v,"")
+                        or section.get("scope")!="make" or section.get("possible_same_as")
+                        or not any(c["view"]==v and c["owner"]==root and c["role"]=="internal_shelf"
+                                   and not c.get("element") for c in g.get("front_components",()))):
+                    continue
+                if any(k!=root and e.get("scope") in ("make","review","excluded","host")
+                       and any(g["observations"][a]["view"]==v for a in e.get("source_observations",()))
+                       for k,e in g["elements"].items()):continue
+                box=pixels(g["frames"][v],obs["box"],obs["unit"])
+                if box and box[3]-box[1]>.5*g["frames"][v]["height"]:
+                    grouped.append(dict(view=v,box=box,element=root))
     if len(grouped)==1 and all(k in block["envelope"] for k in ("width","depth")):
         row,=grouped
         vid=row["view"]
-        if vid in images and (levels:=_open_levels(row,images[vid])):
-            return [dict(element=row["element"],view=vid,box=row["box"],levels=levels,
-                         span=block["envelope"]["width"],upper=None,depth=None,front_observation=row["index"])]
+        # Front can box a label or a sliver of the shelf bank. Use the enclosing
+        # region of the same child, never another bay or another projection.
+        from .projection import pixels
+        x,y,r,b=row["box"]
+        boxes=[]
+        child = g["elements"].get(row["element"],{})
+        for ref in child.get("source_observations",()):
+            obs=g["observations"][ref]
+            if obs["view"]!=vid or child.get("possible_same_as"):
+                continue
+            box=pixels(g["frames"][vid],obs["box"],obs["unit"])
+            if box and box[0]<=x and box[2]>=r and min(b,box[3])-max(y,box[1])>=.8*(b-y):
+                boxes.append(box)
+        region=row["box"]
+        levels=_open_levels(row,images[vid]) if vid in images else []
+        if not levels and len(boxes)==1 and vid in images and boxes[0]!=region:
+            region=boxes[0]
+            levels=_open_levels(dict(row,box=region),images[vid])
+        if levels:
+            bank = dict(element=row["element"],view=vid,box=region,levels=levels,
+                        span=block["envelope"]["width"],upper=None,depth=None)
+            if "index" in row:
+                bank["front_observation"]=row["index"]
+            return [bank]
     children = {i:e for i,e in g["elements"].items() if e.get("parent")==root and e["scope"]=="make"}
     shelves = [i for i,e in children.items() if e["role"]=="shelves"]
     if (len(shelves)!=1 or any(o.get("owner")==root for o in g.get("interior_observations",[]))

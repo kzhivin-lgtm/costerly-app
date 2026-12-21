@@ -96,6 +96,21 @@ def conflicts(entry, obj):
                                     for e in p.get("elements",{}).values()):
         yield dict(reason="no_physical_inventory")
     for gap in obj["composition_check"].get("gaps",()):
+        if gap.get("reason")=="unresolved_front_observation" and gap.get("cause")=="scope_or_owner":
+            for row in obj.get("labor95_front",{}).get("observations",()):
+                if row.get("index")!=gap.get("observation") or not row.get("contour"):
+                    continue
+                # A binding can change ownership of an existing claim. It cannot
+                # edit a contour, a foreign caption or a repeated appearance.
+                for e in p.get("elements",{}).values():
+                    if any(p.get("observations",{}).get(k,{}).get("view")==row["view"]
+                           for k in e.get("source_observations",())):
+                        yield dict(gap,view=row["view"])
+                        break
+        if gap.get("reason")=="unresolved_component":
+            e = p.get("elements",{}).get(gap.get("element"),{})
+            if e.get("source_observations") and (e.get("proposal") or {}).get("scope")=="make":
+                yield gap
         if gap.get("reason") in ("missing_components","missing_front_component","no_linked_part",
                                  "missing_part","unknown_front_type","missing_construction_component"):
             yield gap

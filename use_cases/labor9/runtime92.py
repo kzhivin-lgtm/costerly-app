@@ -1,5 +1,6 @@
 """Staging-only document runner behind the existing durable estimate worker."""
 import base64
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from copy import deepcopy
 from . import group_review as review, artifacts, front_ai
@@ -94,11 +95,52 @@ def _review(invoke, number, ids, batch, images, raw, objects):
     return invoke(f"labor93_review:{number}",body,lambda r: review.partition(r,witnesses))
 
 
+def _protected_inventory(obj):
+    """Compare physical quantities and bindings independently of Parts row order."""
+    result = Counter()
+    def stable(value):
+        if isinstance(value,dict):
+            return tuple(sorted((k,stable(v)) for k,v in value.items()))
+        if isinstance(value,list):
+            return tuple(sorted(map(stable,value),key=repr))
+        return value
+    items = {}
+    for p in obj["parts"]:
+        if not isinstance(p,dict):
+            result["legacy",p] += 1
+            continue
+        key = tuple(p.get(k) for k in ("owner_id","block_id","element_id","instance_ref",
+                                      "field_id","front_observation","role"))
+        q = p.get("quantity") or 0
+        items[p["part_id"]] = key
+        binding = key
+        if p.get("field_id") and p.get("role") in ("unresolved_front","door_front","fixed_panel",
+                                                      "lift_up_front","drawer_front"):
+            binding = key[:-1]
+            result["face",binding] += q
+        if p.get("role")!="unresolved_front" or not p.get("field_id"):
+            result["part",key] += q
+        for attr in ("material_note","visual_stock","source_requirement_ids","manufacturing_requirements"):
+            if p.get(attr):
+                result[attr,binding,stable(p[attr])] += q
+        for axis,d in p.get("dimensions",{}).items():
+            if d.get("mm") and d.get("basis") in ("printed_dimension","derived_dimension","ocr_material_note"):
+                result["dimension",binding,axis,d["mm"]] += q
+    for name,rows in (("element",obj.get("element_links",{}).items()),
+                      ("front",((r["index"],r) for r in obj.get("labor95_front",{}).get("observations",())))):
+        for ref,row in rows:
+            for pid in row.get("part_ids",[]):
+                if pid in items and items[pid][-1]!="unresolved_front":
+                    result[name,ref,items[pid]] += 1
+    return result
+
+
 def _settle_changes(resolve,compiled,changes,records,checks):
     """Reconcile once normally. Isolate failing edits locally, never re-query a model."""
     candidate = {**compiled,**changes}
     try:
         updated = resolve(candidate,records)
+        lab.require(updated.keys()==records.keys(),"review changed item inventory")
         for oid,(_,item,_) in updated.items():
             before = records[oid][1]["objects"][oid]
             revised = item["objects"][oid]
@@ -111,10 +153,22 @@ def _settle_changes(resolve,compiled,changes,records,checks):
             lab.require(linked(before)<=linked(revised),"review lost linked element")
             lab.require(not before["composition_check"]["complete"]
                         or revised["composition_check"]["complete"],"review lost components")
+            if before==revised:
+                continue
+            missing = _protected_inventory(before)-_protected_inventory(revised)
+            if missing:
+                raise ValueError("review lost "+next(iter(missing))[0])
+            def gaps(obj):
+                return Counter(tuple(lab.snapshot_digest(g.get(k)) for k in ("reason","field","element","observation","block",
+                                                                             "role","source","ref"))
+                               for g in obj["composition_check"].get("gaps",()))
+            lab.require(not gaps(revised)-gaps(before),"review introduced new gaps")
     except (KeyError, ValueError, TypeError, IndexError, StopIteration, ArithmeticError) as exc:
         if len(changes)==1:
             oid, = changes
             checks[oid].update(pending=True,error=type(exc).__name__)
+            if str(exc).startswith("review "):
+                checks[oid]["reason"]=str(exc)[:120]
             return records
         # Preserve interactions across projections by checking each subset against
         # the full document, carrying forward only previously accepted changes.

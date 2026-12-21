@@ -9,7 +9,7 @@ import io,base64
 from PIL import Image
 import numpy as np
 from .casework_resolution import centre,only
-from .element_resolution import overlap,validate,verified_bindings,FUNCTIONS
+from .element_resolution import overlap,validate,verified_bindings,FUNCTIONS,SUBORDINATE
 from .concepts import BODY,DRAWER
 from .surface_geometry import intervals,rect
 from . import tick_dimensions as ticks
@@ -344,7 +344,7 @@ class Evidence:
         for role,k in self.ids.items():
             child = self.elements.get(k, {})
             parent = child.get("parent")
-            if (role.split(".")[0]!="shelving" or parent not in bodies or not usable(self.records[k])
+            if (role.split(".")[0] not in ("shelving","shelves") or parent not in bodies or not usable(self.records[k])
                     or role in self.e["parents"] or any(d["owner"]==role for d in self.e["dimensions"].values())):
                 continue
             matches = {eid for eid in bodies for r in self.elements[eid].get("regions", ())
@@ -358,6 +358,9 @@ class Evidence:
         if not schedule:
             return
         owners = [k for k, row in self.records.items() if k in self.elements and usable(row)
+                  and not (self.elements[k].get("parent") in self.elements and
+                           (row["evidence"].get("registered") or "").split(".")[0]
+                           in SUBORDINATE)
                   and row["family"] in ("storage", "cabinet") and row["evidence"]["outlines"]
                   and re.search(BODY, self.elements[k]["kind"] + " " + self.elements[k].get("name", ""), re.I)]
         if "whole" not in schedule:

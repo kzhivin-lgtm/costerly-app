@@ -12,6 +12,7 @@ from use_cases.manufacturing_lexicon import lookup
 from .scenario_router import CABINETS, role, match
 
 HANDLE = r"\b(?:ручек|ручк(?:а|и|ой|ами|у)|handles?|ידית|ידיות)\b"
+RAIL_CLAIM = re.compile(r"rod|clothes rail|hanging rail|штанга|מוט",re.I)
 SIGNALS = {
     'material':r"фанер|мдф|гипсокартон|plywood|\bmdf\b|butcher.?block|בוצ[׳']?ר|סנדוויץ",
     'finish':r'акрил|acrylic|тониров|масло|\bлак\b|отделк|шпон|finish|veneer|lacquer|stain|грунт|гравир|גמר|פורניר|אקרילי',
@@ -48,22 +49,36 @@ PIECES = r"\b([1-9]\d?)\s*(?:шт|pcs?|pieces|יחידות)\b"
 
 
 def tray_specification(data):
-    """An item-wide quantity is usable only for one named bank with one parent."""
+    """Count one bank once, whether proposed as a group or as separate trays."""
     candidates = []
     for eid, elem in data.get("elements", {}).items():
         claim = elem.get("proposal") or {}
         if claim.get("scope") == "make" and re.search(
                 PULL_SHELF, claim.get("kind", "") + " " + claim.get("name", ""), re.I):
             candidates.append((eid, elem, claim.get("parent")))
-    if len(candidates) != 1:
+    if not candidates or len({p for _,_,p in candidates})!=1:
         return
     eid, elem, parent = candidates[0]
-    if (not parent or parent not in data["elements"] or elem.get("parent") not in (None, parent)
-            or elem.get("possible_same_as") or elem.get("scope") not in ("make", "review")):
+    if not parent or parent not in data["elements"] or any(
+            e.get("parent") not in (None,parent) or e.get("possible_same_as")
+            or e.get("scope") not in ("make","review") for _,e,_ in candidates):
         return
-    views = {data["observations"][ref]["view"] for ref in elem.get("source_observations", ())}
+    regions = {k:[data["observations"][ref] for ref in e.get("source_observations", ())]
+               for k,e,_ in candidates}
+    views = {r["view"] for group in regions.values() for r in group}
     if not views:
         return
+    if len(candidates)>1:
+        # Repeated drawings and overlapping regions cannot prove distinct trays.
+        common=set.intersection(*({r["view"] for r in group} for group in regions.values()))
+        if not common:return
+        for v in sorted(common):
+            rows=[r for group in regions.values() for r in group if r["view"]==v]
+            if len(rows)!=len(candidates) or any(r.get("unit")!="relative_1000" or
+                    len(r.get("box") or [])!=4 for r in rows):return
+            boxes=sorted((r["box"] for r in rows),key=lambda b:b[1])
+            if (any(a[3]>b[1] for a,b in zip(boxes,boxes[1:]))
+                    or max(b[0] for b in boxes)>=min(b[2] for b in boxes)):return
     counts, refs = set(), []
     for i, text in enumerate(data.get("evidence", {}).get("sheet_text", ())):
         for line in re.split(r"[;\n]", re.sub(r"^p\d+\s+", "", text)):
@@ -86,8 +101,11 @@ def tray_specification(data):
             if marked:
                 counts.update(map(int, marked))
                 refs.append(ref)
-    return dict(owner=parent, element=eid, views=sorted(views), refs=list(dict.fromkeys(refs)),
-                quantity=next(iter(counts)) if len(counts) == 1 else None)
+    count=next(iter(counts)) if len(counts)==1 else None
+    if len(candidates)>1:
+        return dict(owner=parent,element=None,members=sorted(regions),views=sorted(common),
+                    refs=list(dict.fromkeys(refs)),quantity=count if count==len(regions) else None)
+    return dict(owner=parent,element=eid,views=sorted(views),refs=list(dict.fromkeys(refs)),quantity=count)
 
 
 def clauses(evidence):

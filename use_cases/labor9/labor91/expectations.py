@@ -50,6 +50,8 @@ def expected(g, resolved):
         if len(b["roots"])!=1:
             continue
         root, = b["roots"]
+        for panel in b.get("end_panels",()):
+            expect("fixed_panel",1,panel["ref"])
         role = g["elements"][root].get("role") or ""
         key = role+".depth"
         detail = g["assumptions"].get(key,{}).get("details") or {}

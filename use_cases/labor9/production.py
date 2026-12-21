@@ -51,6 +51,7 @@ def _overlap(g,part,obs):
 
 
 def attach(g,obj):
+    from use_cases.estimation_cb_material_demand import _VENEER
     rows = g.get("attributes",{}).get("production",[])
     labels = {k:t for k,v,_,t in g["evidence"]["labels"]}
     labels.update({f"context.{i}":t for i,t in enumerate(g["evidence"].get("context",[])) if isinstance(t,str)})
@@ -58,6 +59,13 @@ def attach(g,obj):
     pending,matched = [],[]
     faces,cuts = defaultdict(list),defaultdict(list)
     parts = {p["part_id"]:p for b in scopes for p in b["parts"]}
+    for p in parts.values():
+        if p["role"]!="cabinet_shelf" or p.get("material_note"):
+            continue
+        notes = [r for r in p.get("manufacturing_requirements",()) if r["kind"]=="finish"]
+        if len(notes)==1 and _VENEER.search(notes[0]["quote"]) and notes[0].get("scope_ids"):
+            p["visual_stock"] = dict(surface="wood_grain",material=cb.VENEERED_MDF,
+                                     refs=notes[0]["source_refs"],reason="Located printed shelf finish.")
     for i,x in enumerate(rows):
         eid,vid,role=x["element"],x["view"],x["role"]
         owners=[b for b in scopes if eid in b["roots"] or eid in b.get("members",[])
@@ -83,6 +91,11 @@ def attach(g,obj):
                 pending.append(i)
             continue
         targets=[p for b in owners for p in b["parts"] if p["role"]==role]
+        # One unlocated grain cue cannot change both side panels of a case.
+        if (role=="carcass_side" and x["finish"]=="wood_grain" and not labels.get(x["source"])
+                and any((p.get("quantity") or 0)>1 for p in targets)):
+            pending.append(i)
+            continue
         local=[(p,_overlap(g,p,x)) for p in targets]
         if any(n is not None for _,n in local):
             targets=[p for p,n in local if n is not None and n>=.55]

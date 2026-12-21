@@ -9,6 +9,7 @@ from use_cases.estimation_v9_inventory import check_parts
 from use_cases.estimation_requirements import apply_source_requirements
 from use_cases.estimation_preparation_evidence import attach_preparation_evidence
 from ..lab import require, snapshot_digest
+from ..source_requirements import RAIL_CLAIM
 from . import geometry, parts, wardrobe
 
 
@@ -68,6 +69,9 @@ def _inventory(g, resolved, obj, audit):
             vid, cid = f["view"], fid
             if primary:
                 require(primary["field_id"] == fid and primary["block_id"] == bid, "foreign field owner")
+                claim = g["fields"][fid]["evidence"].get("claim")
+                if claim in g["elements"] and g["elements"][claim]["scope"] in ("make","review"):
+                    linked[claim].add(primary["part_id"])
                 view, cid = primary["instance_ref"].split(":",1)
                 require(view == vid, "mixed view")
             role = _front_role(f,link.get("role"))
@@ -129,6 +133,9 @@ def _inventory(g, resolved, obj, audit):
         ids = sorted(linked[eid])
         status = "linked" if ids else "pending" if e["scope"] == "make" else e["scope"]
         elements[eid] = dict(role=e["role"],scope=e["scope"],status=status,part_ids=ids)
+        claims = [fid for fid,f in g["fields"].items() if f["evidence"].get("claim")==eid]
+        if claims:
+            elements[eid]["field_ids"] = claims
         proposal = e.get("proposal") or {}
         if proposal:
             elements[eid]["proposed_scope"] = proposal["scope"]
@@ -138,7 +145,7 @@ def _inventory(g, resolved, obj, audit):
             source_views={g["observations"][k]["view"] for k in e.get("source_observations",())}
             if parent in g["elements"] and source_views and not e.get("possible_same_as"):
                 role=proposal.get("kind","")
-                if re.fullmatch(r"rod|clothes rail|hanging rail|штанга|מוט",role,re.I):
+                if RAIL_CLAIM.fullmatch(role):
                     matches=[c for c in g.get("front_components",()) if c["role"]=="rail"
                              and c["owner"]==parent and c["view"] in source_views]
                     rails=[p for b in obj["blocks"] if parent in b["roots"] for p in b["parts"]
@@ -179,6 +186,55 @@ def _inventory(g, resolved, obj, audit):
         unassigned_source_findings=[],objects={oid:dict(items=items,observations=[],source_review_findings=[])})
     contours = [dict(view_id=k,candidates=list(v.values())) for k,v in views.items()]
     return analyze,inventory,contours,fields,elements
+
+
+def _located_finishes(g,obj,notes):
+    """Resolve existing selectors against physical groups before material selection."""
+    from ..concepts import OPEN_SHELF
+    from use_cases.estimation_cb_material_demand import _VENEER
+    scopes = [*obj["blocks"],*obj["shared_parts"]]
+    fixed = [p for b in scopes for p in b["parts"] if p["role"]=="fixed_panel"]
+    for req in notes:
+        if req["kind"]=="finish" and req["scope"]=="all_matching_parts" and "door_front" in req["roles"]:
+            if any(p["role"]=="unresolved_front" for b in scopes for p in b["parts"]):
+                req["roles"] = [*req["roles"],"unresolved_front"]
+            if fixed and all(p.get("panel_box") for p in fixed):
+                req["roles"].append("fixed_panel")
+    finishes = [(k,r) for k,r in g["source_requirements"].items()
+                if r["selector"]=="shelf" and "finish" in r["kinds"]]
+    from ..source_requirements import SHELF
+    if not finishes:
+        return
+    # The same clause can also occur in a multiline specification. Keep the
+    # literal clause, never import a neighbouring finish or vote away a conflict.
+    clauses = []
+    for key,req in finishes:
+        lines = [s for s in req["quote"].splitlines() if re.search(SHELF,s,re.I)]
+        if (len(lines)!=1 or not req["refs"] or req["polarity"]!="required" or req.get("element_ids")
+                or req["status"] not in ("review","selector") or set(req.get("reasons",()))-{"ambiguous_owner"}
+                or not _VENEER.search(lines[0]) or not re.search(
+                    r"торцев|сбоку|открыт|\b(?:open|end|side)\b|פתוח|צדדי",lines[0],re.I)):
+            return
+        text = re.sub(r"\([^()]*\b(?:сбоку|side)\b[^()]*\)","",lines[0],flags=re.I)
+        finish = re.split(SHELF,text,flags=re.I)[-1].strip(" -\u2013\u2014:,.").casefold()
+        clauses.append((key,req,lines[0],finish))
+    if len(clauses)>1 and (not clauses[0][3] or len({x[3] for x in clauses})!=1):
+        return
+    key,req,line,_ = min(clauses,key=lambda c:len(c[1]["quote"]))
+    views = {v for _,v,_,t in g["evidence"]["labels"] if re.search(OPEN_SHELF,t,re.I)}
+    owners = [(b,rows) for b in scopes if (rows:=[p for p in b["parts"] if p["role"]=="cabinet_shelf"])
+              and any(p.get("view_id") in views for p in rows)]
+    if len(owners)!=1:
+        return
+    b,rows = owners[0]
+    if (len({p.get("view_id") for p in rows})!=1 or any(p.get("material_note") for p in rows)
+            or any(p.get("visual_stock",{}).get("surface") not in (None,"wood_grain") for p in rows)):
+        return
+    refs = list(dict.fromkeys(k for _,source,_,_ in clauses for k in source["refs"]))
+    notes.append(dict(id=key,kind="finish",scope="all_matching_parts",scope_ids=[b.get("block_id") or b["id"]],
+                      roles=["cabinet_shelf"],polarity="required",quote=line,value=line,
+                      source_ref=req["refs"][0],source_refs=refs,quantity=None,
+                      thickness_mm=None,concepts=req["terms"]))
 
 
 def _specifications(g, compiled, analyze):
@@ -264,6 +320,7 @@ def _specifications(g, compiled, analyze):
                           roles=roles,polarity="required",quote=req["quote"],value=req["quote"],
                           source_ref=req["refs"][0],source_refs=req["refs"],quantity=None,
                           thickness_mm=None,concepts=req["terms"]))
+    _located_finishes(g,obj,notes)
     analyze["understanding"] = {oid:dict(source_requirements=notes)}
     apply_source_requirements(compiled,analyze)
     from ..production import attach
@@ -517,8 +574,15 @@ def _component_gaps(item, by_id):
         # Some existing recipes issue a single slide pack for the whole bank.
         drawers = sum(f.get("block_id")==bid and f.get("role")=="drawer" for f in fields.values())
         compare(rows,{"drawer_slide":2*drawers},block=bid)
+    faces = {"hinged_door":"door_front","lift_up":"lift_up_front","fixed_panel":"fixed_panel",
+             "fixed_open_shelf":"fixed_open_shelf"}
     for fid,f in fields.items():
-        if f.get("role")=="pull_out_shelf":
+        primary = by_id.get(f.get("part_id"))
+        if primary and (primary.get("block_id")!=f.get("block_id") or primary.get("field_id",fid)!=fid):
+            gaps.append(dict(field=fid,reason="wrong_field_owner"))
+        if f.get("role") in faces and primary:
+            recipe = {faces[f["role"]]:1}
+        elif f.get("role")=="pull_out_shelf":
             recipe = {"pull_out_shelf":1,"pull_out_shelf_slide":2}
         elif f.get("role")=="drawer":
             recipe = {"drawer_front":1,"drawer_box_side":2,"drawer_box_end":2,
@@ -566,6 +630,10 @@ def composition_check(item):
         if missing:
             gaps.append(dict(element=eid,part_ids=missing,reason="dangling_part_link"))
         matches = [by_id[k] for k in e["part_ids"] if k in by_id]
+        absent = [fid for fid in e.get("field_ids",()) if
+                  item.get("field_links",{}).get(fid,{}).get("part_id") not in e["part_ids"]]
+        if absent:
+            gaps.append(dict(element=eid,fields=absent,reason="incomplete_group"))
         role = (e.get("role") or "").split(".")[0]
         if not matches or (role in primaries and not any(p["role"] in primaries[role] for p in matches)):
             gaps.append(dict(element=eid,role=role,reason="no_linked_part"))

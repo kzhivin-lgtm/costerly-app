@@ -71,17 +71,52 @@ def _hook_owner(data, row, labels):
         return owners[0]
 
 
+def child_owners(data, frames, roots, row):
+    """Find the governing section through the same physical child on this view."""
+    result = {}
+    for owner in roots:
+        parent = data["elements"].get(owner,{})
+        if parent.get("scope","make")!="make" or parent.get("possible_same_as"):
+            continue
+        candidate = dict(row)
+        if _child_witness(data,frames,owner,candidate):
+            result[owner] = candidate["element"]
+    return result
+
+
+def _disjoint_regions(data, frames, left, right):
+    """Only compare physical boxes on a common registered projection."""
+    def regions(eid):
+        result = defaultdict(list)
+        for key in data["elements"].get(eid,{}).get("source_observations",()):
+            obs = data["observations"][key]
+            v = obs["view"]
+            if v in frames and (box:=pixels(frames[v],obs.get("box"),obs.get("unit"))):
+                result[v].append(box)
+        return result
+    a,b = regions(left),regions(right)
+    return any(all(not intersection(x,y) for x in a[v] for y in b[v]) for v in a.keys() & b.keys())
+
+
 def _child_witness(data, frames, owner, row):
     """An independently located contour may confirm a child, never a whole product."""
-    pattern={"door":FRONT, "pull_out_shelf":r"pull.?out|выдвиж|נשלף",
+    pattern={"door":FRONT, "drawer":DRAWER, "pull_out_shelf":r"pull.?out|выдвиж|נשלף",
              "internal_shelf":r"shel(?:f|ves)|полк|מדף", "rail":r"rod|rail|штанг|מוט"}.get(row["role"])
     if not pattern or (row["role"]=="door" and not row["contour"]):return
     candidates=[]
     for eid,e in data["elements"].items():
         claim=e.get("proposal") or {}
-        if (eid==owner or claim.get("parent")!=owner or claim.get("scope")!="make"
+        parent=e.get("parent") or claim.get("parent")
+        if (eid==owner or parent!=owner or claim.get("scope")!="make"
                 or e["scope"] not in ("make","review") or e["possible_same_as"]
-                or e.get("parent") not in (None,owner) or not re.search(pattern,claim["kind"],re.I)):
+                or claim.get("parent") not in (None,"","?",owner)
+                or row["role"] in ("door","drawer") and _disjoint_regions(data,frames,owner,eid)):
+            continue
+        noun=claim.get("kind","").replace("_"," ")
+        if not re.search(pattern,noun,re.I) and not (
+                row["role"]=="door" and re.search(r"panel|skin|fascia|панел|לוח",noun,re.I)
+                and re.search(FRONT,claim.get("name",""),re.I)
+                and not re.search(r"\bfixed\b|неподвиж|קבוע",noun+" "+claim.get("name",""),re.I)):
             continue
         for key in e["source_observations"]:
             region = data["observations"][key]
@@ -95,7 +130,8 @@ def _child_witness(data, frames, owner, row):
             # the matching region marks only the shelf and its compartment.
             fraction=intersection(z,row["box"])/area(row["box"])
             x,y,b,d=row["box"]
-            if fraction>=.65 or (row["role"]=="internal_shelf" and intersection(z,row["box"])>.5*min(area(z),area(row["box"]))
+            if fraction>=.65 or ((row["role"]=="door" and fraction>.5 or
+                    row["role"]=="internal_shelf" and intersection(z,row["box"])>.5*min(area(z),area(row["box"])))
                     and z[0]<=(x+b)/2<=z[2] and z[1]<=(y+d)/2<=z[3]):
                 candidates.append(eid)
                 break
@@ -105,62 +141,109 @@ def _child_witness(data, frames, owner, row):
 
 
 def _complete_tiers(data, frames, fields, rows, scans, add, skipped):
-    """Prefer a complete measured projection of the same tiers over a partial one."""
+    """Register the same exterior on a closed grid, independent of claim granularity."""
     from .visual import closed_front_grid
+    def axis(boxes,i):
+        return sorted(set(b[i] for b in boxes if not any(0<b[i]-a[i]<=3 for a in boxes)))
+
     for owner,check in data.get("aspect_checks",{}).items():
         accepted=[r for r in rows if r.get("owner")==owner and r["status"]=="added"]
-        if (not accepted or any(r["role"]!="door" or not r.get("element") for r in accepted)
-                or any(len(f["sources"])!=1 or f["sources"][0][0]!="front_ai" for f in fields.values() if f["owner"]==owner)
-                or sum(f["owner"]==owner for f in fields.values())!=len(accepted)):continue
-        tiers=defaultdict(list)
-        for r in accepted:tiers[r["element"]].append(r)
-        counts={len(t) for t in tiers.values()}
-        if len(counts)<2 or sum(max(counts)-len(t) for t in tiers.values())!=1:continue
+        owned=[f for f in fields.values() if f["owner"]==owner]
+        parent=data["elements"].get(owner,{})
+        if (parent.get("scope","make" if accepted else None)!="make"
+                or parent.get("possible_same_as")
+                or len(owned)!=len(accepted) or (not accepted and rows)
+                or any(r["role"]!="door" or not r.get("element") for r in accepted)
+                or any(len(f["sources"])!=1 or f["sources"][0][0]!="front_ai" for f in owned)):
+            continue
+        # A whole tier need not have been a separate Understanding element.
+        # Unclaimed cells need both the second elevation and a unique registered
+        # parent on that elevation. Never move cells between competing owners.
+        source={r["view"] for r in accepted}
+        if len(source)>1:continue
+        observed=accepted+[r for r in rows if r["view"] in source and r["role"]=="door"
+                           and r.get("contour") and r["layer"]=="Exterior"
+                           and r.get("reason")=="scope_or_owner" and not r.get("owner")
+                           and r["motion"] not in ("fixed","pull_out")]
+        boxes=[r["box"] for r in observed]
+        xs,ys=axis(boxes,0),axis(boxes,1)
+        if accepted and (min(len(xs),len(ys))<2 or len(observed)>=len(xs)*len(ys)):continue
+        slots={}
+        for row in observed:
+            x,y=row["box"][:2]
+            col=[i for i,a in enumerate(xs) if abs(x-a)<=3]
+            tier=[i for i,a in enumerate(ys) if abs(y-a)<=3]
+            if len(col)==len(tier)==1:slots[tier[0],col[0]]=row
+        if len(slots)!=len(observed):continue
         choices=[]
         for v,scan in scans.items():
             boxes=scan.get("closed_boxes",[])
-            if (not boxes or v in skipped or v in {r["view"] for r in accepted}
-                    or data["view_content"].get(v)!="Exterior"):continue
-            if any(f["view"]==v for f in fields.values()):continue
-            cells=defaultdict(list)
+            if (not boxes or v in skipped or v in source or v not in frames
+                    or data["view_content"].get(v)!="Exterior"
+                    or "islands" in data and data["islands"].get(v)!="Front elevation"
+                    or any(f["view"]==v for f in fields.values())):continue
+            lefts,tops=axis(boxes,0),axis(boxes,1)
+            if min(len(lefts),len(tops))<2 or len(boxes)!=len(lefts)*len(tops):continue
+            if accepted and (len(xs)!=len(lefts) or len(ys)!=len(tops)):continue
+            opening=any(r["role"]=="opening" and r.get("owner")==owner for r in rows) or any(
+                (e.get("parent") or (e.get("proposal") or {}).get("parent"))==owner
+                and e.get("role") in ("opening","plinth","equipment_bay")
+                and any(data["observations"][k]["view"]==v for k in e.get("source_observations",()))
+                for e in data["elements"].values())
+            top=sorted(b for b in boxes if b[1]-tops[0]<=3)
+            if len(top)!=len(lefts):continue
+            edges=[top[0][0],*((x[2]+y[0])/2 for x,y in zip(top,top[1:])),top[-1][2]]
+            bottom=max(b[3] for b in boxes)
+            aligned=[[x,t,r,bottom if opening and bottom-b<.1*(bottom-t) else b] for x,t,r,b in boxes]
+            if not closed_front_grid(edges,aligned,check["ratio"]):continue
+            # Compare row and column positions. Pixel coordinates belong only
+            # to their original view. A child's ID may denote one or many cells.
+            grid={}
             for box in boxes:
+                i=min(range(len(tops)),key=lambda k:abs(tops[k]-box[1]))
+                j=min(range(len(lefts)),key=lambda k:abs(lefts[k]-box[0]))
+                src=slots.get((i,j))
                 probe=dict(view=v,box=box,role="door",contour=True)
-                if _child_witness(data,frames,owner,probe) and probe["element"] in tiers:
-                    cells[probe["element"]].append(box)
-            if set(cells)!=set(tiers) or any(len(t)!=max(counts) for t in cells.values()):continue
-            grid=[box for tier in cells.values() for box in tier]
-            columns=sorted(next(iter(cells.values())))
-            edges=[columns[0][0],*((x[2]+y[0])/2 for x,y in zip(columns,columns[1:])),columns[-1][2]]
-            # Only the last tier may end at different heights above an observed opening.
-            bottom=max(b for _,_,_,b in grid)
-            opening=any(r["role"]=="opening" and r.get("owner")==owner for r in rows)
-            aligned=[[x,t,r,bottom if opening and bottom-b<.1*(bottom-t) else b] for x,t,r,b in grid]
-            if closed_front_grid(edges,aligned,check["ratio"]):choices.append((v,cells))
+                matches=child_owners(data,frames,data["aspect_checks"],probe)
+                if matches and set(matches)!={owner}:break
+                claim=matches.get(owner)
+                if src and src.get("element") and claim!=src["element"]:break
+                if not claim:
+                    if not src or src.get("reason")!="scope_or_owner":break
+                    hits=list(_owners(data,frames,probe))
+                    if {eid for eid,e,z in hits if eid in data["aspect_checks"]
+                        and intersection(box,z)>=.75*area(box)}!={owner}:break
+                    if any(e["scope"] in ("excluded","host","context") for eid,e,z in hits):break
+                grid[i,j]=(box,claim)
+            if len(grid)==len(boxes):choices.append((v,grid))
         if len(choices)!=1:continue
-        v,cells=choices[0]
-        # Match columns in the original elevation first. Coordinates on
-        # different sheets are not interchangeable, even after normalization.
-        columns = sorted(max(tiers.values(),key=len),key=lambda r:r["box"][0])
-        slots = {}
-        for row in accepted:
-            x,y,right,b=row["box"]
-            matches=[i for i,c in enumerate(columns) if c["view"]==row["view"]
-                     and min(right,c["box"][2])-max(x,c["box"][0])>.75*(right-x)]
-            if len(matches)==1:slots[row["element"],matches[0]]=row
-        if len(slots)!=len(accepted):continue
-        for key in [k for k,f in fields.items() if f["owner"]==owner]:del fields[key]
-        for eid,tier in tiers.items():
-            for i,box in enumerate(sorted(cells[eid])):
-                src=slots.get((eid,i))
-                if src:
-                    src["registered_view"]=v
-                    source=["front_ai",src["index"]]
-                    motion=src["motion"]
-                else:
-                    source=["closed_front_grid",eid,i]
-                    motions={r["motion"] for r in tier}
-                    motion="hinged" if motions=={"hinged"} else "unknown"
-                add(owner,v,box,"package_pixels","door",source,"assumed",motion,claim=eid)
+        v,grid=choices[0]
+        for k in [k for k,f in fields.items() if f["owner"]==owner]:del fields[k]
+        for (i,j),(box,claim) in sorted(grid.items()):
+            src=slots.get((i,j))
+            if src:
+                src.update(owner=owner,registered_view=v,status="added")
+                src.pop("reason",None)
+                if claim:src["element"]=claim
+                ref=["front_ai",src["index"]]
+                motion=src["motion"]
+            else:
+                ref=["closed_front_grid",claim,i,j]
+                motions={r["motion"] for (tier,_),r in slots.items() if tier==i}
+                motion="hinged" if motions=={"hinged"} else "unknown"
+            add(owner,v,box,"package_pixels","door",ref,"assumed",motion,claim=claim)
+
+
+def open_bank_label(labels,view,ref):
+    hits = [(key,box) for key,(v,box,text) in labels.items() if v==view and (not ref or key==ref)
+            and re.search(OPEN_SHELF,text,re.I) and not re.search(NEGATIVE,text,re.I)]
+    if len(hits)==1:
+        return hits[0][0]
+    if hits and all(box for _,box in hits):
+        # Some OCRs return both the title and its nested phrase.
+        outer = max(hits,key=lambda t:area(t[1]))
+        if all(intersection(outer[1],b)>.8*area(b) for _,b in hits):
+            return outer[0]
 
 
 def integrate(data, frames, fields, add, pending, reading, scans):
@@ -178,6 +261,7 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                 proven[index] = (eid, reg["kind"])
         for index in reg.get("bases", []):
             proven[int(index)] = (eid, "plinth")
+    seen = set()
     for obs in reading["observations"]:
         row = dict(obs,status="pending")
         result.append(row)
@@ -185,6 +269,12 @@ def integrate(data, frames, fields, add, pending, reading, scans):
         if v in skipped or data["view_content"].get(v)=="Context":
             row.update(status="excluded",reason="repeat_or_context")
             continue
+        if row.get("contour") and role in FIELD_ROLES:
+            key = (v,row["contour"],tuple(box),role,row["motion"],row["layer"],row["label"])
+            if key in seen:
+                row.update(status="excluded",reason="repeated_detail")
+                continue
+            seen.add(key)
         if (trays and role == "pull_out_shelf" and row["motion"] == "pull_out"
                 and v in trays["views"] and trays["owner"] in paths
                 and paths[trays["owner"]] != "display_cabinet"):
@@ -193,7 +283,11 @@ def integrate(data, frames, fields, add, pending, reading, scans):
             if not trays["quantity"] or any(int(n) != trays["quantity"] for n in counts):
                 row.update(reason="conflicting_tray_count")
                 continue
-            if v not in frames or _child_witness(data, frames, trays["owner"], row):
+            if trays.get("members"):
+                if v in frames and _child_witness(data, frames, trays["owner"], row) and row["element"] in trays["members"]:
+                    row.update(owner=trays["owner"],status="component",quantity=1,count_refs=trays["refs"])
+                    continue
+            elif v not in frames or _child_witness(data, frames, trays["owner"], row):
                 row.update(owner=trays["owner"], element=trays["element"], status="component",
                            quantity=trays["quantity"], count_refs=trays["refs"])
                 continue
@@ -265,15 +359,29 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                     if eid in paths and intersection(box,item["box"])>=.95*area(box)}
         if measured:
             roots = measured
+        if role in ("door","drawer") and row["contour"]:
+            inherited=child_owners(data,frames,paths,row)
+            if len(inherited)==1 and (not roots or roots==set(inherited)):
+                roots=set(inherited)
+                row["element"]=next(iter(inherited.values()))
+            elif inherited:
+                row["reason"]="conflicting_owner"
+                continue
         if (role=="open_shelf" and len(roots)==1 and row["motion"]=="fixed" and not row["contour"]
                 and data["islands"][v] in ("Side view", "Front elevation", "Rear view")
-                and row["label"] in labels and labels[row["label"]][0] == v
-                and re.search(OPEN_SHELF,labels[row["label"]][2],re.I)
+                and (caption:=open_bank_label(labels,v,row["label"]))
                 and box[3]-box[1]>.5*frames[v]["height"]):
             owner, = roots
             probe=dict(row,role="internal_shelf")
             if _child_witness(data,frames,owner,probe):
-                row.update(owner=owner,status="component",element=probe["element"],basis="shelf_bank")
+                row.update(owner=owner,status="component",element=probe["element"],basis="shelf_bank",label=caption)
+                continue
+            body=data["elements"][owner]
+            if (body["scope"]=="make" and not body.get("possible_same_as")
+                    and any(eid==owner and intersection(box,z)>.8*area(box) for eid,_,z in hits)
+                    and not any(eid!=owner and (e["scope"] in ("host","excluded","context")
+                                or e.get("possible_same_as")) for eid,e,_ in hits)):
+                row.update(owner=owner,status="component",element=owner,basis="shelf_bank",label=caption)
                 continue
         if role in ("internal_shelf","rail"):
             # A second elevation may not be the registered exterior. Require
@@ -320,7 +428,8 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                 or role=="drawer" and row["motion"] in DOOR_MOTIONS):
             row["reason"]="adapter_or_motion"
             continue
-        # A new leaf needs both a measured contour and a second witness.
+        # An inherited child already identifies the work. Only an orphaned
+        # contour needs interpretation from a local caption or a routed field.
         caption = labels.get(row["label"])
         direct = False
         if caption and caption[0]==v:
@@ -329,8 +438,9 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                   "pull_out_shelf":r"pull.out|выдвиж|נשלף"}[role]
             direct = bool(z and intersection(z,box)>.5*area(z) and re.search(rx,caption[2],re.I)
                           and not re.search(NEGATIVE,caption[2],re.I))
-        child = _child_witness(data,frames,owner,row)
-        if not row["contour"] or not (direct or child or len(owners)==1 and assembly(data,next(iter(owners)))==owner):
+        child = row.get("element") or _child_witness(data,frames,owner,row)
+        if not child and not (row["contour"] and (direct or
+                len(owners)==1 and assembly(data,next(iter(owners)))==owner)):
             row["reason"]="unverified_contour_or_role"
             continue
         layer = data["view_content"][v]
@@ -343,6 +453,11 @@ def integrate(data, frames, fields, add, pending, reading, scans):
             if assembly(data,f["owner"])!=owner:
                 return False
             if f["view"]!=v:
+                # Distinct, independently identified constituents may be drawn
+                # on different elevations. Never compare pixels across sheets.
+                if (f.get("claim") and child and f["claim"]!=row.get("element")
+                        and _disjoint_regions(data,frames,f["claim"],row["element"])):
+                    return False
                 return f["role"]==role
             z = pixels(frames[v],f["box"],f["unit"])
             return z and intersection(z,box)>.3*min(area(z),area(box))
@@ -418,6 +533,14 @@ def audit(front, item, components=()):
     for obs in info["observations"]:
         row = dict(obs)
         rows.append(row)
+        if row["status"]=="pending" and row["role"]=="fixed_panel" and row.get("contour"):
+            ref = row["view"]+":"+row["contour"]
+            hits = [pid for pid,p in by_id.items() if p.get("panel_box")==row["box"]
+                    and p.get("instance_ref")==ref and p["role"]=="fixed_panel"]
+            if len(hits)==1:
+                row.update(status="matched",part_ids=hits)
+                row.pop("reason",None)
+                continue
         # A visible tier behind the doors may already exist as a cabinet
         # shelf. Reuse the exact printed label in its own block, never add one.
         if (row["status"]=="pending" and row["role"]=="open_shelf" and row.get("owner")
@@ -488,6 +611,8 @@ def audit(front, item, components=()):
                     continue
             for p in item["parts"]:
                 pid = p["part_id"]
+                if p.get("bay_box") and p.get("view_id")!=row["view"]:
+                    continue
                 if (pid in ids and (not p.get("front_label") or p["front_label"]==row["label"])
                         and p.get("front_observation",row["index"])==row["index"]
                         and p["role"].startswith(roles)

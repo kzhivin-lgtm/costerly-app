@@ -1,5 +1,6 @@
 """Independent, per-item Front reading. A model result is evidence, never a parts list."""
 import base64
+import re
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -94,6 +95,10 @@ def request(pack, meta, planes):
             overlay, visible = contour_map(im,rows)
             maps[v] = dict(width=im.width,height=im.height,boxes=visible,
                            labels={r[0] for r in evidence["labels"] if r[1]==v})
+            from .labor91.motion import NEGATIVE
+            maps[v]["panel_labels"] = [ref for ref,view,_,text in evidence["labels"]
+                if view==v and re.search(r"фасадн\w*\s+панел|(?:facade|fascia|fixed front)\s+panel|לוח חזית",text,re.I)
+                and not re.search(NEGATIVE,text,re.I)]
             if visible:
                 content.append(dict(type="text",text="Contour map "+v+" (same crop)"))
                 content.append(dict(type="image",source=dict(type="base64",media_type="image/png",
@@ -112,7 +117,7 @@ def validate(raw, maps):
             lab.require(isinstance(r,dict) and all(isinstance(r.get(k),str)
                         for k in ("view","contour","role","layer","motion","label","cue")),"invalid reading")
             v = r["view"]
-            lab.require(v in maps and (not r["label"] or r["label"] in maps[v]["labels"]),"foreign source")
+            lab.require(v in maps,"foreign source")
             frame = maps[v]
             lab.require(r["role"] in ROLES and r["motion"] in MOTIONS and r["layer"] in LAYERS
                         and r["cue"].strip(),"unsupported interpretation")
@@ -125,11 +130,25 @@ def validate(raw, maps):
                             and all(type(a)==int for a in region),"invalid region")
                 box = projection.pixels(frame,region,"relative_1000")
                 lab.require(box,"outside crop")
+            if r["label"] and r["label"] not in frame["labels"]:
+                # Reject the assertion. The locally registered contour itself is still
+                # useful for matching physical appearances, never its foreign caption.
+                bad = dict(index=index, reason="foreign source")
+                if r["contour"]:
+                    bad["geometry"] = dict(view=v, box=box, contour=r["contour"])
+                rejected.append(bad)
+                continue
             rows.append(dict(index=index,view=v,box=box,contour=r["contour"],label=r["label"],
                              role=r["role"],layer=r["layer"],motion=r["motion"],cue=r["cue"]))
         except ValueError as exc:
             rejected.append(dict(index=index,reason=str(exc)))
-    return dict(observations=rows,rejected=rejected)
+    result = dict(observations=rows,rejected=rejected)
+    panels = {v:dict(refs=m["panel_labels"],boxes=m["boxes"]) for v,m in maps.items()
+              if m.get("panel_labels") and m["boxes"] and not any(
+                  r["view"]==v and r["motion"] not in ("unknown","fixed") for r in rows)}
+    if panels:
+        result["panel_contours"] = panels
+    return result
 
 
 def read(invoke, oid, pack, meta, native):

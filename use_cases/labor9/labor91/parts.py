@@ -146,33 +146,40 @@ def _casework(g, block):
         return rows
     outer = [f for f in faces if fields[f["candidate_id"]]["layer"] != "Interior"]
     inner = [f for f in faces if fields[f["candidate_id"]]["layer"] == "Interior"]
-    vids = {f["view_id"] for f in outer}
-    if len(vids) != 1:
-        block["issues"].append("ambiguous_or_missing_front_view")
-        return _box(env,stock=stock)
-    vid, = vids
-    view = dict(g["frames"][vid],view_id=vid,candidates=[])
-    positions = defaultdict(list)
-    for f in outer:
-        fid = f["candidate_id"]
-        box = fields[fid]["box"]
-        view["candidates"].append(dict(id=fid,bbox=box))
-        positions[tuple(round(x) for x in box[::2])].append((box[1],fid))
-    plan = dict(appearances=[dict(view_id=vid,bbox=block["outlines"][vid])],
-                positions=[[fid for _,fid in sorted(positions[x])] for x in sorted(positions)])
+    # Registration has already excluded repeated appearances. Process each
+    # coordinate frame independently, but manufacture the shell only once.
+    groups = defaultdict(list)
+    for face in outer:
+        groups[face["view_id"]].append(face)
     plinth = [eid for eid,e in g["elements"].items() if e["role"]=="plinth" and e["parent"]==root]
     layout = g["assumptions"].get(role+".shelf_bays",{}).get("details",{}).get("bays",[])
-    if len(plinth)==1:
-        plan["floor_casework"] = True
-    if layout and not block.get("shelf_bays"):
-        plan["interior_layout"] = dict(bays=len(layout))
-    rows, review = cb.casework_parts(plan,{k:_measurement(v) for k,v in env.items()},
-                                    {vid:view},{},outer,face_sizes=sizes,stock_notes=stock)
+    rows, review = [], []
+    for vid in sorted(groups,key=lambda v:(-len(groups[v]),v)):
+        view = dict(g["frames"][vid],view_id=vid,candidates=[])
+        positions = defaultdict(list)
+        for face in groups[vid]:
+            fid = face["candidate_id"]
+            box = fields[fid]["box"]
+            view["candidates"].append(dict(id=fid,bbox=box))
+            positions[tuple(round(x) for x in box[::2])].append((box[1],fid))
+        plan = dict(appearances=[dict(view_id=vid,bbox=block["outlines"][vid])],
+                    positions=[[fid for _,fid in sorted(positions[x])] for x in sorted(positions)])
+        if len(plinth)==1:
+            plan["floor_casework"] = True
+        if not rows and layout and not block.get("shelf_bays"):
+            plan["interior_layout"] = dict(bays=len(layout))
+        batch, notes = cb.casework_parts(plan,{k:_measurement(v) for k,v in env.items()},
+                                         {vid:view},{},groups[vid],face_sizes=sizes,stock_notes=stock)
+        rows.extend([r for r in batch if r.get("instance_ref")] if rows else batch)
+        review.extend(n for n in notes if n not in review)
+    if not groups:
+        block["issues"].append("ambiguous_or_missing_front_view")
+        rows = _box(env,stock=stock)
     if plinth:
         for row in rows:
             if row["role"]=="plinth_visible_run":
                 row["element_id"]=plinth[0]
-    if plan.get("interior_layout"):
+    if groups and layout and not block.get("shelf_bays"):
         inside = g["assumptions"][role+".shelf_bays"]["details"].get("view")
         _labelled_shelves(g,rows,layout,env,block.get("shelf_labels",{}).get(inside))
     for eid,e in g["elements"].items():
@@ -345,6 +352,31 @@ def _link_fields(block, rows):
     return links
 
 
+def _handle_fields(g,eid,parent):
+    direct=[k for k,f in g["fields"].items() if f["evidence"].get("claim")==parent]
+    if direct:return direct
+    # A fitting can be assigned to the whole case. Only select leaves touched
+    # by its own local region on that same elevation, never every door by default.
+    def regions(key):
+        return [g["observations"][k] for k in g["elements"].get(key,{}).get("source_observations",())]
+    matches=[]
+    for h in regions(eid):
+        if not h.get("box"):continue
+        x,y,r,b=h["box"]
+        ids=[]
+        for k,field in g["fields"].items():
+            f=field["evidence"]
+            if f.get("owner")!=parent or f.get("role") not in ("door","drawer"):continue
+            for c in regions(f.get("claim")):
+                if c["view"]!=h["view"] or c.get("unit")!=h.get("unit") or not c.get("box"):continue
+                a,t,u,d=c["box"]
+                if t<=(y+b)/2<=d and min(r,u)>max(a,x):
+                    ids.append(k)
+                    break
+        if ids:matches.append(ids)
+    return matches[0] if matches and all(ids==matches[0] for ids in matches) else []
+
+
 def front_requirements(g):
     """A selector applies only to its carriers. An equivalent brand keeps the required finish."""
     import re
@@ -393,8 +425,7 @@ def front_requirements(g):
                           thickness_mm=None, concepts=r["terms"]))
         if roles==["handle"] and owners:
             eid, parent = owners[0]
-            notes[-1].update(scope="selected_fields",element=eid,
-                             fields=[k for k,f in g["fields"].items() if f["evidence"].get("claim")==parent])
+            notes[-1].update(scope="selected_fields",element=eid,fields=_handle_fields(g,eid,parent))
     return notes
 
 
@@ -476,7 +507,9 @@ def compile_parts(g, geometry_stage, *, door_grain=None, input_row=None):
             for front in rows[:start]:
                 if "fields" in req and front.get("field_id") not in req["fields"]:
                     continue
-                if front["role"] in {"door_front", "drawer_front", "lift_up_front"}:
+                if (front["role"] in {"door_front", "drawer_front", "lift_up_front"}
+                        or front["role"]=="unresolved_front" and req.get("element")
+                        and g["fields"].get(front.get("field_id"),{}).get("classification",{}).get("role")=="door"):
                     append_front_handle(rows, front, req)
             for row in rows[start:]:
                 if req.get("element"):

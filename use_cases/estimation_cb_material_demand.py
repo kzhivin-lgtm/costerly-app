@@ -657,6 +657,15 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             if not _positive(multiplier) or int(multiplier) != multiplier:
                 raise ValueError(f"Invalid scope quantity for {scope_id}")
             role = _ROLES.get(row["role"])
+            # The opening mechanism can be pending on a measured exterior leaf.
+            # Its own required finish still selects sheet stock, never fittings.
+            specified_leaf = (row["role"] == "unresolved_front" and row.get("field_id")
+                              and row.get("instance_ref") and not row.get("source_exclusions") and any(
+                                  r.get("kind") == "finish" and r.get("polarity") == "required"
+                                  and row["role"] in (r.get("roles") or ())
+                                  for r in row.get("manufacturing_requirements", ())))
+            if specified_leaf:
+                role = _ROLES["fixed_panel"]
             if role == "drawer_slide" and row.get("material_hint") == "concealed soft-close pull-out slide":
                 role = "pull_out_shelf_slide"
             measurements = _estimated_part_dimensions(
@@ -699,7 +708,7 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
             observed = (row["role"] in _EXPOSURE_DEPENDENT_ROLES and row.get("quantity") == 1
                         and _recorded_exterior_surface(row))
             exterior_surface = row["role"] not in _INTERNAL_CARCASS_ROLES and not row.get("source_exclusions") and (
-                visible_detail(row) or observed or (row["role"] == "carcass_side" and exterior_side_pair)
+                visible_detail(row) or bool(specified_leaf) or observed or (row["role"] == "carcass_side" and exterior_side_pair)
             )
             finish_requests = _panel_finish_requests(row, exterior_finish, exterior_surface)
             # A specified finish on the side itself is evidence of exposure,

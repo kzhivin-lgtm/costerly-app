@@ -27,6 +27,8 @@ def _valid(box):
 
 def _size(g, key, owner=None):
     d = g["dimensions"].get(key)
+    if d and d.get("status") in ("conflicting","rejected"):
+        return
     if d and (owner is None or d.get("element") == owner) and d.get("mm") and d["mm"] > 0:
         refs = [key, *d["refs"]]
         if key in g["confirmed_bindings"]:
@@ -73,6 +75,41 @@ def _outlines(g, block, fields):
     for vid, group in grouped.items():
         boxes.setdefault(vid, extent(group))
     return boxes
+
+
+def _partial_outlines(g,fields,boxes,env):
+    """An incomplete column is not the full height. Use only a neighbouring
+    contour that closes the printed ratio. It cannot create a field or part."""
+    if not all(env.get(k,{}).get("basis")=="printed_dimension" and env[k].get("mm")
+               for k in ("width","height")):
+        return
+    ratio=env["width"]["mm"]/env["height"]["mm"]
+    for v,box in boxes.items():
+        if _span(box,0)/_span(box,1)<=ratio*1.06:continue
+        cells=[f["box"] for f in fields.values() if f["view"]==v and f.get("box") and
+               f["layer"]=="Exterior" and f["role"]=="door"]
+        if not cells or extent(cells)!=box:continue
+        alternatives=set()
+        continuation=False
+        for z in g.get("unassigned_faces",{}).get(v,()):
+            if not _valid(z) or not any(abs(z[0]-c[0])<=3 and abs(z[2]-c[2])<=3 and
+                    (0<=z[1]-c[3]<=6 or 0<=c[1]-z[3]<=6) for c in cells):
+                continue
+            continuation=True
+            enlarged=extent([box,z])
+            if abs(_span(enlarged,0)/_span(enlarged,1)/ratio-1)<=.06:
+                alternatives.add(tuple(enlarged))
+        if len(alternatives)==1:
+            boxes[v]=list(next(iter(alternatives)))
+        elif continuation:
+            # The row visibly continues, but no measured outline closes the
+            # elevation. A row of adjacent columns gives a width scale only.
+            row=sorted(cells)
+            if (len(row)>1 and all(abs(a[1]-b[1])<=3 and abs(a[3]-b[3])<=3
+                                   and 0<=b[0]-a[2]<=6 for a,b in zip(row,row[1:]))):
+                for f in fields.values():
+                    if f["view"]==v and f["box"] in cells and f["role"]=="door":
+                        f["partial_elevation"]=True
 
 
 def _height_chain(g, role):
@@ -139,9 +176,12 @@ def _envelope(g, block, fields, boxes, notes):
         else:
             notes.append("inconsistent_elevation_proportions")
     env = {axis:d for axis,d in (("width",width),("height",height),("depth",depth)) if d}
-    if family in CASEWORK and width and (boxes or fields):
-        for axis in ("height", "depth"):
-            if axis not in env:
+    if family in CASEWORK and (len(env)==2 or (width and (boxes or fields))):
+        for axis in ("width","height","depth"):
+            if axis not in env and not any(
+                    d.get("element")==eid and d.get("role")==axis
+                    and d.get("status") in ("conflicting","rejected")
+                    for d in g["dimensions"].values()):
                 mm, rule = _DEFAULT_DIMENSIONS_MM[axis]
                 env[axis] = dict(dimension(mm, "construction_assumption"), reason=rule)
                 notes.append(rule)
@@ -168,6 +208,9 @@ def _calibrations(g, blocks):
             continue
         for vid, box in block["outlines"].items():
             for axis, key in enumerate(("width","height")):
+                if key=="height" and any(f["view"]==vid and f.get("partial_elevation")
+                                         for f in block.get("fields",{}).values()):
+                    continue
                 d = block["envelope"].get(key)
                 if d and d["basis"] in ("printed_dimension","derived_dimension"):
                     anchors[vid].append((d["mm"]/_span(box,axis), d["refs"]))
@@ -266,7 +309,12 @@ def _face_dimensions(g, block, f, scales):
                     and len(g["elements"][f["owner"]]["cells"])==1):
                 result[key] = d
                 continue
-        if key in env:
+        if key=="height" and f.get("partial_elevation"):
+            dim = _scale(env["width"],_span(box,1)/_span(outline,0),
+                         "Partial elevation. Row height estimated at the measured width scale.")
+            dim["refs"].append(vid)
+            result[key] = dim
+        elif key in env:
             dim = _scale(env[key],_span(box,axis)/_span(outline,axis),"Field within registered elevation.")
             dim["refs"].append(vid)
             result[key] = dim
@@ -328,12 +376,66 @@ def _printed_face_grid(g, block, eid):
     return True
 
 
+def _door_chain(g, block):
+    """A vertical chain closes against the measured envelope, including gaps.
+    Use a span only between registered endpoints in that same elevation."""
+    height = block["envelope"]["height"]
+    if height.get("basis") != "printed_dimension" or not height.get("mm"):
+        return
+    for v,outline in block.get("outlines",{}).items():
+        leaves = [f for f in block["fields"].values() if f["view"]==v and f.get("box")
+                  and f["role"]=="door" and f["layer"]=="Exterior" and not f.get("pending")]
+        if not leaves or not _valid(outline) or not g.get("frames",{}).get(v):
+            continue
+        h,span = height["mm"],_span(outline,1)
+        lanes = defaultdict(list)
+        for key,r in g.get("readings",{}).items():
+            if (r.get("views")!=[v] or not r.get("box") or r.get("unit")!="relative_1000"
+                    or not 0 < (r.get("source_mm") or 0) < h):
+                continue
+            d = r.get("decision") or {}
+            if d.get("status")!="unresolved" and not (d.get("status")=="confirmed"
+                    and d.get("role") in ("height","front_height")):
+                continue
+            x,y = (sum(r["box"][a::2])*g["frames"][v][k]/2000
+                   for a,k in enumerate(("width","height")))
+            if (outline[0]<x<outline[2] or not outline[1]<y<outline[3]
+                    or min(abs(x-outline[a]) for a in (0,2))>_span(outline,0)*.5):
+                continue
+            lane = next((x0 for x0 in lanes if abs(x0-x)<=3),x)
+            lanes[lane].append((y,r["source_mm"],key))
+        candidates = []
+        for chain in lanes.values():
+            if len(chain)<2 or sum(n for _,n,_ in chain)!=h:
+                continue
+            bounds = [0]
+            for y,n,key in sorted(chain):
+                if abs((y-outline[1])/span - (bounds[-1]+n/2)/h)>.06:
+                    break
+                bounds.append(bounds[-1]+n)
+            else:
+                candidates.append((bounds,[k for _,_,k in sorted(chain)]))
+        if len({tuple(c[0]) for c in candidates})!=1:
+            continue
+        bounds,refs = candidates[0]
+        def matched(y):
+            hits = [i for i,n in enumerate(bounds) if abs(y-outline[1]-n*span/h)<=max(3,.012*span)]
+            return hits[0] if len(hits)==1 else None
+        for f in leaves:
+            a,b = map(matched,f["box"][1::2])
+            if a is None or b is None or a>=b or f["dimensions"].get("height",{}).get("basis")!="scaled_projection":
+                continue
+            f["dimensions"]["height"] = dimension(bounds[b]-bounds[a],
+                "printed_dimension" if b==a+1 else "derived_dimension",[v,*refs[a:b],*height["refs"]])
+
+
 def _row_chain(g, block):
     """Apply a complete labelled row chain, once per tier across columns."""
     if len(block["roots"]) != 1 or "height" not in block["envelope"]:
         return
     if _printed_face_grid(g,block,block["roots"][0]):
         return
+    _door_chain(g,block)
     role = g["elements"][block["roots"][0]]["role"] or ""
     rows = [k for k in g["dimensions"] if k.startswith(role+".row.") and k.endswith(".height")]
     if not rows:
@@ -413,6 +515,8 @@ def resolve(stages, images=None):
                                **src["classification"])
         boxes = _outlines(g,b,fields)
         env = _envelope(g,b,fields,boxes,notes)
+        if b["family"] in CASEWORK and g.get("unassigned_faces"):
+            _partial_outlines(g,fields,boxes,env)
         blocks[bid] = dict(family=b["family"], roots=b["roots"], members=b["members"],
                            outlines=boxes,envelope=env,fields=fields,issues=notes)
         if b["family"] == "display_cabinet" and len(b["roots"]) == 1 and "height" in env:
@@ -502,6 +606,9 @@ def resolve(stages, images=None):
         if len({p["mm"] for p in peers}) == 1:
             b["envelope"]["height"] = face["dimensions"]["height"] = dict(
                 peers[0],basis="derived_dimension",reason="Both edges align with a registered wall tier.")
+    from .projected import panel_stacks
+    for bid, panels in panel_stacks(g,blocks).items():
+        blocks[bid]["end_panels"] = panels
     result = dict(stage="Block Geometry", version="Labor 9.1", input=g["sha256"],
                   source_audit_sha256=g["sha256"], blocks=blocks, provider_calls=0)
     from .feature_instances import register

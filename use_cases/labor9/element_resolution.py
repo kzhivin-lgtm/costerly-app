@@ -85,6 +85,19 @@ def overlap(a,b):
     return (max(0,min(a[2],b[2])-max(a[0],b[0]))*
             max(0,min(a[3],b[3])-max(a[1],b[1]))/max(1,min(area(a),area(b))))
 
+SUBORDINATE = frozenset(('plinth','closure','opening','equipment_bay'))
+
+def nested_component(claims,ids,parent,outer,child,inner):
+    """A registered subordinate feature contained by its own case is not a copy."""
+    if (claims[child].get('parent')!=parent or claims[parent].get('parent')==child
+            or ids.get(child,'').split('.')[0] not in SUBORDINATE):
+        return False
+    return contained_feature(outer,inner)
+
+def contained_feature(outer,inner):
+    return (all(outer[i]<=inner[i]<inner[i+2]<=outer[i+2] for i in (0,1))
+            and any(2*(inner[i+2]-inner[i])<outer[i+2]-outer[i] for i in (0,1)))
+
 def nested_storage(claims,records):
     """A frame around separate, labelled storage columns supports the
     storage function, not a specific cabinet construction or door type."""
@@ -203,6 +216,8 @@ def resolve(pack,raw,review,z):
             if identity[a] and identity[b] and identity[a]!=identity[b]:continue
             if overlap(x,y)<.8:continue
             if a in ids and b in ids:continue
+            if nested_component(claims,ids,a,x,b,y) or nested_component(claims,ids,b,y,a,x):
+                continue
             records[a]['possible_same_as'].append(b)
             records[b]['possible_same_as'].append(a)
     nested_storage(claims,records)

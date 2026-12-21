@@ -38,6 +38,17 @@ def _finish(quote, *, scope="all_matching_parts", citation="F01"):
             "polarity": "required", "quote": quote, "value": quote}
 
 
+def test_measured_panel_keeps_its_specified_stock_when_opening_is_unknown():
+    finish=_finish("Acrylic finish for fronts")
+    finish["roles"]=["door_front","unresolved_front"]
+    face=_part("unresolved_front",quantity=1,field_id="f",instance_ref="a:f",
+               manufacturing_requirements=[finish])
+    facts=_build([face],{"mdf_hdf","plywood"},requirements=[finish])
+    selected=[m for m in facts["materials"] if m["specification"].get("surface")=="acrylic_one_sided"]
+    assert len(selected)==1
+    assert [p["role"] for p in selected[0]["part_sources"]]==["unresolved_front"]
+
+
 def test_unsized_plinth_stays_in_review_without_a_sheet_purchase():
     plinth = _part("plinth_kit", quantity=1, unit="set", owner_id="base")
     for axis in ("length", "width"):
