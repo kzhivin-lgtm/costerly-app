@@ -60,7 +60,7 @@ def run(pack,meta,raw,ref=None,left=(),*,source,projection_index=None):
             stroke_views.add(z['stack_candidates']['plan'])
         edge_views.update(stroke_views)
         views=cv.extract(doc,pack,meta,edge_views=edge_views,stroke_views=stroke_views)
-        geometry_channels.attach(pack,rev['roles'],views)
+        geometry_channels.attach(pack,rev['roles'],views,marks=marks)
         z=cv.refine(z,views)
         if 'vector_evidence' not in z:
             z=geometry_channels.pixel_overlay(pack,raw,rev,views) or z

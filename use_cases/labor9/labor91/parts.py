@@ -136,7 +136,14 @@ def _casework(g, block):
         counts = Counter(round(fields[f["candidate_id"]]["box"][1]) for f in faces if f["role"]=="drawer")
         bays = max(counts.values(),default=1)
         block["issues"].append("display_glazing_and_fittings_review")
-        return _box(env,bays-1,stock=stock) + _display_faces(env,faces,sizes,bays,stock=stock)
+        base = block.get("base", {})
+        shell = dict(env,height=base["body"]) if base else env
+        rows = _box(shell,bays-1,stock=stock) + _display_faces(shell,faces,sizes,bays,stock=stock)
+        if "length" in base:
+            rows.append(_sheet("plinth_visible_run", base["length"], base["rise"],
+                               thickness=stock.get("facade"), material="plinth sheet stock",
+                               construction_basis="Continuous visible base, counted once across connected bays."))
+        return rows
     outer = [f for f in faces if fields[f["candidate_id"]]["layer"] != "Interior"]
     inner = [f for f in faces if fields[f["candidate_id"]]["layer"] == "Interior"]
     vids = {f["view_id"] for f in outer}

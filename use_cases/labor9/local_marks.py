@@ -1,5 +1,6 @@
 """Offline evidence inspection. Assumes the saved views are upright. Never infers a production size."""
 import base64, io
+from functools import lru_cache
 from PIL import Image
 import numpy as np
 
@@ -32,24 +33,68 @@ def triangle(ink,box):
     l,t,r,b=box
     height=b-t
     if height<6 or r-l<height:return False
+    # Use exact row sums to reject short bases before sampling both slopes.
+    # Work only in the marker's neighbourhood, including the widest possible arms.
+    tolerance=round(height*.65)
+    c=(l+r)//2
     for plane,ref in [(ink,t),(ink[::-1],len(ink)-b)]:
+        bar_sums = {}
+        # One pixel tolerance on either side, including both arm samples.
+        top = max(0,ref-tolerance-round(.85*height))
+        roi = plane[top:ref+tolerance+1]
+        broad = roi[:,:-2] | roi[:,1:-1] | roi[:,2:]
         for h in range(max(5,round(.45*height)),round(.85*height)+1):
-            tolerance=round(height*.65)
-            c=(l+r)//2
+            lo,hi=max(2*h,c-tolerance),min(plane.shape[1]-2*h,c+tolerance+1)
+            if lo>=hi:continue
+            halves=np.arange(round(h*1.25),round(h*1.85)+1)
+            y=np.arange(1,h)
             for j in range(max(0,ref-tolerance-h),min(ref+tolerance+1-h,len(plane)-h)):
                 if not plane[j+h,c] or not plane[j,c-tolerance:c+tolerance+1].any():continue
-                y=np.arange(1,h)
-                for cx in range(c-tolerance,c+tolerance+1):
-                    if cx<2*h or cx>=plane.shape[1]-2*h or plane[j+h//2,cx-1:cx+2].any():continue
-                    if not plane[j,cx-1:cx+2].any():continue
-                    for half in range(round(h*1.25),round(h*1.85)+1):
-                        if plane[j+h,cx-half:cx+half+1].mean()<.9:continue
-                        delta=np.rint(half*y/h).astype(int)
-                        if all(plane[j+y[:,None],cx+sign*delta[:,None]+np.arange(-1,2)].any(axis=1).mean()>=.85 for sign in (-1,1)):
-                            return True
+                row=j-top
+                centres=np.flatnonzero(broad[row,lo-1:hi-1] & ~broad[row+h//2,lo-1:hi-1]) + lo
+                if not len(centres):continue
+                if j+h not in bar_sums:
+                    bar_sums[j+h]=np.r_[0,plane[j+h].cumsum(dtype=np.int32)]
+                prefix=bar_sums[j+h]
+                counts=prefix[centres[:,None]+halves+1]-prefix[centres[:,None]-halves]
+                rows,cols=np.nonzero(10*counts >= 9*(2*halves+1))
+                # Batch slopes instead of reducing one tiny array per candidate.
+                for start in range(0, len(rows), 256):
+                    take=slice(start,start+256)
+                    x=centres[rows[take],None]-1
+                    dx=np.rint(halves[cols[take],None]*y/h).astype(int)
+                    left=broad[row+y,x-dx].mean(axis=1)>=.85
+                    if left.any() and (broad[row+y,(x+dx)[left]].mean(axis=1)>=.85).any():
+                        return True
     return False
 
-def spans(ink,box,axis):
+@lru_cache(maxsize=16)
+def _rim_offsets(radius):
+    """For integer centres, translate the circumference unless rounding could tie."""
+    theta=np.arange(24)*np.pi/12
+    directions=np.array([np.cos(theta),np.sin(theta)])
+    points=directions[None,:,:]*np.array([radius-.4,radius+.4,radius*.56,radius*1.6])[:,None,None]
+    if np.any(np.abs(np.abs(points-np.rint(points))-.5)<1e-7):
+        return None
+    return np.rint(points).astype(int)
+
+
+def _line_rings(plane,xx,yy,radius,cache):
+    # Contiguous row of candidate centres. Edge replication is equivalent to
+    # clip in rings(). A window is a view; only sampled rows are materialized.
+    offsets=_rim_offsets(radius)
+    if offsets is None or radius>12:
+        return rings(plane,xx,yy,radius)
+    if "plane" not in cache:
+        cache["plane"]=np.pad(np.ascontiguousarray(plane),20,mode="edge")
+    strips=np.lib.stride_tricks.sliding_window_view(cache["plane"],len(xx),axis=1)
+    rim1,rim2,core,outer=strips[20+yy[0]+offsets[:,1],20+xx[0]+offsets[:,0]]
+    # Original thresholds on exactly 24 samples, with leader_tip disabled.
+    return ((np.count_nonzero(rim1|rim2,axis=0)>=21) &
+            (np.count_nonzero(core,axis=0)<12) & (np.count_nonzero(outer,axis=0)<14))
+
+
+def spans(ink,box,axis,*,cache=None):
     # Only report intervals with a line AND a pair of circular endpoint markers.
     plane=ink.T if axis else ink
     l,t,r,b=box[axis],box[1-axis],box[axis+2],box[3-axis]
@@ -61,6 +106,7 @@ def spans(ink,box,axis):
     crop=plane[top:bottom]
     y,x=np.nonzero(np.diff(np.pad(crop.astype(np.int8),((0,0),(1,1))),axis=1))
     output=[]
+    if cache is None:cache={}
     for (j,a),(_,z) in zip(zip(y[::2],x[::2]),zip(y[1::2],x[1::2])):
         if z-a<max(35,2*digit) or not a<centre<z or t+1<j+top<b-1:continue
         j=int(j+top)
@@ -69,7 +115,7 @@ def spans(ink,box,axis):
         yy=np.full_like(xx,j)
         possible=np.zeros_like(xx,dtype=bool)
         for radius in range(max(3,round(.15*digit)),min(12,round(.31*digit))+1):
-            possible |= rings(plane,xx,yy,radius)
+            possible |= _line_rings(plane,xx,yy,radius,cache)
         hits=xx[possible]
         if not len(hits):continue
         ticks=[round(float(g.mean())) for g in np.split(hits,np.where(np.diff(hits)>2)[0]+1)]
@@ -82,6 +128,7 @@ def inspect_package(pack):
     views={v['view']:v['projection_hint'] for v in pack['evidence']['views']}
     frames={m['view']:pixels(m['png']) for m in pack['media']}
     info={}
+    buffers={}
     for mid,ids,raw,mm,box,_ in pack['evidence']['readings']:
         if len(ids)!=1 or ids[0] not in frames:continue
         view=ids[0]
@@ -92,7 +139,8 @@ def inspect_package(pack):
         record=dict(view=view,projection=views[view],width=w,height=h)
         if views[view]=='elevation' and triangle(image,rect):record['level']=True
         if len(str(raw))==1 and round_token(image,rect):record['circle']=True
-        found=spans(image,rect,0)+spans(image,rect,1)
+        found=spans(image,rect,0,cache=buffers.setdefault((view,0),{}))
+        found+=spans(image,rect,1,cache=buffers.setdefault((view,1),{}))
         if len(found)==1:record.update(found[0])
         info[mid]=record
     return info

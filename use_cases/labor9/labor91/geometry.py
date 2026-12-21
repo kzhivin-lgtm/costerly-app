@@ -415,6 +415,23 @@ def resolve(stages, images=None):
         env = _envelope(g,b,fields,boxes,notes)
         blocks[bid] = dict(family=b["family"], roots=b["roots"], members=b["members"],
                            outlines=boxes,envelope=env,fields=fields,issues=notes)
+        if b["family"] == "display_cabinet" and len(b["roots"]) == 1 and "height" in env:
+            role = g["elements"][b["roots"][0]]["role"]
+            key = (role or "") + ".base_height"
+            base = g["assumptions"].get(key, {})
+            if base.get("basis") == "continuous_recessed_base":
+                detail = base["details"]
+                rise = _size(g, key)
+                require(role in detail["roles"] and 0 < rise["mm"] < env["height"]["mm"],
+                        "inconsistent case support")
+                info = dict(rise=rise, view=detail["view"], roles=detail["roles"],
+                            body=derived("construction_assumption", [env["height"],rise],
+                                         lambda h,z:h-z, reason="Overall height less the visible base."))
+                if detail["issue_run"]:
+                    info["length"] = dict(dimension(detail["length"], "scaled_projection",
+                                                   [key, detail["view"]]),
+                                          reason="One continuous run between visible returns.")
+                blocks[bid]["base"] = info
     from .projected import panel_spans, shelf_bays
     scales = dict(_calibrations(g,blocks))
     for bid, block in blocks.items():

@@ -66,7 +66,11 @@ def _resolve(pdf, inputs, batch, compiled, images, company, previous=None, *, st
     else:
         packets, stages = staged_resolution(packets, images, readings, batch, workers=WORKERS)
     for oid, result in stages.items():
-        batch[oid]["result"] = dict(index=compiled[oid][1], stages=dict(result,packet=packets[oid]))
+        index = compiled[oid][1]
+        if staged_resolution is not None and index:
+            # Rebuild participation from the final roles, not just the revision stamp.
+            index = cross_card.bind(dict(index), packets[oid])
+        batch[oid]["result"] = dict(index=index, stages=dict(result,packet=packets[oid]))
     combined = document_blocks.reconcile(batch)
     records = {}
     for row in inputs:

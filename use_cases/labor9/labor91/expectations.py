@@ -74,6 +74,8 @@ def expected(g, resolved):
                 doors, plinth = _linked_doors(native)
                 if plinth:
                     expect("plinth_visible_run",1)
+            elif "length" in b.get("base", {}):
+                expect("plinth_visible_run",1)
             elif any(e.get("role")=="plinth" and e.get("parent")==root for e in g["elements"].values()):
                 expect("plinth_visible_run",1)
             if interior or layout:

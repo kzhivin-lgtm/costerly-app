@@ -10,6 +10,7 @@ from use_cases.labor9 import lab, understanding_handoff as handoff
 from use_cases.labor9.labor91.enrichment import area, intersection
 from use_cases.labor9.labor91.projection import pixels
 from .witnesses import cabinets, center, drawing, near, single_value
+from .supports import register as register_supports
 
 DEPTH = re.compile(r"\bdepth\b|глубин\w*|עומק", re.I)
 KINDS = {
@@ -376,4 +377,5 @@ def finalize(draft, stage, measured, reading, native, images, pack):
     if resolved["decisions"]:
         p["assumptions"]=handoff.assumption_rules.resolve(p,pack)
         _plinth(p,sheets,observations)
+    register_supports(p, sheets, measured, images)
     return _seal(p)

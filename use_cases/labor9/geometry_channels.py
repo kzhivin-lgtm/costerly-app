@@ -5,11 +5,11 @@ from .casework_resolution import centre
 import numpy as np
 from .local_marks import pixels,inspect_package
 
-def attach(pack,roles,views):
+def attach(pack,roles,views,*,marks=None):
     """Retain pixel witnesses separately from native contours."""
     images={m['view']:m for m in pack['media']}
     blank={k for k,f in views.items() if not any(f[x] for x in ('lines','quads','ticks','words','strokes'))}
-    if blank:
+    if blank and marks is None:
         ev=pack['evidence']
         local=dict(ev,views=[dict(x,projection_hint=roles[x['view']]) for x in ev['views'] if x['view'] in blank])
         marks=inspect_package(dict(media=[images[k] for k in blank],evidence=local))
