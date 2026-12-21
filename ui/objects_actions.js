@@ -133,9 +133,11 @@
     doc.addEventListener('click', savePending);
 
     const metricsHost = doc.querySelector('.st-key-objects_header_metrics');
+    const metricsCollapsed = () => host.__costerlyObjectsMetricsCollapsed ??
+        !metricsHost?.querySelector('[data-metrics-default-open="true"]');
     function applyMetricsView() {
         if (!metricsHost) return;
-        const collapsed = host.__costerlyObjectsMetricsCollapsed !== false;
+        const collapsed = metricsCollapsed();
         metricsHost.dataset.metricsCollapsed = String(collapsed);
         const button = metricsHost.querySelector('.objects-metrics-toggle');
         if (button) {
@@ -145,7 +147,7 @@
     }
     function toggleMetrics(event) {
         if (!event.target.closest?.('.objects-metrics-toggle') || !metricsHost?.contains(event.target)) return;
-        host.__costerlyObjectsMetricsCollapsed = host.__costerlyObjectsMetricsCollapsed === false;
+        host.__costerlyObjectsMetricsCollapsed = !metricsCollapsed();
         applyMetricsView();
     }
     // Only reconcile the existing metrics subtree when its 1.5s progress

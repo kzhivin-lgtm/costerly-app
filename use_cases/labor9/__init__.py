@@ -5,8 +5,8 @@ import os
 
 # Existing estimates keep their original version on reopen. These families
 # describe the persisted material-plan checks introduced with each version.
-PILOT_VERSION = "labor10"
-RECHECK_VERSIONS = ("labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2", PILOT_VERSION)
+PILOT_VERSION = "labor10.1"
+RECHECK_VERSIONS = ("labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2", "labor10", PILOT_VERSION)
 REVIEW_VERSIONS = ("labor9.3", *RECHECK_VERSIONS)
 DOCUMENT_VERSIONS = ("labor9.2", *REVIEW_VERSIONS)
 

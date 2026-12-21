@@ -15,6 +15,7 @@ from streamlit.runtime.scriptrunner_utils.script_run_context import ThreadState
 
 from ui.layout import post_upload_title_html
 from ui.screen_transition import OBJECTS_MARKER_ID
+from use_cases.labor9 import preview_enabled
 from use_cases.proposal_basis import pricing_signature
 
 
@@ -126,8 +127,9 @@ def update_header(slots: ObjectsHeaderSlots, *, metrics_html: str, data: dict, e
         slots.title.markdown(project_header_html(project_title(data.get('project_name')), class_name='objects-estimation-header', marker_id=OBJECTS_MARKER_ID, align_mark_left=True), unsafe_allow_html=True)
     proposal_ready = bool(current_proposal_url(estimate_id, data))
     if slots.metrics is not None:
+        default_open = ' data-metrics-default-open="true"' if preview_enabled() else ""
         slots.metrics.html(
-            '<div class="objects-technical-metrics">'
+            f'<div class="objects-technical-metrics"{default_open}>'
             + metrics_html +
             '<button type="button" class="objects-metrics-toggle" aria-expanded="false" '
             'aria-label="Expand technical metrics"><span class="objects-metrics-chevron" aria-hidden="true"></span></button>'

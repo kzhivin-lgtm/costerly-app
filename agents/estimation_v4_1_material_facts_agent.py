@@ -64,6 +64,10 @@ class _BatchExtractionError(RuntimeError):
         self.diagnostics = [dict(item) for item in diagnostics]
 
 
+class RequestDeadlineExceeded(RuntimeError):
+    """The application stopped waiting while the provider thread was still active."""
+
+
 def _create_message_with_hard_timeout(client: Any, *, timeout_seconds: float, **kwargs: Any) -> Any:
     """Bound every V4.1 cloud request without sharing V3's call binding."""
     result: list[Any] = []
@@ -79,7 +83,7 @@ def _create_message_with_hard_timeout(client: Any, *, timeout_seconds: float, **
     request_thread.start()
     request_thread.join(timeout=max(0.0, timeout_seconds))
     if request_thread.is_alive():
-        raise RuntimeError(f"Estimation V4.1 material-facts request exceeded the {timeout_seconds:.0f}-second limit.")
+        raise RequestDeadlineExceeded(f"Estimation V4.1 material-facts request exceeded the {timeout_seconds:.0f}-second limit.")
     if failure:
         raise failure[0]
     if not result:

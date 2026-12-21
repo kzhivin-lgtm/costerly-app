@@ -62,6 +62,7 @@ def apply_objects_css() -> None:
             overflow-wrap: anywhere;
         }
 
+        .objects-cycle-metrics [data-call-state="error"] strong { color: #b42318; }
         .objects-cycle-metrics strong {
             color: var(--color-text);
         }

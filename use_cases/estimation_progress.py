@@ -66,11 +66,11 @@ def report_estimation_stage(callback, stage: str) -> None:
             logging.getLogger(__name__).exception("Could not report estimation stage %s", stage)
 
 
-def begin_estimate_progress(estimate_id: str, object_ids: list[str]) -> str:
+def begin_estimate_progress(estimate_id: str, object_ids: list[str], *, diagnostics=None) -> str:
     """Own one worker generation, rejecting late receipts from an older launch."""
     token = uuid4().hex
     with _LOCK:
-        _PROGRESS[estimate_id] = {"token": token, "active": True, "objects": {
+        _PROGRESS[estimate_id] = {"token": token, "active": True, "diagnostics": diagnostics, "objects": {
             oid: {"object_id": oid, "percent": ESTIMATION_STAGES["inputs_ready"], "status": "running",
                   "updated_at": datetime.now(UTC).isoformat()} for oid in object_ids
         }}
@@ -87,6 +87,16 @@ def set_estimate_stage(estimate_id: str, token: str, stage: str) -> None:
         for row in current["objects"].values():
             if row["status"] == "running" and percent > row["percent"]:
                 _advance_progress(row, percent, datetime.now(UTC))
+
+
+def active_diagnostics(company_id, run_id, estimate_id):
+    """Only expose the current estimate's aggregate metrics, never another tenant's trace."""
+    with _LOCK:
+        current = _PROGRESS.get(estimate_id) or {}
+        trace = current.get("diagnostics")
+    if trace and trace.scope == (company_id, run_id, estimate_id):
+        return trace.snapshot()
+    return None
 
 
 def finish_estimate_progress(estimate_id: str, token: str) -> None:
@@ -106,6 +116,7 @@ class EstimationCycle:
     worker_finished: bool = False
     worker_failed: bool = False
     cost_usd: float | None = None
+    diagnostics: dict | None = None
 
     def observe(self, now: float, *, ready_ids: list[str], all_terminal: bool) -> float:
         # A later render can show active work again. A historical ready frame

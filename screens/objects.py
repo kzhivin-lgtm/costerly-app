@@ -22,14 +22,14 @@ from ui import objects_workflow
 from ui.screen_transition import (
     OBJECTS_MARKER_ID,
 )
-from use_cases.labor9 import DOCUMENT_VERSIONS
+from use_cases.labor9 import DOCUMENT_VERSIONS, preview_enabled
 from use_cases.estimation import load_objects_estimation_data, refresh_objects_estimation_prices, load_object_detail_data
 from use_cases.estimation_runtime import submit_prepared_estimation_job
-from use_cases.estimation_parts_check_runtime import load_estimation_cycle_cost, load_parts_check
+from use_cases.estimation_parts_check_runtime import load_estimation_cycle_cost, load_parts_check, saved_cycle_metrics
 from use_cases.object_detail_runtime import submit_object_detail_prefetch
 from use_cases.final_approval import final_approval
 from ui.objects_workflow import pricing_signature
-from use_cases.estimation_progress import EstimationCycle, clear_estimate_progress, get_estimate_progress
+from use_cases.estimation_progress import EstimationCycle, active_diagnostics, clear_estimate_progress, get_estimate_progress
 from use_cases.proposal_pdf import load_estimate_proposal_urls
 from use_cases.project_suggestions import selected_project_id
 from db.supabase_client import get_supabase_client
@@ -173,6 +173,7 @@ def _consume_estimation_future() -> None:
         st.session_state.last_estimation_error = None
         if cycle and isinstance(result, dict) and result.get("estimate_id") == cycle_estimate_id:
             cycle.cost_usd = result.get("cost_usd")
+            cycle.diagnostics = result.get("diagnostics")
             cycle.worker_failed = (result.get("estimation") or {}).get("status") == "completed_with_failures"
         if estimate_id:
             st.session_state.setdefault("estimation_terminal_failures", {}).pop(
@@ -566,22 +567,32 @@ def _render_pricing_table(
                                 all_terminal=bool(rows) and len(ready_ids) + failed_count == len(rows))
     running = bool(cycle and cycle.total_seconds is None)
     cost_usd = cycle.cost_usd if cycle else None
-    if cost_usd is None and not running and estimate_id and run_id and company_id and rows and all(
-        objects_pricing.review_action_ready(row) for row in rows
+    staging = preview_enabled()
+    diagnostics = None
+    if staging and estimate_id and run_id and company_id:
+        diagnostics = getattr(cycle, "diagnostics", None) or active_diagnostics(company_id, run_id, estimate_id)
+    if cost_usd is None and not running and not diagnostics and estimate_id and run_id and company_id and rows and all(
+        objects_pricing.review_action_ready(row) or (staging and objects_pricing.row_status(row) == "failed")
+        for row in rows
     ):
         key = company_id, run_id, estimate_id
-        costs = st.session_state.setdefault("objects_saved_cycle_costs", {})
+        cache_key = "objects_saved_cycle_metrics" if staging else "objects_saved_cycle_costs"
+        costs = st.session_state.setdefault(cache_key, {})
         if key not in costs:
             try:
-                costs[key] = load_estimation_cycle_cost(
+                loader = saved_cycle_metrics if staging else load_estimation_cycle_cost
+                costs[key] = loader(
                     client=get_supabase_client(), company_id=company_id, run_id=run_id, estimate_id=estimate_id,
                 )
             except Exception:
-                costs[key] = None
-        cost_usd = costs[key]
+                costs[key] = (None, None) if staging else None
+        if staging:
+            cost_usd, diagnostics = costs[key]
+        else:
+            cost_usd = costs[key]
     metrics_html = objects_pricing.cycle_metrics_html(
         rows, elapsed=elapsed, ready_seconds=cycle.ready_seconds if cycle else {},
-        cost_usd=cost_usd, running=running,
+        cost_usd=cost_usd, running=running, diagnostics=diagnostics,
     ) if estimate_id else ""
     if header_slots is not None:
         metadata = st.session_state.get('file_review_data_cache', {}).get(str(run_id), {}).get('run') or {}
@@ -994,7 +1005,6 @@ def _render_objects_table_content(
     data = _data_with_progress(screen_state.data, estimate_id)
     plan = data.get("material_plan") or {}
     if plan.get("calculation_version") in DOCUMENT_VERSIONS:
-        from use_cases.labor9 import preview_enabled
         if preview_enabled():
             audit = plan.get("labor92_check") or {}
             label = "Labor " + plan["calculation_version"][5:]
@@ -1257,7 +1267,7 @@ def render_objects_screen(
         metadata = {**metadata, **(st.session_state.get('file_review_run_metadata') or {})}
     header_slots = objects_workflow.render_objects_header(
         objects_workflow.project_title(metadata.get('project_name')), render_header_controls,
-        show_metrics=st.session_state.get("_platform_access") is not None,
+        show_metrics=preview_enabled() or st.session_state.get("_platform_access") is not None,
     )
     # The File Review callback already populated visible seed rows. Queue
     # persistence only after the native destination header exists, so a click

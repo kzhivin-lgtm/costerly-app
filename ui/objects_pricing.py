@@ -265,7 +265,15 @@ def review_action_ready(row: dict[str, object]) -> bool:
     return not _is_project_cost_row(row) and _row_status(row) in {"completed", "review_required"}
 
 
-def cycle_metrics_html(rows, *, elapsed, ready_seconds, cost_usd, running):
+def _calculation_error_label(reason):
+    if isinstance(reason, str) and reason.startswith("http_") and reason[5:].isdigit():
+        return "HTTP " + reason[5:]
+    return {"deadline": "Time limit reached", "transport_timeout": "Network timeout",
+            "connection": "Connection error", "invalid_response": "Invalid response",
+            "incomplete_response": "Incomplete response"}.get(reason, "Request failed")
+
+
+def cycle_metrics_html(rows, *, elapsed, ready_seconds, cost_usd, running, diagnostics=None):
     """Render the Objects lap and the readiness of each visible project object."""
     def seconds(value):
         return "—" if value is None else f"{value:.1f}s"
@@ -280,6 +288,30 @@ def cycle_metrics_html(rows, *, elapsed, ready_seconds, cost_usd, running):
         f'<span title="Model cost for the whole Estimation cycle in US dollars">'
         f'TC <strong>{dollars(cost_usd)}</strong></span>',
     ]
+    if diagnostics:
+        phases = diagnostics.get("phases") or {}
+        errors = any(p.get("error") for p in phases.values())
+        active = any(p.get("running") for p in phases.values())
+        stage = diagnostics.get("stage")
+        if diagnostics.get("error") and not errors:
+            parts.append(f'<span data-call-state="error">{_escape(stage or "Calculation")} <strong>Failed</strong></span>')
+        elif stage and not active and not diagnostics.get("finished") and not errors:
+            parts.append(f'<span>Stage <strong>{_escape(stage)}</strong></span>')
+        for label in sorted(phases, key=lambda name: not phases[name].get("error")):
+            phase = phases[label]
+            value = seconds(phase.get("seconds"))
+            state = "done"
+            if phase.get("error"):
+                state = "error"
+                value = _calculation_error_label(phase["error"])
+                if phase.get("error_seconds") is not None:
+                    value += " · " + seconds(phase["error_seconds"])
+                if phase.get("running"):
+                    value += f' · {phase["running"]} running'
+            elif phase.get("running"):
+                state = "running"
+                value = f'{value} · {phase["running"]} running'
+            parts.append(f'<span data-call-state="{state}">{_escape(label)} <strong>{_escape(value)}</strong></span>')
     object_rows = sorted((row for row in rows if not _is_project_cost_row(row)), key=_object_key)
     for index, row in enumerate(object_rows, 1):
         ready = ready_seconds.get(_object_key(row)) if review_action_ready(row) else None

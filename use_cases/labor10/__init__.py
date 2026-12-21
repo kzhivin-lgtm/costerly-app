@@ -1,5 +1,6 @@
 """Labor 10 resolution shared by the staging worker and offline replay."""
 from base64 import b64decode
+from functools import partial
 
 from use_cases.labor9 import lab, runtime92
 from .resolution import preliminary, finalize
@@ -8,9 +9,13 @@ from use_cases.labor9.labor91 import geometry, pipeline
 VERSION = runtime92.VERSION
 
 
-def _stages(packets, images, readings, batch, *, workers):
+def _stages(packets, images, readings, batch, *, workers, diagnostics=None):
     drafts = {oid: preliminary(packet) for oid, packet in packets.items()}
+    if diagnostics:
+        diagnostics.checkpoint("Front + Blocks")
     initial = pipeline.run(drafts, images=images, readings=readings, workers=workers)
+    if diagnostics:
+        diagnostics.checkpoint("Geometry + Resolution")
     final = {}
     for oid, draft in drafts.items():
         stage = dict(initial[oid], packet=draft)
@@ -19,7 +24,12 @@ def _stages(packets, images, readings, batch, *, workers):
                               batch[oid]["pack"])
     # The document classifier and independent observations must see a consistent
     # revision. No inference in this second pass, no new or edited provider rows.
-    return final, pipeline.run(final, images=images, readings=readings, workers=workers)
+    if diagnostics:
+        diagnostics.checkpoint("Final Front + Blocks")
+    stages = pipeline.run(final, images=images, readings=readings, workers=workers)
+    if diagnostics:
+        diagnostics.checkpoint("Geometry + Parts")
+    return final, stages
 
 
 def _scope(entry, oid, company, *, document):
@@ -89,10 +99,10 @@ def validate_document(inputs, entries, company):
                     payload["object"]["quantity"]==pack["evidence"]["quantity"],"foreign input")
 
 
-def resolve_compiled(pdf, inputs, entries, compiled, images, company, previous=None):
+def resolve_compiled(pdf, inputs, entries, compiled, images, company, previous=None, *, diagnostics=None):
     """Resolve one frozen document, including a locally recompiled Review edit."""
     records = runtime92._resolve(pdf, inputs, entries, compiled, images, company, previous,
-                                 staged_resolution=_stages)
+                                 staged_resolution=partial(_stages, diagnostics=diagnostics))
     for oid, entry in entries.items():
         if previous and records[oid] is previous[oid]:
             continue

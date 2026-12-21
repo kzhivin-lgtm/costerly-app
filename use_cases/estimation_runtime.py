@@ -7,7 +7,7 @@ import logging
 from threading import Event, RLock
 from typing import Mapping, NamedTuple
 
-from use_cases.labor9 import DOCUMENT_VERSIONS, RECHECK_VERSIONS, REVIEW_VERSIONS
+from use_cases.labor9 import DOCUMENT_VERSIONS, RECHECK_VERSIONS, REVIEW_VERSIONS, preview_enabled
 from use_cases.estimation import start_estimation_for_run
 from use_cases.rfq_processing import apply_file_review_edits, save_file_review_run_metadata
 from agents.anthropic_adapter import DETECTION_PROMPT_VERSION
@@ -1247,12 +1247,17 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
             on_stage("materials_ready")
             return layout
 
+        from use_cases.estimation_diagnostics import CalculationTrace
+        diagnostics = CalculationTrace(estimate_id, run_id, company_id) if preview_enabled() else None
+        diagnostic_args = {"diagnostics": diagnostics} if diagnostics else {}
         stage = "parts_check"
         progress_token = None
         try:
-            progress_token = begin_estimate_progress(estimate_id, object_ids)
+            progress_token = begin_estimate_progress(estimate_id, object_ids, **diagnostic_args)
 
             def on_stage(completed_stage):
+                if diagnostics:
+                    diagnostics.checkpoint(completed_stage)
                 set_estimate_stage(estimate_id, progress_token, completed_stage)
 
             for object_id in object_ids:
@@ -1264,11 +1269,13 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
                 file_name=file_name, file_bytes=file_bytes, inputs=created_inputs, ocr_package=saved_ocr,
                 prepare_sheet_layout=prepare_sheet_layout, record_cost=record_parts_cost,
                 **({"labor92_user":labor92_user} if labor92_user else {}),
-                on_stage=on_stage,
+                on_stage=on_stage, **diagnostic_args,
             )
             if report is None:
                 raise RuntimeError("Parts Check did not produce a checked report")
             stage = "material_plan"
+            if diagnostics:
+                diagnostics.checkpoint("Pricing")
             for object_id in object_ids:
                 _set_object_progress(client, estimate_id=estimate_id, object_id=object_id,
                                      percent=90, label="building_project_material_plan")
@@ -1278,7 +1285,10 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
                 on_stage=on_stage,
             )
         except Exception as exc:
-            report_runtime_failure(f"estimation.{stage}", exc, rfq_run_id=run_id, estimate_id=estimate_id)
+            if diagnostics:
+                diagnostics.finish(type(exc).__name__)
+            report_runtime_failure(f"estimation.{stage}", exc, rfq_run_id=run_id, estimate_id=estimate_id,
+                                   **({"trace": diagnostics.runtime} if diagnostics else {}))
             _LOG.exception("Estimation failed at %s for estimate %s", stage, estimate_id)
             _mark_material_plan_failed(client, estimate_id=estimate_id, company_id=company_id,
                                        reason=f"{stage}_technical_failure")
@@ -1295,11 +1305,15 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
                                "failed_objects": {row["input_id"]: f"{stage}_technical_failure" for row in created_inputs}},
                 "estimation_version": version,
                 "cost_usd": cost_usd,
+                **({"diagnostics":diagnostics.snapshot()} if diagnostics else {}),
             }
         finally:
             if progress_token is not None:
                 finish_estimate_progress(estimate_id, progress_token)
+        if diagnostics:
+            diagnostics.finish()
         return {
+            **({"diagnostics":diagnostics.snapshot()} if diagnostics else {}),
             "estimate_id": estimate_id, "run_id": run_id, "shell": shell,
             "estimation": {"status": "completed" if snapshot["status"] == "planned" else "review_required",
                            "estimated_objects": len(created_inputs), "failed_objects": {}},

@@ -1,6 +1,6 @@
 """Staging-only document runner behind the existing durable estimate worker."""
 import base64
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from copy import deepcopy
 from . import group_review as review, artifacts, front_ai
 from math import isfinite
@@ -127,7 +127,7 @@ def _settle_changes(resolve,compiled,changes,records,checks):
     return updated
 
 
-def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke, on_stage=None, output=None):
+def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke, on_stage=None, output=None, diagnostics=None):
     """Keep PDF access on this thread. Worker threads never read session state."""
     cards = _cards(inputs,company,run,registry,lab.digest(pdf.read_bytes()))
     batch, images, signatures, jobs, raw, compiled = {}, {}, {}, {}, {}, {}
@@ -136,6 +136,10 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         try:
             for oid,card in cards.items():
+                # Stop scheduling new items after a required request failed.
+                for submitted in jobs.values():
+                    if submitted.done() and submitted.exception() is not None:
+                        submitted.result()
                 (pack,meta), = detection_input.build(registry,[card],pdf,company=company,run=run)
                 meta["ocr_event_id"] = event_id
                 body = preview.request(pack,meta)
@@ -146,9 +150,14 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
                 images[oid] = {m["view"]:base64.b64decode(m["png"],validate=True) for m in pack["media"]}
                 batch[oid] = dict(scope=dict(company=company,run=run,user=user,item=oid,quantity=card["quantity"]),
                                   meta=meta,pack=pack,native=native)
-            for oid, job in jobs.items():
+            owners = {job:oid for oid, job in jobs.items()}
+            for job in as_completed(owners):
+                oid = owners[job]
                 raw[oid] = job.result()
                 compiled[oid] = _compile(pdf,batch[oid],raw[oid],signatures[oid])
+            # Preserve the original document order regardless of response latency.
+            raw = {oid:raw[oid] for oid in cards}
+            compiled = {oid:compiled[oid] for oid in cards}
             for oid,job in visual_jobs.items():
                 batch[oid]["front_ai"] = job.result()
         finally:
@@ -157,7 +166,7 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
     report_estimation_stage(on_stage,"understanding_ready")
     from use_cases import labor10
     labor10.validate_document(inputs, batch, company)
-    records = labor10.resolve_compiled(pdf, inputs, batch, compiled, images, company)
+    records = labor10.resolve_compiled(pdf, inputs, batch, compiled, images, company, diagnostics=diagnostics)
     report_estimation_stage(on_stage,"inventory_ready")
     objects = {k:item["objects"][k] for k,(_,item,_) in records.items()}
     checks, changes = {}, {}
@@ -203,7 +212,8 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
                         checks[oid].update(pending=True,error=type(exc).__name__)
     if changes:
         def resolve_changes(candidate, previous):
-            return labor10.resolve_compiled(pdf, inputs, batch, candidate, images, company, previous)
+            return labor10.resolve_compiled(pdf, inputs, batch, candidate, images, company, previous,
+                                            diagnostics=diagnostics)
         records = _settle_changes(resolve_changes,compiled,changes,records,checks)
     for oid,(_,item,_) in records.items():
         obj = item["objects"][oid]

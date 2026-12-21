@@ -11,11 +11,13 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 from threading import RLock
+from time import perf_counter
 from uuid import uuid4
 
 from db.repositories import insert_agent_usage_event, insert_agent_usage_events
 from observability.runtime import report_runtime_failure
-from use_cases.labor9 import DOCUMENT_VERSIONS
+from use_cases.labor9 import DOCUMENT_VERSIONS, PILOT_VERSION
+from use_cases.estimation_diagnostics import transport_reason
 from use_cases.estimation_artifacts import _upload_immutable_artifact, download_evidence_artifact
 from use_cases.estimation_detection_context_v7 import build_context
 from use_cases.estimation_originals import ORIGINALS_BUCKET
@@ -25,6 +27,10 @@ OPERATION = "estimation_v9_parts_check"
 _LOCK = RLock()
 _RUNNING = set()
 _LOG = logging.getLogger(__name__)
+
+
+STANDARD_LIMIT_SECONDS = 120
+UNDERSTANDING_LIMIT_SECONDS = 180
 
 
 class PartsCheckRequestError(RuntimeError):
@@ -61,19 +67,47 @@ def _source_event(client, company_id, run_id, *, before=None):
     raise ValueError("Published Detection evidence is unavailable")
 
 
-def _request_provider(company_id, run_id, estimate_id, file_name, usage_events, *, version=VERSION):
+def _request_provider(company_id, run_id, estimate_id, file_name, usage_events, *, version=VERSION,
+                      diagnostics=None):
     from anthropic import APIError
     from agents.anthropic_adapter import build_agent_usage_event, extract_text_from_claude_response, get_anthropic_client
     from agents.estimation_v4_1_material_facts_agent import _create_message_with_hard_timeout, _json_object
 
-    anthropic = get_anthropic_client().with_options(timeout=120, max_retries=0)
+    source = get_anthropic_client()
+    standard = source.with_options(timeout=STANDARD_LIMIT_SECONDS, max_retries=0)
+    understanding = (source.with_options(timeout=UNDERSTANDING_LIMIT_SECONDS, max_retries=0)
+                     if version == PILOT_VERSION else None)
 
     def invoke(stage, request, validate):
+        extended = understanding is not None and stage.startswith("labor93_understanding:")
+        client, limit = ((understanding, UNDERSTANDING_LIMIT_SECONDS) if extended
+                         else (standard, STANDARD_LIMIT_SECONDS))
+        start = perf_counter()
+        if diagnostics:
+            diagnostics.request_started(stage, limit, request["model"])
+        try:
+            result = send(client, limit, stage, request, validate)
+        except Exception as exc:
+            reason = exc.reason if isinstance(exc, PartsCheckRequestError) else type(exc).__name__
+            if isinstance(exc, PartsCheckRequestError):
+                exc.limit_seconds = limit
+                exc.elapsed_seconds = round(perf_counter()-start,3)
+            if diagnostics:
+                diagnostics.request_finished(stage, reason)
+            raise
+        if diagnostics:
+            diagnostics.request_finished(stage)
+        return result
+
+    def send(anthropic, limit, stage, request, validate):
         started = datetime.now(UTC).isoformat()
         try:
-            response = _create_message_with_hard_timeout(anthropic, timeout_seconds=120, **request)
+            response = _create_message_with_hard_timeout(anthropic, timeout_seconds=limit, **request)
         except (APIError, RuntimeError) as exc:
-            raise PartsCheckRequestError(stage, type(exc).__name__, usage_unavailable=True) from exc
+            reason = transport_reason(exc) if version == PILOT_VERSION else type(exc).__name__
+            raise PartsCheckRequestError(stage, reason, usage_unavailable=True) from exc
+        if diagnostics:
+            diagnostics.response_received(stage, response.stop_reason)
         event = build_agent_usage_event(
             agent_name="estimation", operation="estimation_v9_parts_check_request",
             company_id=company_id, run_id=run_id, file_name=file_name, object_id=None, object_name=None,
@@ -128,9 +162,10 @@ def _request_cost_usd(usage_events, *, usage_unavailable):
     return fsum(costs)
 
 
-def load_estimation_cycle_cost(*, client, company_id, run_id, estimate_id):
+def load_estimation_cycle_cost(*, client, company_id, run_id, estimate_id, reports=None):
     """Recover the cost of the displayed estimate from persisted usage."""
-    reports = _reports(client, company_id, run_id, estimate_id)
+    if reports is None:
+        reports = _reports(client, company_id, run_id, estimate_id)
     if not reports or reports[0]["status"] != "succeeded":
         return None
     raw = reports[0].get("raw_usage") or {}
@@ -146,6 +181,23 @@ def load_estimation_cycle_cost(*, client, company_id, run_id, estimate_id):
         .eq("raw_usage->>estimate_id", estimate_id).execute().data or []
     )
     return _request_cost_usd(events, usage_unavailable=False) if events else None
+
+
+def saved_cycle_metrics(*, client, company_id, run_id, estimate_id):
+    """Use the same company-scoped receipt as the cost. Never load provider responses."""
+    reports = _reports(client, company_id, run_id, estimate_id)
+    cost = load_estimation_cycle_cost(client=client, company_id=company_id, run_id=run_id,
+                                      estimate_id=estimate_id, reports=reports)
+    raw = (reports[0].get("raw_usage") or {}) if reports else {}
+    trace = raw.get("diagnostics")
+    if trace:
+        # The receipt closes before downstream price allocation and cannot time the whole job.
+        trace = dict(trace, finished=True, stage=None)
+    elif raw.get("request_stage"):
+        from use_cases.estimation_diagnostics import REQUESTS
+        name = REQUESTS.get(raw["request_stage"].partition(":")[0], "Model")
+        trace = dict(finished=True, phases={name: dict(error=raw.get("request_error") or "unknown")})
+    return cost, trace
 
 
 def _artifact_prefix(company_id, run_id, estimate_id):
@@ -192,13 +244,13 @@ def _write_source_pdf(path, file_name, file_bytes):
 
 
 def run_parts_check_for_estimate(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inputs, ocr_package,
-                                 prepare_sheet_layout=None, record_cost=None, on_stage=None, labor92_user=None):
+                                 prepare_sheet_layout=None, record_cost=None, on_stage=None, labor92_user=None, diagnostics=None):
     """Return the saved report to the same estimate worker that will price it."""
     key = (company_id, run_id, estimate_id)
     with _running_report(key, exclusive=bool(labor92_user)):
         return _run(client=client, estimate_id=estimate_id, run_id=run_id, company_id=company_id,
                     file_name=file_name, file_bytes=file_bytes, inputs=inputs, ocr_package=ocr_package,
-                    prepare_sheet_layout=prepare_sheet_layout, record_cost=record_cost, on_stage=on_stage, labor92_user=labor92_user)
+                    prepare_sheet_layout=prepare_sheet_layout, record_cost=record_cost, on_stage=on_stage, labor92_user=labor92_user, diagnostics=diagnostics)
 
 
 def _store_report(client, *, report, company_id, run_id, estimate_id):
@@ -211,7 +263,7 @@ def _store_report(client, *, report, company_id, run_id, estimate_id):
 
 
 def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inputs, ocr_package,
-         prepare_sheet_layout=None, record_cost=None, on_stage=None, labor92_user=None):
+         prepare_sheet_layout=None, record_cost=None, on_stage=None, labor92_user=None, diagnostics=None):
     version = VERSION
     if labor92_user:
         from use_cases.labor9.runtime92 import VERSION as version
@@ -241,6 +293,8 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
             if record_cost is not None:
                 record_cost(0.0)
             return cached
+        if diagnostics:
+            diagnostics.checkpoint("Load evidence")
         detection = _source_event(client, company_id, run_id)
         registry = None
         references = [row["input_payload"].get("evidence", {}).get("cycle_facts_ref") for row in inputs]
@@ -265,9 +319,10 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
         if labor92_user:
             from use_cases.labor9.runtime92 import build_report
             report = build_report(output=folder / "output", pdf=pdf, registry=registry, inputs=inputs, company=company_id,
+                                  diagnostics=diagnostics,
                                   run=run_id, user=labor92_user, event_id=detection["id"], on_stage=on_stage,
                                   invoke=_request_provider(company_id, run_id, estimate_id, file_name,
-                                                           usage_events, version=version))
+                                                           usage_events, version=version, diagnostics=diagnostics))
         else:
             from tools.probe_estimation_v9 import run_parts_check
             context = build_context(inputs=inputs, event=detection, ocr_package=ocr_package,
@@ -275,7 +330,8 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                                     **({"registry_snapshot": registry} if registry is not None else {}))
             report = run_parts_check(pdf=pdf, detection_context=context, output=folder / "output",
                                      inputs=inputs, on_stage=on_stage, request_provider=_request_provider(
-                                         company_id, run_id, estimate_id, file_name, usage_events))
+                                         company_id, run_id, estimate_id, file_name, usage_events,
+                                         **({"diagnostics": diagnostics} if diagnostics else {})))
         if labor92_user:
             usage_unavailable = any(o["labor93_review"].get("cost_unknown") for o in report["objects"].values())
             details["estimation_version"] = version
@@ -297,6 +353,8 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                 report_runtime_failure("parts_check.sheet_layout", exc, rfq_run_id=run_id, estimate_id=estimate_id)
                 _LOG.exception("Could not prepare the CNC layout for estimate %s", estimate_id)
         stage = "publish_parts_check"
+        if diagnostics:
+            diagnostics.checkpoint("Save Parts")
         if (facts := report.get("cycle_facts")) is not None:
             from use_cases.cycle_facts.registry import validate_scope
             validate_scope(facts, company_id=company_id, run_id=run_id, source_sha256=original_sha256)
@@ -319,11 +377,14 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
         if stage == "version_conflict":
             # A refused request must not shadow an existing successful receipt.
             raise
-        report_runtime_failure(f"parts_check.{stage}", exc, rfq_run_id=run_id, estimate_id=estimate_id)
+        report_runtime_failure(f"parts_check.{stage}", exc, rfq_run_id=run_id, estimate_id=estimate_id,
+                               **({"trace": diagnostics.runtime} if diagnostics else {}))
         details.update(failure_stage=stage, error_type=type(exc).__name__)
         if isinstance(exc, PartsCheckRequestError):
             usage_unavailable = exc.usage_unavailable
-            details.update(request_stage=exc.stage, request_error=exc.reason)
+            details.update(request_stage=exc.stage, request_error=exc.reason,
+                           request_limit_seconds=getattr(exc, "limit_seconds", None),
+                           request_elapsed_seconds=getattr(exc, "elapsed_seconds", None))
         _LOG.warning("Parts Check %s failed for run %s: %s", stage, run_id, exc if isinstance(
             exc, PartsCheckRequestError) else type(exc).__name__)
     finally:
@@ -333,6 +394,10 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
     if record_cost is not None:
         record_cost(cost_usd)
     details["request_cost_usd"] = cost_usd
+    if diagnostics:
+        details["diagnostics"] = diagnostics.snapshot()
+        if status != "succeeded":
+            details["diagnostics"]["error"] = details.get("error_type", "failed")
     # The status makes the report discoverable. Publish it independently of model metrics.
     insert_agent_usage_event(client, {
         "company_id": company_id, "run_id": run_id, "file_name": file_name, "agent_name": "estimation",

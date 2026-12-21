@@ -406,6 +406,9 @@ Overhead children follow the same axis. This supersedes former framed native
 CNC/assembly/Elements details and the44px Overhead child inset only.
 Project technical Dashboard starts collapsed; the existing local toggle and
 chosen state survive progress-fragment replacement without new reads/reruns.
+From Labor 10.1, staging alone opens the same dashboard by default for all
+signed-in Project users. Show model phases, elapsed times and sanitized error
+codes there. Estimate access and the production staff rule stay unchanged.
 Project lower explanatory notes use italic. Primary/secondary action roles,
 18/26px Object amounts and other accepted behavior remain unchanged.
 [Scope and verification](LABOR_V4_6_UNIFORM_DETAILS_2026_11_30.md).
