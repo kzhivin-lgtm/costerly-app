@@ -96,6 +96,8 @@ def extract(doc,pack,prov,*,edge_views=None,stroke_views=None):
             inside=clip.contains(bounds)
             if not inside and not (len(items)==2 and clip.intersects(bounds)):continue
             l,t,r,b=rect=tuple(round(x,2) for x in bounds)
+            if len(items)==1 and items[0][0]=="l" and 1<r-l<6 and abs((r-l)-(b-t))<.2:
+                slashes.add((round((l+r)/2,2),round((t+b)/2,2)))
             if len(items)==2 and 1<r-l<6 and abs((r-l)-(b-t))<.2 and all(q[0]=='l' for q in items):
                 a,mid,n,c=[pdf.Point(p)*transform for q in items for p in q[1:3]]
                 if (abs(a.x-c.x)>r-l-.1 and abs(a.y-c.y)>b-t-.1
@@ -313,10 +315,3 @@ def refine(base,views):
         active['unresolved']=[x for x in active['unresolved'] if x!='corner_detail_owner']
     lab.require(dims==base['effective']['dimensions'] and not result['ready_for_blocks'],'no inferred sizes as input')
     return result
-
-def evidence_for_item(pack,provenance,path):
-    lab.require(lab.snapshot_digest(pack)==provenance['package_sha256'],'package mismatch')
-    blob=path.read_bytes()
-    lab.require(lab.digest(blob)==provenance['source_sha256'],'wrong PDF')
-    with pdf.open(stream=blob,filetype='pdf') as doc:
-        return extract(doc,pack,provenance)

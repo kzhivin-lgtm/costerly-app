@@ -52,6 +52,10 @@ def test_group_review_uses_frozen_inputs_and_never_retries(sample,monkeypatch,tm
     source = json.loads(provider.messages.create.return_value.content[0].text)
     pdf = tmp_path/"drawing.pdf"
     pdf.write_bytes(blob)
+    # Exercise the correction path with a disputed measurement. Incomplete
+    # inputs alone no longer trigger a paid review.
+    monkeypatch.setattr(group_review, "conflicts",
+        lambda entry, obj: iter([dict(measurement="M01", reason="conflicting_measurement")]))
     seen, roles = [], []
     compile_packet = runtime92.preview.compile_packet
     def compile_spy(pdf,pack,meta,raw,*args,**kwargs):
@@ -86,7 +90,9 @@ def test_group_review_uses_frozen_inputs_and_never_retries(sample,monkeypatch,tm
     assert sorted(seen)==["labor93_review:1","labor93_understanding:one","labor95_front:one"] and seen[-1]=="labor93_review:1"
 
 
-def test_parallel_understanding_identity_and_single_group(sample,tmp_path):
+def test_parallel_understanding_identity_and_single_group(sample,tmp_path,monkeypatch):
+    monkeypatch.setattr(group_review, "conflicts",
+        lambda entry, obj: iter([dict(measurement="M01", reason="conflicting_measurement")]))
     _,_,blob,facts,provider,_ = sample
     pdf = tmp_path/"drawing.pdf"
     pdf.write_bytes(blob)

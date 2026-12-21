@@ -413,34 +413,6 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
     return report if status == "succeeded" else None
 
 
-def save_parts_sheet_layout(*, client, company_id, run_id, estimate_id, report, layout):
-    """Publish an additive revision of the saved Parts report without new recognition."""
-    rows = _reports(client, company_id, run_id, estimate_id)
-    if not rows or rows[0]["status"] != "succeeded":
-        raise ValueError("Parts Check is not ready for a layout revision")
-    details = rows[0]["raw_usage"]
-    current = json.loads(_read_report_payload(
-        client, company_id=company_id, run_id=run_id, estimate_id=estimate_id,
-        digest=details["report_sha256"],
-    ))
-    if current.get("sheet_layout") == layout:
-        return
-    if {k: v for k, v in current.items() if k != "sheet_layout"} != {
-        k: v for k, v in report.items() if k != "sheet_layout"
-    }:
-        raise ValueError("Parts Check changed while preparing the layout")
-    digest = _store_report(client, report={**current, "sheet_layout": layout},
-                           company_id=company_id, run_id=run_id, estimate_id=estimate_id)
-    timestamp = datetime.now(UTC).isoformat()
-    insert_agent_usage_event(client, {
-        "company_id": company_id, "run_id": run_id, "file_name": "",
-        "agent_name": "estimation", "operation": OPERATION, "model": "deterministic",
-        "prompt_version": VERSION, "status": "succeeded", "input_tokens": 0, "output_tokens": 0,
-        "started_at": timestamp, "finished_at": timestamp,
-        "raw_usage": {**details, "report_sha256": digest},
-    })
-
-
 def load_parts_check(*, client, company_id, run_id, estimate_id, include_payload=True):
     """Load only a report attached to this tenant's exact estimate and upload."""
     estimates = (client.table("rfq_estimates").select("estimate_id").eq("company_id", company_id)

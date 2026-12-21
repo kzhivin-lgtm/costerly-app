@@ -43,7 +43,7 @@ Use short cues and do not generate an extra face for a clearance.
 For every observation supply view, contour ID from that view (or empty string), box (empty
 array if contour supplied, otherwise tight integer [left,top,right,bottom] in 0..1000 relative
 to the original crop), role, layer, motion, label (printed label ID from this view or empty),
-and cue (short literal or visible evidence). Return observations only. Never invent dimensions,
+and cue (short literal or visible evidence, or empty). Return observations only. Never invent dimensions,
 quantities, scope or price. Use unresolved_front when the operation or face type is ambiguous."""
 
 
@@ -119,8 +119,8 @@ def validate(raw, maps):
             v = r["view"]
             lab.require(v in maps,"foreign source")
             frame = maps[v]
-            lab.require(r["role"] in ROLES and r["motion"] in MOTIONS and r["layer"] in LAYERS
-                        and r["cue"].strip(),"unsupported interpretation")
+            lab.require(r["role"] in ROLES and r["motion"] in MOTIONS and r["layer"] in LAYERS,
+                        "unsupported interpretation")
             region = r.get("box")
             if r["contour"]:
                 lab.require(r["contour"] in frame["boxes"] and region==[],"invalid contour")
@@ -143,9 +143,16 @@ def validate(raw, maps):
         except ValueError as exc:
             rejected.append(dict(index=index,reason=str(exc)))
     result = dict(observations=rows,rejected=rejected)
-    panels = {v:dict(refs=m["panel_labels"],boxes=m["boxes"]) for v,m in maps.items()
-              if m.get("panel_labels") and m["boxes"] and not any(
-                  r["view"]==v and r["motion"] not in ("unknown","fixed") for r in rows)}
+    panels = {}
+    for v, frame in maps.items():
+        local = [r for r in rows if r["view"]==v]
+        if not frame["boxes"] or any(r["motion"] not in ("unknown","fixed") for r in local):
+            continue
+        fixed = {r["contour"] for r in local if r["role"]=="fixed_panel"
+                 and r["layer"]=="Exterior" and r["motion"]=="fixed" and r["contour"]}
+        if frame.get("panel_labels") or (fixed == frame["boxes"].keys()
+                                         and all(r["role"]=="fixed_panel" for r in local)):
+            panels[v] = dict(refs=frame.get("panel_labels",[]),boxes=frame["boxes"])
     if panels:
         result["panel_contours"] = panels
     return result

@@ -7,7 +7,7 @@ from .understanding_layers import represent,separate_components
 from .spatial_structure import build
 from .physical_boundaries import analyze
 
-def run(pack,meta,raw,ref=None,left=(),*,source,projection_index=None):
+def run(pack,meta,raw,*,source,projection_index=None):
     from pathlib import Path
     from . import geometry_channels
     lab.require(lab.snapshot_digest(pack)==meta['package_sha256'],'wrong package')
@@ -77,7 +77,7 @@ def run(pack,meta,raw,ref=None,left=(),*,source,projection_index=None):
         z=dimension_sources.classify(z,pack['evidence'])
         local=(dict(profile='general',panels=[],scope=z['source_scope'],side_links=[],bindings={})
                if z.get('raster_only') else sr.signals(doc,pack,meta,z))
-        scope=sr.decide(local,ref)
+        scope=sr.decide(local)
         right=[]
         layout={} if z.get('raster_only') else z['effective']['layout'] or {}
         directions=pi.facing(doc,pack,meta,z) if layout else {}
@@ -93,7 +93,7 @@ def run(pack,meta,raw,ref=None,left=(),*,source,projection_index=None):
     if projection_index is not None and not z.get("raster_only"):
         from .cross_card import capture
         projection_index.update(capture(views,z,meta))
-    identities=pi.identify(list(left),right,z,rev,pack,dict(local=local))
+    identities=pi.identify(right,z,rev,pack,dict(local=local))
     layers=represent(pack,raw,z,rev,scope,identities)
     spatial=build(pack,z,views=views,layers=layers)
     return dict(layers=layers,resolution=z,scope=scope,identity=identities,review=rev,spatial=spatial,

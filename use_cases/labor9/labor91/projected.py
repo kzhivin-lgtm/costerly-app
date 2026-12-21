@@ -6,7 +6,7 @@ from use_cases.estimation_cb_geometry_parts import dimension
 
 
 def panel_stacks(g, blocks):
-    """Local panel caption + signed end span + full-height stack. No motion inferred."""
+    """Match the stack to one end of one body. No motion inferred."""
     proposals = {}
     for view, entry in g.get("panel_contours",{}).items():
         if any(f["view"]==view for b in blocks.values() for f in b["fields"].values()):
@@ -22,7 +22,7 @@ def panel_stacks(g, blocks):
                 continue
             for ref in depth["refs"]:
                 d = g["readings"].get(ref,{}).get("decision") or {}
-                if (d.get("status")=="confirmed" and d.get("basis")=="signed_axes"
+                if (d.get("status")=="confirmed"
                         and (not d.get("owner") or d["owner"]==owner.get("role"))
                         and d.get("view")==view and d.get("role")=="depth" and d.get("mm")==depth["mm"]):
                     owners.append((bid,depth,h))
@@ -174,7 +174,7 @@ def _paired_levels(image, box):
 
 
 def _open_levels(row, image):
-    """Repeated horizontal board edges inside one independently labelled open bay."""
+    """Count internal levels only, excluding the top and bottom of the case."""
     from io import BytesIO
     from PIL import Image
     import numpy as np
@@ -189,7 +189,8 @@ def _open_levels(row, image):
     edges=[(a,b,steps[a:b+1].mean()) for a,b in intervals((abs(steps)>12).mean(1)>.8)]
     levels=[]
     for (lo,_,a),(_,hi,b) in pairwise(edges):
-        if a>0>b and 2<=hi-lo<=.08*(right-left):
+        if (a>0>b and 2<=hi-lo<=.08*(right-left)
+                and lo>hi-lo and bottom-top-hi>hi-lo):
             levels.append(top+(lo+hi)/2)
     if len(levels)<3 or max(np.diff(levels))>1.5*min(np.diff(levels)):return []
     return levels
@@ -204,11 +205,10 @@ def shelf_bays(g, block, images):
     role = g["elements"][root]["role"]
     grouped=[c for c in g.get("front_components",()) if c["owner"]==root and c.get("basis")=="shelf_bank"]
     if not grouped and not block.get("fields"):
-        # A labelled bank can have measured strokes even when Front described
+        # A shelf bank can have measured strokes even when Front described
         # only some levels. Prefer the full region of this same physical child.
-        from .front_resolution import open_bank_label, _child_witness
+        from .front_resolution import _child_witness
         from .projection import pixels
-        labels = {ref:(v,box,t) for ref,v,box,t in g.get("evidence",{}).get("labels",())}
         for eid,e in g["elements"].items():
             if (e.get("parent") or (e.get("proposal") or {}).get("parent"))!=root:
                 continue
@@ -218,7 +218,7 @@ def shelf_bays(g, block, images):
             for k in e.get("source_observations",()):
                 obs=g["observations"][k]
                 v=obs["view"]
-                if v not in images or v not in g["frames"] or not open_bank_label(labels,v,""):
+                if v not in images or v not in g["frames"]:
                     continue
                 box=pixels(g["frames"][v],obs["box"],obs["unit"])
                 probe=dict(view=v,box=box,role="internal_shelf")
@@ -226,13 +226,13 @@ def shelf_bays(g, block, images):
                         and _child_witness(g,g["frames"],root,probe) and probe["element"]==eid):
                     grouped.append(probe)
         # The section itself may be the shelf bank. Restrict this to a
-        # uniquely labelled region with no competing child or second case.
+        # unique region with no competing child or second case.
         if not grouped:
             section=g["elements"][root]
             for key in section.get("source_observations",()):
                 obs=g["observations"][key]
                 v=obs["view"]
-                if (v not in images or v not in g["frames"] or not open_bank_label(labels,v,"")
+                if (v not in images or v not in g["frames"]
                         or section.get("scope")!="make" or section.get("possible_same_as")
                         or not any(c["view"]==v and c["owner"]==root and c["role"]=="internal_shelf"
                                    and not c.get("element") for c in g.get("front_components",()))):

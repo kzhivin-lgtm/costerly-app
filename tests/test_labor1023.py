@@ -178,9 +178,9 @@ def test_actionable_owner_conflict_focuses_source_instead_of_unrelated_accessory
            observations={"o":dict(view="face")})
     entry=dict(result=dict(stages=dict(packet=p)))
     obj=dict(parts=[{}],labor10_resolution=dict(questions=[]),
-             labor95_front=dict(observations=[dict(index=2,view="face",reason="scope_or_owner",
+             labor95_front=dict(observations=[dict(index=2,view="face",reason="conflicting_owner",
                   role="door",status="pending",contour="k")]),
-             composition_check=dict(gaps=[dict(reason="unresolved_front_observation",cause="scope_or_owner",
+             composition_check=dict(gaps=[dict(reason="unresolved_front_observation",cause="conflicting_owner",
                                                role="door",observation=2)]))
     assert group_review.focus_views(entry,obj)=={"face"}
     obj["composition_check"]["gaps"][0]["cause"]="competing_appearance"
@@ -431,6 +431,8 @@ def test_individual_front_readings_in_a_labelled_section_use_physical_board_coun
     assert not projected.shelf_bays(g,b,{"v":b"."})
     del g["elements"]["peer"]
     g["evidence"]["labels"]=[]
+    assert projected.shelf_bays(g,b,{"v":b"."})==result
+    g["front_components"]=[]
     assert not projected.shelf_bays(g,b,{"v":b"."})
 
 

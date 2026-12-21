@@ -115,8 +115,8 @@ An opening or clearance modifies the host, it is not another unit. Do not infer 
 from proportions alone. Use 'Front elevation' for both closed and interior elevations,
 differentiate by content. Separate explicitly different materials or openings.
 For measurements, list all M IDs exactly once. Group IDs only if element, role, status
-and basis all agree. A group of equivalent usable readings is usable. Never mark all
-readings of one value duplicate. Distinguish overall, section and component axes.
+and basis all agree. A group of equivalent usable readings is usable. Never list a primary ID again as its own duplicate. Never mark all
+readings of one value duplicate. Name overall width, height and depth explicitly where known. Distinguish overall, section and component axes.
 If a drawing explicitly splits a body into differently oriented sections, identify each
 section and its members. An overall dimension refers to the whole, not just one section.
 Keep basis empty for obvious assignments. For duplicates cite the primary ID, for exceptions

@@ -25,7 +25,7 @@ def test_two_passes_preserve_input_and_require_no_provider(sample, tmp_path):
     result = resolve_to_parts(pdf,[_input(facts)],batch,"company")["one"]
     packet = result["stages"]["packet"]
     assert batch == before
-    assert result["version"] == "labor10.2.3"
+    assert result["version"] == "labor10.3"
     assert packet["resolution"]["phase"] == "final"
     assert packet["resolution"]["preliminary"] != packet["sha256"]
     assert set(packet["resolution"]["initial"]) == set(packet["elements"])

@@ -136,10 +136,17 @@ def _envelope(g, block, fields, boxes, notes):
         return {}
     eid, = roots
     role = g["elements"][eid]["role"] or ""
+    # A disagreement is not an omitted size. Only an actual binding may
+    # supersede it, never a scale, stock depth, or construction assumption.
+    disputed = {d["axis"] for d in g["elements"][eid].get("declared",())
+                if d.get("status")=="conflicting"}
+    disputed.update(d["role"] for d in g["dimensions"].values()
+                    if d.get("element")==eid and d.get("role") and
+                    d.get("status") in ("conflicting","rejected"))
     width = _by_role(g, eid, "width", "body_span", "run_span", "plan_width", "zone_width")
     height = _by_role(g, eid, "height") or _height_chain(g, role)
     depth = _by_role(g, eid, "depth")
-    if not depth and family in CASEWORK and len(g["blocks"])==1:
+    if not depth and "depth" not in disputed and family in CASEWORK and len(g["blocks"])==1:
         from ..measured_case import depth_note
         labels = [(k,t) for k,v,_,t in g.get("evidence",{}).get("labels",[]) if v in boxes]
         note = depth_note(["p1 "+t for _,t in labels],{1})
@@ -176,12 +183,13 @@ def _envelope(g, block, fields, boxes, notes):
         else:
             notes.append("inconsistent_elevation_proportions")
     env = {axis:d for axis,d in (("width",width),("height",height),("depth",depth)) if d}
+    for axis in sorted(disputed & {"width","height","depth"}):
+        if env.get(axis,{}).get("basis")!="printed_dimension":
+            env.pop(axis,None)
+            notes.append("conflicting_"+axis)
     if family in CASEWORK and (len(env)==2 or (width and (boxes or fields))):
         for axis in ("width","height","depth"):
-            if axis not in env and not any(
-                    d.get("element")==eid and d.get("role")==axis
-                    and d.get("status") in ("conflicting","rejected")
-                    for d in g["dimensions"].values()):
+            if axis not in env and axis not in disputed:
                 mm, rule = _DEFAULT_DIMENSIONS_MM[axis]
                 env[axis] = dict(dimension(mm, "construction_assumption"), reason=rule)
                 notes.append(rule)

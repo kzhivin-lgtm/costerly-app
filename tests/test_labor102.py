@@ -28,8 +28,9 @@ def test_expand_preserves_source_rows_without_promoting_omissions():
 
 @pytest.mark.parametrize("ids", [[],["a","a"],["other"]])
 def test_expand_cannot_create_or_repeat_source_ids(ids):
-    with pytest.raises(ValueError):
-        lab.expand(response(ids),EVIDENCE)
+    rows = lab.expand(response(ids),EVIDENCE)["measurements"]
+    assert [r["id"] for r in rows] == ["a","b","c"]
+    assert [r["id"] for r in rows if r["status"]=="usable"] == (["a"] if "a" in ids else [])
 
 
 @pytest.mark.parametrize("parent", ["body","foreign","child"])

@@ -128,10 +128,10 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor10.2.3" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor10.3" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
     assert "local_replay" not in report and report["overlay_revision"]
-    assert events[0]["prompt_version"] == "labor10.2.3"
+    assert events[0]["prompt_version"] == "labor10.3"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))
@@ -148,7 +148,7 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     with pytest.raises(ValueError,match="another calculation version"):
         pc.run_parts_check_for_estimate(**dict(args,labor92_user=None))
     assert json.loads(pc.load_parts_check(**key)["payload"]) == restored
-    assert sorted(requests)==["labor93_review:1","labor93_understanding:one","labor95_front:one"] and requests[-1]=="labor93_review:1" and len(events)==1
+    assert sorted(requests)==["labor93_understanding:one","labor95_front:one"] and len(events)==1
     artifact.write_bytes(b"{}")
     with pytest.raises(ValueError,match="changed"):
         pc.load_parts_check(**key)

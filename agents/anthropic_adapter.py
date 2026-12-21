@@ -1236,6 +1236,12 @@ def _prepare_stream_request(
     return prepared, allowed_facts
 
 
+def _grammar_too_large(message: str) -> bool:
+    return any(fragment in message.casefold() for fragment in (
+        "compiled grammar is too large", "schema is too complex for compilation",
+    ))
+
+
 def create_claude_message_streamed(
     client: anthropic.Anthropic,
     *,
@@ -1351,9 +1357,7 @@ def create_claude_message_streamed(
                 {**receipt, "http_status": exc.status_code, "provider_request_id": exc.request_id},
                 schema,
             )
-            grammar_error = any(message in exc.message.casefold() for message in (
-                "compiled grammar is too large", "schema is too complex for compilation",
-            ))
+            grammar_error = _grammar_too_large(exc.message)
             if grammar_error and membership_stage in {"primary", "focused"}:
                 fallback_response, fallback_usage = retry_membership_with_smaller_grammar(
                     client, rejection, kwargs, max_stream_seconds=max_stream_seconds,
@@ -5835,6 +5839,37 @@ def run_detection_same_sheet_review(
     image_bytes: int,
 ) -> dict[str, Any]:
     pairs = {f"Q{index:03d}": pair for index, pair in enumerate(required_pairs, start=1)}
+    def compare(chunk):
+        return _same_sheet_answers(client, model, chunk, aliases, review_content, image_count, image_bytes)
+
+    try:
+        return compare(pairs)
+    except MembershipRequestRejected as exc:
+        from agents.detection_ordinary_membership import FOCUSED_LIMIT
+        if (exc.receipt.get("http_status") != 400 or exc.receipt.get("stage") != "same_sheet"
+                or not _grammar_too_large(str(exc)) or len(pairs) <= FOCUSED_LIMIT):
+            raise
+        rejection = exc.receipt
+
+    # The primary grouping request runs once. Reuse the complete visual context
+    # and the original global pair IDs in each bounded comparison request.
+    issued = list(pairs.items())
+    chunks = [dict(issued[i:i+FOCUSED_LIMIT]) for i in range(0,len(issued),FOCUSED_LIMIT)]
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        results = list(workers.map(compare, chunks))
+    complete = all(r["status"] == "complete" for r in results)
+    return {
+        "status": "complete" if complete else "invalid",
+        "required_pair_count": len(pairs),
+        "decisions": [row for r in results for row in r["decisions"]] if complete else [],
+        "request_finished_at": max(r["request_finished_at"] for r in results),
+        "request_timing": {"initial_rejection": rejection,
+                           "batches": [r["request_timing"] for r in results]},
+        "providers": [r["provider"] for r in results],
+    }
+
+
+def _same_sheet_answers(client, model, pairs, aliases, review_content, image_count, image_bytes):
     handoff = "Required pair list:\n" + "\n".join(
         f"{key} {aliases.get(left, left)} {aliases.get(right, right)}"
         for key, (left, right) in pairs.items()
@@ -14646,7 +14681,10 @@ def run_anthropic_detection_visual_registry_agent(
         *(entry["provider"] for entry in discovery_recovery_audit if "provider" in entry),
     ]
     if same_sheet_review is not None:
-        provider_call_usages.append(same_sheet_review["provider"])
+        if "providers" in same_sheet_review:
+            provider_call_usages.extend(same_sheet_review["providers"])
+        else:
+            provider_call_usages.append(same_sheet_review["provider"])
     if followup_provider is not None:
         provider_call_usages.append(followup_provider)
     provider_call_usages.extend(

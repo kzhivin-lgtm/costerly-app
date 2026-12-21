@@ -163,7 +163,7 @@ def test_mirror_backing_review_is_scoped_to_one_mount():
     assert not list(labor10._coverage_questions({},item))
 
 
-def test_only_actionable_conflicts_and_missing_parts_trigger_review():
+def test_only_actionable_conflicts_trigger_review():
     entry = dict(result=dict(stages=dict(packet=dict(readings={},assumptions={"stock": 18}))))
     item = dict(labor10_resolution=dict(questions=[]), composition_check=dict(complete=True),
                 labor95_front={}, production_check=dict(pending=[]))
@@ -172,9 +172,8 @@ def test_only_actionable_conflicts_and_missing_parts_trigger_review():
                    dict(composition_check=dict(complete=False)), dict(labor95_front=dict(error="timeout")),
                    dict(production_check=dict(pending=[0]))):
         assert not rt.review.needs_review(entry, dict(item, **change))
-    for change in (dict(labor10_resolution=dict(questions=[dict(reason="conflicting_envelope")])),
-                   dict(composition_check=dict(complete=False,gaps=[dict(reason="no_linked_part")]))):
-        assert rt.review.needs_review(entry, dict(item, **change))
+    assert rt.review.needs_review(entry,dict(item,labor10_resolution=dict(questions=[dict(reason="conflicting_envelope")])))
+    assert not rt.review.needs_review(entry,dict(item,composition_check=dict(complete=False,gaps=[dict(reason="no_linked_part")])))
 
 
 @pytest.mark.parametrize("targets", [[], ["second"]])
@@ -200,7 +199,7 @@ def test_staging_only_reviews_targeted_objects_and_keeps_document_order(sample, 
         return validate(json.loads(provider.messages.create.return_value.content[0].text))
     report = rt.build_report(pdf=pdf, registry=facts, inputs=rows, company="company",
                              run="run", user="user", event_id="event", invoke=invoke)
-    assert report["estimation_version"] == "labor10.2.3"
+    assert report["estimation_version"] == "labor10.3"
     assert reviewed == targets
     assert list(report["objects"]) == ["one","second"]
     assert report["objects"]["one"]["labor93_review"]["skipped"] == "no_actionable_conflict"

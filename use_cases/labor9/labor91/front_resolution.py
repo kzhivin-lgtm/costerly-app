@@ -6,7 +6,7 @@ from ..lab import require
 from ..concepts import FRONT, OPEN_SHELF
 from ..source_requirements import hook_caption, terms, tray_specification, PIECES
 from ..routing_evidence import kind
-from .enrichment import area, intersection, same, DOORTEXT, DRAWER
+from .enrichment import area, intersection, same, DRAWER
 from .layers import assembly
 from .motion import DOOR_MOTIONS, NEGATIVE
 from .projection import pixels
@@ -102,7 +102,7 @@ def _child_witness(data, frames, owner, row):
     """An independently located contour may confirm a child, never a whole product."""
     pattern={"door":FRONT, "drawer":DRAWER, "pull_out_shelf":r"pull.?out|выдвиж|נשלף",
              "internal_shelf":r"shel(?:f|ves)|полк|מדף", "rail":r"rod|rail|штанг|מוט"}.get(row["role"])
-    if not pattern or (row["role"]=="door" and not row["contour"]):return
+    if not pattern:return
     candidates=[]
     for eid,e in data["elements"].items():
         claim=e.get("proposal") or {}
@@ -122,7 +122,7 @@ def _child_witness(data, frames, owner, row):
             region = data["observations"][key]
             if region["view"]!=row["view"]:continue
             if row["view"] not in frames:
-                if row["label"]:candidates.append(eid)
+                candidates.append(eid)
                 break
             z=pixels(frames[row["view"]],region["box"],region["unit"])
             if not z:continue
@@ -340,11 +340,6 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                     row["reason"]="conflicting_motion"
                     continue
                 if f["status"]!="conflict" and f["role"]=="unresolved_front" and role in ("door","drawer"):
-                    # A caption outside a measured cell cannot authorize a drawer.
-                    # Keep the field for the independent opening-mark classifier.
-                    if role=="drawer" and any(k[0]=="registered_cell" for k in f["sources"]):
-                        row["reason"]="drawer_without_local_caption"
-                        continue
                     f.update(role=role,status="assumed")
                 if f["motion"]=="unknown" and row["motion"] in DOOR_MOTIONS and f["role"]=="door":
                     f["motion"]=row["motion"]
@@ -369,8 +364,8 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                 continue
         if (role=="open_shelf" and len(roots)==1 and row["motion"]=="fixed" and not row["contour"]
                 and data["islands"][v] in ("Side view", "Front elevation", "Rear view")
-                and (caption:=open_bank_label(labels,v,row["label"]))
                 and box[3]-box[1]>.5*frames[v]["height"]):
+            caption=open_bank_label(labels,v,row["label"]) or ""
             owner, = roots
             probe=dict(row,role="internal_shelf")
             if _child_witness(data,frames,owner,probe):
@@ -428,20 +423,19 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                 or role=="drawer" and row["motion"] in DOOR_MOTIONS):
             row["reason"]="adapter_or_motion"
             continue
-        # An inherited child already identifies the work. Only an orphaned
-        # contour needs interpretation from a local caption or a routed field.
-        caption = labels.get(row["label"])
-        direct = False
-        if caption and caption[0]==v:
-            z = pixels(frames[v],caption[1],"relative_1000")
-            rx = {"door":DOORTEXT,"drawer":DRAWER,"open_shelf":r"shelf|полк|מדף",
-                  "pull_out_shelf":r"pull.out|выдвиж|נשלף"}[role]
-            direct = bool(z and intersection(z,box)>.5*area(z) and re.search(rx,caption[2],re.I)
-                          and not re.search(NEGATIVE,caption[2],re.I))
+        # A scoped Front observation may be a box or a contour. Its owner,
+        # layer and motion must agree, irrespective of annotation style.
         child = row.get("element") or _child_witness(data,frames,owner,row)
-        if not child and not (row["contour"] and (direct or
-                len(owners)==1 and assembly(data,next(iter(owners)))==owner)):
-            row["reason"]="unverified_contour_or_role"
+        if not child and owners and not (len(owners)==1 and assembly(data,next(iter(owners)))==owner):
+            row["reason"]="conflicting_owner"
+            continue
+        # A body explicitly described as open and a door covering it disagree.
+        # A separately located leaf in a mixed unit is a different component.
+        proposal = data["elements"][owner].get("proposal") or {}
+        if role=="door" and not child and not owners and any(
+                re.search(OPEN_SHELF,proposal.get(key,"").replace("_"," "),re.I)
+                for key in ("name","kind")):
+            row["reason"]="conflicting_interpretation"
             continue
         layer = data["view_content"][v]
         if (layer in ("Interior","Exterior") and row["layer"] not in (layer,"Unknown")

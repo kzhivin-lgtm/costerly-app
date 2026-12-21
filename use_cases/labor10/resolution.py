@@ -7,6 +7,7 @@ import re
 from PIL import Image
 
 from use_cases.labor9 import lab, understanding_handoff as handoff
+from use_cases.labor9.element_resolution import assigned_axis
 from use_cases.labor9.labor91.enrichment import area, intersection
 from use_cases.labor9.labor91.projection import pixels
 from .witnesses import cabinets, center, drawing, near, single_value
@@ -47,13 +48,13 @@ def preliminary(packet):
         kind=next((k for k,rx in KINDS.items() if re.search(rx,title,re.I)),None)
         if not kind:
             continue
-        # Plain printed depth annotations are not spans. A naked number with
-        # a proposed role, an offset or a radius cannot become a depth here.
+        # A direct, assigned numeric reading needs no second depth caption.
         notes=[mid for mid,r in p["readings"].items() if r["proposal"]["element"]==eid
                and r["proposal"]["status"] in ("usable","duplicate")
                and r["decision"]["status"] in ("unresolved","duplicate")
-               and r["source_mm"] and r["source_mm"]>0 and DEPTH.search(r["literal"])
-               and DEPTH.search(r["proposal"]["role"])]
+               and r["source_mm"] and r["source_mm"]>0
+               and assigned_axis(r["proposal"]["role"])=="depth"
+               and (DEPTH.search(r["literal"]) or re.fullmatch(r"\d+(?:[.,]\d+)?",r["literal"]))]
         claims[eid]=dict(kind=kind,notes=notes,observations=e["source_observations"],
                          prior=dict(scope=e["scope"],role=e["role"]))
     # A provisional identity survives even when no manufacturing rule is available.
@@ -263,7 +264,25 @@ def _attach(p,eid,m):
     role=m["kind"]+"."+eid
     v=m["view"]
     ref="resolved."+eid
-    lab.require(ref not in p["observations"],"duplicate instance")
+    if ref in p["observations"]:
+        p["resolution"]["questions"].append(dict(element=eid,reason="conflicting_instance"))
+        return
+    # Preflight all axes before changing this instance or any source owner.
+    changes=[]
+    for axis in ("width","depth","height","thickness"):
+        if axis not in m:
+            continue
+        refs=_sources(p,m["notes"] if axis=="depth" else [m[axis]["mid"]])
+        value=m["depth"] if axis=="depth" else m[axis]["mm"]
+        key=role+"."+axis
+        existing=p["dimensions"].get(key)
+        if (not refs or any(p["readings"][mid]["source_mm"]!=value for mid in refs)
+                or existing and (existing.get("element")!=eid or existing.get("mm")!=value
+                                 or existing.get("status")!="confirmed")):
+            p["resolution"]["questions"].append(dict(element=eid,reason="conflicting_envelope",refs=refs))
+            return
+        if not existing:
+            changes.append((axis,refs,value,key))
     p["observations"][ref]=dict(kind="registered_bounds",view=v,page=p["views"][v]["page"],
                                 box=m["box"],unit="package_pixels",relation="measured")
     e.update(role=role,scope="make",existence="confirmed",purpose="confirmed",
@@ -273,17 +292,9 @@ def _attach(p,eid,m):
     p["pending"]["claims"]=[x for x in p["pending"]["claims"] if x!=eid]
     if m["kind"]=="worktop":
         p["spatial"]["zones"][role]=dict(kind="surface_region",element=eid,view=v,box=m["box"])
-    for axis in ("width","depth","height","thickness"):
-        if axis not in m:
-            continue
-        refs=m["notes"] if axis=="depth" else [m[axis]["mid"]]
-        refs=_sources(p,refs)
-        value=m["depth"] if axis=="depth" else m[axis]["mm"]
-        key=role+"."+axis
-        lab.require(key not in p["dimensions"],"duplicate dimension")
+    for axis,refs,value,key in changes:
         for mid in refs:
             r=p["readings"][mid]
-            lab.require(r["source_mm"]==value,"foreign dimension value")
             if r["decision"].get("basis")=="registered_span" and r["decision"].get("role")==axis:
                 prior=r["decision"]
                 owners=set(prior.get("owners",[]))|{role}

@@ -44,13 +44,6 @@ def hatch(points,box):
     peaks=[list(k) for k,n in counts.most_common(20) if n>.09*len(sample)]
     return dict(density=round(density,5),peaks=peaks) if len(peaks)>=6 else None
 
-def similar(a,b):
-    if not a or not b:return False
-    # Require several recurring displacements, not just a sparse grey area.
-    def coverage(x,y):
-        return sum(any(abs(u-i)<=1 and abs(v-j)<=1 for i,j in y) for u,v in x)/len(x)
-    return min(coverage(a['peaks'],b['peaks']),coverage(b['peaks'],a['peaks']))>=.5
-
 def drawing_frame(pg,reg):
     """Return the transformed clip and the same native-to-crop rotation as extract."""
     import pymupdf as pdf
@@ -95,20 +88,6 @@ def frame(doc,pack,meta,v):
         panels.append(dict(ref=fid,view=v,box=list(rect),text=text,hatch=hatch(dots,rect)))
     return panels,sorted(quads),dots
 
-def build_reference(doc,pack,meta,reference,prior):
-    # Explicitly named reference only. Never propagate another item's 'likely' decision.
-    lab.require(lab.snapshot_digest(pack)==meta['package_sha256']==reference['source'],'foreign reference')
-    lab.require(all(meta[k]==prior[k] for k in ['company','run','source_sha256','registry_sha256'])
-                and meta['object']!=prior['object'],'not a distinct mark in the same source')
-    ev=pack['evidence']
-    lab.require(reference['effective']['wall_cladding'] and any(wall(s) for s in title_lines(ev)),'not a confirmed cladding exemplar')
-    panels=[]
-    for m in pack['media']:
-        if m.get('projection_hint')!='elevation':continue
-        rows,_,_=frame(doc,pack,meta,m['view'])
-        panels.extend(x for x in rows if x['hatch'])
-    return dict(mark=meta['object'],source=meta['source_sha256'],package=meta['package_sha256'],examples=panels)
-
 def signals(doc,pack,meta,base):
     lab.require(lab.snapshot_digest(pack)==meta['package_sha256']==base['source'],'foreign target')
     ev=pack['evidence'];layout=base['effective']['layout'];vec=base['vector_evidence']
@@ -150,20 +129,6 @@ def signals(doc,pack,meta,base):
                 titles=list(title_lines(ev)),notes=[s for s in ev['sheet_text'] if wall(s)]+
                 [text for _,_,_,text in ev['labels'] if wall(text) and re.search(NEGATIVE+'|'+POSITIVE+'|'+OTHER,text,re.I)])
 
-def analogies(current,ref):
-    if not ref:return [],[]
-    lab.require(ref['source']==current['source'] and ref['mark']!=current['mark'],'cross-document match')
-    examples=ref['examples']
-    matches=[];controls=[]
-    for item in current['panels']:
-        peers=[q['ref'] for q in examples if wall(item['text']) and wall(q['text']) and similar(item['hatch'],q['hatch'])]
-        if peers:matches.append(dict(zone=item['zone'],view=item['view'],ref=item['ref'],examples=peers))
-    for door in current['controls']:
-        if any(similar(door['hatch'],q['hatch']) for q in examples):controls.append(door['front'])
-    return matches,controls
-
-# This stage assesses supply evidence, not price or approval. A match with another mark
-# is corroboration only. A location label or generic finish cannot authorize supply.
 NEGATIVE=r'לא\s+כולל|לא\s+לביצוע|ע["״”]?י\s+אחר|קיי[םמת]|מחוץ\s+להצעה|\bby others\b|\bexisting\b|\bexcluded\b|not (?:in scope|included)|не вход|не включ|существующ|другим подрядчиком'
 POSITIVE=r'כולל\s+(?:את\s+)?חיפוי|לביצוע\s+(?:ה)?נגר|supply and install|includes? wall (?:cladding|panell?ing)|включить|входит в заказ|изготовить'
 OTHER=r'(?:see item|under item|отдельн\w* позици|см\. позиц|לפי פריט|ראה פריט|פריט נפרד)'
@@ -181,7 +146,7 @@ def text_scope(obs):
             for clause in re.split(r'[;\n]',line):evidence(clause,flag)
     return sorted(set(positive)),sorted(set(negative))
 
-def decide(obs,ref=None):
+def decide(obs):
     if obs.get('profile')=='general':
         zones={}
         for p in obs['panels']:
@@ -189,7 +154,6 @@ def decide(obs,ref=None):
             if zone:zones.setdefault(zone,dict(status='included',refs=[]))['refs'].append(p['ref'])
             else:zones[p['ref']]=dict(status='review',view=p['view'])
         return dict(zones=zones,scope=obs['scope'],ready_for_blocks=False)
-    matches,also_doors=analogies(obs,ref)
     positive,negative=text_scope(obs)
     verdicts={}
     for zone in ('above_joinery','beside_library'):
@@ -199,7 +163,6 @@ def decide(obs,ref=None):
         signals=[]
         if local:signals.append('local_wall_callout')
         if len(views)>=2:signals.append('multiple_elevations')
-        analogue=any(m['zone']==zone and m['ref'] in ids for m in matches)
         if zone=='above_joinery':
             aligned=obs['front_count']>=2 and sorted(set(obs['aligned']))==list(range(1,obs['front_count']+1))
             mitre=any(q['view'] in views for q in obs['corner_refs'])
@@ -211,16 +174,12 @@ def decide(obs,ref=None):
             linked=any(q['ref'] in ids and q['plan_label'] for q in obs['side_links'])
             if linked:signals.append('dimension_and_plan_leader')
             specific=False
-        # An independently linked detail or a confirmed convention must corroborate
-        # the local alignment. Repeated drawings and repeated OCR are not votes.
-        if analogue:signals.append('same_document_confirmed_panel_convention')
         if positive and negative:state='unresolved'
         elif negative:state='excluded'
         elif positive and local:state='included'
-        elif linked and local and (specific or analogue):state='likely_included'
+        elif linked and local and specific:state='likely_included'
         else:state='unresolved'
         verdicts[zone]=dict(status=state,reasons=signals,labels=sorted(ids),
                             requires_scope_confirmation=state in ('unresolved','likely_included'))
     return dict(zones=verdicts,direct_inclusion=positive,direct_exclusion=negative,
-                reference=ref['mark'] if ref else None,matches=matches,
-                other_fronts_with_same_hatch=also_doors,release_to_estimate=False)
+                release_to_estimate=False)

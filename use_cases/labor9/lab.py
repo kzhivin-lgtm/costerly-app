@@ -37,33 +37,77 @@ def request(package,origin):
     return dict(model=MODEL,max_tokens=6000,thinking={'type':'disabled'},system=(ROOT/'understanding.txt').read_text(),
                 output_config={'effort':'medium','format':{'type':'json_schema','schema':schema()}},
                 messages=[dict(role='user',content=content)])
-def expand(result, evidence):
-    """Restore one row per source ID. Never broadcast a numeric value or merge witnesses."""
-    readings = []
-    for row in result["measurements"]:
-        if "id" in row:  # Archived response
-            readings.append(row)
+def _assignments(rows, evidence, owners, held):
+    """The source owns the inventory. Only coalesce agreeing assignments."""
+    issued = {r[0]: [] for r in evidence["readings"]}
+    require(len(issued) == len(evidence["readings"]), "duplicate source ID")
+    for row in rows:
+        ids = [row["id"]] if "id" in row else row["ids"]
+        if not ids:
+            held.append("Empty measurement reference")
+        for mid in ids:
+            if mid not in issued:
+                held.append(f"Unknown measurement reference {mid}")
+                continue
+            issued[mid].append(dict(id=mid, **{k:row[k] for k in ("element","role","status","basis")}))
+    for mid, matches in issued.items():
+        valid = {r["element"] for r in matches}
+        primary = [r for r in matches if r["status"] != "duplicate"] or matches
+        if (len(valid) == 1 and valid <= owners | {"?"}
+                and len({(r["status"], r["role"]) for r in primary}) == 1):
+            yield min(primary, key=lambda r:r["basis"])
             continue
-        ids = row["ids"]
-        require(isinstance(ids,list) and ids and all(isinstance(i,str) for i in ids),"measurement IDs")
-        readings.extend(dict(id=i,element=row["element"],role=row["role"],
-                             status=row["status"],basis=row["basis"]) for i in ids)
-    # The inventory belongs to the source, not to the model. A missing
-    # assignment cannot authorize a value. Foreign and duplicate IDs still fail.
-    seen = {r["id"] for r in readings}
-    readings.extend(dict(id=i, element="?", role="unassigned", status="unresolved",
-                         basis="no measurement assignment returned")
-                    for i,*_ in evidence["readings"] if i not in seen)
-    # Optional observations can be rejected in isolation. Never clamp a box,
-    # move a source to another view or remove an element from the inventory.
+        reason = ("no measurement assignment returned" if not matches else
+                  "conflicting assignments" if len(matches)>1 else "unknown measurement owner")
+        if matches:
+            held.append(f"{mid}: {reason}")
+        yield dict(id=mid,element="?",role="unassigned",status="unresolved",basis=reason)
+
+
+def expand(result, evidence):
+    """Normalize local mistakes before enforcing strict source and scope invariants."""
     from . import production
     views = {v["view"] for v in evidence["views"]}
     withheld = []
-    # Parent links are hints. A missing, foreign or circular hint must
-    # never convey ownership to a different front or cancel valid readings.
-    parents = {e["id"]:e.get("parent") for e in result["elements"]}
-    elements = []
+    projections = {}
+    for row in result["views"]:
+        v = row["view"]
+        if v not in views:
+            withheld.append(f"Unknown view {v}")
+        elif v in projections and projections[v] != row:
+            projections[v] = None
+        else:
+            projections[v] = row
+    require(projections or not views, "projection coverage")
+    ordered = []
+    for v in (row["view"] for row in evidence["views"]):
+        if not projections.get(v):
+            withheld.append(f"Unassigned projection {v}")
+        ordered.append(projections.get(v) or dict(view=v, projection="Unknown", content="Unknown"))
+    inventory = {}
+    disputed = set()
     for el in result["elements"]:
+        eid = el["id"]
+        if not eid or eid=="?":
+            withheld.append("Unidentified element")
+        elif eid in inventory and inventory[eid] != el:
+            disputed.add(eid)
+            inventory[eid] = dict(id=eid, parent="?", name="Ambiguous component", kind="unknown",
+                                  evidence="conflicting element definitions", regions=[],scope="uncertain")
+            withheld.append(f"Conflicting definitions of element {eid}")
+        else:
+            inventory[eid] = el
+    parents = {eid:el.get("parent") for eid,el in inventory.items()}
+    owners = inventory.keys() - disputed
+    readings = list(_assignments(result["measurements"], evidence, owners, withheld))
+    requirements = []
+    for row in result["requirements"]:
+        if row["element"] not in owners | {"?"}:
+            withheld.append(f"Unknown requirement owner {row['element']}")
+            row = dict(row,element="?")
+        requirements.append(row)
+    elements = []
+    for el in inventory.values():
         seen, key = set(), el["id"]
         while key in parents and key not in seen:
             seen.add(key)
@@ -77,12 +121,12 @@ def expand(result, evidence):
             else:
                 withheld.append(f"Rejected region {index} of {el['id']} (invalid view or box)")
         elements.append(dict(el, regions=regions))
-    expanded = dict(result,measurements=readings,elements=elements)
+    expanded = dict(result,measurements=readings,elements=elements,views=ordered,requirements=requirements)
     if "production" in result:
         accepted = []
         for index, obs in enumerate(result["production"]):
             try:
-                production.validate([obs], parents, views)
+                production.validate([obs], owners, views)
             except ValueError as exc:
                 withheld.append(f"Rejected production observation {index} ({exc})")
             else:

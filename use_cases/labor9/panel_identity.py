@@ -1,5 +1,5 @@
 """Local comparison of visible wall regions. An appearance or a run is never a part count."""
-from itertools import combinations,product
+from itertools import combinations
 import math,re
 from . import lab
 from .scope_resolution import frame,wall,drawing_frame
@@ -42,19 +42,6 @@ def dimension_faces(faces,scale):
         face['width']=round((r-l)/scale,1)
         face['height']=round((b-t)/scale,1)
         face['scale']=scale
-
-def level_scale(faces,levels):
-    # Require two aligned labelled stacks. Scale is a comparison aid, never a cut dimension.
-    bounds=sorted({a for f in faces for a in (f['box'][1],f['box'][3])})
-    lab.require(len(bounds)>=3 and len(levels)==2,'unanchored elevation')
-    top,bottom=bounds[0],bounds[-1]
-    seams=[x for x in bounds[1:-1] if abs((x-top)/(bottom-top)-(max(levels)-min(levels))/max(levels))<.025]
-    lab.require(len(seams)==1,'ambiguous datum boundary')
-    above={tuple(f['box'][::2]) for f in faces if f['box'][3]==seams[0]}
-    below={tuple(f['box'][::2]) for f in faces if f['box'][1]==seams[0]}
-    lab.require(len(above & below)>=2,'weak elevation alignment')
-    return (seams[0]-top)/(max(levels)-min(levels))
-
 
 def plan_direction(page,pack,meta,vid,letter):
     """Require a letter beside an actual closed, vertically pointing arrowhead."""
@@ -151,7 +138,7 @@ def repeated_run(base,review,pack):
                  plan_label_refs=a['cladding_refs']+b['cladding_refs'],registration_error_mm=round(residual,2)))
     return candidates[0] if len(candidates)==1 else dict(status='review')
 
-def identify(left,right,base,review,pack,scope):
+def identify(right,base,review,pack,scope):
     repeated=repeated_run(base,review,pack)
     side_refs=[]
     if repeated['status']=='same_run':
@@ -161,12 +148,10 @@ def identify(left,right,base,review,pack,scope):
                     and set(link['plan_label'])&set(repeated['plan_label_refs'])
                     and abs(faces[0]['width']-repeated['mm'])<2):
                 side_refs.append(link['ref'])
-    def compare(aa,bb):
-        return [dict(a=a['id'],b=b['id'],relation=face_relation(a,b)) for a,b in product(aa,bb)]
     controls=[]
-    for a,b in combinations(left+right,2):
+    for a,b in combinations(right,2):
         if a['mark']!=b['mark'] or abs(a['width']-b['width'])>3 or abs(a['height']-b['height'])>3:continue
         controls.append(dict(a=a['id'],b=b['id'],relation=face_relation(a,b)))
-    return dict(faces=left+right,plan_repeat=repeated,side_elevation_links=side_refs,
-                cross_item=compare(left,right),similar_size_controls=controls,
+    return dict(faces=right,plan_repeat=repeated,side_elevation_links=side_refs,
+                similar_size_controls=controls,
                 scope_changed=False,ready_for_blocks=False,physical_piece_count=None)

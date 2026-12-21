@@ -89,7 +89,11 @@ def outlines(data,front,block):
         for oid in data['elements'][root]['observations']:
             o=data['observations'][oid]
             v=o['view']
-            if o['kind']!='registered_bounds' or v in result or v not in front['frames']:
+            if v in result or v not in front['frames']:
+                continue
+            if o['kind']!='registered_bounds' and not (
+                    o['kind']=='model_region' and data['elements'][root]['evidence'].get('direct_scope')
+                    and data['elements'][root]['evidence'].get('assigned_axis')):
                 continue
             z=pixels(front['frames'][v],o.get('box'),o['unit'])
             if z and z not in bands[v]:

@@ -21,7 +21,7 @@ def frames():
 
 @pytest.mark.parametrize("change", [dict(view="foreign"),dict(contour="C02"),dict(label="another"),
     dict(contour="",box=[0,0,200,1200]),dict(contour="",box=[True,0,5,5]),dict(box=[2,3,6,9]),
-    dict(role="counterfeit"),dict(layer="??"),dict(motion="incorrect"),dict(cue="")])
+    dict(role="counterfeit"),dict(layer="??"),dict(motion="incorrect"),dict(cue=None)])
 def test_foreign_front_observation_isolated(change):
     result=front_ai.validate(dict(observations=[obs(**change),obs()]),frames())
     assert len(result["rejected"])==1
@@ -51,7 +51,7 @@ def test_concurrent_visual_calls_and_review(sample,monkeypatch,tmp_path,failure)
     result=runtime92.build_report(pdf=path,registry=facts,inputs=[_input(facts)],company="company",
                                   run="run",user="user",event_id="event",invoke=invoke)
     assert sorted(seen[:2])==["labor93_understanding:one","labor95_front:one"]
-    assert seen[2:]==["labor93_review:1"]
+    assert not seen[2:]  # Missing Front data alone is not a contradiction.
     item=result["objects"]["one"]
     assert item["labor95_front"]["pending"] is failure
     if failure:

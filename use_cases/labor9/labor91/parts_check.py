@@ -222,6 +222,8 @@ def _located_finishes(g,obj,notes):
         return
     key,req,line,_ = min(clauses,key=lambda c:len(c[1]["quote"]))
     views = {v for _,v,_,t in g["evidence"]["labels"] if re.search(OPEN_SHELF,t,re.I)}
+    views.update(c["view"] for c in g.get("front_components",()) if c.get("basis")=="shelf_bank"
+                 and c.get("source_role",c["role"])=="open_shelf")
     owners = [(b,rows) for b in scopes if (rows:=[p for p in b["parts"] if p["role"]=="cabinet_shelf"])
               and any(p.get("view_id") in views for p in rows)]
     if len(owners)!=1:

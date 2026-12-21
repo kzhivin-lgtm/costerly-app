@@ -191,6 +191,51 @@ class Evidence:
         from .dimension_repeats import flatten_aliases
         flatten_aliases(self.ledger,{k:(tuple(vs),n) for k,vs,_,n,_,_ in self.ev['readings']})
 
+    def direct_assignments(self):
+        """Keep independent bodies and their dimensions, including incomplete ones."""
+        for eid,row in self.records.items():
+            el=self.elements[eid]
+            if (row["scope"] not in ("make","review") or row["hold"] or el.get("parent")
+                    or row["family"] not in ("cabinet","storage","shelving") or
+                    not row["evidence"].get("direct_scope")):
+                continue
+            role=next((k for k,v in self.ids.items() if v==eid),None)
+            if not role:
+                if row["possible_same_as"]:
+                    # A run can contain unmeasured subregions on several views.
+                    # Retain those regions as pending, never as additional units.
+                    regions={r["view"]:r["box"] for r in el["regions"]}
+                    def inside(peer):
+                        boxes=self.elements[peer]["regions"]
+                        return (not self.records[peer]["declared"] and peer not in self.ids.values()
+                                and len({r["view"] for r in boxes})>1
+                                and all((outer:=regions.get(r["view"])) and outer!=r["box"] and
+                                    all(outer[i]<=r["box"][i]<r["box"][i+2]<=outer[i+2] for i in (0,1))
+                                    for r in boxes))
+                    if not row["declared"] or not all(inside(peer) for peer in row["possible_same_as"]):
+                        continue
+                    row["evidence"]["contained_regions"]=row["possible_same_as"]
+                    for peer in row["possible_same_as"]:
+                        self.records[peer]["possible_same_as"].remove(eid)
+                        self.records[peer]["evidence"]["included_in"]=eid
+                    row["possible_same_as"]=[]
+                if row["evidence"].get("included_in"):continue
+                role=row["family"]+"."+eid
+                if not self.promote(eid,role):continue
+            if row["possible_same_as"]:continue
+            for size in row["declared"]:
+                axis=size["axis"]
+                if role+"."+axis in self.e["dimensions"]:continue
+                if size["status"]=="conflicting":
+                    for mid in size["refs"]:
+                        if self.ledger[mid]["status"]=="unresolved":
+                            self.ledger[mid]=dict(status="conflicting",reason=role+"."+axis)
+                    continue
+                refs=[k for k in size["refs"] if self.ledger[self.canonical(k)]["status"]=="unresolved"
+                      and self.read[self.canonical(k)][3]==size["mm"]]
+                if refs and self.bind(role,axis,size["mm"],refs,"assigned_axis"):
+                    row["evidence"]["assigned_axis"]=True
+
     def keep_supported(self):
         """Preserve named physical scope even where no scale can be established."""
         notes=' '.join(self.ev['sheet_text'])
@@ -804,7 +849,6 @@ def augment(pack,raw,z,views=None):
     """Partial vector registrations do not settle scope or every axis."""
     if (z.get('profile')!='general'
             or any(k in z for k in ('casework','wall_set','stack','wall_registration'))):return
-    if 'assembly' in z and z['effective']['dimensions']:return
     obj=Evidence(pack,raw,z)
     initial_dims=set(obj.e['dimensions'])
     initial_ids=dict(obj.ids)
@@ -812,9 +856,8 @@ def augment(pack,raw,z,views=None):
         obj.schedule(sections_only="assembly" in z)
         # An assembly of unmeasured components can still have a signed envelope.
         # Preserve its existing registration. Never run a second geometry search.
-        if 'assembly' in z and not obj.e['dimensions']:return
         if 'assembly' not in z:obj.captioned_casework()
-    if not obj.facts['registrations'] and not obj.e['dimensions']:
+    if 'assembly' not in z and not obj.facts['registrations'] and not obj.e['dimensions']:
         elevations=sorted(v for v,a in z['roles'].items() if a=='elevation')
         plan=only(v for v,a in z['roles'].items() if a=='plan_view')
         if plan and len(elevations)>1:
@@ -825,6 +868,7 @@ def augment(pack,raw,z,views=None):
     if views and 'assembly' not in z:
         from .measured_case import register
         register(obj,views)
+    obj.direct_assignments()
     if (not any(obj.facts.values()) and initial_dims==obj.e['dimensions'].keys()
             and initial_ids==obj.ids):return
     z['drawing_links']=obj.facts

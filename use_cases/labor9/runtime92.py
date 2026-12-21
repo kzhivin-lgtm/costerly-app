@@ -8,7 +8,7 @@ from math import isfinite
 
 from use_cases.estimation_progress import report_estimation_stage
 from . import PILOT_VERSION, cross_card, detection_input, document_blocks, lab, preview, preview_enabled
-from .labor91 import document, parts_check, pipeline, projection
+from .labor91 import document, parts_check, projection
 
 VERSION = PILOT_VERSION
 
@@ -57,17 +57,14 @@ def _compile(pdf, entry, raw, signature):
     return packet, cross_card.bind(index,packet) if index else {}
 
 
-def _resolve(pdf, inputs, batch, compiled, images, company, previous=None, *, staged_resolution=None):
+def _resolve(pdf, inputs, batch, compiled, images, company, previous=None, *, staged_resolution):
     packets = {oid: deepcopy(pair[0]) for oid,pair in compiled.items()}
     projection.bind(packets,images,[pdf],prepared={k:e["native"] for k,e in batch.items()})
     readings = {k:e["front_ai"] for k,e in batch.items()}
-    if staged_resolution is None:
-        stages = pipeline.run(packets,images=images,workers=WORKERS,readings=readings)
-    else:
-        packets, stages = staged_resolution(packets, images, readings, batch, workers=WORKERS)
+    packets, stages = staged_resolution(packets, images, readings, batch, workers=WORKERS)
     for oid, result in stages.items():
         index = compiled[oid][1]
-        if staged_resolution is not None and index:
+        if index:
             # Rebuild participation from the final roles, not just the revision stamp.
             index = cross_card.bind(dict(index), packets[oid])
         batch[oid]["result"] = dict(index=index, stages=dict(result,packet=packets[oid]))

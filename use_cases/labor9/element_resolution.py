@@ -122,30 +122,42 @@ def nested_storage(claims,records):
                 row['family']='storage'
                 break
 
+def assigned_axis(role):
+    """Only the owner's own size. Offsets, parts, levels and bay chains stay local."""
+    from .drawing_evidence import AXES
+    role = role.replace('_', ' ')
+    if re.search(r'\b(?:offset|gap|clearance|level|datum|radius|pitch|centre|center|to|from|between|'
+                 r'opening|appliance|plinth|toe|handle|drawer|panel|shelf|shelves|worktop|countertop|'
+                 r'section|zone|bay|column|tier|row|cutout|recess|grid|spacing|niche|partial|relative|'
+                 r'chain|detail|sample|unknown|approx\w*|uncertain|зазор|привязка|отметка|секци\w*|'
+                 r'про[её]м\w*|ниша|отступ|уровень|מרווח|מפלס|פתח)\b|[?±]',role,re.I):
+        return
+    keys = [k for k,pattern in AXES.items() if re.search(r'\b(?:'+pattern+r')\b',role,re.I)]
+    if not keys and re.search(r'\b(?:body|run|overall|total) length\b',role,re.I):
+        return 'width'
+    if len(keys)==1:
+        return keys[0]
+
+
 def declarations(ev,raw,z,records):
-    """An explicit named specification is distinct from measured endpoints.
-    Never infer a dimension from proximity to an unqualified number."""
+    """Take the printed number from the source and its assignment from Understanding."""
     owners={q['id']:q for q in raw['measurements']}
-    rx=r'(?<![\d.])(\d+(?:[.,]\d+)?)\s*(mm|cm|מ["״]?מ|ס["״]?מ|мм|см)(?!\w)'
-    axes={'depth':r'עומק|depth|глубин','width':r'רוחב|width|ширин','height':r'גובה|height|высот'}
-    labels={(ref,v):box for ref,v,box,t in ev['labels']}
+    elements={q['id']:q for q in raw['elements']}
     found=defaultdict(lambda:defaultdict(set))
     for mid,views,t,mm,box,_ in ev['readings']:
         claim=owners[mid];eid=claim['element'];row=records.get(eid)
-        if not row or not mm or mm<=0 or len(views)!=1 or claim['status'] not in ('usable','duplicate'):continue
-        if row['purpose']!='confirmed' or row['possible_same_as']:continue
+        if not row or not mm or mm<=0 or claim['status']!='usable':continue
         if z['measurements'][mid]['status'] in ('conflicting','rejected','context','split'):continue
-        concept=FUNCTIONS.get(row['family'])
-        if not concept or not contains(concept,t):continue
-        if not any(q['view']==views[0] and overlap(box,labels[q['ref'],q['view']])>.6
-                   for q in row['evidence']['captions']):continue
-        matches=re.findall(rx,t,re.I)
-        keys=[k for k,pattern in axes.items() if contains(pattern,t)]
-        if len(matches)!=1 or len(keys)!=1 or not contains(axes[keys[0]],claim['role']):continue
-        num,unit=matches[0]
-        factor=10 if unit.lower().startswith(('c','с','ס')) else 1
-        if abs(float(num.replace(',','.'))*factor-mm)>.01:continue
-        found[eid,keys[0]][mm].add(mid)
+        axis=assigned_axis(claim['role'])
+        if not axis:continue
+        regions=elements[eid]['regions']
+        if regions and not any(r['view'] in views for r in regions):continue
+        # An elevation total can span multiple independent runs and openings.
+        if re.search(r'\b(?:full|entire) (?:elevation|sheet|page|drawing)\b',claim['role'],re.I) and any(
+                other!=eid and not elements[other].get('parent') and record['family']==row['family']
+                and any(r['view'] in views for r in elements[other]['regions'])
+                for other,record in records.items()):continue
+        found[eid,axis][mm].add(mid)
     for (eid,axis),values in found.items():
         row=records[eid]
         for mm,refs in values.items():
@@ -216,17 +228,25 @@ def resolve(pack,raw,review,z):
             if identity[a] and identity[b] and identity[a]!=identity[b]:continue
             if overlap(x,y)<.8:continue
             if a in ids and b in ids:continue
+            # Distinct sections explicitly described within a parent body are
+            # not repeated views of that body. Coincident outlines stay held.
+            if ((claims[b].get('parent')==a and x!=y and all(x[i]<=y[i]<y[i+2]<=x[i+2] for i in (0,1))) or
+                    (claims[a].get('parent')==b and x!=y and all(y[i]<=x[i]<x[i+2]<=y[i+2] for i in (0,1)))):continue
             if nested_component(claims,ids,a,x,b,y) or nested_component(claims,ids,b,y,a,x):
                 continue
             records[a]['possible_same_as'].append(b)
             records[b]['possible_same_as'].append(a)
     nested_storage(claims,records)
+    declarations(ev,raw,z,records)
     observed={}
     for eid,row in records.items():
         role=row['family'];proof=row['evidence']
         row['possible_same_as']=sorted(set(row['possible_same_as']))
         known=proof['registered'] is not None and row['scope']=='make'
-        anchored=bool(proof['captions'] or proof.get('storage_columns'))
+        proof['direct_scope']=bool(claims[eid]['regions'] and not row['hold'] and
+                                   not claims[eid].get('parent') and role in ('storage','cabinet','shelving')
+                                   and (role!='shelving' or row['declared']))
+        anchored=bool(proof['direct_scope'] or proof['captions'] or proof.get('storage_columns'))
         visible=bool(proof['outlines'])
         allowed=not row['hold'] and role!='feature' and row['scope'] in ('review','make')
         observed_here=known or (allowed and (visible or anchored))
@@ -239,7 +259,6 @@ def resolve(pack,raw,review,z):
         if observed_here:
             observed[eid]=dict(role=ids[eid] if known else (role if anchored else None),
                                scope=row['scope'],identity='review' if row['possible_same_as'] else 'distinct_candidate')
-    declarations(ev,raw,z,records)
     z['element_decisions']=records
     e['observed_elements']=observed
     validate(z,ev)
@@ -255,7 +274,7 @@ def validate(z,ev):
         require(r['purpose']!='confirmed' or r['existence']=='confirmed','role without observation')
         known=proof['registered'] is not None and r['scope']=='make'
         if known:require(e['elements'].get(proof['registered'])==eid,'foreign registration')
-        supported=known or proof['captions'] or proof.get('storage_columns')
+        supported=known or proof.get('direct_scope') or proof['captions'] or proof.get('storage_columns')
         require(r['purpose']!='confirmed' or supported,'role without evidence')
         require(r['existence']!='confirmed' or supported or proof['outlines'],'missing observation')
         require(r['bindings']==(verified_bindings(z,eid,ev) if known else []),'unsupported dimension')
