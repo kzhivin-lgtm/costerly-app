@@ -34,6 +34,11 @@ RECIPES = {
 }
 
 
+def _contains_center(region, box):
+    x,y = (box[0]+box[2])/2, (box[1]+box[3])/2
+    return region[0] <= x < region[2] and region[1] <= y < region[3]
+
+
 def _owners(data, frames, row):
     v, box = row["view"], row["box"]
     for eid,e in data["elements"].items():
@@ -42,8 +47,31 @@ def _owners(data, frames, row):
             if obs["view"]!=v:
                 continue
             region = pixels(frames[v],obs.get("box"),obs.get("unit"))
-            if region and intersection(box,region) >= .55*min(area(box),area(region)):
+            if region and _contains_center(region, box):
                 yield eid,e,region
+
+
+def _named_observations(data):
+    """One occurrence can be mentioned at several levels of one physical tree."""
+    links = defaultdict(set)
+    for eid, element in data["elements"].items():
+        proposal = element.get("proposal") or {}
+        for ref in proposal.get("front_refs", ()):
+            if type(ref) is int and ref >= 0:
+                links[ref].add(eid)
+    return links
+
+
+def _direct_owner(data, paths, linked):
+    targets = {eid:assembly(data, eid) for eid in linked
+               if data["elements"][eid]["scope"]=="make"}
+    roots = set(targets.values()) & set(paths)
+    if len(roots)!=1:
+        return None, None
+    root, = roots
+    members = {eid for eid in targets if targets[eid]==root and eid!=root}
+    leaves = members - {data["elements"][eid].get("parent") for eid in members}
+    return root, next(iter(leaves)) if len(leaves)==1 else None
 
 
 def _hook_owner(data, row, labels):
@@ -107,13 +135,22 @@ def _child_witness(data, frames, owner, row):
     for eid,e in data["elements"].items():
         claim=e.get("proposal") or {}
         parent=e.get("parent") or claim.get("parent")
+        typed=claim.get("typed")
+        if typed:
+            allowed={"door":{"door"}, "drawer":{"drawer_module","drawer_front"},
+                     "pull_out_shelf":{"pull_out_shelf"}, "rail":{"rail"},
+                     "internal_shelf":{"shelf"}}
+            if (claim["kind"] not in allowed[row["role"]] or e["scope"]!="make"
+                    or e["possible_same_as"] or not e["parent"]
+                    or assembly(data,eid)!=owner):continue
+            parent=owner
         if (eid==owner or parent!=owner or claim.get("scope")!="make"
                 or e["scope"] not in ("make","review") or e["possible_same_as"]
-                or claim.get("parent") not in (None,"","?",owner)
+                or not typed and claim.get("parent") not in (None,"","?",owner)
                 or row["role"] in ("door","drawer") and _disjoint_regions(data,frames,owner,eid)):
             continue
         noun=claim.get("kind","").replace("_"," ")
-        if not re.search(pattern,noun,re.I) and not (
+        if not typed and not re.search(pattern,noun,re.I) and not (
                 row["role"]=="door" and re.search(r"panel|skin|fascia|панел|לוח",noun,re.I)
                 and re.search(FRONT,claim.get("name",""),re.I)
                 and not re.search(r"\bfixed\b|неподвиж|קבוע",noun+" "+claim.get("name",""),re.I)):
@@ -253,6 +290,7 @@ def integrate(data, frames, fields, add, pending, reading, scans):
     paths = {root:family for family,path in data["routing"]["scenarios"].items() for root in path["roots"]}
     labels = {ref:(v,box,t) for ref,v,box,t in data["evidence"]["labels"]}
     trays = tray_specification(data)
+    linked = _named_observations(data)
     proven = {}
     for eid, element in data["elements"].items():
         reg = element.get("evidence", {}).get("resolution", {})
@@ -346,15 +384,25 @@ def integrate(data, frames, fields, add, pending, reading, scans):
                 f["sources"].append(["front_ai",row["index"]])
                 row["status"]="matched"
                 continue
+        cited = linked.get(row["index"], set())
+        if cited and all(data["elements"][eid]["scope"] in ("excluded","host","context") for eid in cited):
+            row.update(status="excluded",reason="context_observation")
+            continue
+        direct, member = _direct_owner(data, paths, cited)
+        if direct and member:
+            row["element"] = member
+        if direct and role not in FIELD_ROLES:
+            row.update(owner=direct,status="component")
+            continue
         hits = list(_owners(data,frames,row))
         owners = {eid for eid,e,z in hits if e["scope"]=="make" and e["existence"]=="confirmed"
                   and not e["possible_same_as"] and kind(e) in FEATURES.get(role,{role})}
-        roots = {eid for eid,e,z in hits if eid in paths and intersection(box,z)>=.6*area(box)}
-        measured = {eid for eid,item in scans.get(v,{}).get("envelopes",{}).items()
-                    if eid in paths and intersection(box,item["box"])>=.95*area(box)}
-        if measured:
-            roots = measured
-        if role in ("door","drawer") and row["contour"]:
+        roots = {direct} if direct else {eid for eid,e,z in hits if eid in paths}
+        if not roots:
+            roots = {eid for eid,item in scans.get(v,{}).get("envelopes",{}).items()
+                     if eid in paths and _contains_center(item["box"],box)}
+        if not direct and role in ("door","drawer") and (row["contour"] or any(
+                (e.get("proposal") or {}).get("typed") for _,e,_ in hits)):
             inherited=child_owners(data,frames,paths,row)
             if len(inherited)==1 and (not roots or roots==set(inherited)):
                 roots=set(inherited)
@@ -403,14 +451,23 @@ def integrate(data, frames, fields, add, pending, reading, scans):
             continue
         if role not in FIELD_ROLES:
             if len(owners)==1:
-                row.update(owner=next(iter(owners)),status="component")
+                eid=next(iter(owners))
+                el=data['elements'][eid]
+                root=assembly(data,eid)
+                if (el.get("proposal") or {}).get("typed") and el.get("parent") and root in paths:
+                    if roots and root not in roots:
+                        row["reason"]="conflicting_owner"
+                        continue
+                    row.update(owner=root,element=eid,status="component")
+                else:
+                    row.update(owner=eid,status="component")
             elif len(roots)==1:
                 row.update(owner=next(iter(roots)),status="component")
             else:
                 row["reason"]="ambiguous_component"
             continue
-        if len(roots)!=1 or any(e["scope"] in ("excluded","host","context") and
-                                intersection(box,z)>.75*area(box) for _,e,z in hits):
+        if len(roots)!=1 or (not direct and any(e["scope"] in ("excluded","host","context")
+                and _contains_center(z,box) for _,e,z in hits)):
             row["reason"]="scope_or_owner"
             continue
         owner, = roots
@@ -426,18 +483,20 @@ def integrate(data, frames, fields, add, pending, reading, scans):
         # A scoped Front observation may be a box or a contour. Its owner,
         # layer and motion must agree, irrespective of annotation style.
         child = row.get("element") or _child_witness(data,frames,owner,row)
-        if not child and owners and not (len(owners)==1 and assembly(data,next(iter(owners)))==owner):
+        if not direct and not child and owners and not (len(owners)==1 and assembly(data,next(iter(owners)))==owner):
             row["reason"]="conflicting_owner"
             continue
         # A body explicitly described as open and a door covering it disagree.
         # A separately located leaf in a mixed unit is a different component.
         proposal = data["elements"][owner].get("proposal") or {}
-        if role=="door" and not child and not owners and any(
+        if role=="door" and not child and not owners and not proposal.get("typed") and any(
                 re.search(OPEN_SHELF,proposal.get(key,"").replace("_"," "),re.I)
                 for key in ("name","kind")):
             row["reason"]="conflicting_interpretation"
             continue
-        layer = data["view_content"][v]
+        # A mixed elevation can show open shelves next to a closed door.
+        local_layer = row["layer"] if direct and member and row["layer"] in ("Interior","Exterior") else None
+        layer = local_layer or data["view_content"][v]
         if (layer in ("Interior","Exterior") and row["layer"] not in (layer,"Unknown")
                 or (layer=="Interior" or row["layer"]=="Interior") and role!="drawer"):
             row["reason"]="conflicting_layer"
@@ -458,8 +517,9 @@ def integrate(data, frames, fields, add, pending, reading, scans):
         if any(competes(f) for f in fields.values()):
             row["reason"]="competing_appearance"
             continue
+        kwargs={"local_layer":local_layer} if local_layer else {}
         add(owner,v,box,"package_pixels",role,["front_ai",row["index"]],
-            "internal" if row["layer"]=="Interior" else "assumed",row["motion"],claim=row.get("element"))
+            "internal" if row["layer"]=="Interior" else "assumed",row["motion"],claim=row.get("element"),**kwargs)
         row["status"]="added"
     _complete_tiers(data,frames,fields,result,scans,add,skipped)
     for row in result:
@@ -468,11 +528,18 @@ def integrate(data, frames, fields, add, pending, reading, scans):
     return dict(reading,observations=result)
 
 
-def _component_roles(row):
+def _component_roles(row, part):
     """The linker and the independent coverage check use the same role boundary."""
     roles = RECIPES.get(row["role"], ())
-    if row["role"] == "worktop" and row.get("shared_surface") and row.get("basis") == "registered_instance":
-        return roles + ("shared_worktop",)
+    if row["role"]!="worktop":
+        return roles
+    registered = row.get("shared_surface") and row.get("basis")=="registered_instance"
+    direct = (row.get("block") and row["block"]==part.get("block_id") and part.get("element_id")
+              and (row.get("element") or row["owner"])==part["element_id"])
+    if direct:
+        roles += ("tabletop",)
+    if registered or (direct and part.get("assembly_id")):
+        roles += ("shared_worktop",)
     return roles
 
 
@@ -507,7 +574,7 @@ def component_gaps(item, by_id):
         for pid in ids:
             part = by_id.get(pid)
             used[pid]+=1
-            if (not part or pid not in linked or not part["role"].startswith(_component_roles(row))
+            if (not part or pid not in linked or not part["role"].startswith(_component_roles(row,part))
                     or row.get("block") and part.get("block_id")!=row["block"]
                     or part.get("front_label") and part["front_label"]!=row.get("label")
                     or part.get("front_observation",row["index"])!=row["index"]
@@ -524,6 +591,7 @@ def audit(front, item, components=()):
     by_id = {p["part_id"]:p for p in item["parts"]}
     assignments = {c["index"]:c.get("block") for c in components}
     used_boxes = set()
+    surface_views = {}
     for obs in info["observations"]:
         row = dict(obs)
         rows.append(row)
@@ -592,7 +660,6 @@ def audit(front, item, components=()):
                     continue
                 row.update(status="pending",reason="unbound_glass_box")
                 continue
-            roles = _component_roles(row)
             if row["role"]=="pull_out_shelf":
                 trays = [p["part_id"] for p in item["parts"] if p["part_id"] in ids and
                          p["role"]=="pull_out_shelf" and p.get("element_id")==row.get("element")]
@@ -609,12 +676,19 @@ def audit(front, item, components=()):
                     continue
                 if (pid in ids and (not p.get("front_label") or p["front_label"]==row["label"])
                         and p.get("front_observation",row["index"])==row["index"]
-                        and p["role"].startswith(roles)
-                        and used[pid]<(p.get("quantity") or 0)):
+                        and p["role"].startswith(_component_roles(row,p))):
+                    if used[pid]>=(p.get("quantity") or 0):
+                        if (pid in surface_views and row["role"]=="worktop" and row.get("view")
+                                and surface_views[pid]!=row["view"] and len(ids)==1):
+                            row.update(status="excluded",reason="repeated_detail",reference_part_id=pid)
+                            break
+                        continue
+                    if row["role"]=="worktop" and p["role"]=="tabletop" and row.get("view"):
+                        surface_views[pid]=row["view"]
                     row["part_ids"]=[pid]
                     used[pid]+=1
                     break
-            if row.get("part_ids"):
+            if row.get("part_ids") or row["status"]=="excluded":
                 continue
         row.update(status="pending",reason="no_matching_part")
     return dict(info,observations=rows,pending=bool(info.get("error") or info["rejected"]

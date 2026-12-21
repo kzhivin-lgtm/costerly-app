@@ -198,8 +198,8 @@ def test_staging_only_reviews_targeted_objects_and_keeps_document_order(sample, 
             return validate(dict(observations=[]))
         return validate(json.loads(provider.messages.create.return_value.content[0].text))
     report = rt.build_report(pdf=pdf, registry=facts, inputs=rows, company="company",
-                             run="run", user="user", event_id="event", invoke=invoke)
-    assert report["estimation_version"] == "labor10.3"
+                             run="run", user="user", event_id="event", invoke=invoke, review_requested=True)
+    assert report["estimation_version"] == "labor11"
     assert reviewed == targets
     assert list(report["objects"]) == ["one","second"]
     assert report["objects"]["one"]["labor93_review"]["skipped"] == "no_actionable_conflict"

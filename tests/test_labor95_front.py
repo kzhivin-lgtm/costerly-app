@@ -1,6 +1,5 @@
 """Independent Front bound to the same card, not a second production inventory."""
 import json
-from threading import Barrier
 
 import pytest
 
@@ -29,11 +28,10 @@ def test_foreign_front_observation_isolated(change):
 
 
 @pytest.mark.parametrize("failure",[False,True])
-def test_concurrent_visual_calls_and_review(sample,monkeypatch,tmp_path,failure):
+def test_front_before_understanding_and_no_automatic_review(sample,monkeypatch,tmp_path,failure):
     _,_,blob,facts,provider,_ = sample
     path=tmp_path/"one.pdf"
     path.write_bytes(blob)
-    sync=Barrier(2,timeout=8)
     seen=[]
     def invoke(stage,body,validate):
         seen.append(stage)
@@ -41,16 +39,17 @@ def test_concurrent_visual_calls_and_review(sample,monkeypatch,tmp_path,failure)
         assert "OTHER_LABEL" not in str(body)
         if "review" in stage:
             return validate(dict(corrections=[]))
-        sync.wait()
         if "front:" in stage:
             assert "Contour map v1" in str(body)
             if failure:
                 raise TimeoutError()
             return validate(dict(observations=[]))
+        data=json.loads(body["messages"][0]["content"][0]["text"])
+        assert data["front"]==[] and data.get("front_unavailable",False) is failure
         return validate(json.loads(provider.messages.create.return_value.content[0].text))
     result=runtime92.build_report(pdf=path,registry=facts,inputs=[_input(facts)],company="company",
                                   run="run",user="user",event_id="event",invoke=invoke)
-    assert sorted(seen[:2])==["labor93_understanding:one","labor95_front:one"]
+    assert seen==["labor95_front:one","labor93_understanding:one"]
     assert not seen[2:]  # Missing Front data alone is not a contradiction.
     item=result["objects"]["one"]
     assert item["labor95_front"]["pending"] is failure

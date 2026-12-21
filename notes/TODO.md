@@ -14,12 +14,83 @@
 
 ## Ближайший план
 
-### Calculation, Labor 10.3 и Detection 11.19
+### Calculation, три файла Wooden Heart и направление Labor 11
 
-**P1, active. Три файла Льва.** По запросу владельца вести шкаф прихожей,
-ТВ-зону и кухню вместе. Критерий приёмки по каждому документу включает
-проверку изделия и его частей по чертежу, требований отделки, состава Parts,
-закупки и цены. Повторы на архиве и свежие прогоны staging оценивать отдельно.
+**P1, active. Три файла Льва, цель владельца к утру 22.12.2026.** Вести шкаф
+прихожей, ТВ-зону и кухню вместе. Первая приёмка в системе на staging по
+составу изделий, экземплярам деталей, размерам и физическим объёмам материалов
+по назначению. Сохранить спецификации. Привязка каталога и цена остаются
+следующим этапом. Для предварительного расчёта владелец готов проверять
+обоснованное допущение в большую сторону при неопределённости. Дубли
+поставки, чужие элементы и несуществующая фурнитура недопустимы.
+Сравнивать одинаковые входы и свежие загрузки через UI отдельно.
+
+**P1, active. Labor 11, simplify Calculation.** The owner requested starting
+Labor 11 and explaining the last 10.3 failure first. See the completed audit
+and its Labor 11 diagnostic baseline in the project workspace,
+`LABOR_11_CALCULATION_AUDIT_2026_12_21.md` and `outputs/labor-11-audit/`.
+The 60% to 58% overlap experiment restored two drawers but yielded oversized
+bottoms. Supplying existing section widths to the shelf helper restored the
+TV shelf count in isolation but gave the wrong material. Neither is a fix.
+
+**Owner decisions.** Use general physical relationships across files, products,
+languages and layouts. Keep benchmarks out of runtime decisions. Use Front
+before Understanding with original evidence. Remove the 60% parent overlap veto
+and keep uncertainty local. Assemble selected views by the plan before issuing
+parts. Count common parts once while preserving the original cards and choices.
+See the project manifesto and `outputs/labor-11-audit/LABOR_11_CONTRACT.md`.
+
+**[verified] P1, active, quality.** The one approved live series is spent.
+Local candidate on `codex/labor-11`. All 18 calls succeeded. First pass returned
+20 hall, 0 TV and 5 kitchen rows. After deterministic corrections, replaying
+the same responses with 18 matching request fingerprints gave 32, 13 and 55.
+One island footprint, two occupied wall runs and seven TV shelf spans are
+represented. The 225 archived control rows retained their roles, quantities,
+dimensions and material hints. No fresh repeat, UI, purchasing or release
+acceptance. No customer estimate is ready. See `outputs/labor-11-audit/FIRST_SERIES.md`
+and its per-part review and demand CSV.
+
+**[verified] P1, active, benchmark follow-up.** The owner requested a comparison
+through the actual Object Details row builders. See
+`outputs/labor-11-audit/BENCHMARK_COMPARISON.md`. The offline Elements projection
+shows 20 hall, 13 TV and 46 kitchen rows. The hall Materials projection has 11
+purchase lines plus two policy rows. All three plans require review. The
+TV stone and island HPL hints have no effect on the stock selected in two
+controlled comparisons. The wall and island name shelf zones but issue zero
+shelf parts. Track physical coverage separately from purchase coverage. The
+agent recommends tracing the first material substitution before changing
+recognition. Browser and fresh-upload behavior remain unverified.
+
+**Open acceptance.** Keep the differing section and detail readings attached
+to the intended physical element across selected cards. Resolve missing or
+duplicated material demand, equipment openings, ambiguous shared fronts,
+exposed returns and hardware. Measure quantities against the benchmark,
+including independent products and repeated views. Preserve access controls,
+ignored items, versions, purchasing and saved estimates. Keep Detection fixed.
+Verify the existing 11.19 candidate for TV upload separately.
+
+**P1, active, owner staging test.** The owner approved deploying Labor 11
+with Detection 11.19 to isolated staging only. Starting point is Labor 10.2.3
+with Detection 11.18 at d7432198. Check the exact candidate in CI and verify
+the wrapper and Railway revision. The owner will upload the files for live
+review. No production release or further agent-initiated paid runs approved.
+
+**P2, deferred by owner. Calculation cost optimization.** Revisit after quality
+can be measured on the accepted physical inventory. Retain stage and document
+timings, usage and costs with the evaluation.
+
+[verified] Незакоммиченный опыт после 10.3 не прошёл приёмку. На сохранённых
+ответах первичные запросы совпали 18/18, изменённые Review не воспроизводили.
+Шкаф 32, кухня 29, ТВ 4, в закупку попали 65/65, готовы 0/3. У ТВ семь
+полок теряются при обработке нескольких пролётов. В кухне два найденных
+по контурам ящика дали дно 1048 мм для секции 800 мм в локальном опыте.
+Проверять ширину секции, обе стороны острова, выноски и лист отделки.
+У шкафа проверить стыки стоек, верхние механизмы и 17/18 мм.
+Для непосчитанных карточек проверять выдачу и повторное открытие отдельно
+от локальной суммы всех вспомогательных расчётов.
+
+#### Исходные проверки Labor 10.2.3 и 10.3, Detection 11.18 и 11.19
+
 [verified] 21.12.2026 собран исходный бенчмарк в рабочей папке
 `outputs/labor-10.2.3/lev-benchmark/benchmark.md`. Диагностика в
 `diagnosis.md`, измерения в `baseline.json`. Готовых смет 0 из 3.
@@ -31,9 +102,41 @@
 смешанной мебели не связала три развёртки с планом. Сборка полного запроса
 локально не воспроизвела его серверный хеш. Это исходная проверка 10.2.3.
 
-**P1, active.** Владелец согласовал только staging 10.3 и 11.19.
-[Критерии и ограничения проверки](LABOR_10_3_ACCEPTANCE.md). Проверить заново
-через интерфейс 3 файла с тем же каталогом. Контрольные точки на архиве
+**P1, blocked. Выпуск на staging приостановлен по результатам приёмки.**
+[Критерии и ограничения проверки](LABOR_10_3_ACCEPTANCE.md). По просьбе владельца
+сначала проверить свежие ответы до публикации. [verified] Кандидат `d138808b`,
+21.12.2026, локальный цикл с реальными OCR и Claude и каталогом Wooden Heart.
+Готовых смет 0 из 3. Сводка и журнал в рабочей папке
+`outputs/labor-10.3/results.md` и `outputs/labor-10.3/metrics.json`.
+Через интерфейс staging проверять после исправлений и решения о выпуске.
+
+* **P1, pending. Understanding → Parts, исходная 10.3.** [verified] По запросу владельца
+  разобраны два расчёта кухни и один ТВ на сохранённых ответах 10.3,
+  совпали отпечатки 26 из 26 запросов. В первом разборе все 50 предложений
+  об изготовлении стали review, прямой путь вернул 19, детали получили 7.
+  Ни одна из 18 предложенных связей с родителем не стала рабочей.
+  После создания строк потерь нет, 28 из 28 в закупке. Подробности
+  в рабочей папке `outputs/labor-10.3/understanding-to-parts.md` и `trace.json`.
+  Согласованный позднее опыт со структурированными ролями выполнен локально
+  и остановлен. Итог выше. Сохранение принадлежности и масштаба размеров
+  до раскроя, разделение пропуска и противоречия остаются критериями.
+* **P1, pending. Шкаф и ТВ.** При штатных тайм-аутах в первой серии оба источника OCR
+  недоступны, резервный разбор дважды вернул оборванный JSON на 6 144 токенах.
+  Проверить отказ обоих источников. Следующие результаты получены с увеличенным
+  ожиданием OCR только в тестовом скрипте.
+* **Шкаф на d138808.** 32 строки из 32 дошли до закупки, ₪5 348,46.
+  Сверить пять замечаний этого входа отдельно от 11 в последнем повторе, связи требований и толщину
+  торцевых полок (17 мм в Parts, лист 18 мм в закупке).
+* **Кухня на d138808.** Штатно 4 строки, в повторе 24 строки только корпусов.
+  Обе стороны острова пришли раздельно без плана, лист отделки стал изделием.
+  В обоих случаях без уточнения те же потери. Проверить передачу видов,
+  отделки и габаритов до Parts, фасады и фурнитуру до закупки.
+* **ТВ на d138808.** [verified] Реальный HTTP 400 восстановлен, 36/36 пар,
+  0 строк. Проверить размер, объявленный повтором без основного значения,
+  и назначение каменной полки. Диагностический выбор четырёх первичных
+  показаний дал 9 строк с неверной глубиной и лишним корпусом.
+
+**Контрольные точки на архиве.** Замеры
 21.12.2026 учитывают все изменения, включая исправление двух лишних дверей.
 
 * Шкаф `run_87e6f865c91d48a492837f3a59594a3d`. Переход 24 → 32 строки
@@ -45,8 +148,7 @@
   состав, фасады, отделку и перенос требований на закупку. Не выдавать
   неполный результат за готовую смету.
 * ТВ-зона. Разделение после отказа компилятора проверено на обоих наборах
-  пар, синтетические формы приняты провайдером. Прогон с файлом и Parts
-  ещё не подтверждены. Проверить итог, время и стоимость повторов.
+  пар, синтетические формы приняты провайдером. Свежие результаты выше.
 
 **Предыдущие наблюдения по шкафу.** До 10.2.3 прогон шкафа не прошёл приёмку состава.
 Исходная версия для сравнения 10.2.1. Выпуск в прод

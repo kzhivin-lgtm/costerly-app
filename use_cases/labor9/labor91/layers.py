@@ -19,6 +19,10 @@ def assembly(data,owner):
         return owner
     if e.get('parent') in roots:
         return e['parent']
+    if (e.get("proposal") or {}).get("typed"):
+        for route in data['routing']['scenarios'].values():
+            if owner in route.get('members',{}):
+                return route['members'][owner]
     links=data['routing']['feature_links'].get(owner,{})
     targets=links.get('root_refs',[])
     return targets[0] if links.get('status')=='linked' and len(targets)==1 else owner

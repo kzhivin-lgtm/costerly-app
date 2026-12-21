@@ -1,10 +1,72 @@
 """Validation and single-object Understanding request contract."""
 from pathlib import Path
-import base64, hashlib
+import base64, hashlib, re
 from use_cases.cycle_facts.registry import canonical_bytes, snapshot_digest, validate_scope
 from tools.estimation_understanding_contract import _object
 ROOT=Path(__file__).resolve().parent
 MODEL='claude-sonnet-4-6'
+# Physical type -> the existing routing vocabulary. Instances, even of the
+# same type, have their own keys. A drawer front is not a second drawer box.
+COMPONENTS = {
+    "cabinet":"cabinet", "base_cabinet":"base", "upper_cabinet":"upper",
+    "wardrobe":"wardrobe", "storage":"storage", "shelving":"shelving",
+    "drawer_module":"drawers", "section":"section", "door":"door",
+    "drawer_front":"fronts", "fixed_panel":"fixed", "side_panel":"side",
+    "back_panel":"back", "partition":"partition", "wall_panel":"cladding",
+    "shelf":"shelves", "pull_out_shelf":"pull_out_shelf", "rail":"hanging",
+    "worktop":"worktop", "plinth":"plinth", "slab":"slab", "closure":"closure",
+    "handle":"handle", "hardware":"hardware", "lighting":"lighting",
+    "glass":"glass", "mirror":"mirror", "frame":"frame", "appliance":"equipment",
+    "opening":"opening", "finish":"finish", "other":"other",
+}
+AXES = ("width", "height", "depth", "thickness", "other")
+PURPOSES = ("overall", "section", "part", "clearance", "position", "level", "other")
+
+
+def dimension_role(axis, purpose):
+    require(axis in AXES and purpose in PURPOSES, "invalid dimension type")
+    return axis if purpose=="overall" else f"{purpose} {axis}"
+
+
+def _identify(raw, evidence=None):
+    """Translate answer-local aliases together, before validating any cross-reference."""
+    if not any("ref" in el for el in raw["elements"]):
+        return raw  # Already normalized or a persisted historical answer.
+    keys = dict.fromkeys(el["ref"] for el in raw["elements"] if el["ref"] not in ("","?"))
+    ids = {key:f"E{i}" for i,key in enumerate(keys,1)}
+    def owner(key):
+        return ids.get(key, "?")
+    # Preserve the original caption as evidence. Existing readers of the
+    # operational name must see only the physical type, never prose which
+    # might mention a neighbour, a host or an appliance in a negative clause.
+    elements = [dict({k:v for k,v in el.items() if k!="ref"}, id=owner(el["ref"]),
+                     source_name=el["name"], name=el["kind"],
+                     parent=owner(el["parent"]) if el["parent"] else "", typed=True)
+                for el in raw["elements"]]
+    out = dict(raw,elements=elements)
+    values={r[0]:r[3] for r in (evidence or {}).get("readings",())}
+    for group in ("requirements","production","measurements"):
+        if group not in raw:
+            continue
+        rows=[]
+        for row in raw[group]:
+            ref=row["element"]
+            if group=="measurements" and ref not in ids:
+                # A group of equal printed widths can address multiple separate
+                # bays. Do not distribute unequal readings by arbitrary order.
+                targets=re.split(r"\s*[,/]\s*",ref)
+                mids=row["ids"]
+                sizes={values.get(m) for m in mids}
+                if (len(targets)>1 and len(set(targets))==len(targets)==len(mids)
+                        and len(set(mids))==len(mids) and all(k in ids for k in targets)
+                        and len(sizes)==1 and None not in sizes):
+                    rows.extend(dict(row,element=ids[k],ids=[m]) for k,m in zip(targets,mids))
+                    continue
+            rows.append(dict(row,element=owner(ref)))
+        out[group]=rows
+    for row in out["measurements"]:
+        row["role"] = dimension_role(row["axis"],row["purpose"])
+    return out
 def require(ok,message):
     if not ok: raise ValueError(message)
 def digest(data):return hashlib.sha256(data).hexdigest()
@@ -17,10 +79,12 @@ def schema():
     region=_object(dict(view=text,box=arr({'type':'integer'})))
     return _object(dict(product=text,category=text,brief=text,
         views=arr(_object(dict(view=text,projection=text,content=choice("Interior Exterior Context Unknown Detail")))),
-        elements=arr(_object(dict(id=text,name=text,kind=text,parent=text,scope=choice('make host context excluded uncertain'),
+        elements=arr(_object(dict(ref=text,name=text,kind=choice(" ".join(COMPONENTS)),parent=text,scope=choice('make host context excluded uncertain'),
+                         quantity={"type":"integer"},front_refs=arr({"type":"integer"}),material=text,
                          evidence=text,regions=arr(region)))),
-        measurements=arr(_object(dict(ids=arr(text),element=text,role=text,
-                               status=choice('usable context duplicate rejected unresolved'),basis=text))),
+        measurements=arr(_object(dict(ids=arr(text),element=text,axis=choice(" ".join(AXES)),
+                               purpose=choice(" ".join(PURPOSES)),
+                               status=choice('usable context rejected unresolved'),basis=text))),
         requirements=arr(_object(dict(element=text,requirement=text,evidence=text))),
         production=production.schema(),uncertainties=arr(text)))
 def request(package,origin):
@@ -49,11 +113,13 @@ def _assignments(rows, evidence, owners, held):
             if mid not in issued:
                 held.append(f"Unknown measurement reference {mid}")
                 continue
-            issued[mid].append(dict(id=mid, **{k:row[k] for k in ("element","role","status","basis")}))
+            issued[mid].append(dict(id=mid, **{k:row[k] for k in ("element","role","status","basis","axis","purpose") if k in row}))
     for mid, matches in issued.items():
         valid = {r["element"] for r in matches}
         primary = [r for r in matches if r["status"] != "duplicate"] or matches
-        if (len(valid) == 1 and valid <= owners | {"?"}
+        orphan = any("axis" in r and r["status"]=="usable" and r["element"] not in owners
+                     for r in primary)
+        if (not orphan and len(valid) == 1 and valid <= owners | {"?"}
                 and len({(r["status"], r["role"]) for r in primary}) == 1):
             yield min(primary, key=lambda r:r["basis"])
             continue
@@ -61,12 +127,16 @@ def _assignments(rows, evidence, owners, held):
                   "conflicting assignments" if len(matches)>1 else "unknown measurement owner")
         if matches:
             held.append(f"{mid}: {reason}")
-        yield dict(id=mid,element="?",role="unassigned",status="unresolved",basis=reason)
+        if orphan and len(matches)==1:
+            yield dict(primary[0],element="?",status="unresolved",basis=reason)
+        else:
+            yield dict(id=mid,element="?",role="unassigned",status="unresolved",basis=reason)
 
 
 def expand(result, evidence):
     """Normalize local mistakes before enforcing strict source and scope invariants."""
     from . import production
+    result = _identify(result,evidence)
     views = {v["view"] for v in evidence["views"]}
     withheld = []
     projections = {}
@@ -135,7 +205,8 @@ def expand(result, evidence):
     if withheld:
         expanded["uncertainties"] = [*result.get("uncertainties", []), *withheld]
     validate(expanded, evidence)
-    return expanded
+    from .drawing_evidence import scheduled_sections
+    return scheduled_sections(expanded, evidence)
 
 
 def valid_region(box):

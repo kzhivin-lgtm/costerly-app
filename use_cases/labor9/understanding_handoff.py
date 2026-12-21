@@ -113,7 +113,9 @@ def _elements(raw,z,layers):
             observations=a.get('observations',c['observations']),source_observations=c['observations'],
             attributes=a.get('attributes',[]),possible_same_as=decision.get('possible_same_as',[]),
             evidence=decision.get('evidence',{}),declared=decision.get('declared',[]),
-            proposal={field:el[field] for field in ('name','kind','scope','evidence','parent') if field in el})
+            proposal={field:el[field] for field in ('name','source_name','kind','scope','evidence','parent','typed','quantity','front_refs','material') if field in el})
+        if c.get('host'):
+            result[k]['host']=c['host']
     for k,a in physical.items():
         if k not in result:
             result[k]=dict(scope='make',parent=a.get('parent'),role=a['role'],existence='confirmed',
@@ -205,6 +207,22 @@ def _compile(pack,meta,raw,analysis,request_hash):
               for mid,vs,t,mm,box,lane in ev['readings']}
     require(readings.keys()==z['measurements'].keys(),'reading loss')
     dims=_dimensions(e,members,legacy)
+    notes=ev['sheet_text']+meta.get('local_notes',[])
+    bodies=[(eid,row) for eid,row in elements.items()
+            if row['scope']=='make' and not row['parent'] and not row['possible_same_as']
+            and (row.get('proposal') or {}).get('typed')
+            and (row.get('role') or '').partition('.')[0] in ('cabinet','wardrobe','storage','base','upper')]
+    if len(bodies)==1 and meta.get('depth_notes'):
+        from .measured_case import depth_note
+        eid,body=bodies[0]
+        candidates=list(dict.fromkeys(notes+meta['depth_notes']))
+        depth=depth_note(candidates,{pages[layers['observations'][o]['view']] for o in body['source_observations']})
+        if (depth and not any(d['axis']=='depth' for d in body['declared'])
+                and not any(d['element']==eid and d['role']=='depth' for d in dims.values())):
+            notes=candidates
+            dims[body['role']+'.depth']=dict(element=eid,owner=body['role'],role='depth',
+                origin='explicit',status='confirmed',method='cabinet_depth_note',mm=depth['value_mm'],
+                includes_fronts=depth['includes_fronts'], refs=[s['source_id'].split(':')[0] for s in depth['sources']])
     if legacy:
         for d in dims.values():
             group=sorted(k for k,a in layers['physical_elements'].items() if a['role']==d['owner'])
@@ -250,7 +268,7 @@ def _compile(pack,meta,raw,analysis,request_hash):
         attributes=dict(production=raw.get('production',[]),finish=e.get('finish',{}),features=layers.get('features',e.get('features',{})),
                         declared_items=layers.get('declared_items',{}),profiles=layers.get('profile_notes',[]),
                         source_facts=e.get('source_facts',{}),cabinet_profile=e.get('cabinet_profile')),
-        evidence=dict(labels=ev['labels'],sheet_text=ev['sheet_text']+meta.get('local_notes',[]),context=ev.get('sheet_context',[]),
+        evidence=dict(labels=ev['labels'],sheet_text=notes,context=ev.get('sheet_context',[]),
                       images={m['view']:m['sha256'] for m in pack['media']}),
         spatial={k:v for k,v in analysis['spatial'].items() if k not in ('ready_for_blocks','release_to_estimate')},
         boundaries={k:v for k,v in analysis['boundaries'].items() if k not in ('ready_for_blocks','release_to_estimate')},

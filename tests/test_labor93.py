@@ -78,7 +78,7 @@ def test_group_review_uses_frozen_inputs_and_never_retries(sample,monkeypatch,tm
             edit.update(kind="issue",target="v1",source="v1")
         return validate(dict(corrections=[edit]))
     report = runtime92.build_report(pdf=pdf,registry=facts,inputs=[_input(facts)],company="company",
-                        run="run",user="user",event_id="event",invoke=invoke)
+                        run="run",user="user",event_id="event",invoke=invoke,review_requested=True)
     audit = report["objects"]["one"]["labor93_review"]
     trace = report["objects"]["one"]["labor10_resolution"]
     assert trace["phase"] == "final" and trace["preliminary"] != trace["final"]
@@ -113,7 +113,7 @@ def test_parallel_understanding_identity_and_single_group(sample,tmp_path,monkey
         sync.wait()
         return validate(json.loads(provider.messages.create.return_value.content[0].text))
     report = runtime92.build_report(pdf=pdf,registry=facts,inputs=rows,company="company",
-                        run="run",user="user",event_id="event",invoke=invoke)
+                        run="run",user="user",event_id="event",invoke=invoke,review_requested=True)
     assert len(calls)==7 and calls[-1]=="labor93_review:1"
     assert list(report["objects"])==["one","two","three"]
     assert report["review_groups"]==[["one","two","three"]]

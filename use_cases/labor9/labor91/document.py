@@ -59,6 +59,13 @@ def combine(records, *, object_order, company_id):
                   input_ids=[r["input_id"] for r in rows], item_sources=sources, objects=objects,
                   source_coverage="gaps_found", source_inventory_verified=False, provider_calls=0,
                   sheets=[pages[k] for k in sorted(pages)], unassigned_source_findings=findings)
+    assemblies = {}
+    for oid, item in objects.items():
+        plan = item.get("labor92_source",{}).get("links",{}).get("assembly")
+        if plan:
+            assemblies[plan["id"]] = plan
+    if assemblies:
+        report["physical_assemblies"] = assemblies
     return report, rows
 
 

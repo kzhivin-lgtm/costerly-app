@@ -3,7 +3,45 @@ Never create a dimension, rewrite an observation, or infer an owner from a value
 """
 from collections import defaultdict,Counter
 from statistics import median
+import re
 from .casework_resolution import centre
+
+
+def printed_fragments(readings, claims):
+    """Two OCRs of one label. A different nearby dimension is never a fragment.
+
+    Require the complete printed integer with thousands spacing, the same
+    footprint, and the exact same digits in the other reading(s).
+    """
+    from .freeze_marks import area, intersection
+    by_view=defaultdict(list)
+    for mid,views,raw,mm,box,_ in readings:
+        if len(views)==1 and box and area(box)>0:
+            by_view[views[0]].append((mid,raw.strip(),mm,box))
+    matches=defaultdict(set)
+    for rows in by_view.values():
+        for key,text,mm,box in rows:
+            parts=text.split()
+            if (len(parts)!=2 or not re.fullmatch(r'[1-9]\d{0,2}\s+\d{3}',text)
+                    or int(''.join(parts))!=mm or claims[key]['status']!='usable'):
+                continue
+            pieces=defaultdict(list)
+            for other,literal,value,b in rows:
+                if other==key or value==mm:continue
+                if area(intersection(box,b)) < .55 * area(b):continue
+                if literal in ('.'.join(parts),','.join(parts)):
+                    matches[other].add(key)
+                if literal in parts:
+                    pieces[literal].append((other,b))
+            left,right=map(pieces.get,parts)
+            if not left or not right or len(left)!=1 or len(right)!=1:continue
+            (a,x),=left
+            (b,y),=right
+            # Text can be rotated. One axis must separate the fragments
+            # and the other must place them on the same line.
+            if sum(x[i+2]<=y[i] or y[i+2]<=x[i] for i in (0,1))!=1:continue
+            for k in (a,b):matches[k].add(key)
+    return {k:next(iter(refs)) for k,refs in matches.items() if len(refs)==1}
 
 def one_to_one(pairs):
     sources=Counter(a for a,b in pairs);targets=Counter(b for a,b in pairs)

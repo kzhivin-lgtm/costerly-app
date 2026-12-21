@@ -26,7 +26,9 @@ TERMS={
  'door':r'דלת ארון|cabinet door|дверца',
  'mitre':r'פינה גרונג|mitred|mitered|запил',
 }
-def has(role,t):return bool(re.search(TERMS[role],t,re.I))
+def has(role,t):
+    term=TERMS.get(role.partition('.')[0])
+    return bool(term and re.search(term,t,re.I))
 
 REVIEW_FEATURES={
     'glass':r'זכוכית|glass|стекл',
@@ -39,8 +41,34 @@ def initial(pack,raw,rev):
     roles=rev['roles']
     labels=[(k,v,t) for k,v,_,t in ev['labels']]
     scope={};identities={};proposals={};pending=[]
+    typed={el['id']:el for el in raw['elements'] if el.get('typed')}
+    parents={}
     for e in raw['elements']:
         eid=e['id'];name=e['name'];orig=e['scope']
+        if eid in typed:
+            role=lab.COMPONENTS[e['kind']]+'.'+eid
+            state=orig
+            if orig=='make':
+                node=e
+                seen=set()
+                while node and node['id'] not in seen and node['scope']=='make':
+                    seen.add(node['id'])
+                    if not node['parent']:break
+                    node=typed.get(node['parent'])
+                    # Attaching work to an existing opening or substrate
+                    # leaves the host outside the manufacturing tree.
+                    if node and node['scope']=='host':break
+                else:
+                    state='review'
+                if state=='make':
+                    identities[role]=eid
+                    if e['parent'] and typed[e['parent']]['scope']=='make':
+                        parents[role]=lab.COMPONENTS[typed[e['parent']]['kind']]+'.'+e['parent']
+            scope[eid]=state
+            proposals[eid]=dict(role=role,label=name,scope=state,typed=True,
+                                views=sorted({q['view'] for q in e['regions']}),
+                                references=re.findall(r'\bSF\d+\b',e['evidence']))
+            continue
         anchors=[(k,v,t) for k,v,t in labels if any(q['view']==v for q in e['regions'])]
         # More specific components take precedence over names mentioning their parent.
         from .role_evidence import component_role
@@ -80,7 +108,7 @@ def initial(pack,raw,rev):
         req.append(dict(index=i,element=q['element'],status='review',
                         review_features=[a for a,b in REVIEW_FEATURES.items() if re.search(b,q['requirement'],re.I)]))
     e=dict(item=ev['item'],quantity=ev['quantity'],source_facts=dict(item_title=list(title_lines(ev)),sheet=ev['sheet_text']),
-           elements=identities,dimensions={},layout=None,parents={},missing=[],unresolved=pending)
+           elements=identities,dimensions={},layout=None,parents=parents,missing=[],unresolved=pending)
     # Keep independently specified cabinets even if no grid can be resolved.
     from .front_grid import order_scope
     declarations=order_scope(e)
@@ -154,7 +182,7 @@ def bind_vectors(base,views):
     for eid,claim in result['claims'].items():
         claim['weak_labels']=sorted(set(claim['references']) & weak.keys())
         role=claim['role']
-        if claim['scope']=='make' and role:
+        if claim['scope']=='make' and role and not claim.get('typed'):
             local=any(has(role,t) for v in claim['views'] if v in views for b,t in views[v]['labels'].values())
             if not local and not has(role,' '.join(e['source_facts']['item_title'])):
                 claim['scope']=result['source_scope'][eid]='review'
@@ -366,6 +394,13 @@ def sources(base,ev):
             lab.require(door_thickness(ev['sheet_text'])==(q['mm'],q['refs']),'door thickness lacks a unique sheet source')
         explicit[name]=record('explicit',q['mm'],'scope_pending' if q.get('scope')=='review' else 'confirmed',q['refs'])
     for target,d in base['effective'].get('derived',{}).items():
+        if d['method']=='section_chain':
+            lab.require(d['owner']+'.'+d['role']==target and d['owner'] in base['effective']['elements']
+                        and len(set(d['refs']))==len(d['refs'])>=2 and
+                        sum(by_id[k] for k in d['refs'])==d['mm'],'invalid section chain')
+            geometry[target]=record('geometry',d['mm'],'derived',d['refs'],method=d['method'],
+                                    owner=d['owner'],role=d['role'])
+            continue
         if d['method']=='adjacent_plan_spans':
             spans=base['vector_evidence']['spans']
             lab.require(sum(by_id[k] for k in d['refs'])==d['mm'] and

@@ -7,7 +7,7 @@ from collections import Counter
 from copy import deepcopy
 from itertools import pairwise
 
-from . import cross_card, wall_ensemble as wall
+from . import cross_card, plan_sections, wall_ensemble as wall
 from .casework_resolution import only, centre
 from .lab import require, snapshot_digest
 from .labor91 import blocks
@@ -278,7 +278,7 @@ def _apply(link, unit, cards, views):
 
 def reconcile(cards):
     """Derive the current document view from scratch, never from a prior merge."""
-    if len(cards) < 2:
+    if not cards or len(cards)==1 and "plan_marks" not in next(iter(cards.values())):
         return {}
     require(len({generation(c) for c in cards.values()}) == 1 and
             len({tuple(c["scope"][k] for k in ("company", "run", "user")) for c in cards.values()}) == 1,
@@ -297,14 +297,41 @@ def reconcile(cards):
         indexes.append(index)
     links = cross_card.match(indexes)
     views = {}
+    def selected(key):
+        if key not in views:
+            view = views[key] = _view(cards[key]["result"]["stages"])
+            view["item"] = key
+            out = view["stages"]["blocks"]
+            out["document"] = dict(source=out.pop("sha256"), links=[], owned={}, references={})
+        return views[key]
+
     for link in links:
         for key in (link["plan_item"], link["face_item"]):
-            if key not in views:
-                view = views[key] = _view(cards[key]["result"]["stages"])
-                view["item"] = key
-                out = view["stages"]["blocks"]
-                out["document"] = dict(source=out.pop("sha256"), links=[], owned={}, references={})
-            views[key]["stages"]["blocks"]["document"]["links"].append(link)
+            selected(key)["stages"]["blocks"]["document"]["links"].append(link)
+    # A plan view already handled above has priority over detached text.
+    for assembly in plan_sections.match(cards):
+        if any(m["item"] in views for m in assembly["members"]):
+            continue
+        tops = [m for m in assembly["members"] if m["worktop"]]
+        primary = tops[0] if tops else assembly["members"][0]
+        owner = dict(item=primary["item"],block=primary["block"],element=primary["worktop"] or primary["root"])
+        assembly["owner"] = owner
+        for side in assembly["members"]:
+            view = selected(side["item"])
+            info = view["stages"]["blocks"]["document"]
+            info["assembly"] = assembly
+            if side==primary:
+                info["owned"][assembly["id"]] = dict(owner=owner,quantity=assembly["quantity"])
+            elif side["worktop"]:
+                _refer(view,side["worktop"],owner)
+    for key,card in cards.items():
+        if key in views or "plan_marks" not in card:
+            continue
+        stages = card["result"]["stages"]
+        for bid,block in stages["blocks"]["blocks"].items():
+            runs = plan_sections.occupied_runs(stages["packet"],block,card["plan_marks"])
+            if runs:
+                selected(key)["stages"]["blocks"]["blocks"][bid]["occupied"] = runs
     # Even unique projection pairs may compete for a single physical claim.
     def claims(link):
         return [(link["plan_item"], e) for e in link["plan_elements"]] + [

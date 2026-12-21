@@ -61,7 +61,7 @@ def evidence_fields(data,images,reading=None):
     repeated={v for pair in data['repeats'] for v in pair['views'][1:]}
     fields={}
     pending=[]
-    def add(eid,v,box,unit,role,source,status,motion='unknown',claim=None):
+    def add(eid,v,box,unit,role,source,status,motion='unknown',claim=None,local_layer=None):
         zone=data['routing']['scope_links'].get('scope.'+eid,{}).get('zone')
         provisional=(zone and zone['element']==eid==claim and status=='assumed'
                      and elements[eid]['scope']=='review' and not zone['creates_unit'])
@@ -79,7 +79,7 @@ def evidence_fields(data,images,reading=None):
             existing['sources'].append(source)
             return
         fields[key]=dict(owner=eid,view=v,unit=unit,box=box,role=role,motion=motion,
-                         content=data['view_content'][v],status=status,sources=[source],claim=claim)
+                         content=local_layer or data['view_content'][v],status=status,sources=[source],claim=claim)
 
     # Registered bounds denote individual fields only for the roles below.
     # A whole cabinet outline, an edge strip or a row of handles is not a door.

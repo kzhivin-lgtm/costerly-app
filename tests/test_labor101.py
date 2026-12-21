@@ -109,14 +109,14 @@ def test_out_of_order_failure_cancels_queued_work(monkeypatch, tmp_path):
     monkeypatch.setattr(runtime92, "_cards", lambda *a:{k:dict(quantity=1) for k in ["one","two"]})
     monkeypatch.setattr(runtime92.detection_input, "build", lambda *a,**kw:[(dict(evidence={},media=[]),{})])
     monkeypatch.setattr(runtime92.front_ai, "planes", lambda *a:[])
-    monkeypatch.setattr(runtime92.preview, "request", lambda *a:{})
+    monkeypatch.setattr(runtime92.detection_input, "selected_pages", lambda *a:{})
     class Pool:
         def __init__(self, **kw): pass
         def __enter__(self): return self
         def __exit__(self, *args): pass
         def submit(self, fn, *args):
             job = Future()
-            if fn == runtime92._understand and args[1] == "two":
+            if fn == runtime92._read_item and args[1] == "two":
                 job.set_exception(RuntimeError("early"))
             else:
                 # Pending jobs may be cancelled. Waiting on them would hide the known failure.

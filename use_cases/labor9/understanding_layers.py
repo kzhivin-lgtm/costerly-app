@@ -100,8 +100,11 @@ def represent(pack,raw,resolution,review,scope,identity):
             link=occurrence('model_region',v,rg['box'],'relative_1000',
                             relation=rg.get('relation','uncertain'),repeat_of_view=repeated.get(v))
             links[eid].append(link)
-        physical[eid]=dict(kind=el['kind'],source_name=el['name'],scope=resolution['source_scope'][eid],
+        physical[eid]=dict(kind=el['kind'],source_name=el.get('source_name',el['name']),scope=resolution['source_scope'][eid],
                            observations=links[eid],evidence=el['evidence'])
+        if el.get('typed') and el.get('parent') not in (None,'','?'):
+            field = 'host' if resolution['source_scope'].get(el['parent'])=='host' else 'parent'
+            physical[eid][field]=el['parent']
     layout=resolution['effective']['layout']
     ids=resolution['effective']['elements']
     # The registered geometry wins over provisional model boxes, retained for audit.

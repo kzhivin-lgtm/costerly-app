@@ -30,6 +30,9 @@ SHELL=r'fitted joinery unit|wardrobe unit|cupboard|шкаф|корпус|ארו�
 def test(rx,text):return bool(re.search(rx,text,re.I))
 def feature(role,text):return test(FEATURES[role],text)
 def classify(e):
+    if e.get("typed"):
+        from .lab import COMPONENTS
+        return COMPONENTS[e["kind"]]
     kind=e.get('kind','');title=e.get('name','')
     # Interpret the head before descriptions of contents or finishing.
     for text in (kind,title):

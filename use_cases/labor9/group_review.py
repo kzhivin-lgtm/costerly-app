@@ -79,6 +79,9 @@ excluded or uncertain. For content target the view ID. Leave box empty. Keep eac
 Report ambiguous or cross-item issues as
 issue with target the view ID and source the view ID. Give a short reason. Never invent a dimension,
 quantity, material or price. Similarity alone does not establish a duplicate."""
+SYSTEM += (" For kind use only " + ", ".join(lab.COMPONENTS)
+           + ". For role use purpose/axis, for example overall/height. Purpose is one of "
+           + ", ".join(lab.PURPOSES) + ". Axis is one of " + ", ".join(lab.AXES) + ".")
 
 
 def conflicts(entry, obj):
@@ -305,6 +308,7 @@ def partition(response, witnesses):
 
 def apply(raw, evidence, edits):
     result = deepcopy(raw)
+    typed = any(e.get("typed") for e in result["elements"])
     for edit in edits:
         kind, target, value, view = (edit[k] for k in ("kind","target","value","view"))
         if kind == "issue":
@@ -313,7 +317,11 @@ def apply(raw, evidence, edits):
             next(v for v in result["views"] if v["view"]==view)["content"] = value
         elif kind in ("role","owner"):
             claim = next(m for m in result["measurements"] if m["id"]==target)
-            claim["element" if kind=="owner" else "role"] = value
+            if typed and kind=="role":
+                purpose, _, axis = value.partition("/")
+                claim.update(role=lab.dimension_role(axis,purpose),axis=axis,purpose=purpose)
+            else:
+                claim["element" if kind=="owner" else "role"] = value
             if claim["status"]=="unresolved" and claim["basis"]=="conflicting assignments":
                 if claim["element"]=="?" or claim["role"] in ("unassigned","?",""):
                     continue
@@ -322,6 +330,9 @@ def apply(raw, evidence, edits):
         else:
             element = next(m for m in result["elements"] if m["id"]==target)
             lab.require(any(r["view"]==view for r in element["regions"]),"unrelated view")
+            if typed and kind=="kind":
+                lab.require(value in lab.COMPONENTS,"invalid component type")
+                element["name"]=value
             element[kind] = value
     lab.validate(result,evidence)
     return result

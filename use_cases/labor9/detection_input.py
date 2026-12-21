@@ -20,7 +20,10 @@ COMPONENT = re.compile(r'\b(?:door|drawer|shelv|shelf|cabinet|panel|wardrobe|rai
 HARDWARE_NOTE = re.compile(r'^(?:אופן פתיחה|ידית|opening method|handles?|способ открывания|ручк[аи])\s*:',re.I)
 
 
-def sheet_notes(rows, shared, *, local=None):
+SPECIFICATION = re.compile(r"^(?:materials?\b|материал|חומר)", re.I)
+
+
+def sheet_notes(rows, shared, *, local=None, context=False):
     """Only scoped annotations. A page with a foreign view never gains a caption."""
     candidates = []
     supplemental = []
@@ -28,7 +31,7 @@ def sheet_notes(rows, shared, *, local=None):
         text = obs['text'].strip()
         if obs['view_ids'] or not text or CONTACT.search(text):
             continue
-        if NOTE.search(text) and len(text) <= 155:
+        if (NOTE.search(text) or context and SPECIFICATION.search(text)) and len(text) <= 155:
             if not shared or re.match(r'^(גמר |finish\b|отделка)', text, re.I):
                 candidates.append((text, obs))
         elif (not shared and obs.get('bbox') and len(text) <= 400
@@ -75,6 +78,19 @@ def sheet_notes(rows, shared, *, local=None):
     return list(dict.fromkeys(text for text, _ in candidates if text in chosen))
 
 
+def scoped_depth(rows, measurements, selected, page):
+    """A detached depth note is local only if all dimensioned views for
+    that value on this page belong to this card. Never attach by proximity."""
+    from .measured_case import depth_note
+    notes = [f'p{page} '+text for text in sheet_notes(rows, False)
+             if DIMENSION.search(text)]
+    note = depth_note(notes,{page})
+    if not note:return []
+    views = {v for m in measurements if m['value_mm']==note['value_mm'] for v in m['view_ids']}
+    if not views or not views.issubset(selected):return []
+    return [notes[int(row['source_id'].split('.')[1].split(':')[0])] for row in note['sources']]
+
+
 def orientation(rows):
     # Long alphabetic annotation baselines vote; digits can be dimension labels.
     tally=Counter()
@@ -94,6 +110,53 @@ def validate_cards(views, cards, *, company, run):
         for page in card['evidence_page_refs']:
             for v in page['source_view_ids']:
                 lab.require(v in views and views[v]['page_number']==page['page_number'],'wrong view page')
+
+
+def selected_pages(registry, cards):
+    """Whole-sheet context never crosses a selection boundary."""
+    selected = defaultdict(set)
+    for card in cards:
+        for page in card["evidence_page_refs"]:
+            selected[page["page_number"]].add(card["object_id"])
+    requested = {v for card in cards for p in card["evidence_page_refs"] for v in p["source_view_ids"]}
+    blocked = {v["page_number"] for v in registry["views"] if v["visual_group_id"] not in requested}
+    return {pg:owners for pg,owners in selected.items() if pg not in blocked}
+
+
+def sheet_context(registry, cards, source):
+    """Send an extra masked orientation image only for shared sheets."""
+    pages = sorted(pg for pg,owners in selected_pages(registry,cards).items() if len(owners)>1)
+    if not pages:
+        return {}
+    from PIL import Image, ImageDraw
+    from io import BytesIO
+    frames = {r["page_number"]:r["fusion_dimensions"] for r in registry["coordinate_frames"]}
+    result = {}
+    by_page = defaultdict(list)
+    for obs in registry["observations"]:
+        by_page[obs["page_number"]].append(obs)
+    with pdf.open(source) as doc:
+        for pg in pages:
+            rows = by_page[pg]
+            notes = [s for s in sheet_notes(rows, False, context=True) if not REFERENCE.search(s)]
+            private = [r for r in rows if CONTACT.search(r["text"]) or REFERENCE.search(r["text"])]
+            if any(not r.get("bbox") for r in private):
+                result[pg] = (notes, None)
+                continue
+            page = doc[pg-1]
+            scale = min(1.5, 1152 / max(page.rect.width, page.rect.height))
+            pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), colorspace=pdf.csRGB, alpha=False)
+            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            draw = ImageDraw.Draw(image)
+            for row in private:
+                dims = frames[pg]
+                rect = [int(x*n/d) for x,n,d in zip(lab.coords(row["bbox"]),image.size*2,
+                                                (dims["width"],dims["height"])*2)]
+                draw.rectangle(rect,fill="white")
+            out = BytesIO()
+            image.save(out,"PNG")
+            result[pg] = (notes, base64.b64encode(out.getvalue()).decode())
+    return result
 
 
 def build(cf,cards,source,*,company,run,angles=None):
@@ -158,11 +221,14 @@ def build(cf,cards,source,*,company,run,angles=None):
                 mid=f'M{len(readings)+1:02}';mapping[mid]=m['id']
                 readings.append([mid,[v],m['original_text'],m['value_mm'],pos,m.get('lane')])
         local_notes=[]
+        depth_notes=[]
         for pg in sorted({m['page'] for m in media}):
             shared=any(v not in boxes and obj['page_number']==pg for v,obj in views.items())
             hardware=[]
             notes.extend(f'p{pg} '+text for text in sheet_notes(by_page[pg], shared,local=hardware))
             local_notes.extend(f'p{pg} '+text for text in hardware)
+            if shared:
+                depth_notes.extend(scoped_depth(by_page[pg],cf['measurements'],boxes,pg))
         ev=dict(item=key,quantity=quantity,unit_hint=cf['unit_context']['effective_unit'],
             card_hint=card['object_name'],
             sheet_text=list(dict.fromkeys(notes)),views=[dict(view=m['view'],page=m['page']) for m in media],
@@ -171,5 +237,5 @@ def build(cf,cards,source,*,company,run,angles=None):
         pack=dict(evidence=ev,media=media)
         yield pack,dict(object=key,company=company,run=run,source_objects=[key],source_sha256=cf['source_sha256'],
             package_sha256=lab.snapshot_digest(pack),registry_sha256=registry,crop_frames=regions,
-            measurement_ids=mapping,local_notes=local_notes,outside=omitted,review=review,mark=None,
+            measurement_ids=mapping,local_notes=local_notes,depth_notes=depth_notes,outside=omitted,review=review,mark=None,
             source_quantities=[dict(id=x['object_id'],value=x.get('quantity'),explicit=x.get('quantity_explicit')) for x in cards])

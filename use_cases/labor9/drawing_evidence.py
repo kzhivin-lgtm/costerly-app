@@ -97,6 +97,38 @@ def signed_schedule(notes):
     return {"main": dict(whole, width=main), "return": dict(whole, width=span, depth=side)}
 
 
+
+def scheduled_sections(result, evidence):
+    """Use the same schedule for two bodies whether returned separately or under one item."""
+    elements = result["elements"]
+    nested = [e for e in elements if e.get("typed") and e["kind"]=="section" and e["scope"]=="make"]
+    if len(nested)!=2 or not nested[0]["parent"] or nested[0]["parent"]!=nested[1]["parent"]:
+        return result
+    parent = nested[0]["parent"]
+    roots = [e for e in elements if e["scope"]=="make" and not e["parent"]]
+    if len(roots)!=1 or roots[0]["id"]!=parent or roots[0]["kind"] not in ("cabinet","wardrobe","storage","shelving"):
+        return result
+    children = {e["id"] for e in nested}
+    if any(e["scope"]=="make" and e["parent"]==parent and e["id"] not in children for e in elements):
+        return result
+    schedule = signed_schedule(evidence.get("sheet_text", ()))
+    if "return" not in schedule:
+        return result
+    # Width on the front elevation of a return is its local depth. Retain
+    # the whole as a source record so it cannot generate a third body.
+    main = schedule["main"]["width"][0]
+    side = schedule["return"]["depth"][0]
+    values = {row[0]:row[3] for row in evidence["readings"]}
+    widths = {k:{values[m["id"]] for m in result["measurements"]
+                 if m["element"]==k and m["status"]=="usable" and m.get("axis")=="width"
+                 and m.get("purpose") in ("overall","section")} for k in children}
+    if main==side or {main} not in widths.values() or {side} not in widths.values():
+        return result
+    return dict(result, elements=[
+        dict(e,scope="context") if e["id"]==parent else
+        dict(e,parent="",kind="cabinet",name="cabinet") if e["id"] in children else e
+        for e in elements])
+
 def usable(row):
     return not row['hold'] and not row['possible_same_as'] and row['scope'] in ('make','review')
 
@@ -137,6 +169,10 @@ class Evidence:
         for old in list(self.ids):
             if self.ids[old]==eid and old!=role:
                 if any(d['owner']==old for d in self.e['dimensions'].values()):return False
+                # A schedule may qualify a section (e.g. shelving -> case).
+                # Rename both sides of existing edges together.
+                self.e['parents'] = {(role if k==old else k):(role if v==old else v)
+                                     for k,v in self.e['parents'].items()}
                 del self.ids[old]
         self.ids[role]=eid
         self.z['source_scope'][eid]='make'
@@ -195,7 +231,9 @@ class Evidence:
         """Keep independent bodies and their dimensions, including incomplete ones."""
         for eid,row in self.records.items():
             el=self.elements[eid]
-            if (row["scope"] not in ("make","review") or row["hold"] or el.get("parent")
+            if el.get("typed"):
+                if row["scope"]!="make" or eid not in self.ids.values():continue
+            elif (row["scope"] not in ("make","review") or row["hold"] or el.get("parent")
                     or row["family"] not in ("cabinet","storage","shelving") or
                     not row["evidence"].get("direct_scope")):
                 continue
@@ -223,6 +261,11 @@ class Evidence:
                 role=row["family"]+"."+eid
                 if not self.promote(eid,role):continue
             if row["possible_same_as"]:continue
+            for axis,total in row["evidence"].get("section_totals",{}).items():
+                key=role+"."+axis
+                if key in self.e["dimensions"] or any(s["axis"]==axis for s in row["declared"]):continue
+                self.e.setdefault("derived",{})[key]=dict(total,owner=role,role=axis,method="section_chain")
+                row["evidence"]["assigned_axis"]=True
             for size in row["declared"]:
                 axis=size["axis"]
                 if role+"."+axis in self.e["dimensions"]:continue
@@ -346,6 +389,7 @@ class Evidence:
         """Identify the two physical owners. A repeated number is optional evidence."""
         def votes(eid):
             element = self.elements[eid]
+            if element.get("typed"):return set()
             text = " ".join((element.get("kind", ""), element.get("name", ""))).replace("_", " ")
             roles = set()
             if re.search(r"\bmain\b|основн\w*|ראשי", text, re.I):
@@ -402,12 +446,16 @@ class Evidence:
         schedule = signed_schedule(self.ev["sheet_text"])
         if not schedule:
             return
-        owners = [k for k, row in self.records.items() if k in self.elements and usable(row)
-                  and not (self.elements[k].get("parent") in self.elements and
+        def body(k,row):
+            if self.elements[k].get("typed"):
+                return (not self.elements[k]["parent"] and row["scope"]=="make"
+                        and row["family"] in ("storage","cabinet","wardrobe","base","upper","shelving"))
+            return (not (self.elements[k].get("parent") in self.elements and
                            (row["evidence"].get("registered") or "").split(".")[0]
                            in SUBORDINATE)
                   and row["family"] in ("storage", "cabinet") and row["evidence"]["outlines"]
-                  and re.search(BODY, self.elements[k]["kind"] + " " + self.elements[k].get("name", ""), re.I)]
+                  and re.search(BODY, self.elements[k]["kind"] + " " + self.elements[k].get("name", ""), re.I))
+        owners = [k for k,row in self.records.items() if k in self.elements and usable(row) and body(k,row)]
         if "whole" not in schedule:
             sections = self.section_sizes(owners, schedule) if len(owners) == 2 else None
             if not sections:
@@ -437,7 +485,7 @@ class Evidence:
         for k,q in self.proposals.items():
             if q['element']!=owner or q['status'] not in ('usable','duplicate') or self.ledger[k]['status']!='unresolved':continue
             axis=only(a for a,rx in AXES.items() if re.search(r'\b(?:'+rx+r')\b',q['role'],re.I))
-            if not axis or not re.search(r'overall|total|габарит|общ\w*|כולל',q['role'],re.I):continue
+            if not axis or (q.get('purpose')!='overall' and not re.search(r'overall|total|габарит|общ\w*|כולל',q['role'],re.I)):continue
             if self.read[k][3]!=d[axis]:continue
             supporting[axis].append(k)
         role=self.records[owner]['family']

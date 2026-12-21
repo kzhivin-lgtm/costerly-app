@@ -246,6 +246,7 @@ def adjudicate(pack,result,*,inspected=None):
     blocked=[]
     for el in result['elements']:
         if el['scope']!='make':continue
+        if el.get('typed'):continue  # The caption does not determine physical identity.
         name=(el['name']+' '+el['kind']).lower()
         views={z['view'] for z in el['regions']}
         if re.search('overhead|fascia|upper unit',name) and views and all(roles[v]=='plan_view' for v in views):

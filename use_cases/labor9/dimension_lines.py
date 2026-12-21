@@ -268,3 +268,132 @@ def chains(rows):
                 chain=[]
             chain.append(k)
         if chain:yield chain
+
+
+def section_chains(ev, owners, elements, ledger):
+    """Fit a single printed row to physical sections, separately for each view.
+
+    Widths and heights share the same calculation. A section length can size
+    its own module. Only a complete run may size a containing element.
+    """
+    groups=defaultdict(list)
+    for mid,views,_,mm,box,_ in ev['readings']:
+        m=owners[mid]
+        if (len(views)!=1 or not box or not mm or mm<=0 or m['element'] not in elements
+                or m.get('axis') not in ('width','height') or m['status']!='usable'
+                or m['purpose'] not in ('overall','section')
+                or ledger[mid]['status'] not in ('unresolved','confirmed')):continue
+        i=int(m['axis']=='height')
+        groups[views[0],i].append((mid,mm,box,m['element']))
+    for (view,i),rows in groups.items():
+        j=1-i
+        def line(row):return centre(row[2])[j]
+        lanes=[]
+        for r in sorted(rows,key=line):
+            if not lanes or r[2][j]>min(t[2][j+2] for t in lanes[-1]):
+                lanes.append([])
+            lanes[-1].append(r)
+        for lane in lanes:
+            if len(lane)<2:continue
+            lane.sort(key=lambda r:centre(r[2])[i])
+            # Overlapping readings are not additive, even for equal labels.
+            if any(a[2][i+2]>b[2][i] for a,b in pairwise(lane)):continue
+            mm=sum(r[1] for r in lane)
+            first,last=lane[0],lane[-1]
+            scale=(centre(last[2])[i]-centre(first[2])[i])/(mm-(first[1]+last[1])/2)
+            start=centre(first[2])[i]-first[1]*scale/2
+            end=start+scale*mm
+            if scale<=0 or start<0 or end>1000:continue
+            spans=[]
+            pos=start
+            for mid,value,box,eid in lane:
+                edge=pos+value*scale
+                if not box[i] <= (pos+edge)/2 <= box[i+2]:break
+                spans.append((mid,eid,pos,edge))
+                pos=edge
+            else:
+                yield view,i,spans,mm
+
+
+def _foreign_totals(ev, owners, elements, ledger, view, i, spans, mm):
+    """A printed total across independent runs cannot size one small unit.
+
+    Require the exact arithmetic sum, including any intervening panel stock,
+    and a centred dimension outside the proposed owner. Never reassign it.
+    """
+    start,end = spans[0][2],spans[-1][3]
+    middle = (start+end)/2
+    if len({eid for _,eid,_,_ in spans if not elements[eid]['parent']
+            and elements[eid]['scope']=='make'}) < 2:
+        return
+    readings = [(k,n,b) for k,views,_,n,b,_ in ev['readings'] if views==[view] and b
+                and n and n>0 and owners[k]['status']=='usable' and owners[k]['element'] in elements
+                and ledger[k]['status']=='unresolved']
+    stock = {}
+    if i==0:
+        for k,n,b in readings:
+            eid=owners[k]['element']
+            if (owners[k]['axis']=='thickness' and elements[eid]['kind'] in ('side_panel','partition')
+                    and elements[eid]['scope']=='make' and owners[k]['purpose']=='overall'):
+                stock.setdefault(eid,set()).add(n)
+    totals={mm}
+    if stock and all(len(s)==1 for s in stock.values()):
+        totals.add(mm+sum(next(iter(s)) for s in stock.values()))
+    for k,n,b in readings:
+        claim=owners[k]
+        if (claim['axis']!=('width','height')[i] or claim['purpose']!='overall'
+                or n not in totals or not b[i]<=middle<=b[i+2]):
+            continue
+        regions=[r['box'] for r in elements[claim['element']]['regions'] if r['view']==view]
+        if regions and all((r[i+2]<b[i] or r[i]>b[i+2]) and
+                           r[i+2]-r[i] < (end-start)/2 for r in regions):
+            yield k
+
+
+def section_owners(ev, owners, elements, ledger):
+    """No ownership by nearest name. Preserve incomplete chains as partial readings."""
+    inferred=set()
+    totals=defaultdict(dict)
+    def regions(eid,view,i):
+        return [(r['box'][i],r['box'][i+2]) for r in elements[eid]['regions'] if r['view']==view]
+    def matches(eid,view,i,x,y):
+        # Both endpoints must agree within the precision of a coarse model region.
+        return any(max(abs(x-l),abs(y-r)) <= (y-x)*.20 for l,r in regions(eid,view,i))
+    def one_section(eid, view, i, x, y, spans):
+        # A coarse box may extend into a neighbouring section. Require a
+        # one-to-one position in the calibrated row, never a nearest label.
+        for l,r in regions(eid,view,i):
+            if min(y,r)-max(x,l) <= max(r-l,y-x)/2:
+                continue
+            if [key for _,key,a,b in spans if l < (a+b)/2 < r]==[eid]:
+                return True
+        return False
+    disputed=set()
+    for view,i,spans,mm in section_chains(ev,owners,elements,ledger):
+        refs=[k for k,_,_,_ in spans]
+        members=[eid for _,eid,_,_ in spans]
+        axis=('width','height')[i]
+        distinct=set(members)
+        parent=None
+        if len(distinct)==1:
+            parent=members[0]
+            if not all(owners[k]['purpose']=='section' for k in refs):continue
+        elif len(distinct)==len(members):
+            disputed.update(_foreign_totals(ev,owners,elements,ledger,view,i,spans,mm))
+            for mid,eid,x,y in spans:
+                if (owners[mid]['purpose']=='section' and elements[eid]['kind'] in
+                        ('section','drawer_module','cabinet','base_cabinet','upper_cabinet','storage')
+                        and elements[eid]['scope']=='make'
+                        and one_section(eid,view,i,x,y,spans)):
+                    inferred.add(mid)
+            parents={elements[eid]['parent'] for eid in distinct}
+            if len(parents)==1:parent=next(iter(parents))
+            if not all(owners[k]['purpose']=='overall' or k in inferred for k in refs):continue
+        if (parent not in elements or elements[parent]['scope']!='make'
+                or not matches(parent,view,i,spans[0][2],spans[-1][3])):continue
+        if any(elements[eid]['scope']!='make' for eid in members):continue
+        if len(distinct)>1 and any(not matches(eid,view,i,x,y) for _,eid,x,y in spans):continue
+        totals[parent,axis].setdefault(mm,refs)
+    for mid in disputed:
+        ledger[mid]=dict(status='conflicting',reason='span covers multiple independent owners')
+    return inferred,totals

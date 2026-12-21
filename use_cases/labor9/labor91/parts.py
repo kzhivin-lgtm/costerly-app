@@ -50,6 +50,21 @@ def _faces(block):
     return rows,sizes
 
 
+def assembly_veneer(g):
+    """Use a single scoped finish. A caption, pattern or sample isn't a material order."""
+    from use_cases.estimation_cb_material_demand import _VENEER
+    rows=[(k,r) for k,r in g["source_requirements"].items()
+          if r["selector"]=="carcass" and r.get("status")!="hint"
+          and set(r["kinds"]) & {"material","finish"}]
+    if len(rows)!=1:
+        return
+    key,r=rows[0]
+    if (r["status"]=="bound" and len(r["element_ids"])==1 and r["polarity"]=="required"
+            and r["refs"] and not r.get("reasons") and not r.get("thickness_mm")
+            and r["kinds"]==["finish"] and _VENEER.search(r["quote"])):
+        return key,r
+
+
 def registered_stock(g):
     """Resolve thickness before deriving clearances, without re-reading drawings."""
     notes = defaultdict(list)
@@ -59,9 +74,13 @@ def registered_stock(g):
                 and r.get("thickness_mm") and r["thickness_mm"] > 0 and "material" in r["kinds"]
                 and r["refs"] and not r.get("reasons") and not r.get("element_ids")):
             notes[role].append(r)
-    return {role:dict(mm=rows[0]["thickness_mm"],basis="ocr_material_note",
+    stock = {role:dict(mm=rows[0]["thickness_mm"],basis="ocr_material_note",
                       refs=[ref for r in rows for ref in r["refs"]],source_text=[r["quote"] for r in rows])
             for role,rows in notes.items() if len({r["thickness_mm"] for r in rows})==1}
+    if not notes.get("carcass") and assembly_veneer(g):
+        from use_cases.estimation_cb_material_demand import _VENEER_DEFAULT_MM
+        stock["carcass"] = cb.stock(_VENEER_DEFAULT_MM)
+    return stock
 
 
 def _box(env, divisions=0, *, stock=None):
@@ -146,35 +165,51 @@ def _casework(g, block):
         return rows
     outer = [f for f in faces if fields[f["candidate_id"]]["layer"] != "Interior"]
     inner = [f for f in faces if fields[f["candidate_id"]]["layer"] == "Interior"]
-    # Registration has already excluded repeated appearances. Process each
-    # coordinate frame independently, but manufacture the shell only once.
+    # Process each view independently. Issue the shell once per occupied run.
+    runs = block.get("runs") or [dict(envelope=env)]
     groups = defaultdict(list)
     for face in outer:
-        groups[face["view_id"]].append(face)
+        run = fields[face["candidate_id"]].get("run",0)
+        groups[run,face["view_id"]].append(face)
     plinth = [eid for eid,e in g["elements"].items() if e["role"]=="plinth" and e["parent"]==root]
     layout = g["assumptions"].get(role+".shelf_bays",{}).get("details",{}).get("bays",[])
-    rows, review = [], []
-    for vid in sorted(groups,key=lambda v:(-len(groups[v]),v)):
+    rows, review, built = [], [], set()
+    for run,vid in sorted(groups,key=lambda v:(-len(groups[v]),v)):
+        batch_faces = groups[run,vid]
+        body = runs[run]["envelope"]
         view = dict(g["frames"][vid],view_id=vid,candidates=[])
         positions = defaultdict(list)
-        for face in groups[vid]:
+        for face in batch_faces:
             fid = face["candidate_id"]
             box = fields[fid]["box"]
             view["candidates"].append(dict(id=fid,bbox=box))
             positions[tuple(round(x) for x in box[::2])].append((box[1],fid))
         plan = dict(appearances=[dict(view_id=vid,bbox=block["outlines"][vid])],
                     positions=[[fid for _,fid in sorted(positions[x])] for x in sorted(positions)])
-        if len(plinth)==1:
+        if widths := block.get("section_widths"):
+            plan["section_widths"] = {f["candidate_id"]:widths.get(fields[f["candidate_id"]].get("section"))
+                                      for f in batch_faces if f["role"]=="drawer"}
+            if "section_divisions" in block:
+                plan["section_divisions"] = block["section_divisions"]
+        if len(plinth)==1 and not block.get("run_plinth"):
             plan["floor_casework"] = True
         if not rows and layout and not block.get("shelf_bays"):
             plan["interior_layout"] = dict(bays=len(layout))
-        batch, notes = cb.casework_parts(plan,{k:_measurement(v) for k,v in env.items()},
-                                         {vid:view},{},groups[vid],face_sizes=sizes,stock_notes=stock)
-        rows.extend([r for r in batch if r.get("instance_ref")] if rows else batch)
+        batch, notes = cb.casework_parts(plan,{k:_measurement(v) for k,v in body.items()},
+                                         {vid:view},{},batch_faces,face_sizes=sizes,stock_notes=stock)
+        for row in batch:
+            if row["role"]=="unresolved_front" and row.get("instance_ref"):
+                fid = row["instance_ref"].split(":",1)[1]
+                if members := fields[fid].get("end_members"):
+                    row["quantity"] = len(members)
+                    row["count_refs"] = members
+        rows.extend([r for r in batch if r.get("instance_ref")] if run in built else batch)
+        built.add(run)
         review.extend(n for n in notes if n not in review)
-    if not groups:
-        block["issues"].append("ambiguous_or_missing_front_view")
-        rows = _box(env,stock=stock)
+    for i,run in enumerate(runs):
+        if i not in built:
+            block["issues"].append("ambiguous_or_missing_front_view")
+            rows.extend(_box(run["envelope"],block.get("section_divisions",0),stock=stock))
     if plinth:
         for row in rows:
             if row["role"]=="plinth_visible_run":
@@ -200,6 +235,13 @@ def _casework(g, block):
             if face["role"] != "drawer":
                 block["issues"].append("interior_role:"+ref)
                 continue
+            field = fields[face["candidate_id"]]
+            count = field.get("quantity",1)
+            if count>1:
+                height = cb.derived("construction_assumption",[height],lambda h:h/count,
+                                    reason="Equal tiers within the opening for the specified hidden drawers.")
+                block["issues"].append("assumed_internal_drawer_heights:"+ref)
+            width = block.get("section_widths",{}).get(field.get("section")) or width
             panel = stock.get("carcass") or cb.stock(SHEET)
             # Deduct both case sides, both drawer sides and slide clearance.
             # The existing drawer recipe also needs 40 mm below the face.
@@ -209,7 +251,10 @@ def _casework(g, block):
             opening = cb.derived("construction_assumption",[width,panel],
                                  lambda w,t:w-2*t-26,reason="Drawer field less sides and runner clearance.")
             sizes[ref] = (width,height,opening)
-            rows.extend(_display_faces(env,[face],sizes,1,stock=stock))
+            group = _display_faces(runs[field.get("run",0)]["envelope"],[face],sizes,1,stock=stock)
+            for row in group:
+                row["quantity"] *= count
+            rows.extend(group)
     n = g["working_values"].get(role+".shelves")
     if isinstance(n,int) and not isinstance(n,bool) and n>0:
         top = next(r for r in rows if r["role"]=="carcass_top")
@@ -298,9 +343,28 @@ def _recipe(g, block):
     family = block["family"]
     if family=="standard" and len(block["roots"])==1:
         env = block["envelope"]
-        if "thickness" in env and not block["fields"]:
+        claim = g["elements"][block["roots"][0]].get("proposal") or {}
+        typed = claim.get("typed")
+        if (typed and claim["kind"]=="slab" and claim.get("scope")=="make"
+                and all(env.get(k,{}).get("mm") for k in ("width","depth"))):
+            # A built-up edge height does not say how thick the stock is.
+            thickness = env.get("thickness")
+            if not thickness:
+                block["issues"].append("slab_stock_thickness_unknown")
+            return [_sheet("tabletop",env["width"],env["depth"],
+                           material=claim.get("material") or "unspecified slab",
+                           thickness=thickness or cb.dimension(None,"unresolved"),
+                           element_id=block["roots"][0])]
+        if ("thickness" in env and not block["fields"] and
+                (not typed or claim["kind"]=="fixed_panel") and
+                all(env.get(k,{}).get("mm") for k in ("height","width"))):
             block["issues"].append("verify_standard_panel")
             return [_sheet("fixed_panel",env["height"],env["width"],thickness=env["thickness"])]
+        # The standard path also receives non-body features. Three dimensions
+        # alone must never turn a slab, opening or mechanism into a cabinet.
+        if typed:
+            block["issues"].append("unsupported_construction")
+            return []
         if all(env.get(k,{}).get("mm") for k in ("height","depth","width")):
             block["issues"].append("verify_standard_carcass")
             return _casework(g,block)

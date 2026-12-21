@@ -240,6 +240,17 @@ def extract(packet,routing):
         scope,selector=target(text)
         ids=[]
         review=[]
+        # A structure finish does not describe the back, shelves, fronts,
+        # slab or hardware. Bind only when exactly one body is in this scope.
+        if (selector in ('item','carcass') and 'finish' in info['kinds']
+                and any((elements[k].get('proposal') or {}).get('typed') for k in cabinets)
+                and match(r'^(?:отделка\s+(?:корпуса|конструкции)|(?:carcass|assembly) finish|'
+                          r'finish of (?:the )?(?:carcass|assembly)|גמר (?:גוף|מבנה))\b',text)):
+            scope,selector='matching','carcass'
+            if len(cabinets)==1:
+                ids=cabinets
+            else:
+                review.append('ambiguous_cabinets')
         if origin not in ('sheet','common'):
             review.append('fragment_or_unlocated')
         if match(EXCEPTION,text) or info['polarity']=='uncertain':

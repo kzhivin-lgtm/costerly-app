@@ -84,7 +84,7 @@ def outlines(data,front,block):
             result[v]=dict(front['raster_checks'][v]['envelopes'][k],owner=k)
     # A registered body is different from the outline of a single door.
     # Keep disjoint registered bands separate, even on the same elevation.
-    if kind(data['elements'][root]) in ('wardrobe','storage','cabinet','equipment_bay','library','upper','case','base'):
+    if kind(data['elements'][root]) in ('wardrobe','storage','cabinet','equipment_bay','library','upper','case','base','shelving'):
         bands=defaultdict(list)
         for oid in data['elements'][root]['observations']:
             o=data['observations'][oid]

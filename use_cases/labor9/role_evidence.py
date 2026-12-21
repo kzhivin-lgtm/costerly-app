@@ -35,6 +35,8 @@ FITTING = (r'\b(?:hardware|fittings?|hinges?|gas[ -]?(?:springs?|lifts?)|handles
 
 def identity_class(el):
     """Only distinguish explicit hosts and hardware. Unknowns still require review."""
+    if el.get("typed"):
+        return "fitting" if el["kind"] in ("handle","hardware") else el["kind"]
     for text in (el.get("kind",""),el.get("name","")):
         head = subject(text)
         if contains(FITTING,head) or contains(RUNNERS,head):
@@ -73,6 +75,11 @@ def constituent(el):
 
 
 def case_component(el):
+    if el.get("typed"):
+        return {"cabinet":"cabinet","wardrobe":"cabinet","storage":"cabinet",
+                "shelving":"shelving","door":"fronts","drawer_front":"fronts",
+                "fixed_panel":"panel","side_panel":"panel","back_panel":"panel",
+                "shelf":"shelves","drawer_module":"drawers"}.get(el["kind"])
     if constituent(el):return "panel"
     if accessory(el):return "drawer_slides"
     # The head noun of a type has priority over an incidental parent in a name.

@@ -11,6 +11,7 @@ import base64
 from PIL import Image
 
 import numpy as np
+from . import lab
 from .concepts import BODY, DRAWER, SHELF, TOP, CLADDING
 from .role_evidence import contains, subject, accessory, case_component, identity_class, constituent
 from .casework_zones import TOUCH
@@ -102,7 +103,7 @@ def nested_storage(claims,records):
     """A frame around separate, labelled storage columns supports the
     storage function, not a specific cabinet construction or door type."""
     for eid,row in records.items():
-        if row['family']!='cabinet' or row['hold']:continue
+        if claims[eid].get('typed') or row['family']!='cabinet' or row['hold']:continue
         for boundary in row['evidence']['outlines']:
             view=boundary['view'];parent=boundary['box']
             children=[]
@@ -143,15 +144,35 @@ def declarations(ev,raw,z,records):
     """Take the printed number from the source and its assignment from Understanding."""
     owners={q['id']:q for q in raw['measurements']}
     elements={q['id']:q for q in raw['elements']}
+    sections=set()
+    if any(q.get('typed') for q in elements.values()):
+        from .dimension_repeats import printed_fragments
+        from .dimension_lines import section_owners
+        for mid,source in printed_fragments(ev['readings'],owners).items():
+            if z['measurements'][mid]['status']=='unresolved':
+                z['measurements'][mid]=dict(status='rejected',source=source,reason='fragment of complete printed number')
+        sections,totals=section_owners(ev,owners,elements,z['measurements'])
+        for (eid,axis),values in totals.items():
+            if eid in records and len(values)==1:
+                mm,refs=next(iter(values.items()))
+                records[eid]['evidence'].setdefault('section_totals',{})[axis]=dict(mm=mm,refs=refs)
     found=defaultdict(lambda:defaultdict(set))
     for mid,views,t,mm,box,_ in ev['readings']:
         claim=owners[mid];eid=claim['element'];row=records.get(eid)
         if not row or not mm or mm<=0 or claim['status']!='usable':continue
         if z['measurements'][mid]['status'] in ('conflicting','rejected','context','split'):continue
-        axis=assigned_axis(claim['role'])
+        if 'axis' in claim:
+            # An explicit section extent belongs to this section even when its
+            # neighbours have no usable width. A partial span on a body stays partial.
+            local = (claim['purpose']=='section' and elements[eid].get('kind') in ('section','side_panel')
+                     and elements[eid].get('parent') in elements)
+            if claim['axis']=='other' or (claim['purpose']!='overall' and mid not in sections and not local):continue
+            axis=claim['axis']
+        else:
+            axis=assigned_axis(claim['role'])
         if not axis:continue
         regions=elements[eid]['regions']
-        if regions and not any(r['view'] in views for r in regions):continue
+        if 'axis' not in claim and regions and not any(r['view'] in views for r in regions):continue
         # An elevation total can span multiple independent runs and openings.
         if re.search(r'\b(?:full|entire) (?:elevation|sheet|page|drawing)\b',claim['role'],re.I) and any(
                 other!=eid and not elements[other].get('parent') and record['family']==row['family']
@@ -186,10 +207,10 @@ def resolve(pack,raw,review,z):
     records={};regions=defaultdict(list);captions=defaultdict(list)
     for key,view,box,text in ev['labels']:captions[view].append((key,box,text))
     for eid,el in claims.items():
-        role=family(el)
+        role=lab.COMPONENTS[el['kind']] if el.get('typed') else family(el)
         # An activation mark corroborates a proposed leaf, never the body
         # behind it or the direction in which the leaf moves.
-        if (eid not in ids and case_component(el)=='fronts' and role not in ('drawers','feature')
+        if (not el.get('typed') and eid not in ids and case_component(el)=='fronts' and role not in ('drawers','feature')
                 and any(review['roles'].get(r['view'])=='elevation' and
                         any(contains(TOUCH,t) and caption_match(r['box'],b)=='inside'
                             for _,b,t in captions[r['view']]) for r in el['regions'])):
@@ -227,7 +248,7 @@ def resolve(pack,raw,review,z):
             if a==b or records[a]['family']!=records[b]['family']:continue
             if identity[a] and identity[b] and identity[a]!=identity[b]:continue
             if overlap(x,y)<.8:continue
-            if a in ids and b in ids:continue
+            if a in ids and b in ids and not (claims[a].get('typed') and claims[b].get('typed')):continue
             # Distinct sections explicitly described within a parent body are
             # not repeated views of that body. Coincident outlines stay held.
             if ((claims[b].get('parent')==a and x!=y and all(x[i]<=y[i]<y[i+2]<=x[i+2] for i in (0,1))) or
@@ -243,7 +264,7 @@ def resolve(pack,raw,review,z):
         role=row['family'];proof=row['evidence']
         row['possible_same_as']=sorted(set(row['possible_same_as']))
         known=proof['registered'] is not None and row['scope']=='make'
-        proof['direct_scope']=bool(claims[eid]['regions'] and not row['hold'] and
+        proof['direct_scope']=known if claims[eid].get('typed') else bool(claims[eid]['regions'] and not row['hold'] and
                                    not claims[eid].get('parent') and role in ('storage','cabinet','shelving')
                                    and (role!='shelving' or row['declared']))
         anchored=bool(proof['direct_scope'] or proof['captions'] or proof.get('storage_columns'))

@@ -7,14 +7,14 @@ from . import group_review as review, artifacts, front_ai
 from math import isfinite
 
 from use_cases.estimation_progress import report_estimation_stage
-from . import PILOT_VERSION, cross_card, detection_input, document_blocks, lab, preview, preview_enabled
+from . import PILOT_VERSION, cross_card, detection_input, document_blocks, lab, plan_sections, preview, preview_enabled
 from .labor91 import document, parts_check, projection
 
 VERSION = PILOT_VERSION
 
 
 def _cards(inputs, company, run, registry, digest):
-    lab.require(preview_enabled() and registry and inputs, "Labor 10 needs staging and published evidence")
+    lab.require(preview_enabled() and registry and inputs, "Labor 11 needs staging and published evidence")
     lab.validate_scope(registry, company_id=company, run_id=run, source_sha256=digest)
     cards, revisions = {}, set()
     for row in inputs:
@@ -48,6 +48,15 @@ def _understand(invoke, oid, body, evidence):
     def validate(raw):
         return lab.expand(raw, evidence)
     return invoke("labor93_understanding:"+oid, body, validate)
+
+
+def _read_item(invoke, oid, entry, context):
+    """Keep items concurrent. The only dependency is Front before its own Understanding."""
+    pack, meta = entry["pack"], entry["meta"]
+    front = front_ai.read(invoke, oid, pack, meta, entry["native"])
+    body = preview.request(pack, meta, front=front, context=context)
+    raw = _understand(invoke, oid, body, pack["evidence"])
+    return front, raw, lab.snapshot_digest(body)
 
 
 def _compile(pdf, entry, raw, signature):
@@ -180,41 +189,35 @@ def _settle_changes(resolve,compiled,changes,records,checks):
     return updated
 
 
-def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke, on_stage=None, output=None, diagnostics=None):
+def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke, on_stage=None, output=None, diagnostics=None, review_requested=False):
     """Keep PDF access on this thread. Worker threads never read session state."""
     cards = _cards(inputs,company,run,registry,lab.digest(pdf.read_bytes()))
-    batch, images, signatures, jobs, raw, compiled = {}, {}, {}, {}, {}, {}
+    batch, images, jobs, compiled = {}, {}, {}, {}
     report_estimation_stage(on_stage,"inputs_ready")
-    visual_jobs = {}
+    context = detection_input.sheet_context(registry, list(cards.values()), pdf)
+    plan_marks = plan_sections.marks(registry, detection_input.selected_pages(registry, cards.values()))
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         try:
             for oid,card in cards.items():
-                # Stop scheduling new items after a required request failed.
-                for submitted in jobs.values():
-                    if submitted.done() and submitted.exception() is not None:
-                        submitted.result()
+                for job in jobs:
+                    if job.done() and job.exception() is not None:
+                        job.result()
                 (pack,meta), = detection_input.build(registry,[card],pdf,company=company,run=run)
                 meta["ocr_event_id"] = event_id
-                body = preview.request(pack,meta)
-                signatures[oid] = lab.snapshot_digest(body)
-                jobs[oid] = pool.submit(_understand,invoke,oid,body,pack["evidence"])
-                native = front_ai.planes(pdf,pack,meta)
-                visual_jobs[oid] = pool.submit(front_ai.read,invoke,oid,pack,meta,native)
                 images[oid] = {m["view"]:base64.b64decode(m["png"],validate=True) for m in pack["media"]}
-                batch[oid] = dict(scope=dict(company=company,run=run,user=user,item=oid,quantity=card["quantity"]),
-                                  meta=meta,pack=pack,native=native)
-            owners = {job:oid for oid, job in jobs.items()}
-            for job in as_completed(owners):
-                oid = owners[job]
-                raw[oid] = job.result()
-                compiled[oid] = _compile(pdf,batch[oid],raw[oid],signatures[oid])
-            # Preserve the original document order regardless of response latency.
-            raw = {oid:raw[oid] for oid in cards}
+                entry = dict(scope=dict(company=company, run=run, user=user, item=oid, quantity=card["quantity"]),
+                             meta=meta, pack=pack, native=front_ai.planes(pdf,pack,meta), plan_marks=plan_marks)
+                batch[oid] = entry
+                jobs[pool.submit(_read_item,invoke,oid,entry,context)] = oid
+            answers = {}
+            for job in as_completed(jobs):
+                oid = jobs[job]
+                batch[oid]["front_ai"], answer, signature = job.result()
+                answers[oid] = (answer, signature)
+                compiled[oid] = _compile(pdf, batch[oid], answer, signature)
             compiled = {oid:compiled[oid] for oid in cards}
-            for oid,job in visual_jobs.items():
-                batch[oid]["front_ai"] = job.result()
         finally:
-            for job in (*jobs.values(),*visual_jobs.values()):
+            for job in jobs:
                 job.cancel()
     report_estimation_stage(on_stage,"understanding_ready")
     from use_cases import labor10
@@ -224,12 +227,14 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
     objects = {k:item["objects"][k] for k,(_,item,_) in records.items()}
     checks, changes = {}, {}
     targets = {oid: entry for oid, entry in batch.items()
-               if review.needs_review(entry, objects[oid])}
+               if review_requested and review.needs_review(entry, objects[oid])}
     for oid,entry in targets.items():
         entry["review_views"]=review.focus_views(entry,objects[oid])
     groups = review.groups(targets) if targets else []
     for oid in batch.keys() - targets.keys():
-        checks[oid] = dict(group=None, applied=False, pending=False, skipped="no_open_checks")
+        checks[oid] = dict(group=None, applied=False, pending=False,
+                           skipped="no_open_checks" if review_requested else "not_requested")
+    raw = {oid:answers[oid][0] for oid in targets}
     omissions = {oid:review.omissions(oid,ids,batch,images,raw) for ids in groups for oid in ids}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         reviews = [pool.submit(_review,invoke,i,ids,batch,images,raw,objects)
@@ -262,7 +267,7 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
                 if accepted:
                     checks[oid]["accepted"] = accepted
                     try:
-                        changes[oid] = _compile(pdf,batch[oid],fixed,lab.snapshot_digest([signatures[oid],accepted]))
+                        changes[oid] = _compile(pdf,batch[oid],fixed,lab.snapshot_digest([answers[oid][1],accepted]))
                     except (KeyError, ValueError, TypeError, IndexError, StopIteration, ArithmeticError) as exc:
                         checks[oid].update(pending=True,error=type(exc).__name__)
     if changes:
@@ -277,7 +282,7 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
             checks[oid]["cost_unknown"] = True
         if (omitted or obj["labor10_resolution"]["questions"] or not obj["composition_check"]["complete"]
                 or obj["production_check"]["pending"] or obj["labor95_front"]["pending"]):
-            if checks[oid].get("skipped"):
+            if review_requested and checks[oid].get("skipped"):
                 checks[oid]["skipped"]="no_actionable_conflict"
             checks[oid].update(pending=True,omitted=omitted)
         obj["labor93_review"] = checks[oid]

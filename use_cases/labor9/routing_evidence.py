@@ -68,7 +68,8 @@ class Evidence:
             return family,basis
         children=self.children[k]
         child_roles={kind(self.make[i]) for i in children}
-        title=(e['proposal'] or {}).get('name','')
+        proposal=e['proposal'] or {}
+        title='' if proposal.get('typed') else proposal.get('name','')
         # Treat generated names as evidence, not a veto over registered structure.
         # A sink-labelled top attached to this cabinet is stronger than a
         # nearby appliance or the category of the whole mixed item.

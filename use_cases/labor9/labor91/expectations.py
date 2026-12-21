@@ -7,6 +7,9 @@ from . import geometry, parts
 
 def _drawer_supports(block):
     """Count boundaries adjacent to exterior drawers, not the number of fronts."""
+    if block.get("runs"):
+        return sum(_drawer_supports(dict(family=block["family"],fields={
+            k:v for k,v in block["fields"].items() if v.get("run")==i})) for i in range(len(block["runs"])))
     fields = [f for f in block["fields"].values() if f.get("box") and not f.get("pending")
               and f.get("layer")!="Interior"]
     if block["family"]=="display_cabinet":
@@ -68,12 +71,13 @@ def expected(g, resolved):
             if trays and trays["owner"] == root and trays["quantity"]:
                 expect("pull_out_shelf", trays["quantity"])
                 expect("pull_out_shelf_slide", 2 * trays["quantity"])
-            expect("carcass_side",2)
-            expect("carcass_top",1)
+            bodies = len(b.get("runs",())) or 1
+            expect("carcass_side",2*bodies)
+            expect("carcass_top",bodies)
             if g["working_values"].get(role+".bottom")!="omit":
-                expect("carcass_bottom",1)
+                expect("carcass_bottom",bodies)
             if root not in g["service_access"]:
-                expect("carcass_back",1)
+                expect("carcass_back",bodies)
             native = b.get("linked_geometry",{})
             interior = native.get("block",{}).get("interior_layout",{})
             layout = g["assumptions"].get(role+".shelf_bays",{}).get("details",{}).get("bays",[])
@@ -81,6 +85,8 @@ def expected(g, resolved):
                 doors, plinth = _linked_doors(native)
                 if plinth:
                     expect("plinth_visible_run",1)
+            elif b.get("run_plinth"):
+                expect("plinth_visible_run",bodies)
             elif "length" in b.get("base", {}):
                 expect("plinth_visible_run",1)
             elif any(e.get("role")=="plinth" and e.get("parent")==root for e in g["elements"].values()):
@@ -88,7 +94,7 @@ def expected(g, resolved):
             if interior or layout:
                 expect("carcass_divider",interior.get("bays",len(layout))-1)
             else:
-                expect("drawer_bay_divider",_drawer_supports(b))
+                expect("drawer_bay_divider",b.get("section_divisions",_drawer_supports(b)))
             hooks = sum(g["working_values"].get(e["role"]+".count",0) for e in g["elements"].values()
                         if e.get("parent")==root and (e.get("role") or "").startswith("coat_hook."))
             expect("coat_hook",hooks)

@@ -72,12 +72,18 @@ def _inventory(g, resolved, obj, audit):
                 claim = g["fields"][fid]["evidence"].get("claim")
                 if claim in g["elements"] and g["elements"][claim]["scope"] in ("make","review"):
                     linked[claim].add(primary["part_id"])
+                for member in f.get("end_members",()):
+                    linked[member].add(primary["part_id"])
                 view, cid = primary["instance_ref"].split(":",1)
                 require(view == vid, "mixed view")
             role = _front_role(f,link.get("role"))
             faces.append(dict(view_id=vid,candidate_id=cid,role=role))
             require(fid not in fields, "duplicate field")
             fields[fid] = dict(link, block_id=bid, element=f["owner"], view=vid, role=role)
+            if "quantity" in f:
+                fields[fid]["quantity"] = f["quantity"]
+            if f.get("section"):
+                fields[fid]["section"] = f["section"]
             if link["status"] != "represented":
                 issues.append(dict(reason=link.get("reason","provisional_field"), item_id=bid, field=fid))
             appearances[vid].append(cid)
@@ -102,6 +108,9 @@ def _inventory(g, resolved, obj, audit):
                 linked[root].add(pid)
             if r.get("element_id"):
                 linked[r["element_id"]].add(pid)
+                parent = g["elements"].get(r["element_id"],{}).get("parent")
+                if parent in z.get("section_widths",{}):
+                    linked[parent].add(pid)
             if r.get("construction_basis"):
                 issues.append(dict(reason="component_assumption",item_id=bid,part_id=pid,
                                    basis=r["construction_basis"]))
@@ -111,6 +120,8 @@ def _inventory(g, resolved, obj, audit):
                 field = fields[r["field_id"]]
                 if field["element"]:
                     linked[field["element"]].add(pid)
+                if field.get("section"):
+                    linked[field["section"]].add(pid)
             if r["role"] == "wardrobe_rail":
                 for rail in native.get("rails",[]):
                     linked[rail["source"]["element"]].add(pid)
@@ -140,17 +151,19 @@ def _inventory(g, resolved, obj, audit):
         if proposal:
             elements[eid]["proposed_scope"] = proposal["scope"]
             elements[eid]["proposed_parent"] = proposal.get("parent")
-        if not ids and e["scope"]=="review" and proposal.get("scope")=="make":
+        if not ids and (e["scope"]=="review" or (proposal.get("typed") and e["scope"]=="make")) and proposal.get("scope")=="make":
             parent=proposal.get("parent")
             source_views={g["observations"][k]["view"] for k in e.get("source_observations",())}
             if parent in g["elements"] and source_views and not e.get("possible_same_as"):
                 role=proposal.get("kind","")
-                if RAIL_CLAIM.fullmatch(role):
+                if (role=="rail" if proposal.get("typed") else RAIL_CLAIM.fullmatch(role)):
                     matches=[c for c in g.get("front_components",()) if c["role"]=="rail"
                              and c["owner"]==parent and c["view"] in source_views]
                     rails=[p for b in obj["blocks"] if parent in b["roots"] for p in b["parts"]
                            if p["role"]=="wardrobe_rail"]
-                    if len(matches)==len(rails)==1:
+                    peers=[k for k,x in g["elements"].items() if x.get("parent")==parent and
+                           (x.get("proposal") or {}).get("kind")=="rail" and x["scope"]=="make"]
+                    if len(matches)==len(rails)==1 and (not proposal.get("typed") or peers==[eid]):
                         elements[eid].update(status="linked",part_ids=[rails[0]["part_id"]])
                         continue
             kind = proposal.get("kind","")
@@ -159,7 +172,7 @@ def _inventory(g, resolved, obj, audit):
                 continue
             # A collective hardware claim can refer to an existing fitting
             # schedule. Never infer a purchase from the name alone.
-            if (len(obj["blocks"])==1 and not e.get("possible_same_as")
+            if (not proposal.get("typed") and len(obj["blocks"])==1 and not e.get("possible_same_as")
                     and re.search(r"\bhinges?\b|петл[ияи]|ציר",proposal.get("name",""),re.I)
                     and re.fullmatch(r"hardware|hinges?|fittings?",kind,re.I)):
                 matches = [p["part_id"] for p in obj["blocks"][0]["parts"] if p["role"]=="hinge"]
@@ -270,10 +283,19 @@ def _specifications(g, compiled, analyze):
     typed = {"carcass":["carcass_side","carcass_top","carcass_bottom","carcass_divider","drawer_bay_divider"],
              "fronts":["door_front","drawer_front","lift_up_front"]}
     stock = parts.registered_stock(g)
+    veneer=parts.assembly_veneer(g)
+    if veneer:
+        key,req=veneer
+        scopes=[b["block_id"] for b in obj["blocks"] if req["element_ids"][0] in b["roots"]]
+        if scopes:
+            notes.append(dict(id=key,kind="finish",scope="all_matching_parts",scope_ids=scopes,
+                roles=typed["carcass"],polarity="required",quote=req["quote"],value=req["quote"],
+                source_ref=req["refs"][0],source_refs=req["refs"],quantity=None,
+                thickness_mm=None,concepts=req["terms"]))
     for key,req in g["source_requirements"].items():
         selector = req["selector"]
         role = {"carcass":"carcass","fronts":"facade"}.get(selector)
-        if role in stock and req["quote"] in stock[role]["source_text"] and req["status"] == "selector":
+        if req["status"]=="selector" and req["quote"] in stock.get(role,{}).get("source_text",()):
             for kind in ("material","finish"):
                 if kind in req["kinds"]:
                     notes.append(dict(id=key,kind=kind,scope="all_matching_parts",roles=typed[selector],
@@ -390,6 +412,8 @@ def build(g, resolved, bill, input_row, *, front=None):
     result = report["objects"][oid]
     require(Counter(r["part_id"] for r in result["parts"]) == Counter(ids), "Parts Check changed inventory")
     for row in result["parts"]:
+        if g.get("assembly"):
+            row["assembly_id"] = g["assembly"]["id"]
         if row.get("field_id") in fields:
             row["field_status"] = fields[row["field_id"]]["status"]
     mounts = {b["block_id"]:b["wall_mount"] for b in obj["blocks"] if b.get("wall_mount")}
@@ -574,7 +598,7 @@ def _component_gaps(item, by_id):
             pooled[p["block_id"]].append(p)
     for bid,rows in pooled.items():
         # Some existing recipes issue a single slide pack for the whole bank.
-        drawers = sum(f.get("block_id")==bid and f.get("role")=="drawer" for f in fields.values())
+        drawers = sum(f.get("quantity",1) for f in fields.values() if f.get("block_id")==bid and f.get("role")=="drawer")
         compare(rows,{"drawer_slide":2*drawers},block=bid)
     faces = {"hinged_door":"door_front","lift_up":"lift_up_front","fixed_panel":"fixed_panel",
              "fixed_open_shelf":"fixed_open_shelf"}
@@ -584,11 +608,14 @@ def _component_gaps(item, by_id):
             gaps.append(dict(field=fid,reason="wrong_field_owner"))
         if f.get("role") in faces and primary:
             recipe = {faces[f["role"]]:1}
+        elif f.get("role")=="unresolved_front" and f.get("quantity"):
+            recipe = {"unresolved_front":f["quantity"]}
         elif f.get("role")=="pull_out_shelf":
             recipe = {"pull_out_shelf":1,"pull_out_shelf_slide":2}
         elif f.get("role")=="drawer":
-            recipe = {"drawer_front":1,"drawer_box_side":2,"drawer_box_end":2,
-                      "drawer_box_bottom":1,"drawer_slide":0 if f.get("block_id") in pooled else 2}
+            n = f.get("quantity",1)
+            recipe = {"drawer_front":n,"drawer_box_side":2*n,"drawer_box_end":2*n,
+                      "drawer_box_bottom":n,"drawer_slide":0 if f.get("block_id") in pooled else 2*n}
         else:
             continue
         compare(groups[fid,f.get("block_id")],recipe,field=fid)

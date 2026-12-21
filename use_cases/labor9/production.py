@@ -60,12 +60,16 @@ def attach(g,obj):
     faces,cuts = defaultdict(list),defaultdict(list)
     parts = {p["part_id"]:p for b in scopes for p in b["parts"]}
     for p in parts.values():
-        if p["role"]!="cabinet_shelf" or p.get("material_note"):
+        if p.get("material_note"):
             continue
         notes = [r for r in p.get("manufacturing_requirements",()) if r["kind"]=="finish"]
+        if p["role"]!="cabinet_shelf" and not any(
+                g.get("source_requirements",{}).get(r["id"],{}).get("selector")=="carcass"
+                and p["role"] in r.get("roles",()) for r in notes):
+            continue
         if len(notes)==1 and _VENEER.search(notes[0]["quote"]) and notes[0].get("scope_ids"):
             p["visual_stock"] = dict(surface="wood_grain",material=cb.VENEERED_MDF,
-                                     refs=notes[0]["source_refs"],reason="Located printed shelf finish.")
+                                     refs=notes[0]["source_refs"],reason="Located printed finish.")
     for i,x in enumerate(rows):
         eid,vid,role=x["element"],x["view"],x["role"]
         owners=[b for b in scopes if eid in b["roots"] or eid in b.get("members",[])

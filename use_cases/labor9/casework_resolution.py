@@ -147,6 +147,11 @@ def resolve(pack,raw,rev=None):
     if rev is None:rev=adjudicate(pack,raw)
     lab.require(rev['source']==lab.snapshot_digest(pack) and rev['answer']==lab.snapshot_digest(raw),'foreign review')
     ev=pack['evidence']
+    # The two-zone layout below registers an implicit cabinet/library pair.
+    # It cannot replace an explicit inventory of physical components.
+    if any(el.get('typed') for el in raw['elements']):
+        from .general_resolution import initial
+        return initial(pack,raw,rev)
     plan=only(rev['confirmed_plan'])
     spatial=layout(pack,rev,plan) if plan else None
     if not spatial:

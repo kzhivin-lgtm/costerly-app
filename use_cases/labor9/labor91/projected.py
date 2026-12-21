@@ -1,8 +1,10 @@
 """Conservative secondary dimensions from the saved, registered elevations."""
+from collections import defaultdict
 from itertools import pairwise
 from statistics import median
 
 from use_cases.estimation_cb_geometry_parts import dimension
+from ..routing_evidence import kind
 
 
 def panel_stacks(g, blocks):
@@ -71,17 +73,26 @@ def panel_stacks(g, blocks):
             matches = [k for k,e in g["elements"].items()
                        if ((e.get("proposal") or {}).get("kind") or "").lower().replace(" ","_") in ("fixed_panel","side_panel")
                        and any(g["observations"].get(i,{}).get("view")==view for i in e.get("source_observations",()))]
-            if len(matches)>1:
+            owner = blocks[bid]["roots"][0]
+            if any(g["elements"][k].get("scope") not in ("make","review")
+                   or g["elements"][k].get("possible_same_as")
+                   or g["elements"][k].get("parent") not in (None,owner) for k in matches):
                 continue
-            if matches:
-                child = g["elements"][matches[0]]
-                if (child.get("scope") not in ("make","review") or child.get("possible_same_as")
-                        or child.get("parent") not in (None,blocks[bid]["roots"][0])):
+            # A grouped panel stack and one member per contour describe the
+            # same physical faces. Preserve the local owner of each face.
+            if len(matches)>1:
+                order = [(g["observations"][ref]["box"][1],k) for k in matches
+                         for ref in g["elements"][k]["source_observations"]
+                         if g["observations"][ref]["view"]==view and g["observations"][ref].get("box")]
+                if (len(order)!=len(matches) or len(order)!=len(boxes)
+                        or len({y for y,k in order})!=len(order) or {k for y,k in order}!=set(matches)):
                     continue
-            rows = [dict(view=view,box=box,ref=view+":"+cid,width=depth,
-                         element=matches[0] if matches else blocks[bid]["roots"][0],
+                members = [k for y,k in sorted(order)]
+            else:
+                members = (matches or [owner])*len(boxes)
+            rows = [dict(view=view,box=box,ref=view+":"+cid,width=depth,element=eid,
                          height=dimension(end-start,"scaled_projection",list(dict.fromkeys(refs))))
-                    for (cid,box),(start,end) in zip(boxes,pairwise(cuts))]
+                    for eid,(cid,box),(start,end) in zip(members,boxes,pairwise(cuts))]
             proposals.setdefault(bid,[]).append(rows)
     return {bid:options[0] for bid,options in proposals.items() if len(options)==1}
 
@@ -271,7 +282,7 @@ def shelf_bays(g, block, images):
                 bank["front_observation"]=row["index"]
             return [bank]
     children = {i:e for i,e in g["elements"].items() if e.get("parent")==root and e["scope"]=="make"}
-    shelves = [i for i,e in children.items() if e["role"]=="shelves"]
+    shelves = [i for i,e in children.items() if kind(e)=="shelves"]
     if (len(shelves)!=1 or any(o.get("owner")==root for o in g.get("interior_observations",[]))
             or not role or not block["envelope"].get("width")):
         return []
@@ -336,3 +347,147 @@ def shelf_bays(g, block, images):
     if len({tuple(d["span"]["refs"]) for d in result})!=len(bays):
         return []
     return result
+
+def _measured_row(g, widths, view, edges):
+    """Find the actual row of bays on the same elevation as the printed widths."""
+    from ..dimension_lines import continuous
+    from .projection import pixels
+    frame = g["frames"][view]
+    by_position = {}
+    for key,d in widths.items():
+        marks = [g["readings"][k] for k in d["refs"] if k in g["readings"]
+                 and g["readings"][k]["views"]==[view]]
+        if len(marks)!=1:
+            return
+        box = pixels(frame, marks[0].get("box"), marks[0].get("unit"))
+        if not box:
+            return
+        by_position[(box[0]+box[2])/2] = key
+    if len(by_position)!=len(widths):
+        return
+    runs = defaultdict(set)
+    for x,y,r,b in edges:
+        if x==r and y<b:
+            runs[y,b].add(x)
+    candidates = []
+    for (top,bottom),xs in runs.items():
+        if len(xs)!=len(widths)+1:
+            continue
+        xs = sorted(xs)
+        if not all(continuous(edges,0,y,xs[0],xs[-1]) for y in (top,bottom)):
+            continue
+        bounds = {}
+        for (x,r),(center,key) in zip(pairwise(xs),sorted(by_position.items())):
+            if x<center<r:
+                bounds[key] = (x,r)
+        if len(bounds)==len(widths):
+            candidates.append(([xs[0],top,xs[-1],bottom],bounds))
+    if len(candidates)==1:
+        return candidates[0]
+
+
+def _dimensioned_grid(g,block,view,edges):
+    """Use the two printed overall dimensions to scale an irregular elevation."""
+    from ..plan_sections import width_rows
+    from .projection import pixels
+    env = block["envelope"]
+    if len(block["roots"])!=1 or not all(env.get(k,{}).get("basis")=="printed_dimension"
+                                        for k in ("width","height")):
+        return
+    row = next((r for v,r,w in width_rows(g,block["roots"][0]) if v==view),None)
+    if not row:
+        return
+    ranges = []
+    for axis,key in enumerate(("width","height")):
+        labels = [pixels(g["frames"][view],r.get("box"),r.get("unit")) for ref in env[key]["refs"]
+                  if (r:=g["readings"].get(ref)) and r["views"]==[view]]
+        candidates = {(q[axis],q[axis+2]) for q in edges if q[axis+2]>q[axis]
+                      and any(b and b[axis]<=(q[axis]+q[axis+2])/2<=b[axis+2] for b in labels)}
+        ranges.append(candidates)
+    width,height = env["width"]["mm"],env["height"]["mm"]
+    outlines = [(l,t,r,b) for l,r in ranges[0] for t,b in ranges[1] if round(width*(b-t)/(r-l))==height]
+    if len(outlines)!=1:
+        return
+    outline = outlines[0]
+    left,_,right,_ = outline
+    bounds,offset = {},0
+    for _,ref,mm,eid in row:
+        bounds[ref] = (left+(right-left)*offset/width,left+(right-left)*(offset+mm)/width)
+        offset += mm
+    return list(outline),bounds
+
+
+def place_fields(g, block, drawings):
+    """Locate a face by its inline label or by the tip of a remote leader."""
+    from tools.estimation_annotation_geometry import annotation_geometry
+    from ..dimension_lines import continuous
+    from .projection import pixels
+    if not drawings or not block.get("envelope"):
+        return
+    views = {f["view"] for f in block["fields"].values()}
+    if len(views)!=1:
+        return
+    view, = views
+    plane = drawings.get(view)
+    labels = {k:pixels(g["frames"][view],box,"relative_1000")
+              for k,v,box,t in g["evidence"]["labels"] if v==view}
+    if not plane or not labels or not any(f["role"] in ("drawer","door") for f in block["fields"].values()):
+        return
+    edges = [tuple(round(a*plane["scale"]-o,2) for a,o in zip(q,plane["origin"]*2))
+             for q in plane["edges"]]
+    row = (_measured_row(g,block["section_widths"],view,edges) if block.get("section_divisions")
+           else _dimensioned_grid(g,block,view,edges))
+    if not row:
+        return
+    outline, bays = row
+    left,top,right,bottom = outline
+    # The verified projection contains geometry only. Analyse it as a monochrome drawing.
+    vectors = [(q[:2],q[2:],0.,(0.,0.,0.),i) for i,q in enumerate([*edges,*plane["diagonals"]])]
+    arrows, _ = annotation_geometry(vectors)
+    placed = {}
+    for fid,field in block["fields"].items():
+        if field["role"] not in ("drawer","door"):
+            continue
+        label = labels.get(g["fields"][fid].get("inline_label"))
+        if not label:
+            continue
+        a,t,b,u = label
+        x,y = (a+b)/2,(t+u)/2
+        if not (left<x<right and top<y<bottom):
+            # Match the continuation under a multi-line note, in local pixels.
+            tips = {tuple(d["tip"]) for d in arrows if d["terminal_type"]=="arrow"
+                    and any(min(l,r)<=x<=max(l,r) and abs(v-w)<.3 and t<=v<=u+2*(u-t)
+                            for (l,v),(r,w) in pairwise(d["polyline"]))}
+            if len(tips)!=1:
+                continue
+            (x,y), = tips
+        for key,(lo,hi) in bays.items():
+            if not lo<x<hi or not top<y<bottom:
+                continue
+            levels = sorted({z for a,z,b,u in edges if z==u and top<=z<=bottom and a<hi and b>lo
+                             and continuous(edges,0,z,lo,hi)})
+            for low,high in pairwise(levels):
+                if low<y<high:
+                    placed[fid] = (key,[lo,low,hi,high])
+    if not placed:
+        return
+    block["outlines"][view] = outline
+    width,height = block["envelope"]["width"],block["envelope"].get("height",{})
+    if height.get("basis")=="scaled_projection":
+        block["envelope"]["height"] = dict(dimension(width["mm"]*(bottom-top)/(right-left),
+            "scaled_projection",[*width["refs"],view]),reason="Closed section row at the measured width scale.")
+    # The full-width strip under the row can size an existing plinth.
+    if any(e.get("parent") in block["roots"] and e.get("scope")=="make" and
+           (e.get("proposal") or {}).get("kind")=="plinth" for e in g["elements"].values()):
+        strips = {y for x,y,r,b in edges if y==b and y>bottom and x==left and r==right
+                  and all(continuous(edges,1,s,bottom,y) for s in (left,right))}
+        if len(strips)==1:
+            block["plinth_rise"] = dimension(width["mm"]*(strips.pop()-bottom)/(right-left),
+                                              "scaled_projection",[*width["refs"],view])
+    for fid,(key,box) in placed.items():
+        field = block["fields"][fid]
+        field.update(box=box,placement_basis="labelled_cell")
+        if key in block.get("section_widths",{}):
+            field["section"]=key
+        else:
+            field["width_reading"]=key

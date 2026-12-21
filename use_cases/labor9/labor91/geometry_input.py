@@ -65,6 +65,11 @@ def build(stages):
                 assignments[ref] = bid
         data["front_components"] = [dict(r,block=assignments.get(r["index"]))
                                     for r in f["independent"]["observations"] if r["status"]=="component"]
+        labels = {r["index"]: r["label"] for r in f["independent"]["observations"] if r.get("label")}
+        for item in fields.values():
+            for src in item["evidence"].get("sources", ()):
+                if src[0]=="front_ai" and src[1] in labels:
+                    item["inline_label"] = labels[src[1]]
         for r in f["independent"]["observations"]:
             if (r.get("reason")=="scope_or_owner" and r.get("contour")
                     and r.get("layer")=="Exterior" and r.get("role")=="door"):
@@ -76,6 +81,8 @@ def build(stages):
     for key in ("blocks", "detail_links", "feature_links", "overlaps", "interfaces",
                 "unassigned_fields", "scope_coverage", "assumed_scope", "transfer", "item_zones"):
         data[key] = b[key]
+    if assembly := b.get("document",{}).get("assembly"):
+        data["assembly"] = assembly
     data["content_links"] = b["contents"]
     data["interior_observations"] = f.get("separation",{}).get("observations",[])
     data["overlap_evidence"] = f["overlaps"]

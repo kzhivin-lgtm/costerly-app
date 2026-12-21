@@ -39,7 +39,7 @@ def classify(e, axes, category, roles):
     """A product category can qualify compatible roots only."""
     kind=role(e)
     proposal=e['proposal'] or {}
-    title=proposal.get('name','')
+    title='' if proposal.get('typed') else proposal.get('name','')
     if e['evidence'].get('assembly_feature'):
         return None,'assembly_feature'
     if kind in FAMILIES:

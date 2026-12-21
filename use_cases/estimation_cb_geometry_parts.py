@@ -815,8 +815,10 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
         parts.append({**panel, "instance_ref": f"{vid}:{cid}"})
 
     group_kinds = [{face_rows[cid]["role"] for cid in group} for group in groups]
+    section_widths = block.get("section_widths", {})
     equal_faces, equal_box_width = (equal_drawer_run(view, printed, ids, width, sheet)
-                                    if all(kinds == {"drawer"} for kinds in group_kinds) else (None, None))
+                                    if not section_widths and all(kinds == {"drawer"} for kinds in group_kinds)
+                                    else (None, None))
     layout = block.get("interior_layout")
     # One shared support per bay boundary, not per drawer row. Paired
     # doors alone do not establish an internal division.
@@ -825,6 +827,7 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
         partitions = layout["bays"] - 1
     elif equal_faces:
         partitions = len(ids) - 1
+    partitions = block.get("section_divisions", partitions)
     opening = None
     if layout or (len(groups) > 1 and all(kinds == {"drawer"} for kinds in group_kinds)
                   and _aligned_drawer_bays(groups, boxes)):
@@ -891,6 +894,9 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
                 length = w
             if face_h["mm"] is None and not face_h.get("reason"):
                 face_h = h
+        span = section_widths.get(cid) if role=="drawer" else None
+        if span and (not length.get("mm") or length["mm"]>span["mm"]):
+            length = span
         face_part = part(CASEWORK_FRONT_PARTS.get(role, "unresolved_front"), material="visible facade stock",
                          length=length, width=face_h, thickness=face_t)
         if role == "drawer" and ref in block.get("drawer_evidence", {}):
@@ -901,6 +907,12 @@ def casework_parts(block, measurements, views, printed, front, *, stock_notes=No
                             reason="Cabinet depth minus 100 mm, rounded down to a 100 mm step.")
             bay_box = (derived("construction_assumption", [opening], lambda w: w-26,
                                reason="Clear opening less the existing 26 mm runner allowance.") if opening else None)
+            if cid in section_widths:
+                # Even a partial run must not divide the whole cabinet by visible drawers.
+                bay_box = None
+                if span:
+                    bay_box = derived("construction_assumption", [span,sheet],lambda w,t:w-2*t-26,
+                                      reason="Use the assigned section, less side sheets and slide clearance.")
             drawer_width = equal_box_width or bay_box or derived(
                 "construction_assumption", [length, sheet], lambda w, t: w - 2 * t - 26,
                 reason="Use facade span as a bay proxy, allowing side panels and slide clearances.",

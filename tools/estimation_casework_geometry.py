@@ -577,10 +577,10 @@ def resolve_casework_group(plan, front, views, projections, printed, observation
 
 
 _CABINET_DEPTH = re.compile(
-    r"\b(?:(?:wardrobe|closet|cabinet|carcass)\s+(?:(?:overall|external|total)\s+)?depth"
-    r"|depth\s+of\s+(?:the\s+)?(?:wardrobe|closet|cabinet|carcass)"
-    r"|עומק\s+(?:(?:חיצוני|כולל)\s+של\s+)?(?:גוף\s+)?ה?ארו(?:ן|נות)"
-    r"|глубина\s+(?:шкаф\w*|корпус\w*))\b", re.I,
+    r"\b(?:(?:wardrobe|closet|cabinet|carcass|assembly)\s+(?:(?:overall|external|total)\s+)?depth"
+    r"|depth\s+of\s+(?:the\s+)?(?:wardrobe|closet|cabinet|carcass|assembly)"
+    r"|עומק\s+(?:(?:חיצוני|כולל)\s+של\s+)?(?:גוף\s+)?ה?(?:ארו(?:ן|נות)|יחידה)"
+    r"|глубина\s+(?:шкаф\w*|корпус\w*|конструкции|изделия))\b", re.I,
 )
 
 

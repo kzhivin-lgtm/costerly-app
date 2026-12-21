@@ -94,35 +94,40 @@ def _zooms(pack):
                 yield media["view"], frame, base64.b64encode(buf.getvalue()).decode()
 
 
-def request(pack, meta):
-    from .production import PROMPT
+def request(pack, meta, *, front=None, context=None):
+    """Share only local observations. All source crops and dimension zooms survive."""
     body = lab.request(pack, meta)
-    body["system"] += PROMPT
     content = body["messages"][0]["content"]
+    if front is not None:
+        lab.require(front["package"] == meta["package_sha256"], "foreign Front package")
+        sizes = {}
+        for m in pack["media"]:
+            with Image.open(BytesIO(base64.b64decode(m["png"], validate=True))) as im:
+                sizes[m["view"]] = im.size
+        observations = []
+        for row in front["observations"]:
+            w,h = sizes[row["view"]]
+            box = [round(x*1000/d) for x,d in zip(row["box"],(w,h,w,h))]
+            observations.append([row["index"], row["view"], row["role"], row["layer"],
+                                 row["motion"], box, row["label"], row["cue"]])
+        payload = dict(pack["evidence"], front=observations)
+        if front.get("error"):
+            payload["front_unavailable"] = True
+        content[0]["text"] = lab.canonical_bytes(payload).decode()
     for view, box, png in _zooms(pack):
         content.extend([
             dict(type="text", text=f"Zoom of {view} at {box} in original 0..1000 coordinates. "
                  "Same view, use original coordinates for output."),
             dict(type="image", source=dict(type="base64", media_type="image/png", data=png)),
         ])
-    body["system"] += "\n" + (lab.ROOT / "ordered.txt").read_text()
-    body["system"] += """
-Use one sentence for the brief. Keep names and reasons short. kind is the physical noun
-(e.g. cabinet, side panel, door, fixed panel, internal shelf, pull-out shelf, rod, handle).
-Use parent = enclosing element ID for a part, empty string for an independent whole,
-? if ambiguous. Do not list one unit per view or treat a constituent panel as another body.
-An opening or clearance modifies the host, it is not another unit. Do not infer a mechanism
-from proportions alone. Use 'Front elevation' for both closed and interior elevations,
-differentiate by content. Separate explicitly different materials or openings.
-For measurements, list all M IDs exactly once. Group IDs only if element, role, status
-and basis all agree. A group of equivalent usable readings is usable. Never list a primary ID again as its own duplicate. Never mark all
-readings of one value duplicate. Name overall width, height and depth explicitly where known. Distinguish overall, section and component axes.
-If a drawing explicitly splits a body into differently oriented sections, identify each
-section and its members. An overall dimension refers to the whole, not just one section.
-Keep basis empty for obvious assignments. For duplicates cite the primary ID, for exceptions
-give a brief cue. Never sum repeats. Cite mixed units. No copies of input values or long captions.
-Give production evidence only for identifiable surfaces and installations. Group equal finish
-observations on the same physical region, keep distinct regions separate."""
+    for page in sorted({m["page"] for m in pack["media"]}):
+        if context and page in context:
+            notes, overview = context[page]
+            content.append(dict(type="text", text=f"Context only, page {page}. "
+                                "Use only notes applicable to this item. " + lab.canonical_bytes(notes).decode()))
+            if overview:
+                content.append(dict(type="image", source=dict(type="base64", media_type="image/png",
+                                                               data=overview)))
     body["max_tokens"] = min(24000, max(8500, 6100 + 88 * len(pack["evidence"]["readings"])))
     return body
 

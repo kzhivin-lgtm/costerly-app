@@ -4,6 +4,7 @@ Registered fields remain authoritative. Attachments may annotate them, add a
 separately evidenced component or leave a review reason, never add a new unit.
 """
 from collections import defaultdict
+import re
 from copy import deepcopy
 from statistics import median
 
@@ -151,6 +152,25 @@ def _tier_shelf(g, block):
         return eid,view,sorted(refs)
 
 
+def _section_shelves(g, sections, observed):
+    """A scoped count in the English brief can describe a span missing from Front."""
+    from ..source_requirements import NEG, ALT, UNCERTAIN
+    words = "one two three four five six seven eight nine ten eleven twelve".split()
+    specified = defaultdict(dict)
+    for row in g.get("requirements",()):
+        key, text = row.get("element"), row.get("text","")
+        if key not in sections or key in observed or re.search(NEG+"|"+ALT+"|"+UNCERTAIN,text,re.I):
+            continue
+        counts = re.findall(r"\b("+"|".join(words)+r"|[1-9]\d?)\s+(?:fixed |open |internal )?shel(?:f|ves)\b",text.lower())
+        if len(counts)==1:
+            count = int(counts[0]) if counts[0].isdigit() else words.index(counts[0])+1
+            specified[key].setdefault(count,row["id"])
+    for key,claims in specified.items():
+        if len(claims)==1:
+            count,ref = next(iter(claims.items()))
+            yield key,count,ref
+
+
 def _interiors(g, bid, block, rows, add):
     from .parts import _sheet, CARCASS
     env = block["envelope"]
@@ -227,22 +247,69 @@ def _interiors(g, bid, block, rows, add):
     root, = block["roots"]
     visible = [c for c in g.get("front_components",()) if c["block"]==bid and c["owner"]==root]
     tops = [p for p in rows if p["role"]=="carcass_top"]
-    if len(tops)!=1 or any(p["role"] in ("carcass_divider","drawer_bay_divider") for p in rows):return
+    if len(tops)!=1:return
+    divided = any(p["role"] in ("carcass_divider","drawer_bay_divider") for p in rows)
+    if divided and not block.get("section_widths"):return
     levels = [c for c in visible if c["role"]=="internal_shelf" and c["layer"]=="Interior"]
-    if (not levels and not any(p["role"] in ("cabinet_shelf","fixed_open_shelf","interior_shelf") for p in rows)
+    if (not levels and not divided and not any(p["role"] in ("cabinet_shelf","fixed_open_shelf","interior_shelf") for p in rows)
             and (tier:=_tier_shelf(g,block))):
         eid,view,refs=tier
         shelf=_sheet("cabinet_shelf",tops[0]["dimensions"]["length"],_shelf_depth(rows,env["depth"]),
                      material=CARCASS,count_refs=refs,view_id=view)
         add(bid,eid,[shelf],"Fixed shelf at the measured division. Assumed clear span and shelf depth.")
-    if (levels and len({c["view"] for c in levels})==1
-            and not any(p["role"] in ("cabinet_shelf","fixed_open_shelf","interior_shelf") for p in rows)):
-        levels.sort(key=lambda c:c["box"][1])
-        if all(a["box"][3]<=b["box"][1] for a,b in zip(levels,levels[1:])):
-            for c in levels:
-                shelf=_sheet("cabinet_shelf",tops[0]["dimensions"]["length"],_shelf_depth(rows,env["depth"]),
-                             material=CARCASS,front_observation=c["index"],view_id=c["view"])
-                add(bid,c.get("element",root),[shelf],"Visible shelf. Assumed clear width and depth of the single bay.")
+    if any(p["role"] in ("cabinet_shelf","fixed_open_shelf","interior_shelf") for p in rows):
+        return
+    sections = block.get("section_widths",{})
+    shelves = defaultdict(list)
+    for c in levels:
+        shelves[block.get("shelf_sections",{}).get(str(c["index"]))].append(c)
+    # Treat a referenced quantity as coverage, never as additional tiers.
+    declared = defaultdict(dict)
+    for key, count, ref in _section_shelves(g,sections,shelves):
+        declared[key][count] = ref
+    for key, counts in declared.items():
+        if len(counts)==1:
+            shelves[key]=[]
+    side = next((p["dimensions"]["thickness"] for p in rows if p["role"]=="carcass_side"),None)
+    for key, group in shelves.items():
+        # Different openings can have the same levels. Resolve a local span before
+        # applying the one-opening recipe, even if another opening is incomplete.
+        if len({c["view"] for c in group})>1:
+            continue
+        if sections:
+            span = sections.get(key)
+            if not span or not side or span["mm"] <= 2*side["mm"]:
+                continue
+            length = _working(span["mm"]-2*side["mm"],span["refs"]+side["refs"],
+                              "Provisional clear span between the two sides of this section.")
+        else:
+            length = tops[0]["dimensions"]["length"]
+        depth = (geometry._by_role(g,key,"depth") if key else None) or env["depth"]
+        if not group:
+            count,ref = next(iter(declared[key].items()))
+            materials = {(g["elements"].get(c.get("element"),{}).get("proposal") or {}).get("material")
+                         for c in levels}
+            material = next(iter(materials)) if len(materials)==1 else None
+            row = _sheet("cabinet_shelf",length,_shelf_depth(rows,depth),quantity=count,
+                         count_refs=[ref],material=material or "unspecified shelf",
+                         thickness=cb.dimension(None,"unresolved"))
+            add(bid,key,[row],"Specified shelf count in this section. Verify common finish and clear span.")
+            continue
+        previous = None
+        for c in sorted(group,key=lambda r:r["box"][1]):
+            if previous is not None and c["box"][1]<previous:
+                continue
+            previous = c["box"][3]
+            element = c.get("element") or key or root
+            proposal = g["elements"][element].get("proposal") or {}
+            material = proposal.get("material") if proposal.get("kind")=="shelf" else ""
+            thickness = geometry._by_role(g,element,"thickness") if proposal.get("kind")=="shelf" else None
+            if material and not thickness:
+                thickness = cb.dimension(None,"unresolved")
+            shelf=_sheet("cabinet_shelf",length,_shelf_depth(rows,depth),
+                         material=material or CARCASS,thickness=thickness,
+                         front_observation=c["index"],view_id=c["view"])
+            add(bid,element,[shelf],"Visible shelf. Provisional clear span within its own opening.")
 
 
 def _in_zone(g,eid,vid,box):
@@ -348,18 +415,32 @@ def _features(g, blocks, add, shared, instances):
             bases=e.get("evidence",{}).get("resolution",{}).get("bases")
             if bases:
                 owners=[key for key,b in blocks.items() if set(b["roots"]) & set(bases.values())]
-            height = geometry._by_role(g,eid,"height")
+            measured = geometry._by_role(g,eid,"height")
             for bid in owners:
                 b = blocks[bid]
+                height = measured or b.get("plinth_rise")
                 env = b["envelope"]
                 if (not height or not env.get("width") or b["family"] not in
                         ("wardrobe","kitchen","sideboard","dresser","cabinet")):
                     continue
                 if any(p["role"].startswith("plinth") for p in b["parts"]):
                     continue
-                add(bid,eid,[_sheet("plinth_visible_run",env["width"],height)],
-                    "One visible plinth run per supported body, no appliance gap or returns.")
+                widths = [r["envelope"]["width"] for r in b.get("runs",())] or [env["width"]]
+                add(bid,eid,[_sheet("plinth_visible_run",w,height) for w in widths],
+                    "One visible plinth per occupied run. Appliance cutouts and returns require review.")
         if kind=="worktop":
+            plan = g.get("assembly")
+            if plan:
+                owner = plan["owner"]
+                if owner["item"]==g["source"]["item"] and owner["element"]==eid:
+                    width = cb.dimension(plan["width_mm"],"derived_dimension",
+                                         [k for side in plan["members"] for k in side["width_refs"]])
+                    depth = cb.dimension(plan["depth_mm"],"derived_dimension",
+                                         [side["depth_ref"] for side in plan["members"]])
+                    row = _surface(g,eid,width,depth,blocks[owner["block"]]["family"]=="kitchen")
+                    row["assembly_id"] = plan["id"]
+                    add(owner["block"],eid,[row],"One gross worktop across the two depths. Check edge shape, cutouts and overhang.")
+                continue
             zone = g["spatial"]["zones"].get(e["role"],{})
             if not owners or any(p["role"] in ("tabletop","shared_worktop")
                                  for b in owners for p in blocks[b]["parts"]):
@@ -708,6 +789,23 @@ def _labelled_glazing(g, blocks, add):
                 add(bid,root,[blank],reason)
 
 
+def _part_materials(g, block):
+    """Apply a member specification only to its own physical part, never its fittings."""
+    for p in block["parts"]:
+        role = p["role"]
+        if role in ("door_front","lift_up_front","drawer_front","unresolved_front"):
+            eid = block["fields"].get(p.get("field_id"),{}).get("claim")
+            kinds = ("door","drawer_front","drawer_module")
+        elif role in ("cabinet_shelf","fixed_open_shelf","interior_shelf","fixed_panel"):
+            eid = p.get("element_id")
+            kinds = ("fixed_panel","side_panel") if role=="fixed_panel" else ("shelf",)
+        else:
+            continue
+        claim = g["elements"].get(eid,{}).get("proposal") or {}
+        if claim.get("kind") in kinds and claim.get("material"):
+            p["material_hint"] = claim["material"]
+
+
 def complete(g, geometry_stage, obj):
     """Extend existing owners. Shared regions have independent IDs, not extra cabinets."""
     original = {b["block_id"]: b for b in obj["blocks"]}
@@ -735,6 +833,10 @@ def complete(g, geometry_stage, obj):
     for bid,b in blocks.items():
         _faces(g,b,b["parts"])
         _interiors(g,bid,b,b["parts"],add)
+        if (header:=b.get("header")) and not any(p.get("element_id")==header["element"] for p in b["parts"]):
+            from .parts import _sheet
+            add(bid,header["element"],[_sheet("fixed_panel",b["envelope"]["width"],header["height"])],
+                "One gross continuous upper panel across the opening. Check width, joints and cutouts.")
         if b.get("end_panels") and b["parts"] and not any(p["role"]=="fixed_panel" for p in b["parts"]):
             from .parts import _sheet, registered_stock
             for panel in b["end_panels"]:
@@ -749,6 +851,8 @@ def complete(g, geometry_stage, obj):
     _shelf_lighting(g,blocks,add)
     _specified_rail(g,blocks,add)
     _specified_trays(g,blocks,add)
+    for block in blocks.values():
+        _part_materials(g,block)
     for scope in [*original.values(),*obj["shared_parts"]]:
         issue_part_references(scope["parts"])
     for bid,b in original.items():

@@ -44,6 +44,8 @@ def qualify(project,element,family,basis,roles):
     if family!='cabinet' or project['type']!='Retail' or not roles.intersection({'glazing','glass'}):
         return family,basis
     proposal=element.get('proposal') or {}
+    if proposal.get('typed'):
+        return family,basis
     if re.search(r'merchandise|showcase|product display|экспозиц|демонстрац|תצוגת מוצרים',
                  proposal.get('kind','')+' '+proposal.get('name',''),re.I):
         return 'display_cabinet','retail_display_use_and_glazing'
