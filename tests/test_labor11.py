@@ -184,6 +184,12 @@ def test_opposing_face_measurements_cannot_make_another_door_or_panel():
                          height=cb.dimension(2400,"printed_dimension",["height"])))
     rows=projected.panel_stacks(g,{"case":b})["case"]
     assert [(r["field"],r["width"]["mm"],r["height"]["mm"])for r in rows]==[("a",500,450),("b",500,1950)]
+    # An elevation can already own one of the fields it measures.
+    b["fields"]["a"]["view"]="end"
+    assert projected.panel_stacks(g,{"case":b})["case"]==rows
+    b["fields"]["b"]["role"]="fixed_panel"
+    assert projected.panel_stacks(g,{"case":b})["case"]==rows
+    assert not projected.panel_stacks(dict(g,panel_contours={"end":dict(boxes=entry["boxes"],refs=[])}),{"case":b})
     g["elements"]["b"]["proposal"]["front_refs"]=[0]
     assert not projected.panel_stacks(g,{"case":b})
 

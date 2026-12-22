@@ -11110,6 +11110,13 @@ def run_anthropic_detection_visual_registry_agent(
             "the constrained decisions supplied in the user context. Runtime "
             "will reject an unsupported change and keep the Mistral bbox.\n"
         )
+        if detection_version.DETECTION_1120:
+            proposal_prompt_with_anchor_contract += (
+                "Describe the visible content inside each accepted anchor exactly once. "
+                "A rendering keeps its own rectangle. Identify a title block only where "
+                "administrative fields are visible. Use [left, top, right, bottom] "
+                "with left < right and top < bottom for both boxes.\n"
+            )
     proposal_schema = (
         copy.deepcopy(DETECTION_V67_MISTRAL_ANCHOR_DISCOVERY_JSON_SCHEMA)
         if mistral_anchor_admission_active

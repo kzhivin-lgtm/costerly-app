@@ -11,7 +11,10 @@ def panel_stacks(g, blocks):
     """Match the stack to one end of one body. No motion inferred."""
     proposals = {}
     for view, entry in g.get("panel_contours",{}).items():
-        if any(f["view"]==view for b in blocks.values() for f in b["fields"].values()):
+        # Reusing a view is safe for one-to-one measurements. The checks
+        # against duplicate faces apply only when creating new panels.
+        measure_only = "indices" in entry
+        if not measure_only and any(f["view"]==view for b in blocks.values() for f in b["fields"].values()):
             continue
         owners = []
         for bid,b in blocks.items():
@@ -32,7 +35,7 @@ def panel_stacks(g, blocks):
         if len(owners)!=1:
             continue
         bid,depth,height = owners[0]
-        if any(f["role"] in ("fixed_panel","door_cladding") for f in blocks[bid]["fields"].values()):
+        if not measure_only and any(f["role"] in ("fixed_panel","door_cladding") for f in blocks[bid]["fields"].values()):
             continue
         boxes = sorted(entry["boxes"].items(),key=lambda x:x[1][1])
         if len(boxes)<2:
@@ -70,7 +73,7 @@ def panel_stacks(g, blocks):
             cuts.append(h)
             if any(end<=start for start,end in pairwise(cuts)):
                 continue
-            if "indices" in entry:
+            if measure_only:
                 # The same physical front can be split across projections.
                 # Transfer only dimensions to its already linked fields.
                 fields = blocks[bid]["fields"]

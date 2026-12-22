@@ -101,7 +101,11 @@ supporting evidence stays accessible without creating extra items, including
 on sheets with multiple independent products. A same-sheet comparison could
 complete without affecting that partition. Preserve the two shelf sections
 and both material samples as evidence for their intended parts. The proposed
-short reply change does not fix their ownership. No grouping change approved.
+short reply change alone cannot establish ownership. No grouping change approved.
+The first 11.20 QA attempt called a rendering a title block, then drew an
+inverted second box over it. The overlap guard stopped the correction.
+The owner approved one TV retry within the original combined $2 ceiling.
+Clarify only the existing anchor instructions and retain the overlap guard.
 
 **P1, deferred by owner, kitchen.** Resume when requested. The owner wants
 repeatable assembly without new stages, file-specific rules or a return to 12.x or 13.x.
@@ -134,7 +138,12 @@ sheets and one oak-veneered sheet. Neither exact row count nor perfect motion
 classification is required. The 11.0 overview reached Understanding only
 on fully selected sheets shared by multiple cards. A single-owner overview
 experiment preserved selection boundaries in the two samples. [verified]
-11.1 replay restored 34 rows, six local shelves, two pull-outs and two handles.
+11.1 produced 34 rows, six local shelves, two pull-outs and two handles.
+Fresh QA at `ae080667` detected one wardrobe. Discovery finished in 5,327
+tokens. Two faces initially inherited the full envelope. The rule against
+creating duplicate faces also blocked measuring existing ones. Restrict
+that guard to creation. The same responses now yield two acrylic sheets
+and one veneer sheet with 18 provisional hinges. Verify on staging.
 TV replay retained seven 30 mm spans and separated the lower shelf profile
 from sheet thickness. Stone subtype needs review. Check the recess, shared supports and actual
 inventory. Compare the same captured answers before and after changes.
