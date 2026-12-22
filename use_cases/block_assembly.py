@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from decimal import Decimal, ROUND_HALF_UP
 from math import isfinite
 
-from use_cases.labor12 import INVENTORY_VERSIONS
+from use_cases.estimation_inventory_versions import INVENTORY_VERSIONS
 
 
 ACTIVE_MINUTES = {

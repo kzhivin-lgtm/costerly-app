@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_CEILING
 from math import ceil, isfinite
 import re
 
-from use_cases.labor12 import INVENTORY_VERSIONS
+from use_cases.estimation_inventory_versions import INVENTORY_VERSIONS, CURRENT
 from use_cases.estimation_assembly_bom import ASSEMBLY_BOM_V1
 from use_cases.estimation_cb_geometry_parts import (
     STANDARD_BACKING_THICKNESS_MM, VENEERED_MDF, _PROVISIONAL_STOCK, is_explicit_solid_wood_note, is_kitchen_name,
@@ -1166,7 +1166,10 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
 def build_cb_material_facts(*, parts_report, input_rows, catalog_context, object_ids=None, front_panel_choices=None):
     """Bind the checked document to the same immutable inputs and catalog tenant."""
     if parts_report.get("estimation_version") in INVENTORY_VERSIONS:
-        from use_cases.labor12.demand import build_facts
+        if parts_report["estimation_version"] == CURRENT:
+            from use_cases.labor13.demand import build_facts
+        else:
+            from use_cases.labor12.demand import build_facts
         return build_facts(parts_report, input_rows, catalog_context, object_ids, front_panel_choices)
     facts = {}
     run_ids = set()
@@ -1265,7 +1268,10 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
         missing = [material["requirement_id"] for material in item["materials"]
                    if (oid, material["requirement_id"]) not in allocations]
         if parts_report.get("estimation_version") in INVENTORY_VERSIONS:
-            from use_cases.labor12.demand import presentation
+            if parts_report["estimation_version"] == CURRENT:
+                from use_cases.labor13.demand import presentation
+            else:
+                from use_cases.labor12.demand import presentation
             coverage[oid] = presentation(parts_report["objects"][oid], item, missing, oid in fallback_objects)
             continue
         issues = item["review_items"]

@@ -5,7 +5,7 @@ import os
 
 # Existing estimates keep their original version on reopen. These families
 # describe the persisted material-plan checks introduced with each version.
-from use_cases.labor12 import INVENTORY_VERSIONS, VERSION as PILOT_VERSION
+from use_cases.estimation_inventory_versions import INVENTORY_VERSIONS, CURRENT as PILOT_VERSION
 RECHECK_VERSIONS = ("labor9.4", "labor9.4.1", "labor9.4.2", "labor9.5", "labor9.5.1", "labor9.5.2", "labor10", "labor10.1", "labor10.2", "labor10.2.1", "labor10.2.3", "labor10.3", "labor11", "labor11.1", *INVENTORY_VERSIONS)
 REVIEW_VERSIONS = ("labor9.3", *RECHECK_VERSIONS)
 DOCUMENT_VERSIONS = ("labor9.2", *REVIEW_VERSIONS)

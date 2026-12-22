@@ -1,0 +1,334 @@
+"""Physical decomposition. All dimensions are in mm, counts per unit ordered."""
+from collections import Counter, defaultdict
+
+from .members import collect, FACES, FITTINGS
+from .kits import fitting_role, kit, hinge_count
+from .shapes import measure, run_length
+from .stock import Stocks
+
+ROLES = dict(door="door_front", side="carcass_side", top="carcass_top", bottom="carcass_bottom",
+             back="carcass_back", divider="carcass_divider", shelf="cabinet_shelf", tray="pull_out_shelf",
+             plinth="plinth_front", slab="tabletop", worktop="tabletop", glass="glass_panel",
+             mirror="mirror_glass")
+GROUPS = {"assembly", "run", "zone", "stack", "opening", "group"}
+PLANES = {"xy": ("w", "h"), "xz": ("w", "d"), "yz": ("d", "h"), "local": ("l", "b")}
+
+
+def amount(m):
+    return max(1, m["qty"])
+
+
+def split(children, axis, span):
+    used = sum(c["sizes"].get(axis, 0)*amount(c) for c in children)
+    remaining = sum(amount(c) for c in children if not c["sizes"].get(axis))
+    return (span - used) / remaining if remaining and span > used else span
+
+
+def bays(children, by_kind, kind, flags, inside, divider):
+    """Keep vertical tiers independent. A shared upright occupies space only once."""
+    zones = by_kind["zone"]
+    if kind == "stack" or (len(zones) > 1 and all("h" in c["sizes"] and "w" not in c["sizes"] for c in zones)):
+        return [], 0, 0
+    banks = [c for c in children if c["kind"] in {"stack", "zone"}
+             and any(d["kind"] == "drawer" for d in c["children"])]
+    across = banks if sum(map(amount, banks)) > 1 else zones
+    count = sum(map(amount, across))
+    existing = by_kind["divider"]
+    extra = 0
+    if kind == "case" and ("partitioned" in flags or (banks and banks == across)):
+        extra = max(0, count - 1 - sum(map(amount, existing)))
+    used = sum(c["resolved"].thickness*amount(c) for c in existing) + extra*divider.thickness
+    return across, extra, max(0, inside - used)
+
+
+def subtract_openings(shape, member, openings, members, gaps):
+    holes = {link["target"] for link in member["relations"]["cutout"]}
+    holes.update(c["ref"] for c in openings)
+    for key in sorted(holes):
+        opening = members[key]
+        if "recess" in opening["features"]:
+            continue
+        v = opening["sizes"]
+        hole = measure(opening["form"], v, v.get("l") or v.get("w"),
+                       v.get("b") or v.get("h") or v.get("d"), opening["path"])
+        if hole and hole["area_m2"] < shape["area_m2"]:
+            shape["area_m2"] = round(shape["area_m2"] - hole["area_m2"], 9)
+            shape["edge_m"] += hole["edge_m"]
+            shape.setdefault("holes", []).append(hole)
+        else:
+            gaps.append(dict(element=member["ref"], reason="Unresolved opening"))
+
+
+def face_spans(leaves, parent, members, pack, width, height):
+    """Choose a measured span for a facade row using its projection in one plane.
+
+    The row may traverse more than one body. No role or quantity depends on this
+    refinement. Keep explicit widths and use the local clear span if unlocated.
+    """
+    if not height or not leaves or any(amount(c) != 1 or not c["path"] or c["sizes"].get("w") for c in leaves):
+        return {}
+    view = leaves[0]["path_view"]
+    if any(c["path_view"] != view for c in leaves):
+        return {}
+    frame = next((im["front"] for im in pack["media"] if im["view"] == view), None)
+    if not frame:
+        return {}
+    ratio = frame["size"][0] / frame["size"][1]
+    spans = []
+    for c in leaves:
+        xs, ys = zip(*c["path"])
+        spans.append((min(xs), max(xs), max(ys) - min(ys), c["ref"]))
+    spans.sort()
+    if not max(s[2] for s in spans) or any(a[1] > b[0] for a, b in zip(spans, spans[1:])):
+        return {}
+    pixels = spans[-1][1] - spans[0][0]
+    if not pixels:
+        return {}
+    estimate = height*ratio*pixels / max(s[2] for s in spans)
+    partitions = [width]
+    while parent:
+        node = members[parent]
+        widths = [c["sizes"].get("w", 0) for c in node["children"] if c["kind"] == "case"]
+        if (len(widths) > 1 and all(widths) and node["kind"] in {"assembly", "run"}
+                and abs(sum(widths) - estimate) < abs(sum(partitions) - estimate)):
+            partitions = widths
+        parent = node["parent"]
+    if len(partitions) == 1:
+        return {}
+    groups = defaultdict(list)
+    for x, y, _, ref in spans:
+        center = ((x + y) / 2 - spans[0][0])*sum(partitions) / pixels
+        column = next(i for i in range(len(partitions)) if center <= sum(partitions[:i + 1]))
+        groups[column].append(ref)
+    return {key: partitions[i] / len(group) for i, group in groups.items() for key in group}
+
+
+def solve(doc, front, route, pack, shared):
+    gaps = []
+    members, roots = collect(doc, front, pack, gaps)
+    stocks = Stocks(doc, roots)
+    for m in members.values():
+        m["resolved"] = stocks.resolve(m)
+    blocks, cuts, links = [], [], {}
+    counts = defaultdict(Counter)
+    tracks, drivers, connected = set(), set(), set()
+    supplied_drivers = {m["parent"] for m in members.values() if m["kind"] == "driver"}
+    oid = pack["card"]["object_id"]
+
+    def expand(m, envelope, copies, block=None, owner="", inherited_span=0):
+        ref, k, sizes, flags = m["ref"], m["kind"], m["sizes"], m["features"]
+        children = m["children"]
+        incoming = shared.get(ref, {})
+        duplicate = incoming and incoming["owner"] != oid
+        if incoming.get("suspended"):
+            flags.add("wall_hung")
+        w, h, d = (sizes.get(axis) or v for axis, v in zip("whd", envelope))
+        n = amount(m)
+        qty = copies*n
+        stock = m["resolved"]
+        t = stock.thickness
+        if k == "zone" and h:
+            # A stated face height can exclude a local floor recess.
+            void = max((c["sizes"].get("h", 0) for c in children if "recess" in c["features"]), default=0)
+            if void and h + void == envelope[1]:
+                h = envelope[1]
+        parent_kind = members[owner]["kind"] if owner else ""
+        separate_top = k in {"slab", "worktop"} and (not owner or parent_kind in GROUPS)
+        if k == "case" or separate_top or (not block and k in {"assembly", "run", "stack", "drawer"}):
+            block = f"B{len(blocks)+1:03d}"
+            blocks.append(dict(id=block, name=k, element_id=ref, basis="cabinet_kit" if k == "case" else k,
+                               quantity=qty, source_refs=m["refs"], appearances=m["marks"],
+                               envelope={axis: dict(mm=value or None, basis="inventory", refs=m["refs"])
+                                         for axis, value in zip(("width", "height", "depth"), (w, h, d))}))
+        block = block or "unit"
+        links[ref] = dict(block_id=block, part_ids=[], children=[c["ref"] for c in children],
+                          kind=k, quantity=qty, parent=m["parent"], status="group")
+        if incoming:
+            links[ref]["shell_owner"] = incoming["owner"]
+        if k == "opening":
+            links[ref]["status"] = "void"
+            return
+        by_kind = defaultdict(list)
+        for child in children:
+            by_kind[child["kind"]].append(child)
+        explicit = set(by_kind) | set(incoming.get("explicit", {}))
+        if owner in shared and shared[owner]["explicit"].get(k, oid) != oid:
+            links[ref]["status"] = "shared"
+            return
+        if not owner and k in {"shelf", "hanging_shelf"} and route["suspended"]:
+            flags.add("wall_hung")
+        allowance = kit(m, h)
+        for joint in m["relations"]["hinged_to"]:
+            if joint["qty"]:
+                allowance["hinge"] = joint["qty"]
+        if k in FITTINGS and not m["qty"] and owner:
+            qty = copies * kit(members[owner], envelope[1]).get(k, 1)
+
+        def emit(role, length=0, breadth=0, count=1, material=stock, *, shape=False, unit="panel",
+                 total=None):
+            if count <= 0:
+                return
+            q = total if total is not None else qty*count
+            dims = {}
+            if unit == "panel":
+                dims = measure(m["form"] if shape else "rect", sizes if shape else {}, length, breadth, m["path"])
+                if not dims:
+                    gaps.append(dict(element=ref, reason=f"Missing span for {role}"))
+                elif shape:
+                    subtract_openings(dims, m, by_kind["opening"], members, gaps)
+            elif length:
+                dims["length_mm"] = length
+            elif unit == "m":
+                gaps.append(dict(element=ref, reason=f"Missing length for {role}"))
+            counts[block][role] += q
+            layers = next((int(x[7:]) for x in flags if x.startswith("layers:") and x[7:].isdigit()
+                           and len(x) < 11), 1) if shape else 1
+            cuts.append(dict(role=role, block=block, ref=ref, count=q, material=material, unit=unit,
+                             shape=dims, layers=max(1, layers), refs=m["refs"], stated=sizes))
+
+        def fitting(kind, count=1, total=None):
+            role = fitting_role(kind, k if kind != k else parent_kind)
+            length = 0
+            if kind in {"rail", "led_strip", "profile", "track"}:
+                span = inside if kind == "rail" and "w" not in sizes else w
+                length = run_length(m, span, h, d)
+            if kind == "track" and k != kind:
+                key = owner or ref
+                if key in tracks:
+                    return
+                tracks.add(key)
+                total = copies
+            if kind == "driver" and k != kind:
+                if owner in drivers or owner in supplied_drivers:
+                    return
+                drivers.add(owner)
+                total = copies
+            unit = "set" if kind in {"track", "mount"} else "piece"
+            if kind in {"led_strip", "profile"}:
+                unit = "m"
+            material = stock if kind == k else stocks.for_role(kind, stock)
+            emit(role, length, material=material, count=count, total=total, unit=unit)
+
+        # A face split describes leaves only. Structural supports come from the body.
+        inside = inherited_span or w
+        if k == "case":
+            sides = by_kind["side"]
+            side_stock = stocks.resolve(m, "side")
+            missing_sides = max(0, 2 - sum(map(amount, sides)))
+            used = sum(c["resolved"].thickness * amount(c) for c in sides)
+            clear = w - used - missing_sides * side_stock.thickness
+            inside = clear if clear > 0 else w
+        supports = [link for rel in ("left_support", "right_support") for link in m["relations"][rel]]
+        if supports and w:
+            inside = w - sum(members[x["target"]]["resolved"].thickness for x in supports)
+        across, extra, total_clear = [], 0, inside
+        if by_kind["zone"] or by_kind["stack"]:
+            divider = stocks.resolve(m, "divider")
+            across, extra, total_clear = bays(children, by_kind, k, flags, inside, divider)
+        if k == "case" and not duplicate:
+            counts[block]["case"] += qty
+            emit("carcass_side", h, d, missing_sides, side_stock)
+            for kind in ("top", "bottom", "back"):
+                if kind not in explicit and "no_" + kind not in flags:
+                    a, b = (h, w) if kind == "back" else (inside, d)
+                    emit(ROLES[kind], a, b, material=stocks.resolve(m, kind))
+            if extra and "divider" not in incoming.get("explicit", {}):
+                top_bottom = sum((by_kind[side][0]["resolved"].thickness if by_kind[side]
+                                  else stocks.resolve(m, side).thickness)
+                                 for side in ("top", "bottom") if "no_" + side not in flags)
+                emit("carcass_divider", max(0, h - top_bottom), d, extra, divider)
+        elif k == "drawer":
+            if "drawer_front" not in explicit and "internal" not in flags:
+                emit("drawer_front", h, w)
+            if "purchased" in flags:
+                emit("drawer_kit", unit="set", material=stocks.for_role("hardware", stock))
+            else:
+                counts[block]["drawer"] += qty
+                body = members[owner]["resolved"] if owner else stocks.body
+                box = stocks.resolve(dict(m, stock_value=body), "drawer_box")
+                depth, rise = max(0, d - 50), max(0, h - 40)
+                emit("drawer_box_side", depth, rise, 2 - sum(map(amount, by_kind["side"])), box)
+                ends = 1 if "integral_front" in flags else 2
+                emit("drawer_box_end", max(0, inside - 60), rise, ends - sum(map(amount, by_kind["back"])), box)
+                if "bottom" not in explicit:
+                    emit("drawer_box_bottom", depth, max(0, inside - 60), material=stocks.resolve(m, "drawer_bottom"))
+        elif k in FITTINGS:
+            fitting(k)
+        elif stock.material == "hardware" and k not in GROUPS and k != "case":
+            emit(ROLES.get(k, k), sizes.get("l") or inside, unit="set" if "purchased" in flags else "piece")
+            if "includes_slides" in flags:
+                cuts[-1]["includes"] = {fitting_role("slide", k): 2}
+                counts[block][fitting_role("slide", k)] += 2*qty
+        elif k not in GROUPS and k != "case":
+            role = ROLES.get(k, k)
+            if k == "door":
+                if "fixed" in flags:
+                    role = "fixed_panel"
+                elif "lift_up" in flags:
+                    role = "lift_up_front"
+            if parent_kind == "drawer":
+                role = {"back": "drawer_box_end", "side": "drawer_box_side",
+                        "bottom": "drawer_box_bottom"}.get(k, role)
+            plane = m["plane"] or route["planes"].get(k, "xy")
+            a, b = PLANES.get(plane, ("l", "b"))
+            axes = dict(w=w, h=h, d=d)
+            if k in {"shelf", "tray", "top", "bottom"} or supports:
+                axes["w"] = sizes.get("w") or inside
+            if k in FACES and not sizes.get("h"):
+                openings = by_kind["opening"] + [members[r["target"]] for r in m["relations"]["cutout"]]
+                axes["h"] -= max((c["sizes"].get("h", 0) for c in openings if "recess" in c["features"]), default=0)
+            length = sizes.get("l") or axes.get(a, 0)
+            breadth = sizes.get("b") or axes.get(b, 0)
+            if m["form"] == "path":
+                length = run_length(m, w, h, d)
+            if k == "tray":
+                length = sizes.get("l") or sizes.get("w") or max(0, inside - 26)
+            emit(role, length, breadth, shape=True)
+            profile = sizes.get("profile", 0)
+            if profile > t and "monolithic" not in flags and "top_only" not in flags:
+                edges = {"front": length, "back": length, "left": breadth, "right": breadth}
+                exposed = {e for e in edges if "exposed_" + e in flags}
+                if not exposed and profile > 40 and stock.material == "stone":
+                    exposed.add("front")
+                for edge in sorted(exposed):
+                    emit("stone_return" if stock.material == "stone" else "profile_return", edges[edge], profile)
+                if "exposed_bottom" in flags:
+                    emit("stone_underside" if stock.material == "stone" else "underside", length, breadth)
+
+        for kind, count in allowance.items():
+            if kind == "mount" and any("wall_hung" in c["features"] for c in children):
+                continue
+            if kind not in explicit and not (duplicate and kind == "mount"):
+                fitting(kind, count)
+        for joint in m["relations"]["hinged_to"]:
+            pair = tuple(sorted((ref, joint["target"])))
+            if pair not in connected and "hinge" not in explicit and "hinge" not in allowance:
+                fitting("hinge", joint["qty"] or hinge_count(h))
+                connected.add(pair)
+
+        zones = by_kind["zone"]
+        leaves = [c for c in children if c["kind"] in FACES]
+        if k == "run":
+            across = [c for c in children if c["kind"] not in FITTINGS]
+        rows = children if k == "stack" else by_kind["drawer"]
+        opening = split(across, "w", w)
+        leaf = split(leaves, "w", w)
+        spans = face_spans(leaves, owner, members, pack, w, h)
+        rise = split(rows, "h", h)
+        for c in children:
+            ck = c["kind"]
+            span = spans.get(c["ref"], leaf) if ck in FACES else w
+            height = rise if k == "stack" or ck == "drawer" else h
+            if ck == "zone" and not across and k != "stack":
+                height = h - sum(x["sizes"].get("h", 0)*amount(x) for x in zones if x is not c)
+            clear = inside
+            if c in across:
+                span = c["sizes"].get("w") or opening
+                clear = span*total_clear / w if k == "case" and w else span
+            expand(c, (span, height, d), qty, block, ref, clear)
+
+    for root in roots:
+        expand(root, (0, 0, 0), 1)
+    if not cuts and not shared:
+        gaps.append(dict(element="", reason="No physical supply described"))
+    return dict(blocks=blocks, cuts=cuts, links=links, counts=counts, gaps=gaps)

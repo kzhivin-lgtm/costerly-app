@@ -23,6 +23,7 @@ UNIT_TESTS = [
     "tests/test_labor102.py", "tests/test_labor1021.py", "tests/test_labor1023.py",
     "tests/test_labor103.py", "tests/test_labor103_typed.py", "tests/test_labor11.py",
     "tests/test_labor12.py",
+    "tests/test_labor13.py",
     "tests/test_detection_11_19.py", "tests/test_detection_11_20.py",
     "tests/test_detection_v125.py",
     "tests/test_detection_v124.py",

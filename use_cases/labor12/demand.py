@@ -10,27 +10,7 @@ from use_cases.material_normalization import WALL_MOUNTING_KIT, WALL_MOUNTING_SE
 from . import VERSION
 from .inventory import positive
 
-BOARDS = {
-    **FRONT_MATERIALS,
-    "stone": ("Natural stone slab", "natural_stone_slab", {}),
-    "sandwich": ("Sandwich panel", "lightweight_sandwich_panel", {}),
-    "engineered_stone": ("Engineered stone", "engineered_stone_slab", {}),
-    "solid_wood": ("Solid wood panel", "timber_solid_wood_panel", {}),
-    "glass": ("Glass", "glass", {}),
-    "mirror": ("Mirror", "mirror", {}),
-    "metal": ("Sheet metal", "sheet_metal", {}),
-}
-FITTINGS = {
-    "hinge": ("Standard concealed hinge, 110 degree, full overlay", "hardware_hinge"),
-    "gas_lift": ("Gas lift", "hardware_lift_system"),
-    "wardrobe_rail": ("Wardrobe rail", "hardware_storage_system"),
-    "handle": ("Handle", "hardware_handle"),
-    "drawer_slide": ("Drawer slide", "hardware_drawer_slide"),
-    "pull_out_shelf_slide": ("Drawer slide", "hardware_drawer_slide"),
-    "mounting_kit": ("Mounting kit", "hardware_mounting_part"),
-    "light_fixture": ("Light fixture", "hardware_electrical_component"),
-    "support_leg": ("Furniture leg", "hardware_leg_caster"),
-}
+from use_cases.estimation_stock_types import BOARDS, FITTINGS
 
 
 def demand(obj, row, allowed, choices, *, stone_by_area=False):

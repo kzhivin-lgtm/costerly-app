@@ -10,6 +10,7 @@ from tests.test_labor91_preview import sample
 from use_cases import estimation, estimation_parts_check_runtime as pc, estimation_runtime as rt
 from use_cases.labor9 import runtime92
 from use_cases.labor12 import runtime as runtime12
+from use_cases.labor13 import runtime as runtime13
 
 
 def test_one_explicit_launch_and_no_implicit_reopen(sample,monkeypatch):
@@ -67,7 +68,7 @@ def _input(facts):
 
 
 @pytest.mark.parametrize("case",["duplicate","foreign","disabled","unknown_last_view"])
-@pytest.mark.parametrize("runner",[runtime92, runtime12])
+@pytest.mark.parametrize("runner",[runtime92, runtime12, runtime13])
 def test_invalid_batch_stops_before_any_request(sample,case,monkeypatch,tmp_path,runner):
     _,_,blob,facts,_,_ = sample
     pdf = tmp_path/"drawing.pdf"
@@ -111,14 +112,18 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     monkeypatch.setattr(overlays,"queue_overlay_pdfs",publish)
     events, requests = [], []
     artifact = tmp_path/"saved"
-    raw = dict(elements=[dict(ref="A",parent="",kind="case",name="Case",quantity=1,
-        mm=[900,1200,400,17],stock="plywood",material="",base="",features=[],profile_mm=0,motion="fixed",front=[0],
-        view="v1",box=[10,20,980,980],refs=[],note="")],context=[],issues=[],shared=[])
+    mark = dict(view="v1",box=[10,20,980,980],contour="",points=[])
+    raw = dict(product="cabinet", views=[], stocks=[dict(key="body",material="plywood",base="",
+        finish="",thickness=17,origin="specified")], members=[dict(ref="A",parent="",kind="case",
+        qty=1,stock="body",form="box",plane="xy",features=[])], links=[],shared=[],
+        sizes=[dict(ref="A",axis=ax,mm=n,reading="") for ax,n in zip("whd",[900,1200,400])],
+        appearances=[dict(ref="A",**mark)])
     def invoke(stage,body,validate):
         requests.append(stage)
         assert "OTHER_LABEL" not in str(body)
         if "front:" in stage:
-            return validate(dict(observations=[dict(view="v1",role="case",box=[10,20,980,980],contour="",cue="")]))
+            return validate(dict(observations=[dict(ref="D",parent="A",role="door",qty=1,
+                                                   motion="hinged",features=[],**mark)]))
         return validate(raw)
     monkeypatch.setattr(pc,"_request_provider",lambda *a,**kw:invoke)
     monkeypatch.setattr(pc,"_reports",lambda *a:events[-1:])
@@ -132,10 +137,10 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor12.3" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor13" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
     assert "local_replay" not in report and report["overlay_revision"]
-    assert events[0]["prompt_version"] == "labor12.3"
+    assert events[0]["prompt_version"] == "labor13"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))
@@ -153,7 +158,7 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     with pytest.raises(ValueError,match="another calculation version"):
         pc.run_parts_check_for_estimate(**dict(args,labor92_user=None))
     assert json.loads(pc.load_parts_check(**key)["payload"]) == restored
-    assert requests==["labor12_front:one","labor12_understanding:one"] and len(events)==1
+    assert requests==["labor13_understanding:one","labor13_front:one"] and len(events)==1
     artifact.write_bytes(b"{}")
     with pytest.raises(ValueError,match="changed"):
         pc.load_parts_check(**key)

@@ -1,0 +1,452 @@
+"""Calculation 13 contracts. No provider, project writes or customer-specific decisions."""
+from collections import Counter
+from copy import deepcopy
+import json
+import math
+
+import pytest
+from agents import compact_json
+from tests.test_labor91_preview import sample
+from tests.test_labor92_runtime import _input
+from tests.test_labor12 import _area_catalog
+from use_cases import estimation_cb_material_demand as pricing
+from use_cases import estimation_parts_check_runtime as pc
+from use_cases.labor13 import runtime, geometry, parts, router, demand, requests
+from use_cases.labor13.shapes import measure
+
+
+def stock(key="body", material="mdf", t=0, finish=""):
+    return dict(key=key, material=material, base="", finish=finish, thickness=t, origin="specified")
+
+
+def member(ref, kind="panel", parent="", qty=1, stock="inherit", plane="xy", form="rect", flags=(), **sizes):
+    return (dict(ref=ref, parent=parent, kind=kind, qty=qty, stock=stock, plane=plane,
+                 form=form, features=list(flags)),
+            [dict(ref=ref, axis=axis, mm=value, reading="") for axis, value in sizes.items()])
+
+
+def doc(*rows, product="standard:custom", stocks=None, links=(), appearances=()):
+    return dict(product=product, views=[], stocks=stocks or [stock()], members=[m for m, _ in rows],
+                sizes=[s for _, sizes in rows for s in sizes], shared=[], links=list(links),
+                appearances=list(appearances))
+
+
+def obs(ref, role, parent="", qty=1, motion="", **kwargs):
+    return dict(ref=ref, parent=parent, role=role, qty=qty, motion=motion, features=[],
+                **dict(dict(view="v1", contour="", box=[], points=[]), **kwargs))
+
+
+def solve(raw, front=(), oid="one", shared=None, pack=None):
+    original = deepcopy(raw)
+    route = router.select(raw["product"], raw["members"])
+    info = pack or dict(card={"object_id": oid}, media=[], evidence={"readings": []})
+    result = parts.issue(geometry.solve(requests.decode(raw, requests.DESCRIPTION), front, route, info,
+                                        shared or {}), raw)
+    assert original == raw
+    return result
+
+
+def report(item, n=1):
+    row = _input(dict(source_sha256="source"))
+    row["input_payload"]["object"]["quantity"] = n
+    return (dict(company_id="company", run_id="run", input_ids=["revision"], stage="Parts Check",
+                 estimation_version="labor13", objects={"one": item}, estimate_id="estimate",
+                 item_sources={"one": dict(input_id="revision", quantity=n)}), row)
+
+
+def facts(item, n=1):
+    rep, row = report(item, n)
+    allowed = {x[1] for x in [*demand.BOARDS.values(), *demand.ACCESSORIES.values()]} | {"edge_banding"}
+    return pricing.build_cb_material_facts(parts_report=rep, input_rows=[row],
+        catalog_context=dict(company_id="company", families=allowed, catalogs={}))["one"]
+
+
+def counts(item):
+    c = Counter()
+    for p in item["parts"]:
+        c[p["role"]] += p["quantity"]
+    return c
+
+
+def dim(item, role, axis):
+    return next(p["dimensions"][axis]["mm"] for p in item["parts"] if p["role"] == role)
+
+
+@pytest.mark.parametrize("name", [*router.ROUTES, "standard:folding_screen"])
+def test_standard_always_runs(name):
+    assert len(router.ROUTES) == 14
+    raw = doc(member("a", qty=3, w=500, h=1900, t=18), product=name)
+    chosen = router.select(name, raw["members"])
+    assert chosen["names"][0] == "standard"
+    assert chosen["names"] == (["standard"] if name.startswith("standard") else ["standard", name])
+    item = solve(raw)
+    assert not item["blocks"] and counts(item) == {"panel": 3}
+    f = facts(item)
+    assert f["net_demand"][0]["area_m2"] == 2.85 and len(f["materials"]) == 1
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_supports_precede_sizes_and_continuous_shelf(reverse):
+    rows = [member("case", "case", stock="body", w=1000, h=2100, d=550),
+            member("sides", "side", "case", qty=2, plane="yz", t=22),
+            member("door", "door", "case", qty=2), member("shelf", "shelf", "case", plane="xz")]
+    item = solve(doc(*(rows[::-1] if reverse else rows), product="wardrobe", stocks=[stock(material="veneered_mdf")]))
+    assert not counts(item)["carcass_divider"]
+    assert dim(item, "cabinet_shelf", "length") == dim(item, "carcass_top", "length") == 956
+    assert dim(item, "door_front", "length") == 500
+    assert dim(item, "cabinet_shelf", "thickness") == 22 and dim(item, "carcass_back", "thickness") == 6
+    assert not item["inventory_issues"]
+
+
+def test_adjoining_bodies_do_not_merge_and_stated_quantities_are_local():
+    item = solve(doc(member("shell", "case", w=1200, d=600, h=1900),
+                     member("a", "door", "shell", flags=["handle"]), member("b", "door", "shell"),
+                     member("q", "hinge", "a", qty=2), member("r", "hinge", "b", qty=0)),
+                 [obs("a", "door", "shell"), obs("a", "door", "shell", view="v2")])
+    assert counts(item)["door_front"] == 2 and counts(item)["hinge"] == 6
+    assert counts(item)["handle"] == 1
+
+
+def test_front_only_additions_and_fitting_scope():
+    item = solve(doc(member("s", "case", w=900, h=2000, d=450)),
+               [obs("d", "drawer", "s", qty=2), obs("t", "tray", "s"), obs("r", "rail", "s")])
+    c = counts(item)
+    assert (c["drawer_front"], c["drawer_slide"], c["pull_out_shelf_slide"], c["wardrobe_rail"]) == (2, 4, 2, 1)
+    req = next(g for g in facts(item, 3)["materials"] if g["material_role"] == "drawer_slide")
+    assert req["purchase_package_quantity"] == 2 and req["quantity"] == 12
+
+
+def test_point_of_installation_and_optional_kit():
+    item = solve(doc(member("s", "case", w=1200, d=500, h=1500, flags=["wall_hung"]),
+                   member("a", "door", "s", qty=2, flags=["sliding"]),
+                   member("b", "door", "s", flags=["lift_up"]), member("h", "handle", "b"),
+                   member("e", "mount", "s"), member("d", "drawer", "s", flags=["purchased", "includes_slides"])))
+    c = counts(item)
+    assert (c["sliding_track"], c["hinge"], c["gas_lift"], c["mounting_kit"]) == (1, 2, 2, 1)
+    assert c["drawer_kit"] == 1 and not c["drawer_slide"] and not c["drawer_box_side"]
+
+
+L = [0, 0, 1000, 0, 1000, 300, 500, 300, 500, 1000, 0, 1000]
+
+
+def test_path_survives_whole_order_and_physical_bill():
+    raw = doc(member("s", form="outline", w=2000, h=1200, t=18),
+            appearances=[dict(ref="s", view="v", contour="", box=[], points=L)])
+    item = solve(raw)
+    per = facts(item)
+    assert per["net_demand"][0]["unit_area_m2"] == 1.56
+    assert "finished_area_m2" not in per["parts"][0]
+    view = demand.presentation(item, per, [], False)
+    revised = demand.whole_order(view, 3, 3)
+    assert revised["net_demand"][0]["area_m2"] == 4.68
+    assert revised["net_demand"] == facts(item, 3)["net_demand"]
+    assert per["parts"][0]["length_mm"] == 2000 and per["parts"][0]["width_mm"] == 1200
+
+
+def test_layered_stock_has_different_cut_and_finished_counts():
+    item = solve(doc(member("p", qty=2, l=780, b=600, t=40, flags=["layers:2"])))
+    f = facts(item)
+    assert f["parts"][0]["quantity"] == 4 and f["materials"][0]["specification"]["thickness_mm"] == 20
+    assert f["net_demand"][0]["quantity"] == 2 and f["net_demand"][0]["thickness_mm"] == 40
+
+
+def test_natural_stone_measure_and_rate():
+    item = solve(doc(member("s", "shelf", w=1000, d=300, t=30, plane="xz"),
+                   member("p", "slab", w=2000, d=400, profile=200, plane="xz", flags=["exposed_front"]),
+                   stocks=[stock(material="marble")]))
+    rep, row = report(item)
+    assert {p["dimensions"]["thickness"]["mm"] for p in item["parts"]} == {30}
+    plan = pricing.calculate_cb_materials(parts_report=rep, input_rows=[row], catalog_context=_area_catalog(),
+                                      material_review_order=["one"], size_all_sheets=True)["material_plan"]
+    line, = plan["lines"]
+    assert line["purchase_kind"] == "area_direct"
+    assert line["purchase_quantity"] == 1.5 and line["price_per_purchase_unit"] == 1800
+
+
+def test_late_detections_inherit_planes_material_and_width_without_reclassifying_cuts():
+    raw = doc(member("body", "case", w=1240, h=1900, d=470),
+              member("panel", "panel", "body", w=420, h=380, d=720, plane="xy"),
+              stocks=[stock(t=20), stock("face", "acrylic_one_sided")])
+    front = [obs("panel", "shelf", "body"), obs("s", "shelf", "body", qty=2),
+             obs("door", "door", "body")]
+    before = deepcopy(front)
+    item = solve(raw, front)
+    assert front == before
+    p = {r["element_id"]: r for r in item["parts"] if r["unit"] == "panel"}
+    assert p["panel"]["geometry"]["width_mm"] == 380
+    assert p["s"]["geometry"]["width_mm"] == 470 and p["s"]["geometry"]["length_mm"] == 1200
+    assert p["door"]["stock"] == "acrylic_one_sided"
+    assert p["door"]["geometry"]["width_mm"] == 1900
+    assert not item["inventory_issues"]
+
+
+def test_shared_divider_between_drawer_banks_and_explicit_joint():
+    item = solve(doc(member("case", "case", w=1200, h=1200, d=500, t=20),
+                   member("left", "stack", "case"), member("right", "stack", "case"),
+                   member("a", "drawer", "left", qty=3), member("b", "drawer", "right", qty=3)))
+    assert counts(item)["carcass_divider"] == 1 and counts(item)["drawer_front"] == 6
+    assert dim(item, "drawer_box_end", "length") == 510
+    assert dim(item, "drawer_front", "length") == 400
+    assert dim(item, "drawer_front", "width") == 600
+    d = doc(member("a", "door", w=380, h=1900), member("p", w=350, h=1900),
+          links=[dict(ref="a", target="p", relation="hinged_to", qty=2)])
+    assert counts(solve(d))["hinge"] == 2
+
+
+def test_novel_product_hinged_panels_and_known_material_without_front():
+    raw = doc(member("l", w=400, h=1900), member("r", w=400, h=1900), member("c", w=400, h=1900),
+            links=[dict(ref=x, target="c", relation="hinged_to", qty=2) for x in ["l", "r"]])
+    item = solve(raw)
+    assert counts(item) == {"hinge": 4, "panel": 3}
+    assert len(facts(item)["net_demand"]) == 5
+
+
+def test_purchased_tray_includes_runners_and_keeps_its_own_purchase():
+    raw = doc(member("s", "case", w=1200, h=1400, d=440), member("r", "rail", "s"),
+            member("t", "tray", "s", qty=2, stock="kit", flags=["purchased", "includes_slides"]),
+            stocks=[stock(), stock("kit", "hardware")])
+    item = solve(raw)
+    t = next(p for p in item["parts"] if p["role"] == "pull_out_shelf")
+    assert t["includes"] == {"pull_out_shelf_slide": 2}
+    assert not counts(item)["pull_out_shelf_slide"]
+    assert item["assembly_counts"][t["owner_id"]]["pull_out_shelf_slide"] == 4
+    f = facts(item)
+    assert {g.get("identity_hint"): g["quantity"] for g in f["materials"]
+            if g["family"] == "hardware_storage_system"} == {"Pull-out shelf kit": 2, "Wardrobe rail": 1}
+
+
+def test_one_common_shell_across_selected_cards():
+    from use_cases.labor13.members import common_bodies
+    docs = {key: doc(member("c", "case", w=1000, d=400, h=1050),
+                    member("d", "door", "c")) for key in ("one", "two")}
+    packs = {k: dict(card=dict(quantity=1)) for k in docs}
+    assert not common_bodies(packs, docs)
+    docs["two"]["shared"] = [dict(ref="c", cards=["one"])]
+    shared = common_bodies(packs, docs)
+    a, b = [solve(d, oid=k, shared=shared[k]) for k, d in docs.items()]
+    assert counts(a)["carcass_side"] == 2 and not counts(b)["carcass_side"]
+    assert counts(a)["door_front"] == counts(b)["door_front"] == 1
+
+
+def test_stone_stock_and_built_profile_are_independent():
+    raw = doc(member("p", "slab", plane="xz", stock="p", w=1300, d=320, h=125, flags=["exposed_front"]),
+            member("s", "shelf", plane="xz", stock="s", w=880, d=340),
+            stocks=[stock("p", "stone", 125), stock("s", "stone", 30)])
+    item = solve(raw)
+    assert dim(item, "tabletop", "thickness") == 30
+    assert dim(item, "stone_return", "width") == 125
+    assert all(x["thickness_mm"] == 30 for x in facts(item)["net_demand"])
+
+
+def test_shape_measures_blank_edges_fractional_stock_and_cutout():
+    raw = doc(member("p", w=1250, h=800, t=0.5), member("void", "opening", "p", form="disk", dia=200),
+            links=[dict(ref="p", relation="cutout", target="void", qty=1)])
+    p, = solve(raw)["parts"]
+    assert p["dimensions"]["thickness"]["mm"] == 0.5
+    assert p["geometry"]["area_m2"] == pytest.approx(1 - math.pi*.01)
+    assert p["geometry"]["edge_m"] == pytest.approx(4.1 + math.pi*.2)
+    assert measure("ring", dict(r=500, ri=300), 0, 0)["area_m2"] == pytest.approx(.16*math.pi)
+    assert measure("sector", dict(r=500, angle=90), 0, 0)["area_m2"] == pytest.approx(math.pi / 16)
+    assert measure("arc", dict(r=500, angle=180), 0, 100)["length_mm"] == pytest.approx(math.pi*500)
+
+
+def test_technical_errors_remain_distinct_from_local_gaps():
+    raw = doc(member("p", l=1300), member("q", w=460, h=610))
+    item = solve(raw)
+    assert item["status"] == "gaps_found" and counts(item)["panel"] == 2
+    assert facts(item)["net_demand"][1]["area_m2"] == .2806
+    raw["sizes"][0]["mm"] = "1300"
+    with pytest.raises(ValueError):
+        requests.decode(raw, requests.DESCRIPTION)
+
+
+@pytest.mark.parametrize("outcome", ["empty", "unavailable", "observed"])
+def test_real_worker_to_renderers_without_previous_cycles(sample, tmp_path, monkeypatch, outcome):
+    import pymupdf
+    from use_cases import estimation_overlay_pdf as pdf, labor10
+    from use_cases.labor9 import runtime92, scenario_router
+    from use_cases.labor12 import runtime as old, inventory, demand as old_demand
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("previous construction path was invoked")
+    for mod, func in [(runtime92, "build_report"), (scenario_router, "select"), (labor10, "resolve_to_parts"),
+                     (old, "build_report"), (inventory, "inventory"), (old_demand, "build_facts"),
+                     (pricing, "build_cb_material_demand")]:
+        monkeypatch.setattr(mod, func, forbidden)
+    monkeypatch.setattr(compact_json.detection_version, "DETECTION_1120", True)
+    _, _, blob, registry, _, _ = sample
+    source = tmp_path / "drawing.pdf"
+    source.write_bytes(blob)
+    stages = []
+    raw = doc(member("p", "worktop", form="outline", w=2000, h=1200),
+            appearances=[dict(ref="p", view="v1", contour="", box=[], points=L)], product="kitchen")
+
+    def invoke(stage, body, validate):
+        stages.append(stage)
+        wire, inverse = compact_json.prepare(body)
+        assert inverse and body != wire
+        if "understanding" in stage:
+            assert "OTHER_LABEL" not in str(body)
+            assert wire["output_config"]["format"]["schema"]["properties"]["views"]["items"]["type"] == "object"
+            return validate(raw)
+        assert router.ROUTES["kitchen"].cue in str(body)
+        if outcome == "unavailable":
+            raise pc.PartsCheckRequestError(stage, "deadline", usage_unavailable=True)
+        return validate(dict(observations=[obs("p", "worktop", points=L)] if outcome == "observed" else []))
+
+    result = runtime.build_report(pdf=source, registry=registry, inputs=[_input(registry)], company="company",
+                                  run="run", user="user", event_id="event", invoke=invoke, output=tmp_path)
+    assert stages == ["labor13_understanding:one", "labor13_front:one"]
+    item = result["objects"]["one"]
+    assert item["front_status"] == outcome
+    assert result["source_inventory_verified"] == (outcome != "unavailable")
+    assert facts(item, 2)["net_demand"][0]["area_m2"] == 3.12
+    if outcome == "observed":
+        result_data = json.loads((tmp_path / "result.json").read_bytes())
+        views = json.loads((tmp_path / "geometry/estimation-offline-all-islands-evidence.json").read_bytes())["documents"]["document"]
+        frames = {v["view_id"]: v for v in views}
+        for marks in [pdf._block_marks, pdf._front_marks]:
+            (_, polygons, _, approximate, _), = list(marks(result_data["objects"]["one"], frames))
+            assert len(polygons[0]) == 6 and not approximate
+        output = pdf.build_overlay_pdfs(blob, result_data, views, parts_report=result)
+        layers = set()
+        for oid, layer, data in output:
+            layers.add(layer)
+            with pymupdf.open(stream=data, filetype="pdf") as rendered:
+                assert oid == "one" and any(page.get_drawings() for page in rendered)
+        assert layers == {"front", "block"}
+
+
+def test_controlled_wall_description_is_sufficient_for_the_three_stocks():
+    raw = doc(member("shell", "case", stock="body", w=4000, d=360, h=1600, flags=["partitioned", "wall_hung"]),
+            member("a", "zone", "shell", w=1000), member("b", "zone", "shell", w=2000),
+            member("c", "zone", "shell", w=1000),
+            *(member(str(i), "shelf", z, stock="stone", w=width, d=355, plane="xz")
+              for i, (z, width) in enumerate([("a", 964)]*3 + [("b", 1964)] + [("c", 964)]*3)),
+            member("lower", "slab", stock="stone", plane="xz", w=4000, d=360, profile=200,
+                   flags=["exposed_front"]), product="tv_unit",
+            stocks=[stock("body", "veneered_mdf", finish="oak"), stock("stone", "stone", 30)])
+    item = solve(raw)
+    assert len(item["parts"]) == 15 and counts(item)["carcass_divider"] == 2
+    assert counts(item)["mounting_kit"] == 1
+    assert next(p for p in item["parts"] if p["role"] == "carcass_back")["material_hint"] == "oak"
+    f = facts(item)
+    back, = [m for m in f["materials"] if m["material_role"] == "backing_sheet"]
+    assert back["specification"]["surface"] == "veneer_one_sided"
+    net = f["net_demand"]
+    by_stock = Counter()
+    for line in net:
+        if line["unit"] == "panel":
+            by_stock[(line["stock"], line["thickness_mm"])] += line["area_m2"]
+    assert dict(by_stock) == pytest.approx({("veneered_mdf", 18): 5.13216, ("mdf", 6): 6.4, ("stone", 30): 4.99054})
+
+
+def test_controlled_two_levels_and_local_return_keep_independent_axes():
+    raw = doc(member("main", "case", w=1000, h=2815, d=600),
+            member("top", "zone", "main", h=450), member("low", "zone", "main", h=2365),
+            member("a", "door", "top", qty=2), member("b", "door", "low"), member("c", "door", "low"),
+            member("recess", "opening", "b", h=150, flags=["recess"]),
+            member("bar", "rail", "main"), member("interior", "shelf", "main", d=595, plane="xz"),
+            member("ret", "case", w=600, d=360, h=2815, flags=["no_back"]),
+            member("s", "shelf", "ret", qty=6, plane="xz", d=355, stock="oak"),
+            member("skin", "fixed_panel", "ret", plane="yz", h=450),
+            member("skin2", "fixed_panel", "ret", plane="yz", h=2365),
+            stocks=[stock("body", "sandwich", 18), stock("face", "acrylic_one_sided"),
+                    stock("oak", "veneered_mdf", finish="oak")], product="wardrobe")
+    item = solve(raw)
+    net = facts(item)["net_demand"]
+    assert counts(item)["hinge"] == 12
+    assert dim(item, "wardrobe_rail", "length") == 964
+    assert [p["length_mm"] for p in net if p["role"] == "cabinet_shelf"] == [964, 564]
+    assert sum(p["area_m2"] for p in net if p["stock"] == "acrylic_one_sided") == pytest.approx(3.7534)
+    assert sum(p["area_m2"] for p in net if p["stock"] == "veneered_mdf") == pytest.approx(1.20132)
+
+
+@pytest.mark.parametrize("thickness,price", [(0, 1500), (12, 1410), (13, 1410), (20, 1500), (25, 1800), (30, 1800)])
+def test_reference_uses_net_shape_and_keeps_actual_thickness(thickness, price):
+    item = solve(doc(member("s", "slab", w=2000, h=1200, form="outline", t=thickness),
+                   appearances=[dict(ref="s", view="v", contour="", box=[], points=L)],
+                   stocks=[stock(material="travertine")]))
+    rep, row = report(item, 2)
+    plan = pricing.calculate_cb_materials(parts_report=rep, input_rows=[row], catalog_context=_area_catalog())["material_plan"]
+    line, = plan["lines"]
+    assert line["purchase_quantity"] == 3.12 and line["price_per_purchase_unit"] == price
+    assert plan["parts_check"]["one"]["net_demand"][0]["thickness_mm"] == (thickness or 20)
+
+
+def test_lighting_runs_have_their_own_lengths_and_shared_driver():
+    raw = doc(member("cab", "case", w=1000, h=1800, d=320),
+            member("a", "led_strip", "cab", form="path", w=1000, h=1800),
+            member("b", "led_strip", "cab", l=1000),
+            appearances=[dict(ref="a", view="v", contour="", box=[], points=[0, 0, 1000, 0, 1000, 1000])])
+    item = solve(raw)
+    assert counts(item)["led_driver"] == 1
+    f = facts(item, 2)
+    assert [m["quantity"] for m in f["materials"] if m["material_role"] == "led_strip_run"] == [7.6]
+    profile = next(m for m in f["materials"] if m["material_role"] == "led_profile_kit")
+    assert profile["linear_cuts"] == [dict(length_mm=x, quantity=2) for x in (800, 1000, 2000)]
+    view = demand.presentation(item, f, [], False)
+    assert demand.whole_order(view, 3, 1.5)["net_demand"] == facts(item, 3)["net_demand"]
+
+
+def test_material_edit_never_reassigns_the_other_physical_supply():
+    item = solve(doc(member("leaf", "door", w=500, h=1900), member("skin", "fixed_panel", w=250, h=1900)))
+    rep, row = report(item)
+    groups = facts(item)["front_panel_groups"]
+    assert len(groups) == 1 and groups[0]["mixed"]
+    catalog = dict(company_id="company", families={m[1] for m in demand.BOARDS.values()}|{"hardware_hinge"})
+    edited = demand.build_facts(rep, [row], catalog, panel_choices={"one": {groups[0]["id"]: "plywood"}})["one"]
+    for line in edited["net_demand"]:
+        req, = [g for g in edited["materials"] if g["requirement_id"] == line["requirement_id"]]
+        assert line["part_id"] in {s["part_id"] for s in req["part_sources"]}
+    assert [x["stock"] for x in edited["net_demand"] if x["unit"] == "panel"] == ["plywood", "mdf"]
+    assert all(p["stock"] != "plywood" for p in item["parts"])
+
+
+def test_rotated_and_repeated_views_keep_one_block_and_its_native_contour(tmp_path):
+    from use_cases.labor13 import overlays
+    frames = {key: dict(frame=(0, 0, 600, 300), source_size=(600, 300), page=1, rotate=angle)
+            for key, angle in [("v1", 0), ("v2", 90)]}
+    native = [[x, y] for x, y in zip(L[::2], L[1::2])]
+    marks = [dict(ref="p", view=v, box=[], points=[], contour="P") for v in frames]
+    pack = dict(card=dict(object_id="one", object_name="Unit"), frames=frames, evidence={"readings": []},
+              media=[dict(view=v, front=dict(outlines={"P": native})) for v in frames])
+    observations = [obs("p", "worktop", view=v, contour="P") for v in frames]
+    item = solve(doc(member("p", "worktop", form="outline", w=2000, h=1200), appearances=marks),
+               observations, pack=pack)
+    item["front_observations"] = observations
+    overlays.write(tmp_path, {"one": pack}, {"one": item})
+    result = json.loads((tmp_path / "result.json").read_bytes())["objects"]["one"]
+    block, = result["planner"]["blocks"]
+    a, = block["envelopes"]["v1"]["polygons_px"]
+    b, = block["envelopes"]["v2"]["polygons_px"]
+    assert len(a) == len(b) == 6
+    assert a[0] == [0, 0] and b[0] == [0, 550] and b[1] == [0, 0]
+    assert len(result["front"]["faces"]) == 2
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_tier_spans_retain_quantity_even_without_a_shared_face_path(known):
+    rows = [member("total", "assembly", w=1600, h=2200, d=500),
+          member("left", "case", "total", w=1200), member("right", "case", "total", w=400),
+          member("upper", "zone", "left", h=400), member("lower", "zone", "left", h=1800)]
+    marks = []
+    for i, (x1, x2) in enumerate([(0, 375), (375, 750), (750, 1000)]):
+        rows.append(member(str(i), "door", "upper"))
+        marks.append(dict(ref=str(i), view="v", points=[x1, 0, x2, 0, x2, 250, x1, 250], box=[], contour=""))
+    pack = dict(card=dict(object_id="one"), media=[dict(view="v", front=dict(size=(100, 100)))], evidence={"readings": []})
+    item = solve(doc(*rows, appearances=marks if known else []), pack=pack)
+    widths = [p["geometry"]["length_mm"] for p in item["parts"] if p["role"] == "door_front"]
+    assert widths == ([600, 600, 400] if known else [400, 400, 400])
+    assert counts(item)["hinge"] == 6
+
+
+def test_stock_locally_inherits_then_uses_the_product_before_a_default():
+    raw = doc(member("a", "assembly", w=2200, h=1900, d=550),
+            member("one", "case", "a", w=1000), member("two", "case", "a", w=1200),
+            member("left", "side", "one", qty=2, t=18, plane="yz"),
+            member("right", "side", "two", qty=2, t=22, plane="yz"),
+            member("s1", "shelf", "one", plane="xz"), member("s2", "shelf", "two", plane="xz"))
+    item = solve(raw)
+    assert [(p["geometry"]["length_mm"], p["dimensions"]["thickness"]["mm"])
+            for p in item["parts"] if p["role"] == "cabinet_shelf"] == [(964, 18), (1156, 22)]

@@ -7,7 +7,7 @@ import logging
 from threading import Event, RLock
 from typing import Mapping, NamedTuple
 
-from use_cases.labor12 import INVENTORY_VERSIONS
+from use_cases.estimation_inventory_versions import INVENTORY_VERSIONS, CURRENT
 from use_cases.labor9 import DOCUMENT_VERSIONS, RECHECK_VERSIONS, REVIEW_VERSIONS, preview_enabled
 from use_cases.estimation import start_estimation_for_run
 from use_cases.rfq_processing import apply_file_review_edits, save_file_review_run_metadata
@@ -203,7 +203,7 @@ def _build_and_persist_material_plan(*, client, estimate_id, company_id, parts_r
                                        if protected_approval_objects is not None else {}))
     if check_document:
         if snapshot["calculation_version"] in INVENTORY_VERSIONS:
-            from use_cases.labor12.settlement import reconcile
+            from use_cases.estimation_settlement import reconcile
         else:
             from use_cases.labor9.labor91.document import reconcile
         if summaries.keys() != facts_by_object.keys() - set(snapshot["uncosted_items"]):
@@ -325,7 +325,10 @@ def _recalculate_edited_material_lines(
     }
     quantity_facts = {}
     if saved.get("calculation_version") in INVENTORY_VERSIONS:
-        from use_cases.labor12.demand import whole_order
+        if saved["calculation_version"] == CURRENT:
+            from use_cases.labor13.demand import whole_order
+        else:
+            from use_cases.labor12.demand import whole_order
         quantity_facts = {oid:whole_order(saved["parts_check"][oid],quantities[oid],ratios[oid])
                           for oid in ratios.keys()-fractional_changes.keys()}
     if fractional_changes:
@@ -1242,7 +1245,7 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
     """Start at the same Parts Check boundary for first calculations and explicit reruns."""
     version = VERSION
     if labor92_user:
-        from use_cases.labor12 import VERSION as version
+        version = CURRENT
     created_inputs = saved_inputs
     if created_inputs:
         object_ids = [row["input_payload"]["object"]["object_id"] for row in created_inputs]

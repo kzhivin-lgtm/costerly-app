@@ -5,7 +5,8 @@ from uuid import uuid4
 
 from observability.runtime import LABOR_BUILD_VERSION, RuntimeTrace
 
-REQUESTS = {"labor12_understanding": "Understanding", "labor12_front": "Front",
+REQUESTS = {"labor13_understanding": "Understanding", "labor13_front": "Front",
+            "labor12_understanding": "Understanding", "labor12_front": "Front",
             "labor93_understanding": "Understanding", "labor95_front": "Front", "labor93_review": "Review"}
 STEPS = {
     "inputs_ready": "Evidence", "understanding_ready": "Resolution", "inventory_ready": "Review",
@@ -62,7 +63,7 @@ class CalculationTrace:
             now = perf_counter()
             self._emit("checkpoint", stage=stage, previous=self.stage, duration=now-self.since)
             self.stage = STEPS.get(stage, stage)
-            if any(key.startswith("labor12_") for key in self.calls):
+            if any(key.startswith(("labor13_", "labor12_")) for key in self.calls):
                 self.stage = {"understanding_ready":"Parts", "inventory_ready":"Save inventory"}.get(stage,self.stage)
             self.since = now
 
