@@ -112,7 +112,7 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     events, requests = [], []
     artifact = tmp_path/"saved"
     raw = dict(elements=[dict(ref="A",parent="",kind="case",name="Case",quantity=1,
-        mm=[900,1200,400,17],stock="plywood",material="",features=[],motion="fixed",front=[0],
+        mm=[900,1200,400,17],stock="plywood",material="",features=[],profile_mm=0,motion="fixed",front=[0],
         view="v1",box=[10,20,980,980],refs=[],note="")],context=[],issues=[],shared=[])
     def invoke(stage,body,validate):
         requests.append(stage)

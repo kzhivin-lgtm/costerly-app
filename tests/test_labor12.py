@@ -24,7 +24,7 @@ CAT = dict(company_id="company",families={m[1] for m in [*BOARDS.values(),*FITTI
 
 def part(ref, kind, parent="", qty=1, size=(0,0,0,0), stock="inherit", **kw):
     return {**dict(ref=ref,kind=kind,name=kind,parent=parent,quantity=qty,mm=list(size),stock=stock,
-                   material="",features=[],motion="hinged",front=[],view="v",box=[],refs=[],note=""),**kw}
+                   material="",features=[],profile_mm=0,motion="hinged",front=[],view="v",box=[],refs=[],note=""),**kw}
 
 
 def raw(*members):
@@ -552,6 +552,7 @@ def test_shared_case_keeps_one_suspension_including_a_return_view_specification(
     kits = [p for k,(_,data,_,_) in zip(packs,answers)
             for p in inventory(data,[],packs[k],common[k])["parts"] if p["role"]=="mounting_kit"]
     assert len(kits)==1 and kits[0]["quantity"]==(2 if explicit else 1)
+    assert kits[0]["wall_mount"]
 
 
 def test_failed_geometry_still_supplies_masked_crops_and_unlocated_fields(sample,monkeypatch,tmp_path):
@@ -568,3 +569,26 @@ def test_failed_geometry_still_supplies_masked_crops_and_unlocated_fields(sample
     obs = dict(view="v1",role="mirror",box=[],cue="",contour="C03")
     assert requests.locate_front(pack,[obs])==[obs]
     assert "OTHER_LABEL" not in str(body)
+
+
+def test_horizontal_cut_and_section_height_have_independent_fields():
+    data = raw(part("x","slab",size=(2870,425,20),stock="stone",profile_mm=180,
+                    features=["exposed_front","exposed_right"]),
+               part("a","tray",size=(720,478,16),stock="mdf",profile_mm=105))
+    f = facts(*build(data))
+    assert [(p["length_mm"],p["width_mm"],p["thickness_mm"]) for p in f["net_demand"]
+            if p["stock"]!="hardware"]==[(2870,425,20),(2870,180,20),(425,180,20),(720,478,16)]
+
+
+@pytest.mark.parametrize("specified",[True,False])
+def test_veneer_purchase_uses_declared_surface_with_explicit_and_assumed_base(specified):
+    data = raw(part("c","case",stock="ldsp",size=(1950,785,390,18),material="Oak veneer",
+                    features=["veneer","wall_hung"]+(["specified_base"] if specified else [])))
+    f = facts(*build(data))
+    side = next(r for r in f["net_demand"] if r["role"]=="carcass_side")
+    assert side["stock"]==("veneer_on_ldsp" if specified else "veneered_mdf")
+    assert bool(side.get("pending"))==specified
+    assert not any(m["family"]=="melamine_faced_particleboard" for m in f["materials"])
+    kit, = (m for m in f["materials"] if m["material_role"]=="wall_mounting_kit")
+    assert kit["quantity"]==1 and kit["unit"]=="set"
+    assert kit["specification"]["model_series"]=="floating shelf mounting kit"

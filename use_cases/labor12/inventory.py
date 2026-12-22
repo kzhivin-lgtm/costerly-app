@@ -13,7 +13,7 @@ PANELS = dict(side="carcass_side", top="carcass_top", bottom="carcass_bottom", b
               mirror="mirror_glass", frame="frame", other="other")
 STONE_PROFILE_MM = 40  # Preliminary build-up convention, overridden by a specified solid member.
 HORIZONTAL = {"top", "bottom", "worktop", "slab", "shelf", "tray"}
-SPATIAL = {"case", "bay", "group", "opening", "drawer", "worktop", "slab"}
+SPATIAL = {"case", "bay", "group", "opening", "drawer"}
 
 
 def member_dimensions(e):
@@ -25,7 +25,7 @@ def member_dimensions(e):
         if k in ("side","divider"):
             return None, along, across, t
         if k in HORIZONTAL:
-            return across, None, along, t
+            return across, positive(e.get("profile_mm")), along, t
         return across, along, None, t
     w,h,d,t = (mm + [None]*4)[:4]
     # A thickness entered as a spatial axis cannot also be the side's depth.
@@ -156,7 +156,8 @@ def inventory(raw, observations, pack, common=None):
         surface = next((s for s in ("veneer","acrylic_one_sided","acrylic_two_sided") if s in features), None)
         if surface:
             finished = "veneered_mdf" if surface=="veneer" else surface
-            if e["stock"] in ("unknown","inherit","mdf",finished):
+            if e["stock"] in ("unknown","inherit","mdf",finished) or (
+                    e["stock"]=="ldsp" and "specified_base" not in features):
                 if stock not in ("mdf",finished):
                     gap(ref, f"Assumed MDF base for specified {surface} finish")
                 stock = finished
@@ -218,6 +219,10 @@ def inventory(raw, observations, pack, common=None):
                               stock=stock if board is None else board, material_hint=finish if hint is None else hint,
                               missing_dimensions=missing, owner_source_refs=source, note=e["note"],
                               status="review_required" if missing or pending else "represented"))
+            if role=="mounting_kit" and ("wall_hung" in features or common.get(ref,{}).get("wall_hung")
+                    or common.get(parents[ref],{}).get("wall_hung")
+                    or "wall_hung" in elements.get(parents[ref],{}).get("features",())):
+                parts[-1]["wall_mount"] = True
 
         inside = clear(width, 2*shell)
         bay_ids = [c for c in children[ref] if elements[c]["kind"]=="bay"]

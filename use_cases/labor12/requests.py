@@ -27,13 +27,13 @@ FRONT = _object(dict(observations=array(_object(dict(
     view=TEXT, role=TEXT, contour=TEXT, box=NUMBERS, cue=TEXT,
 )))))
 FEATURES = (
-    "wall_hung veneer acrylic_one_sided acrylic_two_sided solid_stone "
+    "wall_hung veneer acrylic_one_sided acrylic_two_sided specified_base solid_stone "
     "exposed_front exposed_back exposed_left exposed_right exposed_bottom"
 ).split()
 INVENTORY = _object(dict(
     elements=array(_object(dict(
         ref=TEXT, parent=TEXT, kind=dict(type="string", enum=KINDS), name=TEXT,
-        quantity=INTEGER, mm=NUMBERS, stock=dict(type="string", enum=STOCK), material=TEXT,
+        quantity=INTEGER, mm=NUMBERS, profile_mm=INTEGER, stock=dict(type="string", enum=STOCK), material=TEXT,
         features=array(dict(type="string", enum=FEATURES)), motion=TEXT, front=array(INTEGER), view=TEXT, box=NUMBERS, refs=array(TEXT), note=TEXT,
     ))),
     context=array(INTEGER), issues=array(TEXT),
@@ -81,7 +81,8 @@ them, their motion is unknown or their source box is absent. Keep short issues
 for uncertainties and use a reasonable working estimate. Avoid global changes
 for a local gap. A recess is an opening with no supply. Shorten only the face
 above it. If the recess is dimensioned instead of the shortened leaf, put the
-opening under that leaf and leave leaf height zero. Attach a handle to its leaf.
+opening under that leaf and leave leaf height zero. Other leaves keep their full
+level height. Attach a handle to its leaf.
 
 sheet_views lists [selected card,view,page box] by page. Supply only this card.
 A sample or support view can specify a finish or section for several members.
@@ -103,28 +104,34 @@ runner. A hinge count must be stated, otherwise leave it to construction default
 Use motion hinged, lift_up, sliding, fixed, push or unknown. Fixed faces are fixed_panel.
 
 mm in millimetres, 0 for unknown. Use these two formats:
-- case, bay, group, opening, drawer, slab, worktop: [width,height,depth,stock thickness].
-  Bay dimensions are gross local spans. A horizontal platform is slab. A vertical
-  kickboard is plinth. Profile height belongs to the envelope, separate from stock.
+- case, bay, group, opening, drawer: [width,height,depth,stock thickness].
+  Bay dimensions are gross local spans. Inherit parent depth with 0 when unchanged.
 - Flat parts: [across,along,thickness]. On upright faces use [width,height,thickness],
-  on sides/dividers [depth,height,thickness], on horizontal cuts [width,depth,thickness].
+  on sides/dividers [depth,height,thickness], on ALL horizontal cuts including
+  slabs, worktops and trays [width,depth,stock thickness]. A horizontal platform
+  is slab. A vertical kickboard is plinth. Give raised profile or tray height
+  separately in profile_mm, 0 elsewhere. Height never supplies depth.
   Hardware uses [length,0,0]. Supply actual cut dimensions only when known. Leave
   shelf dimensions 0 when only the opening is dimensioned. Do not apply clearances.
   Supply each face's measured width, or 0 for an equal split of a local level.
   For unequal leaves use the dimension chain or local proportions. The source
   box describes one representative leaf, even for a repeated row.
-Prefer explicit plan, section and text dimensions to approximate elevations for
-the SAME extent. Use details only on spans they describe. Resolve OCR scale by
+Use the exact plan, section or written size in mm whenever a dimension for the
+same extent is marked approximate elsewhere. Keep the approximation in note.
+Use details only on spans they describe. Resolve OCR scale by
 reading the original. refs lists measurement or label IDs. view and box locate
 the clearest crop in 0..1000 coordinates, or "" and []. Keep estimates in note.
 
 Use stock for specified board or base, inherit for the parent's material and
 unknown for an unspecified independent base. Keep original finish in material.
 features is a list, usually []. Mark veneer or acrylic_one_sided/acrylic_two_sided
-on exactly the affected parts or their common parent. Do not guess LDSP for a
-finish. Scope a shelf finish to the shelves. Mark a suspended body wall_hung.
+on exactly the affected parts or their common parent. Use specified_base only
+when the underlying board is explicitly named separately from the finish.
+Leave an unstated base unknown. Scope a shelf finish to the shelves. Mark a suspended body wall_hung.
 Use solid_stone only for an explicitly solid piece. Treat a stone profile over
-40 mm as built up unless explicitly solid. Mark visible clad edges exposed_front,
+40 mm as built up unless explicitly solid. A thickness label alone gives profile_mm.
+Mark only clad faces. Exclude surfaces against walls or the floor unless specified.
+Use exposed_front,
 exposed_back, exposed_left, exposed_right and exposed_bottom for a clad underside.
 The top is included. Do not list those skins again as panels. Use a group with
 explicit panels for a custom build-up with separately dimensioned cuts.

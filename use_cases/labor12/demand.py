@@ -6,6 +6,7 @@ from use_cases.estimation_front_panels import (
     FRONT_MATERIALS, FRONT_PART_ROLES, classify_front_materials, front_choices_by_part, front_material_groups,
 )
 from use_cases.estimation_node_contract import PART_MATERIAL_ROLES
+from use_cases.material_normalization import WALL_MOUNTING_KIT, WALL_MOUNTING_SERIES
 from .inventory import positive
 
 BOARDS = {
@@ -44,6 +45,8 @@ def demand(obj, row, allowed, choices):
         fitting = stock == "hardware"
         purpose = PART_MATERIAL_ROLES.get(role,role if fitting else "visible_sheet")
         unit = "piece" if fitting else None
+        if p.get("wall_mount"):
+            purpose,unit = "wall_mounting_kit","set"
         dims = p["dimensions"]
         length, width, thickness = [dims.get(a,{}).get("mm") for a in ("length","width","thickness")]
         quantity = ceil(p["quantity"] * order)
@@ -60,6 +63,9 @@ def demand(obj, row, allowed, choices):
         if fitting:
             name, family = FITTINGS.get(role,(p["material_hint"] or p["name"],None))
             spec = {}
+            if p.get("wall_mount"):
+                name = WALL_MOUNTING_KIT
+                spec = {"model_series": WALL_MOUNTING_SERIES}
         else:
             if stock == "unknown" and not p["material_hint"] and purpose in (
                     "carcass_sheet","internal_sheet"):
@@ -88,6 +94,8 @@ def demand(obj, row, allowed, choices):
                 quantity=0 if unit else None,unit=unit,part_sources=[],evidence_refs=[])
             if finish:
                 m["finish_group"] = finish
+            if p.get("wall_mount"):
+                m["identity_hint"] = "mounting kit"
             if role in ("drawer_slide","pull_out_shelf_slide"):
                 m["purchase_package_quantity"] = 2
             if not fitting and thickness and dims["thickness"]["basis"]=="inventory":
@@ -182,7 +190,7 @@ def whole_order(item, order, ratio):
         sources = [dict(p,quantity=counts[p["part_id"]]) for p in material["part_sources"]]
         amount = material["quantity"]
         if amount is not None:
-            amount = (sum(p["quantity"] for p in sources) if material["unit"]=="piece"
+            amount = (sum(p["quantity"] for p in sources) if material["unit"] in ("piece","set")
                       else amount*float(ratio))
         materials.append(dict(material,part_sources=sources,quantity=amount))
     return dict(net_demand=net,materials=materials)
