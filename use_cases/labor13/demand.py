@@ -20,7 +20,6 @@ ACCESSORIES = {
     "led_strip_run": ("LED strip standard output", "hardware_electrical_component"),
     "led_profile_kit": ("LED aluminium U-profile with diffuser", "hardware_electrical_component"),
     "led_driver": ("Constant-voltage LED driver", "hardware_electrical_component"),
-    "hardware": ("Hardware", "hardware_furniture_system"),
 }
 
 
@@ -73,7 +72,13 @@ def demand(obj, row, families, edits):
                 spec = {**sub, "thickness_mm": spec["thickness_mm"], "surface": spec["surface"]}
             purpose = PART_MATERIAL_ROLES.get(role, "visible_sheet")
         else:
-            name, family = ACCESSORIES.get(role, (finish or role, "hardware_furniture_system"))
+            if role in ACCESSORIES:
+                name, family = ACCESSORIES[role]
+            else:
+                # A family alone says nothing about which fitting to buy. Preserve the
+                # member's function and keep differently named fittings in separate groups.
+                name = (p["element_id"] if role == "hardware" else role).replace("_", " ").strip()
+                family = "hardware_furniture_system"
             purpose, spec = role, {}
             if p.get("wall_mount"):
                 name, purpose = WALL_MOUNTING_KIT, "wall_mounting_kit"
@@ -87,7 +92,7 @@ def demand(obj, row, families, edits):
             supply["pending"] = reason
             issues.append(dict(part_id=pid, role=role, reason=reason, part_source=source))
             continue
-        key = (family, purpose, stock, finish, p["unit"], tuple(sorted(spec.items())), supply.get("stone_type"))
+        key = (family, purpose, name, stock, finish, p["unit"], tuple(sorted(spec.items())), supply.get("stone_type"))
         if key not in groups:
             requirement = dict(requirement_id=f"cb-material-{len(groups)+1:03d}", family=family,
                                source_name=name, material_role=purpose, specification=spec, part_sources=[],
@@ -99,7 +104,7 @@ def demand(obj, row, families, edits):
                 requirement["purchase_package_quantity"] = 2
             if p.get("wall_mount"):
                 requirement["identity_hint"] = "mounting kit"
-            if not panel and (role.startswith("led_") or role in {
+            if not panel and (role not in ACCESSORIES or role.startswith("led_") or role in {
                 "hinge", "wardrobe_rail", "pull_out_shelf", "sliding_track", "push_latch", "drawer_kit", "coat_hook"
             }):
                 requirement["identity_hint"] = name

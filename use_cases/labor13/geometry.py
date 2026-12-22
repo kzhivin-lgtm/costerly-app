@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict
 
 from .members import collect, FACES, FITTINGS
-from .kits import fitting_role, kit, hinge_count
+from .kits import fitting_role, kit
 from .shapes import measure, run_length
 from .stock import Stocks
 
@@ -108,7 +108,8 @@ def face_layout(leaves, host, members, pack, width, height):
     # measured spans, never as a source of new millimetre dimensions.
     spans = [width]
     frame = next((im.get("front") for im in pack["media"] if im["view"] == view), None)
-    if frame and height:
+    # A single field has no split. Keep its owner's span even in a multi-body assembly.
+    if len(leaves) > 1 and frame and height:
         fw, fh = frame["size"]
         estimate = height * fw / fh * (right - left) / (bottom - top)
         node = host
@@ -158,7 +159,7 @@ def solve(doc, front, route, pack, shared):
         m["resolved"] = stocks.resolve(m)
     blocks, cuts, links = [], [], {}
     counts = defaultdict(Counter)
-    tracks, drivers, connected = set(), set(), set()
+    tracks, drivers = set(), set()
     supplied_drivers = {m["parent"] for m in members.values() if m["kind"] == "driver"}
     oid = pack["card"]["object_id"]
 
@@ -194,6 +195,9 @@ def solve(doc, front, route, pack, shared):
             links[ref]["shell_owner"] = incoming["owner"]
         if k == "opening":
             links[ref]["status"] = "void"
+            # The void consumes no stock. Its inserts and lining are physical members.
+            for child in children:
+                expand(child, (w, h, d), qty, block, ref, w)
             return
         by_kind = defaultdict(list)
         for child in children:
@@ -208,12 +212,9 @@ def solve(doc, front, route, pack, shared):
             return
         if not owner and k in {"shelf", "hanging_shelf"} and route["suspended"]:
             flags.add("wall_hung")
-        allowance = kit(m, h)
-        for joint in m["relations"]["hinged_to"]:
-            if joint["qty"]:
-                allowance["hinge"] = joint["qty"]
+        allowance = kit(m)
         if k in FITTINGS and not m["qty"] and owner:
-            qty = copies * kit(members[owner], envelope[1]).get(k, 1)
+            qty = copies * kit(members[owner]).get(k, 1)
 
         def emit(role, length=0, breadth=0, count=1, material=stock, *, shape=False, unit="panel",
                  total=None):
@@ -231,7 +232,8 @@ def solve(doc, front, route, pack, shared):
                 dims["length_mm"] = length
             elif unit == "m":
                 gaps.append(dict(element=ref, reason=f"Missing length for {role}"))
-            counts[block][role] += q
+            if role != "hinge":
+                counts[block][role] += q
             layers = next((int(x[7:]) for x in flags if x.startswith("layers:") and x[7:].isdigit()
                            and len(x) < 11), 1) if shape else 1
             cuts.append(dict(role=role, block=block, ref=ref, count=q, material=material, unit=unit,
@@ -273,7 +275,7 @@ def solve(doc, front, route, pack, shared):
         if supports and w:
             inside = w - sum(members[x["target"]]["resolved"].thickness for x in supports)
         across, extra, total_clear = [], 0, inside
-        if by_kind["zone"] or by_kind["stack"]:
+        if by_kind["zone"] or by_kind["stack"] or by_kind["divider"]:
             divider = stocks.resolve(m, "divider")
             across, extra, total_clear = bays(children, by_kind, k, flags, inside, divider)
         if k == "case" and not duplicate:
@@ -305,6 +307,8 @@ def solve(doc, front, route, pack, shared):
                     emit("drawer_box_bottom", depth, max(0, inside - 60), material=stocks.resolve(m, "drawer_bottom"))
         elif k in FITTINGS:
             fitting(k)
+            if k == "hinge" and owner and not m["qty"] and "lift_up" not in members[owner]["features"]:
+                cuts[-1]["leaf_height"] = envelope[1]
         elif stock.material == "hardware" and k not in GROUPS and k != "case":
             emit(ROLES.get(k, k), sizes.get("l") or inside, unit="set" if "purchased" in flags else "piece")
             if "includes_slides" in flags:
@@ -351,16 +355,17 @@ def solve(doc, front, route, pack, shared):
                 continue
             if kind not in explicit and not (duplicate and kind == "mount"):
                 fitting(kind, count)
-        for joint in m["relations"]["hinged_to"]:
-            pair = tuple(sorted((ref, joint["target"])))
-            if pair not in connected and "hinge" not in explicit and "hinge" not in allowance:
-                fitting("hinge", joint["qty"] or hinge_count(h))
-                connected.add(pair)
+        # A joint identifies a moving leaf. Its multiplicity is not a hardware quantity.
+        if (k not in GROUPS | {"case", "hinge", "fixed_panel"} and
+                (k == "door" or "hinged" in flags or m["relations"]["hinged_to"]) and
+                not flags.intersection({"fixed", "sliding", "lift_up"}) and "hinge" not in explicit):
+            fitting("hinge")
+            cuts[-1]["leaf_height"] = h
 
         zones = by_kind["zone"]
         leaves = [c for c in children if c["kind"] in FACES]
         if k == "run":
-            across = [c for c in children if c["kind"] not in FITTINGS]
+            across = [c for c in children if c["kind"] not in FITTINGS and c["kind"] != "divider"]
         rows = children if k == "stack" else by_kind["drawer"]
         opening = split(across, "w", w)
         leaf = w if k == "stack" else split(leaves, "w", w)
@@ -374,10 +379,10 @@ def solve(doc, front, route, pack, shared):
                 span, height = layout[c["ref"]]
             if ck == "zone" and not across and k != "stack":
                 height = h - sum(x["sizes"].get("h", 0)*amount(x) for x in zones if x is not c)
-            clear = inside
+            clear = total_clear if ck in {"run", "stack"} else inside
             if c in across:
                 span = c["sizes"].get("w") or opening
-                clear = span*total_clear / w if k == "case" and w else span
+                clear = span*total_clear / w if w else span
             expand(c, (span, height, d), qty, block, ref, clear)
 
     for root in roots:

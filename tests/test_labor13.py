@@ -175,7 +175,7 @@ def test_continuous_shell_owns_its_back_dividers_and_suspension_once():
     assert independent["carcass_back"] == independent["mounting_kit"] == 3
 
 
-@pytest.mark.parametrize("version", ["labor13", "labor13.1"])
+@pytest.mark.parametrize("version", ["labor13", "labor13.1", "labor13.2"])
 def test_explicit_back_replaces_default_and_saved_labor13_uses_same_demand(version):
     raw = doc(member("cab", "case", w=1300, d=480, h=900), member("d", "door", "cab"),
               member("rear", "back", "cab", stock="back", w=1300, h=900),
@@ -183,7 +183,7 @@ def test_explicit_back_replaces_default_and_saved_labor13_uses_same_demand(versi
     item = solve(raw)
     assert counts(item)["carcass_back"] == 1 and dim(item, "carcass_back", "thickness") == 9
     rep, row = report(item)
-    assert VERSION == "labor13.2"
+    assert VERSION == "labor13.3"
     rep["estimation_version"] = version
     allowed = {x[1] for x in [*demand.BOARDS.values(), *demand.ACCESSORIES.values()]} | {"edge_banding"}
     restored = pricing.build_cb_material_facts(parts_report=rep, input_rows=[row],
@@ -308,12 +308,14 @@ def test_shared_divider_between_drawer_banks_and_explicit_joint():
     assert dim(item, "drawer_front", "length") == 400
     assert dim(item, "drawer_front", "width") == 600
     d = doc(member("a", "door", w=380, h=1900), member("p", w=350, h=1900),
+          member("stated", "hinge", "a", qty=2),
           links=[dict(ref="a", target="p", relation="hinged_to", qty=2)])
     assert counts(solve(d))["hinge"] == 2
 
 
 def test_novel_product_hinged_panels_and_known_material_without_front():
     raw = doc(member("l", w=400, h=1900), member("r", w=400, h=1900), member("c", w=400, h=1900),
+            member("left_hinges", "hinge", "l", qty=2), member("right_hinges", "hinge", "r", qty=2),
             links=[dict(ref=x, target="c", relation="hinged_to", qty=2) for x in ["l", "r"]])
     item = solve(raw)
     assert counts(item) == {"hinge": 4, "panel": 3}
@@ -608,3 +610,98 @@ def test_stock_locally_inherits_then_uses_the_product_before_a_default():
     item = solve(raw)
     assert [(p["geometry"]["length_mm"], p["dimensions"]["thickness"]["mm"])
             for p in item["parts"] if p["role"] == "cabinet_shelf"] == [(964, 18), (1156, 22)]
+
+
+def test_review_reference_is_context_with_its_numbers_without_reopening_other_items(sample, tmp_path):
+    from use_cases.estimation_source_evidence import prepare
+    _, _, blob, reg, _, _ = sample
+    pdf = tmp_path / "original.pdf"
+    pdf.write_bytes(blob)
+    row = _input(reg)
+    box = dict(top_left_x=30, top_left_y=50, bottom_right_x=135, bottom_right_y=87)
+    reg["views"].append(dict(visual_group_id="plan", role="reference", object_id="one",
+                             page_number=1, bbox=box))
+    reg["views"].append(dict(visual_group_id="other-plan", role="reference", object_id="other",
+                             page_number=1, bbox=reg["views"][1]["bbox"]))
+    row["input_payload"]["evidence"]["sheet_annotations"] = [
+        dict(page_number=1, source_facts=[dict(bbox=box, text="1287"), dict(bbox=box, text="x@example.com")]),
+        dict(page_number=1, administrative=True, source_facts=[dict(text="PRIVATE")])]
+    pack = prepare(pdf, reg, [row], "company", "run")["one"]
+    assert list(pack["frames"]) == ["v1"] and list(pack["contexts"]) == [1]
+    assert [(v, pg) for v, pg, _ in pack["references"]] == [("plan", 1)]
+    request = requests.request(pack)
+    payload = json.loads(request["messages"][0]["content"][0]["text"])
+    assert payload["views"] == [["plan", 1], ["v1", 1]]
+    assert "1287" in str(request) and "assigned reference" in str(request)
+    assert all(x not in str(request) for x in ["PRIVATE", "OTHER_LABEL", "x@example.com", "other-plan"])
+    with Image.open(BytesIO(base64.b64decode(pack["contexts"][1][1]))) as image:
+        # The selected drawing remains visible. The neighbouring product is masked.
+        assert image.crop((0, 0, image.width // 2, image.height)).getextrema()[0][0] < 255
+        assert image.crop((image.width // 2, 0, image.width, image.height)).getextrema()[0][0] == 255
+    front = requests.request(pack, description=doc(), route=router.select("standard", []))
+    assert "assigned reference" not in str(front) and "sheet_annotations" not in str(front)
+
+
+@pytest.mark.parametrize("width", [1200, 1500, 2400])
+@pytest.mark.parametrize("thickness", [16, 18, 22])
+@pytest.mark.parametrize("bays", [2, 3, 4])
+def test_interior_run_retains_supports_once(width, thickness, bays):
+    def span(wrapped):
+        nodes = [member("case", "case", w=width, h=1500, d=400),
+                 member("mid", "divider", "case", qty=bays-1, plane="yz")]
+        if wrapped:
+            nodes.append(member("row", "run", "case"))
+        for i in range(bays):
+            nodes.append(member(f"bay{i}", "zone", "row" if wrapped else "case"))
+            nodes.append(member(f"s{i}", "shelf", f"bay{i}", plane="xz"))
+        item = solve(doc(*nodes, stocks=[stock(t=thickness)]))
+        assert counts(item)["carcass_divider"] == bays-1
+        return [p["dimensions"]["length"]["mm"] for p in item["parts"] if p["role"] == "cabinet_shelf"]
+    expected = [(width - (bays + 1)*thickness) / bays] * bays
+    assert span(False) == pytest.approx(expected)
+    assert span(True) == pytest.approx(expected)
+
+
+def test_opening_counts_lining_without_charging_for_the_void():
+    item = solve(doc(member("cut", "opening", qty=2, w=790, h=2020, d=460),
+                     member("edge", "panel", "cut", qty=2, plane="yz")))
+    assert item["element_links"]["cut"]["status"] == "void"
+    assert counts(item) == {"panel": 4}
+    assert [dim(item, "panel", x) for x in ["length", "width"]] == [460, 2020]
+
+
+@pytest.mark.parametrize("qty", [0, 1, 2, 8])
+@pytest.mark.parametrize("kind", ["panel", "door"])
+def test_joint_quantity_never_means_hinges_per_leaf(kind, qty):
+    link = dict(ref="leaf", target="side", relation="hinged_to", qty=qty)
+    item = solve(doc(member("leaf", kind, qty=2, w=400, h=1900),
+                     member("side", w=400, h=1900), links=[link]))
+    assert counts(item)["hinge"] == 8
+    assert item["assembly_counts"]["unit"]["hinge"] == 8
+
+
+@pytest.mark.parametrize("specified,expected", [(0, 4), (2, 2)])
+def test_explicit_hinge_member_controls_quantity_only_if_specified(specified, expected):
+    item = solve(doc(member("door", "door", w=440, h=1900),
+                     member("h", "hinge", "door", qty=specified)))
+    assert counts(item)["hinge"] == expected
+    assert item["assembly_counts"]["unit"]["hinge"] == expected
+
+
+def test_unlisted_fittings_retain_separate_identities_in_demand():
+    item = solve(doc(member("shelf_bracket", "fitting", qty=4), member("drawer_lock", "fitting", qty=2)))
+    rep, row = report(item)
+    result = demand.demand(item, row, {"hardware_furniture_system"}, {})
+    assert {(m["source_name"], m["identity_hint"], m["quantity"]) for m in result["materials"]} == {
+        ("shelf bracket", "shelf bracket", 4), ("drawer lock", "drawer lock", 2)}
+
+
+def test_single_face_belongs_to_its_own_body_even_in_a_shared_elevation():
+    raw = doc(member("whole", "assembly", w=1800, h=2000, d=500),
+              member("left", "case", "whole", w=1200),
+              member("right", "case", "whole", w=600),
+              member("end", "fixed_panel", "right"))
+    pack = dict(card={"object_id": "one"}, media=[dict(view="v1", front=dict(size=(1800, 2000)))],
+                evidence={"readings": []})
+    item = solve(raw, [obs("end", "fixed_panel", "right", box=[0, 0, 1000, 1000])], pack=pack)
+    assert dim(item, "fixed_panel", "length") == 600

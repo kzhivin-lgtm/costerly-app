@@ -56,9 +56,18 @@ contour fits. Omit unavailable values using empty strings, zero or empty arrays.
 UNDERSTANDING = COMMON + """
 Describe the construction from whole to members. Product is one of PRODUCT_NAMES. Use standard:<short_name>
 only for a novel type. Give that construction a particularly thorough member-by-member description.
-In shows include the view direction and which physical members it depicts. A repeated view adds appearances only.
-List every physical member or repeated group once with unique short ref, parent ref (empty at root),
-quantity per parent (0 if unspecified). Do not include order quantity. Distinguish separate returns,
+Read every assigned view including reference drawings. In views give each view ID, direction and
+the member refs it depicts. A plan and an elevation of the same object supply complementary axes.
+For each physical body first trace its footprint on plan or section. Record its measured width and
+front-to-rear depth on the body in sizes. Match the elevation for height. Opposite faces may have
+different depths. Sheet annotations are [page, box in original sheet coordinates 0..1000, text].
+Measurements visible on a drawing belong in sizes even with an empty reading ID.
+Start with physical bodies. Match the same part across projections before listing it once. A second
+view adds an appearance to its ref. Put a shared part on the nearest common physical owner.
+Use unique short refs, parent ref (empty at root) and quantity per parent (0 if unspecified).
+Use qty > 1 only for identical members with equal dimensions, stock, features and installation.
+Give different widths separate refs and size rows. Never repeat the first width across unequal fields.
+Do not include order quantity. Distinguish separate returns,
 opposite faces, open interiors and shared elements. Use shared only for a physical body explicitly
 shared across selected cards, supplying its ref and the participating card IDs. Similar appearance
 does not establish sharing. A selection of reference images alone has no supplied members.
@@ -67,24 +76,32 @@ Kind names include case (a manufactured shell), assembly (an arbitrary grouping)
 stack (vertical), zone, opening, panel, fitting, COMPONENT_NAMES and any other short descriptive name.
 Follow the outer shell across views. Continuous top, bottom and shared uprights indicate ONE case
 with child zones, even when a diagram draws each section separately. Keep independent shells as
-separate cases. A case supplies its sides, top, bottom and thin back once. Use partitioned for physical
-divisions between zones or describe the actual dividers. A seam alone is insufficient.
-Distinguish a complete supplied drawer, a drawer face
-and a purchased kit. Preserve continuous members across subdivisions. Group repeated identical members
-only when material, installation and features agree. Identify actual joints, not assumed contacts.
+separate cases. A case supplies its sides, top, bottom and thin back once. Inside each owner, run divides
+width and stack divides height. Nest them when direction changes. A zone locates contents.
+Use partitioned only for upright dividers between side-by-side openings, or list those dividers directly.
+Levels, shelves, seams and changes of use alone imply no upright. Keep lining as parts of its opening.
+Distinguish a complete supplied drawer, a drawer face and a purchased kit. Preserve continuous members
+across subdivisions. Identify actual joints without assuming contacts.
 links use ref, relation and target ref: left_support, right_support, hinged_to, joins, cutout.
-For cutout the target is the opening. Give joint quantity only if stated. Use stated counts of fittings.
+For cutout the target is the opening. A hinged_to link describes motion. Give its qty as 0.
+Only a printed hinge count belongs in a hinge member under its leaf, otherwise leave the count to code.
+Use known fitting kinds when available. For other hardware use fitting with a descriptive stable ref
+and put its functional name in the hardware stock finish.
 Features include hinged, sliding, lift_up, fixed, push, handle, handleless, wall_hung, internal, purchased,
 includes_slides, integral_front, no_back, no_top, no_bottom, left, right, partitioned, exposed_front, exposed_back,
 exposed_left, exposed_right, exposed_bottom, monolithic, top_only, recess, layers:N (explicit sheet count only).
 Use monolithic only when the document explicitly calls for a single solid piece. A profile above
 40 mm on natural stone is built up by default. Report the height in profile and reuse the matching stock.
-One case has ONE common back across its zones. Seeing it in multiple openings adds no panels.
-Keep the implicit back unless a distinct specification requires a back directly on the case (xy).
-Cases with doors always have a back. Otherwise use no_back only for stated absence or a clear view
-through the rear. For a partial back specify its actual spans. Loose shelves alone do not form a case.
-Keep the case bottom unless a note or view clearly shows an open underside. A gap below a suspended
-case or a separate item underneath does not imply no_bottom.
+One case has ONE vertical back spanning its full width and height (xy) across all zones.
+Keep it implicit. If separately specified, put it directly on the case in xy, never horizontally.
+Seeing a back through several compartments adds no panels.
+Cases with doors always have a back. Keep the back behind open compartments too. A finish or grain
+visible between shelves describes the common rear panel. Use no_back only for stated absence or a
+through-opening where background objects or the wall visibly continue behind the unit. In doubt keep
+the back. For a partial back specify its actual spans. Loose shelves alone do not form a case.
+Trace the lower edge of the case across views. Keep the bottom by default. Use no_bottom only if
+absence is stated or a view shows the interior open through the entire base. Open fronts, clearance
+below a suspended body or a separate item underneath leave the case bottom in place.
 Place wall_hung only on the body actually suspended. Keep floor-supported members separate.
 Use includes_slides for an explicitly inclusive purchased set. A movable shelf normally has a carrier
 and a pair of runners. Keep its panel material separate from the metal mechanism.
@@ -110,13 +127,17 @@ A visible back may share the finish while using a thinner board. Hardware receiv
 For sizes put one row per marked measurement. Use the axis w (width), h (height), d (depth), l (finished
 length), b (finished breadth), t (stock thickness), profile (built height), dia, r, ri, angle (degrees),
 or developed (flat length). Give mm in millimetres and its reading ID when available. Read drawings
-yourself where OCR is absent. Never infer one axis from the kind. State the member plane xy, xz, yz
-(width-height, width-depth, depth-height), or local for l,b. Use form box, rect, disk, ring, arc,
+yourself where OCR is absent. Put each reading on the physical member it measures, once. Use the plan
+for each body's depth and the elevation for its height. State the member plane xy, xz, yz
+(width-height, width-depth, depth-height), or local for l,b. A horizontal shelf spans width and depth.
+Use form box, rect, disk, ring, arc,
 sector, outline, path or piece. Record the outer span and local member measurements separately.
 For a repeated member sizes describe ONE piece. Put a combined span only on its parent. Put adjacent
 cases under their common run. Keep facade rows distinct. Levels above one another share the same
 width even when a height is missing. Use stack for vertical levels. Connect fields to their measured
-horizontal spans. A perpendicular zone uses local w across its opening and d going inside.
+horizontal spans. A perpendicular zone uses local w across its opening and d going inside. A panel
+on that body's end spans its local depth and height (yz). Keep separate fields across a tier joint,
+including fixed fields that continue a row of doors.
 For path use an open polyline, its measured
 extents and plane, or its developed length. A recess and its shortened height belong only to the
 affected leaf. Keep the full tier height on the parent. Omit shelf
@@ -134,7 +155,8 @@ quantity per parent. For a group use its matching ref and total once. Nested obs
 duplicate a member already represented by that group. Attach a handle or hinge to the
 matching leaf. Motion is hinged, sliding, lift_up, fixed, push or empty. A short wide field alone does
 not prove a lift. Use features for visible opening, handle, handleless, mounting or support properties.
-Use qty 0 for a mechanism with no stated count. Do not repeat a fitting as a feature and as a child.
+Use qty 0 for a mechanism with no stated count. A hinge qty above zero requires an explicit printed count.
+Do not repeat a fitting as a feature and as a child.
 Distinguish projections, panels, openings and adjoining items. Search interiors as well as facades.
 Report only positive detections. Never infer missing backs or bottoms. Keep the shared back on its
 case once, even when visible in several zones. Report suspension only on the actual hanging body.
@@ -191,7 +213,14 @@ def request(pack, *, description=None, route=None):
                                  for m in description["members"]],
                         locations=[[a["ref"], a["view"], a["contour"], a["box"]]
                                    for a in description["appearances"]])
+    if not front and pack.get("annotations"):
+        evidence["sheet_annotations"] = pack["annotations"]
+    if not front and pack.get("references"):
+        evidence["views"] = [[v, page] for v, page, _ in pack["references"]] + evidence["views"]
     text(evidence)
+    if not front:
+        for vid, page, png in pack.get("references", ()):
+            image(f"{vid} on sheet {page}, assigned reference for this item", png)
     for media in pack["media"]:
         vid = media["view"]
         frame = media.get("front")

@@ -51,7 +51,7 @@ def private(row):
     return CONTACT.search(row["text"]) or REFERENCE.search(row["text"].strip())
 
 
-def render(page, frame, size, angle, rows, overview=False):
+def render(page, frame, size, angle, rows, overview=False, hidden=()):
     w,h = size
     clip = pymupdf.Rect(*(a*b/c for a,b,c in zip(frame,[page.rect.width,page.rect.height]*2,[w,h]*2)))
     scale = min(1.5, (1152 if overview else 2500) / max(clip.width,clip.height))
@@ -59,6 +59,11 @@ def render(page, frame, size, angle, rows, overview=False):
                           colorspace=pymupdf.csRGB,alpha=False)
     image = Image.frombytes("RGB",(pix.width,pix.height),pix.samples)
     mask(image, rows, frame, angle)
+    if hidden:
+        draw = ImageDraw.Draw(image)
+        for box in hidden:
+            if visible := local_box(box, frame, angle):
+                draw.rectangle([round(n*p/1000) for n,p in zip(visible, image.size*2)], fill="white")
     return encode(image)
 
 
@@ -112,7 +117,7 @@ def front_crop(page, paths, frame, size, angle, rows):
 
 
 def _context_only_views(audit, registry):
-    """Only explicit presentation exclusions can relax the page boundary."""
+    """Presentation-only images can remain on the sheet without becoming items."""
     if not audit or not audit.get("excluded_presentation_render_group_ids"):
         return set()
     if not audit.get("published_view_ids") or proof_digest(audit) != registry.get("detection_proof_sha256"):
@@ -151,6 +156,7 @@ def prepare(pdf, registry, inputs, company, run, *, detection_audit=None, crop_r
             raise ValueError("Missing selected views")
         revisions.add(row["input_id"])
         cards[oid] = dict(ids=ids, object_id=oid, object_name=obj["object_name"],
+                          annotations=payload["evidence"].get("sheet_annotations", []),
                           evidence_page_refs=obj["evidence_pages"], quantity=qty, input_id=row["input_id"])
     pages = {x["page_number"]:x["fusion_dimensions"] for x in registry["coordinate_frames"]}
     observations = defaultdict(list)
@@ -158,27 +164,36 @@ def prepare(pdf, registry, inputs, company, run, *, detection_audit=None, crop_r
         observations[entry["page_number"]].append(entry)
     by_id = {row["id"]:row for row in registry["observations"]}
     selected = {v for card in cards.values() for v in card["ids"]}
-    # A render omitted by Detection is not an unselected File Review product.
-    # It can contribute sheet notes, never a new crop, quantity or supply member.
-    unselected = views.keys() - selected - _context_only_views(detection_audit, registry)
-    blocked = {views[v]["page_number"] for v in unselected}
+    # File Review gives supporting drawings a separate owner, outside source_view_ids.
+    # They are context for this item, never another product or a Front detection target.
+    references = defaultdict(list)
+    for vid, view in views.items():
+        if view.get("role") == "reference" and view.get("object_id") in cards and vid not in selected:
+            references[view["object_id"]].append(vid)
+            selected.add(vid)
+    hidden = defaultdict(list)
+    for vid in views.keys() - selected - _context_only_views(detection_audit, registry):
+        hidden[views[vid]["page_number"]].append(coords(views[vid]["bbox"]))
     shared = defaultdict(list)
     for oid, card in cards.items():
-        for v in card["ids"]:
+        for v in card["ids"] + references[oid]:
             pg = views[v]["page_number"]
-            if pg not in blocked:
-                w,h = pages[pg]["width"],pages[pg]["height"]
-                shared[pg].append([oid,v,local_box(coords(views[v]["bbox"]),[0,0,w,h],0)])
+            w,h = pages[pg]["width"],pages[pg]["height"]
+            shared[pg].append([oid,v,local_box(coords(views[v]["bbox"]),[0,0,w,h],0)])
     packs, contexts, paths = {}, {}, {}
     # Build all evidence before paid requests. PyMuPDF stays on the caller thread.
     with pymupdf.open(stream=blob, filetype="pdf") as doc:
         for pg in shared:
             rows = observations[pg]
-            notes = list(dict.fromkeys(r["text"] for r in rows if not r["view_ids"]
-                                       and not private(r) and any(c.isalpha() for c in r["text"])))
+            notes = list(dict.fromkeys(
+                r["text"] for r in rows
+                if not r["view_ids"] and not private(r) and any(c.isalpha() for c in r["text"])
+                and (not hidden[pg] or r.get("bbox") and not any(
+                    local_box(coords(r["bbox"]), box, 0) for box in hidden[pg]))
+            ))
             w,h = pages[pg]["width"],pages[pg]["height"]
             safe = not any(private(r) and not r.get("bbox") for r in rows)
-            contexts[pg] = (notes, render(doc[pg-1],[0,0,w,h],[w,h],0,rows,True) if safe else None)
+            contexts[pg] = (notes, render(doc[pg-1],[0,0,w,h],[w,h],0,rows,True,hidden[pg]) if safe else None)
         for oid, card in cards.items():
             media, frames, labels, readings = [], {}, [], []
             for v in card["ids"]:
@@ -221,12 +236,32 @@ def prepare(pdf, registry, inputs, company, run, *, detection_audit=None, crop_r
                     key = f"M{len(mapping)+1}"
                     mapping[key] = m["id"]
                     readings.append([key,[v],m["original_text"],m.get("value_mm"),box,m.get("lane")])
-            sheet_ids = sorted({m["page"] for m in media if m["page"] in contexts})
+            reference_images = []
+            for vid in references[oid]:
+                view = views[vid]
+                pg = view["page_number"]
+                size = [pages[pg]["width"], pages[pg]["height"]]
+                png = render(doc[pg-1], coords(view["bbox"]), size, orientation(observations[pg]) or 0,
+                             observations[pg])
+                reference_images.append((vid, pg, png))
+            sheet_ids = sorted({views[v]["page_number"] for v in card["ids"] + references[oid]})
+            # Pass assigned sheet facts with their original positions, including pure numbers.
+            annotations = {}
+            for note in card["annotations"]:
+                pg = note["page_number"]
+                if note.get("administrative") or pg not in sheet_ids:
+                    continue
+                frame = [0, 0, pages[pg]["width"], pages[pg]["height"]]
+                for fact in note.get("source_facts", []):
+                    if fact.get("text") and not private(fact):
+                        box = local_box(coords(fact["bbox"]), frame, 0) if fact.get("bbox") else []
+                        annotations[pg, tuple(box), fact["text"]] = [pg, box, fact["text"]]
             evidence = dict(item=oid, card_hint=card["object_name"], unit=registry["unit_context"]["effective_unit"],
                             sheet_views={str(p):shared[p] for p in sheet_ids},
                             views=[[m["view"],m["page"]] for m in media], labels=labels, readings=readings)
             zoom_source = dict(media=media, evidence=dict(readings=[r for r in readings if r[4]]))
             packs[oid] = dict(card=card, media=media, evidence=evidence, mapping=mapping, frames=frames,
+                              references=reference_images, annotations=list(annotations.values()),
                               zooms=list(measurement_zooms(zoom_source)),
                               contexts={p:contexts[p] for p in sheet_ids})
     return packs

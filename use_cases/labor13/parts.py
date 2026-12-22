@@ -3,8 +3,13 @@ from collections import defaultdict
 from use_cases.estimation_node_contract import issue_part_references
 
 
+def hinge_count(height):
+    return 2 if height <= 900 else 3 if height <= 1600 else 4 if height <= 2400 else 5
+
+
 def issue(geometry, doc):
     blocks, links, gaps = geometry["blocks"], geometry["links"], geometry["gaps"]
+    counts = {k: dict(v) for k, v in geometry["counts"].items()}
     parts, panels = [], defaultdict(list)
     for cut in geometry["cuts"]:
         role, ref, block = cut["role"], cut["ref"], cut["block"]
@@ -17,8 +22,14 @@ def issue(geometry, doc):
         dims = {key: dict(mm=round(value, 5), refs=cut["refs"],
                          basis="inventory" if value in cut["stated"].values() else "construction_assumption")
                 for key, value in values.items() if value}
+        quantity = cut["count"]
+        if "leaf_height" in cut:
+            quantity *= hinge_count(cut["leaf_height"])
+        if role == "hinge":
+            group = counts.setdefault(block, {})
+            group["hinge"] = group.get("hinge", 0) + quantity
         p = dict(element_id=ref, owner_id=block, block_id=block, role=role, name=role,
-                 quantity=cut["count"], dimensions=dims, unit=cut["unit"], stock=stock.material,
+                 quantity=quantity, dimensions=dims, unit=cut["unit"], stock=stock.material,
                  material_hint=stock.finish, material_origin=stock.basis, substrate=stock.base,
                  owner_source_refs=cut["refs"], quantity_pending=False, missing_dimensions=missing,
                  status="review_required" if missing else "represented", geometry=shape)
@@ -72,7 +83,7 @@ def issue(geometry, doc):
                                        source_refs=[joint["ref"], joint["target"]]))
     joined = {key for joint in interfaces for key in joint["unit_ids"]}
     known = len(units) <= 1 or not blocks or joined == packed
-    return dict(parts=parts, blocks=blocks, assembly_counts={k: dict(v) for k, v in geometry["counts"].items()},
+    return dict(parts=parts, blocks=blocks, assembly_counts=counts,
                 packing_units=units, element_links=links, inventory_issues=gaps,
                 preparation_evidence=dict(interfaces=interfaces, status="ready" if known else "pending"),
                 composition_check=dict(complete=not gaps, gaps=gaps),

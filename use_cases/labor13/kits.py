@@ -2,11 +2,7 @@
 from .members import FITTINGS
 
 
-def hinge_count(height):
-    return 2 if height <= 900 else 3 if height <= 1600 else 4 if height <= 2400 else 5
-
-
-def kit(m, height):
+def kit(m):
     kind, flags = m["kind"], m["features"]
     result = {}
     if kind == "door" and "fixed" not in flags:
@@ -14,8 +10,6 @@ def kit(m, height):
             result["track"] = 1
         elif "lift_up" in flags:
             result.update(hinge=2, gas_lift=2)
-        else:
-            result["hinge"] = hinge_count(height)
     if kind in {"tray", "drawer"} and "includes_slides" not in flags:
         result["slide"] = 2
     if "handle" in flags and "handleless" not in flags:
