@@ -715,6 +715,15 @@ generation, auth and V2.2 protection remain unchanged and mandatory. No new
 timer, callback, observer, request or persistent write is required. Restore
 runtime3a192b29 if this presentation experiment regresses protected behavior.
 
+## Objects metrics, Labor 13.2
+
+The owner replaced the single-line layout with four readings per row.
+Start with `T:92s TC:8c U:24s F:12s` and continue with R1 onward.
+Display whole seconds and cents, including 0c for a sub-cent cost.
+Keep four rows visible and scroll additional rows inside the header.
+Preserve the local toggle, visibility rules and specific warnings.
+Omit the generic Labor preliminary estimate label.
+
 ## Objects V2.6 metrics and feedback,21November2026
 
 Objects V2.6 follow-up,21November2026: technical metrics use unbounded R1/R2/...

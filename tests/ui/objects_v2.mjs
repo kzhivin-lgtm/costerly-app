@@ -226,17 +226,27 @@ try{
  const toggleBox=await toggle.boundingBox();
  assert(Math.abs(toggleBox.x+toggleBox.width-dashboard.x-dashboard.width)<1,'Metrics arrow is fixed at the right edge');
  const metricText=await core.locator('.objects-cycle-metrics').innerText();
- assert.match(metricText,/R1\s/);assert(!metricText.includes('Saved bench'));
+ assert.match(metricText,/^T:\S+ TC:\S+ U:\S+ F:\S+\nR1:/);assert(!metricText.includes('Saved bench'));
  const metricsMarkup=await core.locator('.objects-cycle-metrics').innerHTML();
  report.metricsCounts=[];
- for(const count of [10,40]){
-  await core.locator('.objects-cycle-metrics').evaluate((n,count)=>{n.innerHTML='<span>Total <strong>123.4s</strong></span><span>TC <strong>1.23</strong></span>'+Array.from({length:count},(_,i)=>'<span>R'+(i+1)+' <strong>123.4s</strong></span>').join('');},count);
+ for(const count of [1,5,10,12,40]){
+  await core.locator('.objects-cycle-metrics').evaluate((n,count)=>{
+   const first='<span>T:<strong>92s</strong></span> <span>TC:<strong>8c</strong></span> <span>U:<strong>24s</strong></span> <span>F:<strong>12s</strong></span>';
+   n.innerHTML=first+Array.from({length:count},(_,i)=>(i%4?' ':'<br>')+'<span>R'+(i+1)+':<strong>123s</strong></span>').join('');
+  },count);
   const sizing=await frame.evaluate(()=>{
    const m=document.querySelector('.objects-cycle-metrics'),b=document.querySelector('.objects-metrics-toggle').getBoundingClientRect(),d=document.querySelector('.objects-technical-metrics').getBoundingClientRect();
-   return{viewport:innerWidth,x:d.x,right:d.right,width:d.width,arrowRight:b.right,client:m.clientWidth,scroll:m.scrollWidth,wrap:getComputedStyle(m).flexWrap,tops:[...m.children].map(n=>n.getBoundingClientRect().top)};
+   return{viewport:innerWidth,x:d.x,right:d.right,width:d.width,arrowRight:b.right,client:m.clientWidth,scroll:m.scrollWidth,
+    bottom:d.bottom,stages:document.querySelector('.objects-workflow-stages').getBoundingClientRect().top,
+    visible:m.clientHeight,total:m.scrollHeight,tops:[...m.querySelectorAll('span')].map(n=>n.getBoundingClientRect().top)};
   });
   assert(sizing.x>=0&&sizing.right<=sizing.viewport,'Many metrics stay inside the viewport: '+JSON.stringify(sizing));
-  assert(Math.abs(sizing.arrowRight-sizing.right)<1);assert.equal(sizing.wrap,'nowrap');assert.ok(sizing.tops.every(y=>Math.abs(y-sizing.tops[0])<1));
+  assert(Math.abs(sizing.arrowRight-sizing.right)<1);
+  assert(sizing.bottom<=sizing.stages&&sizing.scroll<=sizing.client+1,JSON.stringify(sizing));
+  assert.equal(sizing.tops.length,count+4);
+  assert.ok(sizing.tops.every((y,i)=>Math.abs(y-sizing.tops[0]-15*Math.floor(i/4))<1));
+  assert.equal(sizing.total>sizing.visible,count>12);
+  if(count===1) await page.screenshot({path:reportPath('dashboard-four-readings.png')});
   report.metricsCounts.push({count,...sizing});
  }
  await core.locator('.objects-cycle-metrics').evaluate((n,markup)=>n.innerHTML=markup,metricsMarkup);

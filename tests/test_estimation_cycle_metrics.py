@@ -1,10 +1,30 @@
 from concurrent.futures import Future
+import re
 import pytest
 
 from streamlit.testing.v1 import AppTest
 
 from screens import objects
 from ui.objects_pricing import cycle_metrics_html
+
+
+@pytest.mark.parametrize("count", [1, 4, 5, 8, 12, 40])
+def test_dashboard_keeps_four_readings_per_line(count):
+    ready = {f"{n:02}": 92.95 + n for n in range(count)}
+    rows = [{"object_key": key, "status": "completed"} for key in ready]
+    html = cycle_metrics_html(rows, elapsed=92.4, ready_seconds=ready, running=False, cost_usd=.083448,
+                              diagnostics={"phases": {"Front": {"seconds": 12.17}, "Understanding": {"seconds": 24.49}}})
+    lines = [re.sub("<[^>]+>", "", line) for line in html.split("<br>")]
+    assert lines[0] == "T:92s TC:8c U:24s F:12s"
+    assert len(lines) == 1 + (count + 3) // 4
+    assert all(len(line.split(" ")) == 4 for line in lines[:-1])
+    assert " ".join(lines[1:]) == " ".join(f"R{i+1}:{92+i}s" for i in range(count))
+
+
+@pytest.mark.parametrize("usd,expected", [(0, 0), (.00999, 0), (.01, 1), (.29, 29), (1.239, 123)])
+def test_dashboard_shows_whole_cents(usd, expected):
+    html = cycle_metrics_html([], elapsed=0, ready_seconds={}, running=False, cost_usd=usd)
+    assert f"TC:<strong>{expected}c</strong>" in html
 
 
 @pytest.mark.parametrize('failed', [False, True])
@@ -100,21 +120,21 @@ def test_cycle_reports_first_active_review_per_object_and_total_cost(monkeypatch
         return next(item.value for item in app.markdown if 'aria-label="Estimation cycle"' in item.value)
 
     html = render()
-    assert "Total <strong>1.0s" in html and "TC <strong>Pending" in html
-    assert "R1 <strong>—" in html
-    assert "R2 <strong>—" in html
+    assert "T:<strong>1s" in html and "TC:<strong>Pending" in html
+    assert "R1:<strong>—" in html
+    assert "R2:<strong>—" in html
     assert not active_reviews(html)
 
     tick[0] = 107.25
     a["status"] = "review_required"
     app.session_state["test_rows"] = [a, b]
     waiting = render()
-    assert "R1 <strong>7.2s" in waiting and len(active_reviews(waiting)) == 1
+    assert "R1:<strong>7s" in waiting and len(active_reviews(waiting)) == 1
     assert "Estimating" not in waiting.split("Base &amp; drawers", 1)[-1].split("Tall cabinet", 1)[0]
     app.session_state["object_detail_data_cache"] = {("estimate", "a"): {"quantity": 1}}
     html = render()
-    assert "R1 <strong>7.2s" in html
-    assert "R2 <strong>—" in html
+    assert "R1:<strong>7s" in html
+    assert "R2:<strong>—" in html
     assert len(active_reviews(html)) == 1
 
     tick[0] = 115.5
@@ -125,9 +145,9 @@ def test_cycle_reports_first_active_review_per_object_and_total_cost(monkeypatch
     app.session_state["test_rows"] = [a, b]
     future.set_result({"estimate_id": "estimate", "estimation": {"status": "completed"}, "cost_usd": 0.2119})
     html = render()
-    assert "Total <strong>15.5s" in html and "TC <strong>0.21</strong>" in html
-    assert "R1 <strong>7.2s" in html
-    assert "R2 <strong>15.5s" in html
+    assert "T:<strong>15s" in html and "TC:<strong>21c</strong>" in html
+    assert "R1:<strong>7s" in html
+    assert "R2:<strong>15s" in html
     assert len(active_reviews(html)) == 2
 
     tick[0] = 200.0
@@ -138,13 +158,13 @@ def test_cycle_reports_first_active_review_per_object_and_total_cost(monkeypatch
     a['status'] = 'running'
     app.session_state['test_rows'] = [a, b]
     html = render()
-    assert 'Total <strong>105.0s' in html
-    assert 'R1 <strong>—' in html and 'R2 <strong>15.5s' in html
+    assert 'T:<strong>105s' in html
+    assert 'R1:<strong>—' in html and 'R2:<strong>15s' in html
     tick[0] = 210.0
     a['status'] = 'completed'
     app.session_state['test_rows'] = [a, b]
     html = render()
-    assert 'Total <strong>110.0s' in html and 'R1 <strong>110.0s' in html
+    assert 'T:<strong>110s' in html and 'R1:<strong>110s' in html
 
 
 def test_missing_usage_and_failed_object_are_not_reported_as_zero_or_ready():
@@ -153,8 +173,8 @@ def test_missing_usage_and_failed_object_are_not_reported_as_zero_or_ready():
          {"object_key": "delivery", "name": "Delivery", "status": "completed"}],
         elapsed=4, ready_seconds={}, cost_usd=None, running=False,
     )
-    assert "TC <strong>—" in html
-    assert "R1 <strong>Failed" in html
+    assert "TC:<strong>—" in html
+    assert "R1:<strong>Failed" in html
     assert "Delivery" not in html
 
 
@@ -173,6 +193,6 @@ def test_active_row_cannot_display_a_remembered_ready_time_and_labels_are_unboun
     rows = [{'object_key': f'{i:02}', 'name': f'Long object name {i}', 'status': 'completed'} for i in range(1, 13)]
     rows[0]['status'] = 'running'
     html = cycle_metrics_html(rows, elapsed=20, ready_seconds={'01': 10, '12': 19}, cost_usd=.2, running=True)
-    assert 'R1 <strong>—</strong>' in html
-    assert 'R12 <strong>19.0s</strong>' in html
+    assert 'R1:<strong>—</strong>' in html
+    assert 'R12:<strong>19s</strong>' in html
     assert 'Long object name' not in html

@@ -617,7 +617,8 @@ PDF/storage responses remain separate from owner production acceptance.
 
 Objects V2.6 adds test_estimation_cycle_metrics.py to the mandatory Python list.
 It covers active/ready/failure/cost and ready-to-active timing revocation without
-changing the worker. objects_v2.mjs additionally verifies10/40 compact metrics,
+changing the worker. objects_v2.mjs additionally checks four readings per row,
+overflow for long metric lists,
 right-arrow positioning and local overflow, confirmed/invalidated button color,
 font-independent two-stroke checks and left-aligned grey/available document
 icons. Only the disabled Excel appearance is simulated; no exporter is added.

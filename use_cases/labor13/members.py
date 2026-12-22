@@ -72,6 +72,10 @@ def collect(doc, observations, pack, gaps):
             if link["relation"] == "cutout" and members[a]["kind"] == "opening":
                 a, b = b, a
             members[a]["relations"][link["relation"]].append(dict(link, ref=a, target=b))
+            if (link["relation"] in {"left_support", "right_support"} and a != b
+                    and members[a]["kind"] == members[b]["kind"] == "case"):
+                members[a].setdefault("adjacent", set()).add(b)
+                members[b].setdefault("adjacent", set()).add(a)
     locations = list(doc["appearances"])
     for obs in observations:
         ref, role = obs["ref"], obs["role"]
@@ -83,8 +87,8 @@ def collect(doc, observations, pack, gaps):
             m["kind"] = role
         if obs["qty"] and not m["qty"]:
             m["qty"] = obs["qty"]
-        # Front records visible features. Only Understanding can describe an open rear.
-        m["features"].update(f for f in obs["features"] if f != "no_back")
+        # Front records positive observations. Only Understanding can omit a case panel.
+        m["features"].update(f for f in obs["features"] if f not in {"no_back", "no_bottom"})
         if obs["motion"] and not m["features"].intersection({"sliding", "fixed", "lift_up", "hinged", "push"}):
             m["features"].add(obs["motion"])
         locations.append(dict(obs, ref=m["ref"]))
@@ -112,6 +116,12 @@ def collect(doc, observations, pack, gaps):
         if case is not None:
             if m["kind"] == "door" and "fixed" not in m["features"]:
                 case["features"].discard("no_back")
+            if m["kind"] == "back" and m["parent"] and members[m["parent"]]["kind"] in {"zone", "stack"}:
+                # A measured partial back replaces the default. An opening just reveals it.
+                if m["sizes"].keys() & {"w", "h", "l", "b"}:
+                    case["partial_back"] = True
+                else:
+                    m["shared_back"] = True
             if m["kind"] == "zone" and "wall_hung" in m["features"]:
                 # A compartment shares the suspension of its shell.
                 m["features"].discard("wall_hung")

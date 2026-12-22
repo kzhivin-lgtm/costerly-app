@@ -123,6 +123,32 @@ def test_only_understanding_can_exclude_an_open_rear():
     assert not counts(solve(doc(member("loose", "shelf", w=900, d=300))))["carcass_back"]
 
 
+def test_visible_zone_backs_share_one_finished_panel_and_front_cannot_remove_bottom():
+    raw = doc(member("box", "case", w=1800, h=1200, d=400),
+              member("left", "zone", "box", w=600), member("right", "zone", "box", w=1200),
+              member("l", "back", "left", plane="xz", stock="alternate"),
+              stocks=[stock(material="veneered_mdf", finish="ash"), stock("alternate", "mdf", 10)])
+    front = [dict(obs("box", "frame"), features=["no_bottom"]), obs("r", "back", "right")]
+    item = solve(raw, front)
+    rear, = [p for p in item["parts"] if p["role"] == "carcass_back"]
+    assert rear["finished_area_m2"] == 2.16 and rear["material_hint"] == "ash"
+    assert rear["dimensions"]["thickness"]["mm"] == 6
+    assert counts(item)["carcass_bottom"] == 1
+    assert all(item["element_links"][key]["part_ids"] == [rear["part_id"]] for key in ("l", "r"))
+    raw["members"][0]["features"].append("no_bottom")
+    assert counts(solve(raw, front))["carcass_bottom"] == 0
+
+
+def test_measured_partial_back_and_drawer_back_remain_independent():
+    item = solve(doc(member("c", "case", w=1500, d=470, h=1250),
+                     member("z", "zone", "c", w=700),
+                     member("b", "back", "z", w=680, h=740, t=9),
+                     member("tray", "drawer", "z", h=200),
+                     member("end", "back", "tray", w=600, h=150)))
+    assert counts(item)["carcass_back"] == 1 and counts(item)["drawer_box_end"] == 2
+    assert dim(item, "carcass_back", "length") == 680 and dim(item, "carcass_back", "thickness") == 9
+
+
 @pytest.mark.parametrize("from_front", [True, False])
 def test_door_restores_only_the_enclosing_shell_back(from_front):
     doors = [] if from_front else [member("leaf", "door", "tier")]
@@ -149,15 +175,16 @@ def test_continuous_shell_owns_its_back_dividers_and_suspension_once():
     assert independent["carcass_back"] == independent["mounting_kit"] == 3
 
 
-def test_explicit_back_replaces_default_and_saved_labor13_uses_same_demand():
+@pytest.mark.parametrize("version", ["labor13", "labor13.1"])
+def test_explicit_back_replaces_default_and_saved_labor13_uses_same_demand(version):
     raw = doc(member("cab", "case", w=1300, d=480, h=900), member("d", "door", "cab"),
               member("rear", "back", "cab", stock="back", w=1300, h=900),
               stocks=[stock(), stock("back", "plywood", 9)])
     item = solve(raw)
     assert counts(item)["carcass_back"] == 1 and dim(item, "carcass_back", "thickness") == 9
     rep, row = report(item)
-    assert VERSION == "labor13.1"
-    rep["estimation_version"] = "labor13"
+    assert VERSION == "labor13.2"
+    rep["estimation_version"] = version
     allowed = {x[1] for x in [*demand.BOARDS.values(), *demand.ACCESSORIES.values()]} | {"edge_banding"}
     restored = pricing.build_cb_material_facts(parts_report=rep, input_rows=[row],
         catalog_context=dict(company_id="company", families=allowed, catalogs={}))["one"]
@@ -531,6 +558,45 @@ def test_tier_spans_retain_quantity_even_without_a_shared_face_path(known):
     widths = [p["geometry"]["length_mm"] for p in item["parts"] if p["role"] == "door_front"]
     assert widths == ([600, 600, 400] if known else [400, 400, 400])
     assert counts(item)["hinge"] == 6
+
+
+def test_two_levels_use_the_same_linked_widths_and_keep_a_local_recess():
+    rows = [member("a", "case", w=1200, h=2000, d=500), member("b", "case", w=400, h=2000, d=500)]
+    marks = [obs("a", "frame", box=[0, 0, 750, 1000]), obs("b", "frame", box=[750, 0, 1000, 1000])]
+    for i, (left, right) in enumerate([(0, 375), (375, 750), (750, 1000)]):
+        rows.extend([member(f"u{i}", "door", "a", **({"h": 400} if i == 0 else {})),
+                     member(f"l{i}", "door", "a", **({"h": 1450} if i == 0 else {}))])
+        marks.extend([obs(f"u{i}", "door", "a", box=[left, 0, right, 200]),
+                      obs(f"l{i}", "door", "a", box=[left, 200, right, 925 if i == 0 else 1000])])
+    pack = dict(card=dict(object_id="one"), media=[dict(view="v1", front=dict(size=(800, 1000)))],
+                evidence={"readings": []})
+    raw = doc(*rows, links=[dict(ref="b", relation="right_support", target="a", qty=1)])
+    item = solve(raw, marks, pack=pack)
+    sizes = {p["element_id"]: (p["geometry"]["length_mm"], p["geometry"]["width_mm"])
+             for p in item["parts"] if p["role"] == "door_front"}
+    assert sizes == {"u0": (600, 400), "u1": (600, 400), "u2": (400, 400),
+                     "l0": (600, 1450), "l1": (600, 1600), "l2": (400, 1600)}
+    assert counts(item)["carcass_back"] == 2
+
+
+def test_independent_face_rows_honor_explicit_width_and_grouped_quantity():
+    raw = doc(member("body", "case", w=1400, d=500, h=1800),
+              member("a", "door", "body", w=500, h=300), member("b", "door", "body"),
+              member("pair", "door", "body", qty=2))
+    item = solve(raw, [obs("a", "door", box=[0, 0, 355, 170]), obs("b", "door", box=[355, 0, 1000, 170]),
+                       obs("pair", "door", qty=2, box=[0, 170, 1000, 1000])])
+    assert [(p["quantity"], p["geometry"]["length_mm"], p["geometry"]["width_mm"]) for p in item["parts"]
+            if p["role"] == "door_front"] == [(1, 500, 300), (1, 900, 300), (2, 700, 1500)]
+
+
+def test_one_unmeasured_level_cannot_divide_the_width_of_stacked_contents():
+    item = solve(doc(member("box", "case", w=936, h=2400, d=500),
+                     member("upper", "zone", "box", h=300), member("mid", "zone", "box", h=1500),
+                     member("lower", "zone", "box"), member("p", "shelf", "upper", plane="xz"),
+                     member("r", "rail", "mid"), member("t", "tray", "lower", plane="xz")))
+    for role in ("cabinet_shelf", "wardrobe_rail"):
+        assert dim(item, role, "length") == 900
+    assert dim(item, "pull_out_shelf", "length") == 900 - 26  # Runner clearance.
 
 
 def test_stock_locally_inherits_then_uses_the_product_before_a_default():

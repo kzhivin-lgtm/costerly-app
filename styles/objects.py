@@ -50,9 +50,8 @@ def apply_objects_css() -> None:
         }
 
         .objects-cycle-metrics {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px 24px;
+            white-space: nowrap;
+            overflow: auto;
             padding: 12px 0;
             margin-bottom: 16px;
             color: rgba(42, 31, 44, 0.7);
@@ -687,20 +686,16 @@ def apply_objects_css() -> None:
             margin-top: 18px;
         }
         .st-key-objects_header_metrics .objects-cycle-metrics {
-            flex-wrap: nowrap;
-            white-space: nowrap;
             font-size: 11px;
-            gap: 16px;
+            line-height: 15px;
             padding: 0;
             margin: 0;
             min-width: 0;
-            max-width: calc(100% - 22px);
-            flex-wrap: nowrap;
-            white-space: nowrap;
-            overflow-x: auto;
+            max-width: 100%;
+            /* Four visible lines fit above the stage controls on desktop. */
+            max-height: 60px;
             scrollbar-width: thin;
         }
-        .st-key-objects_header_metrics .objects-cycle-metrics > span { flex: 0 0 auto; }
         .objects-workflow-stages {
             display: grid;
             grid-template-columns: max-content minmax(16px, 1fr) max-content minmax(16px, 1fr) max-content;
@@ -928,7 +923,6 @@ def apply_objects_css() -> None:
         }
         @media (max-width: 760px) {
             .st-key-objects_header_toolbar { flex-wrap: wrap !important; }
-            .st-key-objects_header_metrics .objects-cycle-metrics { flex-wrap: nowrap; }
             .objects-workflow-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
             .objects-stage-group { min-width: 0; }
             .objects-workflow-stages strong { font-size: 12px; }

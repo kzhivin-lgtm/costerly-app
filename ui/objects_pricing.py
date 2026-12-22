@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 import html
 import math
 import hashlib
@@ -274,52 +275,48 @@ def _calculation_error_label(reason):
 
 
 def cycle_metrics_html(rows, *, elapsed, ready_seconds, cost_usd, running, diagnostics=None):
-    """Render the Objects lap and the readiness of each visible project object."""
+    """Four readings per line. Truncate only the displayed seconds and US cents."""
     def seconds(value):
-        return "—" if value is None else f"{value:.1f}s"
+        return "—" if value is None else f"{int(value)}s"
 
-    def dollars(value):
+    def cents(value):
         if value is None:
             return "Pending" if running else "—"
-        return "&lt;0.01" if 0 < value < 0.005 else f"{value:.2f}"
+        return f"{int(Decimal(str(value)) * 100)}c"
 
     parts = [
-        f'<span>Total <strong>{seconds(elapsed)}</strong></span>',
-        f'<span title="Model cost for the whole Estimation cycle in US dollars">'
-        f'TC <strong>{dollars(cost_usd)}</strong></span>',
+        f'<span title="Total elapsed time">T:<strong>{seconds(elapsed)}</strong></span>',
+        f'<span title="Total model cost in US cents">TC:<strong>{cents(cost_usd)}</strong></span>',
     ]
-    if diagnostics:
-        phases = diagnostics.get("phases") or {}
-        errors = any(p.get("error") for p in phases.values())
-        active = any(p.get("running") for p in phases.values())
-        stage = diagnostics.get("stage")
-        if diagnostics.get("error") and not errors:
-            parts.append(f'<span data-call-state="error">{_escape(stage or "Calculation")} <strong>Failed</strong></span>')
-        elif stage and not active and not diagnostics.get("finished") and not errors:
-            parts.append(f'<span>Stage <strong>{_escape(stage)}</strong></span>')
-        for label in sorted(phases, key=lambda name: not phases[name].get("error")):
-            phase = phases[label]
-            value = seconds(phase.get("seconds"))
-            state = "done"
-            if phase.get("error"):
-                state = "error"
-                value = _calculation_error_label(phase["error"])
-                if phase.get("error_seconds") is not None:
-                    value += " · " + seconds(phase["error_seconds"])
-                if phase.get("running"):
-                    value += f' · {phase["running"]} running'
-            elif phase.get("running"):
-                state = "running"
-                value = f'{value} · {phase["running"]} running'
-            parts.append(f'<span data-call-state="{state}">{_escape(label)} <strong>{_escape(value)}</strong></span>')
+    diagnostics = diagnostics or {}
+    phases = diagnostics.get("phases") or {}
+    labels = {"Understanding": "U", "Front": "F"}
+    for name in dict.fromkeys((*labels, *phases)):
+        phase = phases.get(name) or {}
+        value = seconds(phase.get("seconds"))
+        state = "running" if phase.get("running") else "done"
+        if phase.get("error"):
+            state = "error"
+            value = _calculation_error_label(phase["error"])
+            if phase.get("error_seconds") is not None:
+                value += " · " + seconds(phase["error_seconds"])
+        if phase.get("running"):
+            value += f' · {phase["running"]} running'
+        label = _escape(labels.get(name, name))
+        parts.append(f'<span title="{_escape(name)}" data-call-state="{state}">{label}:<strong>{_escape(value)}</strong></span>')
+    stage = diagnostics.get("stage")
+    if not any(p.get("error") for p in phases.values()):
+        if diagnostics.get("error"):
+            parts.append(f'<span data-call-state="error">{_escape(stage or "Calculation")}:<strong>Failed</strong></span>')
+        elif stage and not diagnostics.get("finished") and not any(p.get("running") for p in phases.values()):
+            parts.append(f'<span>Stage:<strong>{_escape(stage)}</strong></span>')
     object_rows = sorted((row for row in rows if not _is_project_cost_row(row)), key=_object_key)
     for index, row in enumerate(object_rows, 1):
         ready = ready_seconds.get(_object_key(row)) if review_action_ready(row) else None
         value = "Failed" if ready is None and _row_status(row) == "failed" else seconds(ready)
-        parts.append(
-            f'<span>R{index} <strong>{value}</strong></span>'
-        )
-    return '<div class="objects-cycle-metrics" aria-label="Estimation cycle">' + "".join(parts) + '</div>'
+        parts.append(f'<span>R{index}:<strong>{value}</strong></span>')
+    lines = [" ".join(parts[i:i + 4]) for i in range(0, len(parts), 4)]
+    return '<div class="objects-cycle-metrics" aria-label="Estimation cycle">' + "<br>".join(lines) + '</div>'
 
 
 def _review_action_html(

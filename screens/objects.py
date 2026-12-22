@@ -1004,23 +1004,21 @@ def _render_objects_table_content(
     )
     data = _data_with_progress(screen_state.data, estimate_id)
     plan = data.get("material_plan") or {}
-    if plan.get("calculation_version") in DOCUMENT_VERSIONS:
-        if preview_enabled():
-            audit = plan.get("labor92_check") or {}
-            label = "Labor " + plan["calculation_version"][5:]
-            if audit.get("partial") or plan.get("status") == "needs_review":
-                label += " · Preliminary estimate"
-            if plan.get("incomplete_items"):
-                label += f' · Partial cost · Items with missing components: {len(plan["incomplete_items"])}'
-            if plan.get("review_pending"):
-                label += f' · {len(plan["review_pending"])} items with unresolved checks'
-            if plan.get("uncosted_items"):
-                label += f' · {len(plan["uncosted_items"])} items without a cost'
-            if audit.get("scope") == "original_calculation":
-                label += " · Checks apply to the original calculation"
-            if audit.get("unpriced"):
-                label += f' · {audit["unpriced"]} unpriced requirements at calculation'
-            st.caption(label)
+    if plan.get("calculation_version") in DOCUMENT_VERSIONS and preview_enabled():
+        audit = plan.get("labor92_check") or {}
+        details = []
+        if plan.get("incomplete_items"):
+            details.append(f'Partial cost · Items with missing components: {len(plan["incomplete_items"])}')
+        if plan.get("review_pending"):
+            details.append(f'{len(plan["review_pending"])} items with unresolved checks')
+        if plan.get("uncosted_items"):
+            details.append(f'{len(plan["uncosted_items"])} items without a cost')
+        if audit.get("scope") == "original_calculation":
+            details.append("Checks apply to the original calculation")
+        if audit.get("unpriced"):
+            details.append(f'{audit["unpriced"]} unpriced requirements at calculation')
+        if details:
+            st.caption(" · ".join(details))
     _prefetch_completed_object_details(estimate_id=estimate_id, company_id=str(company_id or ""), data=data)
     data = _with_object_navigation_readiness(data, estimate_id)
     _render_pricing_table(data, estimate_id=estimate_id, run_id=run_id, company_id=company_id, header_slots=header_slots)

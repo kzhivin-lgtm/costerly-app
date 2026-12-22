@@ -18,16 +18,25 @@ def amount(m):
     return max(1, m["qty"])
 
 
-def split(children, axis, span):
-    used = sum(c["sizes"].get(axis, 0)*amount(c) for c in children)
-    remaining = sum(amount(c) for c in children if not c["sizes"].get(axis))
+def split(children, axis, span, *, tiers=None):
+    used = remaining = 0
+    for c in children:
+        # Repeated side-by-side leaves occupy just one vertical level.
+        count = amount(c) if tiers is None else 1
+        size = c["sizes"].get(axis) or (tiers or {}).get(c["ref"])
+        if size:
+            used += size * count
+        else:
+            remaining += count
     return (span - used) / remaining if remaining and span > used else span
 
 
 def bays(children, by_kind, kind, flags, inside, divider):
     """Keep vertical tiers independent. A shared upright occupies space only once."""
     zones = by_kind["zone"]
-    if kind == "stack" or (len(zones) > 1 and all("h" in c["sizes"] and "w" not in c["sizes"] for c in zones)):
+    heights = sum("h" in c["sizes"] for c in zones)
+    if kind == "stack" or (len(zones) > 1 and heights and not any("w" in c["sizes"] for c in zones)
+                           and (heights == len(zones) or "partitioned" not in flags)):
         return [], 0, 0
     banks = [c for c in children if c["kind"] in {"stack", "zone"}
              and any(d["kind"] == "drawer" for d in c["children"])]
@@ -59,48 +68,86 @@ def subtract_openings(shape, member, openings, members, gaps):
             gaps.append(dict(element=member["ref"], reason="Unresolved opening"))
 
 
-def face_spans(leaves, parent, members, pack, width, height):
-    """Choose a measured span for a facade row using its projection in one plane.
+def projection(m):
+    """Upright coordinates local to one view. Prefer the contour over a box."""
+    if m["path"]:
+        xs, ys = zip(*m["path"])
+        return m["path_view"], (min(xs), min(ys), max(xs), max(ys))
+    for mark in m["marks"]:
+        if len(mark["box"]) == 4:
+            return mark["view"], mark["box"]
+    return None, ()
 
-    The row may traverse more than one body. No role or quantity depends on this
-    refinement. Keep explicit widths and use the local clear span if unlocated.
-    """
-    if not height or not leaves or any(amount(c) != 1 or not c["path"] or c["sizes"].get("w") for c in leaves):
-        return {}
-    view = leaves[0]["path_view"]
-    if any(c["path_view"] != view for c in leaves):
-        return {}
-    frame = next((im["front"] for im in pack["media"] if im["view"] == view), None)
-    if not frame:
-        return {}
-    ratio = frame["size"][0] / frame["size"][1]
-    spans = []
+
+def tier_heights(leaves, boxes):
+    """Share a measured height across a continuous tier. A local recess stays local."""
+    heights = {}
     for c in leaves:
-        xs, ys = zip(*c["path"])
-        spans.append((min(xs), max(xs), max(ys) - min(ys), c["ref"]))
-    spans.sort()
-    if not max(s[2] for s in spans) or any(a[1] > b[0] for a, b in zip(spans, spans[1:])):
+        if "h" not in c["sizes"]:
+            continue
+        _, top, _, bottom = boxes[c["ref"]]
+        peers = {key: (a, b) for key, (_, a, _, b) in boxes.items() if a < bottom and b > top}
+        if all(edges == (top, bottom) for edges in peers.values()):
+            heights.update(dict.fromkeys(peers, c["sizes"]["h"]))
+    return heights
+
+
+def face_layout(leaves, host, members, pack, width, height):
+    """Divide each measured span only among neighbours at the same level."""
+    if not leaves:
         return {}
-    pixels = spans[-1][1] - spans[0][0]
-    if not pixels:
+    locations = [projection(c) for c in leaves]
+    view = locations[0][0]
+    if not view or any(v != view or b[2] <= b[0] or b[3] <= b[1] for v, b in locations):
         return {}
-    estimate = height*ratio*pixels / max(s[2] for s in spans)
-    partitions = [width]
-    while parent:
-        node = members[parent]
-        widths = [c["sizes"].get("w", 0) for c in node["children"] if c["kind"] == "case"]
-        if (len(widths) > 1 and all(widths) and node["kind"] in {"assembly", "run"}
-                and abs(sum(widths) - estimate) < abs(sum(partitions) - estimate)):
-            partitions = widths
-        parent = node["parent"]
-    if len(partitions) == 1:
-        return {}
-    groups = defaultdict(list)
-    for x, y, _, ref in spans:
-        center = ((x + y) / 2 - spans[0][0])*sum(partitions) / pixels
-        column = next(i for i in range(len(partitions)) if center <= sum(partitions[:i + 1]))
-        groups[column].append(ref)
-    return {key: partitions[i] / len(group) for i, group in groups.items() for key in group}
+    boxes = {c["ref"]: b for c, (_, b) in zip(leaves, locations)}
+    left, top = min(b[0] for b in boxes.values()), min(b[1] for b in boxes.values())
+    right, bottom = max(b[2] for b in boxes.values()), max(b[3] for b in boxes.values())
+
+    # A facade can span adjoining shells. Use the projection to choose between
+    # measured spans, never as a source of new millimetre dimensions.
+    spans = [width]
+    frame = next((im.get("front") for im in pack["media"] if im["view"] == view), None)
+    if frame and height:
+        fw, fh = frame["size"]
+        estimate = height * fw / fh * (right - left) / (bottom - top)
+        node = host
+        while node:
+            cases = []
+            if node["kind"] in {"assembly", "run"}:
+                cases = [c for c in node["children"] if c["kind"] == "case"]
+            elif node.get("adjacent"):
+                cases = [node] + [members[key] for key in node["adjacent"]]
+                positions = [projection(c) for c in cases]
+                if all(v == view for v, _ in positions):
+                    cases.sort(key=lambda c: projection(c)[1][0])
+                else:
+                    cases = []
+            widths = [c["sizes"].get("w") for c in cases]
+            if len(widths) > 1 and all(widths) and abs(sum(widths) - estimate) < abs(sum(spans) - estimate):
+                spans = widths
+            node = members.get(node["parent"])
+
+    # A horizontal cut through a row sees each column once, including a tall
+    # neighbour that continues into the row below.
+    columns = defaultdict(list)
+    for c in leaves:
+        x0, _, x1, _ = boxes[c["ref"]]
+        x = ((x0 + x1) / 2 - left) * sum(spans) / (right - left)
+        index = next(i for i in range(len(spans)) if x <= sum(spans[:i+1]))
+        columns[index].append(c)
+
+    tiers = tier_heights(leaves, boxes)
+    result = {}
+    for index, group in columns.items():
+        for c in group:
+            key = c["ref"]
+            x0, y0, x1, y1 = boxes[key]
+            row = [p for p in group if boxes[p["ref"]][1] <= (y0 + y1) / 2 < boxes[p["ref"]][3]]
+            column = [p for p in group if boxes[p["ref"]][0] <= (x0 + x1) / 2 < boxes[p["ref"]][2]]
+            rise = tiers.get(key) or split(column, "h", height, tiers=tiers)
+            result[key] = split(row, "w", spans[index]), rise
+    return result
 
 
 def solve(doc, front, route, pack, shared):
@@ -152,6 +199,10 @@ def solve(doc, front, route, pack, shared):
         for child in children:
             by_kind[child["kind"]].append(child)
         explicit = set(by_kind) | set(incoming.get("explicit", {}))
+        if m.get("partial_back"):
+            explicit.add("back")
+        if m.get("shared_back"):
+            links[ref]["status"] = "shared_back"
         if owner in shared and shared[owner]["explicit"].get(k, oid) != oid:
             links[ref]["status"] = "shared"
             return
@@ -259,7 +310,7 @@ def solve(doc, front, route, pack, shared):
             if "includes_slides" in flags:
                 cuts[-1]["includes"] = {fitting_role("slide", k): 2}
                 counts[block][fitting_role("slide", k)] += 2*qty
-        elif k not in GROUPS and k != "case":
+        elif k not in GROUPS and k != "case" and not m.get("shared_back"):
             role = ROLES.get(k, k)
             if k == "door":
                 if "fixed" in flags:
@@ -312,13 +363,15 @@ def solve(doc, front, route, pack, shared):
             across = [c for c in children if c["kind"] not in FITTINGS]
         rows = children if k == "stack" else by_kind["drawer"]
         opening = split(across, "w", w)
-        leaf = split(leaves, "w", w)
-        spans = face_spans(leaves, owner, members, pack, w, h)
+        leaf = w if k == "stack" else split(leaves, "w", w)
+        layout = face_layout(leaves, m, members, pack, w, h)
         rise = split(rows, "h", h)
         for c in children:
             ck = c["kind"]
-            span = spans.get(c["ref"], leaf) if ck in FACES else w
+            span = leaf if ck in FACES else w
             height = rise if k == "stack" or ck == "drawer" else h
+            if c["ref"] in layout:
+                span, height = layout[c["ref"]]
             if ck == "zone" and not across and k != "stack":
                 height = h - sum(x["sizes"].get("h", 0)*amount(x) for x in zones if x is not c)
             clear = inside

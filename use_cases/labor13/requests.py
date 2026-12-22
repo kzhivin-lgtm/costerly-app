@@ -79,17 +79,24 @@ includes_slides, integral_front, no_back, no_top, no_bottom, left, right, partit
 exposed_left, exposed_right, exposed_bottom, monolithic, top_only, recess, layers:N (explicit sheet count only).
 Use monolithic only when the document explicitly calls for a single solid piece. A profile above
 40 mm on natural stone is built up by default. Report the height in profile and reuse the matching stock.
-Cases with doors always include a back. For a case without doors, including open shelving, look
-specifically for a rear opening. Use no_back only for a stated absence or a clear view through the
-case to the space behind it. Open fronts, missing rear views and uncertainty all keep the back.
-Match grain, colour or hatching behind shelves to the finish key. Treat a continuous rear surface
-as one finished back across zones. Describe a separate panel only for a distinct physical layer.
-Use the actual backed spans for a partly open rear. Loose shelves alone do not form a case.
+One case has ONE common back across its zones. Seeing it in multiple openings adds no panels.
+Keep the implicit back unless a distinct specification requires a back directly on the case (xy).
+Cases with doors always have a back. Otherwise use no_back only for stated absence or a clear view
+through the rear. For a partial back specify its actual spans. Loose shelves alone do not form a case.
+Keep the case bottom unless a note or view clearly shows an open underside. A gap below a suspended
+case or a separate item underneath does not imply no_bottom.
 Place wall_hung only on the body actually suspended. Keep floor-supported members separate.
 Use includes_slides for an explicitly inclusive purchased set. A movable shelf normally has a carrier
 and a pair of runners. Keep its panel material separate from the metal mechanism.
 Place a more specific feature on the affected member. Keep opening method independent of size.
 
+Materials & Finishes
+Read material and finish legends, notes, swatches and callouts across the relevant sheets first.
+Apply each instruction to the named item, section, part or face only. A local shelf finish stays
+on the shelves. A whole-case finish covers its visible surfaces unless locally overridden.
+Match grain, colour, hatching and patterns across views, including surfaces behind open shelves.
+Plain beige or brown alone does not establish wood. Clear grain without a named material suggests
+veneer on a compatible board. Preserve the stated base. Use solid wood only when specified.
 Assign a stock to EVERY member in this response. Define short stock keys once with material, base if
 applicable, visible finish including species and colour, explicit stock thickness in mm or 0, and origin
 specified, inherited or fallback. Use a shared key for the same compatible stock. Reuse the applicable
@@ -98,9 +105,7 @@ means the parent's resolved stock only. Include default keys body, face, back, i
 different finishes apply to future members. Material vocabulary: mdf, veneered_mdf, acrylic_one_sided,
 acrylic_two_sided, plywood, laminated_plywood, ldsp, solid_wood, sandwich, glass, mirror, metal, stone,
 marble, granite, quartzite, limestone, travertine, engineered_stone, hardware or a specific other material.
-Veneer is a facing, not solid wood. Preserve explicit substrates. A visible back may share the finish
-while using a thinner board. Hardware receives a fitting specification. Apply material callouts at
-their actual scope, including when outside a view. Preserve local exceptions.
+A visible back may share the finish while using a thinner board. Hardware receives a fitting specification.
 
 For sizes put one row per marked measurement. Use the axis w (width), h (height), d (depth), l (finished
 length), b (finished breadth), t (stock thickness), profile (built height), dia, r, ri, angle (degrees),
@@ -108,11 +113,13 @@ or developed (flat length). Give mm in millimetres and its reading ID when avail
 yourself where OCR is absent. Never infer one axis from the kind. State the member plane xy, xz, yz
 (width-height, width-depth, depth-height), or local for l,b. Use form box, rect, disk, ring, arc,
 sector, outline, path or piece. Record the outer span and local member measurements separately.
-For a repeated member sizes describe ONE piece. Put a combined span only on its parent. Keep separate
-levels of doors in separate zones, with one common stack for vertical levels. A perpendicular zone
-uses local w across its opening and d going inside. Apply a finish sample to the members it specifies.
-Distinguish a finished shelf from its supporting case. For path use an open polyline, its measured
-extents and plane, or its developed length. A recess belongs to its affected leaf only. Omit shelf
+For a repeated member sizes describe ONE piece. Put a combined span only on its parent. Put adjacent
+cases under their common run. Keep facade rows distinct. Levels above one another share the same
+width even when a height is missing. Use stack for vertical levels. Connect fields to their measured
+horizontal spans. A perpendicular zone uses local w across its opening and d going inside.
+For path use an open polyline, its measured
+extents and plane, or its developed length. A recess and its shortened height belong only to the
+affected leaf. Keep the full tier height on the parent. Omit shelf
 width or face height if only the containing opening was measured. Identify every repeated internal member.
 An opening is not the dimension of its insert. A deep edge or overall profile is not sheet thickness.
 Use appearances for visible members, including bodies, linked to their original views."""
@@ -129,8 +136,8 @@ matching leaf. Motion is hinged, sliding, lift_up, fixed, push or empty. A short
 not prove a lift. Use features for visible opening, handle, handleless, mounting or support properties.
 Use qty 0 for a mechanism with no stated count. Do not repeat a fitting as a feature and as a child.
 Distinguish projections, panels, openings and adjoining items. Search interiors as well as facades.
-Report only positive detections. Never infer missing backs. Keep a shared frame and back on their
-case, once across all zones. Report suspension only on the actual hanging body.
+Report only positive detections. Never infer missing backs or bottoms. Keep the shared back on its
+case once, even when visible in several zones. Report suspension only on the actual hanging body.
 Return observations [] when none. No description, geometry or stock
 selection. The labelled image repeats the clean image. IDs belong to one view only."""
 

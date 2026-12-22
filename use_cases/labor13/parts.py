@@ -45,6 +45,10 @@ def issue(geometry, doc):
         if link["status"] != "pending":
             link["status"] = "pending" if p["missing_dimensions"] else "represented"
 
+    for link in links.values():
+        if link["status"] == "shared_back":
+            link["part_ids"] = [p["part_id"] for p in panels[link["block_id"]] if p["role"] == "carcass_back"]
+
     units = []
     for b in blocks:
         rows = panels[b["id"]]
