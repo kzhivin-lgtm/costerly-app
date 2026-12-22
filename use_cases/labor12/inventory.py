@@ -11,6 +11,27 @@ PANELS = dict(side="carcass_side", top="carcass_top", bottom="carcass_bottom", b
               fixed_panel="fixed_panel", panel="panel", drawer_front="drawer_front", worktop="tabletop",
               slab="platform_slab", plinth="plinth_visible_run", glass="glass_panel",
               mirror="mirror_glass", frame="frame", other="other")
+STONE_PROFILE_MM = 40  # Preliminary build-up convention, overridden by a specified solid member.
+HORIZONTAL = {"top", "bottom", "worktop", "slab", "shelf", "tray"}
+SPATIAL = {"case", "bay", "group", "opening", "drawer", "worktop", "slab"}
+
+
+def member_dimensions(e):
+    """Spatial assemblies have three extents. Cut sheets have two, plus stock thickness."""
+    mm = [positive(x) for x in e["mm"]]
+    k = e["kind"]
+    if len(mm) == 3 and k not in SPATIAL:
+        across, along, t = mm
+        if k in ("side","divider"):
+            return None, along, across, t
+        if k in HORIZONTAL:
+            return across, None, along, t
+        return across, along, None, t
+    w,h,d,t = (mm + [None]*4)[:4]
+    # A thickness entered as a spatial axis cannot also be the side's depth.
+    if k in ("side","divider") and w and (not d or d == t):
+        d = w
+    return w,h,d,t
 
 
 def positive(n):
@@ -22,17 +43,25 @@ def clear(span, allowance):
 
 
 def face_size(e, peers, width, height):
-    """A missing leaf size divides the span. A crop is never a presence test."""
-    n = positive(e["quantity"]) or 1
-    boxes = [p["box"] for p in peers]
-    if (len(peers)>1 and e["view"] and all(p["view"]==e["view"] for p in peers)
-            and all(len(b)==4 and b[2]>b[0] and b[3]>b[1] for b in boxes)):
-        x,y,r,b = e["box"]
-        dx = max(v[2] for v in boxes)-min(v[0] for v in boxes)
-        dy = max(v[3] for v in boxes)-min(v[1] for v in boxes)
-        return width and width*(r-x)/dx/n, height and height*(b-y)/dy
-    leaves = sum(positive(p["quantity"]) or 1 for p in peers)
-    return width and width/leaves, height
+    """Divide only the remaining span of one local level, once per physical leaf."""
+    known, missing = 0, []
+    for peer in peers:
+        span = member_dimensions(peer)[0]
+        if span:
+            known += span * (positive(peer["quantity"]) or 1)
+        else:
+            missing.append(peer)
+    available = clear(width,known)
+    if not available or not missing or member_dimensions(e)[0]:
+        return None, height
+    # Boxes describe one leaf. Ignore gaps and outer margins when splitting a span.
+    proportional = e["view"] and all(
+        p["view"] == e["view"] and len(p["box"]) == 4 and p["box"][2] > p["box"][0]
+        for p in missing)
+    def weight(p):
+        return p["box"][2]-p["box"][0] if proportional else 1
+    total = sum(weight(p)*(positive(p["quantity"]) or 1) for p in missing)
+    return available * weight(e) / total, height
 
 
 def inventory(raw, observations, pack, common=None):
@@ -76,7 +105,7 @@ def inventory(raw, observations, pack, common=None):
     for i, obs in enumerate(observations):
         if i not in covered:
             gap(f"Front {i}", f"Unassigned observation: {obs['role']} {obs['cue']}")
-            gaps[-1].update(quantity=obs["count"] or None,view=obs["view"],box=obs["box"])
+            gaps[-1].update(quantity=obs.get("count", 1) or None,view=obs["view"],box=obs["box"])
     for ref, e in elements.items():
         parent = e["parent"]
         if parent and parent not in elements:
@@ -117,12 +146,24 @@ def inventory(raw, observations, pack, common=None):
                 source.append(key)
         source = list(dict.fromkeys(source))
         pw, ph, pd, pt = parent_size
-        mm = [positive(x) for x in (e["mm"] + [0]*4)[:4]]
-        if len(e["mm"]) != 4 or any(x < 0 for x in e["mm"]):
+        mm = member_dimensions(e)
+        if len(e["mm"]) not in (3,4) or (k in SPATIAL and len(e["mm"])!=4) or any(x < 0 for x in e["mm"]):
             gap(ref, "Incomplete or invalid dimension tuple")
         w, h, d, t = mm
+        features = set(e.get("features", ()))
         stock, finish = material if e["stock"] == "inherit" else (e["stock"], "")
         finish = e["material"] or finish
+        surface = next((s for s in ("veneer","acrylic_one_sided","acrylic_two_sided") if s in features), None)
+        if surface:
+            finished = "veneered_mdf" if surface=="veneer" else surface
+            if e["stock"] in ("unknown","inherit","mdf",finished):
+                if stock not in ("mdf",finished):
+                    gap(ref, f"Assumed MDF base for specified {surface} finish")
+                stock = finished
+            else:
+                # Preserve the named combination as one quote. Never buy the bare substrate.
+                stock = f"{surface}_on_{stock}"
+                gap(ref, f"Specified {stock} needs a composite board quote")
         if k in ("mirror", "glass") and e["stock"] in ("unknown", "inherit"):
             stock = k
         default_t = {"veneered_mdf":18, "glass":6, "mirror":5, "stone":None,
@@ -130,6 +171,16 @@ def inventory(raw, observations, pack, common=None):
         thickness = t or default_t
         shell = pt or 17
         width, height, depth = w or pw, h or ph, d or pd
+        stone = stock in ("stone","engineered_stone")
+        profile = max(h or 0,t or 0) if k in ("slab","worktop") else t
+        built = stone and k in PANELS and (profile or 0)>STONE_PROFILE_MM and "solid_stone" not in features
+        if built:
+            thickness = t if t and t<=STONE_PROFILE_MM else None
+            if k in ("slab","worktop"):
+                height = profile
+            gap(ref, f"Estimated built-up stone profile {profile:g} mm. Top and stated exposed faces only.")
+        elif stone and k in ("slab","worktop") and not t and "solid_stone" in features:
+            thickness = h
         if k == "case":
             shell = thickness or 17
             if not depth:
@@ -150,7 +201,7 @@ def inventory(raw, observations, pack, common=None):
         shared_owner = common.get(parents[ref],{}).get("explicit",{}).get(k)
         start = len(parts)
 
-        def emit(role, number=1, size=(), board=None, hint=None):
+        def emit(role, number=1, size=(), board=None, hint=None, label=None):
             def dimension(x):
                 if not x:
                     return dict(mm=None, basis="unresolved", refs=source)
@@ -162,7 +213,7 @@ def inventory(raw, observations, pack, common=None):
             if missing:
                 gap(ref, f"{role} missing {', '.join(missing)}")
             counts[role] += repeat*number
-            parts.append(dict(role=role, element_id=ref, block_id=block, owner_id=block, name=e["name"],
+            parts.append(dict(role=role, element_id=ref, block_id=block, owner_id=block, name=label or e["name"],
                               quantity=repeat*number, quantity_pending=bool(pending), dimensions=dims,
                               stock=stock if board is None else board, material_hint=finish if hint is None else hint,
                               missing_dimensions=missing, owner_source_refs=source, note=e["note"],
@@ -171,6 +222,9 @@ def inventory(raw, observations, pack, common=None):
         inside = clear(width, 2*shell)
         bay_ids = [c for c in children[ref] if elements[c]["kind"]=="bay"]
         bays = sum(count(elements[c]) for c in bay_ids)
+        # Full-width levels have no space for another bay beside them.
+        stacked = bool(width and len(bay_ids)>1 and
+                       all(member_dimensions(elements[c])[0]==width for c in bay_ids))
         if shared_owner and shared_owner != pack["card"]["object_id"]:
             links[ref].update(shell_owner=shared_owner)
         elif k == "case":
@@ -186,7 +240,7 @@ def inventory(raw, observations, pack, common=None):
                     emit("carcass_"+role, 1, (inside, depth, shell))
             if "back" not in direct:
                 emit("carcass_back", 1, (height, width, 5), "mdf", "Backing")
-            if bays > 1 and "divider" not in direct:
+            if bays > 1 and not stacked and "divider" not in direct:
                 emit("carcass_divider", bays-1, (clear(height,2*shell), depth, shell))
         elif k in ("bay","group","opening"):
             if not children[ref] and k != "opening":
@@ -199,6 +253,10 @@ def inventory(raw, observations, pack, common=None):
                 peers = [elements[c] for c in children[parents[ref]]
                          if elements[c]["kind"] in ("door","fixed_panel")]
                 fw,fh = face_size(e,peers,pw,ph)
+                if not h and "opening" in direct:
+                    recess = max(member_dimensions(elements[c])[1] or 0 for c in children[ref]
+                                 if elements[c]["kind"]=="opening")
+                    fh = clear(fh,recess)
                 width, height = w or fw, h or fh
                 gap(ref,"Provisional face size from enclosing span")
             emit(role, 1, (height, width, thickness))
@@ -247,6 +305,17 @@ def inventory(raw, observations, pack, common=None):
             else:
                 size = (width,h if k=="plinth" else height)
             emit(role, 1, (*size, thickness))
+            if built:
+                length, breadth = size
+                for edge, span in (("front",length),("back",length),("left",breadth),("right",breadth)):
+                    if "exposed_"+edge in features:
+                        emit("stone_return", size=(span,profile,thickness), label=f"{e['name']} {edge}")
+                if "exposed_bottom" in features:
+                    emit("stone_underside", size=(length,breadth,thickness), label=f"{e['name']} underside")
+        if (("wall_hung" in features or common.get(ref,{}).get("wall_hung")) and "mount" not in direct
+                and common.get(ref,{}).get("owner",pack["card"]["object_id"])==pack["card"]["object_id"]):
+            emit("mounting_kit", board="hardware", hint="Suspension kit", label="Suspension kit")
+            gap(ref, "One provisional suspension kit per wall-hung body")
         given, missing = 0, 0
         for c in bay_ids:
             bay = elements[c]
@@ -256,7 +325,7 @@ def inventory(raw, observations, pack, common=None):
             else:
                 missing += count(bay)
         split = clear(width,given)/missing if missing and clear(width,given) else None
-        if width and given > width and all(not elements[c]["mm"][2:3] or not elements[c]["mm"][2]
+        if width and given > width and not stacked and all(not elements[c]["mm"][2:3] or not elements[c]["mm"][2]
                                            or elements[c]["mm"][2]==depth for c in bay_ids):
             gap(ref, "Specified bays exceed parent width")
         for c in children[ref]:

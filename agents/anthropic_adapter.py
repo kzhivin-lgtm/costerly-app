@@ -11084,7 +11084,19 @@ def run_anthropic_detection_visual_registry_agent(
         candidate_regions,
     ) if mistral_anchor_admission_active else ""
     proposal_prompt_with_anchor_contract = load_detection_v5_proposal_prompt(count_page_coverage=ordinary_haiku_discovery)
-    if detection_version.DETECTION_1120:
+    if detection_version.DETECTION_1121:
+        proposal_prompt_with_anchor_contract += (
+            "\nKeep a view's own caption in its evidence envelope. "
+            "Read the heading, caption, callouts and graphic together in any language. "
+            "When a swatch, reference photo, rendering or sketch illustrates only a finish, "
+            "colour, profile or texture for another item, record it as document_context, "
+            "even when isolated or shown at large scale. Include the words 'finish specification' "
+            "in visual_description and preserve the original caption, product code and named "
+            "target where shown. Keep it out of product hypotheses. Shared finish alone "
+            "does not connect items. Keep views of the actual assembly, fabricated panels, "
+            "dimensioned components and samples explicitly ordered for manufacture as object_evidence."
+        )
+    elif detection_version.DETECTION_1120:
         proposal_prompt_with_anchor_contract += (
             "\nKeep a view's own caption in its evidence envelope. "
             "A finish legend showing only swatches and names is document_context. "

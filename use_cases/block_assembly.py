@@ -4,6 +4,8 @@ from collections import Counter, defaultdict
 from decimal import Decimal, ROUND_HALF_UP
 from math import isfinite
 
+from use_cases.labor12 import INVENTORY_VERSIONS
+
 
 ACTIVE_MINUTES = {
     "kit_handling": 2, "carcass": 14, "back": 4, "fixed_panel_or_shelf": 4,
@@ -145,7 +147,7 @@ def calculate_block_assembly(parts_report, *, object_id):
     """Keep Block ownership and distinguish confirmed counts from unpriced work."""
     source = parts_report["objects"][object_id]
     common_roles = set()
-    work = (_issued_operations(source) if parts_report.get("estimation_version")=="labor12"
+    work = (_issued_operations(source) if parts_report.get("estimation_version") in INVENTORY_VERSIONS
             else _legacy_operations(source,common_roles))
     blocks = []
     for block_id, operations, issues in work:

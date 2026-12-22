@@ -7,6 +7,7 @@ import logging
 from threading import Event, RLock
 from typing import Mapping, NamedTuple
 
+from use_cases.labor12 import INVENTORY_VERSIONS
 from use_cases.labor9 import DOCUMENT_VERSIONS, RECHECK_VERSIONS, REVIEW_VERSIONS, preview_enabled
 from use_cases.estimation import start_estimation_for_run
 from use_cases.rfq_processing import apply_file_review_edits, save_file_review_run_metadata
@@ -144,7 +145,7 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
         if plan["calculation_version"] in REVIEW_VERSIONS:
             plan["incomplete_items"] = [oid for oid,obj in parts_report["objects"].items()
                                         if not obj.get("composition_check",{}).get("complete",True)]
-            if plan["calculation_version"] == "labor12":
+            if plan["calculation_version"] in INVENTORY_VERSIONS:
                 plan["review_pending"] = [oid for oid,item in plan["parts_check"].items() if item["issues"]]
                 plan["incomplete_items"] = [oid for oid,obj in parts_report["objects"].items()
                     if not obj["parts"] and obj["inventory_issues"] or any(
@@ -201,7 +202,7 @@ def _build_and_persist_material_plan(*, client, estimate_id, company_id, parts_r
                                     **({"protected_approval_objects": protected_approval_objects}
                                        if protected_approval_objects is not None else {}))
     if check_document:
-        if snapshot["calculation_version"] == "labor12":
+        if snapshot["calculation_version"] in INVENTORY_VERSIONS:
             from use_cases.labor12.settlement import reconcile
         else:
             from use_cases.labor9.labor91.document import reconcile
@@ -323,7 +324,7 @@ def _recalculate_edited_material_lines(
         if Decimal(str(quantities[oid])) % 1 or Decimal(str(prior_quantities[oid])) % 1
     }
     quantity_facts = {}
-    if saved.get("calculation_version") == "labor12":
+    if saved.get("calculation_version") in INVENTORY_VERSIONS:
         from use_cases.labor12.demand import whole_order
         quantity_facts = {oid:whole_order(saved["parts_check"][oid],quantities[oid],ratios[oid])
                           for oid in ratios.keys()-fractional_changes.keys()}
@@ -335,7 +336,7 @@ def _recalculate_edited_material_lines(
             parts_report=report, input_rows=input_rows,
             catalog_context=build_estimation_material_context(client, company_id, parts_report=report),
             object_ids=fractional_changes.keys(),
-            **({"front_panel_choices":saved.get("front_panel_choices")} if report.get("estimation_version")=="labor12" else {}),
+            **({"front_panel_choices":saved.get("front_panel_choices")} if report.get("estimation_version") in INVENTORY_VERSIONS else {}),
         ))
     changed_stock = set(norm_keys)
     for line in saved["lines"]:

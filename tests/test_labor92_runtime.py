@@ -112,13 +112,13 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     events, requests = [], []
     artifact = tmp_path/"saved"
     raw = dict(elements=[dict(ref="A",parent="",kind="case",name="Case",quantity=1,
-        mm=[900,1200,400,17],stock="plywood",material="",motion="fixed",front=[0],
+        mm=[900,1200,400,17],stock="plywood",material="",features=[],motion="fixed",front=[0],
         view="v1",box=[10,20,980,980],refs=[],note="")],context=[],issues=[],shared=[])
     def invoke(stage,body,validate):
         requests.append(stage)
         assert "OTHER_LABEL" not in str(body)
         if "front:" in stage:
-            return validate(dict(observations=[dict(view="v1",role="case",box=[10,20,980,980],count=1,cue="")]))
+            return validate(dict(observations=[dict(view="v1",role="case",box=[10,20,980,980],contour="",cue="")]))
         return validate(raw)
     monkeypatch.setattr(pc,"_request_provider",lambda *a,**kw:invoke)
     monkeypatch.setattr(pc,"_reports",lambda *a:events[-1:])
@@ -132,10 +132,10 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor12" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor12.1" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
     assert "local_replay" not in report and report["overlay_revision"]
-    assert events[0]["prompt_version"] == "labor12"
+    assert events[0]["prompt_version"] == "labor12.1"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))

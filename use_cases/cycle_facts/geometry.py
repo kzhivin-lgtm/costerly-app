@@ -247,6 +247,25 @@ def _extract_native_geometry(page, paths, r, detection_frame=None):
     return pix, v, {"x": margin_x, "y": margin_y}
 
 
+def native_contours(page, paths, crop, pixels, lines, edge_margin_px):
+    """Return the neutral outlines used by Front and the source geometry archive."""
+    # CAD pen weight is presentation, including zero-width hairlines.
+    # Keep thin closed boundaries; validate their geometry below.
+    from tools.estimation_annotation_geometry import annotation_geometry
+    text_regions, terminals = annotation_context(page, paths, crop, pixels)
+    annotations, excluded = annotation_geometry(lines, text_regions=text_regions, terminals=terminals)
+    segments = [(a, b) for i, (a, b, _width, color, _) in enumerate(lines)
+                if color == (0., 0., 0.) and i not in excluded]
+    margin_x, margin_y = edge_margin_px["x"], edge_margin_px["y"]
+    faces = [(area, polygon) for area, polygon in planar_faces(segments, .75) if area >= 500
+             and all(-margin_x <= x <= pixels.width + margin_x and -margin_y <= y <= pixels.height + margin_y
+                     for x, y in polygon)]
+    faces.sort(key=lambda row: (bounds(row[1])[1], bounds(row[1])[0], row[0]))
+    candidates = [{"id": f"C{i:02}", "area": round(area, 1), "polygon": polygon, "bbox": bounds(polygon)}
+                  for i, (area, polygon) in enumerate(faces, 1)]
+    return candidates, annotations, len(excluded), len(segments)
+
+
 def extract_islands(source_pdf, detection, geometry, key, *, allow_raster=False):
     """Produce geometry without labels, expected groups, or prior Analyze outputs."""
     crop_dir = geometry / "full"
@@ -269,20 +288,8 @@ def extract_islands(source_pdf, detection, geometry, key, *, allow_raster=False)
             pixels, lines, edge_margin_px = _extract_native_geometry(page, paths_by_page[page_number], crop, frame)
             number = len(views) + 1
             pixels.save(crop_dir / f"{key}-{number:02}.png")
-            # CAD pen weight is presentation, including zero-width hairlines.
-            # Keep thin closed boundaries; validate their geometry below.
-            from tools.estimation_annotation_geometry import annotation_geometry
-            text_regions, terminals = annotation_context(page, paths_by_page[page_number], crop, pixels)
-            annotations, excluded = annotation_geometry(lines, text_regions=text_regions, terminals=terminals)
-            segments = [(a, b) for i, (a, b, _width, color, _) in enumerate(lines)
-                        if color == (0., 0., 0.) and i not in excluded]
-            margin_x, margin_y = edge_margin_px["x"], edge_margin_px["y"]
-            faces = [(area, polygon) for area, polygon in planar_faces(segments, .75) if area >= 500
-                     and all(-margin_x <= x <= pixels.width + margin_x and -margin_y <= y <= pixels.height + margin_y
-                             for x, y in polygon)]
-            faces.sort(key=lambda row: (bounds(row[1])[1], bounds(row[1])[0], row[0]))
-            candidates = [{"id": f"C{i:02}", "area": round(area, 1), "polygon": polygon, "bbox": bounds(polygon)}
-                          for i, (area, polygon) in enumerate(faces, 1)]
+            candidates, annotations, excluded_count, segment_count = native_contours(
+                page, paths_by_page[page_number], crop, pixels, lines, edge_margin_px)
             # Never replace CAD, evidence anchors or the original Detection frame.
             if allow_raster and not candidates and not lines:
                 if page_number not in image_boxes:
@@ -309,8 +316,8 @@ def extract_islands(source_pdf, detection, geometry, key, *, allow_raster=False)
                           "candidates": candidates, "arrows": leaders, "x_marks": x_marks(lines, candidates),
                           "annotation_geometry":annotations,
                           "annotation_audit":{"version":"source_annotation_topology_v1",
-                              "native_segments":len(lines), "excluded_annotation_segments":len(excluded),
-                              "physical_segments":len(segments), "width_is_admission_filter":False}})
+                              "native_segments":len(lines), "excluded_annotation_segments":excluded_count,
+                              "physical_segments":segment_count, "width_is_admission_filter":False}})
     (geometry / "estimation-offline-all-islands-evidence.json").write_text(json.dumps({
         "model_calls": 0, "source_sha256": {key: sha256(source_pdf.read_bytes()).hexdigest()},
         "snap_tolerance_px": .75, "min_contour_area_px2": 500, "documents": {key: views},

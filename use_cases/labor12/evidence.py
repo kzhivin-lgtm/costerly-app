@@ -1,17 +1,21 @@
 """File Review is authoritative for membership. Only transform selected source coordinates."""
 import base64
+import logging
 from collections import Counter, defaultdict
 from io import BytesIO
 from hashlib import sha256
 from math import isfinite
 from pathlib import Path
+from types import SimpleNamespace
 
 import pymupdf
 from PIL import Image, ImageDraw
 
+from use_cases.cycle_facts.geometry import _extract_native_geometry, bounds, native_contours
+from use_cases.cycle_facts.raster_contours import raster_candidates
 from use_cases.cycle_facts.registry import validate_scope
 from use_cases.labor9 import preview_enabled
-from use_cases.estimation_source_images import CONTACT, REFERENCE, measurement_zooms
+from use_cases.estimation_source_images import CONTACT, REFERENCE, contour_map, measurement_zooms
 
 
 def coords(box):
@@ -54,15 +58,52 @@ def render(page, frame, size, angle, rows, overview=False):
     pix = page.get_pixmap(matrix=pymupdf.Matrix(scale,scale).prerotate(angle),clip=clip,
                           colorspace=pymupdf.csRGB,alpha=False)
     image = Image.frombytes("RGB",(pix.width,pix.height),pix.samples)
+    mask(image, rows, frame, angle)
+    return encode(image)
+
+
+def mask(image, rows, frame, angle):
     draw = ImageDraw.Draw(image)
     for obs in rows:
         if private(obs) and obs.get("bbox"):
             box = local_box(coords(obs["bbox"]),frame,angle)
             if box:
                 draw.rectangle([round(x*n/1000) for x,n in zip(box,image.size*2)], fill="white")
+
+
+def encode(image):
     out = BytesIO()
     image.save(out,"PNG")
     return base64.b64encode(out.getvalue()).decode()
+
+
+def front_crop(page, paths, frame, size, angle, rows):
+    """8.13 drawing coordinates. The original masked crop remains available without contours."""
+    crop = [v/n for v,n in zip(frame, size*2)]
+    aspect = (crop[3]-crop[1])*page.rect.height / ((crop[2]-crop[0])*page.rect.width)
+    if 1100**2 * aspect > 5_000_000:
+        return None
+    pix, lines, margin = _extract_native_geometry(page, paths, crop, size)
+    image = Image.frombytes("RGB", (pix.width,pix.height), pix.samples)
+    mask(image, rows, frame, 0)
+    candidates = []
+    # Planar intersection search is quadratic. Dense drawings keep the raster route.
+    if lines and len(lines) <= 1000:
+        candidates, *_ = native_contours(page, paths, crop, pix, lines, margin)
+    if not candidates:
+        candidates = raster_candidates(SimpleNamespace(width=image.width, height=image.height,
+                                                       n=3, samples_mv=image.tobytes()))
+    if not candidates:
+        return None
+    for _ in range(angle//90):
+        for cell in candidates:
+            cell["polygon"] = [(image.height-y, x) for x,y in cell["polygon"]]
+            cell["bbox"] = bounds(cell["polygon"])
+        image = image.transpose(Image.Transpose.ROTATE_270)
+    overlay, visible = contour_map(image, candidates)
+    if visible:
+        return dict(png=encode(image), overlay=base64.b64encode(overlay).decode(),
+                    size=image.size, contours=visible)
 
 
 def prepare(pdf, registry, inputs, company, run):
@@ -110,7 +151,7 @@ def prepare(pdf, registry, inputs, company, run):
             if pg not in blocked:
                 w,h = pages[pg]["width"],pages[pg]["height"]
                 shared[pg].append([oid,v,local_box(coords(views[v]["bbox"]),[0,0,w,h],0)])
-    packs, contexts = {}, {}
+    packs, contexts, paths = {}, {}, {}
     # Build all evidence before paid requests. PyMuPDF stays on the caller thread.
     with pymupdf.open(stream=blob, filetype="pdf") as doc:
         for pg in shared:
@@ -129,7 +170,16 @@ def prepare(pdf, registry, inputs, company, run):
                 rows = observations[pg]
                 angle = orientation(rows) or 0
                 w, h = pages[pg]["width"], pages[pg]["height"]
-                media.append(dict(view=v, page=pg, png=render(page,frame,[w,h],angle,rows)))
+                try:
+                    if pg not in paths:
+                        paths[pg] = page.get_drawings()
+                    front = front_crop(page,paths[pg],frame,[w,h],angle,rows)
+                except (RuntimeError, ValueError, ArithmeticError, OSError) as exc:
+                    # Neutral geometry is optional. Keep the clean crop and labels for both calls.
+                    logging.getLogger(__name__).warning("Front contours unavailable (%s)",type(exc).__name__)
+                    front = None
+                media.append(dict(view=v, page=pg, png=render(page,frame,[w,h],angle,rows),
+                                  front=front))
                 frames[v] = dict(frame=frame, source_size=[w,h], page=pg, rotate=angle)
                 for obs in rows:
                     if v not in obs["view_ids"] or private(obs):

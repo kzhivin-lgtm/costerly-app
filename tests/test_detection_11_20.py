@@ -139,3 +139,48 @@ def test_mistral_configurable_ocr_keeps_the_raw_receipt_and_expands_only_annotat
     assert raw == result["raw_response"] == saved
     decoded = json.loads(result["pages"][0]["images"][0]["image_annotation"])
     assert decoded == {"literal_items":[{"text":"100","category":"dimension","bbox_1000":None}]}
+
+
+@pytest.mark.parametrize("sparse", [False,True])
+def test_1121_changes_only_discovery_prompt_in_both_routes(monkeypatch,sparse):
+    class Captured(Exception):
+        pass
+    calls=[]
+    def capture(client, **kw):
+        calls.append(kw)
+        raise Captured
+    monkeypatch.setattr(adapter,"get_anthropic_client",lambda:object())
+    monkeypatch.setattr(adapter,"create_claude_message_streamed",capture)
+    monkeypatch.setattr(adapter,"DETECTION_1117",True)
+    package = {"pages":[{"page_number":1,"blocks":[{
+        "type":"image","content":"elevation","top_left_x":10,"top_left_y":20,
+        "bottom_right_x":480,"bottom_right_y":350}]}]} if sparse else None
+    for active in (False,True):
+        monkeypatch.setattr(detection_version,"DETECTION_1121",active)
+        with pytest.raises(Captured):
+            adapter.run_anthropic_detection_visual_registry_agent(
+                file_name="drawing.pdf", company_id="001",file_bytes=b"pdf",
+                regions=[],page_images=[b"page"],ocr_package=deepcopy(package),
+                model="claude-sonnet-4-6" if sparse else "claude-haiku-5-5",
+                document_category="ada_sparse_multi_object" if sparse else "ordinary_object_set",
+                mistral_anchor_admission=sparse)
+    before,after = calls
+    old = before.pop("system")[0]["text"]
+    new = after.pop("system")[0]["text"]
+    assert "finish legend showing only swatches" in old
+    assert "finish specification" in new and "explicitly ordered" in new and "document_context" in new
+    assert ("MISTRAL ANCHOR ADMISSION" in new)==sparse
+    assert before==after
+    assert compact_json.prepare(after)[1]
+
+
+def test_finish_specification_context_keeps_source_words_and_target():
+    from agents.detection_view_text import annotation_regions
+    box = dict(top_left_x=30,top_left_y=20,bottom_right_x=200,bottom_right_y=90)
+    group = dict(group_id="S",page_number=1,bbox=box,representation_kind="material_sample",
+                 evidence_class="document_context",visual_description="Finish specification for assembly B")
+    fact = dict(fact_id="P",kind="text",page_number=1,bbox=box,text="B · פורניר אלון")
+    note, = annotation_regions([group],[fact])
+    assert note["source_facts"]==[fact] and not note["administrative"]
+    assert note["bbox"]==box and note["description"]==group["visual_description"]
+    assert not annotation_regions([dict(group,evidence_class="object_evidence")],[])

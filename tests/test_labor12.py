@@ -24,7 +24,7 @@ CAT = dict(company_id="company",families={m[1] for m in [*BOARDS.values(),*FITTI
 
 def part(ref, kind, parent="", qty=1, size=(0,0,0,0), stock="inherit", **kw):
     return {**dict(ref=ref,kind=kind,name=kind,parent=parent,quantity=qty,mm=list(size),stock=stock,
-                   material="",motion="hinged",front=[],view="v",box=[],refs=[],note=""),**kw}
+                   material="",features=[],motion="hinged",front=[],view="v",box=[],refs=[],note=""),**kw}
 
 
 def raw(*members):
@@ -255,7 +255,7 @@ def test_direct_demand_through_publication_and_reopen_never_reenters_legacy(monk
     monkeypatch.setattr(worker,"upsert_rfq_estimate_material_plan",lambda *a,**kw:saved.append(kw["plan_payload"]))
     worker._build_and_persist_material_plan(client=None,estimate_id="estimate",company_id="company",
                                            parts_report=report,input_rows=[row],calculation=result)
-    assert saved[0]["calculation_version"]=="labor12"
+    assert saved[0]["calculation_version"]=="labor12.1"
     assert not [i for i in saved[0]["labor92_check"]["issues"] if i["code"]!="layout"]
     assert saved[0]["status"]=="needs_review"
     assert json.loads(json.dumps(saved[0]))["parts_check"]["one"]["net_demand"]==checked["net_demand"]
@@ -316,7 +316,7 @@ def test_understanding_failure_is_local_and_never_retried(sample,tmp_path):
     def invoke(stage,body,validate):
         stages.append(stage)
         if "front:" in stage:
-            return validate(dict(observations=[dict(view="v1",role="panel",box=[],count=3,cue="")]))
+            return validate(dict(observations=[dict(view="v1",role="panel",box=[],contour="",count=3,cue="")]))
         if stage.endswith(":one"):
             raise pc.PartsCheckRequestError(stage,"incomplete_response")
         return validate(raw(part("m","handle",qty=4,view="v1",front=[0])))
@@ -380,3 +380,191 @@ def test_production_uses_issued_counts_and_order_once(monkeypatch):
                 front_panel_groups=dict(one=f["front_panel_groups"]),front_panel_choices={})
     result = calculate_part_coating(plan,object_id="one",machinery={"availability":{"finish_wet_spray_booth":"in_house"}})
     assert result["area_m2"]==pytest.approx(6.36) and result["parts"][0]["quantity"]==6
+
+
+def test_per_view_contours_are_hints_and_understanding_owns_occurrences(sample, tmp_path, monkeypatch):
+    from use_cases.labor12.evidence import prepare
+    from use_cases.labor12.requests import request
+    _,_,blob,reg,_,_ = sample
+    pdf = tmp_path/"drawing.pdf"
+    pdf.write_bytes(blob)
+    pack = prepare(pdf,reg,[_input(reg)],"company","run")["one"]
+    media, = pack["media"]
+    assert media["front"]
+    view = media["view"]
+    frame = media["front"]
+    label,coords = next(iter(frame["contours"].items()))
+    x,y,r,b = coords
+    content = request(pack)["messages"][0]["content"]
+    assert [r["type"] for r in content]==["text","text","image","text","image","text"]
+    assert json.loads(content[-1]["text"])["views"][view][label]==[round(x),round(y),round(r-x),round(b-y)]
+    # Same local label in another projection, plus an unlocated field and a manual box.
+    pack["media"].append(dict(media,view="reverse",front=dict(frame,contours={label:[0,0,55,45]})))
+    observations = [dict(view=view,role="door",contour=label,box=[],cue="seam"),
+                    dict(view="reverse",role="door",contour=label,box=[],cue="other view"),
+                    dict(view=view,role="fixed",contour="?",box=[750,0,980,800],cue="return"),
+                    dict(view=view,role="unknown",contour="",box=[],cue="side")]
+    calls = []
+    monkeypatch.setattr(detection_version,"DETECTION_1120",True)
+    def invoke(stage,body,validate):
+        calls.append(stage)
+        wire,inverse = compact_json.prepare(body)
+        assert inverse and wire!=body
+        if "front:" in stage:
+            assert "count" not in body["output_config"]["format"]["schema"]["properties"]["observations"]["items"]["properties"]
+            return validate(dict(observations=observations))
+        context = json.loads(body["messages"][0]["content"][0]["text"])
+        assert [row[3] for row in context["front"]]==[
+            [round(n*1000/w) for n,w in zip(coords,frame["size"]*2)],
+            [0,0,round(55e3/frame["size"][0]),round(45e3/frame["size"][1])],
+            [750,0,980,800],[]]
+        assert "OTHER_LABEL" not in str(body)
+        return validate(raw(part("d","door",size=(460,1200,18),front=[0,1]),
+                            part("s","fixed_panel",size=(330,1200,18),front=[2,3]),
+                            part("x","handle",front=[99])))
+    front,answer,errors,unknown = runtime.read(pack,invoke)
+    assert len(calls)==2 and not errors and not unknown
+    assert len(front)==4
+    obj = inventory(answer,front,pack)
+    assert [p["role"] for p in obj["parts"]]==["door_front","hinge","fixed_panel","handle"]
+    assert any(i["reason"]=="Unknown Front reference" for i in obj["composition_check"]["gaps"])
+
+
+def test_two_local_levels_recess_perpendicular_shelves_and_single_case():
+    data = raw(part("body","case",size=(1360,2815,600,17),stock="sandwich"),
+               part("main","bay","body",size=(1000,0,0,0)),
+               part("end","bay","body",size=(360,0,0,0)),
+               part("top","group","main",size=(0,450,0,0)),
+               part("lower","group","main",size=(0,2365,0,0)),
+               part("u","door","top",2,(0,0,17),features=["acrylic_one_sided"]),
+               part("l","door","lower",size=(0,0,17),features=["acrylic_one_sided"]),
+               part("void","opening","l",size=(500,150,0,0)),
+               part("r","door","lower",size=(0,0,17),features=["acrylic_one_sided"]),
+               part("h1","handle","l"),part("h2","handle","r"),
+               part("fixed1","fixed_panel","end",size=(360,450,17),stock="acrylic_one_sided"),
+               part("fixed2","fixed_panel","end",size=(360,2365,17),stock="acrylic_one_sided"),
+               part("sideview","group","end",size=(600,0,360,0)),
+               part("s","shelf","sideview",6,(0,0,18),"unknown",features=["veneer"],material="Oak"),
+               part("rail","rail","main"),part("trays","tray","main",2,(940,500,17)),
+               part("upper","shelf","main",size=(0,0,17)))
+    report,row = build(data)
+    f = facts(report,row)
+    check_coverage(report,f)
+    assert len(report["objects"]["one"]["blocks"])==1
+    assert quantity(f,"carcass_divider")==1 and quantity(f,"carcass_side")==2
+    assert quantity(f,"door_front")==4 and quantity(f,"fixed_panel")==2
+    assert quantity(f,"handle")==2 and quantity(f,"hinge")==12
+    assert quantity(f,"cabinet_shelf")==7 and quantity(f,"wardrobe_rail")==1
+    assert quantity(f,"pull_out_shelf_slide")==4 and quantity(f,"pull_out_shelf")==2
+    acrylic = [p for p in f["net_demand"] if p["stock"]=="acrylic_one_sided"]
+    assert sum(p["area_m2"] for p in acrylic)==pytest.approx(3.7534)
+    assert [(p["width_mm"],p["length_mm"]) for p in acrylic if p["role"]=="door_front"]==[
+        (500,450),(500,2215),(500,2365)]
+    veneer, = [p for p in f["net_demand"] if p["stock"]=="veneered_mdf"]
+    assert veneer["quantity"]==6 and veneer["area_m2"]==1.20558
+    assert not any(p["element_id"]=="void" for p in f["net_demand"])
+
+
+@pytest.mark.parametrize("size",[(420,1930,18),(420,1930,18,18),(18,1930,420,18)])
+def test_side_cut_does_not_turn_into_a_strip_or_add_a_partition_between_levels(size):
+    report,row = build(raw(part("a","case",size=(860,1930,420,18),stock="mdf"),
+                           part("b","bay","a",size=(860,980,420,0)),
+                           part("c","bay","a",size=(860,950,420,0)),
+                           part("d","side","a",2,size)))
+    f = facts(report,row)
+    assert quantity(f,"carcass_divider")==0
+    side, = [p for p in f["net_demand"] if p["role"]=="carcass_side"]
+    assert (side["quantity"],side["length_mm"],side["width_mm"],side["thickness_mm"])==(2,1930,420,18)
+
+
+def test_known_leaf_and_proportions_share_only_remaining_span():
+    data = raw(part("level","group",size=(1400,740,0,0)),
+               part("p","fixed_panel","level",size=(200,740,17)),
+               part("x","door","level",size=(0,0,17),box=[100,20,300,950]),
+               part("y","door","level",size=(0,0,17),box=[350,20,750,950]))
+    f = facts(*build(data))
+    assert [p["width_mm"] for p in f["net_demand"] if p["role"]=="door_front"]==[400,800]
+
+
+@pytest.mark.parametrize("explicit", [False,True])
+def test_suspended_veneered_case_and_built_up_slab(explicit):
+    members = [part("body","case",size=(4000,1600,360,18),stock="unknown",
+                    features=["wall_hung","veneer"],material="Oak"),
+               part("base","slab",size=(4000,200,360,30),stock="stone",
+                    features=["exposed_front","exposed_left","exposed_right"])]
+    if explicit:
+        members.append(part("kit","mount","body"))
+    for i,(width,n) in enumerate([(1000,3),(2000,1),(1000,3)]):
+        members += [part(str(i),"bay","body",size=(width,0,0,0)),
+                    part("s"+str(i),"shelf",str(i),n,(0,0,30),"stone")]
+    report,row = build(raw(*members))
+    f = facts(report,row)
+    check_coverage(report,f)
+    assert quantity(f,"mounting_kit")==1 and quantity(f,"carcass_divider")==2
+    assert quantity(f,"cabinet_shelf")==7
+    assert quantity(f,"platform_slab")==1 and quantity(f,"stone_return")==3
+    assert [m["specification"]["surface"] for m in f["materials"] if m["material_role"]=="carcass_sheet"]==["veneer_two_sided"]
+    assert all(p["stock"]!="ldsp" for p in f["net_demand"])
+    base = [p for p in f["net_demand"] if p["element_id"]=="base"]
+    assert sum(p["area_m2"] for p in base)==pytest.approx(2.384)
+    assert sum(p["area_m2"] for p in f["net_demand"] if p["role"]=="cabinet_shelf")==pytest.approx(2.75054)
+    assert {p["thickness_mm"] for p in base}=={30}
+    assert report["objects"]["one"]["packing_units"][1]["dimensions_mm"]==dict(width=4000,height=200,depth=360)
+
+
+@pytest.mark.parametrize("height,stock,features,expected",[
+    (40,40,[],40), (80,80,[],None), (80,0,["solid_stone"],80), (80,80,["solid_stone"],80),
+    (150,0,["exposed_front"],None)])
+def test_stone_profile_convention_preserves_explicit_solid_stock(height,stock,features,expected):
+    f = facts(*build(raw(part("x","slab",size=(1700,height,310,stock),stock="engineered_stone",features=features))))
+    slab, = [p for p in f["net_demand"] if p["role"]=="platform_slab"]
+    assert slab["thickness_mm"]==expected
+    assert quantity(f,"stone_return")==int("exposed_front" in features)
+
+
+def test_explicit_substrate_finish_pair_is_one_quote():
+    f = facts(*build(raw(part("a","shelf",size=(800,390,19),stock="plywood",features=["veneer"]))))
+    line, = f["net_demand"]
+    assert line["area_m2"]==.312 and line["stock"]=="veneer_on_plywood" and line["pending"]
+    assert not f["materials"]
+
+
+def test_labor12_saved_report_stays_on_direct_inventory_path():
+    report,row = build(wardrobe())
+    report["estimation_version"]="labor12"
+    f = facts(report,row)
+    check_coverage(report,f)
+    assert quantity(f,"hinge")==12 and quantity(f,"handle")==2
+
+
+@pytest.mark.parametrize("explicit", [True,False])
+def test_shared_case_keeps_one_suspension_including_a_return_view_specification(explicit):
+    packs = {k:dict(PACK,card=dict(object_id=k,quantity=1)) for k in ("first","second")}
+    answers = []
+    for k in packs:
+        source = raw(part("a","case",size=(1600,900,410,0),stock="mdf",
+                          features=["wall_hung"] if k=="second" else []))
+        if explicit and k=="second":
+            source["elements"].append(part("m","mount","a",2))
+        answers.append(([],source,[],False))
+    answers[1][1]["shared"] = [dict(ref="a",cards=list(packs))]
+    common = runtime.shared_cases(packs, answers)
+    kits = [p for k,(_,data,_,_) in zip(packs,answers)
+            for p in inventory(data,[],packs[k],common[k])["parts"] if p["role"]=="mounting_kit"]
+    assert len(kits)==1 and kits[0]["quantity"]==(2 if explicit else 1)
+
+
+def test_failed_geometry_still_supplies_masked_crops_and_unlocated_fields(sample,monkeypatch,tmp_path):
+    from use_cases.labor12 import evidence,requests
+    _,_,blob,registry,_,_ = sample
+    pdf = tmp_path/"source.pdf"
+    pdf.write_bytes(blob)
+    def unreadable(*args):
+        raise ValueError("no optional overlay")
+    monkeypatch.setattr(evidence,"front_crop",unreadable)
+    pack = evidence.prepare(pdf,registry,[_input(registry)],"company","run")["one"]
+    body = requests.request(pack)
+    assert len([b for b in body["messages"][0]["content"] if b["type"]=="image"])==1
+    obs = dict(view="v1",role="mirror",box=[],cue="",contour="C03")
+    assert requests.locate_front(pack,[obs])==[obs]
+    assert "OTHER_LABEL" not in str(body)

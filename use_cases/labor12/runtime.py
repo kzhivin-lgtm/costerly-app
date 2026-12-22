@@ -9,7 +9,7 @@ from use_cases.estimation_source_images import overlay_box as _box
 from . import VERSION
 from .evidence import prepare
 from .inventory import inventory
-from .requests import FRONT, INVENTORY, request
+from .requests import FRONT, INVENTORY, locate_front, request
 
 
 def decode(value, schema):
@@ -34,7 +34,8 @@ def read(pack, invoke):
     oid = pack["card"]["object_id"]
     warnings, cost_unknown = [], False
     try:
-        front = invoke("labor12_front:"+oid, request(pack), lambda x:decode(x, FRONT))["observations"]
+        rows = invoke("labor12_front:"+oid, request(pack), lambda x:decode(x, FRONT))["observations"]
+        front = locate_front(pack, rows)
     except PartsCheckRequestError as exc:
         front = []
         warnings.append(f"Front unavailable ({exc.reason})")
@@ -77,10 +78,11 @@ def shared_cases(packs, answers):
                 if card in members:
                     for child in data["elements"]:
                         if (child["parent"]==members[card]["ref"]
-                                and child["kind"] in ("side","top","bottom","back","divider")):
+                                and child["kind"] in ("side","top","bottom","back","divider","mount")):
                             shell.setdefault(child["kind"],card)
+            suspended = any("wall_hung" in m.get("features",[]) for m in members.values())
             for k,e in members.items():
-                links[k][e["ref"]] = dict(owner=owner,explicit=shell)
+                links[k][e["ref"]] = dict(owner=owner,explicit=shell,wall_hung=suspended)
     return links
 
 
