@@ -701,6 +701,8 @@ def apply_objects_css() -> None:
             display: inline-block;
             vertical-align: top;
             height: 15px;
+            /* Keep font overhang out of the parent scroll height. */
+            overflow-y: clip;
         }
         .st-key-objects_header_metrics .objects-cycle-metrics strong {
             vertical-align: top;
