@@ -1811,7 +1811,8 @@ def _element_rows_from_bom(facts_payload: dict[str, Any]) -> list[dict[str, Any]
             or width is None and thickness is not None
             or width is not None and thickness is None and "thickness_mm" in part
         )
-        key = (role, *dimensions, part.get("colour_temperature_k"), index if incomplete or count <= 0 else None)
+        key = (role, *dimensions, part.get("colour_temperature_k"), part.get("element_id"),
+               index if incomplete or count <= 0 else None)
         if key not in grouped:
             size_dims = dimensions[:2] if is_mirror else dimensions
             last = max((i for i, value in enumerate(size_dims) if value is not None), default=-1)

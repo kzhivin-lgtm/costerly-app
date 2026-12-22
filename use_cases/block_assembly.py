@@ -89,6 +89,10 @@ def _block_operations(parts, duplicate_refs):
     if shelf_remainder or shelf_pairs != counts["pull_out_shelf"]:
         issues.append("Pull-out shelves or slide pairs need review")
 
+    return _operations(counts,carcasses,drawers,drawer_pairs,shelf_pairs,issues)
+
+
+def _operations(counts,carcasses,drawers,drawer_pairs,shelf_pairs,issues):
     operations = {
         "carcass": carcasses, "back": counts["carcass_back"],
         "fixed_panel_or_shelf": sum(counts[role] for role in _FIXED_ROLES),
@@ -112,23 +116,39 @@ def _labor_cost(planned_minutes):
     return (planned_minutes * HOURLY_BASE_ILS / 60).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def calculate_block_assembly(parts_report, *, object_id):
-    """Keep Block ownership and distinguish confirmed counts from unpriced work."""
-    source = parts_report["objects"][object_id]
+def _legacy_operations(source, common_roles):
     duplicate_refs = {(issue.get("role"), issue.get("source_ref"))
                       for issue in source.get("inventory_issues", ())
                       if issue.get("reason") == "duplicate_part_evidence" and issue.get("source_ref")}
     scoped = {block["id"]: [] for block in source.get("blocks", ())}
-    common_roles = set()
     for part in source.get("parts", ()):
         if block_id := part.get("block_id"):
             scoped.setdefault(block_id, []).append(part)
         elif part.get("role") in _SUPPORTED_ROLES:
             common_roles.add(part["role"])
 
-    blocks = []
     for block_id, parts in scoped.items():
         operations, issues = _block_operations(parts, duplicate_refs)
+        yield block_id, operations, issues
+
+
+def _issued_operations(source):
+    for block_id, quantities in source["assembly_counts"].items():
+        counts = Counter(quantities)
+        operations, issues = _operations(counts,counts["case"],counts["drawer"],
+                                         (counts["drawer_slide"]+1)//2,
+                                         (counts["pull_out_shelf_slide"]+1)//2,[])
+        yield block_id, operations, issues
+
+
+def calculate_block_assembly(parts_report, *, object_id):
+    """Keep Block ownership and distinguish confirmed counts from unpriced work."""
+    source = parts_report["objects"][object_id]
+    common_roles = set()
+    work = (_issued_operations(source) if parts_report.get("estimation_version")=="labor12"
+            else _legacy_operations(source,common_roles))
+    blocks = []
+    for block_id, operations, issues in work:
         minutes = sum(ACTIVE_MINUTES[key] * count for key, count in operations.items())
         planned = _planned_minutes(minutes)
         blocks.append({

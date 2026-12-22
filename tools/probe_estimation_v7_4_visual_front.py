@@ -8,7 +8,8 @@ from io import BytesIO
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
+from use_cases.estimation_source_images import contour_map
 
 from tools.probe_estimation_v7_4_front_evidence import execute_request
 from use_cases.estimation_detection_context_v7 import digest
@@ -91,39 +92,6 @@ structure. Use unresolved_front for a visible operable face of unknown type.
 def image_block(data):
     return {"type": "image", "source": {"type": "base64", "media_type": "image/png",
                                        "data": b64encode(data).decode("ascii")}}
-
-
-def contour_map(image, candidates):
-    annotated = image.convert("RGB")
-    draw = ImageDraw.Draw(annotated)
-    font = ImageFont.load_default(size=14)
-    labels = []
-    visible = {}
-    for face in sorted(candidates, key=lambda row: row["area"]):
-        left, top, right, bottom = face["bbox"]
-        width, height = right - left, bottom - top
-        if width < 12 or height < 8 or face["area"] < .25 * width * height:
-            continue
-        ident = face["id"]
-        text_width = round(draw.textlength(ident, font=font)) + 4
-        for fraction in (.5, .25, .75):
-            x = round(left + fraction * width - text_width / 2)
-            y = round((top + bottom) / 2 - 8)
-            box = (x, y, x + text_width, y + 16)
-            if any(box[0] < b[2] and box[2] > b[0] and box[1] < b[3] and box[3] > b[1]
-                   for b, _ in labels):
-                continue
-            labels.append((box, ident))
-            visible[ident] = face["bbox"]
-            points = [tuple(p) for p in face["polygon"]]
-            draw.line(points + points[:1], fill="#85c8d8", width=1)
-            break
-    for box, ident in labels:
-        draw.rectangle(box, fill="#e4f5f7", outline="#12778b")
-        draw.text((box[0] + 2, box[1]), ident, font=font, fill="#083c47")
-    buffer = BytesIO()
-    annotated.save(buffer, format="PNG")
-    return buffer.getvalue(), visible
 
 
 def prepare(archive, document, *, per_island=False, contour_first=False, source_review=False):

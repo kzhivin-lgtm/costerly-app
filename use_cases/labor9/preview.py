@@ -1,8 +1,7 @@
 """One published File Review object. No Detection, estimate, parts or pricing writes."""
 import base64
 import json
-import math
-from collections import defaultdict
+from use_cases.estimation_source_images import measurement_zooms as _zooms
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from io import BytesIO
@@ -12,24 +11,8 @@ from time import perf_counter
 
 from PIL import Image
 
-from . import detection_input, lab, offline_understanding, understanding_handoff
+from . import authorize, detection_input, lab, offline_understanding, understanding_handoff
 from .labor91 import pipeline, projection
-
-
-def authorize(client, scope):
-    from db.company_access import assert_company_owner, assert_run_owned
-    from use_cases.platform_admin import require_platform_access
-    from . import pilot_owner, preview_enabled
-
-    if not preview_enabled() or not all(scope.get(k) for k in ("user", "company", "run", "item")):
-        raise PermissionError("Preview unavailable")
-    if pilot_owner(scope["user"], scope["company"]):
-        assert_company_owner(client, scope["user"], scope["company"])
-    else:
-        access = require_platform_access(client, scope["user"])
-        if access.role != "platform_admin" or access.user_id != scope["user"]:
-            raise PermissionError("Preview unavailable")
-    assert_run_owned(client, scope["run"], scope["company"])
 
 
 def _published(client, scope):
@@ -67,31 +50,6 @@ def _original(blob):
         path = Path(root) / "source.pdf"
         path.write_bytes(blob)
         yield path
-
-
-def _zooms(pack):
-    for media in pack["media"]:
-        with Image.open(BytesIO(base64.b64decode(media["png"], validate=True))) as image:
-            w, h = image.size
-            groups = defaultdict(list)
-            for _, views, _, _, box, _ in pack["evidence"]["readings"]:
-                if media["view"] not in views:
-                    continue
-                x, y, r, b = [n * size / 1000 for n, size in zip(box, (w, h, w, h))]
-                pad = 225 if b - y > 1.3 * (r - x) else 135
-                groups[int((x + r) * math.ceil(w / 600) / (2 * w))].append(
-                    (x - 200, y - pad, r + 200, b + pad))
-            for _, group in sorted(groups.items()):
-                xs, ys, rs, bs = zip(*group)
-                crop = (max(0, math.floor(min(xs))), max(0, math.floor(min(ys))),
-                        min(w, math.ceil(max(rs))), min(h, math.ceil(max(bs))))
-                detail = image.crop(crop)
-                scale = min(2, 1500 / max(detail.size), math.sqrt(1400000 / math.prod(detail.size)))
-                buf = BytesIO()
-                detail.resize(tuple(max(1, round(s * scale)) for s in detail.size),
-                              Image.Resampling.LANCZOS).save(buf, "PNG")
-                frame = [round(v * 1000 / size) for v, size in zip(crop, (w, h, w, h))]
-                yield media["view"], frame, base64.b64encode(buf.getvalue()).decode()
 
 
 def request(pack, meta, *, front=None, context=None):

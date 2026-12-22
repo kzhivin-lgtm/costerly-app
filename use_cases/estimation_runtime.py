@@ -144,8 +144,14 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
         if plan["calculation_version"] in REVIEW_VERSIONS:
             plan["incomplete_items"] = [oid for oid,obj in parts_report["objects"].items()
                                         if not obj.get("composition_check",{}).get("complete",True)]
-            plan["review_pending"] = [oid for oid,obj in parts_report["objects"].items()
-                                      if obj.get("labor93_review",{}).get("pending",True)]
+            if plan["calculation_version"] == "labor12":
+                plan["review_pending"] = [oid for oid,item in plan["parts_check"].items() if item["issues"]]
+                plan["incomplete_items"] = [oid for oid,obj in parts_report["objects"].items()
+                    if not obj["parts"] and obj["inventory_issues"] or any(
+                        link["status"]=="pending" for link in obj["element_links"].values())]
+            else:
+                plan["review_pending"] = [oid for oid,obj in parts_report["objects"].items()
+                                          if obj.get("labor93_review",{}).get("pending",True)]
         priced = {a["object_id"] for a in plan["object_material_costs"] if a["cost_ex_vat"] is not None}
         plan["uncosted_items"] = sorted(set(calculation["facts_by_object"]) - priced)
         if plan["uncosted_items"] or plan.get("review_pending") or plan.get("incomplete_items"):
@@ -195,9 +201,12 @@ def _build_and_persist_material_plan(*, client, estimate_id, company_id, parts_r
                                     **({"protected_approval_objects": protected_approval_objects}
                                        if protected_approval_objects is not None else {}))
     if check_document:
-        from use_cases.labor9.labor91.document import reconcile
+        if snapshot["calculation_version"] == "labor12":
+            from use_cases.labor12.settlement import reconcile
+        else:
+            from use_cases.labor9.labor91.document import reconcile
         if summaries.keys() != facts_by_object.keys() - set(snapshot["uncosted_items"]):
-            raise ValueError("Labor 9 did not save every priced item summary")
+            raise ValueError("Calculation did not save every priced item summary")
         audit = reconcile(parts_report, dict(plan=snapshot,facts=facts_by_object,summaries=summaries))
         snapshot["labor92_check"] = dict(complete=audit["complete"],partial=audit["partial"],
             issues=audit["issues"], inherited_finishes=audit["inherited_finishes"],
@@ -314,15 +323,20 @@ def _recalculate_edited_material_lines(
         if Decimal(str(quantities[oid])) % 1 or Decimal(str(prior_quantities[oid])) % 1
     }
     quantity_facts = {}
+    if saved.get("calculation_version") == "labor12":
+        from use_cases.labor12.demand import whole_order
+        quantity_facts = {oid:whole_order(saved["parts_check"][oid],quantities[oid],ratios[oid])
+                          for oid in ratios.keys()-fractional_changes.keys()}
     if fractional_changes:
         report, input_rows = _saved_material_inputs(
             client, estimate_id, run_id, company_id, quantities, object_ids=fractional_changes.keys(),
         )
-        quantity_facts = build_cb_material_facts(
+        quantity_facts.update(build_cb_material_facts(
             parts_report=report, input_rows=input_rows,
             catalog_context=build_estimation_material_context(client, company_id, parts_report=report),
             object_ids=fractional_changes.keys(),
-        )
+            **({"front_panel_choices":saved.get("front_panel_choices")} if report.get("estimation_version")=="labor12" else {}),
+        ))
     changed_stock = set(norm_keys)
     for line in saved["lines"]:
         if any(row["object_id"] in ratios for row in line["allocations"]):
@@ -430,7 +444,8 @@ def _recalculate_edited_material_lines(
             if material.get("quantity") is not None
         }
         snapshot = {**snapshot, "parts_check": {
-            oid: {**item, "materials": [
+            oid: {**item, **{key:quantity_facts[oid][key] for key in ("net_demand","materials")}}
+            if oid in ratios and "net_demand" in item else {**item, "materials": [
                 {**material, "quantity": exact_quantities.get(
                     (oid, material["requirement_id"]),
                     float(Decimal(str(material["quantity"])) * ratios[oid]),
@@ -1116,7 +1131,7 @@ def _persist_prepared_launch_and_run(
 ) -> dict[str, object]:
     """Persist an accepted launch snapshot, then run Estimation."""
     if labor92:
-        from use_cases.labor9.preview import authorize
+        from use_cases.labor9 import authorize
         user, order = labor92
         if not create_shell or not order or len(set(order)) != len(order) or not file_name.lower().endswith(".pdf"):
             raise ValueError("Labor 9 requires a new PDF estimate with a unique roster")
@@ -1226,7 +1241,7 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
     """Start at the same Parts Check boundary for first calculations and explicit reruns."""
     version = VERSION
     if labor92_user:
-        from use_cases.labor9.runtime92 import VERSION as version
+        from use_cases.labor12 import VERSION as version
     created_inputs = saved_inputs
     if created_inputs:
         object_ids = [row["input_payload"]["object"]["object_id"] for row in created_inputs]

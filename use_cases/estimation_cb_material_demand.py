@@ -1164,6 +1164,9 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
 
 def build_cb_material_facts(*, parts_report, input_rows, catalog_context, object_ids=None, front_panel_choices=None):
     """Bind the checked document to the same immutable inputs and catalog tenant."""
+    if parts_report.get("estimation_version") == "labor12":
+        from use_cases.labor12.demand import build_facts
+        return build_facts(parts_report, input_rows, catalog_context, object_ids, front_panel_choices)
     facts = {}
     run_ids = set()
     if isinstance(catalog_context["families"], (str, bytes)):
@@ -1260,6 +1263,10 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
     for oid, item in facts.items():
         missing = [material["requirement_id"] for material in item["materials"]
                    if (oid, material["requirement_id"]) not in allocations]
+        if parts_report.get("estimation_version") == "labor12":
+            from use_cases.labor12.demand import presentation
+            coverage[oid] = presentation(parts_report["objects"][oid], item, missing, oid in fallback_objects)
+            continue
         issues = item["review_items"]
         checked_parts = parts_report["objects"][oid].get("parts", ()) if parts_report["stage"] == "Parts Check" else ()
         estimates = {}

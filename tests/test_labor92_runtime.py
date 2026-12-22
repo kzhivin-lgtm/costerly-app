@@ -9,6 +9,7 @@ import pytest
 from tests.test_labor91_preview import sample
 from use_cases import estimation, estimation_parts_check_runtime as pc, estimation_runtime as rt
 from use_cases.labor9 import runtime92
+from use_cases.labor12 import runtime as runtime12
 
 
 def test_one_explicit_launch_and_no_implicit_reopen(sample,monkeypatch):
@@ -66,7 +67,8 @@ def _input(facts):
 
 
 @pytest.mark.parametrize("case",["duplicate","foreign","disabled","unknown_last_view"])
-def test_invalid_batch_stops_before_any_request(sample,case,monkeypatch,tmp_path):
+@pytest.mark.parametrize("runner",[runtime92, runtime12])
+def test_invalid_batch_stops_before_any_request(sample,case,monkeypatch,tmp_path,runner):
     _,_,blob,facts,_,_ = sample
     pdf = tmp_path/"drawing.pdf"
     pdf.write_bytes(blob)
@@ -86,7 +88,7 @@ def test_invalid_batch_stops_before_any_request(sample,case,monkeypatch,tmp_path
         monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME","production")
     invoke = MagicMock()
     with pytest.raises(ValueError):
-        runtime92.build_report(pdf=pdf,registry=facts,inputs=inputs,company="company",run="run",
+        runner.build_report(pdf=pdf,registry=facts,inputs=inputs,company="company",run="run",
                                user="user",event_id="event",invoke=invoke)
     invoke.assert_not_called()
 
@@ -109,13 +111,15 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     monkeypatch.setattr(overlays,"queue_overlay_pdfs",publish)
     events, requests = [], []
     artifact = tmp_path/"saved"
-    raw = json.loads(provider.messages.create.return_value.content[0].text)
+    raw = dict(elements=[dict(ref="A",parent="",kind="case",name="Case",quantity=1,
+        mm=[900,1200,400,17],stock="plywood",material="",motion="fixed",front=[0],
+        view="v1",box=[10,20,980,980],refs=[],note="")],context=[],issues=[],shared=[])
     def invoke(stage,body,validate):
         requests.append(stage)
         assert "OTHER_LABEL" not in str(body)
         if "front:" in stage:
-            return validate({"observations":[]})
-        return validate({"corrections":[]}) if "review" in stage else validate(raw)
+            return validate(dict(observations=[dict(view="v1",role="case",box=[10,20,980,980],count=1,cue="")]))
+        return validate(raw)
     monkeypatch.setattr(pc,"_request_provider",lambda *a,**kw:invoke)
     monkeypatch.setattr(pc,"_reports",lambda *a:events[-1:])
     monkeypatch.setattr(pc,"_source_event",lambda *a:dict(id="event"))
@@ -128,15 +132,16 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor11.1" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor12" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
     assert "local_replay" not in report and report["overlay_revision"]
-    assert events[0]["prompt_version"] == "labor11.1"
+    assert events[0]["prompt_version"] == "labor12"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))
-    audit = restored["objects"]["one"]["labor10_resolution"]
-    assert audit["phase"] == "final" and audit["preliminary"] != audit["final"]
+    item = restored["objects"]["one"]
+    assert item["physical_inventory"] == raw and "labor10_resolution" not in item
+    assert len(item["element_links"]["A"]["part_ids"]) == 4
     controls = overlay_controls_html(restored["overlay_revision"],"one")
     for layer in ("front","block"):
         assert f'data-overlay-layer="{layer}"' in controls
@@ -148,10 +153,45 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     with pytest.raises(ValueError,match="another calculation version"):
         pc.run_parts_check_for_estimate(**dict(args,labor92_user=None))
     assert json.loads(pc.load_parts_check(**key)["payload"]) == restored
-    assert sorted(requests)==["labor93_understanding:one","labor95_front:one"] and len(events)==1
+    assert requests==["labor12_front:one","labor12_understanding:one"] and len(events)==1
     artifact.write_bytes(b"{}")
     with pytest.raises(ValueError,match="changed"):
         pc.load_parts_check(**key)
+    provider.messages.create.assert_not_called()
+
+
+def test_legacy_111_inventory_is_read_without_migrating_or_rerunning(sample,monkeypatch,tmp_path):
+    from hashlib import sha256
+
+    client,_,blob,registry,provider,_ = sample
+    pdf = tmp_path/"source.pdf"
+    pdf.write_bytes(blob)
+    raw = json.loads(provider.messages.create.return_value.content[0].text)
+    requests = []
+    def archived(stage,body,validate):
+        requests.append(stage)
+        assert "OTHER_LABEL" not in str(body)
+        if "front:" in stage:
+            return validate({"observations":[]})
+        return validate({"corrections":[]}) if "review" in stage else validate(raw)
+    rows = [_input(registry)]
+    report = runtime92.build_report(pdf=pdf,registry=registry,inputs=rows,company="company",
+                                    run="run",user="user",event_id="event",invoke=archived)
+    assert report["estimation_version"]=="labor11.1" and report["enforce_material_constraints"]
+    audit = report["objects"]["one"]["labor10_resolution"]
+    assert audit["phase"]=="final" and audit["preliminary"]!=audit["final"]
+    assert sorted(requests)==["labor93_understanding:one","labor95_front:one"]
+    report["estimate_id"] = "estimate"
+    data = json.dumps(report).encode()
+    usage = dict(input_ids=["revision"],source_pdf_sha256=sha256(blob).hexdigest(),
+                 report_sha256=sha256(data).hexdigest())
+    monkeypatch.setattr(pc,"_reports",lambda *a:[dict(status="succeeded",raw_usage=usage,prompt_version="labor11.1")])
+    monkeypatch.setattr(pc,"download_evidence_artifact",lambda **kw:data)
+    monkeypatch.setattr(pc,"_request_provider",lambda *a,**kw:pytest.fail("Paid call on reopen"))
+    saved = pc.run_parts_check_for_estimate(client=client,company_id="company",run_id="run",
+                estimate_id="estimate",inputs=rows,file_name="source.pdf",file_bytes=blob,
+                ocr_package={},labor92_user="user")
+    assert saved==json.loads(data)
     provider.messages.create.assert_not_called()
 
 

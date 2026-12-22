@@ -32,6 +32,8 @@ def _dimensions(part):
 
 def packing_units(source):
     """Keep Block ownership, plus separate bundles of object-level loose parts."""
+    if "packing_units" in source:
+        return source["packing_units"]
     units = []
     block_ids = {block["id"] for block in source.get("blocks", ())}
     parts = defaultdict(list)

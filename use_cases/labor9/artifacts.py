@@ -41,14 +41,7 @@ def accepted(resolved, bill, front, packet, oid):
                 front=front, risks=risks)
 
 
-def _box(box, frame, region, view):
-    if not box or not frame:
-        return
-    x,y,r,b = [n / frame[k] for n,k in zip(box, ("width","height")*2)]
-    for _ in range(region.get("rotate",0)//90):
-        x,y,r,b = y,1-r,b,1-x
-    if 0 <= x < r <= 1.01 and 0 <= y < b <= 1.01:
-        return [min(1,n)*view[k] for n,k in zip((x,y,r,b),("width","height")*2)]
+from use_cases.estimation_source_images import overlay_box as _box
 
 
 def publish_inputs(records, batch, output):

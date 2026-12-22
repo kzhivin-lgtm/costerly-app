@@ -7,9 +7,7 @@ from . import lab
 from .freeze_marks import area,intersection,clipped
 
 NOTE=re.compile(r'^(?:מיקום פר|ת[י]?אור פר|גמר |הערות\s*:|כולל תעל|תעלות לד|דלת עובי|חזיתות\s*-|ידיות\s*:|description\b|finish\b|notes?\b|описание|отделка|примечания)',re.I)
-CONTACT = re.compile(r'@|www\.|https?://|05\d[- ]?\d{7}|(?<!\d)\+?\d(?:[- ().]*\d){8,}(?!\d)', re.I)
-REFERENCE = re.compile(r'^(?:legend|מקרא|условные обозначения|экспликация|project|проект|פרויקט|'
-                       r'drawn by|архитектор|architect|אדריכל|address|адрес|כתובת|client|заказчик|לקוח)\b', re.I)
+from use_cases.estimation_source_images import CONTACT, REFERENCE
 DIMENSION = re.compile(r'\d\s*(?:[xх×]\s*[^\W\d_]?\.?\s*\d|(?:mm|cm|мм|см|ס[״"]?מ|מ[״"]?מ)\b)', re.I)
 COMPONENT = re.compile(r'\b(?:door|drawer|shelv|shelf|cabinet|panel|wardrobe|rail|plywood|veneer|'
                        r'двер|ящик|полк|полоч|шкаф|панел|штанг|фанер|шпон|'

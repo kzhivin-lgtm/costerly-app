@@ -7,10 +7,10 @@ from . import group_review as review, artifacts, front_ai
 from math import isfinite
 
 from use_cases.estimation_progress import report_estimation_stage
-from . import PILOT_VERSION, cross_card, detection_input, document_blocks, lab, plan_sections, preview, preview_enabled
+from . import cross_card, detection_input, document_blocks, lab, plan_sections, preview, preview_enabled
 from .labor91 import document, parts_check, projection
 
-VERSION = PILOT_VERSION
+VERSION = "labor11.1"
 
 
 def _cards(inputs, company, run, registry, digest):

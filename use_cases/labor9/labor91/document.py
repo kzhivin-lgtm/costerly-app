@@ -1,10 +1,9 @@
 """Local Labor 9.1 document replay. All prices come from one settled Material Plan."""
 from collections import Counter, defaultdict
 from copy import deepcopy
-from decimal import Decimal
 from math import isfinite
 
-from use_cases.material_engine_adapter import _snapshot_allocation_weight, _split_purchase_cost
+from use_cases.estimation_purchase_checks import purchase_shares as _shares
 from ..lab import require, snapshot_digest
 from . import cost_audit, parts_check, wardrobe
 from .cost_audit import _cents
@@ -67,33 +66,6 @@ def combine(records, *, object_order, company_id):
     if assemblies:
         report["physical_assemblies"] = assemblies
     return report, rows
-
-
-def _shares(line, check):
-    """Check by requirement, so a transfer between owners cannot hide in the total."""
-    key = line["selection_key"]
-    owners = line.get("object_purchases", {})
-    weights = defaultdict(Decimal)
-    for a in line["allocations"]:
-        weights[a["object_id"],a["material_requirement_id"]] += _snapshot_allocation_weight(a)
-    check("purchase_owners",key,sorted(owners),sorted({oid for oid,_ in weights}))
-    check("purchase_units",key,round(sum(r["quantity"] for r in owners.values()),6),
-          round(line["purchase_quantity"],6))
-    check("purchase_shares",key,sum(_cents(r["total"]) for r in owners.values()),_cents(line["total_cost"]))
-    if line["purchase_kind"] == "sheet":
-        # A zero top-up still incurs a share of the sheet cost.
-        shares = _split_purchase_cost(Decimal(str(line["total_cost"])),weights)
-        for oid, row in owners.items():
-            amount = sum(_cents(v) for (owner,_),v in shares.items() if owner == oid)
-            check("sheet_area_share",(key,oid),_cents(row["total"]),amount)
-        return shares
-    shares = {}
-    for oid,row in owners.items():
-        group = {k:v for k,v in weights.items() if k[0] == oid}
-        check("unit_cost",(key,oid),_cents(row["total"]),
-              _cents(Decimal(str(row["quantity"]))*Decimal(str(line["price_per_purchase_unit"]))))
-        shares.update(_split_purchase_cost(Decimal(str(row["total"])),group))
-    return shares
 
 
 def reconcile(report, priced):

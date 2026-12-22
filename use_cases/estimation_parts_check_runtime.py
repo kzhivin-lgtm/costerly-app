@@ -79,7 +79,7 @@ def _request_provider(company_id, run_id, estimate_id, file_name, usage_events, 
                      if version == PILOT_VERSION else None)
 
     def invoke(stage, request, validate):
-        extended = understanding is not None and stage.startswith("labor93_understanding:")
+        extended = understanding is not None and stage.startswith(("labor12_understanding:", "labor93_understanding:"))
         client, limit = ((understanding, UNDERSTANDING_LIMIT_SECONDS) if extended
                          else (standard, STANDARD_LIMIT_SECONDS))
         start = perf_counter()
@@ -267,8 +267,8 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
          prepare_sheet_layout=None, record_cost=None, on_stage=None, labor92_user=None, diagnostics=None):
     version = VERSION
     if labor92_user:
-        from use_cases.labor9.runtime92 import VERSION as version
-        from use_cases.labor9.preview import authorize
+        from use_cases.labor12 import VERSION as version
+        from use_cases.labor9 import authorize
         authorize(client,dict(user=labor92_user,company=company_id,run=run_id,item=estimate_id))
     usage_events = []
     usage_unavailable = False
@@ -318,7 +318,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
         pdf = folder / "source.pdf"
         _write_source_pdf(pdf, file_name, file_bytes)
         if labor92_user:
-            from use_cases.labor9.runtime92 import build_report
+            from use_cases.labor12.runtime import build_report
             report = build_report(output=folder / "output", pdf=pdf, registry=registry, inputs=inputs, company=company_id,
                                   diagnostics=diagnostics,
                                   run=run_id, user=labor92_user, event_id=detection["id"], on_stage=on_stage,
@@ -334,7 +334,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
                                          company_id, run_id, estimate_id, file_name, usage_events,
                                          **({"diagnostics": diagnostics} if diagnostics else {})))
         if labor92_user:
-            usage_unavailable = any(o["labor93_review"].get("cost_unknown") for o in report["objects"].values())
+            usage_unavailable = any(o.get("cost_unknown") for o in report["objects"].values())
             details["estimation_version"] = version
             details["review_groups"] = report["review_groups"]
             details["usage_unavailable"] = usage_unavailable
