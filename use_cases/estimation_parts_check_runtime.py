@@ -121,8 +121,9 @@ def _request_provider(company_id, run_id, estimate_id, file_name, usage_events, 
         # Diagnostic evidence only. Keep request, validation and pricing unchanged.
         try:
             from agents.anthropic_adapter import _prepare_claude_request
+            from agents import compact_json
 
-            effective_request = _prepare_claude_request(deepcopy(request))
+            effective_request, _ = compact_json.prepare(_prepare_claude_request(deepcopy(request)))
             event["raw_usage"]["request_fingerprint"] = sha256(json.dumps(
                 effective_request, sort_keys=True, separators=(",", ":"),
                 ensure_ascii=False, allow_nan=False,

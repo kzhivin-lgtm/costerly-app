@@ -87,7 +87,9 @@ def _resolve(pdf, inputs, batch, compiled, images, company, previous=None, *, st
         if previous and previous[oid][0] == signature:
             records[oid] = previous[oid]
             continue
-        geometry, bill, item, _ = parts_check.prepare_item(resolved,images[oid],company_id=company,input_row=row)
+        geometry, bill, item, _ = parts_check.prepare_item(
+            resolved,images[oid],company_id=company,input_row=row,
+            shelf_section=batch[oid].get("shelf_section"))
         item["objects"][oid]["labor92_source"] = dict(package=packets[oid]["source"]["package"],
                                                       links=resolved["blocks"].get("document",{}))
         item["_accepted"] = artifacts.accepted(geometry,bill,resolved["front"],packets[oid],oid)
@@ -195,7 +197,8 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
     batch, images, jobs, compiled = {}, {}, {}, {}
     report_estimation_stage(on_stage,"inputs_ready")
     context = detection_input.sheet_context(registry, list(cards.values()), pdf)
-    plan_marks = plan_sections.marks(registry, detection_input.selected_pages(registry, cards.values()))
+    pages = detection_input.selected_pages(registry, cards.values())
+    plan_marks = plan_sections.marks(registry, pages)
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         try:
             for oid,card in cards.items():
@@ -220,6 +223,14 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
             for job in jobs:
                 job.cancel()
     report_estimation_stage(on_stage,"understanding_ready")
+    # One named section on a fully selected sheet can size the shelves of
+    # one observed interior, including a span specified only in the brief.
+    for pg,section in detection_input.shelf_sections(registry,pages).items():
+        owners = [b for b in batch.values() if any(
+            r["role"]=="internal_shelf" and b["meta"]["crop_frames"][r["view"]]["page"]==pg
+            for r in b["front_ai"]["observations"])]
+        if len(owners)==1 and {m["page"] for m in owners[0]["pack"]["media"]}=={pg}:
+            owners[0]["shelf_section"] = section
     from use_cases import labor10
     labor10.validate_document(inputs, batch, company)
     records = labor10.resolve_compiled(pdf, inputs, batch, compiled, images, company, diagnostics=diagnostics)

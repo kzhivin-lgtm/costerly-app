@@ -70,6 +70,24 @@ def panel_stacks(g, blocks):
             cuts.append(h)
             if any(end<=start for start,end in pairwise(cuts)):
                 continue
+            if "indices" in entry:
+                # The same physical front can be split across projections.
+                # Transfer only dimensions to its already linked fields.
+                fields = blocks[bid]["fields"]
+                by_index = defaultdict(list)
+                for fid,field in fields.items():
+                    if field["role"] not in ("door","fixed_panel","unresolved_front"):
+                        continue
+                    claim = g["elements"].get(field.get("claim"),{}).get("proposal") or {}
+                    for index in claim.get("front_refs",()):
+                        by_index[index].append(fid)
+                targets = [by_index[entry["indices"][cid]] for cid,_ in boxes]
+                if all(len(t)==1 for t in targets) and len({t[0] for t in targets})==len(boxes):
+                    rows = [dict(field=fid,width=depth,
+                                 height=dimension(end-start,"scaled_projection",list(dict.fromkeys(refs))))
+                            for (fid,), (start,end) in zip(targets,pairwise(cuts))]
+                    proposals.setdefault(bid,[]).append(rows)
+                continue
             matches = [k for k,e in g["elements"].items()
                        if ((e.get("proposal") or {}).get("kind") or "").lower().replace(" ","_") in ("fixed_panel","side_panel")
                        and any(g["observations"].get(i,{}).get("view")==view for i in e.get("source_observations",()))]

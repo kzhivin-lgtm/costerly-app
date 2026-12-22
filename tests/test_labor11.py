@@ -39,6 +39,45 @@ def test_neighbouring_unselected_view_blocks_extra_context():
     assert detection_input.sheet_context(registry,cards,None)=={}
 
 
+def test_single_selected_item_gets_masked_page_without_unselected_neighbours(tmp_path):
+    import pymupdf
+    pdf=tmp_path/"drawing.pdf"
+    with pymupdf.open() as doc:
+        doc.new_page(width=160,height=200)
+        doc.save(pdf)
+    cards=[dict(object_id="a",evidence_page_refs=[dict(page_number=1,source_view_ids=["v"])])]
+    registry=dict(views=[dict(visual_group_id="v",page_number=1)],observations=[],
+                  coordinate_frames=[dict(page_number=1,fusion_dimensions=dict(width=160,height=200))])
+    notes,overview=detection_input.sheet_context(registry,cards,pdf)[1]
+    assert overview and not notes
+    registry["views"].append(dict(visual_group_id="ignored",page_number=1))
+    assert detection_input.sheet_context(registry,cards,pdf)=={}
+
+
+def test_section_size_is_local_to_an_unambiguous_caption_and_selection():
+    def box(x,y,r,b):
+        return dict(top_left_x=x,top_left_y=y,bottom_right_x=r,bottom_right_y=b)
+    reg=dict(views=[dict(page_number=1,visual_group_id=k,bbox=box(x,50,x+60,100))
+                    for k,x in [("inner",10),("base",80)]],
+             observations=[dict(page_number=1,view_ids=[],text=t,id=t,status="retained",bbox=box(x,35,x+50,46))
+                           for t,x in [("Shelf section",10),("Floor shelf section",80)]],
+             measurements=[dict(view_ids=[k],id=k+"-mm",value_mm=v) for k,v in [("inner",26),("base",185)]])
+    before=deepcopy(reg)
+    assert detection_input.shelf_sections(reg,{1})[1]["mm"]==26
+    assert detection_input.shelf_sections(reg,{2})=={} and before==reg
+    reg["measurements"].append(dict(view_ids=["inner"],id="other",value_mm=60))
+    assert detection_input.shelf_sections(reg,{1})=={}
+
+
+def test_surface_stock_does_not_change_hardware_or_wood_imitation():
+    from use_cases.estimation_cb_material_demand import _specified_surface
+    for label in ("камень","Natural marble","marmo","שיש"):
+        assert _specified_surface(dict(role="cabinet_shelf",material_hint=label))=="natural_stone_slab"
+        assert _specified_surface(dict(role="hinge",material_hint=label)) is None
+    for label in ("MDF stone effect","ЛДСП под мрамор","veneer","stone-look laminate"):
+        assert _specified_surface(dict(role="tabletop",material_hint=label)) is None
+
+
 def test_one_observation_does_not_require_another_box():
     data=dict(elements={"body":dict(scope="make",proposal={}),
                         "bay":dict(scope="make",parent="body",proposal=dict(front_refs=[0]))},
@@ -123,6 +162,30 @@ def test_scheduled_return_is_its_own_body_without_a_third_shell(monkeypatch):
     assert elems[-1]["parent"]=="side" and raw==before
     evidence["readings"][1][3]=550
     assert drawing_evidence.scheduled_sections(raw,evidence)==raw
+    evidence["readings"][1][3]=400
+    raw["elements"].append(dict(id="base",kind="plinth",parent="whole",typed=True,scope="make"))
+    raw["measurements"].append(dict(id="open",element="side",axis="width",purpose="overall",status="usable"))
+    evidence["readings"].append(["open",[],"",500])
+    result=drawing_evidence.scheduled_sections(raw,evidence)
+    assert [e["id"] for e in result["elements"] if e["scope"]=="make" and not e["parent"]]==["side","main"]
+    assert result["elements"][-1]==raw["elements"][-1] and result["measurements"]==raw["measurements"]
+    evidence["readings"][-1][3]=700
+    assert drawing_evidence.scheduled_sections(raw,evidence)==raw
+
+
+def test_opposing_face_measurements_cannot_make_another_door_or_panel():
+    from use_cases.labor9.labor91 import projected
+    entry=dict(boxes={"upper":[2,0,52,45],"lower":[2,45,52,240]},refs=[],indices={"upper":0,"lower":1})
+    g=dict(panel_contours={"end":entry},
+           readings={"dim":dict(decision=dict(view="end",role="depth",status="confirmed",mm=500))},
+           elements={k:dict(proposal=dict(front_refs=[i])) for i,k in enumerate(("a","b"))})
+    b=dict(roots=["body"],fields={k:dict(view="face",role="door",claim=k) for k in ("a","b")},
+           envelope=dict(depth=cb.dimension(500,"printed_dimension",["dim"]),
+                         height=cb.dimension(2400,"printed_dimension",["height"])))
+    rows=projected.panel_stacks(g,{"case":b})["case"]
+    assert [(r["field"],r["width"]["mm"],r["height"]["mm"])for r in rows]==[("a",500,450),("b",500,1950)]
+    g["elements"]["b"]["proposal"]["front_refs"]=[0]
+    assert not projected.panel_stacks(g,{"case":b})
 
 
 def test_slab_has_one_footprint_and_no_implied_solid_stock():

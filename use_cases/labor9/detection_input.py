@@ -123,9 +123,43 @@ def selected_pages(registry, cards):
     return {pg:owners for pg,owners in selected.items() if pg not in blocked}
 
 
+def shelf_sections(registry, pages):
+    """Read an unqualified shelf section, even when its caption sits outside the crop."""
+    from ..estimation_cb_geometry_parts import dimension
+    caption = re.compile(r"(?:shel(?:f|ves) (?:cross[- ]?)?section|(?:cross[- ]?)?section of (?:the )?shelves"
+                         r"|(?:сечение|разрез) пол(?:ок|ки)|חתך (?:ה)?מד(?:ף|פים))", re.I)
+    views = {v["visual_group_id"]:v for v in registry["views"] if v["page_number"] in pages}
+    measured = defaultdict(dict)
+    for row in registry.get("measurements", ()):
+        if len(row.get("view_ids",()))==1 and (row.get("value_mm") or 0)>0:
+            measured[row["view_ids"][0]][row["value_mm"]] = row["id"]
+    result = defaultdict(dict)
+    for text in registry.get("observations", ()):
+        page = text["page_number"]
+        if (page not in pages or not text.get("bbox") or text.get("status")!="retained"
+                or not caption.fullmatch(" ".join(text["text"].strip("* :.").split()))):
+            continue
+        ids = text.get("view_ids") or []
+        if not ids:
+            # Associate only a caption directly against one view edge.
+            x,y,r,b = lab.coords(text["bbox"])
+            for key,v in views.items():
+                if v["page_number"]!=page:
+                    continue
+                left,top,right,bottom = lab.coords(v["bbox"])
+                if ((left <= (x+r)/2 <= right and 0 <= max(top-b,y-bottom) <= b-y)
+                     or (top <= (y+b)/2 <= bottom and 0 <= max(left-r,x-right) <= r-x)):
+                    ids.append(key)
+        if (len(ids)==1 and ids[0] in views and views[ids[0]]["page_number"]==page
+                and len(measured[ids[0]])==1):
+            (mm,ref), = measured[ids[0]].items()
+            result[page][mm] = dimension(mm,"printed_dimension",[text["id"],ids[0],ref])
+    return {pg:next(iter(rows.values())) for pg,rows in result.items() if len(rows)==1}
+
+
 def sheet_context(registry, cards, source):
-    """Send an extra masked orientation image only for shared sheets."""
-    pages = sorted(pg for pg,owners in selected_pages(registry,cards).items() if len(owners)>1)
+    """Keep captions in context whenever every view on a sheet was selected."""
+    pages = sorted(selected_pages(registry,cards))
     if not pages:
         return {}
     from PIL import Image, ImageDraw

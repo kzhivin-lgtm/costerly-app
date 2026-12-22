@@ -109,7 +109,10 @@ def scheduled_sections(result, evidence):
     if len(roots)!=1 or roots[0]["id"]!=parent or roots[0]["kind"] not in ("cabinet","wardrobe","storage","shelving"):
         return result
     children = {e["id"] for e in nested}
-    if any(e["scope"]=="make" and e["parent"]==parent and e["id"] not in children for e in elements):
+    # A continuous base or a clearance belongs to the whole. Keep its evidence
+    # there once without using it to decide how many cabinets the plan contains.
+    if any(e["scope"]=="make" and e["parent"]==parent and e["id"] not in children
+           and e["kind"] not in ("plinth","opening") for e in elements):
         return result
     schedule = signed_schedule(evidence.get("sheet_text", ()))
     if "return" not in schedule:
@@ -122,7 +125,11 @@ def scheduled_sections(result, evidence):
     widths = {k:{values[m["id"]] for m in result["measurements"]
                  if m["element"]==k and m["status"]=="usable" and m.get("axis")=="width"
                  and m.get("purpose") in ("overall","section")} for k in children}
-    if main==side or {main} not in widths.values() or {side} not in widths.values():
+    # A return is measured across the whole and again along its own open
+    # face. Both widths may be present. Preserve both for section_sizes.
+    span = schedule["return"]["width"][0]
+    if (main==side or {main} not in widths.values()
+            or not any(side in w and w <= {side,span} for w in widths.values())):
         return result
     return dict(result, elements=[
         dict(e,scope="context") if e["id"]==parent else

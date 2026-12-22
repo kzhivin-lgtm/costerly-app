@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import json
+from typing import Any
+
+from agents import compact_json, detection_version
+
 OCR_PROFILE_BASIC = "basic"
 OCR_PROFILE_EVIDENCE = "evidence"
 OCR_PROFILE_VIEW = "view_literals"
@@ -52,34 +57,62 @@ def build_mistral_ocr_request(
         payload["extract_header"] = False
         payload["extract_footer"] = False
     if profile in {OCR_PROFILE_VIEW, OCR_PROFILE_ANNOTATED_PAGE}:
-        instruction = (
-            "Transcribe every readable printed note, label and dimension value in this "
-            "image, including marks inside objects and in its margins. Preserve the original "
-            "script, punctuation and printed units. Omit illegible marks. Do not translate, "
-            "infer values or complete illegible text. Use one entry per label, note line "
-            "or dimension mark, in reading order."
-        )
-        bbox = {key: {"type": "integer", "minimum": 0, "maximum": 1000} for key in ("x1", "y1", "x2", "y2")}
-        payload["bbox_annotation_format"] = {
-            "type": "json_schema",
-            "json_schema": {"name": "drawing_literals", "schema": {
-                "type": "object",
-                "properties": {"literal_items": {"type": "array", "description": instruction, "items": {
-                    "type": "object",
-                    "properties": {
-                        "text": {"type": "string", "description": "Verbatim printed text, preserving units."},
-                        "category": {"type": "string", "enum": ["text", "dimension"]},
-                        "bbox_1000": {
-                            "type": ["object", "null"], "properties": bbox, "required": list(bbox),
-                            "description": (
-                                "Box enclosing only these glyphs. Coordinates from 0 to 1000 "
-                                "relative to this extracted image, with origin at upper left. Return null if the glyphs cannot be located."
-                            ),
-                        },
-                    },
-                    "required": ["text", "category", "bbox_1000"],
-                }}},
-                "required": ["literal_items"],
-            }},
-        }
+        fmt = _literal_format()
+        if detection_version.DETECTION_1120:
+            spec = fmt["json_schema"]
+            spec["schema"], _ = compact_json.layout(spec["schema"])
+        payload["bbox_annotation_format"] = fmt
     return payload
+
+
+def _literal_format():
+    instruction = (
+        "Transcribe every readable printed note, label and dimension value in this "
+        "image, including marks inside objects and in its margins. Preserve the original "
+        "script, punctuation and printed units. Omit illegible marks. Do not translate, "
+        "infer values or complete illegible text. Use one entry per label, note line "
+        "or dimension mark, in reading order."
+    )
+    bbox = {key: {"type": "integer", "minimum": 0, "maximum": 1000} for key in ("x1", "y1", "x2", "y2")}
+    return {
+        "type": "json_schema",
+        "json_schema": {"name": "drawing_literals", "schema": {
+            "type": "object",
+            "properties": {"literal_items": {"type": "array", "description": instruction, "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string", "description": "Verbatim printed text, preserving units."},
+                    "category": {"type": "string", "enum": ["text", "dimension"]},
+                    "bbox_1000": {
+                        "type": ["object", "null"], "properties": bbox, "required": list(bbox),
+                        "description": (
+                            "Box enclosing only these glyphs. Coordinates from 0 to 1000 "
+                            "relative to this extracted image, with origin at upper left. Return null if the glyphs cannot be located."
+                        ),
+                    },
+                },
+                "required": ["text", "category", "bbox_1000"],
+            }}},
+            "required": ["literal_items"],
+        }},
+    }
+
+
+def expand_image_annotations(page):
+    """Expand the configurable annotation body only, keeping the original OCR receipt."""
+    if not detection_version.DETECTION_1120:
+        return
+    _, inverse = compact_json.layout(_literal_format()["json_schema"]["schema"])
+    for image in page.get("images") or ():
+        if not isinstance(image, dict):
+            continue
+        raw = image.get("image_annotation")
+        try:
+            value = json.loads(raw) if isinstance(raw, str) else raw
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            expanded = compact_json.expand(value, inverse)
+            if value != expanded:
+                image["image_annotation"] = (json.dumps(expanded, ensure_ascii=False)
+                                             if isinstance(raw, str) else expanded)

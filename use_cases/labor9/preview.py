@@ -183,7 +183,7 @@ def run_once(client, scope, blob, prepared):
     try:
         provider = adapter.get_anthropic_client().with_options(max_retries=0, timeout=480)
         started = datetime.now(timezone.utc).isoformat()
-        response = provider.messages.create(**body)
+        response = adapter.create_claude_message(provider, **body)
         stage = "Usage accounting"
         event = adapter.build_agent_usage_event(
             agent_name="estimation_labor91_preview", operation="labor91_understanding_preview",

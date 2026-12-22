@@ -14,6 +14,7 @@ from typing import Any
 from agents.ocr_contract import (
     OCR_PROFILE_BASIC,
     build_mistral_ocr_request,
+    expand_image_annotations,
 )
 
 
@@ -584,6 +585,7 @@ def normalize_mistral_ocr_response(
 
     for position, raw_page in enumerate(raw_pages):
         page = _plain_json(raw_page)
+        expand_image_annotations(page)
         source_index = int(page.get("index", position))
         confidence_scores = page.get("confidence_scores") or {}
         pages.append(

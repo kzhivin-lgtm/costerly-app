@@ -1,0 +1,146 @@
+"""Lossless short replies at the model boundary. Domain code uses the original names."""
+from __future__ import annotations
+
+from copy import copy
+import json
+from string import ascii_letters
+
+from agents import detection_version
+
+_INSTRUCTION = (
+    "Return compact JSON only. The output schema specifies the response format. "
+    "Use its short keys and fixed column order. Keep every requested value and ID."
+)
+# Older calls describe JSON only in the prompt. Their rows may have optional
+# keys, so only combine records that actually have the same fields.
+_FREE = (
+    "Return minified JSON only. For each list of objects with identical fields "
+    'return {"@":["field1","field2"],"=":[[value1,value2],...]} instead of the list. '
+    "Give field names once. Keep all values, order and IDs. Leave other lists unchanged."
+)
+
+
+def _describe(schema, guide):
+    return {**schema, "description": " ".join(filter(None, (schema.get("description"), guide)))}
+
+
+def layout(schema, *, nested=False):
+    """Compile a provider schema and its inverse together, without changing the input."""
+    if schema.get("type") == "array":
+        item, inverse = layout(schema["items"], nested=True)
+        return {**schema, "items": item}, [inverse]
+    columns = schema.get("properties")
+    if not columns:
+        return schema, None
+
+    # A homogeneous fixed row (including a box) needs no repeated keys.
+    # Mixed types, enums and optional fields retain their per-field grammar.
+    required = schema.get("required", [])
+    first = next(iter(columns.values()))
+    if (nested and schema.get("type") == "object" and set(required) == set(columns)
+            and first.get("type") in ("integer", "number", "string", "boolean")
+            and all(cell == first for cell in columns.values())):
+        row = {"type": "array", "items": first}
+        if "description" in schema:
+            row["description"] = schema["description"]
+        return _describe(row, "Exact row [" + ",".join(columns) + "]."), tuple(columns)
+
+    # A section name occurs once. Keeping it also preserves truncation diagnostics.
+    aliases = {}
+    props = {}
+    inverse = {}
+    letters = (c for c in ascii_letters if c not in columns)
+    for name, field in columns.items():
+        child, decode = layout(field, nested=True)
+        section = not nested and field.get("type") in ("array", "object")
+        key = name if section or len(name) <= 1 else next(letters, name)
+        aliases[name] = key
+        props[key] = _describe(child, name) if key != name else child
+        inverse[key] = (name, decode)
+    result = {**schema, "properties": props}
+    if "required" in schema:
+        result["required"] = [aliases[name] for name in required]
+    return result, inverse
+
+
+def expand(value, inverse):
+    """Expand only known transport fields. Preserve optional omissions and nulls."""
+    if isinstance(inverse, tuple) and isinstance(value, list):
+        return dict(zip(inverse, value, strict=True))
+    if isinstance(inverse, list) and isinstance(value, list):
+        return [expand(v, inverse[0]) for v in value]
+    if isinstance(inverse, dict) and isinstance(value, dict):
+        result = {}
+        for key, cell in value.items():
+            name, child = inverse.get(key, (key, None))
+            if name in result:
+                raise ValueError("Duplicate field in compact response")
+            result[name] = expand(cell, child)
+        return result
+    return value
+
+
+def _tables(value):
+    if isinstance(value, list):
+        return [_tables(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    if set(value) == {"@", "="}:
+        names, rows = value["@"], value["="]
+        if (not isinstance(names, list) or not all(isinstance(k, str) for k in names)
+                or len(set(names)) != len(names) or not isinstance(rows, list)
+                or any(not isinstance(row, list) for row in rows)):
+            raise ValueError("Invalid compact table")
+        return [dict(zip(names, _tables(row), strict=True)) for row in rows]
+    return {k: _tables(v) for k, v in value.items()}
+
+
+def prepare(request):
+    """Return the exact request for both inference and token counting."""
+    if not detection_version.DETECTION_1120:
+        return request, None
+    config = request.get("output_config") or {}
+    fmt = config.get("format") or {}
+    system = request.get("system") or ""
+    if fmt.get("type") == "json_schema":
+        schema, inverse = layout(fmt["schema"])
+        config = {**config, "format": {**fmt, "schema": schema}}
+        request = {**request, "output_config": config}
+        rule = _INSTRUCTION
+    else:
+        inverse, rule = "tables", _FREE
+    if isinstance(system, str):
+        system = system + "\n" + rule
+    else:
+        system = [*system, {"type": "text", "text": rule}]
+    return {**request, "system": system}, inverse
+
+
+def restore(response, inverse):
+    """Keep incomplete responses intact for the existing cutoff and retry logic."""
+    if inverse is None or getattr(response, "stop_reason", None) != "end_turn":
+        return response
+    blocks = getattr(response, "content", ()) or ()
+    texts = [b.text for b in blocks if b.type == "text" and b.text]
+    if not texts:
+        return response
+    try:
+        wire = json.loads("\n".join(texts))
+    except json.JSONDecodeError:
+        return response
+    data = _tables(wire) if inverse == "tables" else expand(wire, inverse)
+    if data == wire:
+        return response
+    message = copy(response)
+    content = []
+    written = False
+    for block in blocks:
+        if block.type == "text":
+            if written:
+                continue
+            block = copy(block)
+            block.text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+            written = True
+        content.append(block)
+    message.content = content
+    return message

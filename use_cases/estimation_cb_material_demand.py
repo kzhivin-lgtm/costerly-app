@@ -312,6 +312,25 @@ def _part_material_identity(hint, known_family, catalog_names):
     return (None if family == "timber_solid_wood_panel" else family), hint
 
 
+def _specified_surface(row):
+    """Preserve a part's stone specification before applying a panel stock default."""
+    if row.get("role") not in {"tabletop", "cabinet_shelf", "fixed_open_shelf", "interior_shelf"}:
+        return
+    hint = str(row.get("material_hint") or "").strip()
+    if not hint or re.search(
+        r"\b(?:effect|look|imitation|decor|laminate|laminated|melamine|hpl|mdf|plywood|printed|faux|not|without)\b"
+        r"|под камень|эффект|декор|имитац|ламинир|под мрамор|без камня|не камень|דמוי|פורמייקה", hint, re.I):
+        return
+    rule = material_rule_for_text(hint)
+    family = (catalog_taxonomy_for_family(rule.family) or {}).get("family_code") if rule else None
+    if family in _STONE_CUTOUT_FAMILIES:
+        return family
+    if re.search(r"искусствен|кварц|керамик|engineered|artificial|composite|אבן מלאכותית",hint,re.I):
+        return
+    if not family and re.search(r"\b(?:marmo|мрамор\w*|гранит\w*|камень|каменн\w*|stone|אבן)\b",hint,re.I):
+        return "natural_stone_slab"
+
+
 from use_cases.estimation_cb_geometry_parts import _estimated_part_dimensions
 
 
@@ -702,6 +721,17 @@ def build_cb_material_demand(*, parts_report, input_row, allowed_material_famili
                                                   for axis in ("length", "width"))
             source_family, material_spec, notes, material_refs = _source_material(
                 measurements, family_alias_context, row.get("material_note"))
+            if (parts_report.get("estimation_version")=="labor11.1" and has_sheet_geometry
+                    and not source_family and not notes and not row.get("source_exclusions")
+                    and (surface := _specified_surface(row))):
+                source_family = surface
+                notes = (row["material_hint"],)
+                # The drawing can specify the surface without specifying the
+                # stock, stone variety or construction of a deep profile.
+                review_items.append(dict(part_id=part_id, role=row["role"],
+                                         reason="surface_stock_requires_confirmation", part_source=part_source))
+                if (measurements.get("thickness") or {}).get("basis")=="construction_assumption":
+                    measurements["thickness"] = {"mm":None,"basis":"unresolved","refs":[]}
             if source_family == "timber_solid_wood_panel" and row["role"] in {"tabletop", "fixed_open_shelf"}:
                 measurements["thickness"] = purchased_panel_thickness(
                     measurements.get("thickness", {}), " ".join(notes), material_refs)

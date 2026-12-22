@@ -14,16 +14,15 @@
 
 ## Ближайший план
 
-### Calculation, три файла Wooden Heart и направление Labor 11
+### Calculation, Wooden Heart and Labor 11
 
-**P1, active. Три файла Льва, цель владельца к утру 22.12.2026.** Вести шкаф
-прихожей, ТВ-зону и кухню вместе. Первая приёмка в системе на staging по
-составу изделий, экземплярам деталей, размерам и физическим объёмам материалов
-по назначению. Сохранить спецификации. Привязка каталога и цена остаются
-следующим этапом. Для предварительного расчёта владелец готов проверять
-обоснованное допущение в большую сторону при неопределённости. Дубли
-поставки, чужие элементы и несуществующая фурнитура недопустимы.
-Сравнивать одинаковые входы и свежие загрузки через UI отдельно.
+**P1, active. Wooden Heart staging scope, owner target morning of 22 Dec 2026.**
+The owner narrowed the next experiment to the hall wardrobe and TV unit.
+Evaluate product composition, part instances, measurements, specifications
+and quantities by intended material. Keep catalog binding and final pricing
+for a later pass. The owner accepts examining a defensible high allowance for
+uncertain preliminary quantities. Exclude duplicate supply, unrelated items
+and invented hardware. Compare saved inputs and fresh UI uploads separately.
 
 **P1, active. Labor 11, simplify Calculation.** The owner requested starting
 Labor 11 and explaining the last 10.3 failure first. See the completed audit
@@ -41,7 +40,7 @@ parts. Count common parts once while preserving the original cards and choices.
 See the project manifesto and `outputs/labor-11-audit/LABOR_11_CONTRACT.md`.
 
 **[verified] P1, active, quality.** The one approved live series is spent.
-Local candidate on `codex/labor-11`. All 18 calls succeeded. First pass returned
+The local series on `codex/labor-11` completed all 18 calls. First pass returned
 20 hall, 0 TV and 5 kitchen rows. After deterministic corrections, replaying
 the same responses with 18 matching request fingerprints gave 32, 13 and 55.
 One island footprint, two occupied wall runs and seven TV shelf spans are
@@ -66,14 +65,91 @@ to the intended physical element across selected cards. Resolve missing or
 duplicated material demand, equipment openings, ambiguous shared fronts,
 exposed returns and hardware. Measure quantities against the benchmark,
 including independent products and repeated views. Preserve access controls,
-ignored items, versions, purchasing and saved estimates. Keep Detection fixed.
-Verify the existing 11.19 candidate for TV upload separately.
+ignored items, versions, purchasing and saved estimates. Detection was fixed at 11.19 for the baseline.
+The 11.19 TV upload reached File Review but failed the single-item requirement.
+See the two Detection findings below.
 
-**P1, active, owner staging test.** The owner approved deploying Labor 11
-with Detection 11.19 to isolated staging only. Starting point is Labor 10.2.3
-with Detection 11.18 at d7432198. Check the exact candidate in CI and verify
-the wrapper and Railway revision. The owner will upload the files for live
-review. No production release or further agent-initiated paid runs approved.
+**P1, active, owner staging evaluation.** [verified] Labor 11 with Detection 11.19
+reached staging at `407fdd33`, previously `d7432198`. Both GitHub UI gates
+passed. Pages and Railway agreed on the commit and Chrome verified login
+and reload. The owner retried the wardrobe and ran the kitchen. Both working
+estimates require review. The TV stopped before Calculation. The owner
+requested diagnosis and comparison before changing ownership. See the workspace
+record `outputs/labor-11-audit/STAGING_OWNER_RUNS_2026_12_22.md`. The owner
+approved a staging release and one isolated fresh wardrobe and TV series
+up to $2 combined. Do not save customer projects or touch production.
+
+**P1, active, Detection 11.20 compact replies and Calculation.** The owner reported a wardrobe upload
+failure on 21 December at 23:26 UTC. Discovery exhausted 8,192 tokens before
+the value of a coordinate. The second upload also exhausted 8,192 tokens.
+Its cutoff was inside a string, so the existing retry ran and succeeded at
+7,559 tokens. The owner requested short JSON across Detection and Calculation,
+including retries. Keep the original downstream fields and decisions.
+The local candidate expands compact replies for all scenarios and configurable
+OCR annotations. Eight Discovery records and 24 Front and Understanding replies
+round-tripped offline. The successful wardrobe example fell from 7,911 to
+4,443 characters. The unit gate passed. See the staging comparison for three
+additional pre-existing test failures. Provider acceptance, token savings,
+first-attempt completion and recognition remain unverified. Check against
+the authorized series. Keep the current grouping algorithm and clarify
+caption coverage and supporting detail in the existing instructions.
+
+**P1, active investigation, TV product ownership.** The owner reported four TV
+cards instead of one. The primary review separated component sections and
+the publisher promoted two material samples to standalone items. Check that
+supporting evidence stays accessible without creating extra items, including
+on sheets with multiple independent products. A same-sheet comparison could
+complete without affecting that partition. Preserve the two shelf sections
+and both material samples as evidence for their intended parts. The proposed
+short reply change does not fix their ownership. No grouping change approved.
+
+**P1, deferred by owner, kitchen.** Resume when requested. The owner wants
+repeatable assembly without new stages, file-specific rules or a return to 12.x or 13.x.
+Use the 11.x behavior as the basis. The relevant grouping and binding functions
+matched in 11.9 and 11.19. Three readings yielded 4, 4 and 2 cards. Incomplete
+OCR changed routing. Technical plan coverage varied even on the ordinary route.
+The only local item on the finish sheet received notes intended for the kitchen.
+Test existing inventory, ownership and Calculation handoff separately. Protect
+independent items and true single-page documents. Check both island faces,
+one shared worktop, wall passage and targeted finish notes in Calculation.
+Manually passing scoped text worked offline. It does not establish recognition.
+No ownership change approved. Kitchen run `85a65232` produced 25 wall rows
+and zero island parts, ILS 5,796.72 ex VAT. The wall included the 960 mm
+opening and the island lacked a usable envelope. Saved inputs reproduced
+the working bill and cost.
+See `outputs/labor-11-audit/FIRST_SERIES.md` and the staging comparison.
+
+**P1, active evaluation, wardrobe and TV Calculation.** The owner approved
+Labor 11.1 for the next staging experiment with Detection 11.20.
+Wardrobe run `4a80bbb2` had 28 Parts rows,
+16 Elements and ILS 7,041.67 ex VAT. A shared plinth and two local widths
+prevented the section split. Manual section assignment restored shelves,
+pull-outs and handles but left 20 hinges. Assigning consistent fixed roles
+across the repeated Front observations as well yielded 32 rows and 12
+provisional hinges. **Owner clarification.** Treating the two fixed fields as
+doors with hinges is acceptable for this estimate. The actual surface areas,
+finishes, shelves and hardware remain essential. Six hinged fields with manual
+section and face dimensions gave 34 rows, 18 hinges, two handles, two acrylic
+sheets and one oak-veneered sheet. Neither exact row count nor perfect motion
+classification is required. The 11.0 overview reached Understanding only
+on fully selected sheets shared by multiple cards. A single-owner overview
+experiment preserved selection boundaries in the two samples. [verified]
+11.1 replay restored 34 rows, six local shelves, two pull-outs and two handles.
+TV replay retained seven 30 mm spans and separated the lower shelf profile
+from sheet thickness. Stone subtype needs review. Check the recess, shared supports and actual
+inventory. Compare the same captured answers before and after changes.
+For TV, preserve seven shelf spans, two distinct section
+profiles, one lower shelf and the specified material. The original stone text
+alone still led to plywood pricing in a local test. See the paired experiments
+in `outputs/labor-11-audit/STAGING_OWNER_RUNS_2026_12_22.md`.
+
+**P2, pending, staging availability during updates.** [verified] The owner saw
+an update warning while Pages served an older build than Core. Railway QA and
+Pages QA success reports were 116 seconds apart. The same-tab failure and
+recovery were reproduced. See `outputs/labor-11-audit/FIRST_SERIES.md` in the
+project workspace. Only report readiness once both revisions agree and the
+browser opens the app. A change to the rollout order or refresh logic would
+need a separate decision. Preserve active calculations and avoid reload loops.
 
 **P2, deferred by owner. Calculation cost optimization.** Revisit after quality
 can be measured on the accepted physical inventory. Retain stage and document

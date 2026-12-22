@@ -853,7 +853,14 @@ def resolve(stages, images=None):
                 peers[0],basis="derived_dimension",reason="Both edges align with a registered wall tier.")
     from .projected import panel_stacks
     for bid, panels in panel_stacks(g,blocks).items():
-        blocks[bid]["end_panels"] = panels
+        if panels and "field" in panels[0]:
+            for panel in panels:
+                dims = blocks[bid]["fields"][panel["field"]]["dimensions"]
+                for axis in ("width","height"):
+                    if dims.get(axis,{}).get("basis")=="scaled_projection":
+                        dims[axis] = panel[axis]
+        else:
+            blocks[bid]["end_panels"] = panels
     result = dict(stage="Block Geometry", version="Labor 9.1", input=g["sha256"],
                   source_audit_sha256=g["sha256"], blocks=blocks, provider_calls=0)
     from .feature_instances import register

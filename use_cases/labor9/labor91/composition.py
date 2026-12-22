@@ -795,7 +795,7 @@ def _part_materials(g, block):
         role = p["role"]
         if role in ("door_front","lift_up_front","drawer_front","unresolved_front"):
             eid = block["fields"].get(p.get("field_id"),{}).get("claim")
-            kinds = ("door","drawer_front","drawer_module")
+            kinds = ("door","drawer_front","drawer_module","fixed_panel","side_panel")
         elif role in ("cabinet_shelf","fixed_open_shelf","interior_shelf","fixed_panel"):
             eid = p.get("element_id")
             kinds = ("fixed_panel","side_panel") if role=="fixed_panel" else ("shelf",)

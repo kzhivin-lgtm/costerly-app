@@ -524,7 +524,7 @@ def _push_latches(g, geometry_stage, scopes, input_row):
             issue_part_references(rows)
 
 
-def compile_parts(g, geometry_stage, *, door_grain=None, input_row=None):
+def compile_parts(g, geometry_stage, *, door_grain=None, input_row=None, shelf_section=None):
     """One bill per instance. Quantity belongs to the item, never to each nested assembly."""
     _verify(g)
     _verify(geometry_stage)
@@ -583,6 +583,14 @@ def compile_parts(g, geometry_stage, *, door_grain=None, input_row=None):
                 issue_part_references(rows)
     _push_latches(g,geometry_stage,scopes,input_row)
     obj["supplementary_scope"] = scope_links(g,geometry_stage,obj)
+    if shelf_section:
+        shelves = [p for b in scopes for p in b["parts"] if p["role"]=="cabinet_shelf"]
+        if (len({(p.get("block_id"),p.get("material_hint")) for p in shelves})==1
+                and all(p["dimensions"].get("thickness",{}).get("mm") in (None,shelf_section["mm"])
+                        for p in shelves)):
+            for shelf in shelves:
+                if not shelf["dimensions"].get("thickness",{}).get("mm"):
+                    shelf["dimensions"]["thickness"] = dict(shelf_section)
     all_ids = [row["part_id"] for scope in scopes for row in scope["parts"]]
     require(len(set(all_ids)) == len(all_ids),"duplicate final part ID")
     # Restrict the legacy estimator's peer lookup to one physical assembly.

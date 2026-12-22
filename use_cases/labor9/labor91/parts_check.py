@@ -693,11 +693,11 @@ def composition_check(item):
     return dict(complete=bool(by_id) and not gaps,gaps=gaps)
 
 
-def prepare_item(stages, images, *, company_id, input_row=None, door_grain=None):
+def prepare_item(stages, images, *, company_id, input_row=None, door_grain=None, shelf_section=None):
     g, resolved = geometry.resolve(stages, images)
     if input_row is not None:
         _identity(g,input_row)
-    bill = parts.compile_parts(g,resolved,door_grain=door_grain,input_row=input_row)
+    bill = parts.compile_parts(g,resolved,door_grain=door_grain,input_row=input_row,shelf_section=shelf_section)
     if input_row is None:
         input_row = replay_input(g,company_id)
     report = build(g,resolved,bill,input_row,front=stages["front"])

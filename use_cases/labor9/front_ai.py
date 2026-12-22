@@ -146,7 +146,15 @@ def validate(raw, maps):
     panels = {}
     for v, frame in maps.items():
         local = [r for r in rows if r["view"]==v]
-        if not frame["boxes"] or any(r["motion"] not in ("unknown","fixed") for r in local):
+        if not frame["boxes"]:
+            continue
+        # An alternate elevation can measure existing faces even if motion
+        # is uncertain. These contours alone may never create extra panels.
+        if any(r["motion"] not in ("unknown","fixed") for r in local):
+            indices = {r["contour"]:r["index"] for r in local if r["layer"]=="Exterior"
+                       and r["role"] in ("door","fixed_panel","unresolved_front")}
+            if len(indices)==len(local) and len(indices)>1 and indices.keys()==frame["boxes"].keys():
+                panels[v] = dict(refs=frame.get("panel_labels",[]),boxes=frame["boxes"],indices=indices)
             continue
         fixed = {r["contour"] for r in local if r["role"]=="fixed_panel"
                  and r["layer"]=="Exterior" and r["motion"]=="fixed" and r["contour"]}

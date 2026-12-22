@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from agents.detection_version import DETECTION_1117
-from agents import document_scale
+from agents import compact_json, detection_version, document_scale
 import base64
 import copy
 from collections import Counter
@@ -1187,7 +1187,8 @@ def _prepare_claude_request(
 def create_claude_message(client: anthropic.Anthropic, **kwargs: Any) -> Any:
     """Call Claude and turn SDK transport errors into actionable app errors."""
     try:
-        return client.messages.create(**_prepare_claude_request(kwargs))
+        request, inverse = compact_json.prepare(_prepare_claude_request(kwargs))
+        return compact_json.restore(client.messages.create(**request), inverse)
     except anthropic.APITimeoutError as exc:
         raise RuntimeError(
             "Claude request timed out before receiving a response. Try again with the same file."
@@ -1261,23 +1262,13 @@ def create_claude_message_streamed(
     text_delta_count = 0
     request_id: str | None = None
 
-    if DETECTION_1117:
-        prepared = _prepare_claude_request(kwargs, preserve_model=preserve_model)
-        from agents.detection_membership_wire import compact_membership_reference_enums, validate_compact_membership_references
-    else:
-        from agents.detection_membership_wire import validate_compact_membership_references
-        prepared, allowed_facts = _prepare_stream_request(
-            kwargs, membership_stage=membership_stage, preserve_model=preserve_model,
-        )
+    from agents.detection_membership_wire import validate_compact_membership_references
+    prepared, allowed_facts = _prepare_stream_request(
+        kwargs, membership_stage=membership_stage, preserve_model=preserve_model,
+    )
+    wire_request, inverse = compact_json.prepare(prepared)
     receipt = {}
 
-    if DETECTION_1117:
-        allowed_facts = {}
-        if membership_stage in {"primary", "focused"}:
-            config = prepared["output_config"]
-            wire, allowed_facts = compact_membership_reference_enums(config["format"]["schema"])
-            if allowed_facts:
-                prepared = {**prepared, "output_config": {**config, "format": {**config["format"], "schema": wire}}}
     def validate_response(response, diagnostics):
         if not allowed_facts or response.stop_reason != "end_turn":
             return response, diagnostics
@@ -1298,15 +1289,15 @@ def create_claude_message_streamed(
         receipt = {
             "stage": membership_stage,
             "model": prepared["model"],
-            "request_sha256": _sha256_text(_canonical_json(prepared)),
-            "schema_sha256": _sha256_text(_canonical_json(schema)),
+            "request_sha256": _sha256_text(_canonical_json(wire_request)),
+            "schema_sha256": _sha256_text(_canonical_json(wire_request["output_config"]["format"]["schema"])),
         }
 
     try:
         if cancel_requested is not None and cancel_requested():
             raise RuntimeError("Claude stream was cancelled.")
         with client.messages.stream(
-            **prepared,
+            **wire_request,
         ) as stream:
             request_id = stream.request_id
             for event in stream:
@@ -1378,7 +1369,7 @@ def create_claude_message_streamed(
         else None
     )
 
-    return validate_response(response, {
+    return validate_response(compact_json.restore(response, inverse), {
         **({"membership_request": {**receipt, "provider_request_id": request_id}} if receipt else {}),
         "request_id": request_id,
         "request_started_at": started_at,
@@ -2894,7 +2885,8 @@ def _guard_discovery_geometry(payload, *, guard, candidates, frames, page_images
                   "coordinate_frame": "normalized_full_page_image",
                   "coordinate_max": limit,
                   "request_parameters_sha256": _sha256_text(json.dumps(
-                      _prepare_claude_request(copy.deepcopy(params)), sort_keys=True, separators=(",", ":"), ensure_ascii=False)),
+                      compact_json.prepare(_prepare_claude_request(copy.deepcopy(params)))[0],
+                      sort_keys=True, separators=(",", ":"), ensure_ascii=False)),
                   "page_image_sha256": {str(p): _sha256_bytes(page_images[p - 1]) for p in pages}}
         provider_calls.append(record)
         client = get_anthropic_client()
@@ -3036,12 +3028,11 @@ def _v641_count_input_tokens(
 ) -> int | None:
     """Ask the provider for an exact input count without producing a response."""
     try:
-        result = client.messages.count_tokens(
-            model=_claude_runtime_model(model),
-            system=system,
-            messages=messages,
+        request, _ = compact_json.prepare(dict(
+            model=_claude_runtime_model(model), system=system, messages=messages,
             output_config=output_config,
-        )
+        ))
+        result = client.messages.count_tokens(**request)
         value = getattr(result, "input_tokens", None)
         return int(value) if isinstance(value, int) and value >= 0 else None
     except Exception:
@@ -11093,6 +11084,12 @@ def run_anthropic_detection_visual_registry_agent(
         candidate_regions,
     ) if mistral_anchor_admission_active else ""
     proposal_prompt_with_anchor_contract = load_detection_v5_proposal_prompt(count_page_coverage=ordinary_haiku_discovery)
+    if detection_version.DETECTION_1120:
+        proposal_prompt_with_anchor_contract += (
+            "\nKeep a view's own caption in its evidence envelope. "
+            "A finish legend showing only swatches and names is document_context. "
+            "Keep drawings of actual fabricated panels and dimensioned components as object_evidence."
+        )
     if not DETECTION_1117:
         if ordinary_haiku_discovery:
             proposal_prompt_with_anchor_contract += (
@@ -12773,6 +12770,12 @@ def run_anthropic_detection_visual_registry_agent(
         review_prompt_with_membership_contract += DETECTION_V848_GLOBAL_PAIR_PROOF_PROMPT
     if sparse_pair_review:
         review_prompt_with_membership_contract += DETECTION_EXPLICIT_PAIR_MEMBERSHIP_PROMPT
+        if detection_version.DETECTION_1120:
+            review_prompt_with_membership_contract += (
+                "\nWhen a section explains a component of a larger drawing, cite its visible "
+                "connection to that drawing in the same object hypothesis. Compare the section "
+                "caption, component location and dimensions. Keep independently specified products separate."
+            )
     if DETECTION_1117:
         annotation_ids = [item["annotation_id"] for item in sheet_annotations[:ANNOTATION_REVIEW_LIMIT]]
     else:
@@ -12918,7 +12921,7 @@ def run_anthropic_detection_visual_registry_agent(
                     ),
                 )
     if v641_budgeted_discovery_active:
-        if DETECTION_1117:
+        if DETECTION_1117 and not detection_version.DETECTION_1120:
             v641_review_exact_input_tokens = count_input_tokens(
                 client=get_anthropic_client(),
                 model=review_model,
