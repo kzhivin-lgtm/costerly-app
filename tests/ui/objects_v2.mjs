@@ -244,7 +244,7 @@ try{
   assert(Math.abs(sizing.arrowRight-sizing.right)<1);
   assert(sizing.bottom<=sizing.stages&&sizing.scroll<=sizing.client+1,JSON.stringify(sizing));
   assert.equal(sizing.tops.length,count+4);
-  assert.ok(sizing.tops.every((y,i)=>Math.abs(y-sizing.tops[0]-15*Math.floor(i/4))<1));
+  assert.ok(sizing.tops.every((y,i)=>Math.abs(y-sizing.tops[0]-15*Math.floor(i/4))<1),JSON.stringify(sizing));
   assert.equal(sizing.total>sizing.visible,count>12);
   if(count===1) await page.screenshot({path:reportPath('dashboard-four-readings.png')});
   report.metricsCounts.push({count,...sizing});

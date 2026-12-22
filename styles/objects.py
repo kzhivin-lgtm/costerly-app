@@ -696,6 +696,16 @@ def apply_objects_css() -> None:
             max-height: 60px;
             scrollbar-width: thin;
         }
+        /* Different regular and bold font baselines must not enlarge a row. */
+        .st-key-objects_header_metrics .objects-cycle-metrics > span {
+            display: inline-block;
+            vertical-align: top;
+            height: 15px;
+        }
+        .st-key-objects_header_metrics .objects-cycle-metrics strong {
+            vertical-align: top;
+            line-height: inherit;
+        }
         .objects-workflow-stages {
             display: grid;
             grid-template-columns: max-content minmax(16px, 1fr) max-content minmax(16px, 1fr) max-content;
