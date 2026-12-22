@@ -119,8 +119,8 @@ def overlays(output, packs, objects):
 
 
 def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
-                 on_stage=None, output=None, diagnostics=None):
-    packs = prepare(pdf,registry,inputs,company,run)
+                 on_stage=None, output=None, diagnostics=None, detection_audit=None):
+    packs = prepare(pdf,registry,inputs,company,run,detection_audit=detection_audit)
     report_estimation_stage(on_stage,"inputs_ready")
     with ThreadPoolExecutor(max_workers=3) as pool:
         answers = list(pool.map(lambda p:read(p, invoke), packs.values()))
@@ -133,6 +133,7 @@ def build_report(*, pdf, registry, inputs, company, run, user, event_id, invoke,
         card = pack["card"]
         obj.update(cost_unknown=unknown, preparation_warnings=warnings,
                    preparation_evidence=dict(frames=pack["frames"],mapping=pack["mapping"],
+                                             context_pages=list(pack["contexts"]),
                                              status="ready" if len(obj["packing_units"])<=1 else "pending"),
                    inventory_issues=obj["composition_check"]["gaps"])
         if warnings:

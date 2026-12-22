@@ -1065,8 +1065,8 @@ def _active_default_specifications(
 ) -> tuple[dict[str, Any], Mapping[str, Any] | None]:
     """Complete an evidenced family from a live Israel-backed default variant.
 
-    Defaults fill only facts absent from OCR. They cannot infer a missing
-    family and they become ineligible if their linked Israel price is inactive.
+    Defaults fill missing pricing facts. For area purchases, a nominal
+    thickness is a price reference only. Preserve the measured cut.
     """
     policies = pricing_policy_by_family_code(material_pricing_policies, families=material_families)
     family_code = _resolver_family_code(material_family, policies=policies)
@@ -1107,12 +1107,29 @@ def _active_default_specifications(
         return False
 
     price_scope = "retail_package" if str(family_code or "").startswith("hardware_") else "material_only"
-    for variant in sorted(
-        material_default_variants,
+    source_specs = specifications
+    basis = specifications.get("purchase_basis")
+    variants = sorted(
+        (v for v in material_default_variants if str(v.get("family_id") or "") == family_id
+         and (v.get("applicability_specifications") or {}).get("purchase_basis") == basis),
         key=lambda row: (int(row.get("priority") or 0), str(row.get("default_variant_id") or "")),
-    ):
-        if str(variant.get("family_id") or "") != family_id:
-            continue
+    )
+    if basis == "area_direct":
+        # Choose a single nominal size before checking its price. A missing
+        # price must not silently switch a purchase to another thickness.
+        measured = _positive(specifications.get("thickness_mm"))
+        if measured:
+            sizes = [(v, _positive(v["default_specifications"].get("thickness_mm")))
+                     for v in variants if v.get("default_specifications")]
+            sizes = [(v, t) for v, t in sizes if t is not None]
+            if not sizes:
+                return dict(source_specs), None
+            variant, nominal = min(sizes, key=lambda x: (abs(x[1] - measured), -x[1]))
+            variants = [variant]
+            specifications = dict(specifications, thickness_mm=float(nominal))
+        else:
+            variants = variants[:1]
+    for variant in variants:
         position_id = str(variant.get("reference_position_id") or "")
         position = positions.get(position_id)
         if position is None:
@@ -1180,11 +1197,11 @@ def _active_default_specifications(
             "family_code": family_code,
             "applied_specifications": applied,
         }
-        if purchase_specifications != effective:
-            trace["source_specifications"] = dict(specifications)
+        if purchase_specifications != effective or specifications != source_specs:
+            trace["source_specifications"] = dict(source_specs)
             trace["purchase_specifications"] = purchase_specifications
         return purchase_specifications, trace
-    return dict(specifications), None
+    return dict(source_specs), None
 
 
 def _apply_drawer_slide_last_resort_default(
@@ -1903,6 +1920,7 @@ def build_material_plan(
                                   set(normalize_material_phrase(row.get("canonical_name")).split()))
             from use_cases.solid_wood import reference_stock_context
             _, positions, _ = reference_stock_context(material, specs, positions)
+            area_default = specs.get("purchase_basis") == "area_direct" and not catalog_selection
             specs, default_trace = _active_default_specifications(
                 material_family=str(material.get("family") or ""),
                 specifications=specs,
@@ -1911,6 +1929,12 @@ def build_material_plan(
                 material_pricing_policies=catalogs.get("material_pricing_policies") or (),
                 material_families=catalogs.get("material_families") or (),
             )
+            if area_default and default_trace is None:
+                # Neither a sheet allowance nor a different tier can substitute
+                # for a missing area reference. Retain the physical demand.
+                unresolved.append(f"{object_id}:{requirement_id}")
+                reasons.add("area_reference_required")
+                continue
             if default_trace is not None:
                 applied_defaults.append({
                     "object_id": str(object_id),
@@ -1972,7 +1996,7 @@ def build_material_plan(
                 material_families=catalogs.get("material_families") or (),
                 price_scope=price_scope,
                 vat_percent=(_positive(vat_percent) or Decimal("0")) if ready_panel else None,
-                ready_panels_by_area=ready_panel,
+                ready_panels_by_area=ready_panel or area_default,
                 reference_position_id=(
                     str(default_trace.get("reference_position_id") or "")
                     if default_trace is not None else None
@@ -1986,7 +2010,15 @@ def build_material_plan(
                 company_candidates = fitting_candidates(company_candidates)
                 reference_candidates = fitting_candidates(reference_candidates)
             driver_minimum = _positive((material.get("lighting_capacity") or {}).get("minimum_w"))
-            if driver_minimum is not None:
+            if area_default:
+                selection_key += "|purchase=area_direct"
+                compatible = tuple(replace(c, selection_key=selection_key) for c in reference_candidates
+                                   if c.purchase_kind == "area_direct")
+                if not compatible:
+                    unresolved.append(f"{object_id}:{requirement_id}")
+                    reasons.add("area_reference_required")
+                    continue
+            elif driver_minimum is not None:
                 sized = tuple(candidate for candidate in (*company_candidates, *reference_candidates)
                               if candidate.purchase_kind == "piece"
                               and hint_tokens <= set(normalize_material_phrase(candidate.display_name).split())

@@ -112,7 +112,7 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     events, requests = [], []
     artifact = tmp_path/"saved"
     raw = dict(elements=[dict(ref="A",parent="",kind="case",name="Case",quantity=1,
-        mm=[900,1200,400,17],stock="plywood",material="",features=[],profile_mm=0,motion="fixed",front=[0],
+        mm=[900,1200,400,17],stock="plywood",material="",base="",features=[],profile_mm=0,motion="fixed",front=[0],
         view="v1",box=[10,20,980,980],refs=[],note="")],context=[],issues=[],shared=[])
     def invoke(stage,body,validate):
         requests.append(stage)
@@ -132,10 +132,10 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor12.1" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor12.3" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
     assert "local_replay" not in report and report["overlay_revision"]
-    assert events[0]["prompt_version"] == "labor12.1"
+    assert events[0]["prompt_version"] == "labor12.3"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))

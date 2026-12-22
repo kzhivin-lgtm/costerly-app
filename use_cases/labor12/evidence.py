@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 
 from use_cases.cycle_facts.geometry import _extract_native_geometry, bounds, native_contours
 from use_cases.cycle_facts.raster_contours import raster_candidates
-from use_cases.cycle_facts.registry import validate_scope
+from use_cases.cycle_facts.registry import proof_digest, validate_scope
 from use_cases.labor9 import preview_enabled
 from use_cases.estimation_source_images import CONTACT, REFERENCE, contour_map, measurement_zooms
 
@@ -106,7 +106,17 @@ def front_crop(page, paths, frame, size, angle, rows):
                     size=image.size, contours=visible)
 
 
-def prepare(pdf, registry, inputs, company, run):
+def _context_only_views(audit, registry):
+    """Only explicit presentation exclusions can relax the page boundary."""
+    if not audit or not audit.get("excluded_presentation_render_group_ids"):
+        return set()
+    if not audit.get("published_view_ids") or proof_digest(audit) != registry.get("detection_proof_sha256"):
+        return set()
+    published = {v for ids in audit["published_view_ids"].values() for v in ids}
+    return set(audit.get("excluded_presentation_render_group_ids") or ()) - published
+
+
+def prepare(pdf, registry, inputs, company, run, *, detection_audit=None):
     if not preview_enabled() or not inputs or not registry:
         raise ValueError("Labor 12 requires staging and published evidence")
     blob = Path(pdf).read_bytes()
@@ -143,7 +153,10 @@ def prepare(pdf, registry, inputs, company, run):
         observations[entry["page_number"]].append(entry)
     by_id = {row["id"]:row for row in registry["observations"]}
     selected = {v for card in cards.values() for v in card["ids"]}
-    blocked = {row["page_number"] for v,row in views.items() if v not in selected}
+    # A render omitted by Detection is not an unselected File Review product.
+    # It can contribute sheet notes, never a new crop, quantity or supply member.
+    unselected = views.keys() - selected - _context_only_views(detection_audit, registry)
+    blocked = {views[v]["page_number"] for v in unselected}
     shared = defaultdict(list)
     for oid, card in cards.items():
         for v in card["ids"]:
