@@ -24,7 +24,7 @@ CAT = dict(company_id="company",families={m[1] for m in [*BOARDS.values(),*FITTI
 
 def part(ref, kind, parent="", qty=1, size=(0,0,0,0), stock="inherit", **kw):
     return {**dict(ref=ref,kind=kind,name=kind,parent=parent,quantity=qty,mm=list(size),stock=stock,
-                   material="",base="",features=[],profile_mm=0,motion="hinged",front=[],view="v",box=[],refs=[],note=""),**kw}
+                   material="",features=[],profile_mm=0,motion="hinged",front=[],view="v",box=[],refs=[],note=""),**kw}
 
 
 def raw(*members):
@@ -63,7 +63,7 @@ def check_coverage(rep,f):
 
 
 def test_same_section_distinct_spans_and_independent_platform():
-    members = [part("case","case",size=(4000,1600,360,18),stock="veneer",base="mdf"),
+    members = [part("case","case",size=(4000,1600,360,18),stock="veneered_mdf"),
                part("mount","mount","case"),part("base","slab",size=(4000,200,360,0),stock="stone")]
     for i,(width,n) in enumerate([(1000,3),(2000,1),(1000,3)]):
         members += [part(str(i),"bay","case",size=(width,0,0,0)),
@@ -86,7 +86,7 @@ def test_same_section_distinct_spans_and_independent_platform():
 def wardrobe():
     rows = [part("a","case",size=(1360,2815,600,17),stock="sandwich"),
             part("b","bay","a",size=(1000,0,600,0)),
-            part("c","bay","a",size=(600,0,360,0),stock="veneer",base="mdf"),
+            part("c","bay","a",size=(600,0,360,0),stock="veneered_mdf"),
             part("s","shelf","c",6),part("upper","shelf","b"),part("rail","rail","b"),
             part("shoe","tray","b",2,(940,0,500,17)),part("h","handle","b",2),
             part("void","opening","b",size=(500,150,0,0))]
@@ -116,7 +116,7 @@ def test_no_physical_role_can_disappear_from_demand(role):
     report,row = build(raw(part("p",role,qty=2,size=(900,650,450,18),stock="plywood")))
     f = facts(report,row)
     check_coverage(report,f)
-    if role in ("opening","group","bay","level"):
+    if role in ("opening","group","bay"):
         assert not f["net_demand"]
     else:
         assert f["net_demand"]
@@ -255,7 +255,7 @@ def test_direct_demand_through_publication_and_reopen_never_reenters_legacy(monk
     monkeypatch.setattr(worker,"upsert_rfq_estimate_material_plan",lambda *a,**kw:saved.append(kw["plan_payload"]))
     worker._build_and_persist_material_plan(client=None,estimate_id="estimate",company_id="company",
                                            parts_report=report,input_rows=[row],calculation=result)
-    assert saved[0]["calculation_version"]=="labor12.3"
+    assert saved[0]["calculation_version"]=="labor12.1"
     assert not [i for i in saved[0]["labor92_check"]["issues"] if i["code"]!="layout"]
     assert saved[0]["status"]=="needs_review"
     assert json.loads(json.dumps(saved[0]))["parts_check"]["one"]["net_demand"]==checked["net_demand"]
@@ -366,7 +366,7 @@ def test_production_uses_issued_counts_and_order_once(monkeypatch):
     monkeypatch.setattr(block_assembly,"_block_operations",forbidden)
     monkeypatch.setattr(preparation_packing,"node_descriptor",forbidden)
     data = raw(part("c","case",size=(1050,1200,500,17),stock="mdf"),
-               part("d","door","c",2,(500,1000,0,20),"veneer",base="mdf"),
+               part("d","door","c",2,(500,1000,0,20),"veneered_mdf"),
                part("m1","mirror","c",1,(200,300,0,5)),
                part("m2","mirror","c",1,(200,300,0,5)))
     report,row = build(data,3)
@@ -436,15 +436,15 @@ def test_two_local_levels_recess_perpendicular_shelves_and_single_case():
                part("end","bay","body",size=(360,0,0,0)),
                part("top","group","main",size=(0,450,0,0)),
                part("lower","group","main",size=(0,2365,0,0)),
-               part("u","door","top",2,(0,0,17),stock="acrylic_one_sided"),
-               part("l","door","lower",size=(0,0,17),stock="acrylic_one_sided"),
+               part("u","door","top",2,(0,0,17),features=["acrylic_one_sided"]),
+               part("l","door","lower",size=(0,0,17),features=["acrylic_one_sided"]),
                part("void","opening","l",size=(500,150,0,0)),
-               part("r","door","lower",size=(0,0,17),stock="acrylic_one_sided"),
+               part("r","door","lower",size=(0,0,17),features=["acrylic_one_sided"]),
                part("h1","handle","l"),part("h2","handle","r"),
                part("fixed1","fixed_panel","end",size=(360,450,17),stock="acrylic_one_sided"),
                part("fixed2","fixed_panel","end",size=(360,2365,17),stock="acrylic_one_sided"),
                part("sideview","group","end",size=(600,0,360,0)),
-               part("s","shelf","sideview",6,(0,0,18),"veneer",material="Oak"),
+               part("s","shelf","sideview",6,(0,0,18),"unknown",features=["veneer"],material="Oak"),
                part("rail","rail","main"),part("trays","tray","main",2,(940,500,17)),
                part("upper","shelf","main",size=(0,0,17)))
     report,row = build(data)
@@ -488,8 +488,8 @@ def test_known_leaf_and_proportions_share_only_remaining_span():
 
 @pytest.mark.parametrize("explicit", [False,True])
 def test_suspended_veneered_case_and_built_up_slab(explicit):
-    members = [part("body","case",size=(4000,1600,360,18),stock="veneer",
-                    features=["wall_hung"],material="Oak"),
+    members = [part("body","case",size=(4000,1600,360,18),stock="unknown",
+                    features=["wall_hung","veneer"],material="Oak"),
                part("base","slab",size=(4000,200,360,30),stock="stone",
                     features=["exposed_front","exposed_left","exposed_right"])]
     if explicit:
@@ -523,16 +523,15 @@ def test_stone_profile_convention_preserves_explicit_solid_stock(height,stock,fe
 
 
 def test_explicit_substrate_finish_pair_is_one_quote():
-    f = facts(*build(raw(part("a","shelf",size=(800,390,19),stock="veneer",base="plywood"))))
+    f = facts(*build(raw(part("a","shelf",size=(800,390,19),stock="plywood",features=["veneer"]))))
     line, = f["net_demand"]
     assert line["area_m2"]==.312 and line["stock"]=="veneer_on_plywood" and line["pending"]
     assert not f["materials"]
 
 
-@pytest.mark.parametrize("version", ["labor12", "labor12.1"])
-def test_labor12_saved_report_stays_on_direct_inventory_path(version):
+def test_labor12_saved_report_stays_on_direct_inventory_path():
     report,row = build(wardrobe())
-    report["estimation_version"]=version
+    report["estimation_version"]="labor12"
     f = facts(report,row)
     check_coverage(report,f)
     assert quantity(f,"hinge")==12 and quantity(f,"handle")==2
@@ -583,8 +582,8 @@ def test_horizontal_cut_and_section_height_have_independent_fields():
 
 @pytest.mark.parametrize("specified",[True,False])
 def test_veneer_purchase_uses_declared_surface_with_explicit_and_assumed_base(specified):
-    data = raw(part("c","case",stock="veneer",size=(1950,785,390,18),material="Oak",
-                    features=["wall_hung"],base="ldsp" if specified else ""))
+    data = raw(part("c","case",stock="ldsp",size=(1950,785,390,18),material="Oak veneer",
+                    features=["veneer","wall_hung"]+(["specified_base"] if specified else [])))
     f = facts(*build(data))
     side = next(r for r in f["net_demand"] if r["role"]=="carcass_side")
     assert side["stock"]==("veneer_on_ldsp" if specified else "veneered_mdf")
@@ -593,177 +592,3 @@ def test_veneer_purchase_uses_declared_surface_with_explicit_and_assumed_base(sp
     kit, = (m for m in f["materials"] if m["material_role"]=="wall_mounting_kit")
     assert kit["quantity"]==1 and kit["unit"]=="set"
     assert kit["specification"]["model_series"]=="floating shelf mounting kit"
-
-
-def test_sheet_context_uses_explicit_exclusions_but_never_another_product(sample, tmp_path):
-    from use_cases.cycle_facts.registry import proof_digest
-    from use_cases.labor12.evidence import prepare
-    from use_cases.labor12.requests import request
-    _,_,blob,reg,_,_ = sample
-    path = tmp_path/"source.pdf"
-    path.write_bytes(blob)
-    reg["observations"].append(dict(id="new",page_number=1,text="Local finish",view_ids=[]))
-    audit = dict(view_evidence_packages=[dict(visual_group_id="v2")],
-                 published_view_ids={"one":["v1"]}, excluded_presentation_render_group_ids=["v2"])
-    reg["detection_proof_sha256"] = proof_digest(audit)
-
-    def context(event):
-        pack = prepare(path,reg,[_input(reg)],"company","run",detection_audit=event)["one"]
-        assert list(pack["frames"])==["v1"]
-        assert all("OTHER_LABEL" not in str(request(pack,obs)) for obs in (None,[]))
-        assert "Local finish" not in str(request(pack))
-        return "Local finish" in str(request(pack,[]))
-
-    assert context(audit)
-    assert not context(None)
-    assert not context(dict(audit,excluded_presentation_render_group_ids=[]))
-    assert not context(dict(audit,view_evidence_packages=[]))
-    assert not context(dict(audit,published_view_ids={"one":["v1"],"two":["v2"]}))
-
-
-def test_local_rows_share_remaining_height_and_recess_only_once():
-    data = raw(part("shell","case",size=(1810,2420,540,18),stock="sandwich"),
-               part("a","bay","shell",size=(1230,0,0,0)),
-               part("b","bay","shell"),part("up","level","a",size=(0,370,0,0)),
-               part("low","level","a"),part("other","level","b"),
-               part("three","door","up",3,(0,0,18),"acrylic_one_sided"),
-               part("short","door","low",size=(0,0,18),stock="acrylic_one_sided"),
-               part("gap","opening","short",size=(615,210,0,0)),
-               part("full","door","low",size=(0,0,18),stock="acrylic_one_sided"),
-               part("end","fixed_panel","other",size=(0,0,18),stock="acrylic_one_sided"))
-    def cut():
-        f = facts(*build(data))
-        assert quantity(f,"carcass_divider")==1
-        return {p["element_id"]:(p["width_mm"],p["length_mm"]) for p in f["net_demand"]
-                if p["stock"]=="acrylic_one_sided"}
-    expected = dict(three=(410,370),short=(615,1840),full=(615,2050),end=(580,2420))
-    assert cut()==expected
-    next(e for e in data["elements"] if e["ref"]=="short")["mm"][1]=1840
-    assert cut()==expected
-
-
-def test_finish_is_one_stock_decision_with_an_optional_explicit_base():
-    props = INVENTORY["properties"]["elements"]["items"]["properties"]
-    assert {"veneer","acrylic_one_sided","acrylic_two_sided"} <= set(props["stock"]["enum"])
-    assert not set(props["features"]["items"]["enum"]).intersection(props["stock"]["enum"])
-    f = facts(*build(raw(part("c","case",size=(1200,1900,350,18),stock="sandwich"),
-                        part("s","shelf","c",3,(0,0,18),"veneer",material="American oak"),
-                        part("d","door","c",size=(600,1000,18),stock="acrylic_two_sided"))))
-    assert {p["stock"] for p in f["net_demand"] if p["element_id"]=="c"}=={"sandwich","mdf"}
-    assert [p["stock"] for p in f["net_demand"] if p["element_id"]=="s"]==["veneered_mdf"]
-    assert any(p["stock"]=="acrylic_two_sided" for p in f["net_demand"])
-
-
-@pytest.mark.parametrize("features,returns",[
-    ([],1), (["top_only"],0), (["solid_stone"],0),
-    (["exposed_front","exposed_right","exposed_left"],3), (["exposed_left"],1)])
-def test_stone_profile_assumes_only_a_front_when_faces_unknown(features,returns):
-    q = raw(part("x","slab",size=(2130,375,0),stock="marble",profile_mm=125,features=features))
-    f = facts(*build(q))
-    assert quantity(f,"platform_slab")==1 and quantity(f,"stone_return")==returns
-    assert quantity(f,"stone_underside")==0
-    assert all(p["stone_type"]=="marble" for p in f["net_demand"])
-    if not features:
-        assert sum(p["area_m2"] for p in f["net_demand"])==pytest.approx(2.13*(.375+.125))
-
-
-@pytest.mark.parametrize("version",["labor12.1",VERSION])
-def test_stone_pricing_preserves_source_type_and_legacy_sheet_demand(version):
-    data = raw(part("a","shelf",size=(880,460,30),stock="stone"),
-               part("b","shelf",size=(880,460,30),stock="granite"),
-               part("c","slab",size=(1650,410,0),stock="limestone"),
-               part("d","shelf",size=(880,460,30),stock="engineered_stone"))
-    rep,row = build(data)
-    rep["estimation_version"] = version
-    f = facts(rep,row)
-    by_part = {p["element_id"]:m["specification"] for m in f["materials"] for p in m["part_sources"]}
-    assert by_part["a"]["thickness_mm"]==30
-    assert "purchase_basis" not in by_part["d"]
-    assert next(p for p in f["net_demand"] if p["element_id"]=="c")["thickness_mm"] is None
-    if version=="labor12.1":
-        assert "purchase_basis" not in by_part["a"]
-    else:
-        assert by_part["a"]==by_part["b"]==dict(thickness_mm=30,purchase_basis="area_direct")
-        assert by_part["c"]==dict(purchase_basis="area_direct")
-        assert [p["stone_type"] for p in f["net_demand"] if p.get("stone_type")]==["granite","limestone"]
-
-
-def _area_catalog():
-    from tests.test_material_engine_adapter import _reference_price, _reference_format
-    cat = deepcopy(CAT)
-    family = dict(family_id="stone",family_code="natural_stone_slab",active=True)
-    db = cat["catalogs"]
-    db["material_families"] = [family]
-    db["material_pricing_policies"] = [dict(family_id="stone",active=True,
-        pricing_key_attribute_codes=["thickness","stone_type"],purchase_format_policy="required")]
-    db["reference_positions"], db["material_default_variants"] = [], []
-    for priority,(variant,mm,rate) in enumerate((
-            ("sheet",20,900),("area-20",20,1500),("area-30",30,1800),
-            ("area-12",12,1410),("area-13",13,1410),("other",30,1080)),1):
-        db["reference_positions"].append(dict(family,reference_position_id=variant,canonical_name=variant,
-            specifications=dict(thickness=mm,stone_type="marble"),
-            prices=[_reference_price(variant,unit="m2",typical=rate)],supply_formats=[_reference_format()]))
-        if variant=="other":
-            continue
-        db["material_default_variants"].append(dict(default_variant_id=variant,family_id="stone",active=True,
-            reference_position_id=variant,priority=priority*10,
-            applicability_specifications={} if variant=="sheet" else dict(purchase_basis="area_direct"),
-            default_specifications=dict(thickness_mm=mm,stone_type="marble")))
-    return cat
-
-
-def test_area_purchase_uses_linked_prices_exact_area_and_updated_reference():
-    from use_cases.material_engine_adapter import reprice_material_unit_prices
-    cat = _area_catalog()
-    data = raw(part("a","slab",size=(1200,405,0),stock="stone"),
-               part("b","shelf",size=(440,215,20),stock="quartzite"),
-               part("c","shelf",qty=3,size=(955,312,30),stock="granite"))
-    rep,row = build(data,quantity=2)
-    def calculate():
-        return pricing.calculate_cb_materials(parts_report=rep,input_rows=[row],catalog_context=cat,
-                                              material_review_order=["one"],size_all_sheets=True)["material_plan"]
-    plan = calculate()
-    assert not plan["assumption_fallbacks"] and not plan["unresolved_requirement_ids"]
-    assert len(plan["lines"])==2
-    by_price = {x["price_per_purchase_unit"]:x for x in plan["lines"]}
-    for rate,area in ((1500,2*(1.2*.405+.44*.215)),(1800,6*.955*.312)):
-        line = by_price[rate]
-        assert line["authority"]=="israel_reference" and line["purchase_kind"]=="area_direct"
-        assert line["purchase_quantity"]==pytest.approx(area)
-        assert line["total_cost"]==round(area*rate,2)
-    projected = estimation._project_material_purchase_rows(plan,include_metadata=True)
-    assert {m["purchase_unit"] for m in projected}=={"m²"}
-    old = deepcopy(plan)
-    edited,_ = reprice_material_unit_prices(plan,{by_price[1800]["selection_key"]:1250})
-    assert {l["price_per_purchase_unit"] for l in edited["lines"]}=={1250,1500}
-    cat["catalogs"]["reference_positions"][2]["prices"][0]["price_typical"] = 1995
-    assert {l["price_per_purchase_unit"] for l in calculate()["lines"]}=={1500,1995}
-    assert plan==old
-
-
-@pytest.mark.parametrize("mm,nominal,rate",[
-    (0,20,1500),(11,12,1410),(12,12,1410),(13,13,1410),(14,13,1410),
-    (18,20,1500),(25,30,1800),(40,30,1800),
-])
-def test_area_pricing_uses_reference_thickness_only_for_cost(mm,nominal,rate):
-    cat = _area_catalog()
-    cat["catalogs"]["material_default_variants"].reverse()
-    rep,row = build(raw(part("a","shelf",size=(1000,300,mm),stock="travertine")))
-    plan = pricing.calculate_cb_materials(parts_report=rep,input_rows=[row],catalog_context=cat)["material_plan"]
-    line, = plan["lines"]
-    assert line["display_name"]==f"area-{nominal}"
-    assert line["purchase_quantity"]==.3 and line["total_cost"]==.3*rate
-    cut, = plan["parts_check"]["one"]["net_demand"]
-    assert cut["stone_type"]=="travertine" and cut["thickness_mm"]==(mm or None)
-    assert not plan["assumption_fallbacks"]
-
-
-@pytest.mark.parametrize("mm,index",[(0,1),(20,1),(30,2),(11,3),(13,4)])
-def test_inactive_area_price_never_becomes_another_size_or_sheet(mm,index):
-    cat = _area_catalog()
-    cat["catalogs"]["reference_positions"][index]["prices"][0]["status"]="inactive"
-    rep,row = build(raw(part("c","shelf",size=(1000,300,mm),stock="stone")))
-    plan = pricing.calculate_cb_materials(parts_report=rep,input_rows=[row],catalog_context=cat)["material_plan"]
-    assert not plan["lines"] and plan["unresolved_requirement_ids"]
-    assert not plan["assumption_fallbacks"]
-    assert plan["parts_check"]["one"]["net_demand"][0]["area_m2"]==.3

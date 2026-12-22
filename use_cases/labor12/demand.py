@@ -7,7 +7,6 @@ from use_cases.estimation_front_panels import (
 )
 from use_cases.estimation_node_contract import PART_MATERIAL_ROLES
 from use_cases.material_normalization import WALL_MOUNTING_KIT, WALL_MOUNTING_SERIES
-from . import VERSION
 from .inventory import positive
 
 BOARDS = {
@@ -33,7 +32,7 @@ FITTINGS = {
 }
 
 
-def demand(obj, row, allowed, choices, *, stone_by_area=False):
+def demand(obj, row, allowed, choices):
     payload = row["input_payload"]
     card = payload["object"]
     order = card["quantity"]
@@ -78,12 +77,6 @@ def demand(obj, row, allowed, choices, *, stone_by_area=False):
             spec = dict(base)
             if thickness:
                 spec["thickness_mm"] = thickness
-            if stock == "stone" and stone_by_area:
-                # Keep the original species on the cuts. The area variant
-                # supplies a common pricing identity in Israel Reference.
-                spec["purchase_basis"] = "area_direct"
-                if p.get("stone_type"):
-                    line["stone_type"] = p["stone_type"]
         reason = None
         if not fitting and not area:
             reason = "Missing cut dimensions"
@@ -94,7 +87,7 @@ def demand(obj, row, allowed, choices, *, stone_by_area=False):
             issues.append(dict(part_id=pid,role=role,reason=reason,part_source=source))
             continue
         finish = "" if pid in choices else p["material_hint"]
-        key = (purpose,stock,family,name,thickness,finish,line.get("stone_type"))
+        key = (purpose,stock,family,name,thickness,finish)
         if key not in grouped:
             m = grouped[key] = dict(requirement_id=f"cb-material-{len(grouped)+1:03d}",source_name=name,
                 family=family,material_role=purpose,specification=spec,basis="construction_assumption",
@@ -105,8 +98,7 @@ def demand(obj, row, allowed, choices, *, stone_by_area=False):
                 m["identity_hint"] = "mounting kit"
             if role in ("drawer_slide","pull_out_shelf_slide"):
                 m["purchase_package_quantity"] = 2
-            if (not fitting and thickness and dims["thickness"]["basis"]=="inventory"
-                    and spec.get("purchase_basis")!="area_direct"):
+            if not fitting and thickness and dims["thickness"]["basis"]=="inventory":
                 m["constraints"] = {"thickness_mm":thickness}
         m = grouped[key]
         m["part_sources"].append(source)
@@ -140,7 +132,6 @@ def demand(obj, row, allowed, choices, *, stone_by_area=False):
 def build_facts(report, inputs, catalog, object_ids, panel_choices):
     allowed = set(catalog["families"])
     facts = {}
-    stone_by_area = report.get("estimation_version") == VERSION
     for row in inputs:
         payload = row["input_payload"]
         card = payload["object"]
@@ -151,11 +142,11 @@ def build_facts(report, inputs, catalog, object_ids, panel_choices):
                 or not positive(card["quantity"])):
             raise ValueError("Foreign or stale inventory input")
         obj = report["objects"][oid]
-        base = demand(obj,row,allowed,{},stone_by_area=stone_by_area)
+        base = demand(obj,row,allowed,{})
         choices = (panel_choices or {}).get(oid,{})
         groups = front_material_groups(base["materials"])
         selected = front_choices_by_part(groups,choices)
-        effective = demand(obj,row,allowed,selected,stone_by_area=stone_by_area) if selected else base
+        effective = demand(obj,row,allowed,selected) if selected else base
         item = facts[oid] = classify_front_materials(base,effective,groups,choices)
         assigned = {s["part_id"]:m["requirement_id"] for m in item["materials"] for s in m["part_sources"]}
         for line in item["net_demand"]:

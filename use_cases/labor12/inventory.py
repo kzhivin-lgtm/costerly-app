@@ -3,7 +3,6 @@ from collections import Counter, defaultdict
 from math import isfinite
 
 from use_cases.estimation_node_contract import issue_part_references
-from .requests import NATURAL_STONE
 
 FITTINGS = dict(hinge="hinge", handle="handle", slide="drawer_slide", mount="mounting_kit",
                 light="light_fixture", leg="support_leg", hardware="hardware", rail="wardrobe_rail")
@@ -14,7 +13,7 @@ PANELS = dict(side="carcass_side", top="carcass_top", bottom="carcass_bottom", b
               mirror="mirror_glass", frame="frame", other="other")
 STONE_PROFILE_MM = 40  # Preliminary build-up convention, overridden by a specified solid member.
 HORIZONTAL = {"top", "bottom", "worktop", "slab", "shelf", "tray"}
-SPATIAL = {"case", "bay", "level", "group", "opening", "drawer"}
+SPATIAL = {"case", "bay", "group", "opening", "drawer"}
 
 
 def member_dimensions(e):
@@ -154,24 +153,26 @@ def inventory(raw, observations, pack, common=None):
         features = set(e.get("features", ()))
         stock, finish = material if e["stock"] == "inherit" else (e["stock"], "")
         finish = e["material"] or finish
-        if e["stock"] in ("veneer","acrylic_one_sided","acrylic_two_sided"):
-            base = e["base"]
-            if base and base != "mdf":
-                stock = f"{stock}_on_{base}"
-                gap(ref, f"Specified {stock} needs a composite board quote")
+        surface = next((s for s in ("veneer","acrylic_one_sided","acrylic_two_sided") if s in features), None)
+        if surface:
+            finished = "veneered_mdf" if surface=="veneer" else surface
+            if e["stock"] in ("unknown","inherit","mdf",finished) or (
+                    e["stock"]=="ldsp" and "specified_base" not in features):
+                if stock not in ("mdf",finished):
+                    gap(ref, f"Assumed MDF base for specified {surface} finish")
+                stock = finished
             else:
-                if not base:
-                    gap(ref, f"Assumed MDF base for specified {stock} finish")
-                if stock == "veneer":
-                    stock = "veneered_mdf"
+                # Preserve the named combination as one quote. Never buy the bare substrate.
+                stock = f"{surface}_on_{stock}"
+                gap(ref, f"Specified {stock} needs a composite board quote")
         if k in ("mirror", "glass") and e["stock"] in ("unknown", "inherit"):
             stock = k
         default_t = {"veneered_mdf":18, "glass":6, "mirror":5, "stone":None,
                      "engineered_stone":None, "solid_wood":None, "metal":None}.get(stock, 17)
-        stone = stock in NATURAL_STONE or stock in ("stone","engineered_stone")
-        thickness = t or (None if stone else default_t)
+        thickness = t or default_t
         shell = pt or 17
         width, height, depth = w or pw, h or ph, d or pd
+        stone = stock in ("stone","engineered_stone")
         profile = max(h or 0,t or 0) if k in ("slab","worktop") else t
         built = stone and k in PANELS and (profile or 0)>STONE_PROFILE_MM and "solid_stone" not in features
         if built:
@@ -218,8 +219,6 @@ def inventory(raw, observations, pack, common=None):
                               stock=stock if board is None else board, material_hint=finish if hint is None else hint,
                               missing_dimensions=missing, owner_source_refs=source, note=e["note"],
                               status="review_required" if missing or pending else "represented"))
-            if parts[-1]["stock"] in NATURAL_STONE:
-                parts[-1].update(stock="stone", stone_type=stock)
             if role=="mounting_kit" and ("wall_hung" in features or common.get(ref,{}).get("wall_hung")
                     or common.get(parents[ref],{}).get("wall_hung")
                     or "wall_hung" in elements.get(parents[ref],{}).get("features",())):
@@ -248,7 +247,7 @@ def inventory(raw, observations, pack, common=None):
                 emit("carcass_back", 1, (height, width, 5), "mdf", "Backing")
             if bays > 1 and not stacked and "divider" not in direct:
                 emit("carcass_divider", bays-1, (clear(height,2*shell), depth, shell))
-        elif k in ("bay","level","group","opening"):
+        elif k in ("bay","group","opening"):
             if not children[ref] and k != "opening":
                 gap(ref, "Empty group")
         elif k in ("door","fixed_panel"):
@@ -311,13 +310,8 @@ def inventory(raw, observations, pack, common=None):
             else:
                 size = (width,h if k=="plinth" else height)
             emit(role, 1, (*size, thickness))
-            if built and "top_only" not in features:
+            if built:
                 length, breadth = size
-                if (k in ("slab","worktop") and len(e["mm"]) == 3
-                        and not any(f.startswith("exposed_") for f in features)
-                        and not direct.intersection(PANELS)):
-                    features.add("exposed_front")
-                    gap(ref, "Assumed a front return on the built-up stone profile")
                 for edge, span in (("front",length),("back",length),("left",breadth),("right",breadth)):
                     if "exposed_"+edge in features:
                         emit("stone_return", size=(span,profile,thickness), label=f"{e['name']} {edge}")
@@ -327,30 +321,21 @@ def inventory(raw, observations, pack, common=None):
                 and common.get(ref,{}).get("owner",pack["card"]["object_id"])==pack["card"]["object_id"]):
             emit("mounting_kit", board="hardware", hint="Suspension kit", label="Suspension kit")
             gap(ref, "One provisional suspension kit per wall-hung body")
-        def remaining(ids, extent, axis):
-            given, missing = 0, 0
-            for child in ids:
-                member = elements[child]
-                span = member_dimensions(member)[axis]
-                if span:
-                    given += count(member) * span
-                else:
-                    missing += count(member)
-            available = clear(extent, given)
-            return given, available / missing if missing and available else None
-
-        # Section widths and row heights have independent partitions. A recess is
-        # consumed only by its leaf, never by the row or by the adjacent section.
-        level_ids = [c for c in children[ref] if elements[c]["kind"]=="level"]
-        given, split = remaining(bay_ids, width, 0)
-        _, level_height = remaining(level_ids, height, 1)
+        given, missing = 0, 0
+        for c in bay_ids:
+            bay = elements[c]
+            span = positive(next(iter(bay["mm"]),None))
+            if span:
+                given += count(bay) * span
+            else:
+                missing += count(bay)
+        split = clear(width,given)/missing if missing and clear(width,given) else None
         if width and given > width and not stacked and all(not elements[c]["mm"][2:3] or not elements[c]["mm"][2]
                                            or elements[c]["mm"][2]==depth for c in bay_ids):
             gap(ref, "Specified bays exceed parent width")
         for c in children[ref]:
             span = split if c in bay_ids else width
-            rise = level_height if c in level_ids else height
-            expand(c, repeat, (span,rise,depth,shell), (stock,finish), block, source, pending)
+            expand(c, repeat, (span,height,depth,shell), (stock,finish), block, source, pending)
         links[ref]["status"] = ("represented" if len(parts)>start else "shared" if "shell_owner" in links[ref] else
                                 "void" if k=="opening" else "pending")
 

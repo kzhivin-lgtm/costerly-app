@@ -320,7 +320,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
         if labor92_user:
             from use_cases.labor12.runtime import build_report
             report = build_report(output=folder / "output", pdf=pdf, registry=registry, inputs=inputs, company=company_id,
-                                  diagnostics=diagnostics, detection_audit=detection.get("raw_usage"),
+                                  diagnostics=diagnostics,
                                   run=run_id, user=labor92_user, event_id=detection["id"], on_stage=on_stage,
                                   invoke=_request_provider(company_id, run_id, estimate_id, file_name,
                                                            usage_events, version=version, diagnostics=diagnostics))
