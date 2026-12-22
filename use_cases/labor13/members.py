@@ -83,7 +83,8 @@ def collect(doc, observations, pack, gaps):
             m["kind"] = role
         if obs["qty"] and not m["qty"]:
             m["qty"] = obs["qty"]
-        m["features"].update(obs["features"])
+        # Front records visible features. Only Understanding can describe an open rear.
+        m["features"].update(f for f in obs["features"] if f != "no_back")
         if obs["motion"] and not m["features"].intersection({"sliding", "fixed", "lift_up", "hinged", "push"}):
             m["features"].add(obs["motion"])
         locations.append(dict(obs, ref=m["ref"]))
@@ -98,13 +99,23 @@ def collect(doc, observations, pack, gaps):
     roots = []
     for ref, m in members.items():
         seen, parent = {ref}, m["parent"]
+        case = None
         while parent and parent in members and parent not in seen:
             seen.add(parent)
+            if case is None and members[parent]["kind"] == "case":
+                case = members[parent]
             parent = members[parent]["parent"]
         if parent:
             if parent in seen or m["parent"] not in members:
                 gaps.append(dict(element=ref, reason="Unresolved parent, retained locally"))
                 m["parent"] = ""
+        if case is not None:
+            if m["kind"] == "door" and "fixed" not in m["features"]:
+                case["features"].discard("no_back")
+            if m["kind"] == "zone" and "wall_hung" in m["features"]:
+                # A compartment shares the suspension of its shell.
+                m["features"].discard("wall_hung")
+                case["features"].add("wall_hung")
         target = members[m["parent"]]["children"] if m["parent"] else roots
         target.append(m)
     return members, roots

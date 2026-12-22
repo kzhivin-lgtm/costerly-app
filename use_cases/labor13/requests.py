@@ -1,6 +1,10 @@
 """The two model boundaries. The shared provider compacts schemas on the wire."""
+import base64
 import json
+from io import BytesIO
 from math import isfinite
+
+from PIL import Image
 
 from .router import ROUTES
 
@@ -61,9 +65,11 @@ does not establish sharing. A selection of reference images alone has no supplie
 
 Kind names include case (a manufactured shell), assembly (an arbitrary grouping), run (side by side),
 stack (vertical), zone, opening, panel, fitting, COMPONENT_NAMES and any other short descriptive name.
-A case implies its normal sides, top, bottom and thin back. Include individually specified members and
-exceptions. A zone or seam does not imply a partition. Use partitioned only for separate physical
-compartments or mark individual divider members. Distinguish a complete supplied drawer, a drawer face
+Follow the outer shell across views. Continuous top, bottom and shared uprights indicate ONE case
+with child zones, even when a diagram draws each section separately. Keep independent shells as
+separate cases. A case supplies its sides, top, bottom and thin back once. Use partitioned for physical
+divisions between zones or describe the actual dividers. A seam alone is insufficient.
+Distinguish a complete supplied drawer, a drawer face
 and a purchased kit. Preserve continuous members across subdivisions. Group repeated identical members
 only when material, installation and features agree. Identify actual joints, not assumed contacts.
 links use ref, relation and target ref: left_support, right_support, hinged_to, joins, cutout.
@@ -73,9 +79,13 @@ includes_slides, integral_front, no_back, no_top, no_bottom, left, right, partit
 exposed_left, exposed_right, exposed_bottom, monolithic, top_only, recess, layers:N (explicit sheet count only).
 Use monolithic only when the document explicitly calls for a single solid piece. A profile above
 40 mm on natural stone is built up by default. Report the height in profile and reuse the matching stock.
-Use no_back only for an explicitly open rear, not for an open front. Look for surface keys and hatching
-on interior backs. Distinguish a continuous back from separate boards. Describe one case with internal
-zones for a continuous shell. Put suspension on the physical body that is hung, not the whole selection.
+Cases with doors always include a back. For a case without doors, including open shelving, look
+specifically for a rear opening. Use no_back only for a stated absence or a clear view through the
+case to the space behind it. Open fronts, missing rear views and uncertainty all keep the back.
+Match grain, colour or hatching behind shelves to the finish key. Treat a continuous rear surface
+as one finished back across zones. Describe a separate panel only for a distinct physical layer.
+Use the actual backed spans for a partly open rear. Loose shelves alone do not form a case.
+Place wall_hung only on the body actually suspended. Keep floor-supported members separate.
 Use includes_slides for an explicitly inclusive purchased set. A movable shelf normally has a carrier
 and a pair of runners. Keep its panel material separate from the metal mechanism.
 Place a more specific feature on the affected member. Keep opening method independent of size.
@@ -119,7 +129,9 @@ matching leaf. Motion is hinged, sliding, lift_up, fixed, push or empty. A short
 not prove a lift. Use features for visible opening, handle, handleless, mounting or support properties.
 Use qty 0 for a mechanism with no stated count. Do not repeat a fitting as a feature and as a child.
 Distinguish projections, panels, openings and adjoining items. Search interiors as well as facades.
-Report only positive detections. Return observations [] when none. No description, geometry or stock
+Report only positive detections. Never infer missing backs. Keep a shared frame and back on their
+case, once across all zones. Report suspension only on the actual hanging body.
+Return observations [] when none. No description, geometry or stock
 selection. The labelled image repeats the clean image. IDs belong to one view only."""
 
 
@@ -137,6 +149,20 @@ def decode(value, schema):
     elif type(value) is not {"integer": int, "string": str}.get(kind):
         raise ValueError(f"Invalid {kind} in calculation response")
     return value
+
+
+def _fit_images(content):
+    """Apply the provider limit to the final message, leaving source and overlay coordinates intact."""
+    images = [block["source"] for block in content if block["type"] == "image"]
+    limit = 3000 if len(images) > 20 else 8000
+    for source in images:
+        with Image.open(BytesIO(base64.b64decode(source["data"]))) as image:
+            if max(image.size) <= limit:
+                continue
+            image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
+            output = BytesIO()
+            image.save(output, "PNG")
+            source["data"] = base64.b64encode(output.getvalue()).decode("ascii")
 
 
 def request(pack, *, description=None, route=None):
@@ -172,6 +198,7 @@ def request(pack, *, description=None, route=None):
             text(["context", page, notes])
             if png:
                 image(f"Sheet {page}, context only", png)
+    _fit_images(content)
     return dict(model="claude-sonnet-4-6", max_tokens=10000 if front else 24000,
                 thinking={"type": "disabled"}, system=OBSERVE if front else UNDERSTANDING,
                 output_config={"effort": "medium", "format": {"type": "json_schema",

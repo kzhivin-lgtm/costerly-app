@@ -1,17 +1,20 @@
 """Calculation 13 contracts. No provider, project writes or customer-specific decisions."""
 from collections import Counter
 from copy import deepcopy
+import base64
+from io import BytesIO
 import json
 import math
 
 import pytest
+from PIL import Image
 from agents import compact_json
 from tests.test_labor91_preview import sample
 from tests.test_labor92_runtime import _input
 from tests.test_labor12 import _area_catalog
 from use_cases import estimation_cb_material_demand as pricing
 from use_cases import estimation_parts_check_runtime as pc
-from use_cases.labor13 import runtime, geometry, parts, router, demand, requests
+from use_cases.labor13 import VERSION, runtime, geometry, parts, router, demand, requests
 from use_cases.labor13.shapes import measure
 
 
@@ -50,7 +53,7 @@ def report(item, n=1):
     row = _input(dict(source_sha256="source"))
     row["input_payload"]["object"]["quantity"] = n
     return (dict(company_id="company", run_id="run", input_ids=["revision"], stage="Parts Check",
-                 estimation_version="labor13", objects={"one": item}, estimate_id="estimate",
+                 estimation_version=VERSION, objects={"one": item}, estimate_id="estimate",
                  item_sources={"one": dict(input_id="revision", quantity=n)}), row)
 
 
@@ -70,6 +73,95 @@ def counts(item):
 
 def dim(item, role, axis):
     return next(p["dimensions"][axis]["mm"] for p in item["parts"] if p["role"] == role)
+
+
+def _png(w, h):
+    stream = BytesIO()
+    Image.new("RGB", (w, h), "white").save(stream, "PNG")
+    return base64.b64encode(stream.getvalue()).decode()
+
+
+@pytest.mark.parametrize("front", [False, True])
+@pytest.mark.parametrize("total,edge,expected", [(20, 8000, 8000), (20, 8400, 8000),
+                                                (21, 3000, 3000), (21, 4200, 3000)])
+def test_provider_limit_uses_all_images_and_preserves_source(front, total, edge, expected):
+    small = _png(32, 24)
+    tall, wide = _png(edge // 10, edge), _png(edge, edge // 10)
+    frame = dict(png=tall, overlay=wide, size=(edge // 10, edge), outlines={"A": [0, 1, 2]})
+    media = [dict(view="v", png=tall, front=frame)]
+    media.extend(dict(view=f"s{i}", png=small) for i in range(total - (2 if front else 4)))
+    pack = dict(evidence={}, media=media, zooms=[("v", [1, 2, 3, 4], small)],
+                contexts={1: ([], small), 2: ([], None)})
+    saved = deepcopy(pack)
+    kw = dict(description=doc(), route={"cues": []}) if front else {}
+    body = requests.request(pack, **kw)
+    blocks = body["messages"][0]["content"]
+    images = [b["source"]["data"] for b in blocks if b["type"] == "image"]
+    assert len(images) == total and images[2:] == [small] * (total - 2)
+    assert blocks[1]["text"] == "v" and blocks[3]["text"] == "v same view, contour labels"
+    for val, size in zip(images[:2], [(expected // 10, expected), (expected, expected // 10)]):
+        with Image.open(BytesIO(base64.b64decode(val))) as im:
+            assert im.size == size
+            im.verify()
+    if edge == expected:
+        assert images[:2] == [tall, wide]
+    assert pack == saved
+
+
+def test_only_understanding_can_exclude_an_open_rear():
+    raw = doc(member("cab", "case", w=850, d=320, h=1250),
+              member("s", "shelf", "cab", plane="xz", qty=2),
+              stocks=[stock(material="veneered_mdf", finish="walnut")])
+    front = [dict(obs("cab", "frame"), features=["no_back", "wall_hung"])]
+    item = solve(raw, front)
+    back, = [p for p in item["parts"] if p["role"] == "carcass_back"]
+    assert back["material_hint"] == "walnut" and back["stock_surface"] == "veneer_one_sided"
+    assert dim(item, "carcass_back", "thickness") == 6
+    assert counts(item)["mounting_kit"] == 1
+    raw["members"][0]["features"] = ["no_back"]
+    assert not counts(solve(raw, front))["carcass_back"]
+    assert not counts(solve(doc(member("loose", "shelf", w=900, d=300))))["carcass_back"]
+
+
+@pytest.mark.parametrize("from_front", [True, False])
+def test_door_restores_only_the_enclosing_shell_back(from_front):
+    doors = [] if from_front else [member("leaf", "door", "tier")]
+    raw = doc(member("a", "case", w=900, d=400, h=1200, flags=["no_back"]),
+              member("zone", "zone", "a"), member("tier", "stack", "zone"),
+              member("b", "case", w=700, d=320, h=1050, flags=["no_back"]),
+              member("p", "fixed_panel", "b"), *doors)
+    item = solve(raw, [obs("leaf", "door", "tier", motion="sliding")] if from_front else [])
+    assert [p["element_id"] for p in item["parts"] if p["role"] == "carcass_back"] == ["a"]
+    assert counts(item)["door_front"] == 1
+
+
+def test_continuous_shell_owns_its_back_dividers_and_suspension_once():
+    raw = doc(member("cab", "case", w=1800, d=380, h=1400, flags=["partitioned", "wall_hung"]),
+              *(member(z, "zone", "cab", w=600) for z in "abc"),
+              *(member("s"+z, "shelf", z, plane="xz") for z in "abc"))
+    front = [dict(obs(z, "frame", "cab"), features=["wall_hung"]) for z in "abc"]
+    item = solve(raw, front)
+    assert counts(item) == dict(carcass_side=2, carcass_top=1, carcass_bottom=1, carcass_back=1,
+                                carcass_divider=2, cabinet_shelf=3, mounting_kit=1)
+    assert next(p for p in item["parts"] if p["role"] == "carcass_back")["finished_area_m2"] == 2.52
+    separate = doc(*(member(c, "case", w=600, d=380, h=1400, flags=["wall_hung"]) for c in "abc"))
+    independent = counts(solve(separate))
+    assert independent["carcass_back"] == independent["mounting_kit"] == 3
+
+
+def test_explicit_back_replaces_default_and_saved_labor13_uses_same_demand():
+    raw = doc(member("cab", "case", w=1300, d=480, h=900), member("d", "door", "cab"),
+              member("rear", "back", "cab", stock="back", w=1300, h=900),
+              stocks=[stock(), stock("back", "plywood", 9)])
+    item = solve(raw)
+    assert counts(item)["carcass_back"] == 1 and dim(item, "carcass_back", "thickness") == 9
+    rep, row = report(item)
+    assert VERSION == "labor13.1"
+    rep["estimation_version"] = "labor13"
+    allowed = {x[1] for x in [*demand.BOARDS.values(), *demand.ACCESSORIES.values()]} | {"edge_banding"}
+    restored = pricing.build_cb_material_facts(parts_report=rep, input_rows=[row],
+        catalog_context=dict(company_id="company", families=allowed, catalogs={}))["one"]
+    assert restored["net_demand"] == facts(item)["net_demand"]
 
 
 @pytest.mark.parametrize("name", [*router.ROUTES, "standard:folding_screen"])
