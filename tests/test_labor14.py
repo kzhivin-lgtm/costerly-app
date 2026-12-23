@@ -725,3 +725,14 @@ def test_projection_keeps_shared_door_height_independent_of_contour_jitter(botto
                            sizes={"h":1570} if ref == "a" else {}))
     layout = geometry.face_layout(leaves, {}, {}, PACK, 1000, 1200)
     assert layout["b"] == (500, height)
+
+
+@pytest.mark.parametrize("run_width, expected_parent", [(920, "C"), (1670, "")])
+def test_group_uses_shell_clearance_only_when_its_span_fits_the_shell(run_width, expected_parent):
+    brief, model = setup()
+    model.update(bodies=[dict(ref="C", parent="", source="body", qty=1, width=920, height=2000,
+                              depth=500, features=[], regions=[7])],
+                 members=[dict(node("R", "run"), regions=[7])], spans=measure("R", w=run_width))
+    bill = inventory(brief, dict(observations=[]), model, PACK, router.select(brief["product"], brief["members"]))
+    run, = [m for m in bill["members"] if m["ref"] == "R"]
+    assert run["parent"] == expected_parent

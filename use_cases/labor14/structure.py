@@ -137,12 +137,16 @@ def _location(mark):
     return None
 
 
-def _bind_shells(model):
+def _bind_shells(model, sizes):
     """A layout groups contents. Only a physical shell supplies its default panels."""
     bodies = model.get("bodies", [])
     if not bodies:
         return model
     members = [dict(m) for m in model["members"]]
+    extents = defaultdict(dict)
+    for size in sizes:
+        if size["axis"] in {"w", "h", "d"}:
+            extents[size["ref"]][size["axis"]] = size["mm"]
     cases = {b["ref"] for b in bodies}
     footprints = defaultdict(list)
     for body in bodies:
@@ -151,26 +155,30 @@ def _bind_shells(model):
     # Some projections identify a layout and its shell independently. Only
     # identical numbered regions with one owner can supply that missing link.
     groups = {}
-    sized = {s["ref"] for s in model["spans"] if s["mm"] or s["reading"]}
     for m in members:
         if m["kind"] not in {"assembly", "run"} or m["qty"] != 1:
             continue
         same = footprints.get(frozenset(m.get("regions", ())), ())
-        if len(same) == 1 and m["parent"] not in cases:
+        # A run can span a passage even if its elevation was also
+        # attached to one of the shells. Never feed it that shell's clearance.
+        local = extents[m["ref"]].items()
+        if len(same) == 1 and m["parent"] not in cases and local <= extents[same[0]].items():
             m["parent"] = same[0]
-        if m["parent"] in cases and m["ref"] not in sized:
+        if m["parent"] in cases and local <= extents[m["parent"]].items():
             groups[m["ref"]] = m["parent"]
     for m in members:
         if m["kind"] in {"side", "top", "bottom", "back"} and m["parent"] in groups:
             m["parent"] = groups[m["parent"]]
-    shells = [dict(b, kind="case", form="rect") for b in bodies]
-    return dict(model, members=shells + members)
+    return dict(model, members=members)
 
 
 def inventory(description, front, spatial, pack, route):
     """Understanding supplies stock scopes, Geometry supplies structure, Front alone owns its groups."""
-    model = _bind_shells(spatial or {})
+    model = spatial or {}
     bodies = model.get("bodies", [])
+    if bodies:
+        shells = [dict(b, kind="case", form="rect") for b in bodies]
+        model = dict(model, members=shells + model["members"])
     observations = front["observations"] if front is not None else []
     groups = {}
     for obs in observations:
@@ -190,6 +198,7 @@ def inventory(description, front, spatial, pack, route):
         for axis in ("width", "height", "depth"):
             if body[axis] > 0 and (body["ref"], axis[0]) not in known:
                 sizes.append(dict(ref=body["ref"], axis=axis[0], mm=body[axis], reading=""))
+    model = _bind_shells(model, sizes)
     rows = {}
     # A structural annotation at the exact location of the same hardware
     # on the same owner is another view of the fitting, not a purchase.
