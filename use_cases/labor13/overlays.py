@@ -20,10 +20,17 @@ def write(output, packs, objects):
         outlines = {m["view"]: (m.get("front") or {}).get("outlines", {}) for m in pack["media"]}
         faces = []
         blocks = {b["id"]: dict(id=b["id"], appearances=[], envelopes={}) for b in item["blocks"]}
+        # Geometry locates nested panels as well as whole cases. Keep those
+        # paths separate from case envelopes and moving components.
+        represented = {b["element_id"] for b in item["blocks"]} | {m["ref"] for m in item["front_observations"]}
+        panels = {p["element_id"]: p["role"] for p in item["parts"]
+                  if p["unit"] == "panel" and p["element_id"] not in represented}
+        inventory = item.get("physical_inventory", {})
         for vid, frame in pack["frames"].items():
             w, h = frame["source_size"]
             a, b, c, d = frame["frame"]
             view = dict(object_id=oid, view_id=vid, page=frame["page"], candidates=[],
+                        keep_block_frame=True, part_outlines=[],
                         bbox_normalized=[a / w, b / h, c / w, d / h], width=1100, height=round(1100*(d - b) / (c - a)))
             views.append(view)
             result["islands"][vid] = "Selected view"
@@ -47,6 +54,15 @@ def write(output, packs, objects):
                     view["candidates"].append(dict(id=tag, polygon=path))
                 if len(path) >= 3 or box:
                     faces.append(dict(view_id=vid, role=legend_role(obs), candidate_id=tag, bbox_px=box))
+            for mark in inventory.get("appearances", ()):
+                ref = mark["ref"]
+                if mark["view"] != vid or ref not in panels:
+                    continue
+                path, _ = source(mark)
+                # One box may locate an entire group. It is not a cut contour.
+                outline = dict(ref=ref, role=panels[ref], polygon=path)
+                if len(path) >= 3 and outline not in view["part_outlines"]:
+                    view["part_outlines"].append(outline)
             for block in item["blocks"]:
                 target = blocks[block["id"]]
                 polygons = []

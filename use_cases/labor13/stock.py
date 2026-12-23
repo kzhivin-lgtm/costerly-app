@@ -6,7 +6,7 @@ from .members import FACES, FITTINGS
 
 STONES = {"marble", "granite", "limestone", "quartzite", "travertine", "stone"}
 DEFAULTS = dict(stone=20, engineered_stone=20, mdf=18, veneered_mdf=18, acrylic_one_sided=17,
-                acrylic_two_sided=17, glass=6, mirror=5, metal=2, solid_wood=20)
+                acrylic_two_sided=17, hpl_one_sided=17, glass=6, mirror=5, metal=2, solid_wood=20)
 SCOPES = {"back": "back", "drawer_bottom": "back", "glass": "glazing", "shelf": "interior",
           "tray": "interior", "drawer_box": "interior", "drawer": "face", **dict.fromkeys(FACES, "face")}
 

@@ -237,3 +237,275 @@ def test_shoe_kit_cannot_price_an_unrelated_sliding_shelf():
             material_pricing_policies=[dict(family_id="s", active=True, pricing_key_attribute_codes=[],
                                             purchase_format_policy="not_required")])
         assert [c.price_per_purchase_unit for c in candidates] == expected
+
+
+@pytest.mark.parametrize("contour", ["", "S1"])
+def test_nested_shelf_uses_its_actual_view_path_in_block_pdf(tmp_path, contour):
+    import pymupdf
+    from use_cases.estimation_overlay_pdf import build_overlay_pdfs
+    from use_cases.labor13 import overlays
+
+    # A shelf with a rounded leading corner, shown in its own top view.
+    from math import cos, radians, sin
+    arc = [[500 + 400*cos(radians(a)), 500 + 400*sin(radians(a))] for a in range(0, 91, 3)]
+    curve = [[100, 100], [900, 100], *arc, [100, 900]]
+    brief, model = setup()
+    model["members"].append(node("S", "shelf", "C", form="outline"))
+    mark = dict(ref="S", view="plan", contour=contour, box=[100, 100, 900, 900],
+                points=[] if contour else [n for p in curve for n in p])
+    model["appearances"] = [
+        dict(ref="C", view="front", contour="", points=[], box=[100, 100, 470, 520]),
+        mark, dict(mark), dict(mark, ref="not_a_part")]
+    pack = dict(PACK, card=dict(object_id="x", object_name="Cabinet"),
+                frames={v: dict(frame=(0, 0, 600, 400), source_size=(600, 400), page=page)
+                        for page, v in enumerate(["front", "plan"], 1)},
+                media=[dict(view="plan", front=dict(outlines={"S1": curve}))])
+    hint = router.select(brief["product"], brief["members"])
+    doc = inventory(brief, dict(observations=[]), model, pack, hint)
+    item = parts.issue(geometry.solve(doc, [], hint, pack, {}), doc)
+    item.update(physical_inventory=doc, front_observations=[])
+    shelf, = [part for part in item["parts"] if part["role"] == "cabinet_shelf"]
+    assert shelf["finished_area_m2"] < .964 * .55
+    overlays.write(tmp_path, {"x": pack}, {"x": item})
+    result = json.loads((tmp_path / "result.json").read_bytes())
+    views = json.loads((tmp_path / "geometry" / "estimation-offline-all-islands-evidence.json").read_bytes())
+    with pymupdf.open() as src:
+        p = src.new_page(width=600, height=400)
+        p.insert_text((460, 350), "Right edge")
+        p = src.new_page(width=600, height=400)
+        p.draw_polyline([(x*.60, y*.40) for x, y in curve], closePath=True)
+        output = {k: b for _, k, b in build_overlay_pdfs(src.tobytes(), result, views["documents"]["document"])}
+    with pymupdf.open(stream=output["front"], filetype="pdf") as front:
+        assert len(front) == 1 and "Part Outlines" not in front[0].get_text()
+    with pymupdf.open(stream=output["block"], filetype="pdf") as block:
+        assert len(block) == 2 and "Right edge" in block[0].get_text()
+        assert "Cabinet shelf outlines  1" in block[1].get_text()
+        ring, = [d for d in block[1].get_drawings() if d["fill"] is not None and d["width"] == 2]
+        assert len(ring["items"]) == len(curve)
+        for segment, (x, y) in zip(ring["items"], curve, strict=True):
+            assert tuple(segment[1]) == pytest.approx((27.5 + .945*x, 75 + .630*y), abs=1)
+
+
+def two_bays(angle=0):
+    """An unlabelled total, two unequal widths, one horizontal dimension string."""
+    from agents.detection_dimension_chains import DimensionSpan, PageDimensionSpans
+    from use_cases.labor14.measurements import view_graph
+
+    dimensions = tuple(DimensionSpan(0, (a, 10), (b, 10)) for a, b in ((10, 42), (42, 92)))
+    geo = PageDimensionSpans(100, 100, dimensions)
+    lines = [(1, (x, 25), (x, 80)) for x in (10, 42, 92)]
+    lines.extend((0, (10, y), (92, y)) for y in (25, 80))
+    labels = [("a", 320, (22, 4, 30, 9)), ("b", 500, (63, 4, 71, 9))]
+    return view_graph(geo, (lines, []), (0, 0, 100, 100), (labels, []), angle, 7)
+
+
+def test_local_measurement_overrules_global_width_before_cutting():
+    brief, model = setup()
+    graph = two_bays()
+    assert [r[0] for r in graph["table"]] == [7, 8]
+    model["members"] += [node("L", "zone", "C"), node("R", "zone", "C")]
+    model["placements"] = [dict(ref="F", parent="R", source="body")]
+    model["projections"] = [dict(view="v", plane="front")]
+    model["members"][0]["regions"] = [7, 8]
+    for k, area in [("L", 7), ("R", 8)]:
+        next(m for m in model["members"] if m["ref"] == k)["regions"] = [area]
+    pack = dict(PACK, mapping={}, drawings={"v": graph})
+    hint = router.select(brief["product"], brief["members"])
+    front = dict(observations=[obs("F", "drawer", "C")])
+    bill = inventory(brief, front, model, pack, hint)
+    widths = {s["ref"]: s for s in bill["sizes"] if s["axis"] == "w"}
+    assert widths["C"]["mm"] == 820 and widths["C"]["measurement"]["readings"] == ["a", "b"]
+    assert widths["R"]["mm"] == 500
+    item = parts.issue(geometry.solve(bill, [], hint, pack, {}), bill)
+    assert max(sizes(item, "drawer_box_bottom")[0][:2]) <= 500
+
+
+@pytest.mark.parametrize("angle,projection,axis", [(0, "front", "w"), (0, "side", "d"), (90, "plan", "d")])
+def test_measured_projection_keeps_local_axis(angle, projection, axis):
+    from use_cases.labor14.measurements import assigned_extents
+    graph = two_bays(angle)
+    model = dict(projections=[dict(view="v", plane=projection)], placements=[dict(ref="f", regions=[7])])
+    hits = assigned_extents(model, {"v": graph})
+    assert hits["f", axis][0]["mm"] == 320
+    assert ("f", "h") not in hits
+
+
+def test_unsupported_binding_keeps_local_fallback_and_legacy_readers():
+    from use_cases.estimation_inventory_versions import PHYSICAL_BILL_VERSIONS, CURRENT
+    from use_cases.labor14.structure import dimensions
+    assert CURRENT == "labor14.1" and "labor14" in PHYSICAL_BILL_VERSIONS
+    graph = two_bays()
+    graph["records"][10] = dict(bounds=[101, 25, 133, 80], axes=(0, 1))
+    def fallback(ids):
+        info = dict(projections=[dict(view="v", plane="front")], members=[dict(ref="A", kind="case", regions=ids)])
+        return dimensions(measure("A", w=335), dict(PACK, drawings={"v": graph}), info)[0]
+
+    for ids in ([], [7, 10], [7, 1001]):
+        rows = fallback(ids)
+        assert rows[0]["mm"] == 335 and "measurement" not in rows[0]
+    graph["intervals"][0].append((10, 42, 327, ["other"]))
+    rows = fallback([7])
+    assert rows[0]["mm"] == 335
+
+
+def test_drawing_groups_do_not_create_parts_or_change_other_model_inputs():
+    from use_cases.labor14.measurements import groups
+    from use_cases.labor14.regions import numbered
+    from use_cases.estimation_source_evidence import encode
+    from PIL import Image
+    graph = two_bays()
+    graph["records"][9] = dict(bounds=[10, 25, 92, 80], axes=(0, 1))
+    assert list(groups(graph)) == [[9, "x", [7, 8]]]
+    png = encode(Image.new("RGB", (100, 100), color="white"))
+    marked = numbered(png, graph["table"])
+    assert marked != png
+    pack = dict(PACK, drawings={"v": graph}, numbered={"v": marked})
+    brief, model = setup()
+    hint = router.select(brief["product"], brief["members"])
+    for stage in ("understanding", "front", "geometry"):
+        kwargs = dict(stage=stage, description=brief, route=hint, front={"observations": []})
+        req = requests.request(pack, **kwargs)
+        if stage != "geometry":
+            assert req == requests.request(PACK, **kwargs)
+        else:
+            schema = req["output_config"]["format"]["schema"]
+            assert "projections" in schema["properties"]
+            assert marked in json.dumps(req["messages"])
+    assert len(inventory(brief, None, model, pack, hint)["members"]) == 1
+
+
+def test_caption_follows_only_a_unique_native_arrow_tip():
+    from use_cases.labor14.measurements import callouts
+    g = two_bays()
+    # Caption beside the right bay, leader terminates in the left bay.
+    ink = [((24, 47), (82, 47)), ((24, 47), (32, 52)), ((24, 47), (32, 42))]
+    lines = [(a, b, 1, (0., 0., 0.), n) for n, (a, b) in enumerate(ink)]
+    labels = [["id", "V", [780, 420, 940, 510], "fixture"]]
+    assert callouts(lines, g, "V", labels) == [["id", "fixture", 7]]
+    assert not callouts(lines, g, "other", labels)
+    assert not callouts(lines[:1], g, "V", labels)
+    g["records"][10] = g["records"][7]
+    assert not callouts(lines, g, "V", labels)
+
+
+def test_direct_measurement_keeps_its_local_scope_and_direction():
+    from use_cases.labor14.structure import dimensions
+    info = dict(projections=[dict(view="v", plane="front")], members=[dict(ref="A", kind="case", regions=[7, 8])])
+    pack = dict(PACK, drawings={"v": two_bays()}, evidence=dict(readings=[["a", ["v"], "320", 320]]))
+    spans = [dict(s, reading="a") for s in measure("A", w=320, d=320)]
+    sizes, _ = dimensions(spans, pack, info)
+    assert [(s["axis"], s["mm"]) for s in sizes] == [("w", 320)]
+
+
+def test_plan_depth_requires_an_aligned_width_chain():
+    from use_cases.labor14.structure import dimensions
+    plan = two_bays()
+    plan["records"] = {key+10: point for key, point in plan["records"].items()}
+    plan["intervals"][1].append((25, 80, 550, ["depth"]))
+    plan["intervals"][0] = [(10, 42, 320, ["l"]), (42, 92, 500, ["r"]), (10, 92, 820, ["l", "r"])]
+    plan.update(chains=[["l", "r"]], readings=dict(l=320, r=500, depth=550))
+    pack = dict(PACK, drawings={"v": two_bays(), "p": plan})
+    model = dict(projections=[dict(view="v", plane="front"), dict(view="p", plane="plan")],
+                 members=[dict(ref="case", kind="case", regions=[8])])
+    def result():
+        sizes, _ = dimensions(measure("case", d=333), pack, model)
+        return {s["axis"]: s["mm"] for s in sizes}
+    assert result() == {"w": 500, "d": 550}
+    plan["readings"]["l"] = 321
+    assert result()["d"] == 333
+
+
+def test_plan_location_uses_only_drawn_endpoints_for_combined_depth():
+    from use_cases.labor14.measurements import assigned_extents
+    g = two_bays()
+    g["intervals"][1].append((25., 80., 550, ["d1", "d2"]))
+    mark = dict(ref="case", view="p", box=[100, 250, 920, 800])
+    model = dict(projections=[dict(view="p", plane="plan")], appearances=[mark])
+    assert assigned_extents(model, {"p": g})["case", "d"][0]["mm"] == 550
+    mark["box"][1] = 340
+    assert ("case", "d") not in assigned_extents(model, {"p": g})
+
+
+def test_drawer_box_uses_same_local_opening_as_its_front():
+    brief, model = setup()
+    model["placements"] = [dict(ref=k, parent="C", source="body") for k in ("D", "E")]
+    model["spans"] += measure("D", w=400, h=200) + measure("E", w=600, h=200)
+    item = solve(brief, model, [obs(k, "drawer", "C") for k in ("D", "E")])
+    bottoms = sizes(item, "drawer_box_bottom")
+    assert len(bottoms) == 2
+    assert sorted(v[1] for v in bottoms) == pytest.approx([964*.4 - 60, 964*.6 - 60])
+
+
+@pytest.mark.parametrize("name", ["painted MDF", "painted_mdf", "mdf_painted"])
+def test_board_identity_is_independent_of_paint_description(name):
+    brief, model = setup(name)
+    brief["stocks"][0]["finish"] = "matte painted"
+    item = solve(brief, model)
+    side = next(r for r in item["parts"] if r["role"] == "carcass_side")
+    assert side["stock"] == "mdf" and side["material_hint"] == "matte painted"
+    assert sizes(item, "carcass_side")[0][-1] == 18
+
+
+def test_built_stone_profile_cannot_be_reduced_to_one_thin_slab_by_a_label():
+    brief, model = setup("stone")
+    model["members"] = [node("C", "platform", flags=["monolithic", "exposed_front"])]
+    model["spans"] = measure("C", w=1700, d=450, profile=180, t=30)
+    assert sizes(solve(brief, model), "stone_return") == [(1700, 180, 30)]
+    model["spans"] = measure("C", w=1700, d=450, profile=180, t=180)
+    assert not sizes(solve(brief, model), "stone_return")
+
+
+def test_full_outline_joins_measured_intervals_even_when_an_unbound_caption_quotes_one_bay():
+    from use_cases.labor14.structure import dimensions
+    model = dict(projections=[dict(view="v", plane="front")],
+                 appearances=[dict(ref="A", view="v", box=[100, 250, 920, 800])])
+    pack = dict(PACK, drawings={"v": two_bays()}, evidence=dict(readings=[["x", ["v"], "320", 320]]))
+    values, _ = dimensions([dict(measure("A", w=320)[0], reading="x")], pack, model)
+    assert values[0]["mm"] == 820
+    pack["evidence"]["readings"][0][0] = "a"
+    values, _ = dimensions([dict(measure("A", w=320)[0], reading="a")], pack, model)
+    assert values[0]["mm"] == 320
+
+
+def test_measured_adjacent_fields_are_not_each_as_wide_as_the_whole_group():
+    brief, model = setup()
+    model["projections"] = [dict(view="v", plane="front")]
+    model["placements"] = [dict(ref="F", parent="C", source="body", regions=[8, 7])]
+    front = dict(observations=[obs("F", "fixed_facade", "C", qty=2)])
+    pack = dict(PACK, mapping={}, drawings={"v": two_bays()})
+    hint = router.select(brief["product"], brief["members"])
+    bill = inventory(brief, front, model, pack, hint)
+    result = parts.issue(geometry.solve(bill, [], hint, pack, {}), bill)
+    assert sorted((r[0], r[1]) for r in sizes(result, "fixed_panel")) == [(320, 2100), (500, 2100)]
+
+
+def test_drawer_zone_finish_does_not_coat_the_drawer_box():
+    brief, model = setup()
+    brief["stocks"].append(dict(brief["stocks"][0], material="acrylic_one_sided", key="accent"))
+    model["members"].append(node("zone", "zone", "C", "accent"))
+    model["placements"].append(dict(ref="D", parent="zone", source="accent"))
+    item = solve(brief, model, [obs("D", "drawer", "C")])
+    stocks = {r["role"]: r["stock"] for r in item["parts"]}
+    assert stocks["drawer_front"] == "acrylic_one_sided"
+    assert stocks["drawer_box_side"] == stocks["drawer_box_end"] == "mdf"
+
+
+@pytest.mark.parametrize("material,base", [("hpl", "hpl board"), ("MDF", "mdf"), ("HPL laminate", "")])
+def test_hpl_panel_keeps_decor_and_prices_the_supplied_board(material, base):
+    from use_cases.estimation_stock_types import BOARDS
+    brief, model = setup(material)
+    brief["stocks"][0].update(base=base, finish="HPL matte green")
+    row = solve(brief, model)["parts"][0]
+    assert row["material_hint"] == "HPL matte green" and row["substrate"] == "mdf"
+    assert row["dimensions"]["thickness"]["mm"] == 17
+    _, family, spec = BOARDS[row["stock"]]
+    assert family == "mdf_hdf" and spec["surface"] == "hpl_one_sided"
+    model["spans"] += measure("body", t=19)
+    assert solve(brief, model)["parts"][0]["dimensions"]["thickness"]["mm"] == 19
+
+
+@pytest.mark.parametrize("base,note", [("plywood", "HPL"), ("", "compact HPL"), ("mdf", "two-sided HPL")])
+def test_hpl_default_cannot_override_a_different_build_up(base, note):
+    from use_cases.labor14.structure import stock_spec
+    raw = dict(material="hpl", base=base, finish=note, specification="")
+    assert stock_spec(raw)["material"] == "hpl"

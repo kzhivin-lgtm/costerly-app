@@ -208,7 +208,7 @@ def request(pack, *, description=None, route=None):
                            schema=FRONT if front else DESCRIPTION)
 
 
-def drawing_request(pack, evidence, *, front, instruction, schema):
+def drawing_request(pack, evidence, *, front, instruction, schema, numbered=None):
     """Use the same File Review views, media and provider limits in each drawing call."""
     content = []
 
@@ -234,6 +234,8 @@ def drawing_request(pack, evidence, *, front, instruction, schema):
         if frame:
             image(vid + " same view, contour labels", frame["overlay"])
     if not front:
+        for vid, png in (numbered or {}).items():
+            image(f"{vid} same drawing, numbered regions", png)
         for view, box, data in pack["zooms"]:
             image(f"{view} detail {box}", data)
         for page, (notes, png) in pack["contexts"].items():

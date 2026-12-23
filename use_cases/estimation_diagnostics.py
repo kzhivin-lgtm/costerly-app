@@ -13,8 +13,8 @@ STEPS = {
     "inputs_ready": "Evidence", "understanding_ready": "Resolution", "inventory_ready": "Review",
     "parts_ready": "Materials", "material_context_ready": "Material selection",
     "material_plan_ready": "Sheet layout", "materials_ready": "Save Parts",
-    "parts_check_ready": "Pricing", "demand_published": "Assumptions",
-    "assumptions_checked": "Allocation", "allocations_published": "Save estimate",
+    "parts_check_ready": "Pricing", "demand_published": "Allocation",
+    "allocations_published": "Save estimate",
     "plan_published": "Complete",
 }
 

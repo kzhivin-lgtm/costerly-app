@@ -4,7 +4,8 @@ from functools import partial
 from use_cases.labor13 import router
 from use_cases.labor13.requests import decode
 from . import VERSION
-from .requests import FRONT, GEOMETRY, UNDERSTANDING, request
+from .measurements import prepare_drawings
+from .requests import FRONT, UNDERSTANDING, geometry_schema, request
 
 
 def read(pack, invoke):
@@ -26,7 +27,7 @@ def read(pack, invoke):
         product="standard", description="", views=[], stocks=[], members=[])
     route = router.select(description["product"], description["members"])
     front = ask("front", FRONT, description=description, route=route)
-    spatial = ask("geometry", GEOMETRY, description=description, route=route, front=front)
+    spatial = ask("geometry", geometry_schema(pack, front), description=description, route=route, front=front)
     return description, route, front, spatial, warnings, unknown
 
 
@@ -41,4 +42,4 @@ def interpret(pack, invoke):
 def build_report(**kwargs):
     from use_cases.labor13.runtime import physical_report
 
-    return physical_report(reader=interpret, version=VERSION, **kwargs)
+    return physical_report(reader=interpret, version=VERSION, prepare_drawings=prepare_drawings, **kwargs)

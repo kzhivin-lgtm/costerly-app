@@ -242,7 +242,6 @@ def test_direct_demand_through_publication_and_reopen_never_reenters_legacy(monk
     assert len(checked["parts"])==len(checked["net_demand"])==len(report["objects"]["one"]["parts"])
     assert len(checked["parts"])==sum(len(g["rows"]) for g in estimation._element_groups(checked))
     monkeypatch.setattr(worker,"_publish_material_demand_lines",lambda *a,**kw:None)
-    monkeypatch.setattr(worker,"persist_material_assumption_fallbacks",lambda **kw:0)
     report["sheet_layout"] = worker.build_sheet_layout(report,plan)
     # This offline adapter feeds the production _full_cost_summary without database writes.
     from use_cases.labor9.labor91.wardrobe import _summary

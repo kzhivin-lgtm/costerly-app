@@ -44,7 +44,6 @@ from use_cases.material_engine_adapter import (
     settle_material_purchases, object_purchase_key, replan_material_norm_snapshot, reprice_material_purchase_snapshot,
 )
 from use_cases.estimation_material_context import build_estimation_material_context
-from use_cases.estimation_assumption_fallbacks import persist_material_assumption_fallbacks
 from db.repositories import update_rfq_object_estimate_progress
 from use_cases.estimation_progress import (
     begin_estimate_progress, finish_estimate_progress, report_estimation_stage, set_estimate_stage, set_object_progress,
@@ -181,19 +180,8 @@ def _build_and_persist_material_plan(*, client, estimate_id, company_id, parts_r
 
     from use_cases.estimation import apply_material_plan_allocations
 
-    try:
-        snapshot["assumption_job_sync"] = {
-            "status": "synced",
-            "count": persist_material_assumption_fallbacks(
-                client=client, estimate_id=estimate_id, company_id=company_id,
-                facts_by_object=facts_by_object, plan_snapshot=snapshot,
-            ),
-        }
-    except Exception as exc:
-        snapshot["assumption_job_sync"] = {"status": "failed", "error": type(exc).__name__}
-        _LOG.warning("Assumption follow-up failed for estimate %s", estimate_id, exc_info=True)
-    report_estimation_stage(on_stage, "assumptions_checked")
-
+    # Assumed prices and their basis stay in the saved plan. Publishing an
+    # estimate must not register or update separate catalog research jobs.
     check_document = snapshot.get("calculation_version") in DOCUMENT_VERSIONS and (
         not rebuild or snapshot["calculation_version"] in RECHECK_VERSIONS)
     if check_document and rebuild:

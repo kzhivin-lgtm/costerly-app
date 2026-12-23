@@ -312,26 +312,32 @@ def test_estimation_prices_the_saved_parts_check_and_reports_stage_failures(monk
 def test_material_publish_reports_only_completed_writes_and_never_100(monkeypatch, save_fails):
     import use_cases.estimation as estimation
     events = []
-    snapshot = {"status": "planned", "input_fingerprint": "exact-input"}
+    assumption = {"material_requirement_id": "kit", "assumption_price": {"amount": 200, "currency": "ILS"}}
+    snapshot = {"status": "planned", "input_fingerprint": "exact-input", "assumption_fallbacks": [assumption]}
+
+    class NoResearchWrites:
+        def table(self, name):
+            pytest.fail(f"Unexpected assumption registry access to {name}")
+
     monkeypatch.setattr(runtime, "_publish_material_demand_lines", lambda *_, **kw: events.append("lines"))
-    monkeypatch.setattr(runtime, "persist_material_assumption_fallbacks", lambda **kw: events.append("assumptions") or 0)
     monkeypatch.setattr(estimation, "apply_material_plan_allocations", lambda *_, **kw: events.append("allocations"))
     def save(*_, **kw):
+        assert kw["plan_payload"]["assumption_fallbacks"] == [assumption]
+        assert "assumption_job_sync" not in kw["plan_payload"]
         events.append("save")
         if save_fails:
             raise ConnectionError("final plan save failed")
     monkeypatch.setattr(runtime, "upsert_rfq_estimate_material_plan", save)
     def publish():
         return runtime._build_and_persist_material_plan(
-            client=object(), estimate_id="e", company_id="c", parts_report={}, input_rows=[],
+            client=NoResearchWrites(), estimate_id="e", company_id="c", parts_report={}, input_rows=[],
             calculation={"material_plan": snapshot, "facts_by_object": {}}, on_stage=events.append)
     if save_fails:
         with pytest.raises(ConnectionError):
             publish()
     else:
         assert publish() is snapshot
-    assert events == ["lines", "demand_published", "assumptions", "assumptions_checked",
-                      "allocations", "allocations_published", "save"] + ([] if save_fails else ["plan_published"])
+    assert events == ["lines", "demand_published", "allocations", "allocations_published", "save"] + ([] if save_fails else ["plan_published"])
 
 
 def test_material_context_and_selection_receipts_follow_actual_work(monkeypatch):

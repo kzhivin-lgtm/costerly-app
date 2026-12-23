@@ -22,7 +22,7 @@ def split(children, axis, span, *, tiers=None):
     used = remaining = 0
     for c in children:
         # Repeated side-by-side leaves occupy just one vertical level.
-        count = amount(c) if tiers is None else 1
+        count = amount(c) if tiers is None and not c.get("piece_widths") else 1
         size = c["sizes"].get(axis) or (tiers or {}).get(c["ref"])
         if size:
             used += size * count
@@ -311,6 +311,10 @@ def solve(doc, front, route, pack, shared):
 
         # A face split describes leaves only. Structural supports come from the body.
         inside = inherited_span or w
+        if spatial and k == "drawer" and sizes.get("w") and envelope[0] and w < envelope[0]:
+            # A bank can hold adjacent drawers. Carry only this drawer's share
+            # of the opening through to the box ends and bottom.
+            inside = inherited_span * w / envelope[0] if inherited_span else w
         if k == "case":
             sides = by_kind["side"]
             side_stock = stocks.resolve(m, "side")
@@ -349,7 +353,12 @@ def solve(doc, front, route, pack, shared):
                 emit("drawer_kit", unit="set", material=stocks.for_role("hardware", stock))
             else:
                 counts[block]["drawer"] += qty
-                body = members[owner]["resolved"] if owner else stocks.body
+                # A placement zone can carry the front finish. The box belongs to the carcass.
+                shell = members.get(m["scope"]) if spatial else None
+                if shell and shell["kind"] == "case":
+                    body = shell["resolved"]
+                else:
+                    body = members[owner]["resolved"] if owner else stocks.body
                 box = stocks.resolve(dict(m, stock_value=body), "drawer_box")
                 depth, rise = max(0, d - 50), max(0, h - 40)
                 emit("drawer_box_side", depth, rise, 2 - sum(map(amount, by_kind["side"])), box)
@@ -390,11 +399,18 @@ def solve(doc, front, route, pack, shared):
                 length = run_length(m, w, h, d)
             if k == "tray":
                 length = sizes.get("l") or sizes.get("w") or max(0, inside - 26)
-            emit(role, length, breadth, shape=True)
+            if m.get("piece_widths") and not sizes.get("l") and a == "w":
+                for width, count in Counter(m["piece_widths"]).items():
+                    emit(role, width, breadth, total=count, shape=True)
+            else:
+                emit(role, length, breadth, shape=True)
             profile = sizes.get("profile", 0)
             if spatial and k in {"platform", "slab", "worktop"} and stock.material == "stone" and h > 40:
                 profile = profile or h
-            if profile > t and "monolithic" not in flags and "top_only" not in flags:
+            # A built stone profile and the actual slab gauge are separate.
+            # A true solid slab already carries its full thickness in t.
+            built = spatial and stock.material == "stone" and profile > 40
+            if profile > t and (built or "monolithic" not in flags) and "top_only" not in flags:
                 edges = {"front": length, "back": length, "left": breadth, "right": breadth}
                 exposed = {e for e in edges if "exposed_" + e in flags}
                 if not exposed and profile > 40 and stock.material == "stone":

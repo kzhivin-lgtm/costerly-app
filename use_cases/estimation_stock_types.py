@@ -3,6 +3,8 @@ from use_cases.estimation_front_panels import FRONT_MATERIALS
 
 BOARDS = {
     **FRONT_MATERIALS,
+    "hpl_one_sided": ("MDF HPL with backing", "mdf_hdf",
+                      {"board_type": "mdf", "surface": "hpl_one_sided", "construction": "hpl_faced"}),
     "stone": ("Natural stone slab", "natural_stone_slab", {}),
     "sandwich": ("Sandwich panel", "lightweight_sandwich_panel", {}),
     "engineered_stone": ("Engineered stone", "engineered_stone_slab", {}),

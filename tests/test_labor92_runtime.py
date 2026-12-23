@@ -142,10 +142,10 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor14" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor14.1" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
     assert "local_replay" not in report and report["overlay_revision"]
-    assert events[0]["prompt_version"] == "labor14"
+    assert events[0]["prompt_version"] == "labor14.1"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))
@@ -238,7 +238,6 @@ def test_document_plan_publishes_only_with_all_priced_receipts(monkeypatch):
     monkeypatch.setattr(rt, "fetch_rfq_estimate_material_norm_overrides", lambda *a: pd.DataFrame())
     monkeypatch.setattr(rt, "fetch_rfq_estimate_material_purchase_overrides", lambda *a: pd.DataFrame())
     monkeypatch.setattr(rt, "_publish_material_demand_lines", lambda *a, **kw: None)
-    monkeypatch.setattr(rt, "persist_material_assumption_fallbacks", lambda **kw: 0)
     save = MagicMock()
     monkeypatch.setattr(rt, "upsert_rfq_estimate_material_plan", save)
     args = dict(client=None, estimate_id="estimate", company_id="company", parts_report=report, input_rows=rows)

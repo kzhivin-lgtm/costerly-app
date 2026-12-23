@@ -38,8 +38,10 @@ def build_report(**kwargs):
 
 
 def physical_report(*, reader, version, pdf, registry, inputs, company, run, user, event_id, invoke,
-                 output=None, on_stage=None, diagnostics=None, detection_audit=None):
+                 output=None, on_stage=None, diagnostics=None, detection_audit=None, prepare_drawings=None):
     packs = prepare(pdf, registry, inputs, company, run, detection_audit=detection_audit)
+    if prepare_drawings:
+        prepare_drawings(pdf, registry, packs)
     report_estimation_stage(on_stage, "inputs_ready")
     with ThreadPoolExecutor(max_workers=3) as pool:
         responses = dict(zip(packs, pool.map(partial(reader, invoke=invoke), packs.values())))

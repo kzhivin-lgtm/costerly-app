@@ -222,7 +222,9 @@ def _write_page(output, source, view, projection, marks, *, layer, title, crop_m
                 block_coverage, page_index, page_count, notes=(), surface_styles=None):
     original = source[view["page"] - 1]
     original.remove_rotation()
-    extent = _crop_extent(view, crop_marks)
+    # A File Review view is already cropped. An approximate block location
+    # must not trim away the rest of that view.
+    extent = _crop_extent(view, () if layer == "block" and view.get("keep_block_frame") else crop_marks)
     if page_count > 1 and extent.x1 >= .95 * view["width"]:
         extent.x1 = view["width"]
     scale, pixels = _crop_frame(original, view)
@@ -232,7 +234,7 @@ def _write_page(output, source, view, projection, marks, *, layer, title, crop_m
     left = (1000 - extent.width * zoom) / 2
     canvas = pymupdf.Rect(left, 75, left + extent.width * zoom, 75 + extent.height * zoom)
     ink, muted = _rgb("#18263D"), _rgb("#536176")
-    surfaces = layer == "top surfaces"
+    surfaces = layer in {"top surfaces", "part outlines"}
     outline_only = layer == "front" or surfaces
     legend = _legend_rows(marks, styles=(surface_styles or _SURFACE_STYLES) if surfaces else _FRONT_STYLES) if outline_only else []
     displayed_blocks, total_blocks = block_coverage
@@ -378,6 +380,25 @@ def append_top_surface_pages(output, source, views, projections, parts, *, title
                     block_coverage=(0, 0), page_index=index, page_count=len(pages), notes=notes, surface_styles=styles)
 
 
+def _append_part_outlines(output, source, views, projections, title):
+    """Show only paths in source-view coordinates, never blank dimensions."""
+    pages = {}
+    styles = {}
+    for vid, view in views.items():
+        for row in view.get("part_outlines", ()):
+            polygon = _polygon(row["polygon"], view)
+            if polygon:
+                role = row["role"]
+                if role not in styles:
+                    label = role.replace("_", " ").capitalize() + " outlines"
+                    styles[role] = (label, _COLORS[len(styles) % len(_COLORS)])
+                pages.setdefault(vid, []).append(([polygon], styles[role][1], False, role))
+    for index, (vid, marks) in enumerate(pages.items(), 1):
+        _write_page(output, source, views[vid], projections.get(vid), marks, layer="part outlines",
+                    title=title, crop_marks=(), block_coverage=(0, 0), page_index=index,
+                    page_count=len(pages), surface_styles=styles)
+
+
 def build_overlay_pdfs(pdf_bytes, result, views, *, project_name="", parts_report=None, measurements=None):
     """Yield one Front PDF and one Block PDF per object, with one source crop per page."""
     projections = result.get("islands", {})
@@ -407,6 +428,8 @@ def build_overlay_pdfs(pdf_bytes, result, views, *, project_name="", parts_repor
                                     layer=layer, title=title, crop_marks=crop_marks,
                                     block_coverage=(len(displayed), total_blocks),
                                     page_index=index, page_count=len(selected))
+                    if layer == "block":
+                        _append_part_outlines(output, source, owned, projections, title)
                     if (layer == "block" and parts_report and
                             parts_report.get("source_audit_sha256") == result.get("source_audit_sha256")):
                         parts = parts_report.get("objects", {}).get(object_id, {}).get("parts", ())
