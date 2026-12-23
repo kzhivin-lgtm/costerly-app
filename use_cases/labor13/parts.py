@@ -11,6 +11,7 @@ def issue(geometry, doc):
     blocks, links, gaps = geometry["blocks"], geometry["links"], geometry["gaps"]
     counts = {k: dict(v) for k, v in geometry["counts"].items()}
     parts, panels = [], defaultdict(list)
+    shoe_kits = {m["ref"] for m in doc["members"] if "shoe_shelf_kit" in m["features"]}
     for cut in geometry["cuts"]:
         role, ref, block = cut["role"], cut["ref"], cut["block"]
         stock, shape = cut["material"], cut["shape"]
@@ -45,6 +46,8 @@ def issue(geometry, doc):
             p["stone_type"] = stock.species
         if role == "mounting_kit":
             p["wall_mount"] = True
+        if role == "pull_out_shelf" and ref in shoe_kits and cut["unit"] == "set":
+            p["model_series"] = "pull-out shoe shelf kit"
         if cut.get("includes"):
             p["includes"] = cut["includes"]
         parts.append(p)

@@ -76,8 +76,11 @@ def inventory(description, front, spatial, pack, route):
         flags = list(obs["features"])
         if obs["motion"]:
             flags.append(obs["motion"])
-        if kind == "tray" and "includes_slides" in flags:
-            flags.append("purchased")
+        if kind == "tray":
+            if "shoe_shelf_kit" in flags and "includes_slides" not in flags:
+                flags.append("includes_slides")
+            if "includes_slides" in flags and "purchased" not in flags:
+                flags.append("purchased")
         rows[ref] = dict(ref=ref, parent=parent, kind=kind, qty=obs["qty"],
                          source=place.get("source") or (ref if ref in scopes else obs["parent"]),
                          form="rect", features=flags)

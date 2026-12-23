@@ -73,6 +73,10 @@ Materials and finishes. Read finish schedules, callouts and references. Compare 
 and hatching with visible faces including recesses and rears. Plain beige alone does not mean wood.
 Distinguish the finish on a face from the material of the rest of its body. Assign every element a stock
 key with a material and finish, via specification, compatible inheritance or a reasonable fallback.
+A sandwich or layered construction alone does not specify stock. Without a stated panel product,
+core or layup, inherit compatible body stock or use mdf with painted finish as fallback.
+Preserve specified cores, sandwich products and separate face finishes.
+For an acrylic-faced board use acrylic_one_sided unless both faces are specified. Keep explicit gauges.
 List bodies and compatible material GROUPS once each,
 not a row for every identical shelf, hardware instance or door. Use short refs U1, U2, etc. Reuse keys for compatible material.
 Supply body, face, interior, back and glazing keys when applicable so elements identified later inherit
@@ -110,6 +114,8 @@ purchased, includes_slides or integral_front when applicable. Use handle on each
 Use a separate handle observation only for unattached extras. No duplicate hardware. Only use an
 explicit printed hinge count. A drawer includes one face unless internal. A separate applied front
 can cover a purchased mechanism. A purchased rack with its own slides uses purchased and includes_slides.
+For a complete pull-out shoe rack with runners use pull_out_tray with feature shoe_shelf_kit.
+A fabricated shelf on slides remains an ordinary pull_out_tray, even when used for shoes.
 An observation needs no dimension or material. If the drawing contains no target, return an empty list.
 """ + COMMON
 

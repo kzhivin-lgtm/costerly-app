@@ -85,6 +85,9 @@ def demand(obj, row, families, edits):
                 spec["model_series"] = WALL_MOUNTING_SERIES
             if role == "coat_hook":
                 spec["model_series"] = "coat hook"
+            if role == "pull_out_shelf" and p.get("model_series"):
+                name = p["model_series"].capitalize()
+                spec["model_series"] = p["model_series"]
         source = dict(p, scope_id=p["owner_id"], scope_quantity=1, source_quantity=p["quantity"],
                       quantity=qty, measurements=p["dimensions"], evidence_refs=p["owner_source_refs"])
         if family not in families or not family or p["missing_dimensions"]:
@@ -109,7 +112,7 @@ def demand(obj, row, families, edits):
             }):
                 requirement["identity_hint"] = name
                 if family in {"hardware_electrical_component", "hardware_storage_system"}:
-                    requirement["purchase_variant"] = role.replace("_", " ")
+                    requirement["purchase_variant"] = p.get("model_series") or role.replace("_", " ")
             if panel and stock != "stone":
                 requirement["constraints"] = {"thickness_mm": spec["thickness_mm"]}
             groups[key] = requirement

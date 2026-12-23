@@ -1542,9 +1542,11 @@ def israel_reference_supply_candidates(
             continue
         position_specs = dict(position.get("specifications") or {})
         if family_code == "hardware_storage_system":
-            requested_hook = (specifications or {}).get("model_series") == "coat hook"
-            catalog_hook = position_specs.get("model_series") == "coat hook"
-            if requested_hook != catalog_hook:
+            # A generic tray must not pick up a shoe kit through overlapping name tokens.
+            specific = ("coat hook", "pull-out shoe shelf kit")
+            requested = (specifications or {}).get("model_series")
+            listed = position_specs.get("model_series")
+            if (requested in specific or listed in specific) and requested != listed:
                 continue
         position_key = material_pricing_selection_key(
             material_family=family_code,
@@ -2089,6 +2091,7 @@ def build_material_plan(
                     replace(candidate, candidate_id=f"{candidate.candidate_id}:variant:{variant_id}",
                             selection_key=selection_key,
                             display_name=(candidate.display_name if plywood_surface or purchase_variant == "birch-bb-interior"
+                                          or str(candidate.display_name).casefold() == str(purchase_variant).casefold()
                                           else f"{candidate.display_name}, {purchase_variant}"),
                             label_specifications={
                                 **dict(candidate.label_specifications or {}),

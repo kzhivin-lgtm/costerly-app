@@ -180,3 +180,60 @@ def test_only_common_body_height_fills_unmeasured_assembly_side(other, explicit,
     assert bool(side["missing_dimensions"]) == (expected is None)
     if expected:
         assert expected in {d["mm"] for d in side["dimensions"].values()}
+
+
+@pytest.mark.parametrize("material", ["acrylic_one_sided", "acrylic_two_sided"])
+@pytest.mark.parametrize("explicit,expected", [(None, 17), (18, 18)])
+def test_acrylic_gauge_precedes_cutting_and_preserves_explicit_stock(material, explicit, expected):
+    brief, model = setup(material)
+    if explicit:
+        model["spans"] += measure("body", t=explicit)
+    item = solve(brief, model)
+    assert sizes(item, "carcass_top") == [(1000 - 2*expected, 550, expected)]
+    assert sizes(item, "carcass_back")[0][-1] == 6
+
+
+def test_shoe_kit_keeps_runners_in_assembly_but_not_in_purchases():
+    from tests.test_labor13 import facts
+    brief, model = setup()
+    trays = [dict(obs("P", "pull_out_tray", "C", qty=2, motion="sliding"), features=["shoe_shelf_kit"])]
+    item = solve(brief, model, trays)
+    tray, = [p for p in item["parts"] if p["role"] == "pull_out_shelf"]
+    assert tray["quantity"] == 2 and tray["includes"] == {"pull_out_shelf_slide": 2}
+    assert item["assembly_counts"][tray["owner_id"]]["pull_out_shelf_slide"] == 4
+    assert not counts(item)["pull_out_shelf_slide"]
+    kit, = [r for r in facts(item)["materials"] if r["family"] == "hardware_storage_system"]
+    assert kit["identity_hint"] == "Pull-out shoe shelf kit"
+    assert kit["specification"] == {"model_series": "pull-out shoe shelf kit"}
+    assert kit["unit"] == "set" and kit["quantity"] == 2
+
+
+def test_other_trays_retain_their_supply_method():
+    from tests.test_labor13 import facts
+    brief, model = setup()
+    tray = obs("T", "pull_out_tray", "C", motion="sliding")
+    made = solve(brief, model, [tray])
+    assert counts(made)["pull_out_shelf_slide"] == 2
+    assert sizes(made, "pull_out_shelf")
+    bought = solve(brief, model, [dict(tray, features=["purchased", "includes_slides"])])
+    kit, = [r for r in facts(bought)["materials"] if r["family"] == "hardware_storage_system"]
+    assert kit["identity_hint"] == "Pull-out shelf kit" and not kit["specification"]
+
+
+def test_shoe_kit_cannot_price_an_unrelated_sliding_shelf():
+    from use_cases.material_engine_adapter import israel_reference_supply_candidates
+
+    family = "hardware_storage_system"
+    shoe = {"model_series": "pull-out shoe shelf kit"}
+    entry = dict(reference_position_id="shoe", family_code=family, specifications=shoe,
+                 canonical_name="Pull-out shoe shelf kit", prices=[
+                     dict(model_price_id="kit", status="active", currency="ILS", unit="set",
+                          price_scope="retail_package", price_typical=300)])
+    for requested, expected in [(shoe, [300]), ({}, []), ({"model_series": "coat hook"}, [])]:
+        _, candidates = israel_reference_supply_candidates(
+            material_family=family, specifications=requested, reference_positions=[entry],
+            price_scope="retail_package",
+            material_families=[dict(family_id="s", family_code=family, active=True)],
+            material_pricing_policies=[dict(family_id="s", active=True, pricing_key_attribute_codes=[],
+                                            purchase_format_policy="not_required")])
+        assert [c.price_per_purchase_unit for c in candidates] == expected
