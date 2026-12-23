@@ -1,8 +1,8 @@
 """Bind evidence to physical occurrences once, before deterministic cutting."""
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 
-from use_cases.labor13.stock import SCOPES
+from use_cases.labor13.stock import SCOPES, STONES
 from .measurements import assigned_extents, direction, footprint_depths, matches
 from .requests import ROLE, SPECIALIZED
 
@@ -40,14 +40,24 @@ def dimensions(spans, pack, model=None):
         if mm and mm > 0:
             # Keep the visual reading when the original literal was normalized incorrectly.
             values[ref, axis].append((mm == readings.get(reading), reading in readings, mm, reading))
-    # One explicitly cited local measure outranks a sum covering neighbouring cells.
-    # A direct plan depth remains more specific than a projection from another view.
-    for (ref, axis), options in values.items():
-        matched, _, mm, key = max(options)
-        hits = measured.get((ref, axis), [])
-        if matched and hits and (key in directions or all(h["regions"] and len(h["readings"]) > 1
-                                                           for h in hits)):
-            measured.pop((ref, axis))
+    # A direct reading may identify one local cell inside a larger group.
+    # A different arrow with the same direction is not a measurement of that group.
+    for pair, options in values.items():
+        hits = measured.get(pair, ())
+        if not hits:
+            continue
+        local_ids = set()
+        for h in hits:
+            local_ids.update(h["readings"])
+            view = h["view"]
+            index = direction(drawings[view], planes.get(view), pair[1])
+            for region in h["regions"]:
+                for _, keys in matches(drawings[view], [region], index):
+                    local_ids.update(keys)
+        local = [opt for opt in options if opt[0] and opt[3] in local_ids]
+        if local and not all(h["mm"] == max(local)[2] for h in hits):
+            values[pair] = local
+            del measured[pair]
     for row in model.get("members", []):
         ref = row["ref"]
         if row["kind"] not in {"case", "zone", "end_panel"} or (ref, "d") in measured:
@@ -79,7 +89,7 @@ def stock_spec(stock):
     base = stock["base"].lower().strip().replace("_", " ")
     note = " ".join(stock[k] for k in ("material", "finish", "specification")).lower().replace("_", " ")
     if (name in {"hpl", "hpl_board", "hpl_laminate", "mdf_hpl", "hpl_mdf", "mdf", "hpl_one_sided"}
-            and base in {"", "mdf", "hpl", "hpl board", "unknown", "unspecified"}
+            and base in {"", "mdf", "hpl", "hpl board", "hpl one sided", "unknown", "unspecified"}
             and re.search(r"\bhpl\b", note)
             and not re.search(r"compact|two[- ]sided|double[- ]sided|both sides|plywood|particleboard", note)):
         return dict(stock, material="hpl_one_sided", base="mdf", thickness=0)
@@ -88,14 +98,85 @@ def stock_spec(stock):
     return dict(stock, thickness=0)
 
 
+def _groups_by_bay(model, groups):
+    """Split a Front total only across explicitly assigned physical locations."""
+    zones = {m["ref"] for m in model.get("members", ()) if m["kind"] in {"case", "zone", "stack"}}
+    placements, origins = [], {}
+    for row in model.get("placements", ()):
+        ref, bays = row["ref"], row.get("bays", [])
+        obs = groups.get(ref)
+        if not obs or not bays or len(bays) != obs["qty"] or not set(bays) <= zones:
+            placements.append(dict(row, bays=[]))
+            continue
+        # Repeated units in a single bay share its width. A different bay
+        # supplies its own clear opening and stock supports.
+        for i, (parent, count) in enumerate(Counter(bays).items()):
+            key = ref if not i else f"{ref}@{parent}"
+            origins[key] = ref
+            groups[key] = dict(obs, ref=key, qty=count)
+            placements.append(dict(row, ref=key, parent=parent, regions=[]))
+    if not origins:
+        return dict(model, placements=placements)
+    def occurrences(rows, *, spans=False):
+        for row in rows:
+            ref = row["ref"]
+            if ref not in origins:
+                yield row
+            elif not spans or AXES.get(row["axis"], row["axis"]) != "w":
+                for key, source in origins.items():
+                    if source == ref:
+                        yield dict(row, ref=key)
+    return dict(model, placements=placements, spans=list(occurrences(model.get("spans", ()), spans=True)),
+                appearances=list(occurrences(model.get("appearances", ()))))
+
+
+def _location(mark):
+    box = mark.get("box")
+    if mark.get("view") and box and len(box) == 4 and box[2] > box[0] and box[3] > box[1]:
+        return mark["view"], tuple(box)
+    return None
+
+
+def _bind_shells(model):
+    """A layout groups contents. Only a physical shell supplies its default panels."""
+    bodies = model.get("bodies", [])
+    if not bodies:
+        return model
+    members = [dict(m) for m in model["members"]]
+    cases = {b["ref"] for b in bodies}
+    footprints = defaultdict(list)
+    for body in bodies:
+        if not body["parent"] and body.get("regions"):
+            footprints[frozenset(body["regions"])].append(body["ref"])
+    # Some projections identify a layout and its shell independently. Only
+    # identical numbered regions with one owner can supply that missing link.
+    groups = {}
+    sized = {s["ref"] for s in model["spans"] if s["mm"] or s["reading"]}
+    for m in members:
+        if m["kind"] not in {"assembly", "run"} or m["qty"] != 1:
+            continue
+        same = footprints.get(frozenset(m.get("regions", ())), ())
+        if len(same) == 1 and m["parent"] not in cases:
+            m["parent"] = same[0]
+        if m["parent"] in cases and m["ref"] not in sized:
+            groups[m["ref"]] = m["parent"]
+    for m in members:
+        if m["kind"] in {"side", "top", "bottom", "back"} and m["parent"] in groups:
+            m["parent"] = groups[m["parent"]]
+    shells = [dict(b, kind="case", form="rect") for b in bodies]
+    return dict(model, members=shells + members)
+
+
 def inventory(description, front, spatial, pack, route):
     """Understanding supplies stock scopes, Geometry supplies structure, Front alone owns its groups."""
-    model = spatial or {}
+    model = _bind_shells(spatial or {})
+    bodies = model.get("bodies", [])
     observations = front["observations"] if front is not None else []
     groups = {}
     for obs in observations:
         # A repeated view adds a location, never a second purchasing quantity.
         groups.setdefault(obs["ref"], obs)
+    model = _groups_by_bay(model, groups)
     placements = {p["ref"]: p for p in model.get("placements", [])}
     scopes = {m["ref"]: m["stock"] for m in description["members"]}
     palette = {s["key"]: stock_spec(s) for s in description["stocks"]}
@@ -103,10 +184,28 @@ def inventory(description, front, spatial, pack, route):
         if m["kind"] in {"body", "face", "interior", "back", "glazing"} and m["stock"] in palette:
             scopes.setdefault(m["kind"], m["stock"])
     sizes, limits = dimensions(model.get("spans", []), pack, model)
+    sizes = [s for s in sizes if not (s["axis"] == "w" and placements.get(s["ref"], {}).get("bays"))]
+    known = {(s["ref"], s["axis"]) for s in sizes}
+    for body in bodies:
+        for axis in ("width", "height", "depth"):
+            if body[axis] > 0 and (body["ref"], axis[0]) not in known:
+                sizes.append(dict(ref=body["ref"], axis=axis[0], mm=body[axis], reading=""))
     rows = {}
+    # A structural annotation at the exact location of the same hardware
+    # on the same owner is another view of the fitting, not a purchase.
+    marks = defaultdict(list)
+    for mark in [*model.get("appearances", ()), *observations]:
+        if point := _location(mark):
+            marks[mark["ref"]].append(point)
+    occupied = {(p["parent"], scopes.get(p["source"], p["source"]), point)
+                for ref, p in placements.items() if ref in groups for point in marks[ref]}
     for member in model.get("members", []):
         kind, ref = member["kind"], member["ref"]
         if not ref or ref in groups or kind == "front" or (front is not None and kind in FRONT_KINDS):
+            continue
+        source = scopes.get(member["source"], member["source"])
+        if (kind == "other" and palette.get(source, {}).get("material") == "hardware"
+                and any((member["parent"], source, point) in occupied for point in marks[ref])):
             continue
         rows[ref] = dict(member, kind=ROLE.get(kind, kind))
     # If spatial interpretation failed, retain source bodies and searched components as unsized.
@@ -149,6 +248,7 @@ def inventory(description, front, spatial, pack, route):
         if size["axis"] == "t" and size["ref"] in palette and size["ref"] not in refs:
             palette[size["ref"]]["thickness"] = size["mm"]
     members = []
+    parents = {m["parent"] for m in rows.values()}
     for ref, row in rows.items():
         kind, source = row["kind"], row["source"]
         key = scopes.get(source, source)
@@ -156,6 +256,11 @@ def inventory(description, front, spatial, pack, route):
             role = SCOPES.get(kind, "body" if kind == "case" else "")
             key = scopes.get(role, role)
         flags = [f for f in row["features"] if not f.startswith("no_") and f != "partitioned"]
+        # A standalone built-up stone volume has exposed returns, not a
+        # cabinet kit with a thin wood back. Keep actual cabinet contents.
+        if (kind == "case" and ref not in parents and palette.get(key, {}).get("material") in STONES
+                and any(f.startswith("exposed_") for f in flags)):
+            kind = "platform"
         if kind == "fitting":
             key = "accessory:" + ref
             palette[key] = dict(key=key, material="hardware", base="", thickness=0, origin="specified",
@@ -179,21 +284,21 @@ def inventory(description, front, spatial, pack, route):
                             plane=plane, qty=row["qty"], front_group=ref in groups, form=row["form"] or "rect", features=flags,
                             bounds=bounds))
     # A group spanning distinct, measured bays must not use its full width once per leaf.
-    faces = {m["ref"]: m for m in members if m["kind"] in {"door", "fixed_panel", "drawer_front"}
+    faces = {m["ref"]: m for m in members if m["kind"] in {"door", "fixed_panel", "drawer_front", "drawer"}
              and m["qty"] > 1 and m["form"] == "rect"}
     planes = {p["view"]: p["plane"] for p in model.get("projections", [])}
     for size in sizes:
         face, hit = faces.get(size["ref"]), size.get("measurement")
         if size["axis"] != "w" or not face or not hit:
             continue
-        if len(hit["regions"]) == len(hit["readings"]) == face["qty"]:
+        if len(hit["readings"]) == face["qty"]:
             view = hit["view"]
             g = pack["drawings"][view]
             index = direction(g, planes[view], "w")
             widths = {ids[0]: mm for region in hit["regions"]
                       for mm, ids in matches(g, [region], index) if len(ids) == 1}
             if set(widths) == set(hit["readings"]):
-                face["piece_widths"] = list(widths.values())
+                face["piece_widths"] = [widths[key] for key in hit["readings"]]
     appearances = list(model.get("appearances", []))
     for obs in observations:
         appearances.append({k: obs[k] for k in ("ref", "view", "contour", "box", "points")})

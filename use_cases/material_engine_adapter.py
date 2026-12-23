@@ -373,7 +373,7 @@ def reprice_material_unit_prices(snapshot, edits=None, *, overrides=None):
     return {**result,'material_unit_price_overrides':prices}, changed
 
 
-def material_review_purchases(snapshot, *, review_order=(), overrides=None, changed_keys=None):
+def material_review_purchases(snapshot, *, review_order=(), overrides=None, changed_keys=None, sheet_counts=None):
     """Charge approved objects in review order. Each draft sees only approved stock."""
     overrides = overrides if overrides is not None else snapshot.get("review_purchase_overrides", {})
     order = list(dict.fromkeys(review_order))
@@ -416,10 +416,17 @@ def material_review_purchases(snapshot, *, review_order=(), overrides=None, chan
         for oid in [*approved, *(oid for oid in owners if oid not in approved)]:
             owner_is_approved = oid in approved
             prefix = approved_demands if candidate.purchase_kind in {"sheet", "linear_stock", "piece"} else []
-            purchase = plan_material_purchases(demands=[*prefix, *group[oid]], candidates=(candidate,))
-            if not purchase.lines:
-                raise ValueError("Cannot price the object using its saved purchase unit.")
-            bought = purchase.lines[0].purchase_quantity
+            batch = [*prefix, *group[oid]]
+            # All cuts for the selected format use the same layout as Labor.
+            # Partial batches still need their own count to allocate shared stock.
+            count = (sheet_counts or {}).get((line["selection_key"], line["candidate_id"]))
+            if count and len(batch) == len(demands):
+                bought = Decimal(count)
+            else:
+                purchase = plan_material_purchases(demands=batch, candidates=(candidate,))
+                if not purchase.lines:
+                    raise ValueError("Cannot price the object using its saved purchase unit.")
+                bought = purchase.lines[0].purchase_quantity
             already_bought = approved_bought if prefix else Decimal("0")
             key = object_purchase_key(oid, candidate.selection_key)
             override = _decimal((overrides.get(key) or {}).get("purchase_quantity"))
@@ -462,7 +469,7 @@ def material_review_purchases(snapshot, *, review_order=(), overrides=None, chan
 SAVED_PURCHASE_ALLOCATION_POLICY = 'saved_object_order_v1'
 
 
-def settle_material_purchases(snapshot, *, object_order=(), overrides=None, changed_keys=None):
+def settle_material_purchases(snapshot, *, object_order=(), overrides=None, changed_keys=None, sheet_counts=None):
     """Finish purchasing for changed stock, without reinterpreting legacy drafts.
 
     The historic review-order field now holds stable allocation order. A line
@@ -475,7 +482,8 @@ def settle_material_purchases(snapshot, *, object_order=(), overrides=None, chan
         (not snapshot.get('purchase_allocation_policy') and line.get('object_purchases') and
          line['object_purchases'].keys() <= prior_order)}
     order = list(dict.fromkeys([*(object_order or ()), *(snapshot.get('material_review_order') or ()), *sorted(owners)]))
-    result = material_review_purchases(snapshot, review_order=order, overrides=overrides, changed_keys=changed_keys)
+    result = material_review_purchases(snapshot, review_order=order, overrides=overrides, changed_keys=changed_keys,
+                                       sheet_counts=sheet_counts)
     settled.update(line['selection_key'] for line in result['lines']
                    if changed_keys is None or line['selection_key'] in changed_keys)
     result = {**result, 'purchase_allocation_policy': SAVED_PURCHASE_ALLOCATION_POLICY, 'lines': [
@@ -1784,6 +1792,7 @@ def build_material_plan(
     catalog_selection: bool = False,
     resolve_oversized_cnc: bool = False,
     size_all_sheets: bool = False,
+    defer_layout: bool = False,
 ) -> MaterialEngineResult:
     """Build one document-wide purchase plan from facts and approved norms.
 
@@ -2394,7 +2403,8 @@ def build_material_plan(
         for object_id, raw_facts in facts_by_object.items():
             facts = raw_facts.get("facts_payload", raw_facts)
             for part in facts.get("parts") or ():
-                if part.get("component_role") in {"shared_worktop", "tabletop"}:
+                if part.get("component_role") == "shared_worktop" or (
+                        part.get("component_role") == "tabletop" and not defer_layout):
                     continue
                 reference = f"{object_id}:{part['part_id']}"
                 evidence = {
@@ -2403,7 +2413,7 @@ def build_material_plan(
                 }
                 parts[reference] = parts[f"{reference}:assumption"] = evidence
         plan = route_oversized_cnc_parts(plan, demands=demands, candidates=candidates, parts=parts,
-                                         size_all_sheets=size_all_sheets)
+                                         size_all_sheets=size_all_sheets, defer_layout=defer_layout)
     plan = _apply_purchase_quantity_overrides(plan, material_purchase_overrides or {})
     if plan and plan.status == "needs_review":
         unresolved.extend(plan.unresolved_demand_ids)

@@ -48,6 +48,7 @@ def test_successful_front_is_authoritative(mentioned, found):
     brief, model = setup()
     if mentioned:
         brief["members"].append(dict(ref="D", parent="C", kind="drawer", stock="body"))
+        model["bodies"] = []
         model["members"].append(node("D", "drawer", "C"))
     else:
         brief["description"] = "Case only"
@@ -71,6 +72,7 @@ def test_independent_search_receives_context_and_unavailable_is_distinct():
         if stage.startswith("labor14_front"):
             raise PartsCheckRequestError(stage, "http_400", usage_unavailable=True)
         assert "unavailable" in str(request["messages"])
+        model["bodies"] = []
         model["members"].append(node("D", "drawer", "C"))
         return decode(model)
 
@@ -333,7 +335,7 @@ def test_measured_projection_keeps_local_axis(angle, projection, axis):
 def test_unsupported_binding_keeps_local_fallback_and_legacy_readers():
     from use_cases.estimation_inventory_versions import PHYSICAL_BILL_VERSIONS, CURRENT
     from use_cases.labor14.structure import dimensions
-    assert CURRENT == "labor14.1" and "labor14" in PHYSICAL_BILL_VERSIONS
+    assert CURRENT == "labor14.3" and {"labor14", "labor14.1"} <= set(PHYSICAL_BILL_VERSIONS)
     graph = two_bays()
     graph["records"][10] = dict(bounds=[101, 25, 133, 80], axes=(0, 1))
     def fallback(ids):
@@ -509,3 +511,217 @@ def test_hpl_default_cannot_override_a_different_build_up(base, note):
     from use_cases.labor14.structure import stock_spec
     raw = dict(material="hpl", base=base, finish=note, specification="")
     assert stock_spec(raw)["material"] == "hpl"
+
+
+def test_measurement_of_adjacent_gap_is_not_the_body_span():
+    from use_cases.labor14.structure import dimensions
+    graph = two_bays()
+    graph["intervals"][0].append((0, 10, 100, ["outside"]))
+    info = dict(projections=[dict(view="v", plane="front")],
+                members=[dict(ref="P", kind="case", regions=[7, 8])])
+    pack = dict(PACK, drawings={"v":graph}, evidence=dict(readings=[["outside", ["v"], "100", 100]]))
+    values, _ = dimensions([dict(measure("P", w=100)[0], reading="outside")], pack, info)
+    assert values[0]["mm"] == 820
+    assert values[0]["measurement"]["readings"] == ["a", "b"]
+
+
+def test_one_axis_region_keeps_complementary_plan_depth():
+    from use_cases.labor14.measurements import assigned_extents
+    graph = two_bays()
+    graph["records"][9] = dict(bounds=(0, 10, 10, 80), axes=(0,))
+    graph["intervals"][1].append((25, 80, 550, ["d"]))
+    model = dict(projections=[dict(view="v", plane="plan")], members=[dict(ref="P", regions=[9,7,8])])
+    assert assigned_extents(model, {"v": graph})["P", "d"][0]["mm"] == 550
+
+
+@pytest.mark.parametrize("order", [["L","L","R"], ["R","L","L"]])
+def test_local_bay_list_distributes_front_total_once(order):
+    brief, model = setup()
+    model["members"] += [node("L", "zone", "C"), node("R", "zone", "C")]
+    model["spans"] += measure("L", w=410) + measure("R", w=590) + measure("F", w=1000, h=240)
+    model["placements"] = [dict(ref="F", parent="C", source="body", bays=order)]
+    model["appearances"] = [dict(ref="F", view="v1", contour="", box=[10,10,900,800], points=[])]
+    item = solve(brief, model, [obs("F","drawer","C",qty=3)])
+    fronts = sorted((p["quantity"], p["geometry"]["width_mm"]) for p in item["parts"] if p["role"] == "drawer_front")
+    assert fronts == [(1,590), (2,410)]
+    assert counts(item)["drawer_box_bottom"] == 3
+    assert counts(item)["drawer_slide"] == 6
+
+
+def test_stacked_front_total_and_missing_binding_do_not_discard_parts():
+    for slots in ([], ["L","L"], ["L","missing"], ["L"]):
+        brief, model = setup()
+        model["members"] += [node("L", "zone", "C")]
+        model["spans"] += measure("L", w=350)
+        model["placements"] = [dict(ref="F", parent="L", source="body", bays=slots)]
+        item = solve(brief, model, [obs("F","drawer","C",qty=2)])
+        assert counts(item)["drawer_front"] == 2
+        assert sizes(item, "drawer_front")[0][1] == 350
+
+
+def test_multilevel_drawing_regions_are_not_repeated_as_a_full_width_drawer():
+    brief, model = setup()
+    graph = two_bays()
+    graph["records"][9] = dict(graph["records"][7])
+    graph["records"][10] = dict(graph["records"][8])
+    model["projections"] = [dict(view="v",plane="front")]
+    model["placements"] = [dict(ref="F", parent="C", source="body", regions=[7,8,9,10])]
+    hint = router.select(brief["product"], brief["members"])
+    pack = dict(PACK, drawings={"v": graph}, mapping={})
+    bill = inventory(brief, dict(observations=[obs("F","drawer","C",qty=2)]), model, pack, hint)
+    item = parts.issue(geometry.solve(bill, [], hint, pack, {}), bill)
+    assert sorted(r[1] for r in sizes(item, "drawer_front")) == [320,500]
+    assert sorted(r[1] for r in sizes(item, "drawer_box_bottom")) == pytest.approx([964*.32-60,964*.5-60])
+    assert counts(item)["drawer_slide"] == 4
+
+
+def test_identical_annotated_hardware_is_one_supply_but_independent_hardware_stays():
+    brief, model = setup()
+    brief["stocks"].append(dict(brief["stocks"][0], key="hw", material="hardware"))
+    model["members"] += [node("mark","other","C","hw"),node("spare","other","C","hw")]
+    model["placements"] = [dict(ref="F", parent="C", source="hw")]
+    model["appearances"] = [dict(ref=key, view="v1", contour="", points=[],box=box)
+                            for key,box in (("F",[10,20,90,30]),("mark",[10,20,90,30]),("spare",[10,60,90,70]))]
+    item = solve(brief, model, [obs("F","clothes_rail","C")])
+    assert counts(item)["wardrobe_rail"] == 1
+    assert {p["element_id"] for p in item["parts"]} == {"C","F","spare"}
+
+
+def test_physical_rows_have_named_compact_keys_with_exact_arity():
+    from agents.compact_json import layout
+    for schema,key,fields in [(requests.UNDERSTANDING,"members",4), (requests.UNDERSTANDING,"views",2),
+                              (requests.UNDERSTANDING,"stocks",6), (requests.GEOMETRY,"links",3)]:
+        wire = layout(schema)[0]["properties"][key]["items"]
+        assert wire["type"] == "object" and len(wire["required"]) == fields
+        assert all(len(k)==1 for k in wire["required"])
+        assert wire["additionalProperties"] is False
+
+
+def test_body_extent_fills_missing_axis_but_keeps_measured_ones():
+    brief, model = setup()
+    model.update(members=[], bodies=[dict(ref="C",parent="",source="body",qty=1,
+                                         width=890, height=1200, depth=500, features=[], regions=[7,8])],
+                 projections=[dict(view="v", plane="front")], spans=measure("C", d=410))
+    hint = router.select(brief["product"], brief["members"])
+    pack = dict(PACK, drawings={"v":two_bays()}, mapping={})
+    bill = inventory(brief, dict(observations=[]), model, pack, hint)
+    item = parts.issue(geometry.solve(bill, [], hint, pack, {}), bill)
+    block, = item["blocks"]
+    assert [block["envelope"][a]["mm"] for a in ("width","height","depth")] == [820,1200,410]
+    assert counts(item)["carcass_back"] == 1
+    assert sizes(item, "carcass_side")[0][:2] == (1200,410)
+
+
+def test_passage_belongs_to_run_instead_of_either_shell():
+    brief, model = setup()
+    model.update(members=[node("R","run"),node("void","opening","R")],
+                 bodies=[dict(ref=k,parent="R",source="body",qty=1,width=w,height=1900,depth=d,features=[])
+                         for k,w,d in (("a",880,580),("b",510,370))],
+                 spans=measure("R",w=2200)+measure("void",w=810))
+    item = solve(brief,model)
+    assert sorted(sizes(item,"carcass_back")) == [(1900,510,6),(1900,880,6)]
+    assert sorted(sizes(item,"carcass_bottom")) == [(474,370,18),(844,580,18)]
+
+
+def test_stock_name_as_hpl_base_has_the_same_board_mapping():
+    from use_cases.labor14.structure import stock_spec
+    stock = dict(material="hpl",base="hpl_one_sided",finish="HPL laminate",specification="")
+    assert stock_spec(stock) == stock_spec(dict(stock,base="hpl board"))
+
+
+@pytest.mark.parametrize("pieces,length,width,expected", [(2,1300,700,2), (1,2350,1180,1)])
+@pytest.mark.parametrize("priced", [True, False])
+def test_purchase_uses_the_published_cutting_plan_once(monkeypatch,pieces,length,width,expected,priced):
+    from tests.test_labor13 import report
+    from tests.test_material_engine_adapter import _catalogs, _offer
+    from use_cases import estimation_cb_material_demand as pricing, estimation_labor_v1 as cnc
+    from use_cases.estimation_inventory_versions import CURRENT
+    brief, model = setup("plywood")
+    model.update(members=[node("P","panel",qty=pieces)],spans=measure("P",l=length,b=width,t=18))
+    rep,row = report(solve(brief,model))
+    rep["estimation_version"] = CURRENT
+    ctx = dict(company_id="company",families={"plywood"},catalogs=_catalogs(_offer("ply")))
+    if priced:
+        ctx["catalogs"]["items"][0]["specifications"]["surface"] = "raw"
+    layouts = []
+    original = cnc.layout_joinable_sheet
+    def record(batch):
+        layouts.append(batch)
+        return original(batch)
+    monkeypatch.setattr(cnc, "layout_joinable_sheet", record)
+    from use_cases import wood_cnc_calculation
+    def no_recut(*args, **kwargs):
+        pytest.fail("Procurement ran an independent layout")
+    monkeypatch.setattr(wood_cnc_calculation, "layout_joinable_sheet", no_recut)
+    result = pricing.calculate_cb_materials(parts_report=rep,input_rows=[row],catalog_context=ctx,
+                                             material_review_order=["one"],size_all_sheets=True)
+    layout, plan = result["sheet_layout"], result["material_plan"]
+    assert len(layouts) == 1
+    assert layout["basis_sha256"] == cnc.sheet_layout_basis(plan)
+    line, = [l for l in plan["lines"] if l["purchase_kind"] == "sheet"]
+    assert layout["groups"][0]["layout"]["stock_count"] == line["purchase_quantity"] == expected
+    assert line["authority"] == ("company" if priced else "assumption")
+    assert line["total_cost"] == (100 if priced else 200) * expected
+    assert line["object_purchases"]["one"]["quantity"] == expected
+
+
+def test_unscaled_layout_does_not_duplicate_explicit_shell_panels():
+    brief, model = setup()
+    model.update(bodies=[dict(ref="C",parent="",source="body",qty=1,width=1000,height=2100,depth=550,features=[])],
+                 members=[node("group","assembly","C"),node("back","back","group"),
+                          node("top","top","group"),node("left","side","group"),node("bottom","bottom","group")])
+    item = solve(brief,model)
+    for role, expected in (("back",1),("top",1),("bottom",1),("side",2)):
+        assert counts(item)["carcass_"+role] == expected
+    assert sizes(item, "carcass_back")[0][-1] == 6
+    assert model["members"][1]["parent"] == "group"
+
+
+def test_exposed_stone_body_is_built_from_its_visible_faces():
+    brief, model = setup("stone")
+    model.update(bodies=[dict(ref="C",parent="",source="body",qty=1,width=1575,height=140,depth=410,
+                              features=["exposed_front","exposed_left"])],
+                 members=[],spans=measure("C", t=30))
+    item = solve(brief,model)
+    assert sizes(item, "platform") == [(1575,410,30)]
+    assert sorted(sizes(item, "stone_return")) == [(410,140,30),(1575,140,30)]
+    assert not sizes(item, "carcass_back")
+    model["members"].append(node("interior", "zone", "C"))
+    assert sizes(solve(brief,model), "carcass_back")
+
+
+def test_only_a_measured_gap_between_independent_plan_outlines_splits_the_total():
+    from use_cases.labor14.measurements import assigned_extents
+    graph = dict(frame=[0,0,100,100], rotation=0, readings={"a":320,"b":480,"c":550},
+                 records={1:dict(kind="r",bounds=[10,10,90,50],axes=[0]),
+                          2:dict(kind="g",bounds=[30,10,55,50],axes=[0,1])},
+                 intervals=[[(10,90,1350,["a","b","c"]),(30,55,480,["b"]),
+                             (10,30,320,["a"]),(55,90,550,["c"])],[]])
+    model = dict(projections=[dict(view="v",plane="plan")], bodies=[dict(ref="C"),dict(ref="D")],
+                 members=[dict(ref="C",kind="case",regions=[1]),dict(ref="D",kind="case")],
+                 appearances=[dict(ref="C",view="v",box=[100,100,300,500]),
+                              dict(ref="D",view="v",box=[550,100,900,500])])
+    hits = assigned_extents(model, {"v":graph})
+    assert [hits[k,"w"][0]["mm"] for k in ("C","D")] == [320,550]
+    model["appearances"].pop()
+    assert assigned_extents(model, {"v":graph})["C","w"][0]["mm"] == 1350
+
+
+def test_invalid_bays_preserve_measured_width_of_the_group():
+    brief, model = setup()
+    model["spans"] += measure("F",w=420)
+    model["placements"] = [dict(ref="F",parent="C",source="body",bays=["invalid"])]
+    item = solve(brief,model,[obs("F","drawer","C")])
+    assert sizes(item,"drawer_front")[0][1] == 420
+
+
+@pytest.mark.parametrize("bottom, height", [(700, 1570), (600, 1200)])
+def test_projection_keeps_shared_door_height_independent_of_contour_jitter(bottom, height):
+    leaves = []
+    for ref, x, y in (("a", 0, 700), ("b", 500, bottom)):
+        leaves.append(dict(ref=ref, form="rect", qty=1, path_view="v",
+                           path=[[x, 60], [x+500, y+(ref=="b")]],
+                           marks=[dict(view="v", box=[x,60,x+500,y])],
+                           sizes={"h":1570} if ref == "a" else {}))
+    layout = geometry.face_layout(leaves, {}, {}, PACK, 1000, 1200)
+    assert layout["b"] == (500, height)

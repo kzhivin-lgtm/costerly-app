@@ -185,7 +185,7 @@ def _build_and_persist_material_plan(*, client, estimate_id, company_id, parts_r
     check_document = snapshot.get("calculation_version") in DOCUMENT_VERSIONS and (
         not rebuild or snapshot["calculation_version"] in RECHECK_VERSIONS)
     if check_document and rebuild:
-        parts_report = dict(parts_report, sheet_layout=build_sheet_layout(parts_report,snapshot))
+        parts_report = dict(parts_report, sheet_layout=calculation.get("sheet_layout") or build_sheet_layout(parts_report, snapshot))
     summaries = {}
     apply_material_plan_allocations(client, estimate_id=estimate_id, plan_snapshot=snapshot,
                                     **({"saved_summaries":summaries} if check_document else {}),
@@ -1252,7 +1252,7 @@ def calculate_saved_inputs(*, client, estimate_id, run_id, company_id, file_name
                 client=client, estimate_id=estimate_id, company_id=company_id, parts_report=parts,
                 input_rows=created_inputs, review_order=(), on_stage=on_stage,
             )
-            layout = build_sheet_layout(parts, prepared_calculation["material_plan"])
+            layout = prepared_calculation.get("sheet_layout") or build_sheet_layout(parts, prepared_calculation["material_plan"])
             on_stage("materials_ready")
             return layout
 

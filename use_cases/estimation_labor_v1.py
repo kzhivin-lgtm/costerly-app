@@ -73,7 +73,8 @@ def _sheet_lines(plan):
     return [{**line, 'allocations':[a for a in line['allocations']
             if not str(a.get('material_requirement_id','')).startswith('additional-material-')]}
             for line in plan.get('lines', ()) if line.get('purchase_kind') == 'sheet'
-            and (_family(line) in SHEET_FAMILIES or line.get('assumed_panel_layout'))
+            and (_family(line) in SHEET_FAMILIES or line.get('assumed_panel_layout')
+                 or ((line.get("label_specifications") or {}).get("cnc_sheet_sizing") or {}).get("layout_primary"))
             and any(not str(a.get('material_requirement_id','')).startswith('additional-material-') for a in line['allocations'])]
 
 
@@ -119,7 +120,7 @@ def _grain_required(row, line, family, *, material_choice=None):
     if material_choice == "mdf":
         return False
     visual = row.get("visual_stock") or {}
-    return (family in {"plywood", "plywood_special"} or "veneer" in line["display_name"].casefold()
+    return (family in {"plywood", "plywood_special", "timber_solid_wood_panel"} or "veneer" in line["display_name"].casefold()
             or visual.get("surface") == "wood_grain"
             or any(surface.get("finish") == "wood_grain" for surface in row.get("finish_surfaces", ())))
 
@@ -166,7 +167,22 @@ def _line_groups(line, parts, object_quantities, scope_by_requirement, issues):
     return by_thickness
 
 
-def build_sheet_layout(report, plan):
+def purchase_sheet_counts(layout, plan):
+    """Only complete batches of physical cuts can replace the area estimate."""
+    selected = {(line["selection_key"], line["candidate_id"]) for line in plan["lines"]
+                if ((line.get("label_specifications") or {}).get("cnc_sheet_sizing") or {}).get("layout_primary")}
+    counts = Counter()
+    incomplete = set()
+    for group in layout["groups"]:
+        key = group["selection_key"], group["candidate_id"]
+        if group["layout"]["unplaced"]:
+            incomplete.add(key)
+        if key in selected:
+            counts[key] += group["layout"]["stock_count"]
+    return {key: n for key, n in counts.items() if key not in incomplete}
+
+
+def build_sheet_layout(report, plan, *, for_purchase=False):
     """Use the selected catalog stock and Parts references to save one layout per stock format."""
     parts = _parts_index(report)
     object_quantities = plan.get("object_quantities") or {}
@@ -191,7 +207,17 @@ def build_sheet_layout(report, plan):
             issues.append({"reference": line["display_name"], "issue": "No usable sheet format", "object_ids": owners})
             continue
         family = _family(line)
+        before = len(issues)
         batch_groups = _line_groups(line, parts, object_quantities, scope_by_requirement, issues)
+        sizing = (line.get("label_specifications") or {}).get("cnc_sheet_sizing")
+        if for_purchase and sizing and sizing.get("layout_primary"):
+            # Preserve the very same grain constraints when a stock edit
+            # or a partial approval later requires re-nesting the saved cuts.
+            locked = {b.part_id for g in batch_groups.values() for b in g["blanks"] if not b.rotation_allowed}
+            sizing["locked_part_ids"] = sorted(a["demand_id"] for a in line["allocations"]
+                if f"{a['object_id']}:{allocation_part_id(a)}" in locked)
+            if len(issues) != before or len(batch_groups) != 1:
+                sizing.pop("layout_primary", None)
         for thickness, group in sorted(batch_groups.items()):
             if thickness > DEFAULT_CNC_PARAMETERS.automatic_profile_max_mm:
                 issues.append({"reference": line["display_name"], "issue": "Thickness outside the CNC estimate profile",

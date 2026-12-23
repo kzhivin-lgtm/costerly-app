@@ -224,6 +224,36 @@ def footprint_depths(planes, drawings):
     return by_width
 
 
+def _separate_plan_widths(graph, view, index, bodies, hits):
+    """Split a measured *overall* string only at a drawn gap between separate shells."""
+    if len(bodies) < 2:
+        return
+    cross = 1 - index
+    for gap in graph["records"].values():
+        if gap.get("kind") != "g":
+            continue
+        lo, hi = gap["bounds"][index::2]
+        top, bottom = gap["bounds"][cross::2]
+        aligned = [(ref, box[index], box[index+2]) for ref, box in bodies.items()
+                   if min(bottom, box[cross+2]) - max(top, box[cross]) > EPS]
+        if len(aligned) != 2:
+            continue
+        (left, a, b), (right, c, d) = sorted(aligned, key=lambda p: p[1])
+        if b > lo + EPS or c < hi - EPS:
+            continue
+        # The dimension strings can stop on either side of the opening.
+        parts = []
+        for span in ((a, lo), (lo, hi), (hi, d)):
+            choices = [(mm, keys) for x, y, mm, keys in graph["intervals"][index] if same(span, (x, y))]
+            if len({mm for mm, _ in choices}) != 1:
+                break
+            parts.append(min(choices, key=lambda p: len(p[1])))
+        if len(parts) == 3 and any(h["mm"] == sum(mm for mm, _ in parts)
+                                   for ref in (left, right) for h in hits.get((ref, "w"), ())):
+            for ref, (mm, keys) in ((left, parts[0]), (right, parts[2])):
+                hits[ref, "w"] = [dict(view=view, regions=[], readings=keys, mm=mm)]
+
+
 def assigned_extents(model, drawings):
     """Only combine contiguous projections in their own view. Unmarked members retain normal sizing."""
     hits = defaultdict(list)
@@ -240,18 +270,25 @@ def assigned_extents(model, drawings):
             graph = drawings[view]
             for i, axis in enumerate(PLANES.get(planes.get(view), "")):
                 index = i ^ (graph["rotation"]//90 % 2)
-                options = list(matches(graph, regions, index))
+                # A projected interval can describe just one axis. It must not
+                # invalidate an orthogonal dimension on the actual footprint.
+                active = [r for r in regions if index in graph["records"][r]["axes"]]
+                options = list(matches(graph, active, index))
                 if options and len({mm for mm, _ in options}) == 1:
                     mm, keys = min(options, key=lambda x: len(x[1]))
-                    hits[row["ref"], axis].append(dict(view=view, regions=regions, mm=mm, readings=keys))
+                    hits[row["ref"], axis].append(dict(view=view, regions=active, mm=mm, readings=keys))
     # A plan location can cover several bands. Use the drawing's two actual
     # endpoints, never a pixel-to-mm estimate of the appearance box.
+    shells = {b["ref"] for b in model.get("members", ()) if b.get("kind") == "case"}
+    plans = defaultdict(dict)
     for mark in model.get("appearances", []):
         view, ref, box = mark["view"], mark["ref"], mark["box"]
         graph = drawings.get(view)
         if not graph or len(box) != 4:
             continue
         bounds = pdf_box(graph, box)
+        if ref in shells and planes.get(view) in {"plan", "rotated_plan"}:
+            plans[view][ref] = bounds
         for axis in PLANES.get(planes.get(view), ""):
             if hits.get((ref, axis)):
                 continue
@@ -259,4 +296,7 @@ def assigned_extents(model, drawings):
             for lo, hi, mm, keys in graph["intervals"][index]:
                 if same(bounds[index::2], [lo, hi]):
                     hits[ref, axis].append(dict(view=view, regions=[], mm=mm, readings=keys))
+    for view, bodies in plans.items():
+        graph = drawings[view]
+        _separate_plan_widths(graph, view, direction(graph, planes[view], "w"), bodies, hits)
     return hits

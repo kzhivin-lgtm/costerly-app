@@ -124,7 +124,7 @@ def _regular_stock(stock, line, by_id, parts, candidates):
     return min(regular, key=lambda entry: entry[:3])[3] if regular else stock
 
 
-def _ensure_stock_count(line, candidates, demands, parts, *, layout_primary=False):
+def _ensure_stock_count(line, candidates, demands, parts, *, layout_primary=False, defer_layout=False):
     candidate = candidates[line.candidate_id]
     locked = []
     thickness = 0.0
@@ -151,20 +151,24 @@ def _ensure_stock_count(line, candidates, demands, parts, *, layout_primary=Fals
         },
     )
     candidates[candidate.candidate_id] = candidate
+    if defer_layout and candidate.label_specifications["cnc_sheet_sizing"].get("layout_primary"):
+        # Stock selection is complete. Settlement consumes the final cutting plan.
+        return line
     quantity = cnc_sized_sheet_quantity(
         candidate, [demands[allocation.demand_id] for allocation in line.allocations], line.purchase_quantity,
     )
     return replace(line, purchase_quantity=quantity, total_cost=quantity * line.price_per_purchase_unit)
 
 
-def route_oversized_cnc_parts(plan, *, demands, candidates, parts, size_all_sheets=False):
+def route_oversized_cnc_parts(plan, *, demands, candidates, parts, size_all_sheets=False, defer_layout=False):
     """Keep regular stock and route only oversize parts to compatible larger stock."""
     by_id = {demand.demand_id: demand for demand in demands}
     revised = {}
     affected_keys = set()
     for line in plan.lines:
         stock = candidates[line.candidate_id]
-        if stock.material_family not in WOOD_SHEET_FAMILIES or not _sheet_size(stock):
+        solid_sheet = defer_layout and stock.material_family == "timber_solid_wood_panel"
+        if not (solid_sheet or stock.material_family in WOOD_SHEET_FAMILIES) or not _sheet_size(stock):
             continue
         stock = _regular_stock(stock, line, by_id, parts, candidates)
         oversize = False
@@ -203,7 +207,7 @@ def route_oversized_cnc_parts(plan, *, demands, candidates, parts, size_all_shee
         by_id.update(revised)
         updated = plan_material_purchases(demands=tuple(by_id.values()), candidates=tuple(candidates.values()))
     return replace(updated, lines=tuple(
-        _ensure_stock_count(line, candidates, by_id, parts, layout_primary=size_all_sheets)
+        _ensure_stock_count(line, candidates, by_id, parts, layout_primary=size_all_sheets, defer_layout=defer_layout)
         if line.selection_key in affected_keys else line
         for line in updated.lines
     ))

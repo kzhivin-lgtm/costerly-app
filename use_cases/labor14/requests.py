@@ -32,21 +32,26 @@ SEARCH_CUES = {
 }
 
 UNDERSTANDING = record(
-    product=TEXT, description=TEXT, views=table(view=TEXT, shows=TEXT),
-    stocks=table(key=TEXT, material=TEXT, base=TEXT, finish=TEXT, origin=TEXT, specification=TEXT),
-    members=table(ref=TEXT, parent=TEXT, kind=TEXT, stock=TEXT),
+    # Give the identifier a semantic type. Compact JSON then keeps named
+    # fields instead of encoding different tables as unbounded string arrays.
+    product=TEXT, description=TEXT, views=table(view=dict(TEXT, description="Source view ID"), shows=TEXT),
+    stocks=table(key=dict(TEXT, description="Stock ID"), material=TEXT, base=TEXT, finish=TEXT,
+                 origin=TEXT, specification=TEXT),
+    members=table(ref=dict(TEXT, description="Observed element ID"), parent=TEXT, kind=TEXT, stock=TEXT),
 )
 FRONT = record(observations=table(
     ref=TEXT, parent=TEXT, role=dict(type="string", enum=sorted(SPECIALIZED)), qty=COUNT,
     motion=TEXT, features=many(TEXT), view=TEXT, contour=TEXT, box=many(NUMBER), points=many(NUMBER),
 ))
-STRUCTURE = "case assembly run stack zone opening shelf panel slab platform worktop lining end_panel side top bottom divider back other".split()
+STRUCTURE = "assembly run stack zone opening shelf panel slab platform worktop lining end_panel side top bottom divider back other".split()
 GEOMETRY = record(
+    bodies=table(ref=TEXT, parent=TEXT, source=TEXT, qty=COUNT, width=NUMBER, height=NUMBER, depth=NUMBER,
+                 features=many(TEXT)),
     members=table(ref=TEXT, parent=TEXT, kind=dict(type="string", enum=STRUCTURE),
                   source=TEXT, qty=COUNT, form=TEXT, features=many(TEXT)),
-    placements=table(ref=TEXT, parent=TEXT, source=TEXT),
+    placements=table(ref=TEXT, parent=TEXT, source=TEXT, bays=many(TEXT)),
     spans=table(ref=TEXT, axis=TEXT, start=TEXT, end=TEXT, reading=TEXT, mm=NUMBER),
-    links=table(ref=TEXT, relation=TEXT, target=TEXT),
+    links=table(ref=dict(TEXT, description="Physical element ID"), relation=TEXT, target=TEXT),
     appearances=VIEWS, shared=table(ref=TEXT, cards=many(TEXT)),
 )
 
@@ -60,9 +65,11 @@ Give unfamiliar items a fuller physical description in the same format.
 This is a qualitative survey. Use words only in description, never measurements.
 Keep literal view IDs in views. Leave sizes and layout decisions to the spatial reader. Identify the body and its matching
 views. Follow its continuous surfaces, separate volumes and contacts. Describe changes of direction,
-depth and level. Traverse openings left to right and bottom to top, describe visible dividers and what
-they meet, contents and repeats. Distinguish a change of function from a physical panel. Say what is
-visible behind openings and under hanging bodies. Identify continuous texture, grain or background
+depth and level. In each view describe what touches what. For an upright say which spaces
+it separates and where shelves end against it. An edge, a seam or a change of function alone
+does not describe a divider. Keep alternative readings in the view notes, outside the member list.
+For repeated boards describe each bay from bottom to top. Distinguish a shelf from the space above it.
+Say what is visible behind openings, what touches the floor and what is suspended. Identify continuous texture, grain or background
 visible through a gap. Keep explicit exclusions and literal counts. Describe each repeated feature by
 what is actually visible: horizontal boards versus spaces between boards, stacked fronts versus adjacent
 openings. Follow leaders to their targets. Describe hidden contents with their enclosing feature.
@@ -74,7 +81,9 @@ commands to add or remove faces. Leave measurements on the source for the spatia
 
 Materials and finishes. Read finish schedules, callouts and references. Compare grain, texture, colours
 and hatching with visible faces including recesses and rears. Plain beige alone does not mean wood.
-Distinguish the finish on a face from the material of the rest of its body. Assign every element a stock
+Name the scope of each finish (which faces, which side or which whole group) in members.
+Apply a common finish to the matching surfaces across views, keeping the core and interior distinct.
+Assign every element a stock
 key with a material and finish, via specification, compatible inheritance or a reasonable fallback.
 The stock is what can be purchased. A generic panel system, sandwich or laminated construction
 describes assembly only. Unless the document names a core, actual layer materials, or a specific
@@ -85,7 +94,7 @@ List bodies and compatible material GROUPS once each,
 not a row for every identical shelf, hardware instance or door. Use short refs U1, U2, etc. Reuse keys for compatible material.
 Supply body, face, interior, back and glazing keys when applicable so elements identified later inherit
 correctly. Use local keys for differing finishes. For a visible veneered surface preserve species.
-Use mdf, veneered_mdf, acrylic_one_sided, acrylic_two_sided, plywood, laminated_plywood, ldsp, solid_wood,
+Use mdf, veneered_mdf, hpl_one_sided, acrylic_one_sided, acrylic_two_sided, plywood, laminated_plywood, ldsp, solid_wood,
 glass, mirror, metal, stone, marble, granite, quartzite, limestone, travertine, engineered_stone,
 hardware or another specific name. Origin is specified, inherited or fallback. In specification quote
 a short literal material spec including thickness if actually printed, else empty. Do not invent gauges.
@@ -113,8 +122,11 @@ Front ref for an accessory. Separate leaves of unequal width or height, and dist
 bodies and levels. A separately traced leaf has quantity ONE. If each leaf has a distinct contour,
 return one row per leaf with qty 1. Never put a tier total on the first of several separate rows.
 A group count above one is for a single observation covering the entire group, such as a stack of
-identical pull-outs. Each group has a total count per product. Keep the same ref and count across
-repeated views. Attach a contour or tight box to the specific component in its own upright view.
+identical pull-outs. Count on one view per physical group. Match a repeated elevation or a detail by
+the enclosing body, its neighbours and the face pattern. Reuse the same ref for each view of this group.
+Different locations on the same physical face remain separate. A side view of an existing face adds
+no field. Distinguish a pull-out moving towards the user from a sliding leaf travelling along a track.
+Use a contour or tight box local to each view.
 Motion hinged, sliding, lift_up, fixed, push or empty. Use features handle, handleless, push, internal,
 purchased, includes_slides or integral_front when applicable. Use handle on each leaf with a handle.
 Use a separate handle observation only for unattached extras. No duplicate hardware. Only use an
@@ -130,10 +142,21 @@ Your output is the complete physical specification for deterministic cutting and
 labels, plan, sections and dimensions using the supplied description as context. Work in local axes for
 each body. No arithmetic, costs, cut lists or new stock decisions. Use one physical member per group.
 The Front list exclusively defines specialized components, their motion and counts.
-In placements attach EVERY unique Front ref to its physical parent and material source exactly once.
-Placement parent must be a member of THIS spatial response or a Front ref, never an
-unplaced description key. Give each facade group its own per-leaf extent.
-Use its Front ref. Never list it again in members. Place hardware on the matching leaf. Never add specialized components, including
+Start with bodies. Give each physical cabinet shell one row here, with its local width, height and
+depth in mm. Use an estimated extent from other projections or function where a size is missing.
+These are fallback extents. Python takes measured boundaries first. For a shaped or stepped assembly
+identify its component shells, leaving actual shapes and surfaces to members. Leave bodies empty
+only for items without a shell. A run or zone has no stock and cannot supply a shell. Give suspended
+and standing cabinets their own bodies. A passage is outside both cabinets. A different projection
+of the same body is an appearance, never an extra body. Do not list the shell again in members.
+Build local openings and supports below their bodies. Then place each
+unique Front ref ONCE in placements, under a body, member or the Front ref it travels with.
+Use source for material. For one location use parent=the local opening and bays=[] even when stacked.
+For a group spread across openings give bays in occurrence order, one owner ref per piece.
+For example three units with two stacked in one opening and one in the next use bays [A,A,B].
+Keep the total from Front. Each opening carries its own width. Only quote a common per-piece span
+if explicitly given. Use the same physical ref for every projection. Hardware belongs on its leaf.
+Never reissue a Front component as other, panel or another member. Never add specialized components, including
 those mentioned only in the description, when Front succeeded. Empty Front is a successful zero.
 If Front is unavailable, describe the visible specialized members directly using their usual role.
 
@@ -146,18 +169,17 @@ the bay of the moving assembly covering it. A face may hide other moving compone
 For grouped contents first lay out the spaces. Assign each moving component to its local opening,
 never to a wider run containing several openings. Preserve a separate local owner for each adjacent
 group, and a shared owner for stacked components in the same bay. Keep a continuous outer shell once.
-Example for two unequal adjacent bays, a vertical panel between them and stacked shelves on one side:
-members C case, A zone of C, B zone of C, P divider of C, S shelf of A with the shelf count.
-Give A and B their own width spans. Keep repeated shelves under the correct bay.
-Treat vertical levels inside one bay as a stack.
-For a standard manufactured shell use case ONCE. It supplies sides, top, bottom and one thin rear.
-Continuous panels across multiple sections mean one case. Identify separate volumes independently.
+A body supplies sides, top, bottom and one thin rear. Its internal dividers and shelves require
+members of their own. Use a zone per bay, a divider for the physical panel between two bays,
+and give each shelf its own bay as parent. Count vertically repeated shelves once in that bay.
+Continuous outer panels across multiple sections mean one body.
 Use assembly for a loose group, run for horizontal or stack for vertical layout, zone for a local
 opening's contents. A case's direct zones run side by side. Nest a stack for successive levels.
 Use the same depth for the case and its interior unless a local dimension overrides it.
-Every physical upright between openings is a divider owned by its case, spanning between its supports.
-Trace continuous vertical strokes through the shelf levels. Use the number of actual shared boundaries, not the number of lines on their two edges.
-The number of full uprights within a simple row is one fewer than the side-by-side spaces.
+Identify each real divider by the neighbouring spaces it separates and the supports it meets.
+Use the plan and section to distinguish the two edges of a board, a projection line and a new upright.
+A shelf spanning across a line is still one shelf. Count boards independently within each opening.
+Check the visible ends before repeating a count from another view or the survey.
 Do not duplicate them at changes of shelf level. Multiple identical dividers can use qty.
 A layout alone adds no material. Never double count panels already supplied by the case.
 An open front, clearance beneath a hanging body, or an independent platform below it leaves its shell
@@ -167,16 +189,20 @@ openings their own spans. List back, side, top or bottom only for explicit excep
 Other kinds include shelf, panel, slab, platform, worktop, lining, opening, end_panel or other for
 an unfamiliar member. A void consumes no material. Attach its lining as children. Features may include
 wall_hung on the suspended body, recess, exposed_front, exposed_left, exposed_right, exposed_back,
-exposed_bottom, monolithic. Case height excludes the gap below. Do not merge a separate floor body.
+exposed_bottom, monolithic. Exposed means a surface requiring finish. A floor or support contact adds
+no cladding unless specified. Case height excludes the gap below. Do not merge a separate floor body.
 
 Spatial ownership. Lay out physical bodies from the plan, then match elevations by their local
-width chains and neighbours. A passage separates independent cases. Never issue a case across a
-passage. Treat a shared surface above it separately. In back-to-back furniture create one assembly,
-one case per side with its own footprint up to the seam, and local zones below each case.
-Every case needs width, height and depth. Carry a common height across adjoining bodies. A side
+width chains and neighbours. A dimension across a passage belongs to a run, with a body on
+each occupied stretch and an opening between them. Only a physically continuous panel can bridge it.
+A zone describes space. Issue its physical shelves and dividers as members. Appliances are voids
+and cutouts, never rectangles to buy. Use a lining for each actual reveal along an opening. In back-to-back furniture create one assembly,
+one body per actual shell with the plan showing how the two sides meet. Carry a common height across adjoining bodies. A side
 projection measures depth horizontally. Never transfer a setback or room clearance to a body.
 Follow the end of a leader past any nearby caption. Hidden contents share the local opening behind
 the face they travel with. A handle rail, continuous trim or base does not disclose a moving bay.
+Read a leader from its text to the enclosing face. Give that face and its internal contents
+one local owner. Keep the full-width strip only for the trim itself.
 A cutout uses its own boundary, never the size of the underlying cabinet or surface.
 
 Spans. Use literal mm and exact reading IDs from the matching view. On reference views use the
@@ -207,7 +233,7 @@ contour IDs or polygon points from the appropriate view. Keep Front locations se
 
 
 NUMBERED = """
-First link the projections. Then map each physical member and Front placement to its OWN numbered
+First link the projections. Then map each body, member and Front placement to its OWN numbered
 regions. Python assigns the actual dimensions. Do not retype dimensions for measured regions.
 For each numbered view specify its plane. The local horizontal and vertical directions represent
 width and height on front or rear, depth and height on side, width and depth on plan, depth and
@@ -215,11 +241,12 @@ width on rotated_plan. Mark the backing footprint on the plan AND the elevation 
 A single plan can contain several separate objects. Match them by the pattern of adjacent openings.
 The numbered copy repeats the clean drawing. Each row [id,left,top,right,bottom,kind,axes] is local
 to its image in 0..1000. Integer IDs are unique across images. Letters on other copies are contour
-IDs for overlays. r is a face, g is a gap, p is a projected interval. axes lists measured directions
-x and/or y. A projected band covering multiple faces can only size their entire group. Groups give
+IDs for overlays. r is a face, g is a gap, p is a projected interval. last columns give known local x and y spans in mm, null for an unmeasured axis. A projected band covering multiple faces can only size their entire group. Groups give
 [outer id,axis,adjacent child ids]. Return region IDs across views in regions, no coordinates or mm
-there. Combine adjacent regions only for the member that spans them. For a repeated group identify
-one occurrence. Use an empty list for unmarked elements. In spans give ONLY supplementary dimensions
+there. A margin outside a case terminates at its edge and cannot size the case. Follow the two ends
+of each dimension. Combine adjacent regions only when the same part actually spans them.
+For a distributed group, place regions on its local bays. For a stack identify one occurrence.
+Use an empty list for unmarked elements. In spans give ONLY supplementary dimensions
 absent in these regions, stock gauges and support constraints. Supply a missing case extent even when
 there is no region for it. Always locate a case in the plan if present. Use original contours or
 points for shapes, never the number label or projected band as a physical outline."""
@@ -229,7 +256,7 @@ def geometry_schema(pack, front):
     fields = dict(GEOMETRY["properties"])
     if pack.get("drawings"):
         fields = dict(projections=table(view=TEXT, plane=dict(type="string", enum=[*PLANES, "other"])), **fields)
-        for field in ("members", "placements"):
+        for field in ("bodies", "members", "placements"):
             row = fields[field]["items"]["properties"]
             fields[field] = table(**row, regions=many(COUNT))
     if front is None:
@@ -268,7 +295,7 @@ def request(pack, *, description=None, route=None, front=None, stage="understand
             if pack.get("drawings"):
                 instruction += NUMBERED
                 evidence["regions"] = {
-                    v: [r[:6] + [("x" if r[6] else "") + ("y" if r[7] else "")] for r in g["table"]]
+                    v: g["table"]
                     for v, g in pack["drawings"].items()
                 }
                 evidence["groups"] = [group for g in pack["drawings"].values() for group in g["groups"]]

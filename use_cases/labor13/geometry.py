@@ -139,6 +139,12 @@ def face_layout(leaves, host, members, pack, width, height):
         columns[index].append(c)
 
     tiers = tier_heights(leaves, boxes)
+    # Two rectangular leaves can share an exactly aligned tier even if
+    # the traced edges of their contours differ. Do not resize the outlines.
+    aligned = {m["ref"]: a["box"] for m in leaves if m["form"] == "rect"
+               for a in m["marks"] if a["view"] == view and len(a["box"]) == 4}
+    if len(aligned) == len(leaves):
+        tiers.update(tier_heights(leaves, aligned))
     result = {}
     for index, group in columns.items():
         for c in group:
@@ -347,8 +353,11 @@ def solve(doc, front, route, pack, shared):
                                  for side in ("top", "bottom") if "no_" + side not in flags)
                 emit("carcass_divider", max(0, h - top_bottom), d, extra, divider)
         elif k == "drawer":
+            # Separate measured bays share neither their face nor their box width.
+            widths = Counter(m["piece_widths"]) if m.get("piece_widths") else {w: qty}
             if "drawer_front" not in explicit and "internal" not in flags:
-                emit("drawer_front", h, w)
+                for width, units in widths.items():
+                    emit("drawer_front", h, width, total=units)
             if "purchased" in flags:
                 emit("drawer_kit", unit="set", material=stocks.for_role("hardware", stock))
             else:
@@ -363,9 +372,16 @@ def solve(doc, front, route, pack, shared):
                 depth, rise = max(0, d - 50), max(0, h - 40)
                 emit("drawer_box_side", depth, rise, 2 - sum(map(amount, by_kind["side"])), box)
                 ends = 1 if "integral_front" in flags else 2
-                emit("drawer_box_end", max(0, inside - 60), rise, ends - sum(map(amount, by_kind["back"])), box)
-                if "bottom" not in explicit:
-                    emit("drawer_box_bottom", depth, max(0, inside - 60), material=stocks.resolve(m, "drawer_bottom"))
+                ends -= sum(map(amount, by_kind["back"]))
+                for width, units in widths.items():
+                    clear = inside
+                    if m.get("piece_widths") and envelope[0]:
+                        clear = (inherited_span or envelope[0]) * width / envelope[0]
+                    if ends > 0:
+                        emit("drawer_box_end", max(0, clear - 60), rise, material=box, total=ends * units)
+                    if "bottom" not in explicit:
+                        emit("drawer_box_bottom", depth, max(0, clear - 60),
+                             material=stocks.resolve(m, "drawer_bottom"), total=units)
         elif k in FITTINGS:
             fitting(k)
             if k == "hinge" and owner and not m["qty"] and "lift_up" not in members[owner]["features"]:

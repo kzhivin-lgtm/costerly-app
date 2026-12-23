@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_CEILING
 from math import ceil, isfinite
 import re
 
-from use_cases.estimation_inventory_versions import INVENTORY_VERSIONS, PHYSICAL_BILL_VERSIONS
+from use_cases.estimation_inventory_versions import CURRENT, INVENTORY_VERSIONS, PHYSICAL_BILL_VERSIONS
 from use_cases.estimation_assembly_bom import ASSEMBLY_BOM_V1
 from use_cases.estimation_cb_geometry_parts import (
     STANDARD_BACKING_THICKNESS_MM, VENEERED_MDF, _PROVISIONAL_STOCK, is_explicit_solid_wood_note, is_kitchen_name,
@@ -1249,15 +1249,16 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
         size_all_sheets=size_all_sheets,
         material_norm_overrides=material_norm_overrides, material_purchase_overrides=material_purchase_overrides,
     )
+    through_layout = size_all_sheets and parts_report.get("estimation_version") == CURRENT
     result = build_material_plan(
         facts_by_object=facts, catalogs=catalogs, material_norm_overrides=material_norm_overrides,
         material_purchase_overrides=material_purchase_overrides, resolve_oversized_cnc=True,
-        size_all_sheets=size_all_sheets,
+        size_all_sheets=size_all_sheets, defer_layout=through_layout,
     )
-    snapshot = settle_material_purchases(
-        material_plan_snapshot(result, input_fingerprint=fingerprint),
-        object_order=material_review_order, overrides=material_purchase_overrides,
-    )
+    snapshot = material_plan_snapshot(result, input_fingerprint=fingerprint)
+    if not through_layout:
+        snapshot = settle_material_purchases(snapshot, object_order=material_review_order,
+                                             overrides=material_purchase_overrides)
     allocations = {(row["object_id"], row["material_requirement_id"]) for row in snapshot["object_material_costs"]}
     unresolved = set(snapshot["unresolved_requirement_ids"])
     fallback_objects = {row["object_id"] for row in snapshot["assumption_fallbacks"] if row.get("assumption_price")}
@@ -1369,5 +1370,13 @@ def calculate_cb_materials(*, parts_report, input_rows, catalog_context,
            or row["has_estimated_costs"] for row in coverage.values()):
         snapshot["status"] = "needs_review"
         snapshot["reason_codes"].append("cb_parts_review_required")
-    return {"composition_version": "cb_parts_material_demand_v1", "facts_by_object": facts,
-            "material_plan": snapshot}
+    calculation = {"composition_version": "cb_parts_material_demand_v1", "facts_by_object": facts}
+    if through_layout:
+        from use_cases.estimation_labor_v1 import build_sheet_layout, purchase_sheet_counts
+        snapshot["object_quantities"] = {oid: float(item["quantity"]) for oid, item in facts.items()}
+        layout = build_sheet_layout(parts_report, snapshot, for_purchase=True)
+        calculation["sheet_layout"] = layout
+        snapshot = settle_material_purchases(snapshot, object_order=material_review_order,
+                                             overrides=material_purchase_overrides,
+                                             sheet_counts=purchase_sheet_counts(layout, snapshot))
+    return dict(calculation, material_plan=snapshot)
