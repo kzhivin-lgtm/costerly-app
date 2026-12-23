@@ -11,6 +11,7 @@ from use_cases import estimation, estimation_parts_check_runtime as pc, estimati
 from use_cases.labor9 import runtime92
 from use_cases.labor12 import runtime as runtime12
 from use_cases.labor13 import runtime as runtime13
+from use_cases.labor14 import runtime as runtime14
 
 
 def test_one_explicit_launch_and_no_implicit_reopen(sample,monkeypatch):
@@ -68,7 +69,7 @@ def _input(facts):
 
 
 @pytest.mark.parametrize("case",["duplicate","foreign","disabled","unknown_last_view"])
-@pytest.mark.parametrize("runner",[runtime92, runtime12, runtime13])
+@pytest.mark.parametrize("runner",[runtime92, runtime12, runtime13, runtime14])
 def test_invalid_batch_stops_before_any_request(sample,case,monkeypatch,tmp_path,runner):
     _,_,blob,facts,_,_ = sample
     pdf = tmp_path/"drawing.pdf"
@@ -113,18 +114,22 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     events, requests = [], []
     artifact = tmp_path/"saved"
     mark = dict(view="v1",box=[10,20,980,980],contour="",points=[])
-    raw = dict(product="cabinet", views=[], stocks=[dict(key="body",material="plywood",base="",
-        finish="",thickness=17,origin="specified")], members=[dict(ref="A",parent="",kind="case",
-        qty=1,stock="body",form="box",plane="xy",features=[])], links=[],shared=[],
-        sizes=[dict(ref="A",axis=ax,mm=n,reading="") for ax,n in zip("whd",[900,1200,400])],
-        appearances=[dict(ref="A",**mark)])
+    raw = dict(product="cabinet", description="One wall case", views=[],
+               stocks=[dict(key="body", material="plywood", base="", finish="",
+                            specification="plywood 17 mm", origin="specified")],
+               members=[dict(ref="A", parent="", kind="case", stock="body")])
+    shape = dict(members=[dict(ref="A", parent="", kind="case", source="body", qty=1, form="rect", features=[]),
+                          dict(ref="D", parent="A", kind="front", source="body", qty=1, form="rect", features=[])],
+                 placements=[dict(ref="D", parent="A", source="body")], links=[], shared=[], spans=[dict(ref="A", axis=ax, mm=n, start="", end="", reading="")
+                                             for ax,n in zip("whdt", [900,1200,400,17])],
+                 appearances=[dict(ref="A", **mark)])
     def invoke(stage,body,validate):
         requests.append(stage)
         assert "OTHER_LABEL" not in str(body)
         if "front:" in stage:
             return validate(dict(observations=[dict(ref="D",parent="A",role="door",qty=1,
                                                    motion="hinged",features=[],**mark)]))
-        return validate(raw)
+        return validate(shape if "geometry:" in stage else raw)
     monkeypatch.setattr(pc,"_request_provider",lambda *a,**kw:invoke)
     monkeypatch.setattr(pc,"_reports",lambda *a:events[-1:])
     monkeypatch.setattr(pc,"_source_event",lambda *a:dict(id="event"))
@@ -137,15 +142,16 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     args = dict(key,inputs=[_input(facts)],file_name="drawing.pdf",file_bytes=blob,
                 ocr_package={},labor92_user="user",prepare_sheet_layout=lambda report:{"groups":[],"issues":[]})
     report = pc.run_parts_check_for_estimate(**args)
-    assert report["estimation_version"] == "labor13.3" and report["enforce_material_constraints"]
+    assert report["estimation_version"] == "labor14" and report["enforce_material_constraints"]
     assert report["estimate_id"] == "estimate" and report["input_ids"] == ["revision"]
     assert "local_replay" not in report and report["overlay_revision"]
-    assert events[0]["prompt_version"] == "labor13.3"
+    assert events[0]["prompt_version"] == "labor14"
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"estimate_id":"estimate"}]
     restored = json.loads(pc.load_parts_check(**key)["payload"])
     assert restored == json.loads(json.dumps(report))
     item = restored["objects"]["one"]
-    assert item["physical_inventory"] == raw and "labor10_resolution" not in item
+    assert item["physical_inventory"]["understanding"] == raw and "labor10_resolution" not in item
+    assert item["physical_inventory"]["interpretation"] == shape
     assert len(item["element_links"]["A"]["part_ids"]) == 4
     controls = overlay_controls_html(restored["overlay_revision"],"one")
     for layer in ("front","block"):
@@ -158,7 +164,7 @@ def test_immutable_storage_reloads_without_provider_and_rejects_damage(sample,mo
     with pytest.raises(ValueError,match="another calculation version"):
         pc.run_parts_check_for_estimate(**dict(args,labor92_user=None))
     assert json.loads(pc.load_parts_check(**key)["payload"]) == restored
-    assert requests==["labor13_understanding:one","labor13_front:one"] and len(events)==1
+    assert requests==["labor14_understanding:one","labor14_front:one","labor14_geometry:one"] and len(events)==1
     artifact.write_bytes(b"{}")
     with pytest.raises(ValueError,match="changed"):
         pc.load_parts_check(**key)

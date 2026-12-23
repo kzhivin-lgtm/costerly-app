@@ -196,6 +196,20 @@ def _fit_images(content):
 
 def request(pack, *, description=None, route=None):
     front = description is not None
+    evidence = dict(pack["evidence"])
+    if front:
+        evidence.pop("readings", None)
+        evidence.update(product=description["product"], cues=route["cues"],
+                        members=[[m["ref"], m["parent"], m["kind"], m["qty"], m["features"]]
+                                 for m in description["members"]],
+                        locations=[[a["ref"], a["view"], a["contour"], a["box"]]
+                                   for a in description["appearances"]])
+    return drawing_request(pack, evidence, front=front, instruction=OBSERVE if front else UNDERSTANDING,
+                           schema=FRONT if front else DESCRIPTION)
+
+
+def drawing_request(pack, evidence, *, front, instruction, schema):
+    """Use the same File Review views, media and provider limits in each drawing call."""
     content = []
 
     def text(data):
@@ -205,14 +219,6 @@ def request(pack, *, description=None, route=None):
         content.append(dict(type="text", text=label))
         content.append(dict(type="image", source=dict(type="base64", media_type="image/png", data=data)))
 
-    evidence = dict(pack["evidence"])
-    if front:
-        evidence.pop("readings", None)
-        evidence.update(product=description["product"], cues=route["cues"],
-                        members=[[m["ref"], m["parent"], m["kind"], m["qty"], m["features"]]
-                                 for m in description["members"]],
-                        locations=[[a["ref"], a["view"], a["contour"], a["box"]]
-                                   for a in description["appearances"]])
     if not front and pack.get("annotations"):
         evidence["sheet_annotations"] = pack["annotations"]
     if not front and pack.get("references"):
@@ -236,7 +242,7 @@ def request(pack, *, description=None, route=None):
                 image(f"Sheet {page}, context only", png)
     _fit_images(content)
     return dict(model="claude-sonnet-4-6", max_tokens=10000 if front else 24000,
-                thinking={"type": "disabled"}, system=OBSERVE if front else UNDERSTANDING,
+                thinking={"type": "disabled"}, system=instruction,
                 output_config={"effort": "medium", "format": {"type": "json_schema",
-                               "schema": FRONT if front else DESCRIPTION}},
+                               "schema": schema}},
                 messages=[dict(role="user", content=content)])

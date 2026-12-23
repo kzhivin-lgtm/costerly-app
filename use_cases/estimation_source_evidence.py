@@ -116,6 +116,43 @@ def front_crop(page, paths, frame, size, angle, rows):
                     size=image.size, contours=visible, outlines=outlines)
 
 
+def reference_axes(page, frame, size, angle, rows):
+    """Keep the direction of printed dimensions on assigned plans. Never infer mm from pixels."""
+    import re
+
+    # Native text provides the writing direction. Only relay numeric readings already
+    # in the permitted evidence for this sheet, at the same location.
+    x, y, u, v = frame
+    w, h = size
+    candidates = defaultdict(list)
+    for row in rows:
+        if row["view_ids"] or not row.get("bbox") or private(row):
+            continue
+        a, b, c, d = coords(row["bbox"])
+        if x <= (a+c)/2 <= u and y <= (b+d)/2 <= v:
+            candidates["".join(row["text"].split())].append((a,b,c,d))
+    if not candidates:
+        return []
+    rect = page.rect
+    lines = []
+    for block in page.get_text("dict", flags=0)["blocks"]:
+        for line in block.get("lines", []):
+            label = "".join("".join(s["text"] for s in line["spans"]).split())
+            if label not in candidates or not re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?", label):
+                continue
+            box = pymupdf.Rect(line["bbox"]) * page.rotation_matrix
+            pixels = [n*k for n,k in zip(box, [w/rect.width,h/rect.height]*2)]
+            px, py = (pixels[0]+pixels[2])/2, (pixels[1]+pixels[3])/2
+            if not any(a <= px <= c and b <= py <= d for a,b,c,d in candidates[label]):
+                continue
+            local = local_box(pixels, frame, angle)
+            if local:
+                dx, dy = line["dir"]
+                vertical = (abs(dy) > abs(dx)) != bool((angle + page.rotation) % 180)
+                lines.append([label, "vertical" if vertical else "horizontal", local])
+    return lines
+
+
 def _context_only_views(audit, registry):
     """Presentation-only images can remain on the sheet without becoming items."""
     if not audit or not audit.get("excluded_presentation_render_group_ids"):
@@ -236,7 +273,7 @@ def prepare(pdf, registry, inputs, company, run, *, detection_audit=None, crop_r
                     key = f"M{len(mapping)+1}"
                     mapping[key] = m["id"]
                     readings.append([key,[v],m["original_text"],m.get("value_mm"),box,m.get("lane")])
-            reference_images = []
+            reference_images, axes = [], {}
             for vid in references[oid]:
                 view = views[vid]
                 pg = view["page_number"]
@@ -244,6 +281,8 @@ def prepare(pdf, registry, inputs, company, run, *, detection_audit=None, crop_r
                 png = render(doc[pg-1], coords(view["bbox"]), size, orientation(observations[pg]) or 0,
                              observations[pg])
                 reference_images.append((vid, pg, png))
+                axes[vid] = reference_axes(doc[pg-1], coords(view["bbox"]), size,
+                                           orientation(observations[pg]) or 0, observations[pg])
             sheet_ids = sorted({views[v]["page_number"] for v in card["ids"] + references[oid]})
             # Pass assigned sheet facts with their original positions, including pure numbers.
             annotations = {}
@@ -261,7 +300,7 @@ def prepare(pdf, registry, inputs, company, run, *, detection_audit=None, crop_r
                             views=[[m["view"],m["page"]] for m in media], labels=labels, readings=readings)
             zoom_source = dict(media=media, evidence=dict(readings=[r for r in readings if r[4]]))
             packs[oid] = dict(card=card, media=media, evidence=evidence, mapping=mapping, frames=frames,
-                              references=reference_images, annotations=list(annotations.values()),
+                              references=reference_images, reference_axes=axes, annotations=list(annotations.values()),
                               zooms=list(measurement_zooms(zoom_source)),
                               contexts={p:contexts[p] for p in sheet_ids})
     return packs

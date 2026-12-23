@@ -7,7 +7,7 @@ import logging
 from threading import Event, RLock
 from typing import Mapping, NamedTuple
 
-from use_cases.estimation_inventory_versions import INVENTORY_VERSIONS, LABOR13_VERSIONS, CURRENT
+from use_cases.estimation_inventory_versions import INVENTORY_VERSIONS, PHYSICAL_BILL_VERSIONS, CURRENT
 from use_cases.labor9 import DOCUMENT_VERSIONS, RECHECK_VERSIONS, REVIEW_VERSIONS, preview_enabled
 from use_cases.estimation import start_estimation_for_run
 from use_cases.rfq_processing import apply_file_review_edits, save_file_review_run_metadata
@@ -142,6 +142,8 @@ def _calculate_material_plan(*, client, estimate_id, company_id, parts_report, i
     if is92:
         plan = calculation["material_plan"]
         plan["calculation_version"] = parts_report["estimation_version"]
+        if catalog_context.get("catalog_revision"):
+            plan["catalog_revision"] = catalog_context["catalog_revision"]
         if plan["calculation_version"] in REVIEW_VERSIONS:
             plan["incomplete_items"] = [oid for oid,obj in parts_report["objects"].items()
                                         if not obj.get("composition_check",{}).get("complete",True)]
@@ -325,7 +327,7 @@ def _recalculate_edited_material_lines(
     }
     quantity_facts = {}
     if saved.get("calculation_version") in INVENTORY_VERSIONS:
-        if saved["calculation_version"] in LABOR13_VERSIONS:
+        if saved["calculation_version"] in PHYSICAL_BILL_VERSIONS:
             from use_cases.labor13.demand import whole_order
         else:
             from use_cases.labor12.demand import whole_order

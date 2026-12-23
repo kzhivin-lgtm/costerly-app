@@ -36,6 +36,16 @@ def _rows(client: Any, table: str, *, filters: dict[str, Any], in_filter=None) -
         start += 1000
 
 
+def position_label(name, family, specs, prices, formats):
+    label_specs = dict(specs)
+    if len(prices) == 1:
+        label_specs.update(prices[0].get("model_metadata") or {})
+    return material_catalog_display_label(
+        name, family=family, specifications=label_specs,
+        purchase_kind="sheet" if any(row.get("purchase_unit") == "sheet" for row in formats) else "",
+    )
+
+
 def load_active_israel_reference_positions(client: Any, *, family_codes=None, model_ids=None) -> list[dict[str, Any]]:
     """Return active Israel Reference positions, prices and purchase formats."""
     scoped = family_codes is not None or model_ids is not None
@@ -91,19 +101,13 @@ def load_active_israel_reference_positions(client: Any, *, family_codes=None, mo
         model_specs = attributes.get(model_id, {})
         model_prices = prices.get(model_id, [])
         model_formats = formats.get(str(listing.get("market_material_listing_id") or ""), [])
-        label_specs = dict(model_specs)
-        if len(model_prices) == 1:
-            label_specs.update(model_prices[0].get("model_metadata") or {})
         positions.append({
             # Resolver treats the normalized storage model ID as an opaque position.
             "reference_position_id": model_id,
             "family_id": family_id,
             "family_code": family_code,
             "canonical_name": str(model.get("canonical_name") or ""),
-            "display_label": material_catalog_display_label(
-                model.get("canonical_name"), family=family_code, specifications=label_specs,
-                purchase_kind="sheet" if any(row.get("purchase_unit") == "sheet" for row in model_formats) else "",
-            ),
+            "display_label": position_label(model.get("canonical_name"), family_code, model_specs, model_prices, model_formats),
             "specifications": model_specs,
             "prices": model_prices,
             "supply_formats": model_formats,

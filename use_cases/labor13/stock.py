@@ -33,6 +33,7 @@ def specification(row):
 
 class Stocks:
     def __init__(self, doc, roots):
+        self.spatial = "interpretation" in doc
         self.palette = {s["key"]: specification(s) for s in doc["stocks"]
                         if s["material"] not in ("", "inherit", "unknown")}
         available = {s for s in self.palette.values() if s.material != "hardware"}
@@ -47,6 +48,10 @@ class Stocks:
             if kind in FITTINGS:
                 stock = Stock("hardware", stock.finish if stock.material == "hardware" else "")
             stated = m["sizes"].get("t", stock.thickness)
+            if self.spatial and kind == "back":
+                # Inheriting a surface never imports the parent's core or gauge.
+                stock = self.back(stock, parent)
+                stated = m["sizes"].get("t") or stock.thickness
             if stock.material == "stone" and stated > 40 and "monolithic" not in m["features"]:
                 m["sizes"].setdefault("profile", stated)
                 stated = 0
@@ -60,7 +65,16 @@ class Stocks:
         for m in roots:
             assign(m, self.body, m["ref"])
 
+    def back(self, surface, parent):
+        gauge = surface.thickness if surface == self.palette.get("back") else 0
+        veneer = surface.material == "veneered_mdf"
+        material = surface.material if surface.material in {"plywood", "ldsp"} and surface != parent else "mdf"
+        return Stock(material, surface.finish if veneer or surface != parent else "", gauge or 6,
+                     basis="specified" if gauge else "fallback", surface="veneer_one_sided" if veneer else "")
+
     def for_role(self, kind, parent):
+        if self.spatial and kind == "back":
+            return self.back(self.palette.get("back", parent), parent)
         if kind in FITTINGS:
             return Stock("hardware")
         if s := self.palette.get(SCOPES.get(kind)):

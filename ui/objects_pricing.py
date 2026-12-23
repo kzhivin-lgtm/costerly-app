@@ -290,8 +290,8 @@ def cycle_metrics_html(rows, *, elapsed, ready_seconds, cost_usd, running, diagn
     ]
     diagnostics = diagnostics or {}
     phases = diagnostics.get("phases") or {}
-    labels = {"Understanding": "U", "Front": "F"}
-    for name in dict.fromkeys((*labels, *phases)):
+    labels = {"Understanding": "U", "Front": "F", "Geometry": "G"}
+    for name in dict.fromkeys(("Understanding", "Front", *phases)):
         phase = phases.get(name) or {}
         value = seconds(phase.get("seconds"))
         state = "running" if phase.get("running") else "done"

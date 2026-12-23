@@ -31,7 +31,7 @@ def split(children, axis, span, *, tiers=None):
     return (span - used) / remaining if remaining and span > used else span
 
 
-def bays(children, by_kind, kind, flags, inside, divider):
+def bays(children, by_kind, kind, flags, inside, divider, *, explicit_only=False):
     """Keep vertical tiers independent. A shared upright occupies space only once."""
     zones = by_kind["zone"]
     heights = sum("h" in c["sizes"] for c in zones)
@@ -40,11 +40,11 @@ def bays(children, by_kind, kind, flags, inside, divider):
         return [], 0, 0
     banks = [c for c in children if c["kind"] in {"stack", "zone"}
              and any(d["kind"] == "drawer" for d in c["children"])]
-    across = banks if sum(map(amount, banks)) > 1 else zones
+    across = banks if not explicit_only and sum(map(amount, banks)) > 1 else zones
     count = sum(map(amount, across))
     existing = by_kind["divider"]
     extra = 0
-    if kind == "case" and ("partitioned" in flags or (banks and banks == across)):
+    if not explicit_only and kind == "case" and ("partitioned" in flags or (banks and banks == across)):
         extra = max(0, count - 1 - sum(map(amount, existing)))
     used = sum(c["resolved"].thickness*amount(c) for c in existing) + extra*divider.thickness
     return across, extra, max(0, inside - used)
@@ -151,7 +151,38 @@ def face_layout(leaves, host, members, pack, width, height):
     return result
 
 
+def supported_dimensions(member, members, stocks, height, width, depth):
+    """Read supporting faces once, after the actual sheet gauges have been resolved."""
+    bounds = member["bounds"]
+    parent = members.get(member["parent"])
+    if not parent:
+        return height, width, depth
+    dims = {"h": height, "w": width, "d": depth}
+    if member["kind"] == "divider" and "h" not in bounds:
+        bounds = dict(bounds, h=("bottom", "top"))
+    for axis, pair in bounds.items():
+        if axis not in dims or axis in member["sizes"]:
+            continue
+        if axis == "w" and member["kind"] in {"shelf", "tray", "top", "bottom"}:
+            continue  # The parent has already resolved the clear span for these members.
+        for label in pair:
+            face = label.split(".")[0]
+            if face in members:
+                support = members[face]
+            elif face in {"bottom", "top", "left", "right"}:
+                role = "side" if face in {"left", "right"} else face
+                support = next((c for c in parent["children"] if c["kind"] == role), None)
+                if not support:
+                    dims[axis] -= stocks.resolve(parent, role).thickness
+                    continue
+            else:
+                continue
+            dims[axis] -= support["resolved"].thickness
+    return tuple(dims[k] if dims[k] > 0 else v for k, v in zip("hwd", (height, width, depth)))
+
+
 def solve(doc, front, route, pack, shared):
+    spatial = "interpretation" in doc
     gaps = []
     members, roots = collect(doc, front, pack, gaps)
     stocks = Stocks(doc, roots)
@@ -171,8 +202,21 @@ def solve(doc, front, route, pack, shared):
         if incoming.get("suspended"):
             flags.add("wall_hung")
         w, h, d = (sizes.get(axis) or v for axis, v in zip("whd", envelope))
+        if spatial:
+            # A continuous side can use the common height of adjacent cases.
+            # Never stretch shorter cases or propagate across different levels.
+            if k in {"assembly", "run"} and not h:
+                heights = {c["sizes"].get("h") for c in children if c["kind"] == "case"}
+                if len(heights) == 1:
+                    h = heights.pop() or 0
+            # Bounds on an unmeasured panel identify its supports, not another gross cut size.
+            h, w, d = supported_dimensions(m, members, stocks, h, w, d)
+            if k in {"slab", "platform", "worktop"}:
+                h = sizes.get("profile") or sizes.get("h") or m["resolved"].thickness
+                d = d or sizes.get("b")
+                w = w or sizes.get("l")
         n = amount(m)
-        qty = copies*n
+        qty = n if m.get("front_group") else copies*n
         stock = m["resolved"]
         t = stock.thickness
         if k == "zone" and h:
@@ -243,7 +287,10 @@ def solve(doc, front, route, pack, shared):
             role = fitting_role(kind, k if kind != k else parent_kind)
             length = 0
             if kind in {"rail", "led_strip", "profile", "track"}:
-                span = inside if kind == "rail" and "w" not in sizes else w
+                # An internal rail spans the clear opening. A stated cut length
+                # (l or developed) still takes precedence in run_length.
+                gross = spatial and w == envelope[0] and inside < w
+                span = inside if kind == "rail" and ("w" not in sizes or gross) else w
                 length = run_length(m, span, h, d)
             if kind == "track" and k != kind:
                 key = owner or ref
@@ -277,14 +324,19 @@ def solve(doc, front, route, pack, shared):
         across, extra, total_clear = [], 0, inside
         if by_kind["zone"] or by_kind["stack"] or by_kind["divider"]:
             divider = stocks.resolve(m, "divider")
-            across, extra, total_clear = bays(children, by_kind, k, flags, inside, divider)
+            across, extra, total_clear = bays(children, by_kind, k, flags, inside, divider, explicit_only=spatial)
         if k == "case" and not duplicate:
             counts[block]["case"] += qty
             emit("carcass_side", h, d, missing_sides, side_stock)
             for kind in ("top", "bottom", "back"):
+                apertures = [c for c in by_kind["opening"] if "through_" + kind in c["features"]]
+                if spatial and any(not c["sizes"] for c in apertures):
+                    continue
                 if kind not in explicit and "no_" + kind not in flags:
                     a, b = (h, w) if kind == "back" else (inside, d)
                     emit(ROLES[kind], a, b, material=stocks.resolve(m, kind))
+                    if spatial and apertures and cuts[-1]["shape"]:
+                        subtract_openings(cuts[-1]["shape"], m, apertures, members, gaps)
             if extra and "divider" not in incoming.get("explicit", {}):
                 top_bottom = sum((by_kind[side][0]["resolved"].thickness if by_kind[side]
                                   else stocks.resolve(m, side).thickness)
@@ -340,6 +392,8 @@ def solve(doc, front, route, pack, shared):
                 length = sizes.get("l") or sizes.get("w") or max(0, inside - 26)
             emit(role, length, breadth, shape=True)
             profile = sizes.get("profile", 0)
+            if spatial and k in {"platform", "slab", "worktop"} and stock.material == "stone" and h > 40:
+                profile = profile or h
             if profile > t and "monolithic" not in flags and "top_only" not in flags:
                 edges = {"front": length, "back": length, "left": breadth, "right": breadth}
                 exposed = {e for e in edges if "exposed_" + e in flags}

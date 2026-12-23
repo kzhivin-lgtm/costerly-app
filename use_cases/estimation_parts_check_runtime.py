@@ -79,7 +79,8 @@ def _request_provider(company_id, run_id, estimate_id, file_name, usage_events, 
                      if version == PILOT_VERSION else None)
 
     def invoke(stage, request, validate):
-        extended = understanding is not None and stage.startswith(("labor13_understanding:", "labor12_understanding:", "labor93_understanding:"))
+        extended = understanding is not None and stage.startswith((
+            "labor14_understanding:", "labor14_geometry:", "labor13_understanding:", "labor12_understanding:", "labor93_understanding:"))
         client, limit = ((understanding, UNDERSTANDING_LIMIT_SECONDS) if extended
                          else (standard, STANDARD_LIMIT_SECONDS))
         start = perf_counter()
@@ -104,7 +105,7 @@ def _request_provider(company_id, run_id, estimate_id, file_name, usage_events, 
         try:
             response = _create_message_with_hard_timeout(anthropic, timeout_seconds=limit, **request)
         except (TypeError, ValueError, KeyError) as exc:
-            if not stage.startswith("labor13_"):
+            if not stage.startswith(("labor13_", "labor14_")):
                 raise
             raise PartsCheckRequestError(stage, "invalid_response", usage_unavailable=True) from exc
         except (APIError, RuntimeError) as exc:
@@ -322,7 +323,7 @@ def _run(*, client, estimate_id, run_id, company_id, file_name, file_bytes, inpu
         pdf = folder / "source.pdf"
         _write_source_pdf(pdf, file_name, file_bytes)
         if labor92_user:
-            from use_cases.labor13.runtime import build_report
+            from use_cases.labor14.runtime import build_report
             report = build_report(output=folder / "output", pdf=pdf, registry=registry, inputs=inputs, company=company_id,
                                   diagnostics=diagnostics, detection_audit=detection.get("raw_usage"),
                                   run=run_id, user=labor92_user, event_id=detection["id"], on_stage=on_stage,
