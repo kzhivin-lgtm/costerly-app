@@ -736,3 +736,21 @@ def test_group_uses_shell_clearance_only_when_its_span_fits_the_shell(run_width,
     bill = inventory(brief, dict(observations=[]), model, PACK, router.select(brief["product"], brief["members"]))
     run, = [m for m in bill["members"] if m["ref"] == "R"]
     assert run["parent"] == expected_parent
+
+
+@pytest.mark.parametrize("surface, selection, finishes", [
+    ("hpl_one_sided", "source", []), ("hpl_one_sided", "mdf", ["enamel"]),
+    ("raw", "source", ["enamel"]), ("acrylic_one_sided", "source", []),
+])
+def test_finished_front_keeps_catalog_surface_through_coating(surface, selection, finishes):
+    from use_cases.estimation_front_panels import front_material_groups, validate_front_choices
+    from tests.test_part_coating import coating_plan, calculate
+    plan = coating_plan(selection)
+    group, = plan["front_panel_groups"]["o"]
+    sources = group["part_sources"]
+    material = dict(requirement_id="front", family="mdf_hdf", source_name="MDF",
+                    specification=dict(board_type="mdf",surface=surface), part_sources=sources)
+    groups = front_material_groups([material])
+    plan["front_panel_groups"]["o"] = groups
+    plan["front_panel_choices"]["o"] = validate_front_choices(groups, {"front":selection})
+    assert [b["finish"] for b in calculate(plan)["batches"]] == finishes

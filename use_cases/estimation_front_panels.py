@@ -96,7 +96,8 @@ def front_material_groups(materials):
             if (surface == "raw" or material.get("constraints", {}).get("finish") == "oil") and all(
                     _specified_oil(part) for part in sources):
                 source_choice = "plywood_oil"
-        if "acrylic" in surface:
+        if "acrylic" in surface or surface == "hpl_one_sided":
+            # Factory-faced stock needs no raw MDF enamel unless explicitly reselected.
             source_choice = "source"
         groups.append({
             "id": material["requirement_id"], "source_name": material["source_name"],
