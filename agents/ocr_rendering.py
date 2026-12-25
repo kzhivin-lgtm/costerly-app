@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from agents.detection_coordinate_ocr import CoordinateOCR
+from agents.detection_version import DETECTION_13
 from agents.ocr_adapter import (
     build_page_title_fields,
     build_ocr_evidence,
@@ -39,7 +40,7 @@ from agents.pdf_page_inspection import (
 DEFAULT_RENDER_DPI = 200
 DEFAULT_RENDER_WORKERS = 4
 DEFAULT_PAGE_WORKERS = 4
-DETECTION_OCR_CONTRACT_VERSION = "ocr_v9_numeric_label_coordinates"
+DETECTION_OCR_CONTRACT_VERSION = "detection_13_primary_ocr" if DETECTION_13 else "ocr_v9_numeric_label_coordinates"
 
 
 def extract_native_pdf_text_blocks(
@@ -483,7 +484,17 @@ def run_mistral_document_evidence_ocr(
     defer_coordinates: Callable | None = None,
 ) -> dict[str, Any]:
     """Render and OCR PDF pages concurrently with an overlapping pipeline."""
+    annotate_page_images = annotate_page_images or DETECTION_13
     ocr_profile = OCR_PROFILE_ANNOTATED_PAGE if annotate_page_images else OCR_PROFILE_EVIDENCE
+    if DETECTION_13 and Path(file_name).suffix.lower() != ".pdf":
+        from PIL import Image, ImageOps
+        import io
+        with Image.open(io.BytesIO(file_bytes)) as original:
+            if original.getexif().get(274, 1) != 1:
+                rendered = io.BytesIO()
+                ImageOps.exif_transpose(original).convert("RGB").save(rendered,"PNG")
+                file_bytes = rendered.getvalue()
+                file_name = Path(file_name).stem + ".png"
     coordinate_ocr = CoordinateOCR()
     if Path(file_name).suffix.lower() != ".pdf":
         started = time.perf_counter()
@@ -503,6 +514,15 @@ def run_mistral_document_evidence_ocr(
                     profile=ocr_profile,
                 )
             frames = package.get("pages") or []
+            if DETECTION_13:
+                from agents.detection_page_fusion import align_mistral_pages
+                from PIL import Image, ImageOps
+                from io import BytesIO
+                with Image.open(BytesIO(file_bytes)) as image:
+                    size = ImageOps.exif_transpose(image).size
+                align_mistral_pages(frames, {1:size})
+                package["evidence"] = build_ocr_evidence(frames)
+                package["rendered_page_frames"] = [{"page_number":1,"dimensions":{"width":size[0],"height":size[1]}}]
             labels, audit = (defer_coordinates(coordinate_ocr, frames) if defer_coordinates
                              else coordinate_ocr.collect(frames))
         except Exception:
@@ -669,9 +689,10 @@ def run_mistral_document_evidence_ocr(
                         warmup_wait_seconds = time.perf_counter() - warmup_wait_started
                     provider_started = time.perf_counter()
                 rendered_page_sizes[page_index] = len(page_bytes)
-                coverage_started = time.perf_counter()
-                rendered_page_measurements[number] = measure_rendered_page_visual_coverage(page_bytes)
-                metric["coverage_seconds"] = round(time.perf_counter() - coverage_started, 4)
+                if not DETECTION_13:
+                    coverage_started = time.perf_counter()
+                    rendered_page_measurements[number] = measure_rendered_page_visual_coverage(page_bytes)
+                    metric["coverage_seconds"] = round(time.perf_counter() - coverage_started, 4)
                 if delivery is not None:
                     delivery.submit(
                         page_index, f"{Path(file_name).stem}-page-{page_index + 1}.png",
@@ -680,6 +701,10 @@ def run_mistral_document_evidence_ocr(
                 else:
                     ocr_futures.append(executor.submit(recognize, (page_index, page_bytes)))
                 metric["submitted_at_seconds"] = round(time.perf_counter() - render_started, 4)
+                if DETECTION_13:
+                    coverage_started = time.perf_counter()
+                    rendered_page_measurements[number] = measure_rendered_page_visual_coverage(page_bytes)
+                    metric["coverage_seconds"] = round(time.perf_counter() - coverage_started, 4)
             if use_pipeline:
                 render_seconds = time.perf_counter() - render_started
                 start_native_extraction_after_render()
@@ -798,6 +823,9 @@ def run_mistral_document_evidence_ocr(
         for page_number, measurements in sorted(rendered_page_measurements.items())
         if measurements["status"] == "succeeded"
     ]
+    if DETECTION_13:
+        from agents.detection_page_fusion import align_mistral_pages
+        align_mistral_pages(pages, ocr_page_dimensions({"rendered_page_frames": rendered_frames}))
     dimensions = ocr_page_dimensions({"pages": pages, "rendered_page_frames": rendered_frames})
     coordinate_frames = [
         {"page_number": page_number, "dimensions": {"width": width, "height": height}}
@@ -903,6 +931,13 @@ def run_mistral_document_evidence_ocr(
         vector_line_segments=native_inspection.get("vector_line_segments") or [],
         page_profiles=page_profiles,
     )
+    if DETECTION_13:
+        # OCR may be billed by page. Preserve provider usage, never infer a token count.
+        result["usage"]["receipts"] = [raw.get("usage_info") or {} for raw in raw_page_responses]
+        for key in ("input_tokens","output_tokens"):
+            observed = [r[key] for r in result["usage"]["receipts"] if type(r.get(key)) is int]
+            if observed:
+                result["usage"][key] = sum(observed)
     result["evidence"]["numeric_labels"] = labels
     result["page_title_fields"] = build_page_title_fields(
         pages, result["evidence"],

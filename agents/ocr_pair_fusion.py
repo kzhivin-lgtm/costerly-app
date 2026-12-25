@@ -7,6 +7,7 @@ from agents.detection_shared_sources import KEYS, rectangle
 
 
 def project_readings(provider, stage, number, readings, page_size, raster_size, window=None):
+    from agents.detection_version import DETECTION_13
     pw, ph = page_size
     w, h = raster_size
     left, top, right, bottom = window or (0, 0, w, h)
@@ -31,6 +32,16 @@ def project_readings(provider, stage, number, readings, page_size, raster_size, 
                 box = None
         result.append(dict(page_number=number,text=value,bbox=box,source=provider+"_"+stage,
                            coordinate_basis="page_pixels" if box else "unlocalized"))
+        if DETECTION_13 and provider == "google" and stage == "page":
+            projected = result[-1]
+            projected.update(confidence=item.get("confidence"), paragraph=item.get("paragraph"),
+                             derived_line=bool(item.get("derived_line")), tile=item.get("tile"),
+                             source_polygon=polygon, source_size=(iw, ih))
+            if len(polygon) == 4 and box:
+                projected["polygon"] = [(x*pw/iw, y*ph/ih) for x,y in polygon]
+                a,b = projected["polygon"][:2]
+                if a != b:
+                    projected["direction_degrees"] = degrees(atan2(b[1]-a[1], b[0]-a[0])) % 360
         if (box and provider == "google" and stage == "page" and len(polygon)==4
                 and item.get("confidence") is not None and sum(c.isalpha() for c in value)>=3):
             dx,dy = (polygon[1][i]-polygon[0][i] for i in (0,1))
@@ -62,7 +73,8 @@ def merge_readings(rows, base_facts):
             corroboration[matches[0]].add(row["source"])
             continue
         ref = f"paired-{len(kept)+1}"
-        kept.append({**row,"reading_id":ref})
+        kept.append({**row, **({"source_reading_id":row["reading_id"]} if "reading_id" in row else {}),
+                     "reading_id":ref})
         by_text[key(row)].append((bbox,ref))
     directions=defaultdict(list)
     for r in rows:

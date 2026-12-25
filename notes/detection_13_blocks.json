@@ -1,0 +1,241 @@
+{
+  "detection": "13",
+  "count": 14,
+  "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
+  "blocks": {
+    "1.1": {
+      "name": "Intake",
+      "revision": "1.0",
+      "components": [
+        "agents/detection_version.py",
+        "tools/staging.py#server_environment",
+        "use_cases/rfq_processing.py#_initial_pdf_page_count",
+        "use_cases/rfq_processing.py#process_uploaded_rfq",
+        "use_cases/rfq_processing.py#assign_server_run_id"
+      ],
+      "consumers": [
+        "1.2",
+        "1.3"
+      ],
+      "note": "Bind the original digest, run and expected page inventory to Detection 13. Preserve the 11.21 downstream selectors.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "d582da99d0f9f9e97992f7e002bf43ee2c58e2299d1be32cabd407658ed2bafe"
+    },
+    "1.2": {
+      "name": "Original",
+      "revision": "1.0",
+      "components": [
+        "use_cases/rfq_processing.py#_save_original",
+        "use_cases/estimation_originals.py",
+        "use_cases/rfq_processing.py#_persisted_estimation_original"
+      ],
+      "consumers": [
+        "2.9"
+      ],
+      "note": "Keep the original storage state separate. Retry a failed write with the original content path.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "fdffaa2d31ebbd9930e4a25b1306c931ad83fc4ddfff3fa5b933230e5187edc5"
+    },
+    "1.3": {
+      "name": "Render",
+      "revision": "1.0",
+      "components": [
+        "agents/ocr_rendering.py",
+        "use_cases/rfq_processing.py#_run_optional_ocr"
+      ],
+      "consumers": [
+        "1.4",
+        "1.5",
+        "2.1"
+      ],
+      "note": "Render one page at a time at 200 dpi. Keep display geometry and dispatch without waiting for the whole document.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "1183b8db21bfdc47bd951dfb4bd0b4e6b26022288078260a71cb798119bb1fda"
+    },
+    "1.4": {
+      "name": "PDF text",
+      "revision": "1.0",
+      "components": [
+        "agents/pdf_page_inspection.py#_native_text_blocks_for_page",
+        "agents/ocr_adapter.py#build_ocr_evidence"
+      ],
+      "consumers": [
+        "2.5",
+        "2.6",
+        "2.8",
+        "2.9"
+      ],
+      "note": "Preserve the source span and text direction, including split numeric bidi runs.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "12ecc21e2be6fc8d0ea0f59336eeb32330b7f33ee928a63b75e878d0a8186e5c"
+    },
+    "1.5": {
+      "name": "PDF graphics",
+      "revision": "1.0",
+      "components": [
+        "agents/pdf_page_inspection.py",
+        "agents/detection_vectors.py"
+      ],
+      "consumers": [
+        "2.6",
+        "2.8",
+        "2.9"
+      ],
+      "note": "Stream the page, using 8 MB only for memory routing. Remove path, line and form count cutoffs.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "6d76234f748a31926428ea2616431d3f7a7015ca7d6ce24faa3f2792855e12af"
+    },
+    "2.1": {
+      "name": "Dispatch",
+      "revision": "1.0",
+      "components": [
+        "agents/ocr_rendering.py#run_mistral_document_evidence_ocr",
+        "agents/ocr_comparison.py#OCRComparison"
+      ],
+      "consumers": [
+        "2.2",
+        "2.3",
+        "2.4"
+      ],
+      "note": "Start the three readers before measuring page coverage.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "a343f2a3dd8b7fc3b3c6cc46fc28784cf41df11e4c439a822e82619a20c49b2d"
+    },
+    "2.2": {
+      "name": "Mistral",
+      "revision": "1.0",
+      "components": [
+        "agents/ocr_contract.py",
+        "agents/ocr_adapter.py",
+        "agents/mistral_ocr_delivery.py",
+        "agents/compact_json.py#layout",
+        "agents/compact_json.py#expand"
+      ],
+      "consumers": [
+        "2.5",
+        "2.6",
+        "2.9"
+      ],
+      "note": "Keep 4.1, remove literal categories, use real pixels and retain the same annotation schema on every attempt.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "4257472d028d20ca99ef3cf97d1fd47b553ac7a4eed06b469d6752fd18013a5b"
+    },
+    "2.3": {
+      "name": "Vision",
+      "revision": "1.0",
+      "components": [
+        "agents/google_vision_ocr.py"
+      ],
+      "consumers": [
+        "2.5",
+        "2.6",
+        "2.9"
+      ],
+      "note": "Retain raw words, captions and numeric lines. Split only oversized requests and project the overlap.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "c129f7da0fc22329546a18f604e8d8ca61724e40fef3cddb28a0e093232af3c7"
+    },
+    "2.4": {
+      "name": "RapidOCR",
+      "revision": "1.0",
+      "components": [
+        "agents/detection_coordinate_ocr.py"
+      ],
+      "consumers": [
+        "2.5",
+        "2.6",
+        "2.8",
+        "2.9"
+      ],
+      "note": "Start upright. Retain all returned readings, queue excess work, drain late jobs and retry a failed job.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "7d6e5f1a5c5ca974b4d8924b06d5254d47da89c525dffd249d61cd68f4cef5ae"
+    },
+    "2.5": {
+      "name": "Line assembly",
+      "revision": "1.0",
+      "components": [
+        "agents/detection_page_fusion.py#numeric",
+        "agents/detection_page_fusion.py#number",
+        "agents/detection_page_fusion.py#reading_key",
+        "agents/detection_page_fusion.py#_join",
+        "agents/detection_page_fusion.py#_groups"
+      ],
+      "consumers": [
+        "2.8",
+        "2.9"
+      ],
+      "note": "Join supported tokens while preserving their original spelling, membership and locations.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "ffe6a4b072168537e8924623b1c40776e979c8984f5edfda8a972a6349556d43"
+    },
+    "2.6": {
+      "name": "Page pixels",
+      "revision": "1.0",
+      "components": [
+        "agents/detection_tables.py",
+        "agents/ocr_pair_fusion.py#project_readings",
+        "agents/detection_page_fusion.py#align_mistral_pages",
+        "agents/ocr_adapter.py#_pixel_bbox"
+      ],
+      "consumers": [
+        "2.7",
+        "2.8",
+        "2.9"
+      ],
+      "note": "Convert all observations to rendered page pixels. Distinguish word, cell and table geometry.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "71b99369e47fa4f4279c7d7333647dbd1105658a18389c336360ad6b4cc2c8cc"
+    },
+    "2.7": {
+      "name": "Working bounds",
+      "revision": "1.0",
+      "components": [
+        "agents/detection_working_box.py",
+        "agents/detection_page_fusion.py#_confirmed"
+      ],
+      "consumers": [
+        "2.8",
+        "2.9"
+      ],
+      "note": "Apply one ten percent glyph margin, search further on contact and pad the fallback.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "3cbdd002568fafe5ff444d1e9a2edafe6db0860135b3a50098d1d18b0e2facec"
+    },
+    "2.8": {
+      "name": "Reconciliation",
+      "revision": "1.0",
+      "components": [
+        "agents/detection_page_fusion.py",
+        "agents/ocr_reread.py",
+        "agents/ocr_pair_fusion.py",
+        "agents/anthropic_adapter.py#build_detection_page_evidence_inventory"
+      ],
+      "consumers": [
+        "2.9"
+      ],
+      "note": "Compare occurrences and turn only disputed crops. Keep view-dependent checks in their original stage.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "eb736be5f5dd35c092717cefd24e3f78e6e50cb9bc62df145b48ef8d959eabfb"
+    },
+    "2.9": {
+      "name": "Coverage and transfer",
+      "revision": "1.0",
+      "components": [
+        "agents/detection_coverage.py",
+        "agents/ocr_comparison.py",
+        "agents/document_identity.py",
+        "agents/prompts/document_identity_prompt.md",
+        "use_cases/rfq_processing.py#_ocr_storage_usage",
+        "use_cases/rfq_processing.py#_runtime_event",
+        "use_cases/rfq_processing.py#_run_deferred_document_identity",
+        "config.py#calculate_ocr_page_cost_usd"
+      ],
+      "consumers": [],
+      "note": "Record five source outcomes and primary completion after persistence. Retain identity fields without the former application limits and record usage.",
+      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
+      "sha256": "06a07ba2d5ff24d7239bd86bb2970c345038856f9002e59db1be1436fea284ec"
+    }
+  },
+  "removed": {}
+}

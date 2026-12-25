@@ -96,15 +96,36 @@ def read_page_labels(page_bytes: bytes, directory: Path) -> tuple[tuple[int, int
         source.thumbnail((_MAX_SIDE, _MAX_SIDE), Image.Resampling.LANCZOS)
         image = source.convert("RGB")
     scale_x, scale_y = width / image.width, height / image.height
-    # CAD vertical labels generally run bottom-to-top. Rotate them upright.
-    # RapidOCR rotates the newly vertical horizontal-label crops back itself.
-    oriented = image.transpose(Image.Transpose.ROTATE_270)
-    result = _engine(directory)(oriented)
+    from agents.detection_version import DETECTION_13
+    oriented = image if DETECTION_13 else image.transpose(Image.Transpose.ROTATE_270)
+    result = _engine(directory)(oriented, **({"text_score": 0.0} if DETECTION_13 else {}))
     readings: list[dict[str, Any]] = []
+    if DETECTION_13:
+        import math
+        for i, text in enumerate(result.txts if result.txts is not None else ()):
+            if not text or not text.strip():
+                continue
+            vertices, bounds = [], {}
+            try:
+                box = result.boxes[i]
+                vertices = [(float(x), float(y)) for x,y in box]
+                if len(vertices) != 4 or not all(math.isfinite(v) for p in vertices for v in p):
+                    raise ValueError("invalid polygon")
+                xx,yy = zip(*vertices)
+                if 0 <= min(xx) < max(xx) <= image.width and 0 <= min(yy) < max(yy) <= image.height:
+                    bounds = dict(zip(_BBOX_KEYS, (round(min(xx)*scale_x), round(min(yy)*scale_y),
+                                                   round(max(xx)*scale_x), round(max(yy)*scale_y))))
+            except (TypeError, ValueError, IndexError):
+                vertices = []
+            score = float(result.scores[i]) if result.scores is not None and len(result.scores)>i else None
+            readings.append({"source":_ENGINE_NAME, "text":text, "bbox":bounds,
+                             "confidence":score if score is not None and math.isfinite(score) else None,
+                             "source_polygon":vertices, "source_size":list(image.size), "source_rotation":0})
+        return (width, height), readings
     if result.boxes is not None:
         for box, text, score in zip(result.boxes, result.txts, result.scores, strict=True):
             text = text.strip()
-            if not _NUMBER.fullmatch(text):
+            if not text or not _NUMBER.fullmatch(text):
                 continue
             xs, ys = zip(*((y, oriented.width - x) for x, y in box), strict=True)
             left = max(0, round(min(xs) * scale_x))
@@ -141,11 +162,27 @@ class CoordinateOCR:
         self.available = all((self.directory / _model_name(task)).is_file() for task in _MODELS)
         self.pending: dict[Future, int] = {}
         self.skipped: list[int] = []
+        self.attempts = {}
         if not self._detection_1117:
             self.timings = {}
 
     def submit(self, page_number: int, page_bytes: bytes) -> None:
         if not self.enabled or not self.available:
+            return
+        from agents.detection_version import DETECTION_13
+        if DETECTION_13:
+            if page_number in self.pending.values():
+                return
+            # Queue references on the existing bounded worker pool. Do not block dispatch.
+            def read_with_retry():
+                for attempt in (1, 2):
+                    self.attempts[page_number] = attempt
+                    try:
+                        return read_page_labels(page_bytes, self.directory)
+                    except Exception:
+                        if attempt == 2:
+                            raise
+            self.pending[_POOL.submit(read_with_retry)] = page_number
             return
         if not _PAGE_SLOTS.acquire(blocking=False):
             self.skipped.append(page_number)
@@ -185,14 +222,25 @@ class CoordinateOCR:
             done, pending = wait(self.pending, timeout=0 if ready_only else _MAX_WAIT_SECONDS)
             missing = {self.pending[future]: "not_ready" if ready_only else "timeout" for future in pending}
         missing.update({page: "capacity" for page in self.skipped})
-        if self._detection_1117:
+        from agents.detection_version import DETECTION_13
+        if DETECTION_13 and pending:
+            # Keep late jobs. Never submit another copy of a live task.
+            from concurrent.futures import FIRST_COMPLETED
+            # Sliding inactivity watchdog, independent of document length. A hung local
+            # engine must not prevent the remaining four sources from reaching storage.
+            while pending:
+                late, pending = wait(pending, timeout=max(1.,_MAX_WAIT_SECONDS),
+                                     return_when=FIRST_COMPLETED)
+                if not late:
+                    break
+                done.update(late)
+                for job in late:
+                    missing.pop(self.pending[job], None)
+        elif self._detection_1117 or final:
             for future in pending:
                 future.cancel()
-        else:
-            if final:
-                for future in pending:
-                    future.cancel()
         labels: list[dict[str, Any]] = []
+        originals = []
         completed: list[int] = []
         for future in sorted(done, key=self.pending.__getitem__):
             page = self.pending[future]
@@ -205,17 +253,30 @@ class CoordinateOCR:
             frame_width, frame_height = frame.get("width"), frame.get("height")
             if not frame_width or not frame_height:
                 missing[page] = "coordinate_frame_unavailable"
+                if DETECTION_13:
+                    originals.extend(dict(row, page_number=page, reading_id=f"p{page}:r{i}",
+                                          unprojected_bbox=row.get("bbox"), bbox=None)
+                                     for i, row in enumerate(rows))
                 continue
-            for row in rows:
+            for index, row in enumerate(rows):
                 bbox = {
                     key: round(value * (frame_width / width if key.endswith("_x") else frame_height / height))
                     for key, value in row["bbox"].items()
                 }
+                if DETECTION_13:
+                    from agents.detection_page_fusion import numeric, valid
+                    box = valid(bbox)
+                    item = dict(row, page_number=page, bbox=bbox if box else None, reading_id=f"p{page}:r{index}")
+                    originals.append(item)
+                    if box and numeric(row["text"]):
+                        labels.append({k:item[k] for k in ("page_number","source","text","bbox","confidence","reading_id")})
+                    continue
                 if bbox["bottom_right_x"] > bbox["top_left_x"] and bbox["bottom_right_y"] > bbox["top_left_y"]:
                     labels.append({**row, "page_number": page, "bbox": bbox})
             completed.append(page)
         if self._detection_1117:
             return labels, {
+                **({"readings": originals, "attempts":dict(self.attempts)} if DETECTION_13 else {}),
                 "engine": _ENGINE_NAME,
                 "status": "partial" if missing else "complete",
                 "pages_completed": completed,

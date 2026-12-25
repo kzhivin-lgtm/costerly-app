@@ -1,6 +1,6 @@
 """Collect page evidence from both OCR providers for this RFQ."""
 
-from agents.detection_version import DETECTION_1117
+from agents.detection_version import DETECTION_1117, DETECTION_13
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 
@@ -55,6 +55,8 @@ class OCRComparison:
         self.key = get_secret("GOOGLE_VISION_API_KEY")
         self.inputs = {}
         self.fusion = None
+        self.primary_rows = None
+        self.primary_ready = False
         if not DETECTION_1117:
             self.coordinates = None
 
@@ -80,7 +82,7 @@ class OCRComparison:
     def _event(self, operation, model, metadata, status, cost=None):
         event = {"company_id": self.company_id, "run_id": self.run_id, "file_name": self.file_name,
                  "agent_name": "ocr_comparison", "operation": operation, "model": model,
-                 "prompt_version": "detection_v10_1_fused_ocr", "status": status,
+                 "prompt_version": "detection_13_primary_ocr" if DETECTION_13 else "detection_v10_1_fused_ocr", "status": status,
                  "input_tokens": 0, "output_tokens": 0, "total_cost_usd": cost,
                  "raw_usage": {"source_sha256": self.digest, "cost_category": "detection", **metadata}}
         insert_agent_usage_event(self.client, event)
@@ -98,11 +100,17 @@ class OCRComparison:
             with Image.open(BytesIO(data)) as image:
                 meta["raster_size"] = image.size
             if provider == "google":
-                response = vision.read_image(data, self.key)
-                cost = GOOGLE_UNIT_USD
-                readings = list(vision.words(response))
-                meta["word_count"] = len(readings)
-                readings.extend(vision.caption_lines(response))
+                if DETECTION_13:
+                    response, readings, count, failed = vision.read_page(data, self.key, meta["raster_size"])
+                    meta.update(requests=count, failed_tiles=failed,
+                                word_count=sum(not r.get('derived_line') for r in readings))
+                    cost = (count - failed)*GOOGLE_UNIT_USD
+                else:
+                    response = vision.read_image(data, self.key)
+                    cost = GOOGLE_UNIT_USD
+                    readings = list(vision.words(response))
+                    meta["word_count"] = len(readings)
+                    readings.extend(vision.caption_lines(response))
                 meta["cost_basis"] = "list_estimate_before_monthly_allowance"
             else:
                 response = run_mistral_ocr(file_name="crop.png", file_bytes=data, profile=OCR_PROFILE_VIEW)
@@ -114,7 +122,7 @@ class OCRComparison:
                 units = int(response.get("usage", {}).get("pages_processed", 0))
                 cost = calculate_ocr_page_cost_usd(model=model, pages_processed=units,
                                                    annotated_pages=units)["total_cost_usd"]
-            meta["provider_status"] = "succeeded"
+            meta["provider_status"] = "partial" if meta.get("failed_tiles") else "succeeded"
         except Exception as exc:
             meta.update(provider_status="failed", error=_error_code(exc))
         meta["api_seconds"] = round(monotonic() - start, 3)
@@ -147,6 +155,12 @@ class OCRComparison:
             return
         self.inputs[number] = (data, PRIMARY.submit(self._read, "google", "page", number, data, monotonic()))
 
+    def prepare_primary(self, package):
+        if DETECTION_13 and self.primary_rows is None:
+            from agents.detection_coverage import primary_inputs
+            self.primary_rows = primary_inputs(self,package)
+            self.primary_ready = package["primary_ocr"]["ready_to_save"]
+
     def enrich(self, package, groups, base_facts):
         if self.fusion is None:
             from agents.ocr_pair_fusion import merge_readings
@@ -158,9 +172,14 @@ class OCRComparison:
                     future.result()
                 self.refresh_coordinates(package)
             # Use Detection's page frames, including local renders for missing Mistral pages.
+            if DETECTION_13:
+                self.prepare_primary(package)
             self._finish(package.get("pages", []), package.get("evidence") or {},
                          package.get("ocr_delivery") or {}, views, rows,
                          page_dimensions=ocr_page_dimensions(package))
+            if DETECTION_13 and (package.get("evidence") or {}).get("page_comparison"):
+                from agents.anthropic_adapter import build_detection_page_evidence_inventory
+                base_facts = build_detection_page_evidence_inventory(package, include_paired=False)
             self.fusion = merge_readings(rows,base_facts)
         package.setdefault("evidence", {})["paired_ocr"] = self.fusion
 
@@ -198,7 +217,9 @@ class OCRComparison:
                 row["identical_primary_pixels"] = any(r["image_sha256"] == google["image_sha256"] for r in successes)
                 row["annotation_profile_delivered"] = any(r["profile"] == "annotated_page_evidence" for r in successes)
                 summary["pages"].append(row)
-                if rows is not None and google.get("raster_size"):
+                if rows is not None and DETECTION_13:
+                    rows.extend((self.primary_rows or {}).get(number, ()))
+                elif rows is not None and google.get("raster_size"):
                     size = (page_dimensions or {}).get(number)
                     if size:
                         rows.extend(project_readings("google","page",number,readings,size,google["raster_size"]))
@@ -233,7 +254,8 @@ class OCRComparison:
             summary["deferred_reread_pages"] = [n for _, n, _ in sorted(candidates)[MAX_REREADS:]]
             summary["missing_rendered_pages"] = sorted(set(range(1, (self.page_count or len(pages)) + 1)) - self.inputs.keys())
             receipts = [row["google"] for row in summary["pages"]] + summary["rereads"]
-            complete = (bool(receipts) and not summary["missing_rendered_pages"] and
+            complete = ((not DETECTION_13 or self.primary_ready) and bool(receipts)
+                        and not summary["missing_rendered_pages"] and
                         all(row["mistral_page_present"] and row["identical_primary_pixels"] for row in summary["pages"]) and
                         all(receipt.get("response_ref") and not receipt.get("ledger_error") for receipt in receipts))
             self._event("ocr_comparison_manifest", "paired-ocr", summary, "succeeded" if complete else "failed")

@@ -49,6 +49,7 @@ from agents.naming_lab import (
     ensure_unique_object_ids,
     run_naming_lab_call,
 )
+from agents.detection_version import DETECTION_13
 from agents.ocr_comparison import ACTIVE_COMPARISON, OCRComparison
 from agents.ocr_rendering import (
     run_mistral_document_evidence_ocr,
@@ -186,8 +187,8 @@ def _runtime_event(
         "operation": operation,
         "model": model,
         "prompt_version": prompt_version,
-        "input_tokens": 0,
-        "output_tokens": 0,
+        "input_tokens": int(provider_usage.get("input_tokens") or 0) if DETECTION_13 and agent_name=="ocr" else 0,
+        "output_tokens": int(provider_usage.get("output_tokens") or 0) if DETECTION_13 and agent_name=="ocr" else 0,
         **costs,
         "status": status,
         "duration_seconds": duration_seconds,
@@ -280,6 +281,14 @@ def _persist_runtime_event(event: dict[str, Any]) -> None:
         print(f"[Usage Ledger] Could not save runtime marker: {exc}")
 
 
+def _save_original(**kwargs):
+    """A failed write may already have reached storage. Reuse its content path."""
+    try:
+        return persist_estimation_original(**kwargs)
+    except Exception:
+        return persist_estimation_original(**kwargs)
+
+
 def _run_optional_ocr(
     *,
     file_name: str,
@@ -329,6 +338,9 @@ def _run_optional_ocr(
             },
             None,
         )
+    if DETECTION_13 and comparison is not None:
+        comparison.prepare_primary(package)
+        package["processing_seconds"] = round(time.perf_counter()-started,3)
     return package, package
 
 
@@ -736,7 +748,7 @@ def process_uploaded_rfq(
     except Exception as exc:
         print(f"[Product Analytics] Could not record RFQ upload: {exc}")
     original_future = _DIAGNOSTICS_EXECUTOR.submit(
-        persist_estimation_original,
+        _save_original if DETECTION_13 else persist_estimation_original,
         client=client,
         company_id=company_id,
         file_name=file_name,
@@ -1039,7 +1051,8 @@ def process_uploaded_rfq(
         finished_at=str(ocr_package.get("finished_at") or cycle_finished_at),
         duration_seconds=ocr_seconds,
         raw_usage=_ocr_storage_usage(ocr_package, detection_context=detection_context),
-        status="failed" if ocr_package.get("status") == "failed" else "succeeded",
+        status="failed" if ocr_package.get("status") == "failed" or (
+            DETECTION_13 and not (ocr_package.get("primary_ocr") or {}).get("ready_to_save")) else "succeeded",
     )
     ocr_cost = _usage_cost_total([ocr_event])
     tc1 = round((detection_token_cost or 0) + (ocr_cost or 0), 6)
@@ -1055,12 +1068,18 @@ def process_uploaded_rfq(
         print(f"[Estimation] Could not persist OCR handoff event: {exc}")
     else:
         receipt["status"] = "saved" if ocr_event_id else "missing_id"
+    if DETECTION_13:
+        from agents.detection_coverage import saved_coverage
+        primary = ocr_package.get("primary_ocr",{"pages":[],"ready_to_save":False})
+        cycle_event["raw_usage"]["primary_ocr"] = saved_coverage(primary, receipt["status"]=="saved")
     original = None
     original_wait_started = time.perf_counter()
     try:
         original = original_future.result()
     except Exception as exc:
         print(f"[Estimation Original] Could not store source: {exc}")
+    if DETECTION_13:
+        cycle_event["raw_usage"]["original_storage"] = "saved" if original is not None else "failed"
     if original is not None:
         # The private source already exists in Storage. Its immutable identity
         # belongs in the processing ledger so File Review can restore it after

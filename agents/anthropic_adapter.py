@@ -1702,7 +1702,7 @@ def build_detection_page_evidence_inventory(
             page_number=item.get("page_number"),
             source=item.get("source", "mistral_ocr"),
             bbox=None if context else item.get("bbox"), text=item.get("text"), image_context=context,
-            kind=f"literal:{item.get('category') or 'other'}",
+            kind=f"literal:{item.get('category') or ('text' if detection_version.DETECTION_13 else 'other')}",
         )
     for literal in evidence.get("declared_dimension_literals") or []:
         if not isinstance(literal, dict):

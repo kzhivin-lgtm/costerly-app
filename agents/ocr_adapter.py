@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from agents.detection_version import DETECTION_13
 from agents.ocr_contract import (
     OCR_PROFILE_BASIC,
     build_mistral_ocr_request,
@@ -150,6 +151,21 @@ def _compact_literal_text(value: Any) -> str:
     paragraph. The original provider payload remains unmodified.
     """
     return re.sub(r"(?:\r?\n[ \t]*){5,}", "\n\n", str(value or "")).strip()
+
+
+def _pixel_bbox(value, image, frame):
+    from agents.detection_page_fusion import valid, rectangle
+    if not isinstance(value, dict) or not valid(frame):
+        return None
+    x,y,u,v = (value.get(k) for k in ("x1","y1","x2","y2"))
+    source = valid(image.get("source_bbox")) or valid(frame)
+    width, height = source[2]-source[0], source[3]-source[1]
+    if not all(type(n) is int for n in (x,y,u,v)) or not (0 <= x < u <= width and 0 <= y < v <= height):
+        return None
+    l,t,r,b = valid(frame)
+    points = [round(l+x*(r-l)/width),round(t+y*(b-t)/height),
+              round(l+u*(r-l)/width),round(t+v*(b-t)/height)]
+    return rectangle(points) if points[2]>points[0] and points[3]>points[1] else None
 
 
 def _annotation_bbox_to_page_bbox(
@@ -351,6 +367,34 @@ def ocr_page_dimensions(package: dict[str, Any] | None) -> dict[int, tuple[int, 
     return result
 
 
+def identity_sources(pages):
+    """Document-only evidence. An absent field position never becomes a fabricated box."""
+    sources = []
+    for page in pages:
+        number = page["page_number"]
+        def add(role, raw, ref, box=None):
+            if not isinstance(raw, str) or not raw.strip():
+                return
+            keys = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
+            position = None
+            if box and all(isinstance(box.get(k), (int, float)) for k in keys):
+                position = {k: box[k] for k in keys}
+            sources.append(dict(page=number, role=role, ref=f"p{number}/{ref}",
+                                text=raw, bbox=position))
+        for kind in ("header", "footer"):
+            add(kind, page.get(kind), kind)
+        tables = {}
+        for index, block in enumerate(page.get("blocks") or []):
+            role = block.get("type")
+            if role in {"header", "footer", "table"}:
+                add(role, block.get("content"), f"block/{index}", block)
+                if role == "table" and block.get("table_id"):
+                    tables[block["table_id"]] = block
+        for index, table in enumerate(page.get("tables") or []):
+            add("table", table.get("content"), f"table/{index}", tables.get(table.get("id")))
+    return sources
+
+
 def build_ocr_evidence(
     pages: list[dict[str, Any]],
     *,
@@ -387,6 +431,8 @@ def build_ocr_evidence(
             )
 
         for image_item in page.get("images") or []:
+            if not isinstance(image_item,dict):
+                continue
             annotation = _annotation_dict(image_item.get("image_annotation"))
             if not annotation:
                 continue
@@ -397,6 +443,8 @@ def build_ocr_evidence(
                 "bottom_right_y": image_item.get("bottom_right_y"),
             }
             raw_items = annotation.get("literal_items") or []
+            if not isinstance(raw_items, list):
+                continue
             if not raw_items and str(annotation.get("text") or "").strip():
                 raw_items = [
                     {
@@ -416,13 +464,14 @@ def build_ocr_evidence(
                 text = _compact_literal_text(raw_item.get("text"))
                 if not text:
                     continue
-                category = str(raw_item.get("category") or "other")
-                item_bbox = _annotation_bbox_to_page_bbox(
-                    raw_item.get("bbox_1000"), source_image_bbox=image_bbox,
-                )
+                category = raw_item.get("category") or (None if DETECTION_13 else "other")
+                pixel_box = DETECTION_13 and "bbox_px" in raw_item
+                item_bbox = (_pixel_bbox(raw_item["bbox_px"], image_item, image_bbox)
+                             if pixel_box else _annotation_bbox_to_page_bbox(
+                                 raw_item.get("bbox_1000"), source_image_bbox=image_bbox))
                 region = str(raw_item.get("region") or ("center" if item_bbox else "unknown"))
                 coordinate_basis = (
-                    "mistral_annotation_bbox_1000" if item_bbox is not None
+                    ("page_pixels" if pixel_box else "mistral_annotation_bbox_1000") if item_bbox is not None
                     else "unlocalized"
                 )
                 key = (
@@ -431,7 +480,7 @@ def build_ocr_evidence(
                         "top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y",
                     )),
                 )
-                if key in item_index:
+                if key in item_index and not DETECTION_13:
                     item_index[key]["occurrences"] += 1
                     continue
                 item = {
@@ -439,11 +488,12 @@ def build_ocr_evidence(
                     "source": "mistral_ocr",
                     "source_image_id": image_item.get("id"),
                     "text": text,
-                    "category": category,
+                    **({"category": category} if category else {}),
                     "region": region,
                     "bbox": item_bbox,
                     "coordinate_basis": coordinate_basis,
                     "source_image_bbox": image_bbox,
+                    **({"source_bbox_px": raw_item["bbox_px"]} if pixel_box else {}),
                     "occurrences": 1,
                 }
                 item_index[key] = item
@@ -470,6 +520,8 @@ def build_ocr_evidence(
                 "page_number": page_number,
                 "block_type": "native_pdf_text",
                 "source": "native_pdf_text",
+                **({key: block[key] for key in ("direction_degrees", "source_bbox_points", "coordinate_basis", "source_span")
+                    if key in block} if DETECTION_13 else {}),
                 "text": text,
                 "bbox": {
                     "top_left_x": bbox.get("top_left_x"),
@@ -549,6 +601,7 @@ def build_ocr_evidence(
 
     return {
         "text_blocks": text_blocks,
+        **({"document_identity_sources": identity_sources(pages)} if DETECTION_13 else {}),
         "literal_items": literal_items,
         "declared_dimension_literals": deduplicated_literals,
         "graphic_regions": graphic_regions,
@@ -599,6 +652,7 @@ def normalize_mistral_ocr_response(
                 "blocks": _plain_json(page.get("blocks") or []),
                 "tables": _plain_json(page.get("tables") or []),
                 "images": _plain_json(page.get("images") or []),
+                **({"image_inventory_present": isinstance(page.get("images"), list)} if DETECTION_13 else {}),
                 "hyperlinks": _plain_json(page.get("hyperlinks") or []),
                 "confidence": confidence_scores.get(
                     "average_page_confidence_score"

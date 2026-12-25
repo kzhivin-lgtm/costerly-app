@@ -60,7 +60,7 @@ def build_mistral_ocr_request(
         fmt = _literal_format()
         if detection_version.DETECTION_1120:
             spec = fmt["json_schema"]
-            spec["schema"], _ = compact_json.layout(spec["schema"])
+            spec["schema"], _ = _literal_wire(spec["schema"])
         payload["bbox_annotation_format"] = fmt
     return payload
 
@@ -73,8 +73,11 @@ def _literal_format():
         "infer values or complete illegible text. Use one entry per label, note line "
         "or dimension mark, in reading order."
     )
-    bbox = {key: {"type": "integer", "minimum": 0, "maximum": 1000} for key in ("x1", "y1", "x2", "y2")}
-    return {
+    pixels = detection_version.DETECTION_13
+    field = "bbox_px" if pixels else "bbox_1000"
+    bbox = {key: {"type": "integer", "minimum": 0, **({} if pixels else {"maximum": 1000})}
+            for key in ("x1", "y1", "x2", "y2")}
+    result = {
         "type": "json_schema",
         "json_schema": {"name": "drawing_literals", "schema": {
             "type": "object",
@@ -82,27 +85,53 @@ def _literal_format():
                 "type": "object",
                 "properties": {
                     "text": {"type": "string", "description": "Verbatim printed text, preserving units."},
-                    "category": {"type": "string", "enum": ["text", "dimension"]},
-                    "bbox_1000": {
+                    field: {
                         "type": ["object", "null"], "properties": bbox, "required": list(bbox),
                         "description": (
-                            "Box enclosing only these glyphs. Coordinates from 0 to 1000 "
+                            "Box enclosing only these glyphs. Use actual pixel coordinates of this extracted image, "
+                            "from its upper-left corner, x increasing right, y increasing down. Use the full original "
+                            "pixel width and height. Do not normalize or rescale. Return null if the glyphs cannot be located."
+                            if pixels else "Box enclosing only these glyphs. Coordinates from 0 to 1000 "
                             "relative to this extracted image, with origin at upper left. Return null if the glyphs cannot be located."
                         ),
                     },
                 },
-                "required": ["text", "category", "bbox_1000"],
+                "required": ["text", field],
             }}},
             "required": ["literal_items"],
         }},
     }
+    if not detection_version.DETECTION_13:
+        item = result["json_schema"]["schema"]["properties"]["literal_items"]["items"]
+        properties = item["properties"]
+        item["properties"] = {"text": properties["text"],
+                              "category": {"type": "string", "enum": ["text", "dimension"]},
+                              "bbox_1000": properties["bbox_1000"]}
+        item["required"] = list(item["properties"])
+    return result
+
+
+def _literal_wire(schema):
+    """Preserve literal keys a and c. Decode legacy b only for archived receipts."""
+    wire, inverse = compact_json.layout(schema)
+    if not detection_version.DETECTION_13:
+        return wire, inverse
+    item = wire["properties"]["literal_items"]["items"]
+    fields = item["properties"]
+    reader = inverse["literal_items"][1][0]
+    box_key, = [k for k, (name, _) in reader.items() if name == "bbox_px"]
+    fields["c"] = fields.pop(box_key)
+    item["required"] = ["c" if k == box_key else k for k in item["required"]]
+    reader["c"] = reader.pop(box_key)
+    reader["b"] = ("category", None)
+    return wire, inverse
 
 
 def expand_image_annotations(page):
     """Expand the configurable annotation body only, keeping the original OCR receipt."""
     if not detection_version.DETECTION_1120:
         return
-    _, inverse = compact_json.layout(_literal_format()["json_schema"]["schema"])
+    _, inverse = _literal_wire(_literal_format()["json_schema"]["schema"])
     for image in page.get("images") or ():
         if not isinstance(image, dict):
             continue
@@ -112,7 +141,18 @@ def expand_image_annotations(page):
         except ValueError:
             continue
         if isinstance(value, dict):
-            expanded = compact_json.expand(value, inverse)
+            try:
+                expanded = compact_json.expand(value, inverse)
+            except ValueError:
+                if not detection_version.DETECTION_13:
+                    raise
+                image["annotation_error"] = "malformed"
+                continue
+            if detection_version.DETECTION_13 and isinstance(expanded.get("literal_items"), list):
+                for item in expanded["literal_items"]:
+                    # Archived compact annotations carried an explicit category and thousandths.
+                    if isinstance(item, dict) and "category" in item and "bbox_px" in item:
+                        item["bbox_1000"] = item.pop("bbox_px")
             if value != expanded:
                 image["image_annotation"] = (json.dumps(expanded, ensure_ascii=False)
                                              if isinstance(raw, str) else expanded)

@@ -11,6 +11,14 @@ from agents.detection_view_text import _box
 NUMBER = re.compile(r"[Ø⌀R]?\d+(?:[.,]\d+)?", re.I)
 
 
+def _numeric_literal(item):
+    """Select candidates for checking only. A numeral does not establish a dimension."""
+    from agents.detection_version import DETECTION_13
+    return item.get("category") == "dimension" or DETECTION_13 and any(
+        char.isnumeric() for char in str(item.get("text") or "")
+    )
+
+
 def _regular_run(points):
     """Check a regularly stepped line or a repeated Cartesian grid of numeric labels."""
     total = len(points)
@@ -32,9 +40,9 @@ def repeated_region(page):
         groups = defaultdict(list)
         annotation = _annotation_dict(image.get("image_annotation")) or {}
         for item in annotation.get("literal_items", []):
-            if not isinstance(item, dict) or item.get("category") != "dimension":
+            if not isinstance(item, dict) or not _numeric_literal(item):
                 continue
-            box = item.get("bbox_1000") or {}
+            box = item.get("bbox_px") or item.get("bbox_1000") or {}
             if isinstance(box, dict) and all(type(box.get(k)) is int for k in ("x1", "y1")):
                 groups[str(item.get("text", ""))].append((box["x1"], box["y1"]))
         for text, points in sorted(groups.items(), key=lambda pair: -len(pair[1])):
@@ -59,23 +67,26 @@ def targeted_region(page, evidence, fixed_views, google_words, raster_size):
     width, height = dims.get("width"), dims.get("height")
     if not width or not height:
         return None
+    from agents.detection_version import DETECTION_13
+    def is_number(text):
+        return any(c.isnumeric() for c in text) if DETECTION_13 else NUMBER.fullmatch(text)
     google = []
     for word in google_words:
-        if not NUMBER.fullmatch(word["text"]) or not word["polygon"] or (word["confidence"] or 0) < .8:
+        if not is_number(word["text"]) or not word["polygon"] or (word["confidence"] or 0) < .8:
             continue
         xs, ys = zip(*word["polygon"])
         google.append((word["text"], (min(xs)*width/raster_size[0], min(ys)*height/raster_size[1],
                                       max(xs)*width/raster_size[0], max(ys)*height/raster_size[1])))
     number = page["page_number"]
     literals = [(item["text"], _box(item.get("bbox"))) for item in evidence.get("literal_items", [])
-                if item.get("page_number") == number and item.get("category") == "dimension"
+                if item.get("page_number") == number and _numeric_literal(item)
                 and item.get("coordinate_basis") != "unlocalized" and _box(item.get("bbox"))]
     anchors = [(item["text"], _box(item.get("bbox"))) for item in evidence.get("numeric_labels", [])
                if item.get("page_number") == number and _box(item.get("bbox"))]
     for item in evidence.get("text_blocks", []):
         text = str(item.get("text") or "").strip()
         position = _box(item.get("bbox"))
-        if item.get("page_number") == number and NUMBER.fullmatch(text) and position:
+        if item.get("page_number") == number and is_number(text) and position:
             if item.get("source") == "native_pdf_text":
                 anchors.append((text,position))
             else:

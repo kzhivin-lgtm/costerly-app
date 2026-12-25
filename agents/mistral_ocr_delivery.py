@@ -24,6 +24,7 @@ from agents.ocr_adapter import (
     get_secret,
     normalize_mistral_ocr_response,
 )
+from agents.detection_version import DETECTION_13
 from agents.ocr_contract import (
     OCR_PROFILE_ANNOTATED_PAGE,
     OCR_PROFILE_EVIDENCE,
@@ -243,12 +244,16 @@ class MistralOCRStage:
                 audit["phase"] = "request_encoding"
                 encoded = base64.standard_b64encode(page.data).decode("ascii")
                 document_url = f"data:{_mime_type(page.name)};base64,{encoded}"
+                payload = build_mistral_ocr_request(
+                    model=self._model, document_url=document_url, profile=page.profile,
+                )
+                if DETECTION_13 and (page.profile not in {OCR_PROFILE_ANNOTATED_PAGE, "view_literals"}
+                                     or not payload.get("bbox_annotation_format")):
+                    raise ValueError("missing_primary_annotation_schema")
                 request = self._client.build_request(
                     "POST", MISTRAL_OCR_URL,
                     headers={"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"},
-                    json=build_mistral_ocr_request(
-                        model=self._model, document_url=document_url, profile=page.profile,
-                    ),
+                    json=payload,
                     extensions={"trace": trace},
                 )
                 audit["request_bytes"] = len(request.content)
@@ -358,7 +363,7 @@ class MistralOCRStage:
             self._submitted = {}
             for index in retry_indices:
                 page = self._retry_input[index]
-                if page.profile == OCR_PROFILE_ANNOTATED_PAGE and terminal[index].audit["outcome"] == "timeout":
+                if not DETECTION_13 and page.profile == OCR_PROFILE_ANNOTATED_PAGE and terminal[index].audit["outcome"] == "timeout":
                     page = replace(page, profile=OCR_PROFILE_EVIDENCE)
                 self._submitted[index] = self._launch(
                     self._read_page(page, round_started, self.budgets[attempt], attempt + 1),

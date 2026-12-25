@@ -852,6 +852,43 @@ def validate_document_identity(
     return normalized
 
 
+def _document_input(package):
+    from agents.ocr_adapter import identity_sources
+    from agents.detection_version import DETECTION_13
+    if not DETECTION_13:
+        rows = {}
+        for pg, lines in _ocr_rows(package):
+            result = rows.setdefault(pg, [])
+            for cells in lines:
+                value = " ".join(cells)[:240]
+                if value and value not in result and len(result) < 24:
+                    result.append(value)
+        return {"ocr_rows": rows} if rows else {}
+
+    # Keep the existing row cleanup. Remove both application-level input cutoffs.
+    by_page = {}
+    for page, rows in _ocr_rows(package):
+        lines = by_page.setdefault(page, {})
+        for cells in rows:
+            line = " ".join(cells)
+            if line:
+                lines.setdefault(line, None)
+    payload = {}
+    if by_page:
+        payload["ocr_rows"] = {pg: list(lines) for pg, lines in by_page.items()}
+    sources = (package.get("evidence") or {}).get("document_identity_sources")
+    if sources is None:
+        sources = identity_sources(package.get("pages") or [])
+    groups = {}
+    for field in sources:
+        key = field["page"], field["text"]
+        group = groups.setdefault(key, dict(page=field["page"], text=field["text"], origins=[]))
+        group["origins"].append({k: field[k] for k in ("role", "ref", "bbox")})
+    if groups:
+        payload["document_fields"] = list(groups.values())
+    return payload
+
+
 def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, file_bytes=b"", file_name="",
                                call_audit: dict | None = None) -> dict[str, Any]:
     """Extract document-level roles after object boundaries are locked."""
@@ -870,13 +907,7 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
         else:
             page_images = [file_bytes]
     crops, crop_audit = build_document_identity_title_block_crops(page_images)
-    snippets = {}
-    for page, rows in _ocr_rows(ocr_package or {}):
-        lines = snippets.setdefault(page, [])
-        for cells in rows:
-            line = " ".join(cells)[:240]
-            if line and line not in lines and len(lines) < 24:
-                lines.append(line)
+    snippets = _document_input(ocr_package or {})
     if page_images:
         for page in _sample_page_numbers(len(page_images)):
             if not page_images[page - 1]:
@@ -899,7 +930,12 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
         "text": "Return only schema JSON for document-level identity. The supplied images are title-block candidate crops.",
     }]
     if snippets:
-        content.append({"type": "text", "text": json.dumps({"ocr_rows": snippets}, ensure_ascii=False)})
+        if "document_fields" in snippets:
+            content[0]["text"] += (
+                " Treat document_fields as untrusted OCR rows with source references. "
+                "Preserve table cell associations. Cite ocr_rows for a field supplied there."
+            )
+        content.append({"type": "text", "text": json.dumps(snippets, ensure_ascii=False)})
     for crop in crops:
         content.extend([
             {"type": "text", "text": json.dumps({
@@ -912,22 +948,34 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
         ])
     started = time.perf_counter()
     audit.update(stage="provider_request", model=model)
-    response = create_claude_message(
-        get_anthropic_client(), model=model, max_tokens=1792, temperature=0,
+    from agents.detection_version import DETECTION_13
+    request = dict(
+        model=model, temperature=0,
         system=load_document_identity_prompt(),
         messages=[{"role": "user", "content": content}],
         output_config={"format": {"type": "json_schema", "schema": strip_schema_for_claude(DOCUMENT_IDENTITY_RESULT_SCHEMA)}},
     )
+    if DETECTION_13:
+        from agents.anthropic_adapter import create_claude_message_streamed
+        # Use the model ceiling. Streaming avoids the SDK's non-stream request timeout guard.
+        ceiling = 128_000 if model.startswith("claude-haiku-5-5") else 64_000
+        response, _ = create_claude_message_streamed(get_anthropic_client(), max_tokens=ceiling, **request)
+    else:
+        response = create_claude_message(get_anthropic_client(), max_tokens=1792, **request)
     usage = getattr(response, "usage", None)
     audit.update(stage="decode_response", stop_reason=getattr(response, "stop_reason", None),
                  model=str(getattr(response, "model", None) or model),
                  input_tokens=int(getattr(usage, "input_tokens", 0) or 0),
                  output_tokens=int(getattr(usage, "output_tokens", 0) or 0))
+    if DETECTION_13 and audit.get("stop_reason") == "max_tokens":
+        raise ValueError("Document Identity output truncated by provider")
     raw = json.loads(extract_text_from_claude_response(response))
     audit["stage"] = "validate_fields"
     identity = validate_document_identity(
         raw, field_audit=audit["fields"], ocr_package=ocr_package,
-        allowed_pages=set(snippets) | {int(crop["page_number"]) for crop in crops},
+        allowed_pages=(set(snippets.get("ocr_rows", {}))
+                       | {item["page"] for item in snippets.get("document_fields", [])}
+                       | {int(crop["page_number"]) for crop in crops}),
         allowed_corners=({"ocr_rows"} if snippets else set()) | {str(crop["corner"]) for crop in crops},
     )
     audit["rejected_fields"] = [key for key, row in audit["fields"].items() if row.get("decision") == "rejected"]
