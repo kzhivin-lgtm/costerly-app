@@ -1,7 +1,6 @@
 import pytest
 
 from agents.anthropic_adapter import (
-    DETECTION_VISUAL_REGISTRY_JSON_SCHEMA,
     assign_detection_page_local_view_labels,
     build_detection_dimension_fingerprints,
     discard_degenerate_evidence_regions,
@@ -1007,26 +1006,13 @@ def test_parent_decision_rejects_missing_reason_and_later_parent():
         )
 
 
-def test_v4_54_registry_schema_contains_only_island_and_classification_facts():
-    group_properties = DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]["visual_groups"]["items"]["properties"]
-
-    assert "owner_object_ids" not in group_properties
-    assert "evidence_class" not in group_properties
-    assert "classification_reason" not in group_properties
-    assert "standalone_package_group_ids" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "objects" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["required"]
-    assert "objects" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "relation_edges" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "page_coverage" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "pair_relation_runs" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "pair_relation_states" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "pair_relation_facts" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "semantic_facts" in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "candidate_region_exceptions" in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "semantic_pairwise_ledger" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "classifications" in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "proof_edges" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
-    assert "merge_proofs" not in DETECTION_VISUAL_REGISTRY_JSON_SCHEMA["properties"]
+def test_island_contract_contains_only_evidence_and_classification_facts():
+    from agents.island_inventory import contract
+    schema=contract()[1]
+    assert set(schema["properties"])=={"sheets"}
+    assert set(schema["$defs"]["island"]["properties"])=={
+        "t","mods","bbox","core_bbox","visual_description","ev","cr","kv","detail_parent"}
+    assert {"p","islands","excluded"}==set(schema["$defs"]["sheet"]["required"])
 
 
 def test_empty_envelope_chain_is_canonicalized_without_losing_other_measurements():

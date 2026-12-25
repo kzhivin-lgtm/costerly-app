@@ -83,7 +83,7 @@ UNIT_TESTS = [
     "tests/test_agent_timing.py::test_deferred_naming_passes_bounded_object_source_crops",
     "tests/test_agent_timing.py::test_deferred_naming_records_readback_mismatch_as_failure",
     "tests/test_agent_timing.py::test_deferred_naming_records_failure",
-    "tests/test_agent_timing.py::test_v848_ada_compares_every_same_sheet_pair_independently_of_grouping",
+    "tests/test_agent_timing.py::test_membership_compares_every_same_sheet_pair_independently_of_grouping",
     "tests/test_agent_timing.py::test_membership_provider_schema_keeps_all_issued_references_without_size_cutoff",
     "tests/test_agent_timing.py::test_isometric_membership_uses_primary_attachment_without_extra_requests",
     "tests/test_agent_timing.py::test_presentation_render_without_technical_match_never_creates_registry_object",

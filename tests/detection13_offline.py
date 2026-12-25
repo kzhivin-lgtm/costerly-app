@@ -115,7 +115,7 @@ def test_rapid_queue_collects_late_result_and_retries_failed_page(monkeypatch):
         frames.append(dict(page_number=i+1,dimensions=dict(width=20,height=20)))
     labels,metrics=jobs.collect(frames)
     assert not labels and len(metrics["readings"])==20 and metrics["status"]=="complete"
-    assert count[0]==2 and count[1]==1 and not jobs.skipped
+    assert count[0]==2 and count[1]==1 and metrics["pages_completed"]==list(range(1,21))
 
 
 def test_split_restore_and_numeric_forms():
@@ -225,7 +225,7 @@ def test_standalone_image_retains_other_inputs_after_exhausted_mistral(monkeypat
     assert flags["sources"] == dict(pdf_text="not_applicable",pdf_graphics="not_applicable",
                                   google="complete",rapidocr="complete",mistral="failed")
     assert not flags["ready_to_save"] and flags["compared"]
-    assert package["primary_ocr"]["detection_version"] == "13.1"
+    assert package["primary_ocr"]["detection_version"] == "13.2"
     assert package["evidence"]["page_comparison"][0]["discovery_google"][0]["text"] == "Полка"
 
 
@@ -427,21 +427,23 @@ def test_discovery_handoff_is_complete_and_does_not_renumber_membership():
     working = aa.discovery_input_facts(package,base)
     assert len(working)==2 and working[-1]["coordinate_basis"]=="unlocalized"
     assert len(base)==1 and aa.build_detection_page_evidence_inventory(package)==base
-    long_text = aa.format_discovery_inventory([dict(base[0],text="A"*120001), working[-1]])
-    assert long_text.endswith('T="second sheet reading"') and "|P2|S=google_page|" in long_text
+    from agents.island_inventory import build_pages,wire
+    size={"width":160,"height":90}
+    packet=build_pages(package,[dict(base[0],text="A"*120001),working[-1]],[],{1:size,2:size})
+    assert wire(packet[2])["ev"][0][1:] == [None,"second sheet reading"]
+    assert len(wire(packet[1])["ev"][0][2])==120001
     assert aa.discovery_input_facts(None,base)==base
 
 
-@pytest.mark.parametrize("category",["ordinary_object_set","ada_sparse_multi_object","assembly_set"])
-def test_first_discovery_request_contains_the_independent_google_reading(monkeypatch,category):
+def test_first_discovery_request_contains_the_independent_google_reading(monkeypatch):
     from agents import anthropic_adapter as aa
     class RequestCaptured(BaseException):
         pass
     def capture(*args,**kwargs):
         body="\n".join(b.get("text","") for b in kwargs["messages"][0]["content"])
-        assert "S=mistral_ocr|" in body and "Me6eJIb" in body
-        assert "S=native_pdf_text|" in body and "native title" in body
-        assert 'p1:g7|P1|S=google_page|B=15,25,100,42|T="мебель с полками"' in body
+        assert "Me6eJIb" in body and "native title" in body
+        assert '[15,25,100,42],"мебель с полками"' in body
+        assert "candidate_pair_queue" not in body
         assert body.count("мебель с полками")==1
         assert "later crop" not in body
         raise RequestCaptured()
@@ -457,8 +459,7 @@ def test_first_discovery_request_contains_the_independent_google_reading(monkeyp
     with pytest.raises(RequestCaptured):
         aa.run_anthropic_detection_visual_registry_agent(
             file_name="sheet.png",company_id="test",file_bytes=png(),page_images=[png()],
-            regions=[],ocr_package=data,model="claude-haiku-5-5",
-            document_category=category,mistral_anchor_admission=category=="ada_sparse_multi_object")
+            regions=[],ocr_package=data,model="claude-haiku-5-5")
 
 
 def test_google_transcript_survives_failed_comparison_without_false_success(monkeypatch):

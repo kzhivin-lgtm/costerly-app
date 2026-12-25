@@ -337,7 +337,7 @@ def test_deferred_identity_records_evidence_and_decisions_on_both_outcomes(monke
 
     monkeypatch.setattr(reader, "get_secret", lambda name, default: default)
     monkeypatch.setattr(reader, "get_anthropic_client", lambda: object())
-    monkeypatch.setattr(reader, "create_claude_message", reply)
+    monkeypatch.setattr("agents.anthropic_adapter.create_claude_message_streamed", lambda *a,**kw:(reply(*a,**kw),{}))
     monkeypatch.setattr(processing, "insert_agent_usage_event", lambda _, event: events.append(event))
     monkeypatch.setattr(processing, "update_rfq_run_field_if_unchanged", lambda _, **kw: writes.append(kw) or True)
     result = processing._run_deferred_document_identity(client=None, company_id="test", run_id="test",

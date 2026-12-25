@@ -1,12 +1,7 @@
-import base64
 from io import BytesIO
 
 from PIL import Image
 
-from agents.anthropic_adapter import (
-    build_detection_content_blocks,
-    build_detection_user_text,
-)
 from agents.detection_page_images import (
     DEFAULT_PAGE_IMAGE_DPI,
     DEFAULT_INLINE_PDF_REQUEST_MAX_BYTES,
@@ -59,25 +54,14 @@ def test_render_diagnostics_record_the_actual_frame_at_default_dpi(monkeypatch):
     ]
 
 
-def test_detection_request_combines_jpeg_pages_without_index_anchor():
-    text = build_detection_user_text("drawing.pdf", "001", None)
-    blocks = build_detection_content_blocks(
-        file_name="drawing.pdf",
-        file_bytes=b"original-pdf",
-        user_text=text,
-        page_images=[b"jpeg-one", b"jpeg-two"],
-    )
-
-    assert [block["type"] for block in blocks] == [
-        "text",
-        "image",
-        "text",
-        "image",
-        "text",
-    ]
-    assert base64.b64decode(blocks[1]["source"]["data"]) == b"jpeg-one"
-    assert "COMPACT PACKAGE-LEVEL INDEX EVIDENCE" not in blocks[-1]["text"]
-    assert all(block["type"] != "document" for block in blocks)
+def test_detection_request_combines_jpeg_pages_without_index_anchor(monkeypatch):
+    from island_fixture import run, sheet
+    calls=[]
+    run(monkeypatch,[dict(sheets=[sheet(),sheet(p=2)])],n=2,calls=calls)
+    blocks=calls[0]["messages"][0]["content"]
+    assert [x["type"] for x in blocks]==["text","image","text","image"]
+    assert '"p":1' in blocks[0]["text"] and '"p":2' in blocks[2]["text"]
+    assert all("INDEX EVIDENCE" not in b.get("text","") for b in blocks)
 
 
 def test_large_route_uses_paired_ocr_and_keeps_page_images(monkeypatch):

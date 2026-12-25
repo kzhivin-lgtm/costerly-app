@@ -25,15 +25,11 @@ def test_naming_split_supports_explicit_rollback(monkeypatch) -> None:
     assert anthropic_adapter.detection_naming_split_enabled() is False
 
 
-def test_direct_pdf_ocr_requires_explicit_enablement(monkeypatch) -> None:
-    monkeypatch.setattr(ocr_rendering.sys, "argv", ["app.py"])
-    monkeypatch.delenv("MISTRAL_DIRECT_PDF_EXPERIMENT", raising=False)
-
-    assert ocr_rendering.direct_pdf_ocr_enabled() is False
-
-
-def test_direct_pdf_ocr_supports_explicit_enablement(monkeypatch) -> None:
-    monkeypatch.setattr(ocr_rendering.sys, "argv", ["app.py"])
-    monkeypatch.setenv("MISTRAL_DIRECT_PDF_EXPERIMENT", "true")
-
-    assert ocr_rendering.direct_pdf_ocr_enabled() is True
+def test_detection_always_uses_rendered_pages_with_annotations() -> None:
+    import ast
+    import inspect
+    tree = ast.parse(inspect.getsource(ocr_rendering.run_mistral_document_evidence_ocr))
+    calls = {node.func.id for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    assert "run_mistral_direct_pdf_evidence_ocr" not in calls
+    assert any(isinstance(node, ast.Name) and node.id == "iter_rendered_pdf_pages" for node in ast.walk(tree))
+    assert "annotate_page_images" not in inspect.signature(ocr_rendering.run_mistral_document_evidence_ocr).parameters

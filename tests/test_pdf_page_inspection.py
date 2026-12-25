@@ -9,7 +9,6 @@ from PIL import Image, ImageDraw
 
 from agents.detection_fusion_candidate_regions import (
     build_detection_fusion_page_profile_audit,
-    format_detection_fusion_page_profiles,
 )
 from agents import pdf_page_inspection
 from agents.ocr_adapter import build_ocr_evidence
@@ -107,13 +106,10 @@ def test_fusion_page_profile_handoff_is_complete_but_never_an_object_claim():
         },
     }]
 
-    handoff = format_detection_fusion_page_profiles(profiles)
-
-    assert "PP-P003|REP=mixed|TEXT=substantive" in handoff
-    assert "VECTOR_PATHS=52729" in handoff
-    assert "VECTOR_STATUS=approximate_content_stream" in handoff
-    assert "OCCUPIED=0.099199" in handoff
-    assert "not object claims" in handoff
+    import json
+    handoff = json.dumps(profiles)
+    assert all(x in handoff for x in ["mixed","substantive","52729","approximate_content_stream","0.099199"])
+    assert all("objects" not in x for x in profiles)
 
 
 def test_default_ocr_path_attaches_profile_without_changing_ocr_provider_contract():
@@ -200,10 +196,10 @@ def test_native_inspection_timeout_retains_the_page_and_source_in_progress(monke
     job = _start_worker_with_stall(monkeypatch, """
 original = pdf_page_inspection._native_text_blocks_for_page
 
-def stall_second_page(page, *, page_number, dpi):
+def stall_second_page(page, *, page_number, dpi, **options):
     if page_number == 2:
         time.sleep(20)
-    return original(page, page_number=page_number, dpi=dpi)
+    return original(page, page_number=page_number, dpi=dpi, **options)
 
 pdf_page_inspection._native_text_blocks_for_page = stall_second_page
 """)

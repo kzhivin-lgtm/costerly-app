@@ -11,7 +11,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from agents.detection_version import DETECTION_13
 from agents.ocr_contract import (
     OCR_PROFILE_BASIC,
     build_mistral_ocr_request,
@@ -464,8 +463,8 @@ def build_ocr_evidence(
                 text = _compact_literal_text(raw_item.get("text"))
                 if not text:
                     continue
-                category = raw_item.get("category") or (None if DETECTION_13 else "other")
-                pixel_box = DETECTION_13 and "bbox_px" in raw_item
+                category = (raw_item.get('category'))
+                pixel_box = ('bbox_px' in raw_item)
                 item_bbox = (_pixel_bbox(raw_item["bbox_px"], image_item, image_bbox)
                              if pixel_box else _annotation_bbox_to_page_bbox(
                                  raw_item.get("bbox_1000"), source_image_bbox=image_bbox))
@@ -480,9 +479,6 @@ def build_ocr_evidence(
                         "top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y",
                     )),
                 )
-                if key in item_index and not DETECTION_13:
-                    item_index[key]["occurrences"] += 1
-                    continue
                 item = {
                     "page_number": page_number,
                     "source": "mistral_ocr",
@@ -520,8 +516,7 @@ def build_ocr_evidence(
                 "page_number": page_number,
                 "block_type": "native_pdf_text",
                 "source": "native_pdf_text",
-                **({key: block[key] for key in ("direction_degrees", "source_bbox_points", "coordinate_basis", "source_span")
-                    if key in block} if DETECTION_13 else {}),
+                **(({key: block[key] for key in ('direction_degrees', 'source_bbox_points', 'coordinate_basis', 'source_span') if key in block})),
                 "text": text,
                 "bbox": {
                     "top_left_x": bbox.get("top_left_x"),
@@ -532,6 +527,11 @@ def build_ocr_evidence(
             }
         )
 
+    anomalies = []
+    identity = (identity_sources(pages))
+    from agents.detection_observations import screen
+    anomalies = screen(text_blocks) + screen(literal_items)
+    screen(identity)
     for block in text_blocks:
         declared_dimension_literals.extend(_extract_declared_dimension_literals(
             page_number=block["page_number"],
@@ -601,7 +601,7 @@ def build_ocr_evidence(
 
     return {
         "text_blocks": text_blocks,
-        **({"document_identity_sources": identity_sources(pages)} if DETECTION_13 else {}),
+        **(({'document_identity_sources': identity, 'ocr_anomalies': anomalies})),
         "literal_items": literal_items,
         "declared_dimension_literals": deduplicated_literals,
         "graphic_regions": graphic_regions,
@@ -652,7 +652,7 @@ def normalize_mistral_ocr_response(
                 "blocks": _plain_json(page.get("blocks") or []),
                 "tables": _plain_json(page.get("tables") or []),
                 "images": _plain_json(page.get("images") or []),
-                **({"image_inventory_present": isinstance(page.get("images"), list)} if DETECTION_13 else {}),
+                **(({'image_inventory_present': isinstance(page.get('images'), list)})),
                 "hyperlinks": _plain_json(page.get("hyperlinks") or []),
                 "confidence": confidence_scores.get(
                     "average_page_confidence_score"

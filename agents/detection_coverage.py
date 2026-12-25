@@ -136,8 +136,10 @@ def primary_inputs(comparison, package):
             data, future = comparison.inputs[number]
             try:
                 google, readings = future.result()
-                size = sizes.get(number) or google.get('raster_size')
+                size = sizes.get(number) or (google.get('raster_size') if not package.get('rendered_page_frames') else None)
                 if not size:
+                    projected=[dict(page_number=number,text=r["text"],bbox=None,source="google_page",
+                                    coordinate_basis="unlocalized") for r in readings if r.get("text")]
                     raise ValueError("missing_page_frame")
                 projected = project_readings('google','page',number,readings,size,google["raster_size"])
                 projected, result = compare_page(number,data,size,evidence,projected,rapid)

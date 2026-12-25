@@ -253,7 +253,7 @@ def test_normalized_evidence_parses_and_compacts_literal_items():
     evidence = package["evidence"]
     assert evidence["text_blocks"][0]["text"] == "BAR COUNTER"
     assert evidence["literal_items"][0]["text"] == "4130"
-    assert evidence["literal_items"][0]["occurrences"] == 2
+    assert len(evidence["literal_items"]) == 2 and sum(r["occurrences"] for r in evidence["literal_items"])==2
     assert evidence["literal_items"][0]["bbox"] == {
         "top_left_x": 11, "top_left_y": 42,
         "bottom_right_x": 31, "bottom_right_y": 81,

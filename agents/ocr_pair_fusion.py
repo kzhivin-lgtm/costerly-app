@@ -1,13 +1,11 @@
 """Reproject both OCR providers into the frozen page frame and retain disagreements."""
 from collections import defaultdict
 from math import isfinite, atan2, degrees
-import re
 
 from agents.detection_shared_sources import KEYS, rectangle
 
 
 def project_readings(provider, stage, number, readings, page_size, raster_size, window=None):
-    from agents.detection_version import DETECTION_13
     pw, ph = page_size
     w, h = raster_size
     left, top, right, bottom = window or (0, 0, w, h)
@@ -32,7 +30,7 @@ def project_readings(provider, stage, number, readings, page_size, raster_size, 
                 box = None
         result.append(dict(page_number=number,text=value,bbox=box,source=provider+"_"+stage,
                            coordinate_basis="page_pixels" if box else "unlocalized"))
-        if DETECTION_13 and provider == "google" and stage == "page":
+        if (provider == 'google' and stage == 'page'):
             projected = result[-1]
             projected.update(confidence=item.get("confidence"), paragraph=item.get("paragraph"),
                              derived_line=bool(item.get("derived_line")), tile=item.get("tile"),

@@ -52,8 +52,8 @@ def test_success_on_second_attempt_reuses_completed_pages(monkeypatch):
 
     install_mock(monkeypatch, request_handler)
     with delivery.MistralOCRStage(2, 4) as stage:
-        stage.submit(0, "page-1.png", b"alpha", "evidence")
-        stage.submit(1, "page-2.png", b"beta", "evidence")
+        stage.submit(0, "page-1.png", b"alpha", delivery.OCR_PROFILE_ANNOTATED_PAGE)
+        stage.submit(1, "page-2.png", b"beta", delivery.OCR_PROFILE_ANNOTATED_PAGE)
         assert [index for index, _ in stage.collect()] == [0, 1]
 
     audit = stage.delivery
@@ -104,7 +104,7 @@ def test_single_retry_distinguishes_timeouts_before_and_after_headers(monkeypatc
 
     install_mock(monkeypatch, request_handler)
     with delivery.MistralOCRStage(1, 4) as stage:
-        stage.submit(0, "page.png", b"source", "evidence")
+        stage.submit(0, "page.png", b"source", delivery.OCR_PROFILE_ANNOTATED_PAGE)
         assert stage.collect(allow_partial=True) == []
 
     assert calls == 2
@@ -132,7 +132,7 @@ def test_deadline_actually_cancels_inflight_work_on_large_document(monkeypatch):
     install_mock(monkeypatch, request_handler)
     started = perf_counter()
     with delivery.MistralOCRStage(7, 4, single_attempt_seconds=0.1) as stage:
-        stage.submit(0, "page.png", b"source", "evidence")
+        stage.submit(0, "page.png", b"source", delivery.OCR_PROFILE_ANNOTATED_PAGE)
         with pytest.raises(delivery.MistralOCRDeliveryError) as error:
             stage.collect()
 
@@ -152,8 +152,8 @@ def test_queued_page_gets_full_timeout_after_waiting_for_slot(monkeypatch):
 
     install_mock(monkeypatch, request_handler)
     with delivery.MistralOCRStage(2, 1, single_attempt_seconds=0.1) as stage:
-        stage.submit(0, "page-1.png", b"alpha", "evidence")
-        stage.submit(1, "page-2.png", b"beta", "evidence")
+        stage.submit(0, "page-1.png", b"alpha", delivery.OCR_PROFILE_ANNOTATED_PAGE)
+        stage.submit(1, "page-2.png", b"beta", delivery.OCR_PROFILE_ANNOTATED_PAGE)
         assert [index for index, _ in stage.collect(allow_partial=True)] == [1]
 
     stalled, queued = stage.delivery["attempts"][0]["pages"]
@@ -177,8 +177,8 @@ def test_permanent_page_failure_does_not_cancel_sibling_retry(monkeypatch):
 
     install_mock(monkeypatch, request_handler)
     with delivery.MistralOCRStage(2, 4) as stage:
-        stage.submit(0, "page-1.png", b"alpha", "evidence")
-        stage.submit(1, "page-2.png", b"beta", "evidence")
+        stage.submit(0, "page-1.png", b"alpha", delivery.OCR_PROFILE_ANNOTATED_PAGE)
+        stage.submit(1, "page-2.png", b"beta", delivery.OCR_PROFILE_ANNOTATED_PAGE)
         assert [index for index, _ in stage.collect(allow_partial=True)] == [1]
 
     assert sorted(calls.values()) == [1, 2]
@@ -189,7 +189,7 @@ def test_permanent_page_failure_does_not_cancel_sibling_retry(monkeypatch):
 def test_http_authentication_failure_has_no_retry(monkeypatch):
     install_mock(monkeypatch, lambda _request: httpx.Response(401))
     with delivery.MistralOCRStage(1, 1) as stage:
-        stage.submit(0, "page.png", b"source", "evidence")
+        stage.submit(0, "page.png", b"source", delivery.OCR_PROFILE_ANNOTATED_PAGE)
         with pytest.raises(delivery.MistralOCRDeliveryError):
             stage.collect()
     assert stage.delivery["attempt_count"] == 1
@@ -241,7 +241,6 @@ def test_pdf_production_route_keeps_rendering_overlapped_and_reports_retry(monke
         file_name="drawing.pdf", file_bytes=b"fixture",
         page_streamer=page_streamer, bounded_delivery=True, expected_page_count=2,
         native_page_inspector=lambda *_args, **_kwargs: {"sources": {"status": "succeeded"}},
-        native_embedding_preloader=lambda _regions: {},
     )
     assert [page["page_number"] for page in package["pages"]] == [1, 2]
     assert package["transport"]["request_count"] == 3
@@ -268,16 +267,15 @@ def test_annotated_page_profile_keeps_successful_pages_and_raw_source_indices(mo
     package = run_mistral_document_evidence_ocr(
         file_name="drawing.pdf", file_bytes=b"fixture",
         page_streamer=lambda *_args, **_kw: iter([(0, b"alpha"), (1, b"beta")]),
-        bounded_delivery=True, expected_page_count=2, annotate_page_images=True,
+        bounded_delivery=True, expected_page_count=2,
         native_page_inspector=lambda *_args, **_kw: {"sources": {"status": "succeeded"}},
-        native_embedding_preloader=lambda _regions: {},
     )
     assert [page["page_number"] for page in package["pages"]] == [2]
     assert package["usage"]["pages_processed"] == 1
     assert package["raw_response"]["source_page_indices"] == [1]
     assert package["ocr_delivery"]["missing_pages"] == [1]
     assert package["ocr_delivery"]["planned_attempt_seconds"] == [60, 14]
-    assert requests == {(True, True): 1, (True, False): 1, (False, True): 1}
+    assert requests == {(True, True): 2, (False, True): 1}
 
 
 def test_complete_provider_failure_keeps_native_facts_and_local_page_frame(monkeypatch):
@@ -309,14 +307,13 @@ def test_complete_provider_failure_keeps_native_facts_and_local_page_frame(monke
     package = run_mistral_document_evidence_ocr(
         file_name="drawing.pdf", file_bytes=b"fixture",
         page_streamer=lambda *_args, **_kw: iter([(0, page.getvalue())]),
-        bounded_delivery=True, expected_page_count=1, annotate_page_images=True,
+        bounded_delivery=True, expected_page_count=1,
         native_page_inspector=lambda *_args, **_kw: {
             "text_blocks": [{"page_number": 1, "text": "Panel", "bbox": {
                 "top_left_x": 10, "top_left_y": 40, "bottom_right_x": 50, "bottom_right_y": 60,
             }}],
             "sources": {"status": "succeeded"},
         },
-        native_embedding_preloader=lambda _regions: {},
     )
     assert package["status"] == "failed"
     assert package["pages"] == []
@@ -333,14 +330,11 @@ def test_pdf_mode_survives_page_profiles_and_keeps_annotation_routing_separate(
         monkeypatch, annotated, native_profile_count):
     from copy import deepcopy
     from agents.anthropic_adapter import build_detection_page_evidence_inventory
-    from agents.detection_document_classifier import classify_detection_document
-    from agents.detection_source_capability import assess_detection_source_capability
     from agents.ocr_rendering import run_mistral_document_evidence_ocr
-    from agents.detection_view_text import plain_ocr_routing_package
 
     async def request_handler(request):
         payload = json.loads(request.content)
-        assert ("bbox_annotation_format" in payload) is annotated
+        assert "bbox_annotation_format" in payload
         image = {"id": "drawing", "top_left_x": 100, "top_left_y": 100,
                  "bottom_right_x": 900, "bottom_right_y": 900}
         if annotated:
@@ -359,25 +353,22 @@ def test_pdf_mode_survives_page_profiles_and_keeps_annotation_routing_separate(
     package = run_mistral_document_evidence_ocr(
         file_name="drawing.pdf", file_bytes=b"fixture",
         page_streamer=lambda *_args, **_kw: iter([(0, b"alpha"), (1, b"beta")]),
-        bounded_delivery=True, expected_page_count=2, annotate_page_images=annotated,
+        bounded_delivery=True, expected_page_count=2,
         native_page_inspector=lambda *_args, **_kw: {"page_profiles": profiles,
             "graphic_regions": [{"graphic_id": f"native-{i}", "page_number": i,
                 "bbox": {"top_left_x": 100, "top_left_y": 100,
                          "bottom_right_x": 900, "bottom_right_y": 900}} for i in (1, 2)],
-            "sources": {"status": "succeeded"}}, native_embedding_preloader=lambda _regions: {})
-    assert package["profile"] == ("annotated_page_evidence" if annotated else "evidence")
+            "sources": {"status": "succeeded"}})
+    assert package["profile"] == "annotated_page_evidence"
     assert [p["page_number"] for p in package["evidence"]["page_profiles"]] == list(
         range(1, native_profile_count + 1))
     before = deepcopy(package)
-    routed = plain_ocr_routing_package(package)
-    assert len(build_detection_page_evidence_inventory(package)) == (4 if annotated else 2)
-    assert len(build_detection_page_evidence_inventory(routed)) == 2
-    capability = assess_detection_source_capability(
-        source_facts=build_detection_page_evidence_inventory(routed), page_count=2,
-        page_dimensions={1: (1000, 1000), 2: (1000, 1000)})
-    route = classify_detection_document(ocr_package=routed, source_capability=capability)
-    assert route["category"] == "page23_native_graphic_pack"
-    assert package == before  # Routing never deletes source evidence from the full package.
+    from agents.island_inventory import build_pages
+    facts=build_detection_page_evidence_inventory(package)
+    assert len(facts) == (4 if annotated else 2)
+    pages=build_pages(package,facts,[],{p:dict(width=1000,height=1000) for p in (1,2)})
+    assert all(row["cr"] and row["ev"] for row in pages.values())
+    assert package==before
 
 
 def test_page_delivery_journal_precedes_detection_even_when_detection_fails(monkeypatch):
@@ -422,6 +413,7 @@ def test_page_delivery_journal_precedes_detection_even_when_detection_fails(monk
     monkeypatch.setattr(rfq_processing, "should_use_detection_page_images", lambda **_kwargs: False)
     monkeypatch.setattr(rfq_processing, "_initial_pdf_page_count", lambda **_kwargs: 2)
     monkeypatch.setattr(rfq_processing, "_run_optional_ocr", lambda **_kwargs: (package, package))
+    monkeypatch.setattr("agents.ocr_comparison.insert_agent_usage_event", lambda *_: None)
     monkeypatch.setattr(rfq_processing, "run_detection_agent", fail_detection)
     with pytest.raises(RuntimeError, match="fixture Detection failure"):
         rfq_processing.process_uploaded_rfq(

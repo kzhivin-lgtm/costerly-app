@@ -1,10 +1,8 @@
+from island_fixture import image
 import copy
-from contextlib import nullcontext
 from inspect import getsource
-from io import BytesIO
 import json
 from pathlib import Path
-from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -12,50 +10,22 @@ import anthropic
 import httpx
 import pandas as pd
 import pytest
-from PIL import Image
 
 from agents.anthropic_adapter import (
-    _discard_non_object_visual_registry_groups,
-    _validate_and_apply_visual_registry_classifications,
     _apply_reference_root_suffixes,
-    DEFAULT_CLAUDE_DETECTION_MODEL,
     DetectionVisualRegistryValidationError,
-    validate_detection_v5_discovery_page_coverage,
-    DETECTION_LOCKED_EVIDENCE_HANDOFF_TEMPERATURE,
-    DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS,
-    DETECTION_V634_ADA_DISCOVERY_MODEL,
-    DETECTION_V611_SCOPE_OBSERVATION_MAX_CHARS,
-    DETECTION_V843_ASSEMBLY_SCOPE_COMPACTION_PROMPT_VERSION,
-    DETECTION_V842_SAFE_NON_RENDER_DECISION_PROMPT_VERSION,
-    DETECTION_V847_STAR_HYPOTHESIS_COMPONENTS_VERSION,
-    DETECTION_V848_PARALLEL_MEMBERSHIP_VERSION,
-    DETECTION_V713_MEMBERSHIP_REVIEW_MAX_STREAM_SECONDS,
     apply_benchmark_run_suffix,
     build_agent_usage_event,
     build_detection_ocr_context,
     build_detection_v5_membership_page_context_images,
     build_detection_v5_registry_visual_sources,
-    build_detection_system_content,
-    build_detection_user_text,
-    build_uploaded_file_content_block,
     create_claude_message,
     create_claude_message_streamed,
     extract_detection_document_dimension_unit_profile,
     extract_detection_page_drawing_codes,
     finalize_detection_same_page_membership_queue,
     normalize_detection_identity_fields,
-    normalize_detection_v610_evidence_review_decisions,
-    normalize_detection_v69_reconciliation_decisions,
-    normalize_detection_v611_document_scope_group_ids,
-    run_anthropic_detection_agent,
     run_anthropic_detection_visual_registry_agent,
-    select_detection_v645_discovery_output_max_tokens,
-    select_detection_v645_membership_output_max_tokens,
-    validate_optional_detection_v611_document_scope,
-    validate_detection_v611_document_scope,
-)
-from agents.schemas.detection_registry_schema import (
-    REFERENCE_RELATIONSHIP,
 )
 from agents.ocr_adapter import normalize_mistral_ocr_response
 from ui.processing_stage import processing_stage_html
@@ -88,6 +58,7 @@ class _Usage:
 
 
 class _Response:
+    stop_reason="end_turn"
     usage = _Usage()
 
 
@@ -141,16 +112,35 @@ def _visual_registry_payload(payload):
     }
 
 
-def _visual_registry_response_sequence(payload):
-    """Return separate Discovery and Membership Review fixtures."""
-    proposal = _visual_registry_payload(payload)
-    return [
-        json.dumps(proposal),
-        json.dumps({
-            "object_hypotheses": copy.deepcopy(proposal.get("object_hypotheses", [])),
-            "presentation_render_decisions": [],
-        }),
-    ]
+def _visual_registry_response_sequence(payload,*,pages=1,scale=True):
+    from island_fixture import card,sheet
+    from agents.detection_page_fusion import valid
+    from agents.island_inventory import contract,issue_ids
+    proposal=_visual_registry_payload(payload)
+    views=proposal["visual_groups"]
+    grouped={}
+    types=contract()[1]["$defs"]["island"]["properties"]["t"]["enum"]
+    for v in views:
+        k=v["representation_kind"]
+        kind=k if k in types else {"title_page":"cover","plan":"top_view","presentation_render":"render"}.get(k,"front_elevation")
+        if kind=="section" and any(v["group_id"] in h["group_ids"] for h in proposal["object_hypotheses"]):
+            kind="side_elevation"
+        desc=v["visual_description"]
+        if len(desc.split())<10:desc+=" with a visible outline and related labels in the drawing"
+        grouped.setdefault(v["page_number"],[]).append(card(kind,b=valid(v["core_bbox"]),bbox=list(valid(v["bbox"])),visual_description=desc))
+    sheets=[sheet(*grouped.get(i,[]),p=i) for i in range(1,max(pages,max(grouped,default=1))+1)]
+    ids=issue_ids(sheets)
+    aliases={}
+    i=0
+    for key,u in ids.items():
+        if u["role"]=="Product View" or u["t"]=="render":
+            i+=1
+            match=next(v for v in views if list(valid(v["core_bbox"]))==u["core_bbox"] and v["page_number"]==u["p"])
+            aliases[match["group_id"]]=f"V7-{i:03d}"
+    reply=json.dumps({"object_hypotheses":proposal["object_hypotheses"],"presentation_render_decisions":[]})
+    for k,val in aliases.items():
+        reply=reply.replace(json.dumps(k),json.dumps(val)).replace("registry_view:"+k,"registry_view:"+val)
+    return [json.dumps(dict(sheets=sheets,**({"drawing_scale":"unknown"} if scale else {}))),reply]
 
 
 def test_document_dimension_unit_profile_requires_one_explicit_unit_across_document():
@@ -176,184 +166,6 @@ def test_document_dimension_unit_profile_requires_one_explicit_unit_across_docum
 
     assert conflicting_profile["unit"] == "unknown"
     assert conflicting_profile["status"] == "conflicting_explicit_document_units"
-
-
-def test_v611_document_scope_candidate_needs_a_real_view_relationship():
-    groups = [
-        {"group_id": "overview", "page_number": 1},
-        {"group_id": "detail", "page_number": 2},
-    ]
-    decision = validate_detection_v611_document_scope({
-        "classification": "assembly_set_candidate",
-        "root_group_ids": ["overview"],
-        "witnesses": [{
-            "kind": "overview_detail_hierarchy",
-            "group_ids": ["overview", "detail"],
-            "observation": "The second drawing is an interior carcass detail of the overall cabinet.",
-        }],
-    }, visual_groups=groups)
-
-    assert decision["decision"] == "assembly_set_candidate"
-    assert decision["affects_membership"] is False
-    assert decision["dimension_mismatch_policy"] == (
-        "non_comparable_unless_finished_envelopes_conflict"
-    )
-
-    with pytest.raises(ValueError, match="lacks a relationship witness"):
-        validate_detection_v611_document_scope({
-            "classification": "assembly_set_candidate",
-            "root_group_ids": ["overview"],
-            "witnesses": [{
-                "kind": "document_set_continuity",
-                "group_ids": ["overview", "detail"],
-                "observation": "The sheets share one title block.",
-            }],
-        }, visual_groups=groups)
-
-
-def test_v843_compacts_only_assembly_scope_audit_prose_to_shared_limit():
-    groups = [
-        {"group_id": "overview", "page_number": 1},
-        {"group_id": "detail", "page_number": 2},
-    ]
-    overlong_observation = (
-        "The overview elevation and the connected detail document one "
-        "commissioned cabinet assembly with shared dimensions, materials, "
-        "hardware references, installation interfaces, and component hierarchy."
-    )
-    assert len(overlong_observation) > DETECTION_V611_SCOPE_OBSERVATION_MAX_CHARS
-
-    decision = validate_detection_v611_document_scope({
-        "classification": "assembly_set_candidate",
-        "root_group_ids": ["overview"],
-        "witnesses": [{
-            "kind": "overview_detail_hierarchy",
-            "group_ids": ["overview", "detail"],
-            "observation": overlong_observation,
-        }],
-    }, visual_groups=groups)
-
-    observation = decision["witnesses"][0]["observation"]
-    assert len(observation) <= DETECTION_V611_SCOPE_OBSERVATION_MAX_CHARS
-    assert overlong_observation.startswith(observation)
-    assert observation == observation.rstrip()
-    assert decision["witnesses"][0]["group_ids"] == ["overview", "detail"]
-
-    at_limit_observation = "x" * DETECTION_V611_SCOPE_OBSERVATION_MAX_CHARS
-    at_limit_decision = validate_detection_v611_document_scope({
-        "classification": "assembly_set_candidate",
-        "root_group_ids": ["overview"],
-        "witnesses": [{
-            "kind": "overview_detail_hierarchy",
-            "group_ids": ["overview", "detail"],
-            "observation": at_limit_observation,
-        }],
-    }, visual_groups=groups)
-    assert at_limit_decision["witnesses"][0]["observation"] == at_limit_observation
-
-    with pytest.raises(ValueError, match="exceeds its compact contract"):
-        validate_detection_v611_document_scope({
-            "classification": "ordinary_object_set",
-            "root_group_ids": [],
-            "witnesses": [{
-                "kind": "overview_detail_hierarchy",
-                "group_ids": ["overview", "detail"],
-                "observation": overlong_observation,
-            }],
-        }, visual_groups=groups)
-
-
-def test_v626_normalizes_document_scope_ids_to_registry_view_ids():
-    scope = {
-        "version": "detection_v6_11_document_scope_observation",
-        "decision": "assembly_set_candidate",
-        "root_group_ids": ["IG-P1-002"],
-        "witnesses": [{
-            "kind": "overview_detail_hierarchy",
-            "group_ids": ["IG-P1-002", "IG-P2-001"],
-            "observation": "Overview and detail belong to the same cabinet set.",
-        }],
-    }
-
-    normalized = normalize_detection_v611_document_scope_group_ids(
-        scope,
-        group_id_mapping={"IG-P1-002": "view-002", "IG-P2-001": "view-003"},
-    )
-
-    assert normalized is not scope
-    assert normalized["root_group_ids"] == ["view-002"]
-    assert normalized["witnesses"][0]["group_ids"] == ["view-002", "view-003"]
-    assert scope["root_group_ids"] == ["IG-P1-002"]
-
-
-def test_v627_invalid_optional_scope_disables_compilation_without_losing_registry():
-    groups = [
-        {"group_id": "overview", "page_number": 1},
-        {"group_id": "detail", "page_number": 2},
-    ]
-
-    decision, error = validate_optional_detection_v611_document_scope({
-        "classification": "assembly_set_candidate",
-        "root_group_ids": ["overview"],
-        "witnesses": [{
-            "kind": "overview_detail_hierarchy",
-            "group_ids": ["overview", "hallucinated-group"],
-            "observation": "The second drawing is a detail of the overall cabinet.",
-        }],
-    }, visual_groups=groups)
-
-    assert decision is None
-    assert error == "V6.11 document scope witness references an unknown group"
-
-
-def test_v628_scope_witness_keeps_five_existing_groups_without_selection():
-    groups = [
-        {"group_id": f"view-{index:03d}", "page_number": index}
-        for index in range(1, 6)
-    ]
-
-    decision, error = validate_optional_detection_v611_document_scope({
-        "classification": "assembly_set_candidate",
-        "root_group_ids": ["view-001"],
-        "witnesses": [
-            {
-                "kind": "document_set_continuity",
-                "group_ids": [group["group_id"] for group in groups],
-                "observation": "Five authored sheets document one bounded assembly.",
-            },
-            {
-                "kind": "overview_detail_hierarchy",
-                "group_ids": ["view-001", "view-003"],
-                "observation": "The cited overview and elevation show the same assembly.",
-            },
-        ],
-    }, visual_groups=groups)
-
-    assert error is None
-    assert decision is not None
-    assert decision["witnesses"][0]["group_ids"] == [
-        "view-001", "view-002", "view-003", "view-004", "view-005",
-    ]
-
-
-def test_v628_scope_witness_reports_group_limit_separately_from_unknown_id():
-    groups = [
-        {"group_id": f"view-{index:03d}", "page_number": index}
-        for index in range(1, 10)
-    ]
-
-    decision, error = validate_optional_detection_v611_document_scope({
-        "classification": "assembly_set_candidate",
-        "root_group_ids": ["view-001"],
-        "witnesses": [{
-            "kind": "document_set_continuity",
-            "group_ids": [group["group_id"] for group in groups],
-            "observation": "Nine authored sheets document one bounded assembly.",
-        }],
-    }, visual_groups=groups)
-
-    assert decision is None
-    assert error == "V6.11 document scope witness exceeds the group limit"
 
 
 def test_v5_8_registry_visual_sources_are_bounded_to_fixed_object_views():
@@ -875,19 +687,16 @@ def test_large_file_forecast_uses_two_compatible_raw_usage_events():
     }
 
 
-def test_v645_large_file_requests_start_with_capacity_for_their_response_shape():
-    assert select_detection_v645_discovery_output_max_tokens(30) == 8_192
-    assert select_detection_v645_discovery_output_max_tokens(37) == 12_288
-    assert select_detection_v645_discovery_output_max_tokens(49) == 12_288
-    assert select_detection_v645_membership_output_max_tokens(64) == 6_144
-    assert select_detection_v645_membership_output_max_tokens(96) == 12_288
-
-
-def test_ordinary_discovery_uses_the_same_planned_output_capacity_as_batches():
-    source = getsource(run_anthropic_detection_visual_registry_agent)
-
-    assert "proposal_output_max_tokens = select_detection_v645_discovery_output_max_tokens(" in source
-    assert "max_tokens=proposal_output_max_tokens" in source
+@pytest.mark.parametrize("batch_size",[1,2,7,31])
+def test_discovery_uses_planned_output_capacity_on_every_batch(monkeypatch,batch_size):
+    from agents import island_discovery as pipeline
+    from island_fixture import run,sheet
+    monkeypatch.setattr(pipeline,"IMAGE_LIMIT",batch_size)
+    calls=[]
+    run(monkeypatch,[dict(sheets=[sheet(p=i+1) for i in range(batch_size)]),dict(sheets=[sheet(p=batch_size+1)])],
+        n=batch_size+1,calls=calls)
+    assert [call["max_tokens"] for call in calls]==[pipeline.REPLY_ALLOWANCE]*2
+    assert all(call["temperature"]==0 for call in calls)
 
 
 def test_processing_progress_uses_file_specific_stage_plan_and_real_stage_signals():
@@ -1012,24 +821,10 @@ def test_company_logo_change_action_opens_picker_until_replacement_is_pending():
     assert "input.click()" in source
 
 
-def test_detection_input_cache_is_disabled_by_default_and_can_be_enabled():
-    system = build_detection_system_content()
-    document = build_uploaded_file_content_block("drawing.pdf", b"pdf")
-    user_text = build_detection_user_text("drawing.pdf", "001")
-
-    assert "cache_control" not in system[0]
-    assert "commercial object" in system[0]["text"].lower()
-    assert "cache_control" not in document
-    assert "DETECTION PROMPT:" not in user_text
-
-    cached_system = build_detection_system_content(cache_enabled=True)
-    cached_document = build_uploaded_file_content_block(
-        "drawing.pdf",
-        b"pdf",
-        cache_enabled=True,
-    )
-    assert cached_system[0]["cache_control"] == {"type": "ephemeral"}
-    assert cached_document["cache_control"] == {"type": "ephemeral"}
+def test_detection_input_cache_is_opt_in():
+    from agents.anthropic_adapter import build_detection_system_content
+    assert "cache_control" not in build_detection_system_content(prompt="instructions")[0]
+    assert build_detection_system_content(cache_enabled=True,prompt="instructions")[0]["cache_control"]=={"type":"ephemeral"}
 
 
 def test_detection_identity_fields_are_normalized_before_validation():
@@ -1102,205 +897,31 @@ def test_detection_normalizes_advisory_file_quality_before_schema_validation():
     assert normalized["rfq_run"]["file_quality_confidence"] == 100.0
 
 
-def test_locked_evidence_handoff_uses_temperature_zero_and_records_it():
-    payload = {
-        "rfq_run": {
-            "run_id": "run-1", "company_id": "company-1", "project_name": "Project",
-            "file_name": "drawing.pdf", "source_type": "pdf", "design_partner": "unknown",
-            "client": "unknown", "author": "unknown", "document_date": "unknown",
-            "pages_detected": 1, "language": "en", "file_quality_level": 3,
-            "file_quality_label": "detailed_drawings", "file_quality_confidence": 90,
-            "file_quality_notes": "", "status": "intake_parsed", "created_at": "unknown",
-        },
-        "detected_objects": [{
-            "run_id": "run-1", "company_id": "company-1", "object_id": "object-001",
-            "object_name": "Object 1", "quantity": 1, "quantity_explicit": False,
-            "review_required": False, "evidence_pages": "1", "approved": False,
-            "created_at": "unknown",
-            "evidence_page_refs": [{
-                "page_number": 1, "source_label": "P1",
-                "regions": [{"top_left_x": 1, "top_left_y": 2, "bottom_right_x": 30, "bottom_right_y": 40}],
-            }],
-        }],
-    }
-    requested_temperatures = []
-
-    def fake_create(*_args, temperature, **_kwargs):
-        requested_temperatures.append(temperature)
-        return _Response(), {
-            "request_started_at": "2026-10-18T00:00:00+00:00",
-            "request_finished_at": "2026-10-18T00:00:01+00:00",
-        }
-
-    with (
-        patch("agents.anthropic_adapter.get_secret", return_value="model"),
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch(
-            "agents.anthropic_adapter.create_claude_message_streamed",
-            side_effect=fake_create,
-        ),
-        patch("agents.anthropic_adapter.extract_text_from_claude_response", return_value=json.dumps(payload)),
-    ):
-        result = run_anthropic_detection_agent(
-            file_name="drawing.pdf", company_id="company-1", file_bytes=b"pdf",
-            page_images=[b"page"], model="model", locked_registry={"objects": []},
-        )
-
-    assert requested_temperatures == [DETECTION_LOCKED_EVIDENCE_HANDOFF_TEMPERATURE]
-    raw_usage = result["_agent_usage"]["raw_usage"]
-    assert raw_usage["temperature"] == 0.0
-    assert raw_usage["request_fingerprint"]
-
-
-@pytest.mark.parametrize(("model", "category", "initial_budget", "retry_budget"), [
-    ("model", None, 8192, DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS),
-    ("claude-haiku-5-5", "ordinary_object_set", 8192, 12288),
-])
-def test_integrated_visual_registry_retries_only_a_proven_truncated_proposal(
-    model, category, initial_budget, retry_budget,
-):
-    proposal = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "view_a", "page_number": 1, "location_hint": "left",
-            "visual_description": "one cabinet", "representation_kind": "elevation",
-        }],
-    })
-    if category:
-        for field in ("object_hypotheses", "semantic_facts", "document_scope"):
-            proposal.pop(field)
-        proposal["page_coverage"] = {"1": ["view_a"]}
-    requested_budgets = []
-
-    def response_with_output_tokens(output_tokens):
-        return SimpleNamespace(
-            usage=SimpleNamespace(input_tokens=100, output_tokens=output_tokens),
-            model="claude-haiku-4-5-20251001",
-        )
-
-    def fake_create(*_args, max_tokens, **kwargs):
-        requested_budgets.append(max_tokens)
-        if category and len(requested_budgets) <= 2:
-            assert kwargs["thinking"] == {"type": "disabled"}
-        else:
-            assert "thinking" not in kwargs
-        output_tokens = initial_budget if len(requested_budgets) == 1 else 20
-        return response_with_output_tokens(output_tokens), {
-            "request_started_at": "2026-10-16T00:00:00+00:00",
-            "request_finished_at": "2026-10-16T00:00:01+00:00",
-        }
-
-    with (
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch("agents.anthropic_adapter.select_detection_v645_discovery_output_max_tokens", return_value=initial_budget),
-        patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=fake_create),
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            side_effect=[
-                '{"visual_groups":[{"group_id":"partial',
-                json.dumps(proposal),
-                json.dumps({"object_hypotheses": [], "presentation_render_decisions": []}),
-            ],
-        ),
-    ):
-        _, _, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model=model,
-            document_category=category,
-        )
-
-    assert requested_budgets == [
-        initial_budget,
-        retry_budget,
-        6144,
-    ]
-    retry = usage["raw_usage"]["v6_13_proposal_truncation_retry"]
-    assert retry["attempted"] is True
-    assert retry["reason"] == "initial_response_hit_budget_inside_json_string"
-    assert len(retry["attempts"]) == 2
-    assert usage["output_tokens"] == initial_budget + 40
-
-
-def test_integrated_visual_registry_returns_map_and_locked_objects_in_one_call():
-    payload = {
-        "visual_groups": [{
-            "group_id": "view_a", "page_number": 1, "location_hint": "left",
-            "visual_description": "one cabinet", "representation_kind": "perspective",
-        }],
-        "objects": [{
-            "component_anchor_group_id": "view_a", "transport_label": "Object 1",
-            "quantity": 1, "quantity_explicit": False, "identity_pages": [1],
-            "visual_identity": "one cabinet", "boundary_basis": "one complete product",
-        }],
-        "merge_proofs": [],
-        "page_coverage": [{
-            "page_number": 1, "component_anchor_group_ids": ["view_a"],
-            "evidence_reason": "cabinet view",
-        }],
-    }
-    requested_budgets = []
-    requested_temperatures = []
-
-    def fake_create(*_args, max_tokens, temperature, **_kwargs):
-        requested_budgets.append(max_tokens)
-        requested_temperatures.append(temperature)
-        return _Response(), {
-            "request_started_at": "2026-10-16T00:00:00+00:00",
-            "request_finished_at": "2026-10-16T00:00:01+00:00",
-        }
-
-    with (
-        patch("agents.anthropic_adapter.get_secret", return_value="model"),
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=fake_create),
-        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload)),
-    ):
-        visual_map, registry, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
-        )
-
-    assert requested_budgets == [8192, 6144]
-    assert requested_temperatures == [0.0, 0.0]
-    assert visual_map["visual_groups"][0]["group_id"] == "view-001"
-    assert visual_map["_registry_owned_evidence"] == [{
-        "group_id": "view-001", "page_number": 1,
-        "bbox": {
-            "top_left_x": 10, "top_left_y": 10,
-            "bottom_right_x": 15, "bottom_right_y": 20,
-        },
-        "representation_kind": "perspective",
-        "visual_description": "one cabinet",
-    }]
-    assert registry["objects"][0]["visual_group_ids"] == ["view-001"]
-    assert registry["objects"][0]["estimation_evidence_pages"] == [1]
-    assert usage["operation"] == "rfq_detection_visual_registry"
-    assert usage["raw_usage"]["temperature"] == 0.0
-    assert usage["raw_usage"]["registry_decision_audit"] == _visual_registry_payload(payload)
-    assert usage["raw_usage"]["classification_decisions"] == [{
-        "group_id": "view_a",
-        "page_number": 1,
-        "evidence_class": "object_evidence",
-        "representation_kind": "perspective",
-        "classification_reason": "The depiction directly shows a fabricated object or its construction.",
-    }]
+@pytest.mark.parametrize("count",[1,2,4])
+def test_discovery_receipt_includes_every_call(monkeypatch,count):
+    from agents import island_discovery as pipeline
+    from island_fixture import run,sheet,card
+    monkeypatch.setattr(pipeline,"IMAGE_LIMIT",1)
+    calls=[]
+    _,_,report=run(monkeypatch,[dict(sheets=[sheet(card(),p=i+1)]) for i in range(count)],n=count,calls=calls)
+    assert len(calls)==len(report["calls"])==count
+    assert sum(r["input_tokens"] for r in report["calls"])==11*count
+    assert sum(r["output_tokens"] for r in report["calls"])==7*count
+    assert all(r["temperature"]==0 for r in calls)
 
 
 @pytest.mark.parametrize("source_count", [95, 96, 102, 1000])
-@pytest.mark.parametrize("category", [None, "ordinary_object_set"])
 def test_membership_provider_schema_keeps_all_issued_references_without_size_cutoff(
-    monkeypatch, source_count, category,
+    monkeypatch, source_count,
+
 ):
     from jsonschema import ValidationError, validate
     from agents.anthropic_adapter import _prepare_claude_request
 
-    proposal = _visual_registry_payload({"visual_groups": [{
-        "group_id": "raw-view", "page_number": 1, "location_hint": "left",
-        "visual_description": "one cabinet", "representation_kind": "front_elevation",
-    }]})
-    if category:
-        for field in ("object_hypotheses", "semantic_facts", "document_scope"):
-            proposal.pop(field)
-        proposal["page_coverage"] = {"1": ["raw-view"]}
+    from island_fixture import sheet,card,image
+    proposal=dict(sheets=[sheet(card(b=(10,10,15,20)))],drawing_scale="mm")
+
+
     facts = [{
         "fact_id": f"SF{index:05d}", "page_number": 1,
         "text": f"Source caption {index}", "kind": "literal:text", "source": "mistral_ocr",
@@ -1331,8 +952,8 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     ):
         _, registry, _ = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None,
-            model="claude-haiku-5-5", document_category=category,
+            page_images=[image()], regions=[], ocr_package=None,
+            model="claude-sonnet-4-6",
         )
     assert create.call_count == 2
     assert len(registry["objects"]) == 1
@@ -1353,1203 +974,49 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
             validate(invalid, reference)
 
 
-def test_integrated_visual_registry_omits_scope_from_ordinary_contract():
-    payload = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "view_a", "page_number": 1, "location_hint": "left",
-            "visual_description": "one cabinet", "representation_kind": "perspective",
-        }],
-    })
-    payload.pop("document_scope")
-    provider_calls = []
-
-    def fake_create(*_args, **kwargs):
-        provider_calls.append(kwargs)
-        return _Response(), {
-            "request_started_at": "2026-10-16T00:00:00+00:00",
-            "request_finished_at": "2026-10-16T00:00:01+00:00",
-        }
-
-    with (
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=fake_create),
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            side_effect=[json.dumps(payload), json.dumps({"object_hypotheses": [], "presentation_render_decisions": []})],
-        ),
-    ):
-        _, _, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
-            document_category="ordinary_object_set",
-        )
-
-    proposal_call = provider_calls[0]
-    proposal_schema = proposal_call["output_config"]["format"]["schema"]
-    assert "document_scope" not in proposal_schema["required"]
-    assert "document_scope" not in proposal_schema["properties"]
-    assert "document_scope" not in json.dumps(proposal_call["system"])
-    review_call = provider_calls[1]
-    assert review_call["max_stream_seconds"] == (
-        DETECTION_V713_MEMBERSHIP_REVIEW_MAX_STREAM_SECONDS
-    )
-    assert usage["raw_usage"]["v6_11_document_scope"] is None
-
-
-@pytest.mark.parametrize("recovery_succeeds", [True, False])
-def test_ordinary_discovery_verifies_source_conflicts_before_membership(recovery_succeeds):
-    def group(group_id, page, x, kind):
-        bbox = {"top_left_x": x, "top_left_y": 10, "bottom_right_x": x + 10, "bottom_right_y": 20}
-        return {
-            "group_id": group_id, "page_number": page, "location_hint": "middle",
-            "visual_description": "one depiction", "representation_kind": kind,
-            "bbox": bbox, "core_bbox": bbox,
-        }
-
-    def discovery(groups, pages):
-        payload = _visual_registry_payload({"visual_groups": groups})
-        for field in ("object_hypotheses", "semantic_facts", "document_scope"):
-            payload.pop(field)
-        payload["page_coverage"] = {
-            str(page): [item["group_id"] for item in groups if item["page_number"] == page]
-            for page in pages
-        }
-        return payload
-
-    overview = group("cover", 1, 10, "title_block")
-    render = group("render", 2, 30, "presentation_render")
-    recovered = [group("elevation", 2, 30, "elevation"),
-                 group("detail", 2, 60, "section"), group("plan", 3, 90, "plan")]
-    candidates = [
-        {"candidate_region_id": f"CR-{i}", "page_number": item["page_number"],
-         "bbox": item["bbox"], "basis": "mistral_graphic_region", "source_fact_ids": []}
-        for i, item in enumerate([overview, *recovered], start=1)
-    ]
-    diagnostics = {"request_started_at": "2026-10-16T00:00:00+00:00",
-                   "request_finished_at": "2026-10-16T00:00:01+00:00"}
-    with (
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch("agents.anthropic_adapter.build_detection_fusion_candidate_regions", return_value=candidates),
-        patch("agents.anthropic_adapter.build_detection_conflict_targets", return_value=[]),
-        patch("agents.anthropic_adapter.create_claude_message_streamed",
-              return_value=(_Response(), diagnostics)) as stream,
-        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=[
-            json.dumps(discovery([overview, render], [1, 2, 3])),
-            json.dumps(discovery(recovered if recovery_succeeds else [], [2, 3] if recovery_succeeds else [])),
-            json.dumps({"object_hypotheses": [], "presentation_render_decisions": []}),
-        ]),
-        (nullcontext() if recovery_succeeds else pytest.raises(
-            DetectionVisualRegistryValidationError, match="could not verify every page",
-        )) as failure,
-    ):
-        _, registry, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"one", b"two", b"three"], regions=[], ocr_package=None,
-            model="claude-haiku-5-5", document_category="ordinary_object_set",
-        )
-
-    if not recovery_succeeds:
-        assert stream.call_count == 2
-        gaps = failure.value.usage_event["raw_usage"]["discovery_coverage_gaps"]
-        assert gaps["unresolved_pages"] == [2, 3]
-        return
-    assert stream.call_count == 3
-    assert [call.kwargs.get("thinking") for call in stream.call_args_list] == [
-        {"type": "disabled"}, {"type": "disabled"}, None,
-    ]
-    recovery = usage["raw_usage"]["v8_4_11_discovery_coverage_recovery"]
-    assert [row["recovered_pages"] for row in recovery] == [[2, 3]]
-    assert usage["input_tokens"] == 300
-    assert sorted(obj["identity_pages"] for obj in registry["objects"]) == [[2], [2], [3]]
-
-
-@pytest.mark.parametrize(("recovery_outcome", "batched"), [
-    ("recovered", False), ("omitted", False), ("timeout", False), ("recovered", True),
-    ("wrong_count", False), ("wrong_count", True), ("lost_view", True),
-])
-def test_ordinary_discovery_requires_every_page_before_membership(recovery_outcome, batched):
-    def discovery(*, view_pages, covered_pages):
-        groups = [
-            {
-                "group_id": f"view-{page}", "page_number": page,
-                "location_hint": "centre", "visual_description": "independent elevation",
-                "representation_kind": "elevation",
-            }
-            for page in view_pages
-        ]
-        payload = _visual_registry_payload({"visual_groups": groups})
-        for field in ("object_hypotheses", "semantic_facts", "document_scope"):
-            payload.pop(field)
-        payload["page_coverage"] = {
-            str(page): int(page in view_pages) for page in covered_pages
-        }
-        return json.dumps(payload)
-
-    diagnostics = {
-        "request_started_at": "2026-10-16T00:00:00+00:00",
-        "request_finished_at": "2026-10-16T00:00:01+00:00",
-    }
-    recover_last_page = recovery_outcome in {"recovered", "wrong_count"}
-    partial = recovery_outcome == "lost_view"
-    recovery = discovery(view_pages=[11], covered_pages=[11]) if recover_last_page else discovery(
-        view_pages=[], covered_pages=[],
-    )
-    discovery_replies = [
-        discovery(view_pages=[3], covered_pages=range(1, 7)),
-        discovery(view_pages=[10], covered_pages=range(7, 11)),
-    ] if batched else [discovery(view_pages=[3, 10], covered_pages=range(1, 11))]
-    if recovery_outcome in {"wrong_count", "lost_view"}:
-        last = json.loads(discovery_replies[-1])
-        if recovery_outcome == "lost_view":
-            original = json.loads(discovery(view_pages=[11], covered_pages=[11]))
-            last["visual_groups"] += original["visual_groups"]
-            last["classifications"] += original["classifications"]
-            recovery = discovery(view_pages=[], covered_pages=[11])
-        last["page_coverage"]["11"] = 2
-        discovery_replies[-1] = json.dumps(last)
-    retry_index = len(discovery_replies)
-    replies = [
-        *discovery_replies,
-        recovery,
-        json.dumps({"object_hypotheses": [], "presentation_render_decisions": []}),
-    ]
-    responses = [(_Response(), diagnostics)] * len(replies)
-    if recovery_outcome == "timeout":
-        responses[retry_index] = anthropic.APITimeoutError(
-            request=httpx.Request("POST", "https://api.anthropic.com"),
-        )
-        del replies[retry_index]
-    batches = [
-        {"page_numbers": list(range(1, 7)), "estimated_tokens": 100_000},
-        {"page_numbers": list(range(7, 12)), "estimated_tokens": 100_000},
-    ]
-    with (
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch("agents.anthropic_adapter.build_detection_v641_full_page_discovery_batches",
-              return_value=(batches, 200_000) if batched else ([], 10_000)),
-        patch("agents.anthropic_adapter._v641_count_input_tokens", return_value=100_000),
-        patch("agents.anthropic_adapter.build_detection_fusion_candidate_regions", return_value=[]),
-        patch("agents.anthropic_adapter.build_detection_conflict_targets", return_value=[]),
-        patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=responses) as stream,
-        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=replies),
-    ):
-        _, registry, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"] * 11, regions=[], ocr_package=None,
-            model="claude-haiku-5-5", document_category="ordinary_object_set",
-        )
-
-    assert stream.call_count == retry_index + 2
-    expected_batches = [list(range(1, 7)), list(range(7, 12))] if batched else [list(range(1, 12))]
-    # Initial HTTP requests can start in either order. Recovery still runs last.
-    initial = sorted(stream.call_args_list[:retry_index], key=lambda call:
-        call.kwargs["output_config"]["format"]["schema"]["properties"]["sheets"]["items"]["properties"]["page_number"]["enum"][0])
-    for call, pages in zip([*initial, stream.call_args_list[retry_index]], [*expected_batches, [11]], strict=True):
-        schema = call.kwargs["output_config"]["format"]["schema"]["properties"]["sheets"]["items"]
-        assert schema["properties"]["page_number"]["enum"] == pages
-        assert set(schema["required"]) == {"page_number", "views"}
-        assert call.kwargs["thinking"] == {"type": "disabled"}
-    retry_content = stream.call_args_list[retry_index].kwargs["messages"][0]["content"]
-    assert sum(block["type"] == "image" for block in retry_content) == 1
-    assert any("page 11" in block.get("text", "").lower() for block in retry_content)
-    if recover_last_page or partial:
-        assert sorted(obj["identity_pages"] for obj in registry["objects"]) == [[3], [10], [11]]
+@pytest.mark.parametrize("batched",[False,True])
+@pytest.mark.parametrize("recovery_outcome",["recovered","omitted","wrong_count","lost_view","timeout"])
+def test_ordinary_discovery_requires_every_page_before_membership(monkeypatch,recovery_outcome,batched):
+    from agents import island_discovery as pipeline
+    from island_fixture import run, sheet, card
+    monkeypatch.setattr(pipeline,"IMAGE_LIMIT",6 if batched else 100)
+    pages=[sheet(card(),p=i) for i in range(1,11)]
+    answers=[dict(sheets=pages[:6]),dict(sheets=pages[6:])] if batched else [dict(sheets=pages)]
+    def timeout(req): raise TimeoutError("injected")
+    answers.append({"recovered":dict(sheets=[sheet(card(),p=11)]),
+                    "omitted":dict(sheets=[]),"wrong_count":dict(sheets=[sheet(p=11)]*2),
+                    "lost_view":dict(sheets=[sheet(card(ev=["bad"]),p=11)]),"timeout":timeout}[recovery_outcome])
+    calls=[]
+    if recovery_outcome=="recovered":
+        _,coverage,report=run(monkeypatch,answers,n=11,calls=calls)
+        assert len(coverage)==len(report["islands"])==11 and report["calls"][-1]["page_numbers"]==[11]
     else:
-        assert sorted(obj["identity_pages"] for obj in registry["objects"]) == [[3], [10]]
-    gaps = usage["raw_usage"]["discovery_coverage_gaps"]
-    if not recover_last_page:
-        assert gaps.pop("review_pages") == [11]
-    if recovery_outcome in {"wrong_count", "lost_view"}:
-        assert gaps.pop("receipt_issues")[0]["reason"] == "island_count_mismatch"
-    assert gaps == {
-        "expected_pages": list(range(1, 12)),
-        "returned_pages": list(range(1, 11)),
-        "omitted_pages": [11],
-        "confirmed_pages": list(range(1, 12 if recover_last_page else 11)),
-        "unresolved_pages": [] if recover_last_page else [11],
-    }
-    if recovery_outcome == "timeout":
-        assert usage["raw_usage"]["v8_4_11_discovery_coverage_recovery"][0]["error"].startswith("APITimeoutError")
+        with pytest.raises(TimeoutError if recovery_outcome=="timeout" else ValueError):
+            run(monkeypatch,answers,n=11,calls=calls)
+    assert len(calls)==2+int(batched)
+    assert all("sheets" in c["output_config"]["format"]["schema"]["properties"] for c in calls)
 
 
-@pytest.mark.parametrize(("batched", "recovery_has_text"), [
-    (True, True), (True, False), (False, True),
-])
-def test_ordinary_discovery_recovers_response_without_text(batched, recovery_has_text):
-    def discovery(pages):
-        groups = [
-            {
-                "group_id": f"view-{page}", "page_number": page, "location_hint": "centre",
-                "visual_description": "independent elevation", "representation_kind": "elevation",
-            }
-            for page in pages
-        ]
-        payload = _visual_registry_payload({"visual_groups": groups})
-        for field in ("object_hypotheses", "semantic_facts", "document_scope"):
-            payload.pop(field)
-        payload["page_coverage"] = {str(page): [f"view-{page}"] for page in pages}
-        return payload
-
-    def response(payload=None):
-        return SimpleNamespace(
-            usage=_Usage(),
-            stop_reason="end_turn" if payload is not None else "max_tokens",
-            content=(
-                [SimpleNamespace(type="text", text=json.dumps(payload))]
-                if payload is not None else [SimpleNamespace(type="thinking")]
-            ),
-        )
-
-    initial_pages = [1, 2] if batched else [1, 2, 3]
-    batches = [
-        {"page_numbers": initial_pages, "estimated_tokens": 100_000},
-        {"page_numbers": [3], "estimated_tokens": 100_000},
-    ] if batched else []
-    diagnostics = {
-        "request_started_at": "2026-10-16T00:00:00+00:00",
-        "request_finished_at": "2026-10-16T00:00:01+00:00",
-    }
-    replies = [response(), *([response(discovery([3]))] if batched else [])]
-    retry_index = len(replies)
-    replies += [
-        response(discovery(initial_pages)) if recovery_has_text else response(),
-        response({"object_hypotheses": [], "presentation_render_decisions": []}),
-    ]
-
-    later_answer = Event()
-    first_sent = False
-
-    def reply(client, **request):
-        nonlocal first_sent
-        props = request["output_config"]["format"]["schema"]["properties"]
-        if "sheets" not in props:
-            index = retry_index + 1
-        elif props["sheets"]["items"]["properties"]["page_number"]["enum"] == [3]:
-            index = 1
-            later_answer.set()
-        elif first_sent:
-            index = retry_index
-        else:
-            first_sent = True
-            if batched:
-                assert later_answer.wait(5), "The next batch did not start independently"
-            index = 0
-        return replies[index], {**diagnostics, "request_id": f"request-{index}"}
-
-    with (
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch("agents.anthropic_adapter.build_detection_v641_full_page_discovery_batches",
-              return_value=(batches, 200_000 if batched else 10_000)),
-        patch("agents.anthropic_adapter._v641_count_input_tokens", return_value=100_000),
-        patch("agents.anthropic_adapter.build_detection_fusion_candidate_regions", return_value=[]),
-        patch("agents.anthropic_adapter.build_detection_conflict_targets", return_value=[]),
-        patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=reply) as stream,
-    ):
-        _, registry, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"] * 3, regions=[], ocr_package=None,
-            model="claude-haiku-5-5", document_category="ordinary_object_set",
-        )
-
-    assert stream.call_count == retry_index + 2
-    retry_content = stream.call_args_list[retry_index].kwargs["messages"][0]["content"]
-    assert sum(block["type"] == "image" for block in retry_content) == len(initial_pages)
+@pytest.mark.parametrize("batched",[False,True])
+@pytest.mark.parametrize("recovery_has_text",[False,True])
+def test_ordinary_discovery_recovers_response_without_text(monkeypatch,batched,recovery_has_text):
+    from agents import island_discovery as pipeline
+    from island_fixture import run, sheet, card
+    monkeypatch.setattr(pipeline,"IMAGE_LIMIT",2 if batched else 100)
+    answers=[None]+[dict(sheets=[sheet(card(),p=i)]) if recovery_has_text else None for i in (1,2,3)]
     if recovery_has_text:
-        assert sorted(obj["identity_pages"] for obj in registry["objects"]) == [[1], [2], [3]]
+        _,coverage,report=run(monkeypatch,answers,n=3)
+        assert len(coverage)==len(report["islands"])==3
+        assert report["delivery_errors"] and len(report["calls"])==4
     else:
-        assert [obj["identity_pages"] for obj in registry["objects"]] == [[3]]
-        assert usage["raw_usage"]["discovery_coverage_gaps"]["review_pages"] == [1,2]
-    audit = usage["raw_usage"]
-    assert audit["discovery_coverage_gaps"]["unresolved_pages"] == ([] if recovery_has_text else [1, 2])
-    assert audit["empty_discovery_responses"][0] == {
-        "page_numbers": initial_pages, "attempt": "initial",
-        "request_id": "request-0", "stop_reason": "max_tokens",
-        "content_block_types": ["thinking"],
-    }
-    if batched:
-        attempts = (
-            audit["v6_13_proposal_truncation_retry"]["attempts"]
-        )
-        assert not attempts[0]["accepted"]
-        assert [(a["request_id"], a["page_numbers"]) for a in attempts[:2]] == [
-            ("request-0", [1, 2]), ("request-1", [3]),
-        ]
-    if not recovery_has_text:
-        assert audit["empty_discovery_responses"][1]["attempt"] == "coverage_recovery"
+        with pytest.raises(ValueError):run(monkeypatch,answers,n=3)
 
 
-@pytest.mark.parametrize("kind", ["isometric_technical", "isometric_3d", "Technical Axonometric View"])
-@pytest.mark.parametrize("matched", [True, False])
-def test_isometric_membership_uses_primary_attachment_without_extra_requests(matched, kind):
-    proposal = _visual_registry_payload({"visual_groups": [
-        {"group_id": "iso", "page_number": 1, "location_hint": "left",
-         "visual_description": "technical isometric of stepped drawer cabinet",
-         "representation_kind": kind},
-        {"group_id": "front", "page_number": 1, "location_hint": "right",
-         "visual_description": "dimensioned elevation of stepped drawer cabinet",
-         "representation_kind": "orthographic_elevation"},
-    ]})
-    proposal.pop("document_scope")
-    review = {"object_hypotheses": [], "presentation_render_decisions": [{
-        "render_group_id": "iso", "technical_group_id": "front" if matched else "",
-        "disposition": "attach" if matched else "unresolved",
-        "evidence_type": "matching_topology" if matched else "none",
-        "visual_witness": "Both Views show the same stepped drawer base and offset panel junction.",
-    }]}
-    with (
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch("agents.anthropic_adapter.create_claude_message_streamed", return_value=(_Response(), {
-            "request_started_at": "2026-11-19T00:00:00+00:00",
-            "request_finished_at": "2026-11-19T00:00:01+00:00",
-        })) as stream,
-        patch("agents.anthropic_adapter.extract_text_from_claude_response",
-              side_effect=[json.dumps(proposal), json.dumps(review)]),
-    ):
-        visual_map, registry, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
-            document_category="ordinary_object_set")
-    assert stream.call_count == 2
-    assert len(registry["objects"]) == 1
-    assert visual_map["visual_groups"][0]["representation_kind"] == "isometric_technical"
-    from agents.anthropic_adapter import _prepare_claude_request
-    from jsonschema import validate, ValidationError
-    prepared = _prepare_claude_request(copy.deepcopy(stream.call_args_list[1].kwargs))
-    render_fields = prepared['output_config']['format']['schema']['properties'][
-        'presentation_render_decisions']['items']['properties']
-    assert render_fields['render_group_id']['enum'] == ['V7-001']
-    assert render_fields['technical_group_id']['enum'] == ['', 'V7-002']
-    with pytest.raises(ValidationError):
-        validate('V7-002', render_fields['render_group_id'])
-    with pytest.raises(ValidationError):
-        validate('V7-001', render_fields['technical_group_id'])
-    assert usage["raw_usage"]["excluded_presentation_render_group_ids"] == ([] if matched else ["view-001"])
-    policy = usage["raw_usage"]["semantic_ledger_audit"]["v7_11_presentation_render"]
-    assert policy["accepted_edge_count"] == int(matched)
-    assert policy["attachment_view_kinds"] == {"view-001": "isometric_technical"}
-
-    expected_audit = []
-    if kind != "isometric_technical":
-        expected_audit.append({
-            "group_id": "iso", "page_number": 1, "from": kind, "to": "isometric_technical",
-        })
-    expected_audit.append({
-        "group_id": "front", "page_number": 1, "from": "orthographic_elevation", "to": "elevation",
-    })
-    assert usage["raw_usage"]["representation_kind_normalization_audit"] == expected_audit
-
-
-@pytest.mark.parametrize("kind", ["presentation_render", "isometric_technical"])
-def test_presentation_render_without_technical_match_never_creates_registry_object(kind):
-    proposal = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "render", "page_number": 1, "location_hint": "centre",
-            "visual_description": "photorealistic kitchen presentation image",
-            "representation_kind": kind,
-        }],
-    })
-    proposal.pop("document_scope")
-
-    with (
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch(
-            "agents.anthropic_adapter.create_claude_message_streamed",
-            return_value=(_Response(), {
-                "request_started_at": "2026-10-16T00:00:00+00:00",
-                "request_finished_at": "2026-10-16T00:00:01+00:00",
-            }),
-        ),
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            side_effect=[
-                json.dumps(proposal),
-                json.dumps({
-                    "object_hypotheses": [],
-                    "presentation_render_decisions": [{
-                        "render_group_id": "render",
-                        "disposition": "no_match",
-                        "technical_group_id": "",
-                        "evidence_type": "none",
-                        "visual_witness": "No technical View depicts this render's cabinet.",
-                    }],
-                }),
-            ],
-        ),
-    ):
-        visual_map, registry, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
-            document_category="ordinary_object_set",
-        )
-
-    assert registry["objects"] == []
-    assert "_registry_owned_evidence" not in visual_map
-    assert usage["raw_usage"]["excluded_presentation_render_group_ids"] == ["view-001"]
-    assert usage["raw_usage"]["presentation_render_component_audit"] == [{
-        "group_ids": ["view-001"],
-        "disposition": ("excluded_unattached_presentation_render" if kind == "presentation_render"
-                        else "excluded_unattached_isometric_technical"),
-        "reason": ("Presentation render/photo has no proven technical View in its component."
-                   if kind == "presentation_render" else
-                   "Attachment-only View has no proven technical anchor in its component."),
-    }]
-    assert visual_map["visual_groups"][0]["representation_kind"] == kind
-    assert usage["raw_usage"]["v6_14_document_scope_requested"] is False
-
-
-def test_integrated_visual_registry_rejects_invalid_optional_scope_only():
-    payload = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "view_a", "page_number": 1, "location_hint": "left",
-            "visual_description": "one cabinet", "representation_kind": "perspective",
-        }],
-        "document_scope": {
-            "classification": "assembly_set_candidate",
-            "root_group_ids": ["view_a"],
-            "witnesses": [{
-                "kind": "overview_detail_hierarchy",
-                "group_ids": ["view_a", "missing_view"],
-                "observation": "The missing view is described as a cabinet detail.",
-            }],
-        },
-    })
-
-    def fake_create(*_args, **_kwargs):
-        return _Response(), {
-            "request_started_at": "2026-10-16T00:00:00+00:00",
-            "request_finished_at": "2026-10-16T00:00:01+00:00",
-        }
-
-    with (
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=fake_create),
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            side_effect=[json.dumps(payload), json.dumps({"object_hypotheses": [], "presentation_render_decisions": []})],
-        ),
-    ):
-        visual_map, registry, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
-            document_category="assembly_set",
-        )
-
-    assert visual_map["visual_groups"][0]["group_id"] == "view-001"
-    assert registry["objects"][0]["visual_group_ids"] == ["view-001"]
-    assert usage["raw_usage"]["v6_11_document_scope"] is None
-    assert usage["raw_usage"]["v6_11_document_scope_validation_error"] == (
-        "V6.11 document scope witness references an unknown group"
-    )
-    assert usage["prompt_version"] == (
-        DETECTION_V843_ASSEMBLY_SCOPE_COMPACTION_PROMPT_VERSION
-    )
-
-
-def test_v67_mistral_anchor_contract_replaces_a_freehand_proposal_bbox():
-    proposal = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "view_a", "page_number": 1, "location_hint": "centre",
-            "visual_description": "one cabinet elevation", "representation_kind": "elevation",
-            "bbox": {"top_left_x": 10, "top_left_y": 10,
-                     "bottom_right_x": 980, "bottom_right_y": 980},
-            "core_bbox": {"top_left_x": 10, "top_left_y": 10,
-                          "bottom_right_x": 980, "bottom_right_y": 980},
-        }],
-    })
-    proposal.pop("object_hypotheses")
-    proposal.pop("semantic_facts")
-    proposal["page_coverage"] = [{
-        "page_number": 1, "visual_group_ids": ["view_a"],
-    }]
-    proposal["candidate_region_decisions"] = [{
-        "candidate_region_id": "CR-P001-001", "decision": "accept",
-        "group_id": "view_a",
-        "reason": "The Mistral graphic region exactly encloses this elevation.",
-        "source_fact_ids": [],
-    }]
-    ocr_package = {"pages": [{
-        "page_number": 1,
-        "blocks": [{
-            "type": "image", "content": "cabinet elevation",
-            "top_left_x": 100, "top_left_y": 120,
-            "bottom_right_x": 800, "bottom_right_y": 850,
-        }],
-    }]}
-
-    def fake_create(*_args, **_kwargs):
-        return _Response(), {
-            "request_started_at": "2026-10-16T00:00:00+00:00",
-            "request_finished_at": "2026-10-16T00:00:01+00:00",
-        }
-
-    with (
-        patch("agents.anthropic_adapter.get_secret", return_value="model"),
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=fake_create),
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            side_effect=[json.dumps(proposal), json.dumps({"object_hypotheses": [], "presentation_render_decisions": []})],
-        ),
-    ):
-        visual_map, _, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=ocr_package,
-            model="claude-sonnet-4-6", mistral_anchor_admission=True,
-        )
-
-    expected_bbox = {
-        "top_left_x": 100, "top_left_y": 120,
-        "bottom_right_x": 800, "bottom_right_y": 850,
-    }
-    assert visual_map["visual_groups"][0]["group_id"] == "view-001"
-    assert usage["raw_usage"]["registry_decision_audit"]["visual_groups"][0]["bbox"] == expected_bbox
-    assert usage["prompt_version"] == DETECTION_V842_SAFE_NON_RENDER_DECISION_PROMPT_VERSION
-    assert usage["raw_usage"]["v6_7_mistral_anchor_admission_audit"][0]["status"] == "accepted_anchor"
-
-
-def test_v610_small_mistral_anchor_route_audits_each_sparse_link_before_merge():
-    proposal = _visual_registry_payload({
-        "visual_groups": [
-            {
-                "group_id": "raw_left", "page_number": 1, "location_hint": "left",
-                "visual_description": "L-shaped cabinet 1830 by 1188 return",
-                "representation_kind": "perspective",
-                "bbox": {"top_left_x": 100, "top_left_y": 100,
-                         "bottom_right_x": 700, "bottom_right_y": 800},
-                "core_bbox": {"top_left_x": 100, "top_left_y": 100,
-                              "bottom_right_x": 700, "bottom_right_y": 800},
-            },
-            {
-                "group_id": "raw_right", "page_number": 1, "location_hint": "right",
-                "visual_description": "second view of L-shaped cabinet 1830 by 1188 return",
-                "representation_kind": "elevation",
-                "bbox": {"top_left_x": 900, "top_left_y": 100,
-                         "bottom_right_x": 1500, "bottom_right_y": 800},
-                "core_bbox": {"top_left_x": 900, "top_left_y": 100,
-                              "bottom_right_x": 1500, "bottom_right_y": 800},
-            },
-        ],
-    })
-    proposal.pop("object_hypotheses")
-    proposal.pop("semantic_facts")
-    proposal["page_coverage"] = [{
-        "page_number": 1, "visual_group_ids": ["raw_left", "raw_right"],
-    }]
-    proposal["candidate_region_decisions"] = [
-        {
-            "candidate_region_id": "CR-P001-001", "decision": "accept",
-            "group_id": "raw_left", "reason": "The Mistral graphic anchor encloses the left cabinet view.",
-            "source_fact_ids": [],
-        },
-        {
-            "candidate_region_id": "CR-P001-002", "decision": "accept",
-            "group_id": "raw_right", "reason": "The Mistral graphic anchor encloses the right cabinet view.",
-            "source_fact_ids": [],
-        },
-    ]
-    evidence_review = {"pairwise_decisions": [{
-        "group_id_a": "raw_left", "group_id_b": "raw_right",
-        "trigger_criterion": "geometry",
-        "disposition": "same_object", "reason": "The same uncommon L return is visible in both views.",
-        "criteria": {
-            "identifier": "not_visible",
-            "topology": "supports_same_object",
-            "geometry": "supports_same_object",
-            "dimensions": "not_visible",
-            "construction": "not_visible",
-        },
-        "evidence": [{
-            "evidence_type": "unique_geometry", "strength": "standard",
-            "observation": "Both views show the uncommon L-shaped 1830 by 1188 cabinet return.",
-            "source_fact_ids": ["registry_view:raw_left", "registry_view:raw_right"],
-        }, {
-            "evidence_type": "matching_topology", "strength": "standard",
-            "observation": "Both views show three equal drawer bays ending at the same L-shaped 1830 by 1188 return.",
-            "source_fact_ids": ["registry_view:raw_left", "registry_view:raw_right"],
-        }],
-    }]}
-    ocr_package = {"pages": [{"page_number": 1, "blocks": [
-        {"type": "image", "content": "left cabinet", "top_left_x": 100, "top_left_y": 100,
-         "bottom_right_x": 700, "bottom_right_y": 800},
-        {"type": "image", "content": "right cabinet", "top_left_x": 900, "top_left_y": 100,
-         "bottom_right_x": 1500, "bottom_right_y": 800},
-    ]}]}
-
-    def fake_create(*_args, **_kwargs):
-        return _Response(), {
-            "request_started_at": "2026-10-16T00:00:00+00:00",
-            "request_finished_at": "2026-10-16T00:00:01+00:00",
-        }
-
-    with (
-        patch("agents.anthropic_adapter.get_secret", return_value="model"),
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch(
-            "agents.anthropic_adapter.create_claude_message_streamed",
-            side_effect=fake_create,
-        ) as create_message,
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            side_effect=[json.dumps(proposal), json.dumps(evidence_review)],
-        ),
-    ):
-        _, registry, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=ocr_package,
-            model="claude-sonnet-4-6", mistral_anchor_admission=True,
-        )
-
-    assert registry["objects"][0]["visual_group_ids"] == ["view-001", "view-002"]
-    assert usage["prompt_version"] == "detection_v6_10_combined_evidence_review"
-    assert usage["raw_usage"]["v6_10_candidate_pair_count"] == 1
-    assert usage["raw_usage"]["v6_10_evidence_review"] is not None
-    assert create_message.call_count == 2
-    assert (usage["input_tokens"], usage["output_tokens"]) == (200, 40)
-    decision = usage["raw_usage"]["semantic_ledger_audit"]["v6_10_pairwise_decisions"][0]
-    assert decision["trigger_criterion"] == "geometry"
-    assert decision["computed_strength"] == "strong"
-    assert [row["assessment"] for row in decision["criteria"]] == [
-        "not_visible", "supports_same_object", "supports_same_object",
-        "not_visible", "not_visible",
-    ]
-
-
-def test_v610_negative_pair_discards_misplaced_positive_evidence():
-    pairs, facts, audit = normalize_detection_v610_evidence_review_decisions(
-        [{
-            "group_id_a": "view-a", "group_id_b": "view-b",
-            "trigger_criterion": "geometry",
-            "disposition": "different_objects",
-            "reason": "The finished envelopes are visibly different.",
-            "criteria": {
-                "identifier": "not_visible",
-                "topology": "contradicts_same_object",
-                "geometry": "supports_same_object",
-                "dimensions": "not_visible",
-                "construction": "not_visible",
-            },
-            "evidence": [{
-                "evidence_type": "unique_geometry", "strength": "standard",
-                "observation": "Both views have a similar shallow return.",
-                "source_fact_ids": ["registry_view:view-a", "registry_view:view-b"],
-            }],
-        }],
-        allowed_group_ids={"view-a", "view-b"},
-    )
-
-    assert pairs == [("view-a", "view-b")]
-    assert facts == []
-    assert audit[0]["disposition"] == "different_objects"
-    assert audit[0]["evidence_count"] == 0
-    assert audit[0]["discarded_negative_evidence_count"] == 1
-
-
-def test_v610_reconciliation_ignores_outside_row_and_falls_back_for_required_row():
-    facts, audit = normalize_detection_v69_reconciliation_decisions(
-        [{
-            "candidate_group_id": "view-x",
-            "reference_component_id": "RC001",
-            "comparison_group_id": "view-a",
-            "disposition": "same_object",
-            "reason": "This row is addressed to the wrong candidate.",
-            "criteria": [{
-                "criterion": name,
-                "assessment": "supports_same_object",
-                "observation": "Irrelevant because this row is outside the matrix.",
-            } for name in ("identifier", "topology", "geometry", "dimensions", "construction")],
-            "evidence": [],
-        }],
-        expected_matrix=[{
-            "candidate_group_id": "view-c", "reference_component_id": "RC001",
-        }],
-        components={"RC001": ["view-a", "view-b"]},
-    )
-
-    assert facts == []
-    assert audit[0]["status"] == "ignored_outside_reconciliation_matrix"
-    assert audit[1]["status"] == "runtime_fallback_missing_reconciliation_row"
-    assert audit[1]["candidate_group_id"] == "view-c"
-    assert audit[1]["disposition"] == "insufficient_evidence"
-
-
-def test_v634_ada_uses_v631_haiku_discovery_and_sonnet_review():
-    proposal = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "raw_view", "page_number": 1, "location_hint": "centre",
-            "visual_description": "one freestanding cabinet elevation",
-            "representation_kind": "elevation",
-            "bbox": {"top_left_x": 100, "top_left_y": 120,
-                     "bottom_right_x": 800, "bottom_right_y": 850},
-            "core_bbox": {"top_left_x": 100, "top_left_y": 120,
-                          "bottom_right_x": 800, "bottom_right_y": 850},
-        }],
-    })
-    proposal.pop("object_hypotheses")
-    proposal.pop("semantic_facts")
-    proposal.pop("document_scope")
-    proposal["page_coverage"] = [{
-        "page_number": 1, "visual_group_ids": ["raw_view"],
-    }]
-    proposal["candidate_region_decisions"] = [{
-        "candidate_region_id": "CR-P001-001", "decision": "accept",
-        "group_id": "raw_view",
-        "reason": "The Mistral graphic anchor encloses this cabinet elevation.",
-        "source_fact_ids": [],
-    }]
-    ocr_package = {"pages": [{"page_number": 1, "blocks": [{
-        "type": "image", "content": "cabinet elevation",
-        "top_left_x": 100, "top_left_y": 120,
-        "bottom_right_x": 800, "bottom_right_y": 850,
-    }]}]}
-
-    def fake_create(*_args, **_kwargs):
-        return _Response(), {
-            "request_started_at": "2026-10-16T00:00:00+00:00",
-            "request_finished_at": "2026-10-16T00:00:01+00:00",
-        }
-
-    with (
-        patch("agents.anthropic_adapter.get_secret", return_value="model"),
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch(
-            "agents.anthropic_adapter.create_claude_message_streamed",
-            side_effect=fake_create,
-        ) as create_message,
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            side_effect=[json.dumps(proposal), json.dumps({"object_hypotheses": [], "presentation_render_decisions": []})],
-        ),
-    ):
-        _, _, usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=ocr_package,
-            model="claude-sonnet-4-6", mistral_anchor_admission=True,
-            document_category="ada_sparse_multi_object",
-        )
-
-    assert [call.kwargs["model"] for call in create_message.call_args_list] == [
-        "claude-haiku-4-5-20251001",
-        "claude-sonnet-4-6",
-    ]
-    discovery_call = create_message.call_args_list[0].kwargs
-    assert discovery_call["preserve_model"] is True
-    assert discovery_call["temperature"] == 0
-    discovery_schema = discovery_call["output_config"]["format"]["schema"]
-    assert "visual_description" in discovery_schema["properties"]["visual_groups"]["items"]["required"]
-    review_call = create_message.call_args_list[1].kwargs
-    assert "preserve_model" not in review_call
-    review_schema = review_call["output_config"]["format"]["schema"]
-    assert "view_descriptions" not in review_schema["properties"]
-    assert "|D=one freestanding cabinet elevation|" in review_call["messages"][0]["content"][-1]["text"]
-    assert usage["prompt_version"] == DETECTION_V847_STAR_HYPOTHESIS_COMPONENTS_VERSION
-    assert usage["raw_usage"]["v6_34_ada_haiku_discovery_sonnet_review_active"] is True
-    assert usage["raw_usage"]["v6_35_ada_pair_local_membership_active"] is True
-    assert usage["raw_usage"]["v6_36_ada_connected_pair_local_membership_active"] is True
-    assert usage["raw_usage"]["v6_37_ada_covered_pair_local_membership_active"] is True
-    assert usage["raw_usage"]["v8_4_7_star_hypothesis_components_active"] is True
-    assert usage["raw_usage"]["v6_10_combined_evidence_review_active"] is False
-    assert usage["raw_usage"]["v6_10_candidate_pair_count"] == 0
-    assert usage["raw_usage"]["v6_10_reconciliation_pair_count"] == 0
-    assert usage["raw_usage"]["v5_9_proposal"]["model"] == DETECTION_V634_ADA_DISCOVERY_MODEL
-    assert usage["raw_usage"]["v5_9_review"]["model"] == "claude-sonnet-4-6"
-    assert (usage["input_tokens"], usage["output_tokens"]) == (200, 40)
-    assert usage["input_cost_usd"] == "0.000400"
-    assert usage["output_cost_usd"] == "0.000400"
-    assert usage["total_cost_usd"] == "0.000800"
-
-    invalid_proposal = copy.deepcopy(proposal)
-    invalid_proposal.pop("candidate_region_decisions")
-    with (
-        patch("agents.anthropic_adapter.get_secret", return_value="model"),
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch(
-            "agents.anthropic_adapter.create_claude_message_streamed",
-            side_effect=fake_create,
-        ),
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            return_value=json.dumps(invalid_proposal),
-        ),
-        pytest.raises(DetectionVisualRegistryValidationError) as raised,
-    ):
-        run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=ocr_package,
-            model="claude-sonnet-4-6", mistral_anchor_admission=True,
-            document_category="ada_sparse_multi_object",
-        )
-
-    assert str(raised.value) == (
-        "Detection proposal response failed the V5.10.1 discovery contract"
-    )
-    assert raised.value.usage_event["model"] == DETECTION_V634_ADA_DISCOVERY_MODEL
-    assert raised.value.usage_event["raw_usage"]["validation_stage"] == (
-        "v5_10_1_discovery_contract"
-    )
-
-
-@pytest.mark.parametrize("missing_pair", [False, True])
-def test_v848_ada_compares_every_same_sheet_pair_independently_of_grouping(missing_pair):
-    proposal = _visual_registry_payload({
-        "visual_groups": [
-            {
-                "group_id": "raw-plan", "page_number": 1,
-                "location_hint": "upper left",
-                "visual_description": "L-shaped kitchen plan with corner cabinet",
-                "representation_kind": "plan",
-                "bbox": {"top_left_x": 100, "top_left_y": 100,
-                         "bottom_right_x": 700, "bottom_right_y": 500},
-                "core_bbox": {"top_left_x": 100, "top_left_y": 100,
-                              "bottom_right_x": 700, "bottom_right_y": 500},
-            },
-            {
-                "group_id": "raw-left", "page_number": 1,
-                "location_hint": "lower left",
-                "visual_description": "left elevation of the L-shaped kitchen",
-                "representation_kind": "elevation",
-                "bbox": {"top_left_x": 100, "top_left_y": 600,
-                         "bottom_right_x": 700, "bottom_right_y": 1000},
-                "core_bbox": {"top_left_x": 100, "top_left_y": 600,
-                              "bottom_right_x": 700, "bottom_right_y": 1000},
-            },
-            {
-                "group_id": "raw-right", "page_number": 1,
-                "location_hint": "lower right",
-                "visual_description": "right elevation of the same kitchen tower run",
-                "representation_kind": "elevation",
-                "bbox": {"top_left_x": 800, "top_left_y": 600,
-                         "bottom_right_x": 1400, "bottom_right_y": 1000},
-                "core_bbox": {"top_left_x": 800, "top_left_y": 600,
-                              "bottom_right_x": 1400, "bottom_right_y": 1000},
-            },
-        ],
-    })
-    proposal.pop("object_hypotheses")
-    proposal.pop("semantic_facts")
-    proposal.pop("document_scope")
-    proposal["page_coverage"] = [{
-        "page_number": 1,
-        "visual_group_ids": ["raw-plan", "raw-left", "raw-right"],
-    }]
-    proposal["candidate_region_decisions"] = [
-        {
-            "candidate_region_id": "CR-P001-001", "decision": "accept",
-            "group_id": "raw-plan", "reason": "The anchor encloses the kitchen plan.",
-            "source_fact_ids": [],
-        },
-        {
-            "candidate_region_id": "CR-P001-002", "decision": "accept",
-            "group_id": "raw-left", "reason": "The anchor encloses the left elevation.",
-            "source_fact_ids": [],
-        },
-        {
-            "candidate_region_id": "CR-P001-003", "decision": "accept",
-            "group_id": "raw-right", "reason": "The anchor encloses the right elevation.",
-            "source_fact_ids": [],
-        },
-    ]
-    review = {
-        "object_hypotheses": [
-            {
-                "group_ids": ["view-001", "view-002"],
-                "hypothesis_reason": "The plan and left elevation show the same corner run.",
-                "evidence": [{
-                    "evidence_type": "matching_topology", "strength": "standard",
-                    "observation": "The distinctive corner cabinet run occurs in both Views.",
-                    "group_id_a": "raw-plan", "group_id_b": "raw-left", "source_fact_ids": [],
-                }],
-            },
-            {
-                "group_ids": ["view-001", "view-003"],
-                "hypothesis_reason": "The plan and right elevation show the same tower end.",
-                "evidence": [{
-                    "evidence_type": "unique_geometry", "strength": "standard",
-                    "observation": "The distinctive tall end unit occurs in both Views.",
-                    "group_id_a": "raw-plan", "group_id_b": "raw-right", "source_fact_ids": [],
-                }],
-            },
-        ],
-        "presentation_render_decisions": [],
-    }
-    ocr_package = {"pages": [{"page_number": 1, "blocks": [
-        {"type": "image", "content": "kitchen plan", "top_left_x": 100,
-         "top_left_y": 100, "bottom_right_x": 700, "bottom_right_y": 500},
-        {"type": "image", "content": "left elevation", "top_left_x": 100,
-         "top_left_y": 600, "bottom_right_x": 700, "bottom_right_y": 1000},
-        {"type": "image", "content": "right elevation", "top_left_x": 800,
-         "top_left_y": 600, "bottom_right_x": 1400, "bottom_right_y": 1000},
-    ]}]}
-
-    image = BytesIO()
-    Image.new("RGB", (1600, 1200), "white").save(image, format="PNG")
-    concurrent_calls = Barrier(2, timeout=5)
-    calls = {}
-
-    def fake_create(*_args, **kwargs):
-        properties = kwargs["output_config"]["format"]["schema"]["properties"]
-        content = kwargs["messages"][0]["content"][-1]["text"]
-        if "candidate_region_decisions" in properties:
-            payload = proposal
-            actor, start, finish = "discovery", "00", "01"
-        else:
-            concurrent_calls.wait()
-            if "object_hypotheses" in properties:
-                from jsonschema import validate, ValidationError
-                pair_schema = properties["object_hypotheses"]["items"]["properties"]["evidence"]["items"]
-                assert {"group_id_a", "group_id_b"}.issubset(pair_schema["required"])
-                assert "source_fact_ids" not in pair_schema["required"]
-                assert pair_schema["properties"]["source_fact_ids"]["items"]["enum"] == [
-                    "raw-left", "raw-plan", "raw-right",
-                    "registry_view:raw-left", "registry_view:raw-plan", "registry_view:raw-right",
-                ]
-                validate(review["object_hypotheses"][0]["evidence"][0], pair_schema)
-                for invalid in (
-                    {"group_id_a": "raw-plan"},
-                    {"group_id_a": ["raw-plan", "raw-left", "raw-right"], "group_id_b": "raw-left"},
-                    {"group_id_a": "unknown-view", "group_id_b": "raw-left"},
-                    {"group_id_a": "raw-plan", "group_id_b": "raw-left", "group_id_c": "raw-right"},
-                ):
-                    row = {**review["object_hypotheses"][0]["evidence"][0], **invalid}
-                    if "group_id_b" not in invalid:
-                        row.pop("group_id_b")
-                    with pytest.raises(ValidationError):
-                        validate(row, pair_schema)
-                calls["grouping"] = content
-                payload = review
-                actor, start, finish = "membership", "02", "04"
-            else:
-                assert list(properties) == ["Q001", "Q002", "Q003"]
-                calls["pairs"] = content
-                payload = {key: {"decision": "same", "observation": "The cabinet plan and profiles align."}
-                           for key in properties if not (missing_pair and key == "Q003")}
-                actor, start, finish = "same-sheet", "02", "07"
-        response = _Response()
-        response.payload = payload
-        return response, {
-            "request_id": f"req-{actor}",
-            "request_started_at": f"2026-11-05T00:00:{start}+00:00",
-            "request_finished_at": f"2026-11-05T00:00:{finish}+00:00",
-        }
-
-    def run():
-        return run_anthropic_detection_visual_registry_agent(
-            file_name="lev-2.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image.getvalue()], regions=[], ocr_package=ocr_package,
-            model="claude-sonnet-4-6", mistral_anchor_admission=True,
-            document_category="ada_sparse_multi_object",
-        )
-
-    with (
-        patch("agents.anthropic_adapter.get_secret", return_value="model"),
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=MagicMock()),
-        patch("agents.anthropic_adapter.create_claude_message_streamed", side_effect=fake_create) as create_message,
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            side_effect=lambda response: json.dumps(response.payload),
-        ),
-    ):
-        if missing_pair:
-            with pytest.raises(DetectionVisualRegistryValidationError, match="required View pair") as raised:
-                run()
-            assert raised.value.usage_event["raw_usage"]["v8_4_8_same_sheet_review"]["status"] == "invalid"
-            assert create_message.call_count == 3
-            return
-        _, registry, usage = run()
-
-    assert create_message.call_count == 3
-    assert calls["pairs"].count("\nQ") == 3
-    assert "REQUIRED SAME-PAGE MEMBERSHIP QUEUE" not in calls["grouping"]
-    assert usage["prompt_version"] == DETECTION_V848_PARALLEL_MEMBERSHIP_VERSION
-    assert len(usage["raw_usage"]["v8_4_8_same_sheet_review"]["decisions"]) == 3
-    membership_timing = usage["raw_usage"]["v5_9_review"]["request_timing"]
-    pairs_timing = usage["raw_usage"]["v8_4_8_same_sheet_review"]["request_timing"]
-    assert membership_timing == {
-        "request_id": "req-membership",
-        "request_started_at": "2026-11-05T00:00:02+00:00",
-        "request_finished_at": "2026-11-05T00:00:04+00:00",
-    }
-    assert pairs_timing == {
-        "request_id": "req-same-sheet",
-        "request_started_at": "2026-11-05T00:00:02+00:00",
-        "request_finished_at": "2026-11-05T00:00:07+00:00",
-    }
-    assert usage["raw_usage"]["request_started_at"] == "2026-11-05T00:00:00+00:00"
-    assert usage["raw_usage"]["request_finished_at"] == pairs_timing["request_finished_at"]
-    assert (usage["input_tokens"], usage["output_tokens"]) == (300, 60)
-    assert [item["visual_group_ids"] for item in registry["objects"]] == [[
-        "view-001", "view-002", "view-003",
-    ]]
-    star_audit = usage["raw_usage"]["v5_merge_audit"][
-        "v8_4_7_star_hypothesis_components"
-    ]
-    assert star_audit["active"] is True
-    assert star_audit["components"] == [{
-        "hypothesis_indexes": [0, 1],
-        "shared_anchor_group_ids": ["view-001"],
-        "group_ids": ["view-001", "view-002", "view-003"],
-        "status": "coalesced_after_pair_local_proof",
-    }]
-
-
-def test_v846_rejects_source_fact_exception_before_membership_review():
-    proposal = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "view_a", "page_number": 1, "location_hint": "left",
-            "visual_description": "one cabinet", "representation_kind": "elevation",
-        }],
-    })
-    proposal.pop("object_hypotheses")
-    proposal.pop("semantic_facts")
-    proposal["page_coverage"] = [{
-        "page_number": 1, "visual_group_ids": ["view_a"],
-    }]
-    proposal["candidate_region_exceptions"] = [{
-        "candidate_region_id": "SF00001",
-        "reason": "footer text is not a distinct drawing",
-    }]
-
-    with (
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch(
-            "agents.anthropic_adapter.create_claude_message_streamed",
-            return_value=(_Response(), {
-                "request_started_at": "2026-11-05T00:00:00+00:00",
-                "request_finished_at": "2026-11-05T00:00:01+00:00",
-            }),
-        ) as create_message,
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            return_value=json.dumps(proposal),
-        ),
-        pytest.raises(DetectionVisualRegistryValidationError) as raised,
-    ):
-        run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
-        )
-
-    assert str(raised.value) == (
-        "Detection proposal response failed validation: "
-        "candidate region exceptions are invalid"
-    )
-    assert raised.value.usage_event["raw_usage"]["validation_stage"] == (
-        "detection_v8_4_6_candidate_exception_contract"
-    )
-    create_message.assert_called_once()
-
-
-def test_whole_architectural_floor_plan_is_demoted_to_document_context():
-    payload = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "plan", "page_number": 2, "location_hint": "whole page",
-            "visual_description": "Complete whole-level architectural layout with rooms, walls and door swings.",
-            "representation_kind": "floor_plan",
-            "evidence_class": "object_evidence",
-            "classification_reason": "Complete floor plan showing spatial room layout and architectural circulation.",
-            "bbox": {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 1000, "bottom_right_y": 1000},
-            "core_bbox": {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 1000, "bottom_right_y": 1000},
-        }],
-    })
-    enriched, audit = _validate_and_apply_visual_registry_classifications(
-        payload, page_frames={2: {"fusion_dimensions": {"width": 1000, "height": 1000}}},
-    )
-    assert enriched["visual_groups"][0]["evidence_class"] == "document_context"
-    assert audit[0]["evidence_class"] == "document_context"
-
-
-def test_whole_architectural_floor_plan_is_demoted_when_model_mislabels_representation_kind():
-    payload = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "plan", "page_number": 2, "location_hint": "whole page",
-            "visual_description": "Architectural floor plan with room layouts, dimensions and colored zones.",
-            "representation_kind": "object_evidence",
-            "evidence_class": "object_evidence",
-            "classification_reason": "Architectural floor plan depicting room layouts and spatial organization.",
-            "bbox": {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 1000, "bottom_right_y": 1000},
-            "core_bbox": {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 1000, "bottom_right_y": 1000},
-        }],
-    })
-    enriched, audit = _validate_and_apply_visual_registry_classifications(
-        payload, page_frames={2: {"fusion_dimensions": {"width": 1000, "height": 1000}}},
-    )
-    assert enriched["visual_groups"][0]["evidence_class"] == "document_context"
-    assert audit[0]["classification_reason"] == (
-        "Whole-level architectural plan is document context, not an isolated fabricated item."
-    )
-
-
-def test_object_evidence_survives_imprecise_floor_plan_representation_kind():
-    payload = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "cabinet-plan", "page_number": 7,
-            "location_hint": "lower left",
-            "visual_description": (
-                "Orthographic top view of one cabinet carcass with local "
-                "dimensions and internal divisions."
-            ),
-            "representation_kind": "floor_plan",
-            "evidence_class": "object_evidence",
-            "classification_reason": (
-                "The bounded technical depiction directly specifies one fabricated cabinet."
-            ),
-        }],
-    })
-
-    enriched, audit = _validate_and_apply_visual_registry_classifications(payload)
-    effective, discarded = _discard_non_object_visual_registry_groups(enriched)
-
-    assert audit[0]["evidence_class"] == "object_evidence"
-    assert discarded == []
-    assert [group["group_id"] for group in effective["visual_groups"]] == [
-        "cabinet-plan"
-    ]
-
-
-def test_small_plan_like_group_is_not_forced_to_document_context_on_multi_island_page():
-    payload = _visual_registry_payload({
-        "visual_groups": [{
-            "group_id": "object-plan", "page_number": 3, "location_hint": "top",
-            "visual_description": "Architectural floor plan with room layouts, walls and circulation.",
-            "representation_kind": "floor_plan",
-            "evidence_class": "object_evidence",
-            "classification_reason": "Floor plan showing room layout, walls and circulation.",
-            "bbox": {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 600, "bottom_right_y": 600},
-            "core_bbox": {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 600, "bottom_right_y": 600},
-        }, {
-            "group_id": "other-view", "page_number": 3, "location_hint": "bottom",
-            "visual_description": "Dimensioned cabinet elevation.", "representation_kind": "elevation",
-            "evidence_class": "object_evidence",
-            "classification_reason": "Dimensioned fabricated cabinet elevation.",
-        }],
-    })
-
-    enriched, audit = _validate_and_apply_visual_registry_classifications(
-        payload, page_frames={3: {"fusion_dimensions": {"width": 1000, "height": 1000}}},
-    )
-
-    assert enriched["visual_groups"][0]["evidence_class"] == "object_evidence"
-    assert audit[0]["evidence_class"] == "object_evidence"
-
-
-def test_v5_discovery_page_coverage_requires_every_page_and_every_island():
-    groups = [
-        {"group_id": "P1.A", "page_number": 1},
-        {"group_id": "P2.A", "page_number": 2},
-    ]
-    coverage = [
-        {"page_number": 1, "visual_group_ids": ["P1.A"]},
-        {"page_number": 2, "visual_group_ids": ["P2.A"]},
-    ]
-
-    audit = validate_detection_v5_discovery_page_coverage(
-        coverage, visual_groups=groups, page_count=2,
-    )
-
-    assert [item["page_number"] for item in audit] == [1, 2]
-    with pytest.raises(ValueError, match="omits a supplied page"):
-        validate_detection_v5_discovery_page_coverage(
-            coverage[:1], visual_groups=groups, page_count=2,
-        )
+@pytest.mark.parametrize("t",["architectural_plan","floor_plan","heading","title_block","sheet_index","legend","cover"])
+def test_context_follows_type_instead_of_page_area(t):
+    from agents.island_inventory import role
+    from island_fixture import card
+    assert role(card(t))=="Document Context"
 
 
 def test_visual_registry_keeps_semantic_facts_outside_dimension_queue_for_global_proof_forest():
@@ -2581,27 +1048,18 @@ def test_visual_registry_keeps_semantic_facts_outside_dimension_queue_for_global
     ):
         _, _, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None, model="model",
         )
 
     assert len(usage["raw_usage"]["semantic_ledger_audit"]["accepted"]) == 1
     assert usage["raw_usage"]["semantic_ledger_audit"]["rejected"] == []
-    assert usage["raw_usage"]["semantic_ledger_audit"]["outside_dimension_queue"] == [{
-        "reason": "derived_semantic_fact_outside_dimension_queue_accepted",
-        "group_id_a": "view-001",
-        "group_id_b": "view-002",
-    }]
     trace = usage["raw_usage"]
-    assert trace["rendered_page_image_count"] == 1
-    assert trace["registry_crop_image_count"] == 0
-    assert trace["registry_crop_image_bytes"] == 0
-    assert trace["page_evidence_inventory_characters"] > 0
-    assert trace["fusion_page_profile_characters"] == 0
-    assert trace["v5_9_proposal"]["context_characters"] > 0
+    assert trace["semantic_ledger_audit"]["outside_dimension_queue"] == []
+    assert trace["dimension_graph_audit"]["v6_67_review_same_page_queue"]["required_same_page_pair_count"] == 1
+    assert trace["island_verification"]["calls"][0]["image_count"] == 1
+    assert trace["island_verification"]["calls"][0]["context_characters"] > 0
+    assert trace["island_verification"]["verification_calls"] == []
     assert trace["v5_9_review"]["context_characters"] > 0
-    assert trace["candidate_pair_queue_audit"]["selected_candidate_count"] == (
-        trace["candidate_pair_queue_count"]
-    )
 
 
 def test_visual_registry_materializes_view_package_from_immutable_source_fact():
@@ -2634,11 +1092,11 @@ def test_visual_registry_materializes_view_package_from_immutable_source_fact():
                 "request_finished_at": "2026-10-16T00:00:01+00:00",
             }),
         ),
-        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload)),
+        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload,scale=False)),
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=ocr_package, model="model",
+            page_images=[image((2400,1800))], regions=[], ocr_package=ocr_package, model="model",
         )
 
     package = usage["raw_usage"]["view_evidence_packages"][0]
@@ -2668,7 +1126,7 @@ def test_visual_registry_retains_visual_island_without_source_text():
             },
             {
                 "group_id": "empty", "page_number": 1, "location_hint": "right",
-                "visual_description": "apparent section", "representation_kind": "section",
+                "visual_description": "apparent side view", "representation_kind": "side_elevation",
                 "bbox": {
                     "top_left_x": 60, "top_left_y": 0,
                     "bottom_right_x": 100, "bottom_right_y": 50,
@@ -2691,11 +1149,11 @@ def test_visual_registry_retains_visual_island_without_source_text():
                 "request_finished_at": "2026-10-16T00:00:01+00:00",
             }),
         ),
-        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload)),
+        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload,scale=False)),
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=ocr_package, model="model",
+            page_images=[image((2400,1800))], regions=[], ocr_package=ocr_package, model="model",
         )
 
     raw_usage = usage["raw_usage"]
@@ -2754,7 +1212,7 @@ def test_integrated_visual_registry_uses_two_literal_overall_dimensions_to_merge
     ):
         visual_map, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None, model="model",
         )
 
     assert [group["group_id"] for group in visual_map["visual_groups"]] == [
@@ -2777,7 +1235,7 @@ def test_integrated_visual_registry_keeps_upload_actionable_when_dimension_index
     payload = _visual_registry_payload({
         "visual_groups": [
             {"group_id": "left", "page_number": 1, "location_hint": "left", "visual_description": "cabinet elevation", "representation_kind": "elevation"},
-            {"group_id": "right", "page_number": 1, "location_hint": "right", "visual_description": "cabinet section", "representation_kind": "section"},
+            {"group_id": "right", "page_number": 1, "location_hint": "right", "visual_description": "cabinet side", "representation_kind": "side_elevation"},
         ],
         "objects": [{
             "component_anchor_group_id": "left", "transport_label": "N56",
@@ -2812,7 +1270,7 @@ def test_integrated_visual_registry_keeps_upload_actionable_when_dimension_index
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None, model="model",
         )
 
     assert [item["visual_group_ids"] for item in registry["objects"]] == [
@@ -2857,7 +1315,7 @@ def test_integrated_visual_registry_keeps_title_code_as_label_but_not_graph_edge
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package={"pages": [{
+            page_images=[image((2400,1800))], regions=[], ocr_package={"pages": [{
                 "page_number": 1,
                 "blocks": [{"type": "table", "content": "<table>DRAWING NAME N57</table>"}],
             }]}, model="model",
@@ -2905,7 +1363,7 @@ def test_integrated_visual_registry_does_not_accept_model_package_metadata():
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None, model="model",
         )
     assert [item["transport_label"] for item in registry["objects"]] == ["Unlabelled"]
     assert usage["raw_usage"]["registry_metadata_fallback_object_ids"] == ["object-001"]
@@ -2916,7 +1374,7 @@ def test_integrated_visual_registry_keeps_unproved_group_as_review_fallback():
     payload = {
         "visual_groups": [
             {"group_id": "view_a", "page_number": 1, "location_hint": "left", "visual_description": "cabinet elevation", "representation_kind": "elevation"},
-            {"group_id": "view_b", "page_number": 1, "location_hint": "right", "visual_description": "cabinet section", "representation_kind": "section"},
+            {"group_id": "view_b", "page_number": 1, "location_hint": "right", "visual_description": "cabinet side", "representation_kind": "side_elevation"},
         ],
         "objects": [{
             "component_anchor_group_id": "view_a", "transport_label": "N76B",
@@ -2941,7 +1399,7 @@ def test_integrated_visual_registry_keeps_unproved_group_as_review_fallback():
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None, model="model",
         )
     assert [item["visual_group_ids"] for item in registry["objects"]] == [
         ["view-001"], ["view-002"],
@@ -2955,67 +1413,6 @@ def test_integrated_visual_registry_keeps_unproved_group_as_review_fallback():
     assert usage["raw_usage"]["registry_metadata_audit"]["fallback_component_anchor_group_ids"] == [
         "view-001", "view-002",
     ]
-
-
-def test_registry_uses_the_same_atomic_visual_group_contract_for_all_models():
-    payload = {
-        "visual_groups": [{
-            "group_id": "view_a", "page_number": 1, "location_hint": "left",
-            "visual_description": "one cabinet", "representation_kind": "perspective",
-        }],
-        "objects": [{
-            "component_anchor_group_id": "view_a", "transport_label": "Object 1",
-            "quantity": 1, "quantity_explicit": False, "identity_pages": [1],
-            "visual_identity": "one cabinet",
-            "boundary_basis": "one complete product",
-        }],
-        "merge_proofs": [],
-        "page_coverage": [{
-            "page_number": 1, "component_anchor_group_ids": ["view_a"],
-            "evidence_reason": "cabinet view",
-        }],
-    }
-    prompts: list[str] = []
-
-    def fake_system_content(*, prompt):
-        prompts.append(prompt)
-        return prompt
-
-    with (
-        patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
-        patch(
-            "agents.anthropic_adapter.create_claude_message_streamed",
-            return_value=(_Response(), {
-                "request_started_at": "2026-10-16T00:00:00+00:00",
-                "request_finished_at": "2026-10-16T00:00:01+00:00",
-            }),
-        ),
-        patch(
-            "agents.anthropic_adapter.extract_text_from_claude_response",
-            side_effect=(
-                _visual_registry_response_sequence(payload)
-                + _visual_registry_response_sequence(payload)
-            ),
-        ),
-        patch("agents.anthropic_adapter.build_detection_system_content", side_effect=fake_system_content),
-    ):
-        _, _, haiku_usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None,
-            model=DEFAULT_CLAUDE_DETECTION_MODEL,
-        )
-        _, _, sonnet_usage = run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None,
-            model="claude-sonnet-4-6",
-        )
-
-    assert haiku_usage["prompt_version"] == DETECTION_V842_SAFE_NON_RENDER_DECISION_PROMPT_VERSION
-    assert sonnet_usage["prompt_version"] == DETECTION_V842_SAFE_NON_RENDER_DECISION_PROMPT_VERSION
-    assert prompts[0] == prompts[2]
-    assert prompts[1] == prompts[3]
-    assert prompts[0] != prompts[1]
-    assert "related_group_ids" not in prompts[0]
 
 
 def test_integrated_visual_registry_derives_missing_page_coverage_from_graph():
@@ -3047,11 +1444,11 @@ def test_integrated_visual_registry_derives_missing_page_coverage_from_graph():
                 "request_finished_at": "2026-10-16T00:00:01+00:00",
             }),
         ),
-        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload)),
+        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload,pages=2)),
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"one", b"two"], regions=[], ocr_package=None, model="model",
+            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None, model="model",
         )
 
     assert registry["objects"][0]["estimation_evidence_pages"] == [1]
@@ -3095,7 +1492,7 @@ def test_integrated_visual_registry_excludes_non_object_pages_from_estimation_ev
     ):
         _, registry, _ = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"cover", b"drawing"], regions=[], ocr_package=None, model="model",
+            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None, model="model",
         )
 
     assert registry["objects"][0]["visual_group_ids"] == ["view-001"]
@@ -3155,17 +1552,17 @@ def test_integrated_visual_registry_discards_document_context_before_pair_ledger
     ):
         visual_map, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"plan", b"elevation"], regions=[], ocr_package=None, model="model",
+            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None, model="model",
         )
 
     assert [group["page_number"] for group in visual_map["visual_groups"]] == [2]
     assert registry["objects"][0]["visual_group_ids"] == ["view-001"]
     assert usage["raw_usage"]["classification_decisions"][0] == {
-        "group_id": "generic-plan",
+        "group_id": "sheet-1-view-1",
         "page_number": 1,
         "evidence_class": "document_context",
         "representation_kind": "floor_plan",
-        "classification_reason": "Generic page context is not object-specific Evidence.",
+        "classification_reason": "Document Context / floor_plan",
     }
 
 
@@ -3197,7 +1594,7 @@ def test_integrated_visual_registry_accepts_document_only_upload_without_object_
     ):
         visual_map, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="cover.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"cover"], regions=[], ocr_package=None, model="model",
+            page_images=[image((2400,1800))], regions=[], ocr_package=None, model="model",
         )
 
     assert visual_map == {"visual_groups": []}
@@ -3251,7 +1648,7 @@ def test_integrated_visual_registry_reconciles_missing_object_on_only_page():
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None, model="model",
         )
 
     assert [item["estimation_evidence_pages"] for item in registry["objects"]] == [[1], [1]]
@@ -3296,11 +1693,11 @@ def test_integrated_visual_registry_keeps_valid_graph_when_page_coverage_is_inco
                 "request_finished_at": "2026-10-16T00:00:01+00:00",
             }),
         ),
-        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload)),
+        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload,pages=2)),
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"one", b"two"], regions=[], ocr_package=None, model="model",
+            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None, model="model",
         )
 
     assert registry["objects"][0]["estimation_evidence_pages"] == [1]
@@ -3327,15 +1724,15 @@ def test_integrated_visual_registry_json_failure_carries_transport_diagnostics()
     ):
         run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None, model="model",
         )
 
     event = raised.value.usage_event
     assert event["status"] == "failed"
-    assert event["raw_usage"]["validation_stage"] == "v5_9_proposal_json"
+    assert event["raw_usage"]["validation_stage"] == "discovery"
     assert event["raw_usage"]["response_character_count"] == len(raw_text)
     assert event["raw_usage"]["response_text_sha256"]
-    assert event["raw_usage"]["max_tokens"] == 8192
+    assert event["raw_usage"]["max_tokens"] == 16384
     assert event["raw_usage"]["raw_response_persisted"] is False
     assert event["raw_usage"]["top_level_sections_started"] == [
         "visual_groups", "classifications",
@@ -3344,7 +1741,7 @@ def test_integrated_visual_registry_json_failure_carries_transport_diagnostics()
     assert event["raw_usage"]["terminal_json_property_key"] == "classification_reason"
     assert event["raw_usage"]["terminal_response_ends_inside_string"] is True
     assert event["raw_usage"]["output_token_budget_utilization_percent"] > 0
-    create_message.assert_called_once()
+    assert create_message.call_count==2
 
 
 def test_integrated_visual_registry_allows_one_physical_page_for_multiple_components():
@@ -3387,13 +1784,17 @@ def test_integrated_visual_registry_allows_one_physical_page_for_multiple_compon
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None, model="model",
         )
 
     assert [item["object_id"] for item in registry["objects"]] == [
         "object-001", "object-002",
     ]
-    assert usage["raw_usage"]["registry_decision_audit"] == _visual_registry_payload(payload)
+    audit = usage["raw_usage"]["registry_decision_audit"]
+    ids = {group["group_id"] for group in audit["visual_groups"]}
+    assert ids == {"sheet-1-view-1","sheet-1-view-2"}
+    assert {c["group_id"] for c in audit["classifications"] if c["evidence_class"]=="object_evidence"} == ids
+    assert [r["core_bbox"] for r in audit["visual_groups"]] == [r["core_bbox"] for r in _visual_registry_payload(payload)["visual_groups"]]
 
 
 def test_file_review_run_keeps_partner_and_client_roles_separate():
@@ -3985,3 +2386,54 @@ def test_v667_same_page_membership_queue_is_complete_only_for_retained_object_ev
     assert audit["basis"] == "post_discovery_retained_object_evidence"
     assert audit["counts_by_page"] == {"1": 3, "2": 1}
     assert audit["required_same_page_pair_count"] == 3
+
+
+def _run_island_membership(types):
+    from island_fixture import card, sheet, image, mock_response
+    from agents import anthropic_adapter as aa
+    captured=[]
+    def stream(client,**request):
+        fields=request["output_config"]["format"]["schema"]["properties"]
+        captured.append(tuple(fields))
+        value={k:[] for k in fields}
+        if "sheets" in fields:
+            value["sheets"]=[sheet(*(card(t,b=(10+100*i,10,100+100*i,80)) for i,t in enumerate(types)))]
+            if "drawing_scale" in fields:
+                value["drawing_scale"]="mm"
+        return mock_response(value, request["model"])
+    hooks=aa.DetectionRegistryHooks(stream,aa.normalize_detection_visual_map_group_ids,
+        aa.compile_detection_v5_semantic_facts,aa.compile_detection_v5_merge_edges,
+        lambda **kw:5000,membership_inventory=lambda *args:None)
+    with patch.object(aa,'get_anthropic_client',return_value=object()):
+        _,registry,usage=aa.run_anthropic_detection_visual_registry_agent(
+            file_name="drawing.pdf",company_id="001",file_bytes=b"pdf",page_images=[image()],
+            regions=[],ocr_package={},model="claude-sonnet-4-6",review_hooks=hooks)
+    return captured,registry,usage["raw_usage"]
+
+def test_membership_compares_every_same_sheet_pair_independently_of_grouping():
+    from itertools import combinations
+    calls,registry,report=_run_island_membership(["front_elevation","rear_elevation","top_view"])
+    assert len(calls)==2
+    assert len(registry["objects"])==3
+    queue=report["dimension_graph_audit"]["v6_67_review_same_page_queue"]
+    pairs=[(r["group_id_a"],r["group_id_b"]) for r in queue["required_same_page_pairs"]]
+    assert len(pairs)==queue["required_same_page_pair_count"]==3
+    assert set(pairs)==set(combinations(sorted(report["membership_view_labels"]),2))
+
+
+def test_isometric_membership_uses_primary_attachment_without_extra_requests():
+    calls,registry,report=_run_island_membership(["front_elevation","technical_3d"])
+    assert len(calls)==2
+    assert len(report["membership_view_labels"])==2
+    assert "presentation_render_decisions" not in calls[-1]
+    assert len(registry["objects"])==2
+    assert report["excluded_presentation_render_group_ids"]==[]
+
+
+@pytest.mark.parametrize("kind",["render","photograph"])
+def test_presentation_render_without_technical_match_never_creates_registry_object(kind):
+    calls,registry,report=_run_island_membership([kind])
+    assert len(calls)==2
+    assert registry["objects"]==[]
+    assert report["excluded_presentation_render_group_ids"]==["view-001"]
+    assert report["island_verification"]["islands"]["sheet-1-view-1"]["role"]=="Supporting Evidence"

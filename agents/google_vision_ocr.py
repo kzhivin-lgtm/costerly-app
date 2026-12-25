@@ -22,8 +22,7 @@ def inline_size(data):
 def read_image(data, key, post=httpx.post):
     if not key:
         raise ValueError("missing_google_vision_key")
-    from agents.detection_version import DETECTION_13
-    if (inline_size(data) if DETECTION_13 else len(data) * 4 // 3 + 1024) > 10_000_000:
+    if (inline_size(data) > 10000000):
         raise ValueError("vision_inline_size_limit")
     response = post(ENDPOINT, headers={"X-Goog-Api-Key": key}, timeout=35,
                     json=_body(data))
@@ -36,7 +35,6 @@ def read_image(data, key, post=httpx.post):
 
 def words(response):
     """Pixel vertices may omit zero-valued coordinates, but a missing polygon stays unknown."""
-    from agents.detection_version import DETECTION_13
     paragraph_number = 0
     for page in response.get("fullTextAnnotation", {}).get("pages", []):
         for block in page.get("blocks", []):
@@ -47,7 +45,7 @@ def words(response):
                     polygon = [(v.get("x", 0), v.get("y", 0)) for v in vertices] if len(vertices) == 4 else []
                     yield {"text": "".join(s.get("text", "") for s in word.get("symbols", [])),
                            **({"paragraph": paragraph_number, "reading_size": (page.get("width"), page.get("height"))}
-                              if DETECTION_13 and page.get("width") and page.get("height") else {}),
+                              if (page.get('width') and page.get('height')) else {}),
                            "polygon": polygon, "confidence": word.get("confidence")}
 
 
@@ -68,8 +66,7 @@ def caption_lines(response):
                         continue
                     if len(line) > 1:
                         reading = " ".join("".join(c.get("text","") for c in w["symbols"]) for w in line)
-                        from agents.detection_version import DETECTION_13
-                        if any(c.isalpha() or (DETECTION_13 and c.isnumeric()) for c in reading):
+                        if (any((c.isalpha() or c.isnumeric() for c in reading))):
                             polys = [w.get("boundingBox",{}).get("vertices",[]) for w in line]
                             polygon = []
                             if all(len(poly)==4 for poly in polys):
@@ -77,7 +74,7 @@ def caption_lines(response):
                                 ys = [v.get("y",0) for poly in polys for v in poly]
                                 polygon = [(min(xs),min(ys)),(max(xs),min(ys)),(max(xs),max(ys)),(min(xs),max(ys))]
                             yield {"text":reading, "polygon":polygon,"confidence":None,
-                                   **({"derived_line":True} if DETECTION_13 else {})}
+                                   **(({'derived_line': True}))}
                     line = []
 
 

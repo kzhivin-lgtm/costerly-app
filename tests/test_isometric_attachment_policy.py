@@ -8,7 +8,6 @@ from agents.anthropic_adapter import (
     build_detection_presentation_render_edges,
     attach_detection_v711_presentation_render_components,
     review_detection_unattached_renders_on_same_sheet,
-    _v8411_discovery_technical_counts,
 )
 from agents.schemas.detection_registry_schema import (
     partition_detection_presentation_render_components, project_attachment_only_hypotheses,
@@ -86,9 +85,12 @@ def test_two_objects_keep_their_own_isometrics_and_ambiguous_double_attachment_i
             [*decisions, decision("ia", "b")], visual_groups=groups, group_id_mapping={})
 
 
-def test_discovery_still_counts_the_isometric_as_a_technical_island():
-    groups = [group("iso", "isometric_technical")]
-    assert _v8411_discovery_technical_counts({"visual_groups": groups, "classifications": []}) == {1: 1}
+def test_discovery_counts_technical_3d_as_product_view():
+    from agents.island_inventory import role
+    assert role({"t":"technical_3d"})=="Product View"
+    assert role({"t":"technical_3d","mods":["detail"]})=="Supporting Evidence"
+
+
 
 
 def test_real_render_attachment_behavior_is_preserved():

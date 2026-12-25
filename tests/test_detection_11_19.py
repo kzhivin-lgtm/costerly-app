@@ -1,72 +1,94 @@
-"""Same sheet Membership with a rejected grammar. Offline provider stub."""
-import json
-from itertools import combinations
-from types import SimpleNamespace
+"""Same-page queue delivery across the verified Discovery handoff. Offline only."""
 
+from functools import partial
+from itertools import combinations
 import pytest
 
 from agents import anthropic_adapter as adapter
-from observability.runtime import MembershipRequestRejected
-
-ERROR = "The compiled grammar is too large, which would cause performance issues."
-
-
-def exercise(monkeypatch, n, calls, rejection=ERROR, flaw=None):
-    views = {f"G{i}":f"alias{i}" for i in range(n)}
-    pairs = list(combinations(views, 2))
-    image = dict(type="image", source={})
-    def stream(client, **kw):
-        assert kw["membership_stage"] == "same_sheet"
-        content = kw["messages"][0]["content"]
-        assert content[0] is image
-        schema = kw["output_config"]["format"]["schema"]
-        keys = schema["required"]
-        calls.append(keys)
-        assert list(schema["properties"]) == keys
-        assert content[-1]["text"].splitlines()[1:] == [
-            " ".join([key, *(views[i] for i in pairs[int(key[1:])-1])]) for key in keys]
-        if rejection and (len(keys) > 6 or n == 4):
-            raise MembershipRequestRejected(rejection,dict(http_status=400,stage="same_sheet"),schema)
-        rows = {k:dict(decision="different",observation=k) for k in reversed(keys)}
-        if flaw and keys[0]=="Q007":
-            if flaw=="missing":del rows[keys[-1]]
-            if flaw=="foreign":rows["Q999"]=rows[keys[0]]
-            if flaw=="empty":rows[keys[0]]["observation"]=""
-        text = json.dumps(rows)
-        return SimpleNamespace(content=[SimpleNamespace(type="text",text=text)],
-                               usage=SimpleNamespace(input_tokens=10,output_tokens=3)),dict(request_finished_at="done")
-    monkeypatch.setattr(adapter,"create_claude_message_streamed",stream)
-    return adapter.run_detection_same_sheet_review(None,model="claude-sonnet-4-6",required_pairs=pairs,
-        aliases=views,review_content=[image,{}],image_count=1,image_bytes=9)
+from agents import detection_ordinary_membership as membership
+from agents.island_discovery import REVIEW_MODEL
+from island_fixture import card, sheet, image, mock_response
 
 
-@pytest.mark.parametrize("n,total,count", [(5,10,2),(8,28,5),(9,36,6)])
-def test_only_failed_pair_review_is_bounded(monkeypatch,n,total,count):
+@pytest.mark.parametrize("count,expected", [(4, [6]), (5, [4, 6]), (8, [4, 6, 6, 6, 6]), (9, [6] * 6)])
+@pytest.mark.parametrize("fault", [None, "missing", "foreign", "empty", "rejected"])
+def test_bounded_same_page_questions_keep_every_issued_pair(monkeypatch, count, expected, fault):
     calls = []
-    result = exercise(monkeypatch,n,calls)
-    assert result["status"]=="complete"
-    assert len(calls)==1+count and max(map(len,calls[1:]))<=6
-    assert sorted(sum(calls[1:],[]))==calls[0]
-    assert [r["observation"] for r in result["decisions"]]==calls[0]
-    assert [(r["group_id_a"], r["group_id_b"]) for r in result["decisions"]]==list(combinations([f"G{i}" for i in range(n)],2))
-    assert sum(row["input_tokens"] for row in result["providers"])==10*count
+    issued = []
+    steps = []
 
+    def focused(usage, views, canonical, queue, components):
+        pairs = list(combinations(sorted(views), 2))
+        issued.extend(pairs)
+        return {1: dict.fromkeys(pairs, "check")}
 
-def test_success_uses_original_single_request(monkeypatch):
-    calls=[]
-    result=exercise(monkeypatch,9,calls,None)
-    assert len(calls)==1 and len(result["decisions"])==36 and result["provider"]["input_tokens"]==10
+    def stream(client, **kwargs):
+        schema = kwargs["output_config"]["format"]["schema"]
+        fields = schema["properties"]
+        if "sheets" in fields:
+            steps.append("discovery")
+            answer = dict(
+                sheets=[sheet(*(card(b=(10 + i * 40, 25, 42 + i * 40, 90)) for i in range(count)))]
+            )
+            if "drawing_scale" in fields:
+                answer["drawing_scale"] = "mm"
+        elif "object_hypotheses" in fields:
+            steps.append("group")
+            answer = {k: [] for k in fields}
+            if "standalone_view_ids" in fields:
+                answer["standalone_view_ids"] = [f"V7-{i + 1:03d}" for i in range(count)]
+        else:
+            assert all(k.startswith("P") for k in fields)
+            assert set(fields) == set(schema["required"])
+            calls.append(len(fields))
+            if fault == "rejected":
+                raise adapter.MembershipRequestRejected(
+                    "invalid grammar", dict(http_status=400, stage="focused"), schema
+                )
+            answer = {
+                k: dict(verdict="different", both_visible=True, topology="Different outlines", geometry="")
+                for k in reversed(fields)
+            }
+            if fault == "missing":
+                del answer["P1"]
+            if fault == "foreign":
+                answer["P999"] = answer.pop("P1")
+            if fault == "empty":
+                answer["P1"] = {}
+        return mock_response(answer, kwargs["model"])
 
-
-@pytest.mark.parametrize("n,error",[(8,"invalid media"),(4,ERROR)])
-def test_unrelated_error_and_already_small_are_not_retried(monkeypatch,n,error):
-    calls=[]
-    with pytest.raises(MembershipRequestRejected):
-        exercise(monkeypatch,n,calls,error)
-    assert len(calls)==1
-
-
-@pytest.mark.parametrize("flaw",["missing","foreign","empty"])
-def test_partial_or_foreign_answer_never_becomes_a_decision(monkeypatch,flaw):
-    result=exercise(monkeypatch,8,[],flaw=flaw)
-    assert result["status"]=="invalid" and not result["decisions"]
+    monkeypatch.setattr(adapter, "get_secret", lambda k, default=None: default)
+    monkeypatch.setattr(adapter, "get_anthropic_client", lambda: object())
+    monkeypatch.setattr(adapter, "create_claude_message_streamed", stream)
+    # Force every pair to be eligible here. Ranking is covered separately.
+    monkeypatch.setattr(membership, "focused_page_questions", focused)
+    monkeypatch.setattr(
+        "agents.detection_membership_v11.targeted_questions", lambda questions, *args: (questions, [])
+    )
+    data = image()
+    package = dict(pages=[dict(page_number=1, dimensions=dict(width=400, height=300))], evidence={})
+    run = partial(
+        adapter.run_anthropic_detection_visual_registry_agent,
+        file_name="sheet.png",
+        company_id="c",
+        file_bytes=data,
+        page_images=[data],
+        regions=[],
+        ocr_package=package,
+        model=REVIEW_MODEL,
+        verified_inventory={},
+    )
+    _, registry, event = membership.run_ordinary_membership(
+        run, file_bytes=data, ocr_package=package, stage_callback=None
+    )
+    results = event["raw_usage"]["ordinary_haiku_membership_recovery"]["focused_decisions"]
+    assert steps.count("discovery") == 1
+    assert len(registry["objects"]) == count
+    assert sorted(calls) == expected
+    assert len(issued) == count * (count - 1) // 2
+    assert sorted(tuple(row["views"]) for row in results) == sorted(issued)
+    completed = sum(row["status"] == "answered" for row in results)
+    if fault:
+        assert completed < len(issued)
+    else:
+        assert completed == len(issued)

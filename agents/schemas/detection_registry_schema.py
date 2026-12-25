@@ -58,10 +58,6 @@ SEMANTIC_PAIRWISE_EVIDENCE_TYPES = frozenset({
     "explicit_document_relation", "dimension_transform", "matching_topology",
     "unique_geometry", "direct_shared_structure",
 })
-SOURCE_DEGRADED_VISUAL_SEMANTIC_EVIDENCE_TYPES = frozenset({
-    *SEMANTIC_PAIRWISE_EVIDENCE_TYPES,
-    "visual_dimension_similarity",
-})
 PRESENTATION_RENDER_REPRESENTATION_KIND = "presentation_render"
 ATTACHMENT_ONLY_REPRESENTATION_KINDS = frozenset({
     PRESENTATION_RENDER_REPRESENTATION_KIND, "isometric_technical",
@@ -1703,15 +1699,8 @@ def compile_detection_v5_object_hypotheses(
     hypotheses: object,
     *,
     visual_groups: list[dict[str, Any]],
-    allow_star_overlaps: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Validate multi-View hypotheses, retaining only bounded star overlaps.
-
-    The default remains the historical exclusive-ownership contract. V8.4.7
-    enables the alternative only for the Ada Membership route: hypotheses may
-    share a View when every overlapping hypothesis has one common anchor View.
-    A chain such as AB, BC, CD stays excluded because it has no single anchor.
-    """
+    """Accept only hypotheses with exclusive view ownership."""
     object_group_ids = {
         str(group.get("group_id") or "") for group in visual_groups
         if group.get("evidence_class") == "object_evidence"
@@ -1720,90 +1709,6 @@ def compile_detection_v5_object_hypotheses(
     rejected: list[dict[str, Any]] = []
     if not isinstance(hypotheses, list):
         return [], {"accepted": [], "rejected": [{"reason": "object_hypotheses_not_list"}]}
-    if allow_star_overlaps:
-        candidates: list[dict[str, Any]] = []
-        for index, raw in enumerate(hypotheses):
-            if not isinstance(raw, dict) or set(raw) != {"group_ids", "hypothesis_reason", "evidence"}:
-                rejected.append({"index": index, "reason": "object_hypothesis_fields_invalid"})
-                continue
-            group_ids = sorted({str(group_id or "") for group_id in raw["group_ids"]}) if isinstance(raw["group_ids"], list) else []
-            reason = str(raw["hypothesis_reason"] or "").strip()
-            evidence = raw["evidence"] if isinstance(raw["evidence"], list) else []
-            if len(group_ids) < 2 or not reason or not evidence or not set(group_ids).issubset(object_group_ids):
-                rejected.append({"index": index, "reason": "object_hypothesis_members_invalid"})
-                continue
-            candidates.append({
-                "index": index,
-                "group_ids": group_ids,
-                "hypothesis_reason": reason,
-                "evidence": evidence,
-            })
-
-        parent = {row["index"]: row["index"] for row in candidates}
-
-        def root(index: int) -> int:
-            while parent[index] != index:
-                parent[index] = parent[parent[index]]
-                index = parent[index]
-            return index
-
-        for offset, left in enumerate(candidates):
-            left_groups = set(left["group_ids"])
-            for right in candidates[offset + 1:]:
-                if left_groups.intersection(right["group_ids"]):
-                    parent[root(right["index"])] = root(left["index"])
-
-        clusters: dict[int, list[dict[str, Any]]] = {}
-        for row in candidates:
-            clusters.setdefault(root(row["index"]), []).append(row)
-        claimed: set[str] = set()
-        star_overlap_components: list[dict[str, Any]] = []
-        for rows in sorted(clusters.values(), key=lambda items: min(item["index"] for item in items)):
-            rows = sorted(rows, key=lambda item: item["index"])
-            shared_anchor_group_ids = sorted(set.intersection(
-                *(set(row["group_ids"]) for row in rows)
-            ))
-            if len(rows) == 1 or shared_anchor_group_ids:
-                accepted.extend({
-                    "group_ids": row["group_ids"],
-                    "hypothesis_reason": row["hypothesis_reason"],
-                    "evidence": row["evidence"],
-                } for row in rows)
-                claimed.update(
-                    group_id for row in rows for group_id in row["group_ids"]
-                )
-                if len(rows) > 1:
-                    star_overlap_components.append({
-                        "hypothesis_indexes": [row["index"] for row in rows],
-                        "shared_anchor_group_ids": shared_anchor_group_ids,
-                        "group_ids": sorted({
-                            group_id for row in rows for group_id in row["group_ids"]
-                        }),
-                    })
-                continue
-            # Preserve historical first-valid-hypothesis behaviour for an
-            # ambiguous overlap that is not a permitted star.
-            for row in rows:
-                overlap = sorted(set(row["group_ids"]).intersection(claimed))
-                if overlap:
-                    rejected.append({
-                        "index": row["index"],
-                        "reason": "object_hypothesis_overlap_not_star_shaped",
-                        "group_ids": overlap,
-                    })
-                    continue
-                claimed.update(row["group_ids"])
-                accepted.append({
-                    "group_ids": row["group_ids"],
-                    "hypothesis_reason": row["hypothesis_reason"],
-                    "evidence": row["evidence"],
-                })
-        return accepted, {
-            "accepted": accepted,
-            "rejected": rejected,
-            "star_overlap_components": star_overlap_components,
-        }
-
     claimed: set[str] = set()
     for index, raw in enumerate(hypotheses):
         if not isinstance(raw, dict) or set(raw) != {"group_ids", "hypothesis_reason", "evidence"}:

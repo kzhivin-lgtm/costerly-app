@@ -17,7 +17,6 @@ def test_production_dependencies_are_exactly_pinned() -> None:
     assert project["project"]["requires-python"] == ">=3.13,<3.14"
     assert project["project"]["dependencies"] == ['anthropic==0.111.0',
      'cryptography==49.0.0',
-     'huggingface-hub==2.3.0',
      'httpx==0.28.1',
      'onnxruntime==1.23.2',
      'openpyxl==3.1.5',
@@ -28,16 +27,8 @@ def test_production_dependencies_are_exactly_pinned() -> None:
      'pymupdf==1.28.2',
      'rapidocr==3.10.0',
      'streamlit==1.64.0',
-     'supabase==2.31.0',
-     'torch==2.11.0',
-     'transformers==5.20.2']
-    assert project["tool"]["uv"]["package"] is False
-    assert project["tool"]["uv"]["sources"]["torch"] == {"index": "pytorch-cpu"}
-    assert project["tool"]["uv"]["index"] == [{
-        "name": "pytorch-cpu",
-        "url": "https://download.pytorch.org/whl/cpu",
-        "explicit": True,
-    }]
+     'supabase==2.31.0']
+    assert project["tool"]["uv"] == {"package": False}
 
 
 def test_railway_model_artifact_is_before_application_source() -> None:
@@ -51,9 +42,9 @@ def test_railway_model_artifact_is_before_application_source() -> None:
     }
     assert "python:3.13.15-slim-bookworm" in dockerfile
     assert "ghcr.io/astral-sh/uv:0.13.5" in dockerfile
-    assert "DETECTION_VISUAL_EMBEDDING_MODEL_DIR=/opt/costerly-models/dinov2-small" in dockerfile
+    assert "DETECTION_COORDINATE_OCR_MODEL_DIR=/opt/costerly-models/detection-ocr" in dockerfile
     assert "uv sync --locked --no-dev --no-install-project" in dockerfile
-    assert "tools/prefetch_detection_visual_embedding.py" in dockerfile
-    assert dockerfile.index("tools/prefetch_detection_visual_embedding.py") < dockerfile.index("COPY . /app")
+    assert "agents/detection_coordinate_ocr.py" in dockerfile
+    assert dockerfile.index("agents/detection_coordinate_ocr.py") < dockerfile.index("COPY . /app")
     assert ".models" in dockerignore
     assert ".streamlit/secrets.toml" in dockerignore

@@ -5,9 +5,7 @@ from io import BytesIO
 from PIL import Image
 
 from agents.detection_agent import (
-    DEFAULT_CLAUDE_DETECTION_V4_MODEL,
     _build_v621_naming_source_crops,
-    _compile_confirmed_assembly_set_registry,
     _enforce_shared_track_door_system_quantity,
     _presentation_visual_map_with_backfilled_evidence,
     _build_v619_naming_annotated_pages,
@@ -25,7 +23,6 @@ from agents.anthropic_adapter import (
 )
 from agents.schemas.detection_schema import validate_detection_result
 from use_cases.rfq_processing import (
-    _normalize_run,
     _persist_detection_audit_before_file_review,
     process_uploaded_rfq,
 )
@@ -374,91 +371,6 @@ def test_registry_only_result_materializes_every_registry_package_without_handof
     assert validate_detection_result(result) == result
 
 
-def test_v626_confirmed_assembly_scope_compiles_one_document_wide_evidence_package():
-    registry = {"objects": [
-        {
-            "object_id": "object-001", "transport_label": "Door",
-            "quantity": 1, "quantity_explicit": False,
-            "identity_pages": [1], "estimation_evidence_pages": [1, 2],
-            "visual_group_ids": ["overview", "door-detail"],
-            "visual_identity": "door views", "boundary_basis": "proof graph",
-        },
-        {
-            "object_id": "object-002", "transport_label": "Shelving",
-            "quantity": 1, "quantity_explicit": False,
-            "identity_pages": [5], "estimation_evidence_pages": [5, 6],
-            "visual_group_ids": ["cabinet", "shelf-detail"],
-            "visual_identity": "shelving views", "boundary_basis": "proof graph",
-        },
-    ]}
-    visual_map = {"_registry_owned_evidence": [
-        {"group_id": "overview", "page_number": 1},
-        {"group_id": "door-detail", "page_number": 2},
-        {"group_id": "cabinet", "page_number": 5},
-        {"group_id": "shelf-detail", "page_number": 6},
-    ]}
-    scope = {
-        "decision": "assembly_set_candidate",
-        "root_group_ids": ["overview"],
-        "witnesses": [{"kind": "overview_detail_hierarchy"}],
-    }
-
-    compiled, audit = _compile_confirmed_assembly_set_registry(
-        registry, visual_map=visual_map, document_scope=scope, page_count=6,
-    )
-
-    assert audit["applied"] is True
-    assert audit["retained_visual_group_ids"] == [
-        "overview", "door-detail", "cabinet", "shelf-detail",
-    ]
-    assert compiled == {"objects": [{
-        "object_id": "object-001",
-        "transport_label": "Built-in joinery set",
-        "quantity": 1,
-        "quantity_explicit": False,
-        "identity_pages": [1],
-        "estimation_evidence_pages": [1, 2, 3, 4, 5, 6],
-        "visual_group_ids": ["overview", "door-detail", "cabinet", "shelf-detail"],
-        "visual_identity": (
-            "One confirmed built-in joinery assembly set with overview "
-            "and connected component evidence."
-        ),
-        "boundary_basis": (
-            "V6.26 confirmed document scope: cited overview/root views "
-            "and connected component witnesses. All Registry-owned "
-            "Islands and uploaded sheets are retained for Estimation."
-        ),
-    }]}
-    result = _registry_to_detection_result(
-        compiled, company_id="001", file_name="set.pdf", page_count=6,
-        visual_map=visual_map,
-    )
-    assert result["detected_objects"][0]["evidence_pages"] == "1,2,3,4,5,6"
-    assert validate_detection_result(result) == result
-
-
-def test_v626_keeps_original_registry_without_a_confirmed_scope():
-    registry = {"objects": [{
-        "object_id": "object-001", "transport_label": "Object 1",
-        "quantity": 1, "quantity_explicit": False, "identity_pages": [1],
-        "estimation_evidence_pages": [1], "visual_group_ids": ["view-001"],
-        "visual_identity": "one object", "boundary_basis": "one envelope",
-    }]}
-
-    compiled, audit = _compile_confirmed_assembly_set_registry(
-        registry,
-        visual_map={"_registry_owned_evidence": [{
-            "group_id": "view-001", "page_number": 1,
-        }]},
-        document_scope={"decision": "ordinary_object_set", "root_group_ids": []},
-        page_count=1,
-    )
-
-    assert compiled is registry
-    assert audit["applied"] is False
-    assert audit["reason"] == "document_scope_not_confirmed"
-
-
 def test_v616_registry_materializes_only_registry_owned_bbox_regions():
     registry = {"objects": [{
         "object_id": "object-001", "transport_label": "N57",
@@ -487,7 +399,7 @@ def test_v616_registry_materializes_only_registry_owned_bbox_regions():
     }
 
 
-def test_source_degraded_registry_backfills_preview_sidecar_only_after_registry_lock():
+def test_saved_registry_backfills_preview_sidecar_only_after_registry_lock():
     registry = {"objects": [{
         "object_id": "object-001", "visual_group_ids": ["native-001"],
     }]}
@@ -507,7 +419,7 @@ def test_source_degraded_registry_backfills_preview_sidecar_only_after_registry_
 
     assert audit == {
         "applied": True,
-        "reason": "source_degraded_presentation_backfill",
+        "reason": "saved_registry_presentation_backfill",
         "count": 1,
         "group_ids": ["native-001"],
     }
@@ -610,331 +522,17 @@ def test_v619_naming_uses_one_annotated_page_per_registry_island_page():
     assert first_page_labels == {"object-001", "object-002"}
 
 
-def test_v49_routes_default_registry_to_haiku_without_evidence_handoff():
-    registry = {"objects": [{
-        "object_id": "object-001", "transport_label": "Object 1",
-        "quantity": 1, "quantity_explicit": False, "identity_pages": [1],
-        "estimation_evidence_pages": [1], "visual_group_ids": ["view-001"],
-        "visual_identity": "one object", "boundary_basis": "one envelope",
-    }]}
-    registry_call: dict = {}
-
-    def capture_registry(**kwargs):
-        registry_call.update(kwargs)
-        return {"visual_groups": []}, registry, {
-            "event": "visual_registry",
-            "raw_usage": {"discovery_coverage_gaps": {"unresolved_pages": []}},
-        }
-
-    with (
-        patch("agents.detection_agent.get_secret", side_effect=lambda _name, default: default),
-        patch("agents.detection_agent.build_detection_registry_regions", return_value=[]) as regions_builder,
-        patch(
-            "agents.detection_agent.run_anthropic_detection_visual_registry_agent",
-            side_effect=capture_registry,
-        ),
-    ):
-        result = run_detection_agent(
-            file_name="drawing.pdf", company_id="001", file_bytes=b"pdf", page_images=[b"page", b"page"],
-            ocr_package={"evidence": {"text_blocks": [
-                {"page_number": 1, "text": "Cabinet", "bbox": {"top_left_x": 10, "top_left_y": 10, "bottom_right_x": 80, "bottom_right_y": 30}},
-                {"page_number": 1, "text": "Detail", "bbox": {"top_left_x": 400, "top_left_y": 400, "bottom_right_x": 480, "bottom_right_y": 420}},
-            ]}},
-        )
-
-    assert registry_call["model"] == DEFAULT_CLAUDE_DETECTION_V4_MODEL
-    assert registry_call["regions"] == []
-    assert registry_call["mistral_anchor_admission"] is False
-    regions_builder.assert_not_called()
-    assert len(result["_agent_usage_events"]) == 1
-    assert len(result["detected_objects"]) == 1
-    assert _normalize_run(result["rfq_run"])["detection_coverage_warning"] is None
-
-
-def test_v627_scope_scout_routes_single_assembly_candidate_to_haiku_registry():
-    registry = {"objects": [{
-        "object_id": "object-001", "transport_label": "Object 1",
-        "quantity": 1, "quantity_explicit": False, "identity_pages": [1],
-        "estimation_evidence_pages": [1], "visual_group_ids": ["view-001"],
-        "visual_identity": "one assembly", "boundary_basis": "one envelope",
-    }]}
-    registry_call: dict = {}
-
-    def capture_registry(**kwargs):
-        registry_call.update(kwargs)
-        return {"visual_groups": []}, registry, {"event": "visual_registry"}
-
-    def capture_scope_scout(**_kwargs):
-        return (
-            {
-                "classification": "single_assembly_candidate",
-                "evidence_pages": [1, 2],
-                "rationale": "overview followed by connected details",
-            },
-            {"event": "scope_scout"},
-        )
-
-    two_islands_page = {
-        "dimensions": {"width": 1000, "height": 1000},
-        "images": [
-            {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 400, "bottom_right_y": 400},
-            {"top_left_x": 500, "top_left_y": 0, "bottom_right_x": 900, "bottom_right_y": 400},
-        ],
-    }
-    with (
-        patch("agents.detection_agent.get_secret", side_effect=lambda _name, default: default),
-        patch(
-            "agents.detection_agent.assess_detection_source_capability",
-            return_value={"route_eligible": False, "route_reason": "ordinary", "page_count": 2},
-        ),
-        patch(
-            "agents.detection_agent.run_anthropic_detection_visual_registry_agent",
-            side_effect=capture_registry,
-        ),
-        patch(
-            "agents.detection_agent.run_anthropic_detection_v627_scope_scout",
-            side_effect=capture_scope_scout,
-        ),
-    ):
-        result = run_detection_agent(
-            file_name="stair.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"one", b"two"], ocr_package={
-                "pages": [two_islands_page, two_islands_page],
-                "evidence": {"text_blocks": [
-                    {"page_number": 1, "text": "overview", "bbox": {"top_left_x": 10, "top_left_y": 10, "bottom_right_x": 80, "bottom_right_y": 30}},
-                    {"page_number": 2, "text": "detail", "bbox": {"top_left_x": 10, "top_left_y": 10, "bottom_right_x": 80, "bottom_right_y": 30}},
-                ]},
-            },
-        )
-
-    assert registry_call["model"] == "claude-haiku-5-5"
-    assert registry_call["mistral_anchor_admission"] is False
-    route = result["_agent_usage_events"][1]["raw_usage"]["detection_v6_12_document_category"]
-    assert route["category"] == "assembly_set"
-    assert route["decision"] == "assembly_set_scope_scout"
-
-
-def test_v65_routes_adda_style_registry_to_sonnet_without_static_discovery_crops():
-    registry = {"objects": [{
-        "object_id": "object-001", "transport_label": "Object 1",
-        "quantity": 1, "quantity_explicit": False, "identity_pages": [1],
-        "estimation_evidence_pages": [1], "visual_group_ids": ["view-001"],
-        "visual_identity": "one object", "boundary_basis": "one envelope",
-    }]}
-    registry_call: dict = {}
-
-    def capture_registry(**kwargs):
-        registry_call.update(kwargs)
-        return {"visual_groups": []}, registry, {"event": "visual_registry"}
-
-    def capture_scope_scout(**_kwargs):
-        return (
-            {
-                "classification": "multi_object_risk",
-                "evidence_pages": [1],
-                "rationale": "two independent systems are shown",
-            },
-            {"event": "scope_scout"},
-        )
-
-    two_islands_page = {
-        "dimensions": {"width": 1000, "height": 1000},
-        "images": [
-            {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 400, "bottom_right_y": 400},
-            {"top_left_x": 500, "top_left_y": 0, "bottom_right_x": 900, "bottom_right_y": 400},
-        ],
-    }
-    with (
-        patch("agents.detection_agent.get_secret", side_effect=lambda _name, default: default),
-        patch(
-            "agents.detection_agent.build_detection_registry_regions",
-        ) as regions_builder,
-        patch(
-            "agents.detection_agent.run_anthropic_detection_visual_registry_agent",
-            side_effect=capture_registry,
-        ),
-        patch(
-            "agents.detection_agent.run_anthropic_detection_v627_scope_scout",
-            side_effect=capture_scope_scout,
-        ),
-    ):
-        result = run_detection_agent(
-            file_name="adda.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"one", b"two"], ocr_package={
-                "pages": [two_islands_page, two_islands_page],
-                "evidence": {"text_blocks": [
-                    {"page_number": 1, "text": "Object A", "bbox": {"top_left_x": 10, "top_left_y": 10, "bottom_right_x": 80, "bottom_right_y": 30}},
-                    {"page_number": 1, "text": "Object B", "bbox": {"top_left_x": 400, "top_left_y": 400, "bottom_right_x": 480, "bottom_right_y": 420}},
-                    {"page_number": 2, "text": "Object A", "bbox": {"top_left_x": 10, "top_left_y": 10, "bottom_right_x": 80, "bottom_right_y": 30}},
-                    {"page_number": 2, "text": "Object B", "bbox": {"top_left_x": 400, "top_left_y": 400, "bottom_right_x": 480, "bottom_right_y": 420}},
-                ]},
-            },
-        )
-
-    assert registry_call["model"] == "claude-sonnet-4-6"
-    assert registry_call["regions"] == []
-    assert registry_call["mistral_anchor_admission"] is True
-    regions_builder.assert_not_called()
-    assert len(result["_agent_usage_events"]) == 2
-
-
-def test_v629_sparse_native_graphics_preserve_adda_before_scope_scout():
-    registry = {"objects": [{
-        "object_id": "object-001", "transport_label": "Object 1",
-        "quantity": 1, "quantity_explicit": False, "identity_pages": [1],
-        "estimation_evidence_pages": [1], "visual_group_ids": ["view-001"],
-        "visual_identity": "one object", "boundary_basis": "one envelope",
-    }]}
-    registry_call: dict = {}
-
-    def capture_registry(**kwargs):
-        registry_call.update(kwargs)
-        return {"visual_groups": []}, registry, {"event": "visual_registry"}
-
-    two_islands_page = {
-        "dimensions": {"width": 1000, "height": 1000},
-        "images": [
-            {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 400, "bottom_right_y": 400},
-            {"top_left_x": 500, "top_left_y": 0, "bottom_right_x": 900, "bottom_right_y": 400},
-        ],
-    }
-    with (
-        patch("agents.detection_agent.get_secret", side_effect=lambda _name, default: default),
-        patch(
-            "agents.detection_agent.assess_detection_source_capability",
-            return_value={
-                "route_eligible": False,
-                "route_reason": "ordinary",
-                "page_count": 2,
-                "source_fact_count": 5,
-            },
-        ),
-        patch(
-            "agents.detection_agent.run_anthropic_detection_visual_registry_agent",
-            side_effect=capture_registry,
-        ),
-        patch(
-            "agents.detection_agent.run_anthropic_detection_v627_scope_scout",
-            side_effect=AssertionError("sparse native graphics must not call the scope scout"),
-        ),
-    ):
-        result = run_detection_agent(
-            file_name="graphic-pack.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"one", b"two"], ocr_package={
-                "pages": [two_islands_page, two_islands_page],
-                "evidence": {
-                    "graphic_regions": [
-                        {"source": "native_pdf_image_xobject"}
-                        for _ in range(24)
-                    ],
-                },
-            },
-        )
-
-    assert registry_call["model"] == "claude-sonnet-4-6"
-    assert registry_call["mistral_anchor_admission"] is True
-    route = result["_agent_usage_events"][0]["raw_usage"]["detection_v6_12_document_category"]
-    assert route["decision"] == "ada_boundary_risk_sparse_native_graphics"
-    assert "v6_29_sparse_native_graphics_preserve_ada" in route["reasons"]
-
-
-def test_v632_sparse_single_page_mistral_regions_preserve_adda_before_scope_scout():
-    registry = {"objects": [{
-        "object_id": "object-001", "transport_label": "Object 1",
-        "quantity": 1, "quantity_explicit": False, "identity_pages": [1],
-        "estimation_evidence_pages": [1], "visual_group_ids": ["view-001"],
-        "visual_identity": "one object", "boundary_basis": "one envelope",
-    }]}
-    registry_call: dict = {}
-
-    def capture_registry(**kwargs):
-        registry_call.update(kwargs)
-        return {"visual_groups": []}, registry, {"event": "visual_registry"}
-
-    blocks = [
-        {
-            "type": "image",
-            "top_left_x": 20 + index * 150,
-            "top_left_y": 20,
-            "bottom_right_x": 140 + index * 150,
-            "bottom_right_y": 260,
-        }
-        for index in range(6)
-    ]
-    with (
-        patch("agents.detection_agent.get_secret", side_effect=lambda _name, default: default),
-        patch(
-            "agents.detection_agent.assess_detection_source_capability",
-            return_value={
-                "route_eligible": False,
-                "route_reason": "ordinary",
-                "page_count": 1,
-                "source_fact_count": 16,
-            },
-        ),
-        patch(
-            "agents.detection_agent.run_anthropic_detection_visual_registry_agent",
-            side_effect=capture_registry,
-        ),
-        patch(
-            "agents.detection_agent.run_anthropic_detection_v627_scope_scout",
-            side_effect=AssertionError("V6.32 direct Ada route must not call the scope scout"),
-        ),
-    ):
-        result = run_detection_agent(
-            file_name="lev.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[b"page"], ocr_package={
-                "pages": [{"page_number": 1, "blocks": blocks}],
-                "evidence": {
-                    "page_profiles": [{"page_number": 1, "representation": "mixed"}],
-                },
-            },
-        )
-
-    assert registry_call["model"] == "claude-sonnet-4-6"
-    assert registry_call["mistral_anchor_admission"] is True
-    route = result["_agent_usage_events"][0]["raw_usage"]["detection_v6_12_document_category"]
-    assert route["decision"] == "ada_boundary_risk_single_page_mistral_graphics"
-    assert "v6_32_single_page_mistral_graphics_preserve_ada" in route["reasons"]
-    assert route["signals"]["v6_32_scope_scout"] == {
-        "classification": "not_run_single_page_mistral_graphics",
-    }
-
-
-def test_source_degraded_route_uses_v532_pairwise_structural_admission_audit_and_forces_the_base_model():
-    registry = {"objects": [{
-        "object_id": "object-001", "transport_label": "Object 1",
-        "quantity": 1, "quantity_explicit": False, "identity_pages": [1],
-        "estimation_evidence_pages": [1], "visual_group_ids": ["view-001"],
-        "visual_identity": "one visual object", "boundary_basis": "one envelope",
-    }]}
-    source_degraded_call: dict = {}
-
-    def capture_source_degraded(**kwargs):
-        source_degraded_call.update(kwargs)
-        return {"route": "v5_32", "registry": registry}, {"raw_usage": {}}
-
-    with (
-        patch("agents.detection_agent.get_secret", side_effect=lambda _name, default: default),
-        patch(
-            "agents.detection_agent.run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_audit",
-            side_effect=capture_source_degraded,
-        ),
-        patch(
-            "agents.detection_agent.run_anthropic_detection_visual_registry_agent",
-            side_effect=AssertionError("ordinary V5 must not run for source-degraded input"),
-        ),
-    ):
-        result = run_detection_agent(
-            file_name="scan.png", company_id="001", file_bytes=b"image",
-            page_images=[b"page"], ocr_package={"evidence": {"text_blocks": []}},
-        )
-
-    assert "post_discovery_view_crops" not in source_degraded_call
-    assert "component_only_partition_repair" not in source_degraded_call
-    assert source_degraded_call["model"] == DEFAULT_CLAUDE_DETECTION_V4_MODEL
-    assert result["detected_objects"][0]["object_id"] == "object-001"
-    assert result["_agent_usage_events"][0]["raw_usage"]["detection_v6_12_document_category"]["category"] == "source_degraded_visual"
+@pytest.mark.parametrize("graphic_count",[0,1,2,4,10,33])
+def test_image_sources_are_evidence_with_one_model_contract(monkeypatch,graphic_count):
+    from island_fixture import run,card,sheet
+    from agents.detection_page_fusion import rectangle
+    from config import CLAUDE_HAIKU_MODEL
+    graphics=[dict(page_number=1,graphic_id=str(i),bbox=rectangle((20+i,22,75+i,65))) for i in range(graphic_count)]
+    calls=[]
+    _,_,report=run(monkeypatch,[dict(sheets=[sheet(card(cr=[f"c{i+1}" for i in range(graphic_count)]))])],
+        package=dict(evidence=dict(graphic_regions=graphics)),calls=calls)
+    assert len(calls)==1 and calls[0]["model"]==CLAUDE_HAIKU_MODEL
+    assert len(report["islands"])==1 and len(report["candidates"][1])==graphic_count
 
 
 def test_detection_audit_is_persisted_synchronously_and_must_succeed(monkeypatch):
@@ -1023,9 +621,6 @@ def test_final_object_ids_reach_both_naming_images_after_shared_plan_removal():
                             quantity_explicit=False, identity_pages=[1], estimation_evidence_pages=[1],
                             visual_group_ids=[group_id], visual_identity="cabinet", boundary_basis="one envelope"))
     with (
-        patch("agents.detection_agent.load_detection_visual_registry_prompt", return_value="Registry prompt"),
-        patch("agents.detection_agent.get_secret", side_effect=lambda _name, default: default),
-        patch("agents.detection_agent.assess_detection_source_capability", return_value={"route_eligible": False}),
         patch("agents.detection_agent.detection_naming_split_enabled", return_value=True),
         patch("agents.detection_agent.run_anthropic_detection_visual_registry_agent",
               return_value=({"visual_groups": groups, "_registry_owned_evidence": groups}, {"objects": objects}, {"raw_usage": {}})),

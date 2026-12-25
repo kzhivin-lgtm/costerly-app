@@ -11,7 +11,6 @@ from typing import Any
 
 from agents.anthropic_adapter import (
     DEFAULT_CLAUDE_DETECTION_MODEL,
-    create_claude_message,
     extract_text_from_claude_response,
     get_anthropic_client,
     get_secret,
@@ -854,16 +853,6 @@ def validate_document_identity(
 
 def _document_input(package):
     from agents.ocr_adapter import identity_sources
-    from agents.detection_version import DETECTION_13
-    if not DETECTION_13:
-        rows = {}
-        for pg, lines in _ocr_rows(package):
-            result = rows.setdefault(pg, [])
-            for cells in lines:
-                value = " ".join(cells)[:240]
-                if value and value not in result and len(result) < 24:
-                    result.append(value)
-        return {"ocr_rows": rows} if rows else {}
 
     # Keep the existing row cleanup. Remove both application-level input cutoffs.
     by_page = {}
@@ -948,26 +937,22 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
         ])
     started = time.perf_counter()
     audit.update(stage="provider_request", model=model)
-    from agents.detection_version import DETECTION_13
     request = dict(
         model=model, temperature=0,
         system=load_document_identity_prompt(),
         messages=[{"role": "user", "content": content}],
         output_config={"format": {"type": "json_schema", "schema": strip_schema_for_claude(DOCUMENT_IDENTITY_RESULT_SCHEMA)}},
     )
-    if DETECTION_13:
-        from agents.anthropic_adapter import create_claude_message_streamed
-        # Use the model ceiling. Streaming avoids the SDK's non-stream request timeout guard.
-        ceiling = 128_000 if model.startswith("claude-haiku-5-5") else 64_000
-        response, _ = create_claude_message_streamed(get_anthropic_client(), max_tokens=ceiling, **request)
-    else:
-        response = create_claude_message(get_anthropic_client(), max_tokens=1792, **request)
+    from agents.anthropic_adapter import create_claude_message_streamed
+    # Use the model ceiling. Streaming avoids the SDK's non-stream request timeout guard.
+    ceiling = 128_000 if model.startswith("claude-haiku-5-5") else 64_000
+    response, _ = create_claude_message_streamed(get_anthropic_client(), max_tokens=ceiling, **request)
     usage = getattr(response, "usage", None)
     audit.update(stage="decode_response", stop_reason=getattr(response, "stop_reason", None),
                  model=str(getattr(response, "model", None) or model),
                  input_tokens=int(getattr(usage, "input_tokens", 0) or 0),
                  output_tokens=int(getattr(usage, "output_tokens", 0) or 0))
-    if DETECTION_13 and audit.get("stop_reason") == "max_tokens":
+    if (audit.get('stop_reason') == 'max_tokens'):
         raise ValueError("Document Identity output truncated by provider")
     raw = json.loads(extract_text_from_claude_response(response))
     audit["stage"] = "validate_fields"

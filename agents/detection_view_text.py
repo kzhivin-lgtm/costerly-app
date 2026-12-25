@@ -9,10 +9,10 @@ from collections import Counter, defaultdict
 
 if DETECTION_1117:
     MEMBERSHIP_TEXT_LIMIT = 16_000
-    ANNOTATION_REVIEW_LIMIT = 24
 else:
     from use_cases.manufacturing_lexicon import manufacturing_signal
 
+ANNOTATION_REVIEW_LIMIT = 24 if DETECTION_1117 else None
 _KEYS = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
 _ANNOTATION = re.compile(r"\b(?:annotations?|notes?|specifications?|text(?:[ _-]+(?:blocks?|boxes?|notes?))?)\b", re.I)
 _ADMINISTRATIVE = re.compile(r"\b(?:title[ _-]+block|legend|schedule|revision[ _-]+table|cover[ _-]+sheet|sheet[ _-]+index)\b", re.I)
@@ -137,24 +137,6 @@ def _uncovered_text_regions(groups, annotations, page_facts):
                 "source_facts": list(sources),
             })
     return rows
-
-
-def plain_ocr_routing_package(package):
-    """Preserve established routing inputs while adding optional OCR evidence."""
-    if not package or package.get("profile") != "annotated_page_evidence":
-        return package
-    evidence = package.get("evidence") or {}
-    return {
-        **package,
-        "evidence": {
-            **evidence,
-            "literal_items": [item for item in evidence.get("literal_items", ()) if not item.get("source_image_id")],
-            "declared_dimension_literals": [
-                item for item in evidence.get("declared_dimension_literals", ())
-                if item.get("source_kind") != "image_annotation"
-            ],
-        },
-    }
 
 
 def classify_page_readings(groups, annotations, page_facts):

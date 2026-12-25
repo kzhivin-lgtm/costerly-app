@@ -1,81 +1,38 @@
-from io import BytesIO
-
-from PIL import Image, ImageDraw
 import pytest
+from island_fixture import card,sheet,run
+from agents.island_inventory import issue_ids
 
-from agents.detection_detail import verify_detail_parents
-from agents.detection_shared_sources import KEYS
-
-
-def box(*coords):
-    return dict(zip(KEYS, coords))
-
-
-def example():
-    img = Image.new("RGB", (200, 100), "white")
-    draw = ImageDraw.Draw(img)
-    draw.rectangle((2, 2, 99, 94), outline="black")
-    draw.rectangle((20, 20, 40, 40), outline="blue")
-    draw.rectangle((133, 33, 187, 82), outline="blue")
-    draw.line((140, 35, 183, 76), fill="black")
-    out = BytesIO()
-    img.save(out, "PNG")
-    parent = dict(group_id="whole", page_number=1, bbox=box(2, 2, 99, 94), representation_kind="elevation")
-    child = dict(group_id="joint", page_number=1, bbox=box(130, 30, 190, 85), representation_kind="detail",
-                 detail_parent=dict(page=1, area=[100, 200, 200, 400], feature="square fixing plate",
-                                    clarifies="diagonal fixing", projection="section"))
-    return [parent, child], [out.getvalue()], {1: {"width": 200, "height": 100}}
+def detail(p=1,area=(21,25,45,48)):
+    return card("section",b=(170,160,210,200),mods=["detail"],
+                detail_parent=dict(p=p,area=list(area),feature="same profile",adds="joint section"))
 
 
-def unused(*args):
-    pytest.fail("No verifier call expected")
+@pytest.mark.parametrize("p",[1,2])
+def test_unique_parent_uses_issued_identifier(p):
+    d=detail(p)
+    pages=[sheet(card(),d)] if p==1 else [sheet(d),sheet(card(),p=2)]
+    result=issue_ids(pages)
+    link,=[v["detail_parent"] for v in result.values() if "detail_parent" in v]
+    assert link==f"sheet-{p}-view-1" and result[link]["role"]=="Product View"
 
 
-def test_detail_requires_a_unique_physical_parent_and_independent_confirmation():
-    groups, images, frames = example()
-
-    def read(content, ids):
-        assert ids == ["joint"]
-        assert [block["type"] for block in content] == ["text", "image", "image", "image"]
-        return {"joint": dict(confirmed=True, matched_feature="square plate", added_information="diagonal fixing")}, {}
-
-    rows, calls = verify_detail_parents(groups, images, frames, read)
-    assert len(calls) == 1
-    assert rows[0]["status"] == "verified" and rows[0]["parent"] == "whole"
-    assert rows[0]["parent_bbox"] == box(20, 20, 40, 40)
-    assert groups[1]["representation_kind"] == "detail"
-    assert groups[0]["representation_kind"] == "elevation"
+@pytest.mark.parametrize("parents",[[],[card(),card(b=(15,20,71,63))]])
+def test_ambiguous_or_missing_parent_keeps_detail_without_guess(parents):
+    out=issue_ids([sheet(*parents,detail())])
+    assert len(out)==len(parents)+1 and all("detail_parent" not in v for v in out.values())
 
 
-@pytest.mark.parametrize("case", ["missing", "self", "whole", "off_sheet", "ambiguous", "cycle", "unreadable"])
-def test_unproved_detail_retains_a_view_and_skips_verification(case):
-    groups, images, frames = example()
-    child = groups[1]
-    proof = child["detail_parent"]
-    if case == "missing":
-        del child["detail_parent"]
-    elif case == "whole":
-        proof["area"] = [10, 20, 495, 940]
-    elif case == "off_sheet":
-        proof["page"] = 3
-    elif case == "self":
-        groups.pop(0)
-    elif case == "ambiguous":
-        groups.append({**groups[0], "group_id": "other"})
-    elif case == "cycle":
-        groups[0].update(representation_kind="detail", detail_parent={**proof, "area": [680,360,750,430]})
-    elif case == "unreadable":
-        images = [b"unreadable"]
-    rows, calls = verify_detail_parents(groups, images, frames, unused)
-    assert not calls and all(r["status"] == "unproved" for r in rows)
-    assert child["representation_kind"] == ("technical_drawing" if case == "missing" else "section")
-    assert child["group_id"] == "joint" and child["bbox"] == box(130, 30, 190, 85)
+def test_parent_cycle_is_not_materialized():
+    a,b=detail(area=(171,165,190,180)),detail()
+    a["core_bbox"]=a["bbox"]=[20,20,120,120]
+    assert all("detail_parent" not in v for v in issue_ids([sheet(a,b)]).values())
 
 
-@pytest.mark.parametrize("answer", [{}, {"confirmed": False}, {"confirmed": True, "matched_feature": "same",
-                         "added_information": ""}, {"confirmed": True, "matched_feature": "same",
-                         "added_information": "same"}])
-def test_unconfirmed_or_incomplete_visual_verdict_keeps_projection(answer):
-    groups, images, frames = example()
-    rows, _ = verify_detail_parents(groups, images, frames, lambda *args: ({"joint": answer}, {}))
-    assert rows[0]["status"] == "unproved" and groups[1]["representation_kind"] == "section"
+@pytest.mark.parametrize("problem",["page","area","feature","adds","modifier"])
+def test_invalid_proof_cannot_enter_handoff(monkeypatch,problem):
+    v=detail()
+    if problem=="modifier":v.pop("mods")
+    elif problem=="page":v["detail_parent"]["p"]=2
+    elif problem=="area":v["detail_parent"]["area"]=[0,2,401,5]
+    else:v["detail_parent"][problem]=" "
+    with pytest.raises(ValueError):run(monkeypatch,[dict(sheets=[sheet(card(),v)])]*2)

@@ -77,7 +77,10 @@ def table_cells(page, comparison, evidence, rapid):
     cells = []
     for i,table in enumerate(tables):
         parsed = Cells()
-        parsed.feed(table.get("content") or "")
+        from agents.detection_observations import screen
+        working = dict(table)
+        screen([working],field="content")
+        parsed.feed(working.get("content") or "")
         parsed.close()
         matches = [b for b in blocks if (table.get("id") and table.get("id")==b.get("table_id"))
                    or table.get("content")==b.get("content")]

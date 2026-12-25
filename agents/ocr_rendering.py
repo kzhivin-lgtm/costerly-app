@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 from agents.detection_coordinate_ocr import CoordinateOCR
-from agents.detection_version import DETECTION_13
 from agents.ocr_adapter import (
     build_page_title_fields,
     build_ocr_evidence,
@@ -26,9 +25,6 @@ from agents.ocr_adapter import (
 )
 from agents.ocr_contract import OCR_PROFILE_ANNOTATED_PAGE, OCR_PROFILE_BASIC, OCR_PROFILE_EVIDENCE
 from agents.mistral_ocr_delivery import MistralOCRStage
-from agents.detection_visual_embedding import (
-    maybe_preload_detection_native_xobject_encoder,
-)
 from agents.pdf_page_inspection import (
     PDF_PAGE_INSPECTION_CONTRACT_VERSION,
     inspect_native_pdf_pages_isolated,
@@ -40,7 +36,7 @@ from agents.pdf_page_inspection import (
 DEFAULT_RENDER_DPI = 200
 DEFAULT_RENDER_WORKERS = 4
 DEFAULT_PAGE_WORKERS = 4
-DETECTION_OCR_CONTRACT_VERSION = "detection_13_primary_ocr" if DETECTION_13 else "ocr_v9_numeric_label_coordinates"
+DETECTION_OCR_CONTRACT_VERSION = ('detection_13_primary_ocr')
 
 
 def extract_native_pdf_text_blocks(
@@ -170,14 +166,6 @@ def extract_native_pdf_graphic_regions(
         return regions
     finally:
         document.close()
-
-
-def direct_pdf_ocr_enabled() -> bool:
-    """Enable one-PDF/one-request OCR only for an explicit experiment."""
-    if "--ocr-direct-pdf" in sys.argv:
-        return True
-    value = os.getenv("MISTRAL_DIRECT_PDF_EXPERIMENT", "false")
-    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def run_mistral_direct_pdf_evidence_ocr(
@@ -474,19 +462,13 @@ def run_mistral_document_evidence_ocr(
     native_text_extractor: Callable[..., list[dict[str, Any]]] | None = None,
     native_graphic_extractor: Callable[..., list[dict[str, Any]]] | None = None,
     native_page_inspector: Callable[..., dict[str, Any]] = inspect_native_pdf_pages_isolated,
-    native_embedding_preloader: Callable[[list[dict[str, Any]]], dict[str, Any]] = (
-        maybe_preload_detection_native_xobject_encoder
-    ),
     bounded_delivery: bool = False,
     expected_page_count: int | None = None,
-    annotate_page_images: bool = False,
     on_rendered_page: Callable[[int, bytes], None] | None = None,
-    defer_coordinates: Callable | None = None,
 ) -> dict[str, Any]:
     """Render and OCR PDF pages concurrently with an overlapping pipeline."""
-    annotate_page_images = annotate_page_images or DETECTION_13
-    ocr_profile = OCR_PROFILE_ANNOTATED_PAGE if annotate_page_images else OCR_PROFILE_EVIDENCE
-    if DETECTION_13 and Path(file_name).suffix.lower() != ".pdf":
+    ocr_profile = OCR_PROFILE_ANNOTATED_PAGE
+    if (Path(file_name).suffix.lower() != '.pdf'):
         from PIL import Image, ImageOps
         import io
         with Image.open(io.BytesIO(file_bytes)) as original:
@@ -505,17 +487,13 @@ def run_mistral_document_evidence_ocr(
             if bounded_delivery:
                 with MistralOCRStage(1, 1) as delivery:
                     delivery.submit(0, file_name, file_bytes, ocr_profile)
-                    if DETECTION_13:
-                        # Keep the raster and other readers even after the last Mistral retry.
-                        received = delivery.collect(allow_partial=True)
-                        package = received[0][1] if received else {
-                            "model": get_mistral_ocr_model(),
-                            "status": "failed", "error": "No OCR page returned",
-                            "pages": [], "usage": {"pages_processed": 0},
-                            "profile": ocr_profile,
-                        }
-                    else:
-                        (_, package), = delivery.collect()
+                    received = delivery.collect(allow_partial=True)
+                    package = received[0][1] if received else {
+                        "model": get_mistral_ocr_model(),
+                        "status": "failed", "error": "No OCR page returned",
+                        "pages": [], "usage": {"pages_processed": 0},
+                        "profile": ocr_profile,
+                    }
                 package["ocr_delivery"] = delivery.delivery
             else:
                 package = page_ocr(
@@ -524,20 +502,18 @@ def run_mistral_document_evidence_ocr(
                     profile=ocr_profile,
                 )
             frames = package.get("pages") or []
-            if DETECTION_13:
-                from agents.detection_page_fusion import align_mistral_pages
-                from PIL import Image, ImageOps
-                from io import BytesIO
-                with Image.open(BytesIO(file_bytes)) as image:
-                    size = ImageOps.exif_transpose(image).size
-                align_mistral_pages(frames, {1:size})
-                package["evidence"] = build_ocr_evidence(frames)
-                package["rendered_page_frames"] = [
-                    {"page_number": 1, "dimensions": {"width": size[0], "height": size[1]}}
-                ]
-                frames = package["rendered_page_frames"]
-            labels, audit = (defer_coordinates(coordinate_ocr, frames) if defer_coordinates
-                             else coordinate_ocr.collect(frames))
+            from agents.detection_page_fusion import align_mistral_pages
+            from PIL import Image, ImageOps
+            from io import BytesIO
+            with Image.open(BytesIO(file_bytes)) as image:
+                size = ImageOps.exif_transpose(image).size
+            align_mistral_pages(frames, {1:size})
+            package["evidence"] = build_ocr_evidence(frames)
+            package["rendered_page_frames"] = [
+                {"page_number": 1, "dimensions": {"width": size[0], "height": size[1]}}
+            ]
+            frames = package["rendered_page_frames"]
+            labels, audit = coordinate_ocr.collect(frames)
         except Exception:
             coordinate_ocr.cancel()
             raise
@@ -555,14 +531,13 @@ def run_mistral_document_evidence_ocr(
     # Production uses one PyMuPDF document traversal for text, image
     # placements, Form XObjects and compact vector profiles. Tests and
     # experiments may still inject the older individual extractors.
-    use_legacy_native_extractors = (
+    injected_extractors = (
         native_text_extractor is not None or native_graphic_extractor is not None
     )
     preflight_native_inspection: dict[str, Any] | None = None
     native_inspection_future = None
     native_inspection_executor = None
-    preflight_native_embedding_preload: dict[str, Any] = {"status": "not_requested"}
-    if not use_legacy_native_extractors:
+    if not injected_extractors:
         # Start the isolated traversal before the renderer creates threads.
         # The child can parse heavy vector content while the parent renders and
         # sends pages to OCR, so passive profiling stays off the critical path.
@@ -570,27 +545,14 @@ def run_mistral_document_evidence_ocr(
             if native_page_inspector is inspect_native_pdf_pages_isolated:
                 inspection_job = start_native_pdf_pages_isolated(file_bytes, dpi=dpi)
 
-                def collect_inspection_and_preload() -> tuple[dict[str, Any], dict[str, Any]]:
-                    inspection = inspection_job.collect()
-                    try:
-                        preload = native_embedding_preloader(
-                            list(inspection.get("graphic_regions") or [])
-                        )
-                    except Exception as exc:  # pragma: no cover - optional warm-up
-                        preload = {"status": "failed", "reason": str(exc)}
-                    return inspection, preload
-
                 native_inspection_executor = ThreadPoolExecutor(max_workers=1)
                 native_inspection_future = native_inspection_executor.submit(
-                    collect_inspection_and_preload,
+                    inspection_job.collect,
                 )
             else:
                 # An injected test or experimental inspector keeps its simple,
                 # synchronous contract rather than requiring a process handle.
                 inspection = native_page_inspector(file_bytes, dpi=dpi)
-                preflight_native_embedding_preload = native_embedding_preloader(
-                    list(inspection.get("graphic_regions") or [])
-                )
                 native_inspection_future = None
                 preflight_native_inspection = inspection
         except Exception as exc:
@@ -599,9 +561,6 @@ def run_mistral_document_evidence_ocr(
                 "text_blocks": [], "graphic_regions": [], "page_profiles": [],
                 "sources": {"status": "failed", "error": str(exc)},
             }
-            preflight_native_embedding_preload = {
-                "status": "failed", "reason": str(exc),
-            }
 
     def extract_native_text() -> tuple[list[dict[str, Any]], float]:
         extraction_started = time.perf_counter()
@@ -609,20 +568,14 @@ def run_mistral_document_evidence_ocr(
         blocks = extractor(file_bytes, dpi=dpi)
         return blocks, time.perf_counter() - extraction_started
 
-    def extract_native_graphics() -> tuple[list[dict[str, Any]], float, dict[str, Any]]:
+    def extract_native_graphics() -> tuple[list[dict[str, Any]], float]:
         extraction_started = time.perf_counter()
         extractor = native_graphic_extractor or extract_native_pdf_graphic_regions
         regions = extractor(file_bytes, dpi=dpi)
-        try:
-            # This runs in the native-extraction worker while rendered-page OCR
-            # is still in flight, hiding DINOv2's one-time CPU initialization.
-            embedding_preload = native_embedding_preloader(regions)
-        except Exception as exc:  # pragma: no cover - preload is strictly optional
-            embedding_preload = {"status": "failed", "reason": str(exc)}
-        return regions, time.perf_counter() - extraction_started, embedding_preload
+        return regions, time.perf_counter() - extraction_started
 
     native_executor = (
-        ThreadPoolExecutor(max_workers=2) if use_legacy_native_extractors else None
+        ThreadPoolExecutor(max_workers=2) if injected_extractors else None
     )
     native_text_future = None
     native_graphic_future = None
@@ -632,7 +585,7 @@ def run_mistral_document_evidence_ocr(
         nonlocal native_text_future, native_graphic_future
         if native_text_future is not None:
             return
-        if use_legacy_native_extractors:
+        if injected_extractors:
             assert native_executor is not None
             native_text_future = native_executor.submit(extract_native_text)
             native_graphic_future = native_executor.submit(extract_native_graphics)
@@ -702,10 +655,6 @@ def run_mistral_document_evidence_ocr(
                         warmup_wait_seconds = time.perf_counter() - warmup_wait_started
                     provider_started = time.perf_counter()
                 rendered_page_sizes[page_index] = len(page_bytes)
-                if not DETECTION_13:
-                    coverage_started = time.perf_counter()
-                    rendered_page_measurements[number] = measure_rendered_page_visual_coverage(page_bytes)
-                    metric["coverage_seconds"] = round(time.perf_counter() - coverage_started, 4)
                 if delivery is not None:
                     delivery.submit(
                         page_index, f"{Path(file_name).stem}-page-{page_index + 1}.png",
@@ -714,17 +663,16 @@ def run_mistral_document_evidence_ocr(
                 else:
                     ocr_futures.append(executor.submit(recognize, (page_index, page_bytes)))
                 metric["submitted_at_seconds"] = round(time.perf_counter() - render_started, 4)
-                if DETECTION_13:
-                    coverage_started = time.perf_counter()
-                    rendered_page_measurements[number] = measure_rendered_page_visual_coverage(page_bytes)
-                    metric["coverage_seconds"] = round(time.perf_counter() - coverage_started, 4)
+                coverage_started = time.perf_counter()
+                rendered_page_measurements[number] = measure_rendered_page_visual_coverage(page_bytes)
+                metric["coverage_seconds"] = round(time.perf_counter() - coverage_started, 4)
             if use_pipeline:
                 render_seconds = time.perf_counter() - render_started
                 start_native_extraction_after_render()
             if not rendered_page_sizes:
                 raise RuntimeError("PDF contains no renderable pages")
             recognized = (
-                delivery.collect(allow_partial=annotate_page_images or on_rendered_page is not None) if delivery is not None
+                delivery.collect(allow_partial=True) if delivery is not None
                 else [future.result() for future in as_completed(ocr_futures)]
             )
     except Exception:
@@ -762,7 +710,6 @@ def run_mistral_document_evidence_ocr(
     native_text_seconds = 0.0
     native_graphic_error: str | None = None
     native_graphic_seconds = 0.0
-    native_embedding_preload: dict[str, Any] = {"status": "not_requested"}
     native_inspection: dict[str, Any] = {
         "contract_version": PDF_PAGE_INSPECTION_CONTRACT_VERSION,
         "text_blocks": [], "graphic_regions": [], "page_profiles": [],
@@ -770,7 +717,7 @@ def run_mistral_document_evidence_ocr(
     }
     try:
         start_native_extraction_after_render()
-        if use_legacy_native_extractors:
+        if injected_extractors:
             try:
                 native_text_blocks, native_text_seconds = native_text_future.result()
             except Exception as exc:
@@ -780,7 +727,6 @@ def run_mistral_document_evidence_ocr(
                 (
                     native_graphic_regions,
                     native_graphic_seconds,
-                    native_embedding_preload,
                 ) = native_graphic_future.result()
             except Exception as exc:
                 native_graphic_regions = []
@@ -788,12 +734,11 @@ def run_mistral_document_evidence_ocr(
         else:
             try:
                 if native_inspection_future is not None:
-                    native_inspection, native_embedding_preload = (
+                    native_inspection = (
                         native_inspection_future.result()
                     )
                 else:
                     native_inspection = dict(preflight_native_inspection or {})
-                    native_embedding_preload = preflight_native_embedding_preload
             except Exception as exc:
                 native_inspection = {
                     "contract_version": PDF_PAGE_INSPECTION_CONTRACT_VERSION,
@@ -836,16 +781,14 @@ def run_mistral_document_evidence_ocr(
         for page_number, measurements in sorted(rendered_page_measurements.items())
         if measurements["status"] == "succeeded"
     ]
-    if DETECTION_13:
-        from agents.detection_page_fusion import align_mistral_pages
-        align_mistral_pages(pages, ocr_page_dimensions({"rendered_page_frames": rendered_frames}))
+    from agents.detection_page_fusion import align_mistral_pages
+    align_mistral_pages(pages, ocr_page_dimensions({"rendered_page_frames": rendered_frames}))
     dimensions = ocr_page_dimensions({"pages": pages, "rendered_page_frames": rendered_frames})
     coordinate_frames = [
         {"page_number": page_number, "dimensions": {"width": width, "height": height}}
         for page_number, (width, height) in dimensions.items()
     ]
-    labels, coordinate_audit = (defer_coordinates(coordinate_ocr, coordinate_frames) if defer_coordinates
-                                else coordinate_ocr.collect(coordinate_frames))
+    labels, coordinate_audit = coordinate_ocr.collect(coordinate_frames)
     finished_at = datetime.now(UTC).isoformat()
     total_seconds = time.perf_counter() - started
     result = {
@@ -910,7 +853,6 @@ def run_mistral_document_evidence_ocr(
             "region_count": len(native_graphic_regions),
             "extraction_seconds": round(native_graphic_seconds, 3),
             "error": native_graphic_error,
-            "embedding_preload": native_embedding_preload,
         },
         "native_pdf_inspection": {
             "status": (native_inspection.get("sources") or {}).get(
@@ -944,13 +886,11 @@ def run_mistral_document_evidence_ocr(
         vector_line_segments=native_inspection.get("vector_line_segments") or [],
         page_profiles=page_profiles,
     )
-    if DETECTION_13:
-        # OCR may be billed by page. Preserve provider usage, never infer a token count.
-        result["usage"]["receipts"] = [raw.get("usage_info") or {} for raw in raw_page_responses]
-        for key in ("input_tokens","output_tokens"):
-            observed = [r[key] for r in result["usage"]["receipts"] if type(r.get(key)) is int]
-            if observed:
-                result["usage"][key] = sum(observed)
+    result["usage"]["receipts"] = [raw.get("usage_info") or {} for raw in raw_page_responses]
+    for key in ("input_tokens","output_tokens"):
+        observed = [r[key] for r in result["usage"]["receipts"] if type(r.get(key)) is int]
+        if observed:
+            result["usage"][key] = sum(observed)
     result["evidence"]["numeric_labels"] = labels
     result["page_title_fields"] = build_page_title_fields(
         pages, result["evidence"],

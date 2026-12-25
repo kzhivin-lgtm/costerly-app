@@ -107,21 +107,17 @@ def test_single_record_format_keeps_whole_notes_and_transitive_sources():
         assert '[SF7]' not in row and '[SF11]' not in row
 
 
-def test_no_coordinate_wait_and_late_label_is_retained(monkeypatch):
-    monkeypatch.setattr(oc, "get_secret", lambda *_: "fake")
-    comparison = oc.OCRComparison.for_document(b"", "test", "file.pdf", 1, None)
-    job, future = CoordinateOCR(), Future()
-    job.available = job.enabled = True
-    job.pending = {future: 1}
-    labels, audit = comparison.defer_coordinates(job, [dict(page_number=1, dimensions=dict(width=20, height=20))])
-    package = dict(evidence=dict(numeric_labels=labels), coordinate_ocr=audit)
-    comparison.refresh_coordinates(package)
-    assert not future.cancelled() and not package["evidence"]["numeric_labels"]
-    future.set_result(((10, 10), [dict(text="110", bbox=dict(top_left_x=1, top_left_y=1, bottom_right_x=4, bottom_right_y=5))]))
-    comparison.refresh_coordinates(package, final=True)
-    assert package["evidence"]["numeric_labels"][0]["bbox"]["bottom_right_x"] == 8
-    assert package["coordinate_ocr"]["reread_pages_ready"] == []
-    assert comparison.coordinates is None
+def test_late_coordinate_result_kept_in_primary_inventory(monkeypatch):
+    from threading import Timer
+    from agents import detection_coordinate_ocr as reader
+    monkeypatch.setattr(reader,"_MAX_WAIT_SECONDS",.001)
+    job,future=CoordinateOCR(),Future()
+    job.available=job.enabled=True
+    job.pending={future:1}
+    Timer(.05,future.set_result,args=[((10,10),[dict(text="110",bbox=dict(top_left_x=1,top_left_y=1,bottom_right_x=4,bottom_right_y=5))])]).start()
+    labels,meta=job.collect([dict(page_number=1,dimensions=dict(width=20,height=20))])
+    assert not future.cancelled() and labels[0]["bbox"]["bottom_right_x"]==8
+    assert meta["pages_completed"]==[1] and len(meta["readings"])==1
 
 
 def test_page_result_includes_storage_and_ledger_receipts(monkeypatch):
@@ -145,7 +141,7 @@ def test_page_result_includes_storage_and_ledger_receipts(monkeypatch):
     assert events[-1]["operation"] == "ocr_comparison_manifest"
 
 
-def test_coverage_is_measured_before_page_ocr(monkeypatch):
+def test_coverage_is_measured_after_page_ocr_submission(monkeypatch):
     from agents import ocr_rendering as render
 
     order = []
@@ -165,7 +161,7 @@ def test_coverage_is_measured_before_page_ocr(monkeypatch):
     package = render.run_mistral_document_evidence_ocr(
         file_name="test.pdf", file_bytes=b"test", page_ocr=read,
         page_streamer=lambda *args, **kw: [(0, b"test")])
-    assert order == ["coverage", "ocr"]
+    assert order == ["ocr", "coverage"]
     timing = package["rendering"]["page_timings"][1]
     assert timing["submitted_at_seconds"] >= timing["delivered_at_seconds"]
     assert timing["coverage_seconds"] >= 0

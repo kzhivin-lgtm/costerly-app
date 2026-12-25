@@ -1,4 +1,5 @@
 """Run the staging profile in a clean process without affecting the production-profile suite."""
+
 import json
 import os
 from pathlib import Path
@@ -11,22 +12,58 @@ from tools import check_detection_gate as gate
 
 def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
     baseline = json.loads(gate.source(gate.MAP))
-    assert gate.verify(baseline)==[]
-    for key in ("1.4","2.2","2.4","2.9"):
+    assert gate.verify(baseline) == []
+    for key in baseline["blocks"]:
         edited = deepcopy(baseline)
-        edited['blocks'][key]['consumers'] = ['missing']
+        edited["blocks"][key]["consumers"] = ["missing"]
         assert gate.verify(edited, baseline)
+
     def changed_prompt(spec):
         value = gate.component(spec)
-        return value + ' changed' if 'ocr_contract.py' in spec else value
-    assert any('2.2' in s for s in gate.verify(baseline,read=changed_prompt))
+        return value + " changed" if "ocr_contract.py" in spec else value
+
+    assert any("2.2" in s for s in gate.verify(baseline, read=changed_prompt))
+    for contract in (
+        "detection_discovery.md",
+        "island_discovery.json",
+        "detection_island_verification.md",
+        "island_verification.json",
+    ):
+
+        def changed(spec):
+            return gate.component(spec) + (" " if spec.endswith(contract) else "")
+
+        assert any("content or wiring" in err for err in gate.verify(baseline, read=changed))
+    assert list(gate.missing_links(lambda spec: gate.component(spec).replace("reconcile_crop", "unwired")))
     edited = deepcopy(baseline)
-    del edited['blocks']['2.3']
-    edited['count'] -= 1
-    assert any('unapproved deletion' in s for s in gate.verify(edited,baseline))
+    del edited["blocks"]["2.3"]
+    edited["count"] -= 1
+    assert any("unapproved deletion" in s for s in gate.verify(edited, baseline))
 
 
 def test_detection_13_offline():
-    subprocess.run([sys.executable,'-m','pytest','-q','--tb=short','tests/detection13_offline.py'],
-                   env={**os.environ,"COSTERLY_DETECTION_VERSION":"13.1"},check=True,
-                   cwd=Path(__file__).resolve().parents[1],timeout=120)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "--tb=short",
+            "tests/detection13_offline.py",
+            "tests/test_detection132.py",
+            "tests/test_detection_source_capability.py",
+            "tests/test_detection_coordinate_ocr.py",
+            "tests/test_mistral_ocr_delivery.py",
+            "tests/test_detection_detail.py",
+            "tests/test_detection_view_type_guidance.py",
+            "tests/test_detection_geometry_guard.py",
+            "tests/test_detection_v641_large_document_budget.py",
+            "tests/test_ocr_comparison.py",
+            "tests/test_detection_11_7.py",
+            "tests/test_detection_11_9.py",
+        ],
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "13.2"},
+        check=True,
+        cwd=Path(__file__).resolve().parents[1],
+        timeout=120,
+    )

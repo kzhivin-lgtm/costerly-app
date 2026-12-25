@@ -22,9 +22,9 @@ import time
 from typing import Any, BinaryIO
 
 if __package__:
-    from agents.detection_version import DETECTION_13
+    pass
 else:  # Executed by absolute path in the isolated PDF worker.
-    from detection_version import DETECTION_13
+    pass
 
 
 PDF_PAGE_INSPECTION_CONTRACT_VERSION = "pdf_page_inspection_v1"
@@ -32,10 +32,7 @@ _TEXT_LAYER_SPARSE_MAX_SPANS = 3
 # ``get_cdrawings()`` materializes every path item. Large construction sheets
 # can contain hundreds of thousands of them, so detail extraction is bounded
 # by the uncompressed page content stream, not by an after-the-fact list size.
-_VECTOR_DETAIL_CONTENT_BYTES_LIMIT = 8_000_000 if DETECTION_13 else 500_000
-_VECTOR_CLUSTER_DRAWING_LIMIT = 1_500
-_VECTOR_DIMENSION_SEGMENT_LIMIT = 10_000
-_FORM_XOBJECT_INVENTORY_LIMIT = 64
+_VECTOR_DETAIL_CONTENT_BYTES_LIMIT = (8000000)
 _VECTOR_PATH_START_RE = re.compile(rb"(?<![A-Za-z])(?:m|re)(?![A-Za-z])")
 _PROFILE_KEYS = (
     "page_number",
@@ -53,7 +50,7 @@ _PROFILE_KEYS = (
 
 def _rect_bbox(rect: object) -> dict[str, float] | None:
     try:
-        if DETECTION_13 and isinstance(rect, (tuple, list)):
+        if (isinstance(rect, (tuple, list))):
             left, top, right, bottom = map(float, rect)
         else:
             left, top, right, bottom = float(rect.x0), float(rect.y0), float(rect.x1), float(rect.y1)
@@ -163,7 +160,7 @@ def _native_text_blocks_for_page(page: Any, *, page_number: int, dpi: int, textp
         import unicodedata
         for span in spans:
             value = str(span.get("text") or "")
-            if not DETECTION_13 or not any(unicodedata.bidirectional(c) == "AN" for c in value):
+            if (not any((unicodedata.bidirectional(c) == 'AN' for c in value))):
                 yield span
                 continue
             if glyphs is None:
@@ -188,7 +185,7 @@ def _native_text_blocks_for_page(page: Any, *, page_number: int, dpi: int, textp
     for source_block in data.get("blocks") or []:
         for line in source_block.get("lines") or []:
             orientation = {}
-            if DETECTION_13 and line.get("dir"):
+            if (line.get('dir')):
                 from math import atan2, degrees
                 dx, dy = line["dir"]
                 m = matrix
@@ -206,8 +203,7 @@ def _native_text_blocks_for_page(page: Any, *, page_number: int, dpi: int, textp
                     "text": text,
                     **orientation,
                     **({"source_span":span["source_span"]} if "source_span" in span else {}),
-                    **({"source_bbox_points": list(source_bbox),
-                        "coordinate_basis": "page_pixels"} if DETECTION_13 else {}),
+                    **(({'source_bbox_points': list(source_bbox), 'coordinate_basis': 'page_pixels'})),
                     "bbox": {
                         "top_left_x": round(rendered_bbox.x0 * scale),
                         "top_left_y": round(rendered_bbox.y0 * scale),
@@ -277,19 +273,15 @@ def _vector_line_segments_for_page(
     line, infer an axis, or assign it to an object.
     """
     scale = dpi / 72
-    if DETECTION_13:
-        from pymupdf import Point
+    from pymupdf import Point
     result: list[dict[str, Any]] = []
     for drawing in drawings:
         for item in drawing.get("items") or []:
-            if len(result) >= _VECTOR_DIMENSION_SEGMENT_LIMIT:
-                return result
             if not isinstance(item, (tuple, list)) or len(item) < 3 or item[0] != "l":
                 continue
             first, second = item[1], item[2]
             try:
-                if DETECTION_13:
-                    first, second = Point(first), Point(second)
+                first, second = Point(first), Point(second)
                 first_point = first * page.rotation_matrix
                 second_point = second * page.rotation_matrix
                 x1, y1 = float(first_point.x) * scale, float(first_point.y) * scale
@@ -313,7 +305,7 @@ def _vector_line_segments_for_page(
 def _form_xobject_inventory(raw_xobjects: list[Any]) -> tuple[list[dict[str, Any]], int]:
     """Return the inventory of Form XObject placements, not objects."""
     inventory: list[dict[str, Any]] = []
-    entries = raw_xobjects if DETECTION_13 else raw_xobjects[:_FORM_XOBJECT_INVENTORY_LIMIT]
+    entries = (raw_xobjects)
     for position, xobject in enumerate(entries, start=1):
         if not isinstance(xobject, (tuple, list)):
             continue
@@ -388,8 +380,7 @@ def inspect_native_pdf_pages(
             started_source = time.perf_counter()
             textpage = None
             try:
-                if DETECTION_13:
-                    textpage = page.get_textpage(flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_MEDIABOX_CLIP)
+                textpage = page.get_textpage(flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_MEDIABOX_CLIP)
                 page_text_blocks = _native_text_blocks_for_page(
                     page, page_number=page_index, dpi=dpi, **({"textpage":textpage} if textpage else {}),
                 )
@@ -430,7 +421,7 @@ def inspect_native_pdf_pages(
             try:
                 raw_xobjects = page.get_xobjects()
                 form_inventory, form_inventory_truncated_count = _form_xobject_inventory(raw_xobjects)
-                if DETECTION_13 and form_inventory:
+                if (form_inventory):
                     transform = page.transformation_matrix * page.rotation_matrix * fitz.Matrix(dpi/72, dpi/72)
                     for entry, source in zip(form_inventory, raw_xobjects):
                         if entry.get("bbox_points") and entry.get("invoker_xref") == 0:
@@ -463,64 +454,28 @@ def inspect_native_pdf_pages(
                 # stream cannot be inspected.
                 vector_stream_error = f"{type(exc).__name__}: {exc}"
             content_bytes = len(content_stream)
-            if DETECTION_13 and content_bytes > _VECTOR_DETAIL_CONTENT_BYTES_LIMIT:
+            if (content_bytes > _VECTOR_DETAIL_CONTENT_BYTES_LIMIT):
                 # The threshold controls memory use only. Never skip path extraction.
                 approximate_path_count = sum(1 for _ in _VECTOR_PATH_START_RE.finditer(content_stream))
             else:
                 approximate_path_count = len(_VECTOR_PATH_START_RE.findall(content_stream))
             del content_stream
-            drawings: list[dict[str, Any]] = []
-            drawing_boxes: list[dict[str, float]] = []
             vector_item_count: int | None = approximate_path_count
             vector_path_count: int | None = None
             cluster_count: int | None = None
-            if DETECTION_13:
-                if __package__:
-                    from agents.detection_vectors import read_vectors
-                else:
-                    from detection_vectors import read_vectors
-                try:
-                    (vector_path_count,vector_item_count,lines,area,
-                     cluster_count,cluster_status) = read_vectors(page,page_index,dpi)
-                    vector_line_segments.extend(lines)
-                    vector_status = "exact"
-                except Exception as exc:
-                    vector_stream_error = f"{type(exc).__name__}: {exc}"
-                    vector_status = "approximate_after_detail_failure"
-                    cluster_status = "failed_detail"
-            elif content_bytes <= _VECTOR_DETAIL_CONTENT_BYTES_LIMIT:
-                try:
-                    drawings = page.get_cdrawings()
-                    drawing_boxes = [
-                        box for drawing in drawings
-                        if (box := _rect_bbox(drawing.get("rect")))
-                    ]
-                    vector_path_count = len(drawings)
-                    vector_item_count = sum(
-                        len(drawing.get("items") or []) for drawing in drawings
-                    )
-                    vector_line_segments.extend(_vector_line_segments_for_page(
-                        drawings, page=page, page_number=page_index, dpi=dpi,
-                    ))
-                    if drawings and len(drawings) <= _VECTOR_CLUSTER_DRAWING_LIMIT:
-                        try:
-                            # cluster_drawings accepts get_drawings() output,
-                            # not the compact cdrawings representation.
-                            cluster_count = len(page.cluster_drawings())
-                            cluster_status = "succeeded"
-                        except Exception as exc:  # version-dependent optional detail
-                            cluster_status = f"failed:{type(exc).__name__}"
-                    elif drawings:
-                        cluster_status = "skipped_path_limit"
-                    else:
-                        cluster_status = "not_needed"
-                    vector_status = "exact"
-                except Exception as exc:
-                    cluster_status = f"failed:{type(exc).__name__}"
-                    vector_status = "approximate_after_detail_failure"
+            if __package__:
+                from agents.detection_vectors import read_vectors
             else:
-                cluster_status = "skipped_content_stream_limit"
-                vector_status = "approximate_content_stream"
+                from detection_vectors import read_vectors
+            try:
+                (vector_path_count,vector_item_count,lines,area,
+                 cluster_count,cluster_status) = read_vectors(page,page_index,dpi)
+                vector_line_segments.extend(lines)
+                vector_status = "exact"
+            except Exception as exc:
+                vector_stream_error = f"{type(exc).__name__}: {exc}"
+                vector_status = "approximate_after_detail_failure"
+                cluster_status = "failed_detail"
             vector_seconds = time.perf_counter() - started_source
             source_seconds["vector_summary"] += vector_seconds
             page_sources["vector_summary"] = {
@@ -546,8 +501,7 @@ def inspect_native_pdf_pages(
                 "page_size_points": {
                     "width": round(page_width, 6), "height": round(page_height, 6),
                 },
-                **({"pdf_to_page": [v * dpi / 72 for v in page.rotation_matrix]}
-                   if DETECTION_13 else {}),
+                **(({'pdf_to_page': [v * dpi / 72 for v in page.rotation_matrix]})),
                 "rendered_page": {"status": "pending"},
                 "raw_metrics": {
                     "native_text_span_count": len(page_text_blocks),
@@ -564,14 +518,12 @@ def inspect_native_pdf_pages(
                     "vector_primitive_count": vector_item_count,
                     "vector_path_count_estimate": approximate_path_count,
                     "vector_content_stream_bytes": content_bytes,
-                    **({"vector_route": "heavy" if content_bytes > _VECTOR_DETAIL_CONTENT_BYTES_LIMIT
-                        else "standard"} if DETECTION_13 else {}),
+                    **(({'vector_route': 'heavy' if content_bytes > _VECTOR_DETAIL_CONTENT_BYTES_LIMIT else 'standard'})),
                     "vector_summary_status": vector_status,
                     "vector_cluster_count": cluster_count,
                     "vector_cluster_status": cluster_status,
                     "vector_path_area_ratio": (
-                        (round(min(1.,area/(page_width*page_height)),6) if DETECTION_13 else
-                         _area_ratio(drawing_boxes, width=page_width, height=page_height))
+                        ((round(min(1.0, area / (page_width * page_height)), 6)))
                         if vector_status == "exact" else None
                     ),
                 },

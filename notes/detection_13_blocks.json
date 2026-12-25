@@ -1,11 +1,11 @@
 {
-  "detection": "13.1",
-  "count": 14,
+  "detection": "13.2",
+  "count": 32,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -17,9 +17,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select Detection 13.1 for isolated staging and keep the 11.21 downstream selectors. No changes to file intake or page counts.",
-      "approval": "Owner, Detection 13.1 release and initial Google handoff, 2026-12-25",
-      "sha256": "b2cf944cb8d9532a500fe5fd9687b22960984dfc03effb2dbc644bf3dbc312b5"
+      "note": "Select Detection 13.2 and preserve the saved-original and calculation boundaries.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "7cf4e5bdaa289a350ccceeb17b30a7ac85d69e4b28ae11f13d18efa008d298f6"
     },
     "1.2": {
       "name": "Original",
@@ -38,7 +38,7 @@
     },
     "1.3": {
       "name": "Render",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/ocr_rendering.py",
         "use_cases/rfq_processing.py#_run_optional_ocr"
@@ -48,13 +48,13 @@
         "1.5",
         "2.1"
       ],
-      "note": "Render pages at 200 dpi. Account for every expected page on rendering failure and retain standalone image frames if Mistral fails.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "fd858442001c804af51365e182dbd07141952b0f039003862952d2b6711b37ec"
+      "note": "Use the 200 dpi rendered page for each Detection provider and keep direct PDF use outside Detection.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "390cf7cb0fbafd5bb0a34c2201e2aad14d4f3621179227a2d974b3c599638c58"
     },
     "1.4": {
       "name": "PDF text",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/pdf_page_inspection.py#_native_text_blocks_for_page",
         "agents/ocr_adapter.py#build_ocr_evidence"
@@ -65,13 +65,13 @@
         "2.8",
         "2.9"
       ],
-      "note": "Preserve the source span and text direction, including split numeric bidi runs.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "12ecc21e2be6fc8d0ea0f59336eeb32330b7f33ee928a63b75e878d0a8186e5c"
+      "note": "Keep the PDF text layer intact when screening provider observations.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "815e89d7ca066906d56e994b8aadebec35ec679d29a985e31621a9adb51ed2cd"
     },
     "1.5": {
       "name": "PDF graphics",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/pdf_page_inspection.py",
         "agents/detection_vectors.py"
@@ -81,13 +81,13 @@
         "2.8",
         "2.9"
       ],
-      "note": "Stream the page, using 8 MB only for memory routing. Remove path, line and form count cutoffs.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "6d76234f748a31926428ea2616431d3f7a7015ca7d6ce24faa3f2792855e12af"
+      "note": "Keep all native placements and page graphics in a common pixel frame.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "95b253a0269ce185e361451d1c55b455c0e16ab2ea29bd8db4273160763bf060"
     },
     "2.1": {
       "name": "Dispatch",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/ocr_rendering.py#run_mistral_document_evidence_ocr",
         "agents/ocr_comparison.py#OCRComparison"
@@ -97,32 +97,34 @@
         "2.3",
         "2.4"
       ],
-      "note": "Start the three readers from the same raster. Keep the remaining results when a provider exhausts retries.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "9d646bb33cafbb9bfe63f39f16df4fe0f7ebfc637ebf052b88ff7afa746e379c"
+      "note": "Record provider attempts and keep primary collection separate from the verified-island handoff.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "037397cfb003502418c1ec08547e1bf7b22e966f502cbc4d229ab57facf27a20"
     },
     "2.2": {
       "name": "Mistral",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/ocr_contract.py",
         "agents/ocr_adapter.py",
         "agents/mistral_ocr_delivery.py",
         "agents/compact_json.py#layout",
-        "agents/compact_json.py#expand"
+        "agents/compact_json.py#expand",
+        "agents/detection_observations.py#counting",
+        "agents/detection_observations.py#screen"
       ],
       "consumers": [
         "2.5",
         "2.6",
         "2.9"
       ],
-      "note": "Keep 4.1, remove literal categories, use real pixels and retain the same annotation schema on every attempt.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "4257472d028d20ca99ef3cf97d1fd47b553ac7a4eed06b469d6752fd18013a5b"
+      "note": "Use the same annotated contract for every attempt. Time delivery and quarantine long counting sequences before merging.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "9e0a3fd655c2b08756880a3d0ddd4da60cfaca0550d85e5ece9b33724dda0937"
     },
     "2.3": {
       "name": "Vision",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/google_vision_ocr.py"
       ],
@@ -131,13 +133,13 @@
         "2.6",
         "2.9"
       ],
-      "note": "Retain raw words, captions and numeric lines. Split only oversized requests and project the overlap.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "c129f7da0fc22329546a18f604e8d8ca61724e40fef3cddb28a0e093232af3c7"
+      "note": "Preserve Google text, geometry and page delivery status for the common inventory.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "3be129edd78c2845845479c0fe5499cdf7c3f82dc5f23ef08b3ca95c0e8b863f"
     },
     "2.4": {
       "name": "RapidOCR",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/detection_coordinate_ocr.py"
       ],
@@ -147,13 +149,13 @@
         "2.8",
         "2.9"
       ],
-      "note": "Start upright. Retain all returned readings, queue excess work, drain late jobs and retry a failed job.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "7d6e5f1a5c5ca974b4d8924b06d5254d47da89c525dffd249d61cd68f4cef5ae"
+      "note": "Only measurements participate from RapidOCR. Record queue, recognition and retry timing separately.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "a92e0311b57b9290ff9b08e88967233104bfe6d87f366c741649546c18b6a916"
     },
     "2.5": {
       "name": "Line assembly",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/detection_page_fusion.py#numeric",
         "agents/detection_page_fusion.py#number",
@@ -162,19 +164,22 @@
         "agents/detection_page_fusion.py#_groups",
         "agents/detection_page_fusion.py#_metric_unit",
         "agents/detection_page_fusion.py#_mixed_fraction",
-        "agents/detection_page_fusion.py#_measure_key"
+        "agents/detection_page_fusion.py#_measure_key",
+        "agents/detection_page_fusion.py#measurement",
+        "agents/detection_observations.py#comparable",
+        "agents/detection_observations.py#text_key"
       ],
       "consumers": [
         "2.8",
         "2.9"
       ],
-      "note": "Compare equivalent metric suffixes, grouped numbers and approximation signs while retaining original readings. Keep mixed fractions distinct from a single numerator.",
-      "approval": "Owner, Detection 13.1 release and initial Google handoff, 2026-12-25",
-      "sha256": "6846dcee1e1f33c8fa6e12e22f39e7e9178723b81586850244dcfeaa54244357"
+      "note": "Match comparable words and lines, numeric forms and units without discarding signs or splitting a confirmed whole.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "6ea9c82a430c351fa597098bb6e6bec196603498457640842e4c7e97222520c6"
     },
     "2.6": {
       "name": "Page pixels",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/detection_tables.py",
         "agents/ocr_pair_fusion.py#project_readings",
@@ -186,9 +191,9 @@
         "2.8",
         "2.9"
       ],
-      "note": "Convert all observations to rendered page pixels. Distinguish word, cell and table geometry.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "71b99369e47fa4f4279c7d7333647dbd1105658a18389c336360ad6b4cc2c8cc"
+      "note": "Retain pixel coordinates and screen affected table fields without assigning invented geometry.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "bc2e4ca76a6da15c2b5679e580d44c29ff524b61d69fdc9b8ce70d5146d9f1c6"
     },
     "2.7": {
       "name": "Working bounds",
@@ -207,23 +212,23 @@
     },
     "2.8": {
       "name": "Reconciliation",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/detection_page_fusion.py",
-        "agents/ocr_reread.py",
         "agents/ocr_pair_fusion.py",
-        "agents/anthropic_adapter.py#build_detection_page_evidence_inventory"
+        "agents/anthropic_adapter.py#build_detection_page_evidence_inventory",
+        "agents/detection_observations.py"
       ],
       "consumers": [
         "2.9"
       ],
-      "note": "Corroborate whole measurements and approximation signs in the same place. Preserve the source fragments without counting them again or letting a narrow crop settle a split value.",
-      "approval": "Owner, Detection 13.1 release and initial Google handoff, 2026-12-25",
-      "sha256": "089a637ea60557182289ac8a19f95bf3f3772305dbf7b14ffb1b733e2b941cb3"
+      "note": "Merge at the same printed position and retain alternatives, direction conflicts, provenance and text quality signals.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "ea1f70c88a0fc7e796e089a974e447a640157d20cb77c5f8688f2dfb76a5267b"
     },
     "2.9": {
       "name": "Coverage and transfer",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/detection_coverage.py",
         "agents/ocr_comparison.py",
@@ -233,14 +238,296 @@
         "use_cases/rfq_processing.py#_runtime_event",
         "use_cases/rfq_processing.py#_run_deferred_document_identity",
         "config.py#calculate_ocr_page_cost_usd",
-        "agents/anthropic_adapter.py#discovery_input_facts",
-        "agents/anthropic_adapter.py#format_discovery_inventory",
-        "agents/anthropic_adapter.py#format_detection_page_evidence_inventory"
+        "agents/anthropic_adapter.py#discovery_input_facts"
+      ],
+      "consumers": [
+        "3.1",
+        "3.2"
+      ],
+      "note": "Transfer primary coverage, timings and observations once to Discovery. Defer additional reads to verified islands.",
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "sha256": "2f53a026924d1f7d7e68d64226681ea443c6cdd45f8da7c88946c3bb3507d921"
+    },
+    "3.1": {
+      "name": "Discovery entry",
+      "revision": "1.0",
+      "components": [
+        "config.py#CLAUDE_HAIKU_MODEL",
+        "agents/island_discovery.py#REVIEW_MODEL",
+        "agents/detection_agent.py#run_detection_agent",
+        "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
+        "agents/island_discovery.py#discover"
+      ],
+      "consumers": [
+        "3.2",
+        "3.3"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Use one Haiku inventory and reuse it if Membership recompiles.",
+      "sha256": "b8989d72072fb152faf8ad6f533c17622ffb32f2be47355dc7a39b459c502d88"
+    },
+    "3.2": {
+      "name": "Page inputs",
+      "revision": "1.0",
+      "components": [
+        "agents/island_inventory.py#build_pages",
+        "agents/island_inventory.py#wire",
+        "agents/detection_observations.py#combine",
+        "agents/detection_fusion_candidate_regions.py",
+        "agents/anthropic_adapter.py#discovery_input_facts"
+      ],
+      "consumers": [
+        "3.3",
+        "3.5"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Supply full pages and the merged five sources with native graphics, readings, reverse IDs and uncertainty.",
+      "sha256": "7043be67fff94abd1ed86841d712401b74a13aaec1d24ca97fcc89b29b412522"
+    },
+    "3.3": {
+      "name": "Request planning",
+      "revision": "1.0",
+      "components": [
+        "agents/island_discovery.py",
+        "agents/island_discovery.py#plan",
+        "agents/island_discovery.py#read_sheets",
+        "agents/island_discovery.py#send"
+      ],
+      "consumers": [
+        "3.4",
+        "3.7",
+        "3.8"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Budget images, evidence, contract and reply. Split complete inputs and require every sheet.",
+      "sha256": "e0f887c9b26cce5e64a66f4b7ae0b61ff007ce0f3c6423e3bd80d1fd771ba88a"
+    },
+    "3.4": {
+      "name": "Discovery prompt",
+      "revision": "1.0",
+      "components": [
+        "agents/prompts/detection_discovery.md",
+        "agents/island_inventory.py#contract"
+      ],
+      "consumers": [
+        "3.5",
+        "3.6",
+        "3.7"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Identify distinct islands, bound, classify and describe them. Keep product grouping outside Discovery.",
+      "sha256": "32ef12b6430a821978f8d166c40db5457e3d662c524a8972570be76e361b2754"
+    },
+    "3.5": {
+      "name": "Island geometry",
+      "revision": "1.0",
+      "components": [
+        "agents/island_inventory.py#dimensions",
+        "agents/island_inventory.py#contain",
+        "agents/island_inventory.py#validate"
+      ],
+      "consumers": [
+        "3.8",
+        "4.1"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Use page pixels for the visible core and the envelope including its own captions and callouts.",
+      "sha256": "5f99e57839c24aa7720d94d27ffe7391113303130a6d9e097f00bd994cc60a9b"
+    },
+    "3.6": {
+      "name": "Type and role",
+      "revision": "1.0",
+      "components": [
+        "agents/island_inventory.py",
+        "agents/island_inventory.py#role"
+      ],
+      "consumers": [
+        "3.8",
+        "4.1"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Derive Product View, Supporting Evidence and Document Context in Python.",
+      "sha256": "730586f07beba6c5009587e8410c28eef5258563a88b97a264382d25e51f1246"
+    },
+    "3.7": {
+      "name": "Discovery contract",
+      "revision": "1.0",
+      "components": [
+        "agents/schemas/island_discovery.json",
+        "agents/island_inventory.py#contract",
+        "agents/compact_json.py"
+      ],
+      "consumers": [
+        "3.8",
+        "4.1"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Keep compact output, scoped references, optional scale and explicit exclusions.",
+      "sha256": "c076a7b32f4f5657d516def31059b71784504fbb82a99328d3277bbfbb017ade"
+    },
+    "3.8": {
+      "name": "Island IDs and handoff",
+      "revision": "1.0",
+      "components": [
+        "agents/island_inventory.py#issue_ids",
+        "agents/island_inventory.py#registry_projection"
+      ],
+      "consumers": [
+        "4.1",
+        "5.1"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Issue stable IDs only in Python, bind proven detail parents and retain all three roles.",
+      "sha256": "377e53bf59b65e342a687d7b26500b969f55db6e2604af5641b2e9f33810d95f"
+    },
+    "4.1": {
+      "name": "Validation",
+      "revision": "1.0",
+      "components": [
+        "agents/island_inventory.py#validate",
+        "agents/island_checks.py#inspect_sheet"
+      ],
+      "consumers": [
+        "4.2"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Check coverage, evidence, bounds and references locally and preserve unambiguous repairs.",
+      "sha256": "e3a3ea8e59187cd84787d73bed6e8e3eb377e600cc71bdde7778e3982a0eb573"
+    },
+    "4.2": {
+      "name": "Visual conflicts",
+      "revision": "1.0",
+      "components": [
+        "agents/island_checks.py",
+        "agents/island_checks.py#zones"
+      ],
+      "consumers": [
+        "4.3",
+        "5.1"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Find missing, merged, split, duplicate, clipped, classification and association issues using measurable signals.",
+      "sha256": "369a59e7872c99f08e145300951e19e21bf0f87936bbaa989ce8b5a30a66821f"
+    },
+    "4.3": {
+      "name": "Conditional verification",
+      "revision": "1.0",
+      "components": [
+        "agents/island_discovery.py#review",
+        "agents/island_discovery.py#review_crop",
+        "agents/island_discovery.py#send"
+      ],
+      "consumers": [
+        "4.4",
+        "4.5",
+        "4.6"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Send only affected zones with page context. No model check on a clean sheet.",
+      "sha256": "8e009292b6a75d9dcc8c9e3414563073e0a3f29470cd3b593240fcc201bb83f7"
+    },
+    "4.4": {
+      "name": "Verification prompt",
+      "revision": "1.0",
+      "components": [
+        "agents/prompts/detection_island_verification.md",
+        "agents/prompts/detection_discovery.md"
+      ],
+      "consumers": [
+        "4.6"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Use shared definitions and request only no_mistake or an explicit local correction.",
+      "sha256": "9274ee601f71224811c68035b7eb4bd6805d1e4663686688ca93ccc236c2a201"
+    },
+    "4.5": {
+      "name": "Verification contract",
+      "revision": "1.0",
+      "components": [
+        "agents/schemas/island_verification.json",
+        "agents/schemas/island_discovery.json",
+        "agents/island_inventory.py#contract"
+      ],
+      "consumers": [
+        "4.6"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Validate the exact zone and replacement schema, keeping delivery errors distinct.",
+      "sha256": "9273770cc42a167a7ee4d7edbf9be39cce1b23900ab52adbdd433dde770adfac"
+    },
+    "4.6": {
+      "name": "Local correction",
+      "revision": "1.0",
+      "components": [
+        "agents/island_checks.py#apply_checks",
+        "agents/island_discovery.py#review",
+        "agents/island_inventory.py#issue_ids"
+      ],
+      "consumers": [
+        "5.1"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Preserve the before state and outside islands. Revalidate replacements before handoff.",
+      "sha256": "e9bb5eec4421785b5bb1b2129dae64b0ad02377d19cfc8fc66984f788e0eb0e1"
+    },
+    "5.1": {
+      "name": "Reread reasons",
+      "revision": "1.0",
+      "components": [
+        "agents/ocr_reread.py#reread_regions",
+        "agents/ocr_reread.py#repeated_regions",
+        "agents/island_checks.py#unresolved_labels"
+      ],
+      "consumers": [
+        "5.2"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Find genuine conflicts, unreadable visible labels, ambiguous direction and anomalous observations.",
+      "sha256": "c4a334b1eeb8860ae9dcc49350ce1f8f222b9b3fb393d02e3cada000a665d40c"
+    },
+    "5.2": {
+      "name": "Reread exclusions",
+      "revision": "1.0",
+      "components": [
+        "agents/ocr_reread.py#filter_crop",
+        "agents/ocr_reread.py#reread_regions"
+      ],
+      "consumers": [
+        "5.3"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Do not re-read resolved groups, formatting equivalents or pure geometry issues.",
+      "sha256": "e2fc6d7f7896febb53557f8a43aa32e8e0a297b43d8f5d0e1baaeb0cf92b59db"
+    },
+    "5.3": {
+      "name": "Reread execution",
+      "revision": "1.0",
+      "components": [
+        "agents/ocr_comparison.py#OCRComparison",
+        "agents/ocr_reread.py#crop_window",
+        "agents/ocr_pair_fusion.py#project_readings"
+      ],
+      "consumers": [
+        "5.4"
+      ],
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Read all eligible locations with Google and Mistral in parallel per crop, projecting back to page pixels.",
+      "sha256": "453e9d26cf1b35a5dcf9f773827c6975c963db1722479d2b41f68da16dbeea3b"
+    },
+    "5.4": {
+      "name": "Reread results",
+      "revision": "1.0",
+      "components": [
+        "agents/ocr_reread.py",
+        "agents/ocr_reread.py#reconcile_crop",
+        "agents/ocr_reread.py#resolved_measurements",
+        "agents/ocr_pair_fusion.py#merge_readings",
+        "agents/anthropic_adapter.py#build_detection_page_evidence_inventory"
       ],
       "consumers": [],
-      "note": "Deliver compact Google page readings with PDF and Mistral to initial Discovery, batch planning and recovery. Keep the text through a failed comparison and prevent silent inventory truncation.",
-      "approval": "Owner, Detection 13.1 release and initial Google handoff, 2026-12-25",
-      "sha256": "ded80b2fab1b167ca439a6cdabf6c87ced608976eb11c71fb2b8772af6a565da"
+      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
+      "note": "Preserve all alternatives and count independent sources once. Exclude unresolved measurements from automatic use.",
+      "sha256": "d10afe2ac53e7c1af17ccf9218773d1d3265b56dcf6a504919013fb74847cd9d"
     }
   },
   "removed": {}

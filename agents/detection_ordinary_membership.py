@@ -1,13 +1,14 @@
-"""Run the verified ordinary Haiku membership recovery inside a single RFQ."""
-
+"""Run Membership from the verified inventory of a single RFQ."""
 from agents.detection_version import DETECTION_1117
+from agents.detection_local_context import local_lines
+from agents.schemas.detection_registry_schema import requires_technical_attachment
+from collections import Counter
 from base64 import b64decode, standard_b64encode
-from collections import Counter, defaultdict, deque
+from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from decimal import Decimal
 import hashlib
-from itertools import combinations
 import json
 import re
 import time
@@ -15,28 +16,14 @@ from threading import Lock
 
 from agents import anthropic_adapter as adapter
 from agents import detection_membership_coverage as coverage
-from agents.detection_local_context import local_lines
 from agents.detection_dimension_anchors import dimension_anchors
-from agents.schemas.detection_registry_schema import requires_technical_attachment
 from agents.detection_page_images import render_detection_pdf_view_crops
 from agents.detection_view_text import ANNOTATION_MEMBERSHIP_INSTRUCTION
 from agents.prompt_loader import load_detection_v5_review_prompt
-from config import CLAUDE_HAIKU_MODEL
 from use_cases.cycle_facts.references import resolve_reference
 
 
 BATCH_SIZE = 3
-ROLE_RULE = (
-    "First decide whether the target is a fabricated item depiction, building context, or annotations alone. "
-    "A whole floor, multiple rooms or suites, circulation with doors, architectural walls and room tags are building "
-    "context and must return document_context even with construction dimensions, section marks or furniture outlines. "
-    "A cluster or strip of dimensions, numbers, or labels without drawn fabricated parts also returns document_context. "
-    "A real cabinet plan, small technical section, or detail showing physical parts can be object evidence even "
-    "when small or dimensioned. A dimensioned top view centered on a particular fabricated unit remains "
-    "object evidence when room walls or doors also appear. For a room-scale plan with identifiable product "
-    "footprints keep its plan representation so Membership can attach local product evidence. A crop's boundary by itself cannot create a new depiction. "
-    "Keep each visual_witness to one sentence of at most 150 characters.\n\n"
-)
 PRIMARY_RULE = """Compare every queued pair using identifiers, topology,
 geometry, dimensions and construction. Check supported cross-page relations.
 For matching_topology, unique_geometry and direct_shared_structure use
@@ -768,7 +755,7 @@ def preserves_components(before, after, blocked):
             and not any(a in new and b in new and old[a] != old[b] and new[a] == new[b] for a,b in blocked))
 
 
-def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stage_callback):
+def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_callback):
     """Use current-run replies for deterministic recompilation only."""
     timings = {"recompilations": [], "crop_seconds": 0.0}
     records = defaultdict(list)
@@ -791,24 +778,9 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     def observe(client, **request):
         stage = kind_of(request)
         prepared = request
-        if adapter._claude_runtime_model(request.get("model")) == CLAUDE_HAIKU_MODEL:
-            if stage == "role":
-                prepared = deepcopy(request)
-                for block in prepared["system"]:
-                    block["text"] = block["text"].replace(
-                        "For each supplied target crop, decide only",
-                        ROLE_RULE + "For each supplied target crop, decide only", 1,
-                    )
-            if stage == "membership" and not is_technical_request(request):
-                prepared = primary_request(request, views=structured["views"], conflict_matrix=structured["matrix"])
-        try:
-            response, diagnostics = adapter.create_claude_message_streamed(client, **prepared)
-        except (RuntimeError, OSError, adapter.anthropic.APIError) as exc:
-            # A failed optional reading must remain unavailable during recompilation.
-            if request.get("membership_stage") == "ocr_dispute":
-                with lock:
-                    records[request_hash(request)].append((None, exc))
-            raise
+        if stage == "membership" and not is_technical_request(request):
+            prepared = primary_request(request, views=structured["views"], conflict_matrix=structured["matrix"])
+        response, diagnostics = adapter.create_claude_message_streamed(client, **prepared)
         if stage == "membership" and response.stop_reason == "end_turn":
             local_renders = same_sheet_render_ids(prepared, views=structured["views"])
             if local_renders:
@@ -846,8 +818,6 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     # entire view inventory and its coordinate frames match the first pass.
     # File and rendered pages are immutable for this invocation. Discard
     # the cache with the record/replay log at the end of this single run.
-    if not DETECTION_1117:
-        frozen_evidence = {}
     crop_cache = {}
     def frozen_crops(*, page_images, visual_groups, coordinate_frames):
         key = adapter._canonical_json([visual_groups, coordinate_frames])
@@ -861,24 +831,14 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
 
     original_semantics = adapter.compile_detection_v5_semantic_facts
     original_merge = adapter.compile_detection_v5_merge_edges
-    if DETECTION_1117:
-        primary = run_registry(
-            stage_callback=stage_callback,
-            review_hooks=adapter.DetectionRegistryHooks(
-                observe, capture_ids, original_semantics, original_merge, count_input_tokens,
-                render_review_stream=observe, verify_render_roles=True, view_crop_builder=frozen_crops,
-                membership_inventory=capture_inventory, defer_render_review=True,
-            ),
-        )
-    else:
-        primary = run_registry(
-            stage_callback=stage_callback,
-            review_hooks=adapter.DetectionRegistryHooks(
-                observe, capture_ids, original_semantics, original_merge, count_input_tokens,
-                render_review_stream=observe, verify_render_roles=True, view_crop_builder=frozen_crops,
-                membership_inventory=capture_inventory, defer_render_review=True, frozen_evidence=frozen_evidence,
-            ),
-        )
+    primary = run_registry(
+        stage_callback=stage_callback,
+        review_hooks=adapter.DetectionRegistryHooks(
+            observe, capture_ids, original_semantics, original_merge, count_input_tokens,
+            render_review_stream=observe, view_crop_builder=frozen_crops,
+            membership_inventory=capture_inventory, defer_render_review=True,
+        ),
+    )
     if not memberships:
         return primary
 
@@ -896,10 +856,6 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
     original_text = next(block for block in membership.content if block.type == "text")
     payload = json.loads(original_text.text)
 
-    if not DETECTION_1117:
-        initial_groups = {frozenset(h["group_ids"]): deepcopy(h["evidence"])
-                          for h in payload.get("object_hypotheses", []) if isinstance(h, dict)
-                          and isinstance(h.get("group_ids"), list) and isinstance(h.get("evidence"), list)}
 
     def recompile(candidate_payload, *, compile_semantics=original_semantics, compile_merge=original_merge,
                   render_owners=None):
@@ -930,46 +886,21 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
 
         # Keep provenance outside the provider schema. Only the extra observations
         # of a repeated exact set can receive the bounded confirmation weight.
-        if not DETECTION_1117:
-            extra = set()
-            for group in candidate_payload.get("object_hypotheses", []):
-                members = frozenset(group["group_ids"])
-                base = initial_groups.get(members)
-                if base and group["evidence"][:len(base)] == base:
-                    for f in group["evidence"][len(base):]:
-                        cited = {ref.removeprefix("registry_view:") for ref in f["source_fact_ids"]}
-                        participants = sorted(canonical_ids[v] for v in (members & cited) if v in canonical_ids)
-                        for pair in combinations(participants, 2):
-                            extra.add((pair, f["evidence_type"], f["observation"].strip()))
-
-            def merge_confirmations(*args, **kwargs):
-                return compile_merge(*args, **kwargs, coverage_confirmations=extra)
 
         def verify_inventory(views, queue, matrix):
             if structured != dict(views=views, queue=queue, matrix=matrix):
                 raise RegistryReplayError("Discovery inventory changed during recompilation.")
 
         started = time.perf_counter()
-        if DETECTION_1117:
-            result = run_registry(
-                stage_callback=None,
-                review_hooks=adapter.DetectionRegistryHooks(
-                    replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, compile_merge, replay_input_count,
-                    render_review_stream=(replay if render_owners is None else adapter.create_claude_message_streamed),
-                    verify_render_roles=True, view_crop_builder=frozen_crops, membership_inventory=verify_inventory,
-                    defer_render_review=render_owners is None, render_owners=render_owners,
-                ),
-            )
-        else:
-            result = run_registry(
-                stage_callback=None,
-                review_hooks=adapter.DetectionRegistryHooks(
-                    replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, merge_confirmations if extra else compile_merge, replay_input_count,
-                    render_review_stream=(replay if render_owners is None else adapter.create_claude_message_streamed),
-                    verify_render_roles=True, view_crop_builder=frozen_crops, membership_inventory=verify_inventory,
-                    defer_render_review=render_owners is None, render_owners=render_owners, frozen_evidence=frozen_evidence,
-                ),
-            )
+        result = run_registry(
+            stage_callback=None,
+            review_hooks=adapter.DetectionRegistryHooks(
+                replay, adapter.normalize_detection_visual_map_group_ids, compile_semantics, compile_merge, replay_input_count,
+                render_review_stream=(replay if render_owners is None else adapter.create_claude_message_streamed),
+                view_crop_builder=frozen_crops, membership_inventory=verify_inventory,
+                defer_render_review=render_owners is None, render_owners=render_owners,
+            ),
+        )
         timings["recompilations"].append({
             "seconds": round(time.perf_counter() - started, 4),
             "includes_render_review": render_owners is not None,
@@ -979,10 +910,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         return result
 
     focused_decisions = []
-    if DETECTION_1117:
-        negatives = set()
-    else:
-        negatives, different_pairs = set(), set()
+    negatives = set()
     proposal_context = {}
     deferred_focus = []
     technical_only = is_technical_request(request)
@@ -1221,15 +1149,10 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
                 pairs = sorted(questions)
                 for start in range(0, len(pairs), FOCUSED_LIMIT):
                     jobs.append((page, {pair: questions[pair] for pair in pairs[start:start+FOCUSED_LIMIT]}))
-            if DETECTION_1117:
-                with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
-                    local = list(pool.map(review_local, jobs))
-                negatives = {tuple(sorted(canonical_ids[v] for v in row["views"])) for row in focused_decisions
-                             if row.get("status") == "answered" and row.get("verdict") in {"different", "reference"}}
-            else:
-                with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
-                    local = list(pool.map(review_local, jobs))
-                negatives, different_pairs = focused_exclusions(focused_decisions, canonical_ids)
+            with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
+                local = list(pool.map(review_local, jobs))
+            negatives = {tuple(sorted(canonical_ids[v] for v in row["views"])) for row in focused_decisions
+                         if row.get("status") == "answered" and row.get("verdict") in {"different", "reference"}}
             facts = []
             for rows in local:
                 for hypothesis in rows:
@@ -1301,10 +1224,7 @@ def run_ordinary_haiku_membership(run_registry, *, file_bytes, ocr_package, stag
         for row in (audit(final).get("v7_14_conflict_membership") or {}).get("decisions", ())
         if row["disposition"] == "different_objects"
     }
-    if DETECTION_1117:
-        overrides = group_overrides(item_audit, negatives, hard_conflicts)
-    else:
-        overrides = group_overrides(item_audit, negatives, hard_conflicts, different_pairs=different_pairs)
+    overrides = group_overrides(item_audit, negatives, hard_conflicts)
     if item_edges or forbidden:
         saved_payload, saved_semantics, saved_merge = final_recipe
         def merge_item_edges(dimensions, semantics, prior_merge=saved_merge, **kwargs):

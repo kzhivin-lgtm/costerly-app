@@ -506,7 +506,7 @@ def test_fresh_file_review_blocks_a_known_missing_detection_package(monkeypatch)
     from use_cases.rfq_processing import _calculation_source_receipt
 
     st.session_state.clear()
-    degraded = {"operation": "rfq_detection_v5_source_degraded_pairwise_structural_admission_audit", "status": "succeeded"}
+    degraded = {"operation": "rfq_detection_naming", "status": "succeeded"}
     published = {"operation": "rfq_detection_visual_registry", "status": "succeeded",
                  "raw_usage": {"view_evidence_packages": [{"visual_group_id": "view-1"}]}}
     assert _calculation_source_receipt([degraded, published]) is True

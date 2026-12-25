@@ -1,0 +1,109 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sheets"],
+  "properties": {
+    "sheets": {
+      "type": "array", "minItems": 1,
+      "items": {"$ref": "#/$defs/sheet"}
+    }
+  },
+  "$defs": {
+    "box": {
+      "type": "array",
+      "items": {"type": "integer"},
+      "minItems": 4, "maxItems": 4
+    },
+    "ids": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true
+    },
+    "sheet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["p", "islands", "excluded"],
+      "properties": {
+        "p": {"type": "integer", "minimum": 1},
+        "islands": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/island"}
+        },
+        "excluded": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cr", "why"],
+            "properties": {
+              "cr": {"type": "string"},
+              "why": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    "island": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "t", "core_bbox", "bbox", "ev", "cr",
+        "visual_description"
+      ],
+      "properties": {
+        "t": {
+          "type": "string",
+          "enum": [
+            "front_elevation", "rear_elevation",
+            "side_elevation", "top_view", "bottom_view",
+            "technical_3d", "assembly_view", "exploded_view",
+            "section", "diagram", "render", "photograph",
+            "material_sample", "text_notes",
+            "specification_table", "architectural_plan",
+            "floor_plan", "heading", "legend",
+            "title_block", "cover", "sheet_index", "unknown"
+          ]
+        },
+        "core_bbox": {"$ref": "#/$defs/box"},
+        "bbox": {"$ref": "#/$defs/box"},
+        "ev": {
+          "$ref": "#/$defs/ids",
+          "description": "Linked evidence IDs"
+        },
+        "cr": {
+          "$ref": "#/$defs/ids",
+          "description": "Covered candidate region IDs"
+        },
+        "visual_description": {"type": "string", "minLength": 1},
+        "mods": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["detail", "reference"]
+          }
+        },
+        "kv": {
+          "description": "Title block [label ID, value ID]",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {"type": "string"},
+            "minItems": 2, "maxItems": 2
+          }
+        },
+        "detail_parent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["p", "area", "feature", "adds"],
+          "properties": {
+            "p": {"type": "integer", "minimum": 1},
+            "area": {"$ref": "#/$defs/box"},
+            "feature": {"type": "string", "minLength": 1},
+            "adds": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    }
+  }
+}

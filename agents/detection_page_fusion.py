@@ -58,12 +58,27 @@ def _measure_key(text):
     if unit is None:
         return None
     qualifier = "≈" if sign in {"~","∼"} else sign
+    if fraction and len(fraction)!=4:
+        fraction="."+fraction[1:]
     return qualifier + number(integer) + (fraction or "") + unit
+
+
+def measurement(text):
+    """Eligibility, independent of the eventual meaning of a measurement."""
+    if not isinstance(text,str) or not numeric(text):
+        return False
+    if _measure_key(text):
+        return True
+    clean = unicodedata.normalize("NFKC",text).casefold().strip()
+    clean = re.sub(r'\b(?:dia|diam|diameter|radius|диаметр|радиус)\.?\s*(?=\d)', '', clean)
+    clean = re.sub(r'(?<=\d)\s*(?:mm|cm|м[м]?|см|m|מ["״]?מ|ס["״]?מ|מטר|in|ft)\b','',clean)
+    return bool(re.fullmatch(r'[≈~∼±+−\-≤≥<>øφ⌀r]?\s*\d(?:[\d\s,.\u066b\u066c\u2044/“”"\x27′″’°%xх×*±+−…–—\-]*[\d%″°\x27"′])?',clean))
 
 
 def reading_key(text):
     if not numeric(text):
-        return " ".join(text.split()).casefold()
+        from agents.detection_observations import text_key
+        return text_key(text)
     # Never let fallback whitespace removal turn adjacent values into a number.
     return _measure_key(text) or re.sub(r"(?<!\d)\s+|\s+(?!\d)", "", " ".join(text.split()))
 
@@ -199,6 +214,7 @@ def _read_crop(image, box, turns):
 
 def _clusters(rows):
     """Index by physical location, never by the answer we want to see."""
+    from agents.detection_observations import comparable
     buckets = defaultdict(list)
     clusters = []
     for row in rows:
@@ -208,7 +224,7 @@ def _clusters(rows):
         x,y = center(box)
         cell = int(x//64), int(y//64)
         matches = [g for i in range(cell[0]-1, cell[0]+2) for j in range(cell[1]-1,cell[1]+2)
-                   for g in buckets.get((i,j), ()) if same(g[0]["box"], box)]
+                   for g in buckets.get((i,j), ()) if same(g[0]["box"], box) and comparable(g[0],row)]
         # Ambiguous spatial matches cannot consume a second occurrence.
         if len(matches) == 1:
             group = matches[0]
@@ -441,7 +457,7 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
     mistral = sources("mistral", list(evidence.get("literal_items", ())) +
                       [a for a in blocks if a.get("source") == "mistral_ocr"])
     g = sources("google",google)
-    r = sources("rapid",rapid)
+    r = sources("rapid", [row for row in rapid if measurement(row.get("text"))])
     # RapidOCR's general text is archived separately. Only numeric observations
     # are candidates in this lane. Captions retain their constituent word IDs.
     composites = [row for source in (native,g,r,mistral) for row in _groups(source)]
@@ -449,7 +465,7 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
         original[row["reading_id"]] = row
     combined = g + [row for row in composites if row["lane"]=="google"]
     groups = _clusters(native + [a for a in g if not a.get("derived_line")]
-                       + [a for a in r if numeric(a["text"])] + mistral + composites)
+                       + r + mistral + [a for a in composites if a["lane"]!="rapid" or measurement(a["text"])])
     groups = _qualifiers(groups)
     notes = _note_support(composites, native + [m for m in mistral if not m.get("source_image_id")])
     # A crop containing only the tail will confirm that tail, even when it is
@@ -599,11 +615,13 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
             if any(original[k].get("source")=="native_pdf_text" for k in mark["support"]):
                 continue
         projected.append({k:v for k,v in word.items() if k!="lane"})
+    unsettled = [g for g in groups if (len({r["key"] for r in g})>1 or g in disputed)
+                 and not any(r["reading_id"] in by_ref for r in g)]
     result = {"page_number":page,"size":list(size),"coordinate_basis":"page_pixels",
               "source_counts":{"native":len(native),"google":len(g),"rapid":len(r),"mistral":len(mistral)},
               "google":raw_google, "groups":composites,
               "marks":accepted, "rereads":rereads,
-              "unresolved":[[r["reading_id"] for r in group] for group in groups
-                            if (len({r["key"] for r in group})>1 or group in disputed)
-                            and not any(r["reading_id"] in by_ref for r in group)]}
+              "direction_conflicts":[[r["reading_id"] for r in g] for g in unsettled
+                                     if g in disputed and len({r["key"] for r in g})==1],
+              "unresolved":[[r["reading_id"] for r in g] for g in unsettled]}
     return projected, result

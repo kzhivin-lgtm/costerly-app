@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["checks"],
+  "properties": {
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "z",
+              "action",
+              "why"
+            ],
+            "properties": {
+              "z": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "enum": ["no_mistake"]
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "z",
+              "action",
+              "why",
+              "patch"
+            ],
+            "properties": {
+              "z": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "enum": ["correction"]
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1
+              },
+              "patch": {
+                "$ref": "#/$defs/sheet"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

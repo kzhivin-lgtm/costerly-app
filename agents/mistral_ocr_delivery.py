@@ -7,7 +7,7 @@ import base64
 import json
 from contextlib import nullcontext
 from concurrent.futures import Future
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
 from threading import Thread
@@ -24,10 +24,8 @@ from agents.ocr_adapter import (
     get_secret,
     normalize_mistral_ocr_response,
 )
-from agents.detection_version import DETECTION_13
 from agents.ocr_contract import (
     OCR_PROFILE_ANNOTATED_PAGE,
-    OCR_PROFILE_EVIDENCE,
     build_mistral_ocr_request,
 )
 
@@ -241,14 +239,15 @@ class MistralOCRStage:
                 raise RuntimeError("MISTRAL_API_KEY is missing. Add it to Streamlit secrets.")
             async with (nullcontext() if speculative else self._slots):
                 audit["worker_acquired_seconds"] = elapsed()
+                encoding_started = perf_counter()
+                audit["queue_seconds"] = audit["worker_acquired_seconds"]
                 audit["phase"] = "request_encoding"
                 encoded = base64.standard_b64encode(page.data).decode("ascii")
                 document_url = f"data:{_mime_type(page.name)};base64,{encoded}"
                 payload = build_mistral_ocr_request(
                     model=self._model, document_url=document_url, profile=page.profile,
                 )
-                if DETECTION_13 and (page.profile not in {OCR_PROFILE_ANNOTATED_PAGE, "view_literals"}
-                                     or not payload.get("bbox_annotation_format")):
+                if (page.profile not in {OCR_PROFILE_ANNOTATED_PAGE, 'view_literals'} or not payload.get('bbox_annotation_format')):
                     raise ValueError("missing_primary_annotation_schema")
                 request = self._client.build_request(
                     "POST", MISTRAL_OCR_URL,
@@ -256,6 +255,7 @@ class MistralOCRStage:
                     json=payload,
                     extensions={"trace": trace},
                 )
+                audit["encoding_seconds"] = round(perf_counter()-encoding_started, 5)
                 audit["request_bytes"] = len(request.content)
                 audit["request_sha256"] = sha256(request.content).hexdigest()
                 audit["request_started_at"] = datetime.now(UTC).isoformat()
@@ -325,6 +325,14 @@ class MistralOCRStage:
             return _PageResult(package, audit)
         finally:
             audit["elapsed_seconds"] = elapsed()
+            phases = audit.get("phases", {})
+            body = phases.get("request_body", {})
+            if "complete" in body and "started" in body:
+                audit["upload_seconds"] = round(body["complete"] - body["started"], 4)
+            if "response_headers_seconds" in audit and "complete" in body:
+                audit["headers_wait_seconds"] = round(audit["response_headers_seconds"] - body["complete"], 4)
+            if "response_body_seconds" in audit and "response_headers_seconds" in audit:
+                audit["body_read_seconds"] = round(audit["response_body_seconds"] - audit["response_headers_seconds"], 4)
             if request_started is not None:
                 audit["request_elapsed_seconds"] = round(perf_counter() - request_started, 3)
 
@@ -363,8 +371,6 @@ class MistralOCRStage:
             self._submitted = {}
             for index in retry_indices:
                 page = self._retry_input[index]
-                if not DETECTION_13 and page.profile == OCR_PROFILE_ANNOTATED_PAGE and terminal[index].audit["outcome"] == "timeout":
-                    page = replace(page, profile=OCR_PROFILE_EVIDENCE)
                 self._submitted[index] = self._launch(
                     self._read_page(page, round_started, self.budgets[attempt], attempt + 1),
                 )

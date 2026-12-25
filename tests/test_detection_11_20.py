@@ -40,9 +40,6 @@ def test_previous_versions_keep_their_original_request_and_reply(monkeypatch):
 
 
 @pytest.mark.parametrize("schema", [
-    adapter.detection_v5_discovery_json_schema(include_document_scope=False),
-    adapter.detection_v5_discovery_json_schema(include_document_scope=True),
-    adapter.DETECTION_V67_MISTRAL_ANCHOR_DISCOVERY_JSON_SCHEMA,
     adapter.DETECTION_V5_MEMBERSHIP_JSON_SCHEMA,
     lab.schema(), front_ai.schema(),
 ])
@@ -130,48 +127,26 @@ def test_mistral_configurable_ocr_keeps_the_raw_receipt_and_expands_only_annotat
     profile = OCR_PROFILE_ANNOTATED_PAGE
     request_body = build_mistral_ocr_request(model="ocr", document_url="data:image/png;base64,x",profile=profile)
     schema = request_body["bbox_annotation_format"]["json_schema"]["schema"]
-    assert schema["properties"]["literal_items"]["items"]["required"] == ["a","b","c"]
-    annotation = json.dumps({"literal_items":[{"a":"100","b":"dimension","c":None}]})
+    assert schema["properties"]["literal_items"]["items"]["required"] == ["a","c"]
+    annotation = json.dumps({"literal_items":[{"a":"100","c":None}]})
     raw = {"pages":[{"index":0,"images":[{"id":"i","image_annotation":annotation}]}]}
     saved = deepcopy(raw)
     result = normalize_mistral_ocr_response(raw, file_name="x.png", file_bytes=b"x", model="ocr",
                                             elapsed_seconds=1.0,profile=profile)
     assert raw == result["raw_response"] == saved
     decoded = json.loads(result["pages"][0]["images"][0]["image_annotation"])
-    assert decoded == {"literal_items":[{"text":"100","category":"dimension","bbox_1000":None}]}
+    assert decoded == {"literal_items":[{"text":"100","bbox_px":None}]}
 
 
-@pytest.mark.parametrize("sparse", [False,True])
-def test_1121_changes_only_discovery_prompt_in_both_routes(monkeypatch,sparse):
-    class Captured(Exception):
-        pass
-    calls=[]
-    def capture(client, **kw):
-        calls.append(kw)
-        raise Captured
-    monkeypatch.setattr(adapter,"get_anthropic_client",lambda:object())
-    monkeypatch.setattr(adapter,"create_claude_message_streamed",capture)
-    monkeypatch.setattr(adapter,"DETECTION_1117",True)
-    package = {"pages":[{"page_number":1,"blocks":[{
-        "type":"image","content":"elevation","top_left_x":10,"top_left_y":20,
-        "bottom_right_x":480,"bottom_right_y":350}]}]} if sparse else None
-    for active in (False,True):
-        monkeypatch.setattr(detection_version,"DETECTION_1121",active)
-        with pytest.raises(Captured):
-            adapter.run_anthropic_detection_visual_registry_agent(
-                file_name="drawing.pdf", company_id="001",file_bytes=b"pdf",
-                regions=[],page_images=[b"page"],ocr_package=deepcopy(package),
-                model="claude-sonnet-4-6" if sparse else "claude-haiku-5-5",
-                document_category="ada_sparse_multi_object" if sparse else "ordinary_object_set",
-                mistral_anchor_admission=sparse)
-    before,after = calls
-    old = before.pop("system")[0]["text"]
-    new = after.pop("system")[0]["text"]
-    assert "finish legend showing only swatches" in old
-    assert "finish specification" in new and "explicitly ordered" in new and "document_context" in new
-    assert ("MISTRAL ANCHOR ADMISSION" in new)==sparse
-    assert before==after
-    assert compact_json.prepare(after)[1]
+@pytest.mark.parametrize("verify", [True,False])
+def test_discovery_contract_keeps_defs_in_compact_transport(verify):
+    from agents.island_inventory import contract
+    schema=adapter.strip_schema_for_claude(contract(verify)[1])
+    short,inverse=compact_json.prepare(request(schema))
+    received=short["output_config"]["format"]["schema"]
+    assert received["$defs"]==schema["$defs"]
+    assert received["additionalProperties"] is False
+    assert "island" in received["$defs"]
 
 
 def test_finish_specification_context_keeps_source_words_and_target():

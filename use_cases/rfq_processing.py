@@ -24,7 +24,6 @@ from agents.anthropic_adapter import (
     DetectionVisualRegistryValidationError,
     build_detection_ocr_context,
     detection_naming_split_enabled,
-    get_secret,
 )
 from agents.detection_agent import run_detection_agent
 from agents.schemas.detection_schema import DETECTION_COVERAGE_WARNING_PREFIX
@@ -49,7 +48,6 @@ from agents.naming_lab import (
     ensure_unique_object_ids,
     run_naming_lab_call,
 )
-from agents.detection_version import DETECTION_13
 from agents.ocr_comparison import ACTIVE_COMPARISON, OCRComparison
 from agents.ocr_rendering import (
     run_mistral_document_evidence_ocr,
@@ -69,7 +67,6 @@ from db.repositories import (
     insert_agent_usage_event_returning_id,
     insert_agent_usage_events,
     update_rfq_detected_object,
-    update_rfq_detected_object_name_if_unchanged,
     rename_file_review_object_if_unchanged,
     update_rfq_run,
     update_rfq_run_field_if_unchanged,
@@ -187,8 +184,8 @@ def _runtime_event(
         "operation": operation,
         "model": model,
         "prompt_version": prompt_version,
-        "input_tokens": int(provider_usage.get("input_tokens") or 0) if DETECTION_13 and agent_name=="ocr" else 0,
-        "output_tokens": int(provider_usage.get("output_tokens") or 0) if DETECTION_13 and agent_name=="ocr" else 0,
+        "input_tokens": (int(provider_usage.get('input_tokens') or 0) if agent_name == 'ocr' else 0),
+        "output_tokens": (int(provider_usage.get('output_tokens') or 0) if agent_name == 'ocr' else 0),
         **costs,
         "status": status,
         "duration_seconds": duration_seconds,
@@ -305,9 +302,7 @@ def _run_optional_ocr(
             file_bytes=file_bytes,
             bounded_delivery=True,
             expected_page_count=expected_page_count,
-            annotate_page_images=True,
-            **({"on_rendered_page": comparison.submit_page,
-                "defer_coordinates": getattr(comparison, "defer_coordinates", None)} if comparison else {}),
+            **({"on_rendered_page": comparison.submit_page} if comparison else {}),
         )
     except Exception as exc:
         finished_at = datetime.now(UTC).isoformat()
@@ -335,10 +330,10 @@ def _run_optional_ocr(
             "started_at": started_at,
             "finished_at": finished_at,
         }
-        if DETECTION_13 and comparison is not None:
+        if (comparison is not None):
             comparison.prepare_primary(package)
         return package, None
-    if DETECTION_13 and comparison is not None:
+    if (comparison is not None):
         comparison.prepare_primary(package)
         package["processing_seconds"] = round(time.perf_counter()-started,3)
     return package, package
@@ -748,7 +743,7 @@ def process_uploaded_rfq(
     except Exception as exc:
         print(f"[Product Analytics] Could not record RFQ upload: {exc}")
     original_future = _DIAGNOSTICS_EXECUTOR.submit(
-        _save_original if DETECTION_13 else persist_estimation_original,
+        (_save_original),
         client=client,
         company_id=company_id,
         file_name=file_name,
@@ -1052,7 +1047,7 @@ def process_uploaded_rfq(
         duration_seconds=ocr_seconds,
         raw_usage=_ocr_storage_usage(ocr_package, detection_context=detection_context),
         status="failed" if ocr_package.get("status") == "failed" or (
-            DETECTION_13 and not (ocr_package.get("primary_ocr") or {}).get("ready_to_save")) else "succeeded",
+            (not (ocr_package.get('primary_ocr') or {}).get('ready_to_save'))) else "succeeded",
     )
     ocr_cost = _usage_cost_total([ocr_event])
     tc1 = round((detection_token_cost or 0) + (ocr_cost or 0), 6)
@@ -1068,18 +1063,16 @@ def process_uploaded_rfq(
         print(f"[Estimation] Could not persist OCR handoff event: {exc}")
     else:
         receipt["status"] = "saved" if ocr_event_id else "missing_id"
-    if DETECTION_13:
-        from agents.detection_coverage import saved_coverage
-        primary = ocr_package.get("primary_ocr",{"pages":[],"ready_to_save":False})
-        cycle_event["raw_usage"]["primary_ocr"] = saved_coverage(primary, receipt["status"]=="saved")
+    from agents.detection_coverage import saved_coverage
+    primary = ocr_package.get("primary_ocr",{"pages":[],"ready_to_save":False})
+    cycle_event["raw_usage"]["primary_ocr"] = saved_coverage(primary, receipt["status"]=="saved")
     original = None
     original_wait_started = time.perf_counter()
     try:
         original = original_future.result()
     except Exception as exc:
         print(f"[Estimation Original] Could not store source: {exc}")
-    if DETECTION_13:
-        cycle_event["raw_usage"]["original_storage"] = "saved" if original is not None else "failed"
+    cycle_event["raw_usage"]["original_storage"] = "saved" if original is not None else "failed"
     if original is not None:
         # The private source already exists in Storage. Its immutable identity
         # belongs in the processing ledger so File Review can restore it after
@@ -1194,15 +1187,14 @@ def _calculation_source_receipt(usage_events: Iterable[dict[str, Any]]) -> bool 
     known_detection = False
     for event in usage_events:
         operation = str(event.get("operation") or "")
-        if operation == "rfq_detection_visual_registry":
+        if operation.startswith("rfq_detection_"):
             known_detection = True
+        if operation == "rfq_detection_visual_registry":
             raw_usage = event.get("raw_usage")
             if (event.get("status") == "succeeded"
                     and isinstance(raw_usage, dict)
                     and (raw_usage.get("view_evidence_packages") or raw_usage.get("file_review_has_views") is True)):
                 return True
-        elif operation.startswith("rfq_detection_v5_source_degraded_"):
-            known_detection = True
     return False if known_detection else None
 
 
