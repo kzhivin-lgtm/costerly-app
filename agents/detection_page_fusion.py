@@ -13,6 +13,8 @@ import unicodedata
 
 from PIL import Image, ImageOps
 
+from use_cases.cycle_facts.units import DEPTH_UNITS, normalize_measurement_text
+
 KEYS = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
 _GROUPED = re.compile(r"(?:\d+|\d{1,3}(?:[ \u00a0\u2009\u202f]\d{3})+)")
 # A number makes a candidate. The resolver, not a spelling filter, assigns its role.
@@ -20,8 +22,50 @@ def numeric(text):
     return any(c.isnumeric() for c in text)
 
 
+def _metric_unit(token):
+    """Only the unit suffix can be case/quote folded. An inch mark must survive."""
+    token = unicodedata.normalize('NFKC', token).casefold()
+    if re.fullmatch(r'[mм]{2}', token):
+        return "mm"
+    if re.fullmatch(r'[מס]\s*["״׳“”]?\s*מ', token):
+        token = normalize_measurement_text(token)
+    if token in DEPTH_UNITS:
+        return {1:"mm", 10:"cm", 1000:"m"}[DEPTH_UNITS[token]]
+    if re.fullmatch(r"millimet(?:er|re)s?|миллиметр(?:а|ов|ы)?|מילימטר(?:ים)?", token):
+        return "mm"
+    return None
+
+
+def _mixed_fraction(text):
+    # Keep the space before a proper fraction. 3 1/2 and 31/2 differ.
+    match = re.fullmatch(r'(\d+)[ \u00a0\u2009\u202f]+(\d{1,5})/(\d{1,5})[ \t]*(["″]?)', text)
+    if match and 0 < int(match[2]) < int(match[3]):
+        return f"{match[1]} {match[2]}/{match[3]}" + ("″" if match[4] else "")
+    return None
+
+
+def _measure_key(text):
+    # Accept literal groups of three within one line. Decimal and sign are significant.
+    clean = re.sub(r"[\u200e\u200f\u061c]", "", text).strip()
+    match = re.fullmatch(
+        r"([~∼≈±+−\-≤≥ØΦø⌀Rr]?)[ \t\u00a0\u2009\u202f]*"
+        r"(\d{1,3}(?:[ \u00a0\u2009\u202f]\d{3})+|\d+)([.,٫]\d+)?"
+        r"[ \u00a0\u2009\u202f]*([^\d\n]*)", clean)
+    if not match:
+        return _mixed_fraction(clean)
+    sign, integer, fraction, suffix = match.groups()
+    unit = _metric_unit(suffix) if suffix else ""
+    if unit is None:
+        return None
+    qualifier = "≈" if sign in {"~","∼"} else sign
+    return qualifier + number(integer) + (fraction or "") + unit
+
+
 def reading_key(text):
-    return number(text) or ("".join(text.split()) if numeric(text) else " ".join(text.split()).casefold())
+    if not numeric(text):
+        return " ".join(text.split()).casefold()
+    # Never let fallback whitespace removal turn adjacent values into a number.
+    return _measure_key(text) or re.sub(r"(?<!\d)\s+|\s+(?!\d)", "", " ".join(text.split()))
 
 
 def number(text):
@@ -102,7 +146,10 @@ def _join(a,b):
     # Explicit symbols/units and grouped thousands may join. Two ordinary dimensions stay separate.
     if not (re.fullmatch(r"\d{1,3}",x) and re.fullmatch(r"\d{3}",y)
             or re.fullmatch(r"[-−~∼≈±+≤≥RrØΦø⌀×хx.,/]",x) and numeric(y)
-            or numeric(x) and re.fullmatch(r"(?i)(?:mm|cm|m|мм|см|м|in|ft|pcs|[′″%]|[×хx±.,/–-]\d*)",y)
+            or _mixed_fraction(f"{x} {y}")
+            or re.fullmatch(r"\d+/\d+", x) and y == '"'
+            or numeric(x) and _metric_unit(y)
+            or numeric(x) and re.fullmatch(r"(?i)(?:in|ft|pcs|[′″%]|[×хx±.,/–-]\d*)",y)
             or numeric(x) and x[-1:] in "×xх±.,/–-" and numeric(y)):
         return False
     left,right = valid(a.get("bbox")),valid(b.get("bbox"))
@@ -173,12 +220,149 @@ def _clusters(rows):
     return clusters
 
 
+def _fraction_space(gray, seed, turn, reading):
+    """A tight crop can drop the space after the whole number in a native mixed fraction.
+
+    Require the same digits, slash and unit. Verify one inter-word gap at the
+    exact digit boundary in reading order. An ambiguous crop stays unresolved.
+    """
+    if seed["lane"] != "native" or not _mixed_fraction(seed["text"]):
+        return False
+    if reading != seed["key"].replace(" ", "") or turn % 90:
+        return False
+    import numpy as np
+    x,y,u,v = seed["box"]
+    crop = gray[max(0,floor(y)):ceil(v),max(0,floor(x)):ceil(u)]
+    if not crop.size:
+        return False
+    ink = (np.rot90(crop,int(turn//90)) < 128).any(axis=0)
+    edges = np.flatnonzero(np.diff(np.r_[False,ink,False]))
+    widths = edges[1::2] - edges[::2]
+    gaps = edges[2::2] - edges[1:-1:2]
+    pos = seed["key"].index(" ") - 1
+    if len(gaps) < pos+2:
+        return False
+    return gaps[pos] >= max(widths[pos],widths[pos+1],2*np.delete(gaps,pos).max())
+
+
+def _qualifiers(groups):
+    """Pair a displaced single signed annotation only with one local reading.
+
+    A crop of the digits cannot refute a sign outside that crop. The sign itself
+    must be clear in two lanes. Never borrow it from a second nearby occurrence.
+    """
+    candidates = defaultdict(list)
+    for group in groups:
+        for r in group:
+            if (r["lane"] == "rapid" and (r.get("confidence") or 0) >= .7
+                    and r["key"].startswith("≈") and _measure_key(r["text"])
+                    and any(g["lane"] == "google" and g["key"] == r["key"][1:] for g in group)):
+                candidates[r["key"]].append((r["box"], group))
+    pairs = defaultdict(list)
+    for single in groups:
+        if len(single) != 1 or single[0]["lane"] != "mistral":
+            continue
+        m = single[0]
+        region = valid(m.get("source_image_bbox"))
+        if not region:
+            continue
+        matches = [g for b,g in candidates.get(m["key"], ())
+                   if inside(center(b), region) and inside(center(m["box"]), b)]
+        if len(matches) == 1 and not any(x["lane"] == "mistral" for x in matches[0]):
+            pairs[id(matches[0])].append((matches[0],single))
+    for witnesses in pairs.values():
+        if len(witnesses) == 1:
+            group,single = witnesses[0]
+            group.append(single.pop())
+    return [g for g in groups if g]
+
+
+def _note_support(composites, blocks):
+    """Corroborate a split measurement with one literal match in a containing note.
+
+    A paragraph supplies no new box. Reject repeated values and bare digit sequences.
+    """
+    labels = defaultdict(list)
+    for row in composites:
+        key = _measure_key(row["text"])
+        if key and key.endswith("m") and re.search(r"\d \d{3}\b",row["text"]):
+            labels[key].append(row)
+    support = defaultdict(list)
+    if not labels:
+        return support
+    for block in blocks:
+        b = valid(block.get("bbox"))
+        if not b:
+            continue
+        tokens = Counter(_measure_key(m[0]) for m in re.finditer(
+            r'(?<![\w.,])(?:[≈∼~±−+-][ \u00a0\u2009\u202f]*)?\d+(?:[ \u00a0\u2009\u202f]\d{3})*[ \u00a0\u2009\u202f]*[^\W\d_]+(?!\w)',
+            block["text"]))
+        for key in labels.keys() & tokens.keys():
+            if tokens[key] != 1:
+                continue
+            nearby = [row for row in labels[key] if row["lane"] != block["lane"]
+                      and inside(center(valid(row["bbox"])), b)]
+            if len(nearby) == 1:
+                support[nearby[0]["reading_id"]].append(block["reading_id"])
+    return support
+
+
+def _covered_lines(google, marks):
+    """Suppress a duplicate Google line or the pieces of a rejected reading.
+
+    Never turn a separator into a digit, vote with a derived line, or match by
+    the value alone. Require an exact run of tokens and the same page rectangle.
+    """
+    agreed = {ref for m in marks if m["method"] == "agreement" for ref in m["support"]}
+    rejected = {ref:m for m in marks if m["method"] == "agreement" and _measure_key(m["text"])
+                for ref in m["alternatives"]}
+    if not rejected:
+        return set()
+    words = [w for w in google if not w.get("derived_line")]
+    starts = defaultdict(list)
+    for i,row in enumerate(words):
+        starts[row["text"]].append(i)
+    covered = set()
+    for line in google:
+        if not line.get("derived_line") or any(c.isalpha() for c in line["text"]):
+            continue
+        tokens = line["text"].split()
+        box = valid(line.get("bbox"))
+        if len(tokens) < 2 or not box:
+            continue
+        for i in starts.get(tokens[0], ()):
+            run = words[i:i+len(tokens)]
+            if [w["text"] for w in run] != tokens:
+                continue
+            ids = [w["reading_id"] for w in run]
+            targets = [rejected[k] for k in ids if k in rejected]
+            if len(targets) != 1 or agreed.intersection(ids):
+                continue
+            mark = targets[0]
+            if not same(box, valid(mark.get("bbox"))) or re.findall(r"\d",line["text"]) != re.findall(r"\d",mark["text"]):
+                continue
+            if any(w.get("tile") != line.get("tile") or not valid(w.get("bbox")) for w in run):
+                continue
+            if len({w.get("paragraph") for w in run}) != 1 or union([valid(w["bbox"]) for w in run]) != box:
+                continue
+            extras = [k for k in ids + [line["reading_id"]] if k not in mark["alternatives"]]
+            mark["alternatives"].extend(extras)
+            covered.update(extras)
+            break
+    return covered
+
+
 def _choose(group):
     support = defaultdict(set)
     for r in group:
         if r["lane"] != "rapid" or (r.get("confidence") or 0) >= .7:
             support[r["key"]].add(r["lane"])
-    approved = [value for value, lanes in support.items() if len(lanes) >= 2]
+    # Two generated joins of adjacent dimensions are not an independent full reading.
+    grouped = {r["key"] for r in group if r.get("members") and re.search(r"\d \d{3}\b",r["text"])}
+    whole = {r["key"] for r in group if not r.get("members")
+             and (r["lane"] != "rapid" or (r.get("confidence") or 0) >= .7)}
+    approved = [value for value, lanes in support.items() if len(lanes) >= 2
+                and (value not in grouped or value in whole)]
     return approved[0] if len(approved) == 1 else None
 
 
@@ -266,6 +450,12 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
     combined = g + [row for row in composites if row["lane"]=="google"]
     groups = _clusters(native + [a for a in g if not a.get("derived_line")]
                        + [a for a in r if numeric(a["text"])] + mistral + composites)
+    groups = _qualifiers(groups)
+    notes = _note_support(composites, native + [m for m in mistral if not m.get("source_image_id")])
+    # A crop containing only the tail will confirm that tail, even when it is
+    # not a separate measurement. It cannot settle the grouping question.
+    fragments = {part for row in composites if re.search(r"\d \d{3}\b", row["text"])
+                 and _measure_key(row["text"]) for part in row["members"]}
     accepted, disputed, rereads = [], [], []
     for group in groups:
         value = _choose(group)
@@ -287,6 +477,13 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
             direction = next((_turn(a) for a in supporters if _turn(a) is not None),None)
             accepted.append(_confirmed(group,value,direction,"agreement",gray))
             continue
+        corroborated = [a for a in group if notes.get(a["reading_id"])]
+        if len(corroborated) == 1 and not anchors and len({a["lane"] for a in group}) == 1:
+            row = corroborated[0]
+            mark = _confirmed(group, row["key"], _turn(row), "note_agreement", gray)
+            mark["drawing_support"] = notes[row["reading_id"]]
+            accepted.append(mark)
+            continue
         numeric_rows = [a for a in voters if numeric(a["text"])]
         if not numeric_rows:
             continue
@@ -295,7 +492,7 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
             disputed.append(group)
             continue
         seed = next((a for a in strong if a["lane"] in {"native","google"}),None)
-        if not seed:
+        if not seed or seed["reading_id"] in fragments:
             continue
         direction = _turn(seed)
         if direction is None or len({a["key"] for a in strong if a["lane"]=="native"}) > 1:
@@ -308,6 +505,8 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
         matching = [angle for angle,val in reads.items() if val == seed["key"]]
         if len(matching)==1:
             accepted.append(_confirmed(group,seed["key"],matching[0],"local_reread",gray))
+        elif _fraction_space(gray,seed,direction,reads.get(direction)):
+            accepted.append(_confirmed(group,seed["key"],direction,"local_spacing",gray))
     # Second pass uses only independently corroborated parallel neighbors in this drawing.
     regions = {r.get("source_image_id"):valid(r.get("source_image_bbox")) for r in mistral}
     for group in list(disputed):
@@ -329,6 +528,17 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
             accepted.append(_confirmed(group,key,turn,"local_direction",gray))
             disputed.remove(group)
     _resolve_direction(accepted, disputed, mistral, image, gray)
+
+    # Retire only constituent IDs of an independently confirmed measurement.
+    # Keep the original OCR and group membership for inspection.
+    confirmed = {ref for m in accepted if m["method"] in ("agreement","note_agreement")
+                 for ref in m["support"]}
+    parts = {part for row in composites if row["reading_id"] in confirmed
+             and _measure_key(row["text"]) for part in row["members"]}
+    parts.update(row["reading_id"] for row in composites if set(row["members"]) <= parts
+                 and row["reading_id"] not in confirmed)
+    parts.update(_covered_lines(g,accepted))
+    accepted = [m for m in accepted if not set(m["support"]) <= parts]
 
     # Only an unambiguous value within the same drawing may supply a distant
     # corroborating Mistral reference. Never assign repeated labels by proximity.
@@ -372,9 +582,16 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
         row["reading_id"] = ref
     alternatives = {ref for mark in accepted for ref in mark["alternatives"]}
     projected = []
+    full = {(original[ref]["text"],valid(original[ref]["bbox"])) for ref in confirmed if original[ref].get("members")}
     for word in combined:
         ref = word["reading_id"]
-        if ref in alternatives:
+        if word.get("derived_line") and (word["text"],valid(word.get("bbox"))) in full:
+            continue
+        if ref in alternatives or ref in parts:
+            continue
+        if (word.get("members") and ref not in confirmed
+                and (re.search(r"\d \d{3}\b", word["text"]) or _mixed_fraction(word["text"]))):
+            # Without a second reading this is still a grouping hypothesis.
             continue
         if ref in by_ref:
             mark = by_ref[ref]

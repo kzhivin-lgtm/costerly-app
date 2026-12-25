@@ -40,7 +40,7 @@ def fingerprint(block, read=component):
 def verify(current, previous=None, read=component):
     errors = []
     blocks = current['blocks']
-    if current.get('detection')!='13' or current.get('count')!=len(blocks) or not blocks:
+    if current.get('detection')!='13.1' or current.get('count')!=len(blocks) or not blocks:
         errors.append('Inventory mismatch')
     prior = (previous or {}).get('blocks',{})
     for key, block in blocks.items():

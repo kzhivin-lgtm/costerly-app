@@ -28,5 +28,5 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
 
 def test_detection_13_offline():
     subprocess.run([sys.executable,'-m','pytest','-q','--tb=short','tests/detection13_offline.py'],
-                   env={**os.environ,"COSTERLY_DETECTION_VERSION":"13"},check=True,
+                   env={**os.environ,"COSTERLY_DETECTION_VERSION":"13.1"},check=True,
                    cwd=Path(__file__).resolve().parents[1],timeout=120)

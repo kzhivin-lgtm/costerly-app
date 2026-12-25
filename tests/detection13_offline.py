@@ -199,7 +199,7 @@ def test_standalone_image_retains_other_inputs_after_exhausted_mistral(monkeypat
     def submit(number, data):
         response = Future()
         response.set_result((dict(raster_size=(200,120),provider_status="succeeded",
-                                  response_ref="test"),[]))
+                                  response_ref="test"),[dict(text="Полка",polygon=[])]))
         submitted[number] = (data, response)
 
     class LocalReader:
@@ -225,6 +225,8 @@ def test_standalone_image_retains_other_inputs_after_exhausted_mistral(monkeypat
     assert flags["sources"] == dict(pdf_text="not_applicable",pdf_graphics="not_applicable",
                                   google="complete",rapidocr="complete",mistral="failed")
     assert not flags["ready_to_save"] and flags["compared"]
+    assert package["primary_ocr"]["detection_version"] == "13.1"
+    assert package["evidence"]["page_comparison"][0]["discovery_google"][0]["text"] == "Полка"
 
 
 def test_original_retry_and_matching_readback():
@@ -262,3 +264,216 @@ def test_aborted_render_accounts_for_every_expected_page(monkeypatch):
     pages = package["primary_ocr"]["pages"]
     assert [p["page_number"] for p in pages]==[1,2]
     assert all(len(p["sources"])==5 and not p["ready_to_save"] for p in pages)
+
+
+@pytest.mark.parametrize("form", [
+    "30MM", "30 mm", "30\u202fММ", "30мм", "30\u2009мМ", "30Mм",
+    "30㎜", "30 миллиметров", "30 millimetres", "30 millimeters",
+    '30 מ"מ', '30 מ״מ', '30\u00a0ממ', '30 מילימטרים', '30 \u200fמ״מ',
+])
+def test_measurement_spelling_only(form):
+    assert fusion.reading_key(form) == fusion.reading_key("30 мм")
+
+
+@pytest.mark.parametrize(("a","b"), [
+    ("30","30 mm"), ("30mm","30 cm"),("30мм","30 м"),("30″","30mm"),
+    ("≈350","350"), ("~350","-350"), ("≈350","±350"), ("R30","30"),
+    ("30","Ø30"), ("1:000","1000"), ("3 1/2″","31/2″"),("2 30","230"),
+    ("1\n600","1600"), ("2,800","2800"), ("1.000","1000"), ("09","60"),
+])
+def test_different_values_stay_distinct(a,b):
+    assert fusion.reading_key(a) != fusion.reading_key(b)
+
+
+def _piece(text, ref, bounds, **kw):
+    return dict(page_number=1, text=text, bbox=fusion.rectangle(bounds),
+                reading_id=ref, direction_degrees=0, **kw)
+
+
+def test_split_number_uses_independent_evidence_and_original_words():
+    for gap in (" ","\u00a0","\u2009","\u202f"):
+        assert fusion.reading_key(f"≈{gap}2{gap}395{gap}ММ") == fusion.reading_key("~2395mm")
+    a = _piece("2","ga",(18,24,28,44))
+    b = _piece("395","gb",(32,24,65,44))
+    t = _piece("מ״מ","gc",(67,24,96,44))
+    r = _piece("2395MM","r",(18,24,96,44),confidence=.95)
+    projected, data = fusion.compare_page(1,png(),(200,120),{},[a,b,t],[r])
+    assert [w['text'] for w in data['google']]==['2','395','מ״מ']
+    assert [w['text'] for w in projected]==['2 395 מ״מ']
+    assert len(data['marks']) == 1
+    assert set(data['marks'][0]['support']) == {'ga+gb+gc','r'}
+
+
+def test_nearby_measurements_are_not_thousands():
+    a = _piece("600","ga",(20,10,50,30))
+    b = _piece("600","gb",(54,10,84,30))
+    for change in (dict(cell_id="b"),dict(paragraph=2),dict(tile=2),dict(direction_degrees=180),
+                   dict(source_image_id="view2"),dict(bbox=fusion.rectangle((57,40,87,60)))):
+        assert not list(fusion._groups([a,dict(b,**change)]))
+    r = [dict(w,reading_id="r"+str(i),confidence=.98) for i,w in enumerate((a,b))]
+    projected, data = fusion.compare_page(1,png(),(200,120),{},[a,b],r)
+    assert [w["text"] for w in projected]==["600","600"]
+    assert [w["text"] for w in data["marks"]]==["600","600"]
+
+
+def test_mixed_fraction_uses_independent_full_reading():
+    words = [_piece("3","a",(20,15,29,35)),_piece("1/2","b",(32,15,60,35)),
+             _piece('"',"c",(63,15,72,35))]
+    native = _piece("3 1/2″","pdf",(20,15,72,35),source="native_pdf_text")
+    wrong = _piece("31/2″","r",(20,15,72,35),confidence=.92)
+    _, data = fusion.compare_page(1,png(),(200,120),{"text_blocks":[native]},words,[wrong])
+    assert len(data["marks"])==1
+    assert set(data["marks"][0]["support"])=={"pdf","a+b+c"}
+    assert "r" in data["marks"][0]["alternatives"]
+
+
+def test_grouped_measurement_note_keeps_original_and_requires_uniqueness():
+    words = [_piece("5","a",(20,20,30,40)),_piece("200","b",(35,20,65,40)),
+             _piece("mm","c",(70,20,90,40))]
+    for text, expected in (("L 5 200 ММ, D 350 мм",True),("L 5 200 мм, H 5 200 мм",False),
+                          ("L 6 200 mm",False),("L ≈ 5 200 mm",False)):
+        note = _piece(text,"note",(6,8,192,90),source="mistral_ocr")
+        before = dict(note)
+        projected, data = fusion.compare_page(1,png(),(200,120),{"text_blocks":[note]},words,[])
+        assert any(m["text"]=="5 200 mm" for m in data["marks"]) is expected
+        assert note == before and [w["text"] for w in data["google"]]==["5","200","mm"]
+        if expected:
+            assert [w["text"] for w in projected]==["5 200 mm"]
+            assert data["marks"][0]["drawing_support"]==["note"]
+
+
+def test_approximation_needs_spatial_and_independent_support(monkeypatch):
+    monkeypatch.setattr(fusion,"_read_crop",lambda *args:{})
+    bare = _piece("425","g",(76,60,110,80))
+    signed = _piece("~425","r",(45,48,124,88),confidence=.98)
+    for y,expected in ((40, True),(5, False)):
+        m = _piece("≈ 425","m",(54,y,109,y+20),source="mistral_ocr",
+                   source_image_bbox=fusion.rectangle((20,0,180,120)),source_image_id="figure")
+        _,data = fusion.compare_page(1,png(),(200,120),{"literal_items":[m]},[bare],[signed])
+        assert bool(data["marks"]) is expected
+        if expected:
+            assert set(data["marks"][0]["support"]) == {"m","r"}
+            assert data["marks"][0]["text"] == "~425"
+        else:
+            assert data["unresolved"]
+
+
+def test_grouped_fragments_keep_ambiguous_punctuation_as_an_alternative():
+    words = [_piece("2","a",(20,20,32,40),paragraph=1), _piece(":","b",(32,20,36,40),paragraph=1),
+             _piece("000","c",(36,20,66,40),paragraph=1),
+             _piece("2 : 000","line",(20,20,66,40),derived_line=True)]
+    projected,_ = fusion.compare_page(1,png(),(200,120),{},words,[])
+    assert {w["reading_id"] for w in projected}=={"a","b","c","line"}
+    m = _piece("2 000","m",(18,19,68,41),source="mistral_ocr")
+    r = _piece("2000","r",(18,19,68,41),confidence=.95)
+    projected,data = fusion.compare_page(1,png(),(200,120),{"literal_items":[m]},words,[r])
+    assert not projected
+    assert set(data["marks"][0]["alternatives"])=={"a","b","c","line"}
+    assert len(data["google"])==4
+
+
+def test_a_crop_of_one_word_cannot_decide_thousands(monkeypatch):
+    a = _piece("1","a",(24,72,44,82))
+    b = _piece("234","b",(24,37,44,67))
+    for row in (a,b):
+        row["direction_degrees"] = 270
+    def no_child(image,box,turns):
+        assert box not in {fusion.valid(w["bbox"]) for w in (a,b)}
+        return {}
+    monkeypatch.setattr(fusion,"_read_crop",no_child)
+    _,data = fusion.compare_page(1,png(),(200,120),{},[a,b],[])
+    assert not data["marks"] and len(data["google"])==2
+    assert data['groups'][0]["members"]==["a","b"]
+
+
+@pytest.mark.parametrize('turn',[0,90,180,270])
+def test_fraction_gap_must_be_visible_at_the_declared_boundary(turn):
+    for spaces, expected in (((12,2,2,2),True),((2,2,2,2),False),((2,12,2,2),False),
+                             ((12,2,12,2),False)):
+        gray = np.full((20,100),255,dtype=np.uint8)
+        x=2
+        for gap in spaces+(0,):
+            gray[3:17,x:x+10]=0
+            x+=10+gap
+        gray = np.rot90(gray,-turn//90)
+        seed=dict(lane="native",text="8 3/4″",key="8 3/4″",box=(0,0,gray.shape[1],gray.shape[0]))
+        assert bool(fusion._fraction_space(gray,seed,turn,"83/4″")) is expected
+        assert not fusion._fraction_space(gray,seed,turn,"83/5″")
+        assert not fusion._fraction_space(gray,dict(seed,lane="google"),turn,"83/4″")
+
+
+def test_google_discovery_rows_keep_one_line_and_other_occurrences():
+    a = _piece("открытые","p1:g0",(1,9,65,27))
+    b = _piece("полки","p1:g1",(68,9,120,27))
+    line = _piece("открытые полки","p1:g2",(1,9,120,27),derived_line=True)
+    other = _piece("полки","p1:g3",(68,56,120,74))
+    raw = [a,b,other,line]
+    rows = coverage.discovery_google(raw)
+    assert [r["reading_id"] for r in rows] == ["p1:g3","p1:g2"]
+    assert len(coverage.discovery_google([dict(a,tile=1),b,line])) == 3
+    assert len(coverage.discovery_google([a,b,dict(line,bbox=None)])) == 3
+    assert len(coverage.discovery_google([a,b,dict(line,text="open shelves")])) == 3
+    assert [r['text'] for r in raw] == ["открытые","полки","полки","открытые полки"]
+
+
+def test_discovery_handoff_is_complete_and_does_not_renumber_membership():
+    from agents import anthropic_adapter as aa
+    source = _piece("original","p1:m1",(1,3,50,27),source="mistral_ocr")
+    rows = [dict(reading_id="p2:g0",bbox=None,text="second sheet reading")]
+    package = {"evidence":{"text_blocks":[source],"page_comparison":[
+        {"page_number":1,"status":"failed"},
+        {"page_number":2,"discovery_google":rows}]}}
+    base = aa.build_detection_page_evidence_inventory(package)
+    working = aa.discovery_input_facts(package,base)
+    assert len(working)==2 and working[-1]["coordinate_basis"]=="unlocalized"
+    assert len(base)==1 and aa.build_detection_page_evidence_inventory(package)==base
+    long_text = aa.format_discovery_inventory([dict(base[0],text="A"*120001), working[-1]])
+    assert long_text.endswith('T="second sheet reading"') and "|P2|S=google_page|" in long_text
+    assert aa.discovery_input_facts(None,base)==base
+
+
+@pytest.mark.parametrize("category",["ordinary_object_set","ada_sparse_multi_object","assembly_set"])
+def test_first_discovery_request_contains_the_independent_google_reading(monkeypatch,category):
+    from agents import anthropic_adapter as aa
+    class RequestCaptured(BaseException):
+        pass
+    def capture(*args,**kwargs):
+        body="\n".join(b.get("text","") for b in kwargs["messages"][0]["content"])
+        assert "S=mistral_ocr|" in body and "Me6eJIb" in body
+        assert "S=native_pdf_text|" in body and "native title" in body
+        assert 'p1:g7|P1|S=google_page|B=15,25,100,42|T="мебель с полками"' in body
+        assert body.count("мебель с полками")==1
+        assert "later crop" not in body
+        raise RequestCaptured()
+    monkeypatch.setattr(aa,"get_anthropic_client",lambda:object())
+    monkeypatch.setattr(aa,"create_claude_message_streamed",capture)
+    monkeypatch.setattr(aa,"get_secret",lambda key,default=None:default)
+    row = _piece("мебель с полками","p1:g7",(15,25,100,42))
+    data = {"pages":[{"page_number":1,"dimensions":{"width":200,"height":120}}],
+            "evidence":{"text_blocks":[dict(row,source="mistral_ocr",text="Me6eJIb"),
+                                       dict(row,source="native_pdf_text",text="native title")],
+                        "page_comparison":[{"page_number":1,"discovery_google":coverage.discovery_google([row])}],
+                        "paired_ocr":{"readings":[dict(row,source="google_crop",text="later crop")]}}}
+    with pytest.raises(RequestCaptured):
+        aa.run_anthropic_detection_visual_registry_agent(
+            file_name="sheet.png",company_id="test",file_bytes=png(),page_images=[png()],
+            regions=[],ocr_package=data,model="claude-haiku-5-5",
+            document_category=category,mistral_anchor_admission=category=="ada_sparse_multi_object")
+
+
+def test_google_transcript_survives_failed_comparison_without_false_success(monkeypatch):
+    from concurrent.futures import Future
+    from agents import anthropic_adapter as aa
+    def fail(*args):
+        raise ValueError("simulated failure")
+    monkeypatch.setattr(coverage,"compare_page",fail)
+    future=Future()
+    future.set_result((dict(raster_size=(200,120),provider_status="succeeded",response_ref="saved"),
+                       [dict(text="panel",polygon=[(1,1),(20,1),(20,20),(1,20)])]))
+    package={"pages":[],"evidence":{}}
+    primary=SimpleNamespace(page_count=1,file_name="a.png",inputs={1:(png(),future)},run_id="r",digest="d")
+    coverage.primary_inputs(primary,package)
+    assert not package["primary_ocr"]["ready_to_save"]
+    assert package["evidence"]["page_comparison"][0]["status"]=="failed"
+    fact,=aa.discovery_input_facts(package,[])
+    assert fact["text"]=="panel" and fact["coordinate_basis"]=="unlocalized" and not fact["bbox"]

@@ -1,11 +1,11 @@
 {
-  "detection": "13",
+  "detection": "13.1",
   "count": 14,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -17,9 +17,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Bind the original digest, run and expected page inventory to Detection 13. Preserve the 11.21 downstream selectors.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "d582da99d0f9f9e97992f7e002bf43ee2c58e2299d1be32cabd407658ed2bafe"
+      "note": "Select Detection 13.1 for isolated staging and keep the 11.21 downstream selectors. No changes to file intake or page counts.",
+      "approval": "Owner, Detection 13.1 release and initial Google handoff, 2026-12-25",
+      "sha256": "b2cf944cb8d9532a500fe5fd9687b22960984dfc03effb2dbc644bf3dbc312b5"
     },
     "1.2": {
       "name": "Original",
@@ -153,21 +153,24 @@
     },
     "2.5": {
       "name": "Line assembly",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/detection_page_fusion.py#numeric",
         "agents/detection_page_fusion.py#number",
         "agents/detection_page_fusion.py#reading_key",
         "agents/detection_page_fusion.py#_join",
-        "agents/detection_page_fusion.py#_groups"
+        "agents/detection_page_fusion.py#_groups",
+        "agents/detection_page_fusion.py#_metric_unit",
+        "agents/detection_page_fusion.py#_mixed_fraction",
+        "agents/detection_page_fusion.py#_measure_key"
       ],
       "consumers": [
         "2.8",
         "2.9"
       ],
-      "note": "Join supported tokens while preserving their original spelling, membership and locations.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "ffe6a4b072168537e8924623b1c40776e979c8984f5edfda8a972a6349556d43"
+      "note": "Compare equivalent metric suffixes, grouped numbers and approximation signs while retaining original readings. Keep mixed fractions distinct from a single numerator.",
+      "approval": "Owner, Detection 13.1 release and initial Google handoff, 2026-12-25",
+      "sha256": "6846dcee1e1f33c8fa6e12e22f39e7e9178723b81586850244dcfeaa54244357"
     },
     "2.6": {
       "name": "Page pixels",
@@ -204,7 +207,7 @@
     },
     "2.8": {
       "name": "Reconciliation",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/detection_page_fusion.py",
         "agents/ocr_reread.py",
@@ -214,13 +217,13 @@
       "consumers": [
         "2.9"
       ],
-      "note": "Compare occurrences and turn only disputed crops. Keep view-dependent checks in their original stage.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "eb736be5f5dd35c092717cefd24e3f78e6e50cb9bc62df145b48ef8d959eabfb"
+      "note": "Corroborate whole measurements and approximation signs in the same place. Preserve the source fragments without counting them again or letting a narrow crop settle a split value.",
+      "approval": "Owner, Detection 13.1 release and initial Google handoff, 2026-12-25",
+      "sha256": "089a637ea60557182289ac8a19f95bf3f3772305dbf7b14ffb1b733e2b941cb3"
     },
     "2.9": {
       "name": "Coverage and transfer",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/detection_coverage.py",
         "agents/ocr_comparison.py",
@@ -229,12 +232,15 @@
         "use_cases/rfq_processing.py#_ocr_storage_usage",
         "use_cases/rfq_processing.py#_runtime_event",
         "use_cases/rfq_processing.py#_run_deferred_document_identity",
-        "config.py#calculate_ocr_page_cost_usd"
+        "config.py#calculate_ocr_page_cost_usd",
+        "agents/anthropic_adapter.py#discovery_input_facts",
+        "agents/anthropic_adapter.py#format_discovery_inventory",
+        "agents/anthropic_adapter.py#format_detection_page_evidence_inventory"
       ],
       "consumers": [],
-      "note": "Record five source outcomes and primary completion after persistence. Retain identity fields without the former application limits and record usage.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "06a07ba2d5ff24d7239bd86bb2970c345038856f9002e59db1be1436fea284ec"
+      "note": "Deliver compact Google page readings with PDF and Mistral to initial Discovery, batch planning and recovery. Keep the text through a failed comparison and prevent silent inventory truncation.",
+      "approval": "Owner, Detection 13.1 release and initial Google handoff, 2026-12-25",
+      "sha256": "ded80b2fab1b167ca439a6cdabf6c87ced608976eb11c71fb2b8772af6a565da"
     }
   },
   "removed": {}

@@ -1736,8 +1736,28 @@ def build_detection_page_evidence_inventory(
     return facts
 
 
+def discovery_input_facts(ocr_package, source_facts):
+    """Add the primary Google projection only to the page-scoped Discovery input.
+
+    Provider IDs are separate from SF IDs. Candidate selection, caption matching
+    and the later paired inventory retain their existing sources and numbering.
+    """
+    if not detection_version.DETECTION_13:
+        return source_facts
+    evidence = (ocr_package or {}).get("evidence") or {}
+    facts = list(source_facts)
+    for result in evidence.get("page_comparison") or ():
+        page = result["page_number"]
+        for row in result.get("discovery_google", ()):
+            facts.append({"fact_id": row["reading_id"], "page_number": page,
+                          "source": "google_page", "kind": "text", "text": row["text"],
+                          "bbox": row.get("bbox") or {},
+                          **({} if row.get("bbox") else {"coordinate_basis":"unlocalized"})})
+    return facts
+
+
 def format_detection_page_evidence_inventory(
-    facts: list[dict[str, Any]], *, max_chars: int = 120_000,
+    facts: list[dict[str, Any]], *, max_chars: int | None = 120_000,
 ) -> str:
     """Format source facts compactly, preserving provenance and bbox."""
     if not facts:
@@ -1764,6 +1784,14 @@ def format_detection_page_evidence_inventory(
             f"T={json.dumps(fact['text'], ensure_ascii=False)}"
         )
     return "\n".join(lines)[:max_chars]
+
+
+def format_discovery_inventory(facts):
+    # The Discovery planner already budgets whole pages, including primary Google.
+    # A fixed character cut could bisect one reading or silently lose later pages.
+    if detection_version.DETECTION_13:
+        return format_detection_page_evidence_inventory(facts, max_chars=None)
+    return format_detection_page_evidence_inventory(facts)
 
 
 _DIMENSION_CANDIDATE_TOKEN_RE = re.compile(r"(?<![A-Za-zА-Яа-я])\d+(?:[.,]\d+)?")
@@ -10243,7 +10271,7 @@ def run_anthropic_detection_v5_source_degraded_pairwise_structural_admission_aud
         # without interpreting OCR pixel positions as rendered-image positions.
         text_context = [{**fact, "bbox": {}, "coordinate_basis": "unlocalized",
                          "source_image_bbox": {}} for fact in source_facts]
-        coordinate_context += "\n" + format_detection_page_evidence_inventory(text_context)
+        coordinate_context += "\n" + format_discovery_inventory(text_context)
     native_graphic_anchor_inventory = build_detection_v535_native_graphic_anchor_inventory(
         ocr_package=ocr_package,
         page_frames=page_frames,
@@ -11213,7 +11241,8 @@ def run_anthropic_detection_visual_registry_agent(
         from agents.detection_text_blocks import working_captions
         raw_page_facts = source_facts
         source_facts = working_captions(raw_page_facts)
-    page_evidence_inventory_text = format_detection_page_evidence_inventory(source_facts)
+    discovery_facts = discovery_input_facts(ocr_package, source_facts)
+    page_evidence_inventory_text = format_discovery_inventory(discovery_facts)
     proposal_user_text = build_detection_user_text(
         file_name=file_name, company_id=company_id, ocr_package=None,
     ).replace("OCR text layer: unavailable", page_evidence_inventory_text)
@@ -11311,7 +11340,7 @@ def run_anthropic_detection_visual_registry_agent(
 
     v641_batches, v641_full_estimate = build_detection_v641_full_page_discovery_batches(
         page_images=page_images,
-        source_facts=source_facts,
+        source_facts=discovery_facts,
     )
     # Keep every established route byte-for-byte on its original single-pass
     # request.  The two Haiku Registry categories share this contract.  Ada,
@@ -11365,7 +11394,7 @@ def run_anthropic_detection_visual_registry_agent(
                 else "complete_estimate_fallback"
             )
             v641_batches, _ = build_detection_v641_full_page_discovery_batches(
-                page_images=page_images, source_facts=source_facts, target_tokens=v641_batch_target,
+                page_images=page_images, source_facts=discovery_facts, target_tokens=v641_batch_target,
             )
     planned_discovery_batches = (
         v641_batches
@@ -11414,7 +11443,7 @@ def run_anthropic_detection_visual_registry_agent(
             page_set = set(page_numbers)
             batch_images = [page_images[page_number - 1] for page_number in page_numbers]
             batch_facts = [
-                fact for fact in source_facts
+                fact for fact in discovery_facts
                 if fact.get("page_number") in page_set
             ]
             batch_candidates = [
@@ -11447,7 +11476,7 @@ def run_anthropic_detection_visual_registry_agent(
                 for page_number in page_numbers
                 if page_number in review_coordinate_frames
             }
-            batch_inventory = format_detection_page_evidence_inventory(batch_facts)
+            batch_inventory = format_discovery_inventory(batch_facts)
             batch_user_text = build_detection_user_text(
                 file_name=file_name, company_id=company_id, ocr_package=None,
             ).replace("OCR text layer: unavailable", batch_inventory)
@@ -12070,10 +12099,10 @@ def run_anthropic_detection_visual_registry_agent(
             page_set = set(pages)
             images = [page_images[page - 1] for page in pages]
             local_candidates = [row for row in candidate_regions if row["page_number"] in page_set]
-            local_facts = [row for row in source_facts if row.get("page_number") in page_set]
+            local_facts = [row for row in discovery_facts if row.get("page_number") in page_set]
             local_frames = {page: review_coordinate_frames[page] for page in pages if page in review_coordinate_frames}
             recovery_text = "\n\n".join((
-                format_detection_page_evidence_inventory(local_facts),
+                format_discovery_inventory(local_facts),
                 format_detection_fusion_candidate_regions(local_candidates),
                 format_detection_v5_coordinate_frame_context(local_frames),
                 "Inspect each supplied page independently. Separate technical plans, elevations, "

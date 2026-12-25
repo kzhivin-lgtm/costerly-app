@@ -3,6 +3,7 @@ from agents.ocr_adapter import _annotation_dict
 from agents.ocr_contract import OCR_PROFILE_ANNOTATED_PAGE
 from agents.detection_page_fusion import valid, inside, center, compare_page
 from agents.ocr_pair_fusion import project_readings
+from agents.detection_version import VERSION
 
 
 def annotation_state(image):
@@ -83,6 +84,39 @@ def page_status(number, package, google, comparison, is_pdf):
                 ready_to_save=ok, unresolved=len(comparison.get("unresolved",())))
 
 
+def discovery_google(rows):
+    """Keep full Google lines and unmatched readings for the first Discovery call.
+
+    Only suppress a word when the line reproduces the same sequence and pixel
+    extent. Never collapse repeated occurrences by text or across pages/tiles.
+    """
+    from collections import defaultdict
+    from agents.detection_page_fusion import union
+
+    words = [r for r in rows if not r.get("derived_line") and not r.get("members")]
+    starts = defaultdict(list)
+    for i, word in enumerate(words):
+        starts[(word.get("tile"), word["text"])].append(i)
+    covered = set()
+    for line in rows:
+        if not line.get("derived_line") or not (box := valid(line.get("bbox"))):
+            continue
+        tokens = line["text"].split()
+        if len(tokens) < 2:
+            continue
+        for i in starts.get((line.get("tile"), tokens[0]), ()):
+            run = words[i:i+len(tokens)]
+            if [r["text"] for r in run] != tokens:
+                continue
+            if any(r.get("tile") != line.get("tile") or not valid(r.get("bbox")) for r in run):
+                continue
+            if union([valid(r["bbox"]) for r in run]) == box:
+                covered.update(r["reading_id"] for r in run)
+                break
+    return [{"reading_id": r["reading_id"], "text": r["text"], "bbox": r.get("bbox")}
+            for r in rows if r["reading_id"] not in covered]
+
+
 def primary_inputs(comparison, package):
     """Populate OCR evidence before Discovery, even when no objects are discovered."""
     from agents.ocr_adapter import ocr_page_dimensions
@@ -97,6 +131,7 @@ def primary_inputs(comparison, package):
         google = {}
         result = dict(page_number=number,status="missing_raster")
         projected = []
+        readings = []
         if number in comparison.inputs:
             data, future = comparison.inputs[number]
             try:
@@ -106,15 +141,24 @@ def primary_inputs(comparison, package):
                     raise ValueError("missing_page_frame")
                 projected = project_readings('google','page',number,readings,size,google["raster_size"])
                 projected, result = compare_page(number,data,size,evidence,projected,rapid)
+                result["discovery_google"] = discovery_google(projected)
                 result["table_cells"] = table_cells(by_page.get(number,{}),result,evidence,rapid)
                 result["status"] = "complete"
             except Exception as exc:
                 result.update(status="failed",error=type(exc).__name__)
+                # A failed projection or comparison must not discard an independent
+                # transcript. Do not claim coordinates for an unverified frame.
+                if "discovery_google" not in result:
+                    result["discovery_google"] = [
+                        {"reading_id":f"p{number}:g{i}", "text":r["text"], "bbox":None}
+                        for i,r in enumerate(readings or ())
+                        if isinstance(r,dict) and isinstance(r.get("text"),str) and r["text"].strip()
+                    ]
         evidence.setdefault("page_comparison",[]).append(result)
         rows[number] = projected
         states.append(page_status(number,package,google,result,comparison.file_name.lower().endswith(".pdf")))
     package["primary_ocr"] = dict(run_id=comparison.run_id, source_sha256=comparison.digest,
-        detection_version="13", expected_pages=expected, pages=states,
+        detection_version=VERSION, expected_pages=expected, pages=states,
         ready_to_save=bool(states) and all(s["ready_to_save"] for s in states))
     return rows
 
