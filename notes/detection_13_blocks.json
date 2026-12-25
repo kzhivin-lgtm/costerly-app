@@ -48,9 +48,9 @@
         "1.5",
         "2.1"
       ],
-      "note": "Render one page at a time at 200 dpi. Keep display geometry and dispatch without waiting for the whole document.",
+      "note": "Render pages at 200 dpi. Account for every expected page on rendering failure and retain standalone image frames if Mistral fails.",
       "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "1183b8db21bfdc47bd951dfb4bd0b4e6b26022288078260a71cb798119bb1fda"
+      "sha256": "fd858442001c804af51365e182dbd07141952b0f039003862952d2b6711b37ec"
     },
     "1.4": {
       "name": "PDF text",
@@ -97,9 +97,9 @@
         "2.3",
         "2.4"
       ],
-      "note": "Start the three readers before measuring page coverage.",
+      "note": "Start the three readers from the same raster. Keep the remaining results when a provider exhausts retries.",
       "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "a343f2a3dd8b7fc3b3c6cc46fc28784cf41df11e4c439a822e82619a20c49b2d"
+      "sha256": "9d646bb33cafbb9bfe63f39f16df4fe0f7ebfc637ebf052b88ff7afa746e379c"
     },
     "2.2": {
       "name": "Mistral",

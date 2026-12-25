@@ -505,7 +505,17 @@ def run_mistral_document_evidence_ocr(
             if bounded_delivery:
                 with MistralOCRStage(1, 1) as delivery:
                     delivery.submit(0, file_name, file_bytes, ocr_profile)
-                    (_, package), = delivery.collect()
+                    if DETECTION_13:
+                        # Keep the raster and other readers even after the last Mistral retry.
+                        received = delivery.collect(allow_partial=True)
+                        package = received[0][1] if received else {
+                            "model": get_mistral_ocr_model(),
+                            "status": "failed", "error": "No OCR page returned",
+                            "pages": [], "usage": {"pages_processed": 0},
+                            "profile": ocr_profile,
+                        }
+                    else:
+                        (_, package), = delivery.collect()
                 package["ocr_delivery"] = delivery.delivery
             else:
                 package = page_ocr(
@@ -522,7 +532,10 @@ def run_mistral_document_evidence_ocr(
                     size = ImageOps.exif_transpose(image).size
                 align_mistral_pages(frames, {1:size})
                 package["evidence"] = build_ocr_evidence(frames)
-                package["rendered_page_frames"] = [{"page_number":1,"dimensions":{"width":size[0],"height":size[1]}}]
+                package["rendered_page_frames"] = [
+                    {"page_number": 1, "dimensions": {"width": size[0], "height": size[1]}}
+                ]
+                frames = package["rendered_page_frames"]
             labels, audit = (defer_coordinates(coordinate_ocr, frames) if defer_coordinates
                              else coordinate_ocr.collect(frames))
         except Exception:

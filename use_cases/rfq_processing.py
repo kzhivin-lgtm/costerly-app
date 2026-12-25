@@ -321,23 +321,23 @@ def _run_optional_ocr(
                 "source_sha256": sha256(file_bytes).hexdigest(),
                 "source_bytes": len(file_bytes),
             }
-        return (
-            {
-                "model": DEFAULT_MISTRAL_OCR_MODEL,
-                "contract_version": "ocr_v2",
-                "profile": "evidence",
-                "status": "failed",
-                "error": error,
-                **({"ocr_delivery": delivery} if delivery is not None else {}),
-                "pages": [],
-                "evidence": {"text_blocks": [], "literal_items": []},
-                "usage": {},
-                "processing_seconds": elapsed_seconds,
-                "started_at": started_at,
-                "finished_at": finished_at,
-            },
-            None,
-        )
+        package = {
+            "model": DEFAULT_MISTRAL_OCR_MODEL,
+            "contract_version": "ocr_v2",
+            "profile": "evidence",
+            "status": "failed",
+            "error": error,
+            **({"ocr_delivery": delivery} if delivery is not None else {}),
+            "pages": [],
+            "evidence": {"text_blocks": [], "literal_items": []},
+            "usage": {},
+            "processing_seconds": elapsed_seconds,
+            "started_at": started_at,
+            "finished_at": finished_at,
+        }
+        if DETECTION_13 and comparison is not None:
+            comparison.prepare_primary(package)
+        return package, None
     if DETECTION_13 and comparison is not None:
         comparison.prepare_primary(package)
         package["processing_seconds"] = round(time.perf_counter()-started,3)

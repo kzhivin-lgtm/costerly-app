@@ -182,3 +182,83 @@ def test_five_source_markers_fail_closed():
     primary=dict(ready_to_save=True,pages=[row])
     assert not coverage.saved_coverage(primary,False)['ocr_complete']
     assert coverage.saved_coverage(primary,True)['ocr_complete']
+
+
+def test_standalone_image_retains_other_inputs_after_exhausted_mistral(monkeypatch):
+    from concurrent.futures import Future
+    from agents import ocr_rendering as rendering
+
+    client = httpx.AsyncClient
+    def failure(req):
+        raise httpx.ReadTimeout("deadline",request=req)
+
+    monkeypatch.setattr(delivery,'get_secret',lambda k,d=None:'local' if k=='MISTRAL_API_KEY' else d)
+    monkeypatch.setattr(delivery.httpx,'AsyncClient',
+                        lambda **kw:client(transport=httpx.MockTransport(failure),**kw))
+    submitted = {}
+    def submit(number, data):
+        response = Future()
+        response.set_result((dict(raster_size=(200,120),provider_status="succeeded",
+                                  response_ref="test"),[]))
+        submitted[number] = (data, response)
+
+    class LocalReader:
+        def submit(self,number,data):
+            assert submitted[number][0]==data
+
+        def collect(self,frames):
+            assert frames[0]['dimensions']=={'width':200,'height':120}
+            return [],dict(pages_completed=[1],readings=[])
+
+        def cancel(self):
+            pass
+
+    monkeypatch.setattr(rendering,'CoordinateOCR',LocalReader)
+    package = rendering.run_mistral_document_evidence_ocr(file_name="drawing.png",
+        file_bytes=png(),bounded_delivery=True,on_rendered_page=submit)
+    assert package["ocr_delivery"]["missing_pages"] == [1]
+    assert not package["pages"] and package["status"] == "failed"
+    primary = SimpleNamespace(page_count=1,file_name="drawing.png",inputs=submitted,
+                              run_id="a",digest="d")
+    coverage.primary_inputs(primary,package)
+    flags = package["primary_ocr"]["pages"][0]
+    assert flags["sources"] == dict(pdf_text="not_applicable",pdf_graphics="not_applicable",
+                                  google="complete",rapidocr="complete",mistral="failed")
+    assert not flags["ready_to_save"] and flags["compared"]
+
+
+def test_original_retry_and_matching_readback():
+    from unittest.mock import Mock
+    from use_cases.rfq_processing import _save_original
+    from use_cases.estimation_originals import load_estimation_original
+
+    data = png()
+    bucket = Mock()
+    bucket.upload.side_effect = [TimeoutError(),None]
+    bucket.download.side_effect = [FileNotFoundError(),data,b'!'+data[1:]]
+    client = Mock()
+    client.storage.from_.return_value = bucket
+    stored = _save_original(client=client,company_id='local',file_name='test.png',file_bytes=data)
+    assert bucket.upload.call_count == 2
+    assert bucket.upload.call_args_list[0] == bucket.upload.call_args_list[1]
+    assert load_estimation_original(client=client,company_id='local',stored=stored)==data
+    with pytest.raises(RuntimeError,match='integrity'):
+        load_estimation_original(client=client,company_id='local',stored=stored)
+
+
+def test_aborted_render_accounts_for_every_expected_page(monkeypatch):
+    from agents import ocr_comparison
+    from use_cases import rfq_processing as rfq
+
+    def broken(**kwargs):
+        raise ValueError("render unavailable")
+
+    monkeypatch.setattr(ocr_comparison, "get_secret", lambda *_: "")
+    monkeypatch.setattr(rfq, "run_mistral_document_evidence_ocr", broken)
+    comparison = ocr_comparison.OCRComparison.for_document(b"file", "test", "test.pdf", 2, None)
+    package, downstream = rfq._run_optional_ocr(file_name="test.pdf",file_bytes=b"file",
+                                                expected_page_count=2,comparison=comparison)
+    assert not downstream and package["status"]=="failed"
+    pages = package["primary_ocr"]["pages"]
+    assert [p["page_number"] for p in pages]==[1,2]
+    assert all(len(p["sources"])==5 and not p["ready_to_save"] for p in pages)
