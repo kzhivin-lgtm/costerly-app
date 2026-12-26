@@ -17,7 +17,7 @@ def test_same_entry_for_native_and_image_only_inputs(monkeypatch,count,text):
     first,=calls
     assert first["model"]==CLAUDE_HAIKU_MODEL
     payload=json.loads(first["messages"][0]["content"][0]["text"].split("\n",1)[1])
-    assert set(payload)=={"p","size","ev","cr","vectors"} and len(payload["cr"])==count
+    assert set(payload)=={"p","size","ev","cr"} and len(payload["cr"])==count
     assert len(payload["ev"])==int(bool(text))
     assert [row[1] for row in payload["cr"]]==[[i*2,1,i*2+1,20] for i in range(count)]
     assert len(report["islands"])==1 and not report["targets"]

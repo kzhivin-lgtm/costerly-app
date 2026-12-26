@@ -65,7 +65,6 @@ from db.repositories import (
     fetch_rfq_run,
     insert_agent_usage_event,
     insert_agent_usage_event_returning_id,
-    insert_agent_usage_events,
     update_rfq_detected_object,
     rename_file_review_object_if_unchanged,
     update_rfq_run,
@@ -218,7 +217,7 @@ def _persist_rfq_diagnostics(
 ) -> None:
     """Persist the cycle metrics after the synchronous OCR handoff."""
     try:
-        insert_agent_usage_events(client, [cycle_event])
+        insert_agent_usage_event(client, cycle_event)
     except Exception as exc:
         print(f"[Usage Ledger] Could not save RFQ diagnostics: {exc}")
 
@@ -682,6 +681,10 @@ def process_uploaded_rfq(
             return "discovery_preparation"
         if label.startswith("Discovery"):
             return "discovery"
+        if label == "Island verification":
+            return "island_verification"
+        if label == "OCR rereading":
+            return "ocr_rereading"
         if label == "Membership review started":
             return "membership_review"
         if label == "Registry assembly started":
@@ -941,7 +944,9 @@ def process_uploaded_rfq(
     if is_document_boilerplate(detection_result["rfq_run"].get("project_name")):
         detection_result["rfq_run"]["project_name"] = "unknown"
     save_started = time.perf_counter()
-    upsert_rfq_detection_result(client, detection_result)
+    # Both upserts and the obsolete-card cleanup have stable run/object
+    # identities, so a lost acknowledgement cannot duplicate a result.
+    read_with_retry(lambda: upsert_rfq_detection_result(client, detection_result))
     result_save_seconds = round(time.perf_counter() - save_started, 3)
     detection_result["_calculation_source_ready"] = _calculation_source_receipt(usage_events)
     detection_result["_discovery_review_pages"] = _discovery_review_pages(usage_events)

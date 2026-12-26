@@ -100,7 +100,6 @@ def estimate_file_review_seconds(
     for row in history:
         if str(row.get("status") or "") != "succeeded":
             continue
-        raw = _raw_usage(row)
         if processing_page_bucket(_cycle_page_count(row)) != bucket:
             continue
         duration = _duration(row)
@@ -123,6 +122,8 @@ def estimate_file_review_seconds(
 
 def progress_stage_id(label: str) -> str | None:
     """Identify actual receipts. A recovery is never a restart of batch one."""
+    if label.startswith("Discovery layout recovery"):
+        return "coverage"
     if label.startswith("Discovery batch "):
         try:
             n = int(label.split()[2])
@@ -131,6 +132,8 @@ def progress_stage_id(label: str) -> str | None:
             return None
     return {
         "Discovery started": "discovery_1",
+        "Island verification": "visual_check",
+        "OCR rereading": "rereading",
         "Discovery coverage recovery": "coverage",
         "Conflict visual verification started": "visual_check",
         "Render role verification started": "role_check",
@@ -311,7 +314,7 @@ def stage_progress_floor(plan: dict[str, Any] | None, stage_id: str | None) -> f
     total = sum(max(0.0, float(row.get("expected_seconds") or 0)) for row in stages)
     if total <= 0:
         return 0.0
-    if stage_id in {"coverage", "visual_check", "role_check"}:
+    if stage_id in {"coverage", "visual_check", "rereading", "role_check"}:
         stage_id = "membership_review"
     if stage_id in {"focus", "renders"}:
         stage_id = "registry_assembly"

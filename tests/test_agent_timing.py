@@ -1001,7 +1001,14 @@ def test_ordinary_discovery_recovers_response_without_text(monkeypatch,batched,r
     from agents import island_discovery as pipeline
     from island_fixture import run, sheet, card
     monkeypatch.setattr(pipeline,"IMAGE_LIMIT",2 if batched else 100)
-    answers=[None]+[dict(sheets=[sheet(card(),p=i)]) if recovery_has_text else None for i in (1,2,3)]
+    # The second independent batch can arrive before the first batch's retries.
+    def answer(req):
+        pages = req["output_config"]["format"]["schema"]["properties"]["sheets"]["required"]
+        if len(pages) > 1 or not recovery_has_text:
+            return None
+        return dict(sheets=[sheet(card(), p=int(pages[0][1:]))])
+
+    answers = [answer] * 4
     if recovery_has_text:
         _,coverage,report=run(monkeypatch,answers,n=3)
         assert len(coverage)==len(report["islands"])==3

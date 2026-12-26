@@ -388,6 +388,45 @@ try {
   results.push('Second upload resets to zero; failure stops the timer and releases the shell.');
   await page.close();
 
+  // Recovery never exposes a stale run or resubmits the RFQ.
+  for (const outcome of ['access', 'timeout']) {
+    const stalled = await boot();
+    await stalled.evaluate(() => {
+      window.completed = 0;
+      window.addEventListener('message', e => {
+        if (e.data?.type === 'costerly:detection-progress' && e.data.value === 'complete') window.completed++;
+      });
+    });
+    await stage(stalled, 'complete');
+    await stalled.clock.runFor(120);
+    if (outcome === 'access') {
+      await stalled.evaluate(() => document.body.insertAdjacentHTML('beforeend',
+        '<div class="st-key-retry_workflow_access"><button>Reopen project</button></div>'));
+      await stalled.clock.runFor(300);
+      assert.equal(await stalled.locator('#costerly-upload-processing-shell').count(), 0);
+      assert(await stalled.getByRole('button', {name:'Reopen project'}).isVisible());
+    } else {
+      await stalled.clock.fastForward(16000);
+      await stalled.clock.runFor(100);
+      const retry = stalled.getByRole('button', {name:'Reopen File Review'});
+      assert(await retry.isVisible());
+      assert.equal(await stalled.locator('#costerly-upload-processing-shell .custom-progress-fill').count(), 0);
+    }
+    assert.equal(await stalled.evaluate(() => window.__costerlyProcessingElapsedTimerV5), null);
+    assert.equal(await stalled.evaluate(() => window.completed), 0);
+    if (outcome === 'timeout') {
+      await stalled.route('**/processing-fixture?*', route => route.fulfill({contentType:'text/html',body:'restored'}));
+      const navigation = stalled.waitForURL('**/processing-fixture?*', {timeout:5000});
+      await stalled.getByRole('button', {name:'Reopen File Review'}).click({timeout:3000});
+      await navigation;
+      const params = new URL(stalled.url()).searchParams;
+      assert.equal(params.get('screen'), 'file_review');
+      assert.equal(params.get('run_id'), 'processing-run-1');
+    }
+    results.push('File Review ' + outcome + ' stops the timer and offers recovery without a new upload.');
+    await stalled.close();
+  }
+
   const sample = await boot();
   await sample.evaluate(() => {
     const origin = location.origin;

@@ -94,7 +94,7 @@ def server_environment(env):
             raise ValueError("Incorrect staging Supabase URL")
     prefix = "SHARED_" if shared else "QA_"
     result = dict(env, COMPANY_AUTH_ENABLED="true", COSTERLY_PUBLIC_URL=PUBLIC + "/",
-                  COSTERLY_DETECTION_VERSION="13.4")
+                  COSTERLY_DETECTION_VERSION="13.4.1")
     for key in keys:
         value = env.get(prefix + key, "").strip()
         if not value:

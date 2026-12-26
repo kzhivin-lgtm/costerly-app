@@ -103,7 +103,14 @@ def prepare(request):
     fmt = config.get("format") or {}
     system = request.get("system") or ""
     if fmt.get("type") == "json_schema":
-        schema, inverse = layout(fmt["schema"])
+        schema = fmt["schema"]
+        # Island contracts already use compact, literal page and zone keys.
+        # Pass the raw reply to their duplicate-aware parser without re-encoding.
+        if {"sheet", "island"} <= schema.get("$defs", {}).keys() and (
+            "sheets" in schema["properties"] or "checks" in schema["properties"]
+        ):
+            return request, None
+        schema, inverse = layout(schema)
         config = {**config, "format": {**fmt, "schema": schema}}
         request = {**request, "output_config": config}
         rule = _INSTRUCTION

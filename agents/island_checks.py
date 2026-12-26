@@ -178,6 +178,71 @@ def _has_oblique_edge(core, segments):
     )
 
 
+def layout_anchors(page, image):
+    """Find substantial, separate graphics that can signal a misplaced page layout.
+
+    Small fragments and words still participate in Discovery and local review.
+    A reference is never an island or a mandatory boundary.
+    """
+    from io import BytesIO
+    from PIL import Image
+    from agents.detection_coordinates import PixelMap
+
+    w, h = page["size"]
+    boxes = {
+        ref: r["box"] for ref, r in page["cr"].items()
+        if any(k in {"mistral_graphic_region", "pdf"} for k, _ in r["sources"])
+        and area(r["box"]) >= w * h * .005
+    }
+    if len(boxes) < 2:
+        return {}
+    # A background scan or parent rectangle does not vote against its children.
+    candidates = {
+        ref: b for ref, b in boxes.items()
+        if not any(other != ref and area(c) <= area(b) and
+                   intersection(b, c) >= .8 * area(c) for other, c in boxes.items())
+    }
+    if len(candidates) < 2:
+        return {}
+    with Image.open(BytesIO(image)) as src:
+        gray = src.convert("L")
+        transform = PixelMap(page["size"], gray.size)
+        result = {}
+        for ref, b in candidates.items():
+            lo, hi = gray.crop(transform.box(b, enclosing=True)).getextrema()
+            if hi - lo >= 32:
+                result[ref] = b
+        return result
+
+
+def layout_matches(sheet, anchors):
+    """Evaluate locations on this page only, before any verification calls."""
+    cores = [v["core_bbox"] for v in sheet["islands"]]
+    return {
+        ref for ref, box in anchors.items()
+        if any(iou(core, box) >= .5 for core in cores)
+    }
+
+
+def improves_layout(original, proposal, anchors):
+    """Require a strict coverage gain with no loss of previously located content."""
+    old = layout_matches(original, anchors)
+    new = layout_matches(proposal, anchors)
+    if not old < new:
+        return False
+    for view in original["islands"]:
+        core = view["core_bbox"]
+        if any(iou(core, v["core_bbox"]) >= .5 for v in proposal["islands"]):
+            continue
+        # Preserve independently located information and views outside the
+        # candidate inventory. Only the disputed layout can be replaced.
+        if (role(view) == "Document Context" or
+                any(iou(core, anchors[k]) >= .5 for k in old) or
+                not any(intersection(core, b) for b in anchors.values())):
+            return False
+    return True
+
+
 def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, input_size=None):
     validate(sheet, page, frames, correction=check_only)
     cards = sheet["islands"]
@@ -210,11 +275,25 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
         else:
             kept.append(row)
     sheet["excluded"] = kept
-    for ref in validate(sheet, page, frames):
-        issue("missing", candidates[ref], refs=[ref])
+    missing_refs = set(validate(sheet, page, frames))
+    for ref in sorted(missing_refs):
+        region = page["cr"][ref]
+        parent = region.get("embedded_in")
+        if parent in missing_refs:
+            issue("missing", candidates[parent], refs=[parent, ref])
+        elif region.get("margin_asset") and any(v["t"] == "title_block" for v in cards):
+            # A detached brand mark is not a second title panel. Keep its
+            # source and explicit disposition without inventing a new island.
+            sheet["excluded"].append(dict(region_id=ref, why="Repeated PDF margin graphic outside the title panel"))
+        else:
+            issue("missing", candidates[ref], refs=[ref])
     for row in sheet["excluded"]:
         ref = row["region_id"]
         b = candidates[ref]
+        region = page["cr"][ref]
+        if (region.get("margin_asset") and any(v["t"] == "title_block" for v in cards)
+                or region.get("embedded_in") in missing_refs):
+            continue
         tile = sample(ink, b)
         if (
             tile.size
@@ -250,9 +329,6 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
             card["t"] == "technical_3d" and not _has_oblique_edge(c, segments)
         ):
             issue("classification", b, [i])
-        if tuple(c) in page.get("repeated_cores", ()) and role(card) != "Document Context" and candidates:
-            if not any(iou(c, candidates[k]) >= .5 for k in card["cr"]) and ink.any():
-                issue("clipped", b, [i])
         if intersection(c, b) < area(c):
             outer = union([c, b])
             if intersection(c, b):
@@ -398,6 +474,25 @@ def zones(sheet, page, signals):
         )
 
 
+def unaccounted_drawing(page, ref, cards):
+    """A statement alone cannot dismiss linework with its own printed measurements."""
+    region = page["cr"][ref]
+    if not any(k in {"mistral_graphic_region", "pdf"} for k, _ in region["sources"]):
+        return False
+    b = region["box"]
+    if any(intersection(v["core_bbox"], b) >= .5 * min(area(b), area(v["core_bbox"])) for v in cards):
+        return False
+    labels = {
+        tuple(r["box"]) for r in page["ev"]
+        if r["box"] and inside(center(r["box"]), b) and measurement(r["text"])
+    }
+    return len(labels) >= 2 and any(
+        inside((x, y), b) and inside((u, v), b)
+        and max(abs(x-u), abs(y-v)) >= .1 * min(b[2]-b[0], b[3]-b[1])
+        for x, y, u, v in page.get("vectors", ())
+    )
+
+
 def checked_patch(answer, target, page, frames, outside):
     before = target["before"]["islands"]
     removed = set()
@@ -433,8 +528,17 @@ def checked_patch(answer, target, page, frames, outside):
                     b = transform.box(v["core_bbox"], enclosing=True)
                     if gray.crop(b).getextrema()[0] >= 253:
                         raise ValueError("empty corrected core")
+    if any(unaccounted_drawing(page, row["region_id"], after + outside) for row in patch["excluded"]):
+        raise ValueError("correction discards a measured drawing")
     if before and not after and not patch["excluded"]:
         raise ValueError("empty correction discards existing evidence")
+    for index in removed:
+        old = before[index-1]["core_bbox"]
+        if not any(intersection(old, v["core_bbox"]) >= .5 * min(area(old), area(v["core_bbox"]))
+                   for v in after + outside) and any(
+            unaccounted_drawing(page, ref, after + outside) for ref in before[index-1].get("cr", ())
+        ):
+            raise ValueError("removal loses a measured drawing")
     for original, replacement in zip(retained, after):
         a, b = original["core_bbox"], replacement["core_bbox"]
         if 2 * intersection(a, b) < min(area(a), area(b)):
@@ -465,6 +569,10 @@ def apply_checks(sheet, page, frames, targets, answers, failures):
             if not answer["why"].strip():
                 raise ValueError("no visual reason")
             if answer["action"] == "no_mistake":
+                if "missing" in target["reasons"] and any(
+                    unaccounted_drawing(page, ref, sheet["islands"]) for ref in target["cr"]
+                ):
+                    raise ValueError("measured drawing still uncovered")
                 if not target["indices"]:
                     for ref in target["cr"]:
                         if not any(ref in v["cr"] for v in sheet["islands"]):

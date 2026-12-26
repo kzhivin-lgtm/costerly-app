@@ -9,7 +9,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from agents.detection_observations import combine
-from agents.detection_page_fusion import center, inside, rectangle, valid
+from agents.detection_page_fusion import center, inside, rectangle, union, valid
 
 ROOT = Path(__file__).parent
 PRODUCT = frozenset(
@@ -108,7 +108,100 @@ def bind_response(data, batch, *, verify=False):
     return {**data, field: rows}
 
 
-def build_pages(package, facts, regions, frames):
+def merge_graphics(page, image=None):
+    """Pair independent graphic observations only at one unambiguous print location."""
+    regions = page["cr"]
+    left, right = [], []
+    for ref, row in regions.items():
+        kinds = {kind for kind, _ in row["sources"]}
+        if kinds == {"mistral_graphic_region"}:
+            left.append(ref)
+        elif kinds == {"pdf"}:
+            right.append(ref)
+    neighbors = defaultdict(list)
+    ink = transform = None
+    for m in left:
+        a = regions[m]["box"]
+        for f in right:
+            b = regions[f]["box"]
+            common = intersection(a, b)
+            if not common:
+                continue
+            if common < .95 * max(area(a), area(b)):
+                # A PDF image may have a thin white border in the other observation.
+                # Require containment, close edges AND the same printed content.
+                if image is None or common != min(area(a), area(b)):
+                    continue
+                outer, inner = (a, b) if area(a) > area(b) else (b, a)
+                if any(abs(outer[i] - inner[i]) > .05 * (outer[i%2+2] - outer[i%2])
+                       for i in range(4)):
+                    continue
+                if ink is None:
+                    from io import BytesIO
+                    import numpy as np
+                    from PIL import Image, ImageOps
+                    from agents.detection_coordinates import PixelMap
+                    with Image.open(BytesIO(image)) as src:
+                        gray = ImageOps.exif_transpose(src).convert("L")
+                        transform = PixelMap(page["size"], gray.size)
+                        ink = np.asarray(gray) < 240
+
+                def printed(box):
+                    x, y, u, v = transform.box(box, enclosing=True)
+                    return int(ink[y:v, x:u].sum())
+
+                total = printed(outer)
+                if not total or printed(inner) < .95 * total:
+                    continue
+            neighbors[m].append(f)
+            neighbors[f].append(m)
+    for m in left:
+        if len(neighbors[m]) != 1 or len(neighbors[neighbors[m][0]]) != 1:
+            continue
+        first, second = regions[m], regions.pop(neighbors[m][0])
+        a, b = first["box"], second["box"]
+        first["source_boxes"] = [a] * len(first["sources"]) + [b] * len(second["sources"])
+        first["sources"].extend(second["sources"])
+        first["box"] = union((a, b))
+
+
+def mark_context_graphics(pages):
+    """Retain embedded assets. A PDF object can be reused by many title panels."""
+    import re
+
+    assets = defaultdict(set)
+    placements = []
+    for p, page in pages.items():
+        w, h = page["size"]
+        for ref, region in page["cr"].items():
+            if {kind for kind, _ in region["sources"]} != {"pdf"}:
+                continue
+            b = region["box"]
+            # A small raster embedded inside one drawing is checked with that
+            # drawing. A separate small image must still get its own decision.
+            parents = [
+                key for key, r in page["cr"].items()
+                if any(k == "mistral_graphic_region" for k, _ in r["sources"])
+                and intersection(b, r["box"]) == area(b)
+                and area(b) < .002 * area(r["box"])
+            ]
+            if len(parents) == 1:
+                region["embedded_in"] = parents[0]
+                continue
+            x, y = center(b)
+            if area(b) > .01*w*h or min(x/w, y/h, 1-x/w, 1-y/h) > .1:
+                continue
+            # The PDF xref identifies the actual resource, not its coordinates.
+            match = re.search(r"-X([1-9]\d*)-I", str(region["sources"][0][1]))
+            if match:
+                assets[match[1]].add(p)
+                placements.append((match[1], region))
+    for asset, row in placements:
+        if len(assets[asset]) >= 3:
+            row["margin_asset"] = True
+
+
+def build_pages(package, facts, regions, frames, *, images=None):
     """Evidence is merged only at the same printed position. Alias tables never leave the run."""
     ev = package.get("evidence", {})
     readings = combine(package, facts)
@@ -138,6 +231,9 @@ def build_pages(package, facts, regions, frames):
         add(r["page_number"], valid(r.get("bbox")), r.get("basis", "graphic"), r["candidate_region_id"])
     for i, r in enumerate(ev.get("graphic_regions", ())):
         add(r["page_number"], valid(r.get("bbox")), "pdf", r.get("graphic_id", str(i)))
+    for n, page in pages.items():
+        merge_graphics(page, images[n - 1] if images is not None else None)
+    mark_context_graphics(pages)
     for i, r in enumerate(ev.get("vector_line_segments", ())):
         n = r.get("page_number")
         if n in pages and r.get("start") and r.get("end"):
@@ -151,7 +247,10 @@ def wire(page):
         p=page["p"],
         size=page["size"],
         ev=[[r["id"], r["box"], r["text"]] + (["suspect"] if r.get("suspect") else []) for r in page["ev"]],
-        cr=[[key, r["box"]] for key, r in page["cr"].items()],
+        cr=[
+            [key, r["box"]] + (["text"] if {k for k, _ in r.get("sources", ())} == {"fusion_text_cluster"} else [])
+            for key, r in page["cr"].items()
+        ],
     )
 
 

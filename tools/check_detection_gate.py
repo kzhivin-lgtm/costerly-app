@@ -78,12 +78,16 @@ LINKS = {
         "reply_sheet",
         "registry_projection",
     },
+    "agents/island_inventory.py#build_pages": {"merge_graphics", "mark_context_graphics"},
+    "agents/island_discovery.py#page_inputs": {"model_input", "model_image"},
+    "agents/island_discovery.py#request_batches": {"send"},
     "agents/island_discovery.py#read_sheets": {
-        "model_frames", "model_input", "model_image", "project_sheet", "plan", "send", "reconcile_candidates", "validate"
+        "model_frames", "page_inputs", "request_batches", "project_sheet", "plan",
+        "send", "reconcile_candidates", "validate", "layout_anchors", "layout_matches", "improves_layout"
     },
     "agents/island_discovery.py#review": {
         "model_frames", "model_input", "model_image", "project_sheet", "review_crop",
-        "inspect_sheet", "zones", "send", "apply_checks", "refine", "reply_sheet", "unresolved_labels", "protect_edges"
+        "inspect_sheet", "zones", "request_batches", "apply_checks", "refine", "reply_sheet", "unresolved_labels", "protect_edges"
     },
     "agents/detection_coverage.py#primary_inputs": {"select_working_evidence"},
     "agents/document_identity.py#run_document_identity_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
@@ -211,7 +215,7 @@ def verify(current, previous=None, read=component):
     errors = [*missing_links(read), *island_contract_errors(read)]
     blocks = current["blocks"]
     if (
-        current.get("detection") != "13.4"
+        current.get("detection") != "13.4.1"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

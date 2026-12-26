@@ -1402,8 +1402,13 @@ def test_file_review_transitions_follow_the_current_editable_summary_marker():
         "}); });"
     ) in paint
     timeout = handoff_source[handoff_source.rindex("window.setTimeout("):]
-    assert (timeout.index("if (cycleId !== window[RFQ_UPLOAD_CYCLE_ID_KEY]) return;")
-            < timeout.index("if (fileReviewReady())") < timeout.index("removeShell();"))
+    # A timed-out handoff must offer recovery for this run without revealing a stale card.
+    assert (timeout.index("if (reported || cycleId !== window[RFQ_UPLOAD_CYCLE_ID_KEY]) return;")
+            < timeout.index("if (fileReviewReady()) report();")
+            < timeout.index("else releaseFailure('review_timeout');"))
+    assert "removeShell();" not in timeout
+    assert "expectedRunId !== window[PROCESSING_COMPLETE_EXPECTED_RUN_ID_KEY]" in handoff_source
+    assert "url.searchParams.set('run_id', expectedRunId);" in handoff_source
     assert "function beginFileReviewTransition(stage)" in source
     assert "beginFileReviewTransition(activeProcessingStage());" in source
     assert "if (fileReviewIsActive()) {\n                        removeShell();" not in source

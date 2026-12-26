@@ -152,6 +152,8 @@ def render_processing_screen(company_id: str, *, trace=None) -> None:
                 "Preparing document pages": "ocr",
                 "Fusion and route started": "fusion",
                 "Discovery started": "discovery",
+                "Island verification": "verification",
+                "OCR rereading": "rereading",
                 "Membership review started": "review",
                 "Registry assembly started": "registry",
                 "Detection Agent": "detection",

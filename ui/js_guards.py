@@ -4183,7 +4183,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
             }
 
             const previousRuntime = parentWindow.__costerlyUploadInteractionRuntime;
-            if (previousRuntime && previousRuntime.version === "v43") {
+            if (previousRuntime && previousRuntime.version === "v44") {
                 return;
             }
             if (previousRuntime && typeof previousRuntime.dispose === "function") {
@@ -4203,11 +4203,11 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                 const REAL_PROCESSING_MARKER_ID = 'costerly-processing-screen-active';
                 const FILE_REVIEW_MARKER_ID = 'costerly-file-review-screen-active';
                 const SHELL_ACTIVE_CLASS = 'costerly-upload-processing-shell-active';
-                const SHELL_BOUND_ATTR = 'data-costerly-processing-shell-bound-v43';
-                const GUARD_BOUND_ATTR = 'data-costerly-upload-interaction-bound-v43';
-                const INSTALLED_FLAG = '__costerlyUploadInteractionGuardsV43Installed';
+                const SHELL_BOUND_ATTR = 'data-costerly-processing-shell-bound-v44';
+                const GUARD_BOUND_ATTR = 'data-costerly-upload-interaction-bound-v44';
+                const INSTALLED_FLAG = '__costerlyUploadInteractionGuardsV44Installed';
                 const RUNTIME_KEY = '__costerlyUploadInteractionRuntime';
-                const RUNTIME_VERSION = 'v43';
+                const RUNTIME_VERSION = 'v44';
                 const ELAPSED_STARTED_AT_KEY = '__costerlyProcessingElapsedStartedAtV5';
                 const ELAPSED_TIMER_KEY = '__costerlyProcessingElapsedTimerV5';
                 const LAST_ELAPSED_SECONDS_KEY = '__costerlyLastProcessingElapsedSecondsV5';
@@ -4319,6 +4319,16 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                             pointer-events: none;
                         }
 
+                        #${SHELL_ID} .review-recovery {
+                            box-sizing: border-box; height: 100%; padding: 24px;
+                            display: flex; flex-direction: column; align-items: center;
+                            justify-content: center; background: white; color: #252231;
+                            pointer-events: auto; text-align: center;
+                        }
+                        #${SHELL_ID} .review-recovery button {
+                            padding: 10px 18px; border: 0; border-radius: 8px;
+                            background: #6742d8; color: white; font: inherit; cursor: pointer;
+                        }
                         #${SHELL_ID}[data-slow="true"] .post-upload-stage__slow {
                             display: block;
                         }
@@ -4560,7 +4570,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     const short = totalDuration <= 60;
                     const order = {
                         coverage: membership - .75, visual_check: membership - .5,
-                        role_check: membership - .25, focus: saving - .75,
+                        rereading: membership - .375, role_check: membership - .25, focus: saving - .75,
                         renders: saving - .5, registry_done: saving - .25
                     };
                     const index = order[activeStageId] ?? activeStageIndex;
@@ -4579,7 +4589,7 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                         // persistence and rendering. Estimate the remaining lap from
                         // observed elapsed time at each receipt. Adjust speed only.
                         const share = {
-                            coverage: .30, visual_check: .33, role_check: .40,
+                            coverage: .30, visual_check: .33, rereading: .37, role_check: .40,
                             membership_review: .50, registry_assembly: .60,
                             focus: .68, renders: .76, registry_done: .85, saving: .90
                         }[activeStageId];
@@ -4914,22 +4924,55 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                             window[PROCESSING_COMPLETE_STYLED_OBSERVER_KEY] = null;
                         }
                     };
+                    const accessRetry = () => document.querySelector('.st-key-retry_workflow_access button');
+                    const releaseFailure = (reason) => {
+                        if (reported || cycleId !== window[RFQ_UPLOAD_CYCLE_ID_KEY]) return;
+                        reported = true;
+                        stop();
+                        window[PROCESSING_COMPLETE_STYLED_OBSERVER_KEY] = { transitionId, stop };
+                        finalizeElapsed(Math.max(0, Math.floor(browserElapsedSeconds())));
+                        publishTabProgress('failed', expectedRunId, cycleId);
+                        window.top.postMessage({
+                            type: 'costerly:transition-failed', transition: 'processing_to_file_review',
+                            transitionId, reason,
+                        }, '*');
+                        if (reason !== 'review_timeout' || accessRetry()) {
+                            removeShell();
+                            return;
+                        }
+                        // Keep stale cards covered. A retry navigates only to the
+                        // completed run, through the normal server ownership check.
+                        const shell = document.getElementById(SHELL_ID);
+                        if (!shell || !expectedRunId) return;
+                        const panel = document.createElement('section');
+                        panel.setAttribute('role', 'alert');
+                        panel.className = 'review-recovery';
+                        const message = document.createElement('p');
+                        message.textContent = 'File Review is taking longer than expected.';
+                        const retry = document.createElement('button');
+                        retry.type = 'button';
+                        retry.textContent = 'Reopen File Review';
+                        retry.addEventListener('click', () => {
+                            if (cycleId !== window[RFQ_UPLOAD_CYCLE_ID_KEY] ||
+                                expectedRunId !== window[PROCESSING_COMPLETE_EXPECTED_RUN_ID_KEY]) return;
+                            const url = new URL(window.location.href);
+                            for (const key of ['route_token', 'object_id', 'estimate_id']) url.searchParams.delete(key);
+                            url.searchParams.set('screen', 'file_review');
+                            url.searchParams.set('run_id', expectedRunId);
+                            window.location.replace(url.href);
+                        });
+                        panel.append(message, retry);
+                        shell.replaceChildren(panel);
+                        retry.focus();
+                    };
                     const report = () => {
                         if (reported) return true;
                         if (cycleId !== (window[RFQ_UPLOAD_CYCLE_ID_KEY] || '')) {
                             stop();
                             return false;
                         }
-                        if (targetRenderFailed()) {
-                            publishTabProgress('failed', expectedRunId, cycleId);
-                            window.top.postMessage({
-                                type: 'costerly:transition-failed',
-                                transition: 'processing_to_file_review',
-                                transitionId,
-                                reason: 'target_render_exception',
-                            }, '*');
-                            removeShell();
-                            stop();
+                        if (targetRenderFailed() || accessRetry()) {
+                            releaseFailure(accessRetry() ? 'access_retry' : 'target_render_exception');
                             return true;
                         }
                         if (!fileReviewReady()) {
@@ -4973,17 +5016,9 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     observer.observe(document.documentElement, { childList: true, subtree: true });
                     report();
                     window.setTimeout(() => {
-                        stop();
-                        if (cycleId !== window[RFQ_UPLOAD_CYCLE_ID_KEY]) return;
-                        // Never reveal a stale File Review. The timeout may
-                        // only release an already-matching completed review.
-                        if (fileReviewReady()) {
-                            finishFinalization();
-                            if (!reported && expectedRunId && !targetRenderFailed()) {
-                                publishTabProgress('complete', expectedRunId, cycleId);
-                            }
-                            removeShell();
-                        }
+                        if (reported || cycleId !== window[RFQ_UPLOAD_CYCLE_ID_KEY]) return;
+                        if (fileReviewReady()) report();
+                        else releaseFailure('review_timeout');
                     }, 15000);
                 }
 
@@ -5136,6 +5171,11 @@ def install_upload_interaction_guards(shell_html: str) -> None:
                     }
                     if (fileReviewIsActive() && window[LAST_ELAPSED_SECONDS_KEY]) {
                         applyFinalElapsed(Number(window[LAST_ELAPSED_SECONDS_KEY]));
+                    }
+                    const recovery = document.querySelector('#' + SHELL_ID + ' .review-recovery');
+                    if (recovery && document.querySelector('.st-key-retry_workflow_access button')) {
+                        removeShell();
+                        return;
                     }
                     if (processingErrorIsActive()) {
                         publishTabProgress('failed');

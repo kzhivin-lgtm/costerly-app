@@ -9,7 +9,8 @@ from postgrest.types import ReturnMethod
 
 
 logger = logging.getLogger(__name__)
-_RETRY_CODES = {"408", "429", "500", "502", "503", "504", "40001", "40P01", "57014",
+_RETRY_CODES = {"408", "429", "500", "502", "503", "504", "520", "521", "522", "523", "524",
+                "40001", "40P01", "57014",
                 "PGRST000", "PGRST001", "PGRST002", "PGRST003"}
 
 

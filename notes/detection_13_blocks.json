@@ -1,25 +1,28 @@
 {
-  "detection": "13.4",
+  "detection": "13.4.1",
   "count": 32,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
         "use_cases/rfq_processing.py#_initial_pdf_page_count",
         "use_cases/rfq_processing.py#process_uploaded_rfq",
-        "use_cases/rfq_processing.py#assign_server_run_id"
+        "use_cases/rfq_processing.py#assign_server_run_id",
+        "db/detection_audit.py#_RETRY_CODES",
+        "db/detection_audit.py#persist_usage_event",
+        "use_cases/rfq_processing.py#_persist_rfq_diagnostics"
       ],
       "consumers": [
         "1.2",
         "1.3"
       ],
-      "note": "Identify the local Detection 13.4 build and its staging environment separately from Calculation.",
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "sha256": "5b99117d4127b624d33ca8d05ca0cd6dcf0630ae1c70cbfeda1ad0ea48ef1a2f"
+      "note": "Identify local Detection 13.4.1 and retry transient storage errors using the same event or run ID. Keep progress separate from saved review readiness.",
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "sha256": "c1b0574b9e2daf858915743890980250a07c163403a84eb4e01fd0741d13ecec"
     },
     "1.2": {
       "name": "Original",
@@ -260,7 +263,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -275,13 +278,13 @@
         "3.2",
         "3.3"
       ],
-      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
-      "note": "Produce the final spatial inventory after review. Keep the sheet response distinct from Python IDs and source references.",
-      "sha256": "84df0cd722c99f427fdaeb3733139e6737d16bdc116484450b9580a8d61f11f8"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Pass actual batch planning and progress through the existing Haiku Discovery entry.",
+      "sha256": "e810b1a869cc666f59c7baca07bb4dd4afbf4878434f2cc1371b0fb87a788fdf"
     },
     "3.2": {
       "name": "Page inputs",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/island_inventory.py#build_pages",
         "agents/island_inventory.py#wire",
@@ -289,37 +292,41 @@
         "agents/detection_fusion_candidate_regions.py",
         "agents/anthropic_adapter.py#discovery_input_facts",
         "agents/island_discovery.py#model_input",
-        "agents/island_discovery.py#model_frames"
+        "agents/island_discovery.py#model_frames",
+        "agents/island_inventory.py#merge_graphics",
+        "agents/island_inventory.py#mark_context_graphics"
       ],
       "consumers": [
         "3.3",
         "3.5"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Keep vector segments in the local page index. Send the image, readings and graphic candidates per page.",
-      "sha256": "77d1393d383597bedfcb2cf207c8e566d9700f23c4bb2928da4acfadb048aa24"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Combine unambiguous PDF and Mistral depictions locally. Keep original source references, full pages and compact page-local regions.",
+      "sha256": "bbbdba085bccea49161ed76a4868f4fbca6c48d3ec526ffa701bb94970c9e6c4"
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/island_discovery.py",
         "agents/island_discovery.py#plan",
         "agents/island_discovery.py#read_sheets",
-        "agents/island_discovery.py#send"
+        "agents/island_discovery.py#send",
+        "agents/island_discovery.py#page_inputs",
+        "agents/island_discovery.py#request_batches"
       ],
       "consumers": [
         "3.4",
         "3.7",
         "3.8"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Budget multipage requests with the compact page records. Bind responses to supplied page keys and scope retries to failed units.",
-      "sha256": "65a46d6a50baf18c042db4fc406356732d8a442d6ea7e140bcd251c3f0e709a2"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Plan by graphics and reading density. Run up to two requests at a time and retry a collapsed multi-sheet layout only once on its own page.",
+      "sha256": "540f889b6212951168598e7403fae444bf8b8b124711ffe5a55bf03d758470a0"
     },
     "3.4": {
       "name": "Discovery prompt",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/prompts/detection_discovery.md",
         "agents/island_inventory.py#contract"
@@ -330,9 +337,9 @@
         "3.7",
         "4.5"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Describe visual cues for the existing types and keep captions as evidence. Use the page keys issued by Python.",
-      "sha256": "ca25e23047e2c15bf260e79fb252e28273a7952cff170306cc9eb0ee443388cc"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Use the supplied page-local graphics as starting boundaries, then refine both boxes on that sheet.",
+      "sha256": "8a8d56f0cfd6ed758bc5c60991bd2325c2f50083ae062dbc7ace1b90655655ae"
     },
     "3.5": {
       "name": "Island geometry",
@@ -356,7 +363,7 @@
     },
     "3.6": {
       "name": "Type and role",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/island_inventory.py",
         "agents/island_inventory.py#role"
@@ -365,13 +372,13 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Share the same type and modifier definitions across page and zone replies. Preserve the three Python roles.",
-      "sha256": "3abf0938a2b855301220caba07203557339057c7d4ccc9b745c2589dc5a4d7fe"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Preserve the current types and Python role mapping while consolidating the input inventory and retaining context graphics.",
+      "sha256": "4fcca9964ae3ba2568cfadafb6aad674d98a2d4dd83e13ab2111b29d2f9fc2fc"
     },
     "3.7": {
       "name": "Discovery contract",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/schemas/island_discovery.json",
         "agents/island_inventory.py#contract",
@@ -390,9 +397,9 @@
         "4.1",
         "4.5"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Require a keyed inventory for each requested page. Restore internal page numbers in Python.",
-      "sha256": "b002c264e9a9c1417affb5682d6a81384a298438d891fdc9de421b446042ec94"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Keep literal sheet keys unchanged on the wire. Isolate missing or duplicate replies by their requested page.",
+      "sha256": "34e463557abb71e7630d4e0ea1c4e1799ac438980965540bf93e08654f1e00aa"
     },
     "3.8": {
       "name": "Island IDs and handoff",
@@ -429,25 +436,28 @@
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
         "agents/island_inventory.py#reconcile_candidates",
         "agents/island_inventory.py#graphic_refs",
         "agents/island_inventory.py#reply_sheet",
-        "agents/island_geometry.py#protect_edges"
+        "agents/island_geometry.py#protect_edges",
+        "agents/island_checks.py#layout_anchors",
+        "agents/island_checks.py#layout_matches",
+        "agents/island_checks.py#improves_layout"
       ],
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Inspect page ink, repeated cores and uncovered evidence before requesting corrections.",
-      "sha256": "fefd7e3632be2f038d6575d6116de77211d076e236edc7710307f0acff3cf778"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Compare graphical coverage on the source sheet only. Accept recovery only with a strict gain preserving existing coverage.",
+      "sha256": "ae904200dc15d0e55fa83552f7f7f41fdcf50772d9e75d0864397ec5d23412b1"
     },
     "4.2": {
       "name": "Visual conflicts",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/island_checks.py",
         "agents/island_checks.py#zones",
@@ -458,30 +468,31 @@
         "4.3",
         "5.1"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Review separated drawings even in a large envelope, suspect depth cues, clipped stamps and missing titles. Use local segment geometry for unreadable labels.",
-      "sha256": "a9af5ddacdeef3054d42e9930d033daa407825fd86164d022f1c048319a7c2c8"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Consolidate overlapping local causes and account for repeated marginal graphics and embedded fragments without hiding drawings.",
+      "sha256": "155d281955eb7b7b4b04ac80902f1ed9026481f945faf2c14e3fe93aa73157bc"
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
-        "agents/island_discovery.py#send"
+        "agents/island_discovery.py#send",
+        "agents/island_discovery.py#request_batches"
       ],
       "consumers": [
         "4.4",
         "4.5",
         "4.6"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Show one full image per page in a review batch. Retry only incomplete or invalid zone decisions.",
-      "sha256": "c4c08950e29447f4485bcdab202d48eca5381f07ba9f5a7583862fe8243ea89c"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Run independent verification batches two at a time and preserve ordered receipts and pending conflicts.",
+      "sha256": "377b4266ad24dcf71c627ef068360a1f9064522271f93830f8711149515721fe"
     },
     "4.4": {
       "name": "Verification prompt",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/prompts/detection_island_verification.md",
         "agents/prompts/detection_discovery.md"
@@ -489,13 +500,13 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Define each zone decision, removal index and patch scope. Apply the same visual rules as Discovery.",
-      "sha256": "ad58ca86b34088c5f3add4461042ae9c67b781f0d05a283c0aacfeb7f445705a"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Align verification with sheet-specific keys, local regions and the preservation of supported drawings.",
+      "sha256": "3e696fdaeca692c4362ce6a8c70d4d7332ddf7b865d1ae4889b1daa881af3184"
     },
     "4.5": {
       "name": "Verification contract",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/schemas/island_verification.json",
         "agents/schemas/island_discovery.json",
@@ -504,18 +515,19 @@
         "agents/island_checks.py#checked_patch",
         "agents/island_geometry.py#protect_edges",
         "agents/island_inventory.py#response_schema",
-        "agents/island_inventory.py#bind_response"
+        "agents/island_inventory.py#bind_response",
+        "agents/island_checks.py#unaccounted_drawing"
       ],
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Require a decision under every supplied zone key. Use the Discovery island schema for corrections.",
-      "sha256": "63f788d707b28d0399c2637486c036dbb0e8cd516c853da60a64f052a3f6ab26"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Validate each requested zone and protect independently evidenced drawings from an unsupported dismissal.",
+      "sha256": "ee954bfaf7fba762f4b87a5c1e9e89a409e7ab275187279079c906568213a42a"
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -527,13 +539,13 @@
       "consumers": [
         "5.1"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Apply valid local edits in source order and retry failed edits against the unchanged original scopes. Keep technical failures explicit.",
-      "sha256": "1b33a48f129d7a641d19b06070bec7456461eabe36d90bf6b06cf49c9408d0ad"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Apply corrections locally while preserving unaffected evidence and recording conflicts still requiring review.",
+      "sha256": "daa5173c28ca1e5d0418ac8d9e4b60e04d9945f972f132c94a317bdc8db937ed"
     },
     "5.1": {
       "name": "Reread reasons",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/ocr_reread.py#reread_regions",
         "agents/ocr_reread.py#repeated_regions",
@@ -543,9 +555,9 @@
       "consumers": [
         "5.2"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Skip confirmed repeated locations. Request recovery of labels still missing coordinates after primary reconciliation.",
-      "sha256": "776c853c054fb3f13e9d1a201ccbcb863806d407306cdaa3be0668b7026c6585"
+      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
+      "note": "Retain the selective rereading rules and hand off remaining local gaps after the updated review.",
+      "sha256": "c26e7319688af0d5e5a045420c37068f323d8f4d50df0252216bb41f209c3c52"
     },
     "5.2": {
       "name": "Reread exclusions",

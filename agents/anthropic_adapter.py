@@ -4729,6 +4729,7 @@ def run_anthropic_detection_visual_registry_agent(
     evidence["island_inventory"] = report["islands"]
     comparison = ACTIVE_COMPARISON.get()
     if comparison is not None:
+        _notify_detection_stage(stage_callback, "OCR rereading")
         comparison.enrich(ocr_package, proposal_for_review["visual_groups"], source_facts)
     source_facts = build_detection_page_evidence_inventory(ocr_package)
     caption_source_facts = source_facts

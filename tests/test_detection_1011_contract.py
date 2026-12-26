@@ -115,6 +115,9 @@ def test_same_box_different_identity_requires_issued_owner():
     (["57014"], False, True),
     (["lost"], True, True),
     (["lost"] * 3, True, True),
+    (["520", "521"], False, True),
+    (["html520", "html521"], False, True),
+    (["521"] * 3, False, False),
     (["57014"] * 3, False, False),
     (["23514"], False, False),
 ])
@@ -149,6 +152,8 @@ def test_registry_write_uses_one_identity_and_never_echoes_evidence(monkeypatch,
             saved.setdefault(row["id"], row)
         if issue == "lost":
             raise httpx.ReadTimeout("response unavailable")
+        if issue in ("html520", "html521"):
+            return httpx.Response(int(issue[4:]), text="<html>Edge unavailable</html>")
         if issue:
             return httpx.Response(500 if issue == "57014" else 400,
                                   json={"code": issue, "message": "fixture", "details": None, "hint": None})

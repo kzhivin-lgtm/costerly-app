@@ -580,13 +580,181 @@ The offline replay below used a different Discovery response.
     generated p14z1/p14z2. Neither had a unique valid answer. A reply
     with just p14z4 passed schema in a three-zone batch. The caller
     logged missing/duplicate answers and continued without retry.
-    **P1, active, Detection 13.4, QA deployment approved 26 Dec.** Preserve
-    multi-page Discovery and aim for three primary requests on Floor 06.
+    **P1, active, Detection 13.4 on QA, Floor 06 missed the goal.**
+    [verified] Staging commit `19d1f33` reached the public QA shell and
+    Railway QA on 26 Dec at 18:28 UTC. The manifest, iframe route, Core
+    revision and health matched. Main stayed at `fb86692`, Labor 14.3 on QA.
+    The first candidate `5483683` exposed five outdated fixture cases.
+    Updated only the test inputs, keeping all assertions. On `19d1f33`,
+    4,101 local Python tests and 11 browser suites passed. Both GitHub
+    gates passed on candidate and staging. Staging reused UI run
+    51987968442. Wardrobe and repeatability remain open.
+    Preserve multi-page Discovery. The 13.4 goal of three primary
+    requests on Floor 06 was superseded by adaptive groups in 13.4.1.
     Every conflict requires an explicit decision. Assess OCR, island
     recall/bounds, type and recovery through rereading. No Membership,
-    Assembly Set or Document Identity redesign. Owner will run TV unit,
-    wardrobe and Floor 06 on staging. Compare all four criteria with
-    13.3.1 and report stage timings separately. No production approval.
+    Assembly Set or Document Identity redesign. Compare all four criteria
+    with 13.3.1 and report stage timings separately. No production approval.
+    - [verified] QA TV unit 829d7e4b vs 55d59691. Keep OCR and bounds
+      for retest. Five sources, 21/21 reference numbers, 17/17 drawing
+      labels in the right boxes and 13/13 islands. Type regressed from
+      13/13 to 12/13. The front compartment diagram became a section.
+      One check expanded the box to include 30 mm. No external rereads.
+      Server start to first File Review render fell from 63.4 to 52.5 s.
+    - [verified] QA Floor 06 5f573f42 vs ec78cb91. Keep three Discovery
+      batches (7/6/2) and faster rereads for retest. 15/15 Google and
+      Mistral page pairs. Matching native digit tokens at their centers
+      in merged input found 1,231/1,235 vs 1,233. Two overlapping 2s
+      remain. On 2, 518 replaced 178 under an overlapping callout. On
+      14 two adjacent 2s became 22 and one 2. Full OCR receipt absent.
+      Island coverage regressed. Native digit centers in any final box
+      fell from 982 to 695, including administrative numbers. Sheets
+      with a title_block fell from 13 to 5. On 12 only one clipped
+      drawing remained out of three. On 14 all three drawings returned
+      but the stamp covers just the logo and the plan is mistyped.
+    - [verified] 87/87 check replies, 28 corrections and 59 no_mistake.
+      On 12 all twelve replies kept the result. p12z1 and p12z5 had
+      no corresponding islands. apply_checks accepts a reason and
+      excludes untouched candidates without testing claimed coverage.
+      Proposed next check: compare a claimed existing drawing against
+      actual same-page coverage before accepting the exclusion. Check
+      stamp coverage and type independently. Successful requests do
+      not prove resolution of OCR conflicts. No live rerun requested.
+    - **P1, active, restore Discovery quality before advancing.**
+      Owner requires no regression against earlier successful regions.
+      [verified] On the same 15-page source, all 117 candidate rectangles
+      and their origins are identical across 13.3.1 and 13.4. TV 13.4
+      initially returned 12 islands. Python restored the shared heading.
+      The final TV geometry passes 13/13, with one type error.
+      [verified] Created a provisional manual Floor 06 reference after
+      reviewing the original and both results. 66 depictions plus 19
+      information blocks, counting the identification strip once per
+      drawing sheet. The historical 99 outputs were never ground truth.
+      One-to-one same-page core IoU >= 0.50 is an exploratory location
+      check only. No production rule or owner-approved threshold.
+      Initial to final matched views: 13.3.1 48 to 52, 13.4 24 to 40.
+      18 old matches lost and six new matches gained. The result is
+      worse at all sampled thresholds from 0.30 to 0.70. On sheets
+      8-13, 24/26 prior input candidates match the depictions.
+      13.3.1 matches 24 before and after checks. 13.4 goes from 1 to 13.
+      On 12, two excluded candidates (c1,c2) have no intersection
+      with any final bbox. Replayed apply_checks locally.
+    - [verified] Budget consumed, four approved Haiku Discovery calls
+      on 8-13, no OCR, model verification, paid retry or Membership.
+      With identical local page inputs and current prompt, one six-page
+      request matched 0/26 in 4.558 s. Sheet 9 had a stamp bottom of
+      1345 on a 976 px page. No view there matched even before rejection.
+      Three two-page requests matched 20/26 in 8.746 s sequentially.
+      Still worse than the 24/26 goal. On 10 and 11 the four returned
+      cores overlap pairwise at 94-99.8% IoU. None equal exactly, so
+      the cross-page signal misses all four. Strong local support on
+      11, none at the same threshold on 10. No downstream comparison.
+      Historical Dec 16 batches of five included all three views on 12.
+      [likely] Batch pressure contributes. The exact model failure and
+      individual effects of omitting vector lists, prompts and aliasing
+      remain unisolated. The adapter maps requested keys p8...p13
+      to a...f, retaining page identifiers only in field descriptions.
+      **P1, local verification passed, not released.** In 13.4.1
+      preserve page, zone and dimension_unit keys through serialization
+      and isolate duplicate keys before accepting the affected page or
+      zone. Fresh Discovery replies matched their page keys. Verification
+      keys and duplicate handling were tested offline. [verified] In 13.4
+      compact_json.prepare rewrites page keys and verification zone keys
+      to letters, retaining original names as descriptions. The optional
+      dimension_unit becomes a root-level a when requested (inactive on
+      Floor 06). The extra short-key instruction conflicts with explicit
+      original keys. The 23 types, two modifiers, box and decision field
+      names match. Valid page, zone, patch, unit and Mistral annotation
+      samples round-trip locally. No evidence assigning the observed
+      geometry failure to aliasing alone. [verified] On a duplicate-key
+      fixture, compact_json.restore discards the first value before
+      unique_fields sees it. No live duplicate established. Inspect the
+      serialized schema and raw responses when revising this contract.
+      The same compactor affects Membership, Naming and Document Identity.
+      Defer downstream behavior changes to their respective stages.
+      [verified] Both Dec 16 Floor 06 runs had Mistral anchoring off.
+      With 6/4/5 pages they matched 44 and 54 of 66 at the initial
+      geometry check. Server cycles took 208 and 204 s. In 11.21,
+      ordinary Discovery used two requests in flight and compared
+      coverage before replacing views. These are separate observations.
+      13/18 matches lost in 13.4 have a matching candidate. In the
+      paired experiment, checking similar cores against same-page
+      candidates flags all four misplaced page 10 cores, none on 11.
+      This signal alone finds no such pair in the 13.4 staging output.
+      Of 70 missing zones, 11 logos and seven small PDF fragments all
+      got no_mistake. Six PDF/Mistral pairs cover near-identical areas.
+      [hypothesis] Replaying recorded 13.4 verification durations in
+      two slots with the retry barrier gives 77.8 vs 135.5 s for calls
+      only. No provider contention or other stages modeled.
+    - **P1, active, 13.4.1 local candidate, retest before release.**
+      Owner resumed the build on base 19d1f33. No deployment. The
+      Detection Gate passed all 32 blocks (14 new revisions) and the
+      nested suite passed 604 tests. The final UI Python run passed
+      4,104 tests. All 11 local browser suites passed. The separate
+      historical Last Estimate source assertion remains deferred below.
+      No change to Membership or Identity.
+      [verified] 12 of 12 paid Haiku Discovery calls used with saved
+      13.4 OCR. No further calls authorized. No live OCR, verification,
+      rereading, Membership or end-to-end File Review timing.
+      Keep literal keys, source-preserving graphic merge and per-sheet
+      coordinate checks. TV retained 75 readings. Floor 06 retained
+      4,090 readings and 117 proposals as 107 regions with source boxes.
+      All nine reconstructed primary request hashes matched dispatch.
+      Every reading ID and text was present. Round trips on 75 and
+      4,079 located readings differed by at most 1 and 2 source pixels,
+      respectively. The other 11 Floor readings already had no box.
+      Full fresh OCR completeness remains unknown.
+      TV unit 829d7e4b, 7.49 s for Discovery plus 0.69 s local inspection.
+      Retest. 12 raw islands plus the materials heading recovered in
+      Python, 13/13 matched cores and outer boxes at IoU >= 0.50 and
+      13/13 types including the diagram. 21/21 number readings, 17
+      individually boxed drawing labels. One leading dash absent from
+      the saved text. Both section envelopes intersect the OCR rectangle
+      for 30 mm. Neither contains it fully. Retain the open conflict.
+      Floor 06 5f573f42, eight primary groups in pairs, 30.60 s for
+      Discovery plus 17.33 s local inspection using source PDF linework.
+      The three old provider calls alone took 17.55 s sequentially.
+      Retest batching. First replies matched 50/66 depictions versus
+      24 in 13.4 and 48 in 13.3.1. Five older 13.3.1 matches were lost.
+      On 8-13 the corresponding counts were 22, 1 and 24 of 26. At 0.70
+      IoU the overall counts were 41, 17 and 44. Python reached 51/66
+      at 0.50 with five depictions completely uncovered. Missed the goal
+      for document context. Just 2/19 matched and 1/14 full title panels.
+      No full type oracle. On 8 the plan was classified as a section.
+      53 zones vs 87 previously. A synthetic blanket no_mistake replay
+      delivered all 53 zones and kept one measured drawing open after
+      the targeted retry. No inference about live verification quality.
+      [verified] The three standalone probes were separate from the
+      primary result, 13.57 s in total. On 7, 8 and 13 the matching
+      scores changed from 3/8 to 8/8, 2/3 to 2/3 and 4/7 to 5/7.
+      Automatic recovery did not fire. On 7 the six matched candidates
+      became three despite all eight drawings being found. The present
+      score would reject the better reply. Each of the six first cores
+      is within one pixel of a Mistral proposal. Missed the goal for recovery.
+      P1 proposal for owner review, compare independent printed groups
+      and edge fit before using candidate agreement as a secondary
+      signal. Protect correct islands and stamps. Retest page 7, 8,
+      13 and held-out pages without teaching the system file-specific
+      rules. Recheck classification, verification and first visible
+      File Review independently. Preserve the four release criteria.
+      See benchmarks/detection/{tv-unit/829d7e4b,floor-06/5f573f42}/
+      local-13.4.1-metrics.json, local-13.4.1-islands.png (TV) and
+      local-13.4.1-sheet-7.png (Floor 06) in the owner workspace.
+      [verified] 117 proposals comprise 61 Mistral regions, 46 embedded
+      PDF images and 10 text clusters. The 46 PDF placements match the
+      source within one pixel. Ten match the same depictions as Mistral,
+      14 are logo placements and 22 are small fragments. Every reference
+      depiction overlaps one proposal by at least 80% of its own area.
+      52/66 also meet IoU 0.50. On 3 and 7 two projections share a
+      proposal. On 15 two areas are only partially covered. This is a
+      candidate check, not an assertion of complete OCR. No fixed target
+      count for candidates. Google and Mistral returned all 15 pages and
+      RapidOCR references occur on every page. Native text lacks Hebrew
+      words for independent matching. Full persisted OCR is missing.
+      Separate paired Discovery experiment, prior to verification: all
+      seven printed depictions on 10/11 had matching candidates. Four
+      predicted cores on 10 match the drawings on 11 at 81-91% IoU.
+      Evidence: 5f573f42/pair-10-11-core-comparison.png.
     - Keep full vector geometry in Python. Send complete pages, merged
       OCR and candidate boxes in page-scoped records. Bring relevant
       segments into local checks. On stored inputs, omitting the full
@@ -606,7 +774,7 @@ The offline replay below used a different Discovery response.
       together, recheck patches against the source and retain unresolved
       cases explicitly. A local schema probe rejected one answer to
       three checks that the current reply schema accepted. Fresh model
-      behavior remains untested.
+      behavior now has the partial QA evidence above.
     - [verified] Manually reviewed both prompts and the actual keyed
       reply schemas. All 23 types match. Keep detail and reference as
       optional modifiers. The owner declined a new automated name check.
@@ -642,15 +810,41 @@ The offline replay below used a different Discovery response.
       runs and held-out cases. Record per-block gate revisions before
       release. Preserve previous TV/wardrobe gains. Measure time to end
       of rereading separately from saving or File Review.
-- **P1, pending, owner-reported 23% stall.** [verified] Detection 13.2
+- **P1, active, owner-reported 23% stall.** [verified] Detection 13.2
   removed the Processing plan prepared event in 1923454 without updating
   the UI reader. On 13.3.1 staging the 15-sheet trace omitted this event.
   Offline execution of the current progress JS without a plan reproduced
   23.997839% at 210 s, published as 23. All 29 older completed cycles
-  on this PDF supplied a plan. Proposed repair: emit a current work plan
-  from Discovery and report verification, rereading and saving separately.
-  Test the actual server-to-UI integration, including failures. No fix shipped.
-- **P1, pending, Floor 06 save and File Review.** [verified] Worker started
+  on this PDF supplied a plan. Local 13.4.1 restores the work plan before
+  Discovery, with separate verification, rereading and saving signals.
+  Python and controlled progress checks passed. Retest on an actual
+  full-length run, including failures. No fix shipped.
+- **P1, active, Floor 06 save and File Review.** [verified] QA 13.4,
+  5f573f42, 26 Dec UTC. Saving started 18:39:20. Railway costerly-qa
+  logged Supabase 520 on document_ocr at 18:40:41, then 521 on source
+  reference and cycle diagnostics at 18:40:42. Browser trace 8a79b
+  timed out on processing_to_file_review at 18:40:57 and reported
+  dropped progress and company_access_retry at 18:42:06. The RFQ,
+  registry, cards and previews persisted. Read-only recovery could
+  fetch cards and ledger, without OCR, original reference, final
+  cycle or first-render receipts. The physical original is not known
+  lost. [unknown] Cause of upstream failures, exact failed access
+  query and visible recovery. Verify same-session Reopen project,
+  durable handoff and recovery after transient failures without
+  repeating recognition. Keep authorization checks. No fixes shipped.
+  [verified] The 13.4 File Review transition observer stops after 15 s and
+  releases the progress screen on timeout only for a matching review.
+  app.py offers company_access_retry as a warning and a Reopen action,
+  distinct from the exception and processing-error signals. [likely]
+  The timer can obscure recovery. Local 13.4.1 tests handle 520/521
+  (including HTML), lost acknowledgements and exhausted retries with
+  a single event identity. Cards keep their run and object keys.
+  All 14 controlled browser scenarios passed, including stopping the
+  timer, exposing the access retry and reopening the existing review
+  after 15 s without a second upload. A persistent outage can still
+  leave optional receipts missing. Retest the authenticated transition,
+  durable records and time to first visible File Review on staging.
+  [verified] Prior 13.3.1 worker started
   13:20:30 UTC on 26 Dec. Registry committed and cards present. Last
   stage Saving results at 13:28:44. Naming event persisted at 13:29:28.
   An independent Supabase status read returned 521 before subsequent
@@ -658,7 +852,13 @@ The offline replay below used a different Discovery response.
   or first-render event as of 13:34:16. QA health passed. No evidence
   assigning the missing handoff to 521 alone. Check QA worker logs and
   persistence outcome for this run before retrying. No rerun authorized.
-- **P1, retest timing on new files.** [verified] Floor 06 first OCR stage
+- **P1, retest timing on new files.** [verified] QA 13.4 Floor 06
+  reached the next stage after 298.9 s and saving after 338.5 s.
+  Primary OCR took 44.3 s. Verification start to first reread was
+  166.9 s, with 16 calls including a retry. 43 external crop pairs
+  took 25.1 s through manifest. Address false positives and incorrect
+  decisions before increasing verification traffic.
+  [verified] Prior 13.3.1 Floor 06 first OCR stage
   53.6 s. Previous three runs used four crop pairs each. After removal
   of the cap, 113 serial crop pairs (108 conflicts and five sequence
   checks) took 191.382 s from first request through manifest. Each pair
