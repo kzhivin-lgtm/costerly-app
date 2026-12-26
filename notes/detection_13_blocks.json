@@ -250,7 +250,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -262,9 +262,9 @@
         "3.2",
         "3.3"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Use one Haiku inventory and reuse it if Membership recompiles.",
-      "sha256": "b8989d72072fb152faf8ad6f533c17622ffb32f2be47355dc7a39b459c502d88"
+      "approval": "Owner, 13.2 stage diagnostics, 2026-12-25. Discovery rejection follow-up, 2026-12-26",
+      "note": "Preserve the existing Discovery delivery audit on failure so a rejected description or other validation fault can be traced.",
+      "sha256": "1f80823aaf184377befde5a5960506173aa24a2b384abefbbb0d39a7e4df8595"
     },
     "3.2": {
       "name": "Page inputs",
@@ -286,7 +286,7 @@
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/island_discovery.py",
         "agents/island_discovery.py#plan",
@@ -298,13 +298,13 @@
         "3.7",
         "3.8"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Budget images, evidence, contract and reply. Split complete inputs and require every sheet.",
-      "sha256": "e0f887c9b26cce5e64a66f4b7ae0b61ff007ce0f3c6423e3bd80d1fd771ba88a"
+      "approval": "Owner, 13.2 stage diagnostics, 2026-12-25. Discovery rejection follow-up, 2026-12-26",
+      "note": "Record the page, attempt and failing check for rejected Discovery sheets. Keep the same retry budget.",
+      "sha256": "bf4d39fd9bb2ae6e927f4bf0e8ec8069b511e98abd3c2da99467e5e6ab567a46"
     },
     "3.4": {
       "name": "Discovery prompt",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/prompts/detection_discovery.md",
         "agents/island_inventory.py#contract"
@@ -314,13 +314,13 @@
         "3.6",
         "3.7"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Identify distinct islands, bound, classify and describe them. Keep product grouping outside Discovery.",
-      "sha256": "32ef12b6430a821978f8d166c40db5457e3d662c524a8972570be76e361b2754"
+      "approval": "Owner, Detection 13.2 concise island descriptions, 2026-12-26",
+      "note": "Describe each island in at most two short English sentences without a word quota.",
+      "sha256": "62d352e009912a1d888f454134ee71fed7e691c3eaa1d2a7448a917bab8040f8"
     },
     "3.5": {
       "name": "Island geometry",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/island_inventory.py#dimensions",
         "agents/island_inventory.py#contain",
@@ -330,13 +330,13 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Use page pixels for the visible core and the envelope including its own captions and callouts.",
-      "sha256": "5f99e57839c24aa7720d94d27ffe7391113303130a6d9e097f00bd994cc60a9b"
+      "approval": "Owner, Detection 13.2 concise island descriptions, 2026-12-26",
+      "note": "Require nonblank descriptions alongside both rectangles. Retain the original page and geometry checks.",
+      "sha256": "ff0b9554739284bb22f9415b892df4438593e74e30743b7fba97bc45273dd0ab"
     },
     "3.6": {
       "name": "Type and role",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/island_inventory.py",
         "agents/island_inventory.py#role"
@@ -345,9 +345,9 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Derive Product View, Supporting Evidence and Document Context in Python.",
-      "sha256": "730586f07beba6c5009587e8410c28eef5258563a88b97a264382d25e51f1246"
+      "approval": "Owner, Detection 13.2 concise island descriptions, 2026-12-26",
+      "note": "The shared inventory accepts concise descriptions. Keep all type and role mappings unchanged.",
+      "sha256": "0c2c0cd7138eeb0f15c407929697db31364a31af9dbf3315aa3257b5b837e4fc"
     },
     "3.7": {
       "name": "Discovery contract",
@@ -382,7 +382,7 @@
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet"
@@ -390,9 +390,9 @@
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Check coverage, evidence, bounds and references locally and preserve unambiguous repairs.",
-      "sha256": "e3a3ea8e59187cd84787d73bed6e8e3eb377e600cc71bdde7778e3982a0eb573"
+      "approval": "Owner, Detection 13.2 concise island descriptions, 2026-12-26",
+      "note": "Reject blank descriptions and preserve the original text at any word count. Geometry, references and coverage remain strict.",
+      "sha256": "e4b415caf5abdafd8565b257851e05e6cc8a7e95d1036d0f877a3333ae571677"
     },
     "4.2": {
       "name": "Visual conflicts",
@@ -428,7 +428,7 @@
     },
     "4.4": {
       "name": "Verification prompt",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/prompts/detection_island_verification.md",
         "agents/prompts/detection_discovery.md"
@@ -436,9 +436,9 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Use shared definitions and request only no_mistake or an explicit local correction.",
-      "sha256": "9274ee601f71224811c68035b7eb4bd6805d1e4663686688ca93ccc236c2a201"
+      "approval": "Owner, Detection 13.2 concise island descriptions, 2026-12-26",
+      "note": "Apply the same two-sentence instruction to corrected islands as to Discovery.",
+      "sha256": "7522f35c72839baa7deeffb07eff0b194e4059393d204b838ae719c2d7645ea2"
     },
     "4.5": {
       "name": "Verification contract",

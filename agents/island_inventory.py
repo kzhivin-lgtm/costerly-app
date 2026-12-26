@@ -123,8 +123,8 @@ def validate(sheet, page, frames, *, correction=False):
     claimed = set()
     w, h = page["size"]
     for island in sheet["islands"]:
-        if not 10 <= len(island["visual_description"].split()) <= 25:
-            raise ValueError("island description must have 10 to 25 words")
+        if not island["visual_description"].strip():
+            raise ValueError("empty island description")
         if not set(island["ev"]) <= ids.keys():
             raise ValueError("unknown evidence ID")
         if "kv" in island and island["t"] != "title_block":

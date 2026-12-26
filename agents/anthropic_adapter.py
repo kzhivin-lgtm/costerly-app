@@ -4759,7 +4759,8 @@ def run_anthropic_detection_visual_registry_agent(
                 model=REVIEW_MODEL if phase=="island_verification" else discovery_model,
                 prompt_version=DETECTION_PROMPT_VERSION,response=None,started_at=failed.get("started") or _utc_now_iso(),
                 finished_at=failed.get("finished") or _utc_now_iso(),
-                request_diagnostics={**last,"validation_stage":phase,"attempts":attempts,"error":type(error).__name__})
+                request_diagnostics={**last,"validation_stage":phase,"attempts":attempts,
+                    "delivery_errors":failed.get("delivery_errors",[]),"error":type(error).__name__})
             event["status"]="failed"
             _add_inventory_call_usage(event,[{"provider":item} for item in attempts])
             raise DetectionVisualRegistryValidationError("Invalid "+phase+" delivery",usage_event=event) from error

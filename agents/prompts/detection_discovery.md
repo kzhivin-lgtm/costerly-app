@@ -57,7 +57,7 @@ Modifiers
 
 ### 4. Describe each island
 
-In visual_description, describe the visible subject, form, orientation and distinctive features in 10 to 25 English words. Preserve original labels and named targets by reference. Do not repeat OCR or speculate.
+In visual_description, use at most two short English sentences to describe the visible subject, form, orientation and distinctive features. Preserve original labels and named targets by reference. Do not repeat OCR or speculate.
 
 ## Three conditional tasks
 

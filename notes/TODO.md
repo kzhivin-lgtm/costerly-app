@@ -318,6 +318,20 @@ unit-тестов и 12 отдельных проверок стенда. Вкл
 Приёмка требует проверить, что публикация тестового коммита и действия тестового
 аккаунта не меняют рабочую сборку, данные, авторизацию и события партнёров.
 
+### Detection 13.2, Discovery delivery on isolated staging
+
+**P1, active.** The owner reported a failed one-page TV unit upload.
+At `1923454`, 26 Dec 2026 07:45 UTC, the OCR manifest recorded a successful
+Mistral delivery. Both Haiku calls returned usage. Failure event `7fd84171`
+recorded only `ValueError` before Membership. The original failed field is
+unknown. On the same PDF, six of the thirteen descriptions saved in 13.1
+independently reproduce a page rejection under 13.2's word-count rule.
+The owner chose at most two short sentences in the shared prompt. A nonblank
+description satisfies the local check. All 13 saved descriptions passed in a
+single offline response. The failure audit now retains per-attempt reasons
+without the rejected text. Geometry and evidence checks remain strict.
+Confirm a fresh owner upload reaches File Review before closing.
+
 ### Detection V10. План следующего деплоя
 
 **Статус приёмки active, P1.** [verified] Detection V10 опубликован 12 декабря, SHA `d44ef488`. Прогон владельца проверен. Полностью собраны 4 из 11 проектных марок. Три раздроблены, две пары объединены. [Разбор 12 позиций, 50 связей и двух OCR](</Users/qb/Documents/ChatGPT/Costerly/research/DETECTION_V10_APARTMENT_OWNER_RUN_2026_12_12.md>). [Публикация](RELEASE_HISTORY.md#detection-v10-опубликован-12-декабря-2026). Название выпуска в GitHub, Railway, Core и оболочке: **Detection V10**. Последний опубликованный релиз серии, Detection 9.1 от 9 декабря, имеет runtime `cf549469` и Railway deployment `cd5de023-3c16-4b09-b94e-a23616397b2f`. Производственная база V10 и точка возврата для всего приложения: All Projects V8.2, `f858ef08`. Сохранить принятые изменения Labor, Estimation, Projects и входа. [Чекпоинт Detection 9.1](DETECTION_V9_1_PRODUCTION_CHECKPOINT_2026_12_09.md) · [Чекпоинт All Projects V8.2](ALL_PROJECTS_V8_2_PRODUCTION_CHECKPOINT_2026_12_11.md)

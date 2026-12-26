@@ -156,6 +156,8 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
     result = {}
 
     def request(batch, attempt=1):
+        requested = [row["p"] for row in batch]
+        errors = report["delivery_errors"]
         try:
             data = send(batch, stream, report, units=units, attempt=attempt)
             if "drawing_scale" in data:
@@ -163,21 +165,38 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
             sheets = defaultdict(list)
             for s in data["sheets"]:
                 sheets[s["p"]].append(s)
-            if not set(sheets) <= {b["p"] for b in batch}:
+            if not set(sheets) <= set(requested):
                 raise ValueError("foreign sheet")
-            for b in batch:
-                p = b["p"]
-                if len(sheets[p]) == 1:
-                    try:
-                        validate(sheets[p][0], pages[p], frames)
-                        result[p] = sheets[p][0]
-                    except ValueError:
-                        if attempt > 1:
-                            raise
         except (ValueError, ValidationError) as exc:
-            report["delivery_errors"].append(dict(pages=[r["p"] for r in batch], error=type(exc).__name__))
+            from agents.anthropic_adapter import ClaudeEmptyTextResponseError
+
+            issue = dict(pages=requested, attempt=attempt, error=type(exc).__name__)
+            # A schema exception can contain the whole reply. Retain only its rule and path.
+            cause = exc.__cause__
+            if isinstance(cause, ValidationError):
+                issue.update(error="schema", rule=cause.validator, path=list(cause.absolute_path))
+            elif isinstance(cause, ClaudeEmptyTextResponseError):
+                issue["error"] = "empty response"
+            elif str(exc) == "foreign sheet":
+                issue["error"] = "foreign sheet"
+            errors.append(issue)
             if attempt > 1:
                 raise ValueError("Invalid Discovery answer on a repeated page") from exc
+        else:
+            for p in requested:
+                if len(sheets[p]) != 1:
+                    reason = "duplicate sheet" if sheets[p] else "missing sheet"
+                    errors.append(dict(pages=[p], attempt=attempt, error=reason))
+                    continue
+                try:
+                    validate(sheets[p][0], pages[p], frames)
+                except ValueError as exc:
+                    # validate() raises fixed local reasons without any document text.
+                    errors.append(dict(pages=[p], attempt=attempt, error=str(exc)))
+                    if attempt > 1:
+                        raise ValueError("Invalid Discovery answer on a repeated page") from exc
+                else:
+                    result[p] = sheets[p][0]
         for row in batch:
             if row["p"] not in result:
                 if attempt > 1:
