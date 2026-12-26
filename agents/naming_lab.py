@@ -16,7 +16,6 @@ from agents.anthropic_adapter import (
     create_claude_message,
     extract_text_from_claude_response,
     get_anthropic_client,
-    get_secret,
     strip_schema_for_claude,
 )
 
@@ -799,10 +798,7 @@ def run_naming_lab_call(
     visual_pages_by_number: dict[int, bytes] | None = None,
     object_source_crops_by_id: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    model = str(
-        get_secret("CLAUDE_NAMING_MODEL", DEFAULT_CLAUDE_DETECTION_MODEL)
-        or DEFAULT_CLAUDE_DETECTION_MODEL
-    )
+    model = DEFAULT_CLAUDE_DETECTION_MODEL
     client = get_anthropic_client()
     started = time.perf_counter()
     model_locked_objects = [

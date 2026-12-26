@@ -363,7 +363,10 @@ def _covered_lines(google, marks):
             if len({w.get("paragraph") for w in run}) != 1 or union([valid(w["bbox"]) for w in run]) != box:
                 continue
             extras = [k for k in ids + [line["reading_id"]] if k not in mark["alternatives"]]
-            mark["alternatives"].extend(extras)
+            # A derived copy of the winning value is redundant, not a vote
+            # against that value. Retire its ID without blocking the occurrence.
+            mark["alternatives"].extend(k for k in extras if k != line["reading_id"]
+                                        or reading_key(line["text"]) != reading_key(mark["text"]))
             covered.update(extras)
             break
     return covered

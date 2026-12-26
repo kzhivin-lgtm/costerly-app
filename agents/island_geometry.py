@@ -1,0 +1,409 @@
+"""Resolve page-pixel envelopes from the drawing and explicit evidence links."""
+
+import re
+from collections import defaultdict
+
+from agents.detection_page_fusion import center, inside, measurement, union
+from agents.island_inventory import PRODUCT, area, intersection
+
+
+def _strip(ink, box):
+    x, y, u, v = map(round, box)
+    return ink[y:v, x:u]
+
+
+def _has_glyphs(gray, q):
+    """Ignore a page border through a detached, otherwise empty PDF text box."""
+    tile = _strip(gray, q) < 245
+    if not tile.size:
+        return True
+    # Leave out antialiasing on the edges of the box.
+    y, x = (round(n * 0.05) for n in tile.shape)
+    tile = tile[y : tile.shape[0] - y, x : tile.shape[1] - x]
+    rows = tile.mean(axis=1) < 0.8
+    cols = tile.mean(axis=0) < 0.8
+    return tile[rows][:, cols].any() if rows.any() and cols.any() else True
+
+
+def _drawing_core(ink, box, labels):
+    """Peel an outer dimension band only across a visible break at a drawing edge.
+
+    Scan inwards from each side. A labelled margin, a sparse gutter, and a
+    substantial stroke after the gutter are all required. Do not jump across
+    a stroke to a second gap, e.g. above a detached shelf.
+    """
+    import numpy as np
+
+    result = list(box)
+    for edge in (3, 1, 0, 2):
+        axis = edge % 2
+        sign = 1 if edge < 2 else -1
+
+        def depth(q, sign=sign, axis=axis, edge=edge):
+            return sign * (center(q)[axis] - result[edge])
+
+        near = [
+            q
+            for q in labels
+            if inside(center(q), result)
+            and q[axis + 2] - q[axis] <= q[3 - axis] - q[1 - axis]
+            and depth(q) <= 1.5 * (q[axis + 2] - q[axis])
+        ]
+        if not near:
+            continue
+        tile = _strip(ink, result)
+        span = tile.shape[axis]
+        counts = np.count_nonzero(tile, axis=axis)[::sign]
+        if span < 10 or not counts.size:
+            continue
+        # A few crossing leader pixels do not make a gutter a solid line.
+        blank = counts <= span * 0.015
+        starts = (
+            np.flatnonzero(
+                (counts[3:] >= span * 0.15) & blank[:-3] & blank[1:-2] & blank[2:-1]
+            )
+            + 3
+        )
+        # The printed number itself can have a solid stroke and a blank outer
+        # margin. Only consider a boundary inward of the linked label.
+        starts = starts[starts > min(depth(q) for q in near)]
+        if not len(starts):
+            continue
+        d = int(starts[0])
+        if not any(0 < d - depth(q) <= 3 * (q[axis + 2] - q[axis]) for q in near):
+            continue
+        removed = int(counts[:d].sum())
+        if not removed or removed >= counts[d:].sum() or removed > span * d * 0.20:
+            continue
+        result[edge] += sign * (d - 2)
+    return result
+
+
+def _recover_image(cards, i, mask):
+    """Follow a filled image through pale edges that disappear in the line mask."""
+    import cv2
+
+    core = cards[i]["core_bbox"]
+    x, y, u, v = core
+    seed = ((x + u) // 2, (y + v) // 2)
+    if not mask[seed[1], seed[0]]:
+        return core
+    # Flood fill uses one byte per pixel, independent of the number of photos.
+    n, _, _, (l, t, w, h) = cv2.floodFill(mask, None, seed, 128)
+    local = mask[t : t + h, l : l + w]
+    local[local == 128] = 255
+    bounds = (l, t, l + w, t + h)
+    if n < 0.45 * w * h or intersection(bounds, core) < 0.6 * max(
+        area(core), area(bounds)
+    ):
+        return core
+    if any(
+        j != i
+        and intersection(bounds, c["core_bbox"]) > intersection(core, c["core_bbox"])
+        for j, c in enumerate(cards)
+    ):
+        return core
+    return list(union([core, bounds]))
+
+
+def _words(text):
+    return re.findall(r"\w+", text.casefold())
+
+
+def _headings(cards, page, ev, linked, repairs):
+    """One heading per scope. Explicit local titles stay with their own views."""
+    titles = page.get("titles", set()) | {
+        r for r, v in ev.items() if v["text"].startswith("# ")
+    }
+    new = []
+    redundant = set()
+    for ref in sorted(titles):
+        q = ev[ref]["box"]
+        if not q:
+            continue
+        owners = linked[ref]
+        headings = [i for i in owners if cards[i]["t"] == "heading"]
+        views = [i for i in owners if cards[i]["t"] != "heading"]
+        if not owners or any(
+            cards[i]["t"] in {"title_block", "text_notes", "specification_table"}
+            for i in views
+        ):
+            continue
+        words = _words(ev[ref]["text"])
+        repeated = len(words) >= 2 and any(
+            v["t"] == "text_notes"
+            and any(_words(ev[k]["text"]) == words for k in v["ev"])
+            for v in cards
+        )
+        # A single heading above a row of separately labelled swatches
+        # introduces the row. Matching individual captions stay local.
+        first = cards[views[0]] if views else None
+        row = []
+        if not first or first["t"] == "material_sample":
+            row = [
+                i
+                for i, v in enumerate(cards)
+                if v["t"] == "material_sample"
+                and 0 <= v["core_bbox"][1] - q[3] <= q[3] - q[1]
+                and any(
+                    k not in titles
+                    and ev[k]["box"]
+                    and ev[k]["box"][1] >= v["core_bbox"][3]
+                    for k in v["ev"]
+                )
+            ]
+            if (
+                (views and views[0] not in row)
+                or not any(
+                    cards[i]["core_bbox"][0] <= center(q)[0] <= cards[i]["core_bbox"][2]
+                    for i in row
+                )
+                or any(k in titles and k != ref for i in row for k in cards[i]["ev"])
+            ):
+                row = []
+        if not views and not repeated and len(row) < 2:
+            continue
+        if not repeated and len(views) == 1 and len(row) < 2:
+            # Do not turn an independent heading into a caption by proximity.
+            if not headings or any(
+                cards[i]["cr"] or cards[i]["ev"] != [ref] for i in headings
+            ):
+                continue
+            if not intersection(first["bbox"], q):
+                continue
+            redundant.update(headings)
+            repairs.append({"reason": "local_caption", "ref": ref, "index": views[0]})
+            continue
+        for i in views:
+            cards[i]["ev"].remove(ref)
+        if not headings:
+            new.append(
+                {
+                    "t": "heading",
+                    "ev": [ref],
+                    "bbox": list(q),
+                    "core_bbox": list(q),
+                    "cr": [],
+                }
+            )
+        page.setdefault("heading_scopes", {})[ref] = (
+            "page" if repeated else [cards[i] for i in (row if len(row) > 1 else views)]
+        )
+        if views:
+            repairs.append({"reason": "shared_heading", "ref": ref})
+    if redundant:
+        cards[:] = [v for i, v in enumerate(cards) if i not in redundant]
+    cards.extend(new)
+
+
+def _justified(q, b, core, others, segments):
+    if any(inside(center(q), v) and not inside(center(q), core) for v in others):
+        return False
+    if any(
+        (inside(s[:2], q) and inside(s[2:], core))
+        or (inside(s[2:], q) and inside(s[:2], core))
+        for s in segments
+    ):
+        return True
+    gap = [max(q[k] - b[k + 2], b[k] - q[k + 2], 0) for k in (0, 1)]
+    if all(gap) or max(gap) > 2 * min(q[2] - q[0], q[3] - q[1]):
+        return False
+    # A distant link must not swallow another view in its path.
+    grown = union([b, q])
+    return not any(
+        inside(center(v), grown) and not inside(center(v), b) for v in others
+    )
+
+
+def _label_extent(row, gray, others):
+    """Apply the OCR glyph margin only on sides where the ink reaches the label edge."""
+    from agents.detection_working_box import padded
+
+    q = row["box"]
+    if not q or "<table" in row["text"].lower():
+        return q
+    tile = _strip(gray, q)
+    if not tile.size:
+        return q
+    edges = (tile[:, :2], tile[:2, :], tile[:, -2:], tile[-2:, :])
+    height = min(q[2] - q[0], q[3] - q[1]) / max(1, len(row["text"].splitlines()))
+    margin = padded(q, gray.shape, height)["box"]
+    result = list(q)
+    for k, edge in enumerate(edges):
+        if (edge < 195).any():
+            enlarged = result.copy()
+            enlarged[k] = margin[k]
+            if not any(
+                intersection(enlarged, c) > intersection(result, c) for c in others
+            ):
+                result = enlarged
+    return result
+
+
+def _trim_foreign_margin(ink, card, own, foreign):
+    """Only trim spill past the last owned pixel when a clear gutter separates it."""
+    import numpy as np
+
+    keep = union([card["core_bbox"], *own])
+    b = list(card["bbox"])
+    for q in foreign:
+        if not inside(center(q), b) or inside(center(q), keep):
+            continue
+        for k in (0, 1, 2, 3):
+            sign = 1 if k < 2 else -1
+            end = keep[k]
+            if (end - center(q)[k % 2]) * sign <= 0:
+                continue
+            region = b.copy()
+            region[(k + 2) % 4] = end
+            tile = _strip(ink, region)
+            cuts = np.flatnonzero(~tile.any(axis=k % 2)[::sign])
+            if (
+                cuts.size
+                and (end - b[k]) * sign > 0
+                and cuts[-1] > (center(q)[k % 2] - b[k]) * sign
+            ):
+                cut = int(cuts[-1])
+                # A different annotation or leader in the margin is protected.
+                removed = region.copy()
+                removed[(k + 2) % 4] = b[k] + sign * cut
+                collateral = _strip(ink, removed).copy()
+                x, y, u, v = q
+                collateral[
+                    max(0, y - removed[1]) : max(0, v - removed[1]),
+                    max(0, x - removed[0]) : max(0, u - removed[0]),
+                ] = 0
+                if collateral.any():
+                    continue
+                b[k] += sign * cut
+                break
+    return b
+
+
+def refine(cards, page, ink, segments, gray):
+    """Repair unambiguous links. Leave other claims for conditional review."""
+    ev = {r["id"]: r for r in page["ev"]}
+    linked = defaultdict(list)
+    repairs = []
+    for i, card in enumerate(cards):
+        for ref in card["ev"]:
+            linked[ref].append(i)
+    for ref, r in ev.items():
+        q = r["box"]
+        if not q:
+            continue
+        if not linked[ref] and ref in page.get("replacements", ()):
+            owners = [
+                i
+                for i, v in enumerate(cards)
+                if v["t"] == "text_notes"
+                and intersection(q, v["core_bbox"]) >= 0.9 * area(q)
+            ]
+            if len(owners) == 1:
+                cards[owners[0]]["ev"].append(ref)
+                linked[ref] = owners
+                repairs.append(
+                    {"index": owners[0], "reason": "restored_line", "ref": ref}
+                )
+        if (
+            ref in page.get("native", ())
+            and not _strip(ink, q).any()
+            and not _has_glyphs(gray, q)
+        ):
+            for i in linked[ref]:
+                card = cards[i]
+                if not intersection(card["bbox"], q) and not any(
+                    ref in pair for pair in card.get("kv", ())
+                ):
+                    card["ev"].remove(ref)
+                    repairs.append(
+                        {"index": i, "reason": "unprinted_off_view", "ref": ref}
+                    )
+    _headings(cards, page, ev, linked, repairs)
+    linked.clear()
+    mask = None
+    for i, card in enumerate(cards):
+        for ref in card["ev"]:
+            linked[ref].append(i)
+        if card["t"] in {"render", "photograph", "material_sample"}:
+            if mask is None:
+                import cv2
+
+                mask = cv2.threshold(gray, 244, 255, cv2.THRESH_BINARY_INV)[1]
+            core = card["core_bbox"]
+            new = _recover_image(cards, i, mask)
+            if new != core:
+                repairs.append(
+                    {"index": i, "reason": "image_edge", "before": core, "after": new}
+                )
+                card["core_bbox"] = new
+                card["bbox"] = list(union([card["bbox"], new]))
+        elif card["t"] in PRODUCT:
+            core = card["core_bbox"]
+            labels = [
+                ev[k]["box"]
+                for k in card["ev"]
+                if ev[k]["box"] and measurement(ev[k]["text"])
+            ]
+            new = _drawing_core(ink, core, labels)
+            if new != core:
+                repairs.append(
+                    {
+                        "index": i,
+                        "reason": "dimension_band",
+                        "before": core,
+                        "after": new,
+                    }
+                )
+                card["core_bbox"] = new
+    for i, card in enumerate(cards):
+        own = []
+        others = [v["core_bbox"] for j, v in enumerate(cards) if j != i]
+        for ref in card["ev"]:
+            q = ev[ref]["box"]
+            if not q or len(linked[ref]) != 1:
+                continue
+            b = card["bbox"]
+            if intersection(b, q) < area(q) and not _justified(
+                q, b, card["core_bbox"], others, segments
+            ):
+                continue
+            q = _label_extent(ev[ref], gray, others)
+            if intersection(b, q) < area(q):
+                grown = list(union([b, q]))
+                repairs.append(
+                    {
+                        "index": i,
+                        "reason": "linked_label",
+                        "ref": ref,
+                        "before": b,
+                        "after": grown,
+                    }
+                )
+                card["bbox"] = grown
+            # A courtesy margin must not force a cut through a neighbour's
+            # lettering. The original linked rectangle is always protected.
+            own.append(ev[ref]["box"])
+        foreign = [
+            ev[k]["box"]
+            for k, owners in linked.items()
+            if len(owners) == 1
+            and i not in owners
+            and ev[k]["box"]
+            and inside(center(ev[k]["box"]), cards[owners[0]]["bbox"])
+        ]
+        if len(own) == len(card["ev"]) and intersection(
+            card["core_bbox"], card["bbox"]
+        ) == area(card["core_bbox"]):
+            b = _trim_foreign_margin(ink, card, own, foreign)
+            if b != card["bbox"]:
+                repairs.append(
+                    {
+                        "index": i,
+                        "reason": "foreign_margin",
+                        "before": card["bbox"],
+                        "after": b,
+                    }
+                )
+                card["bbox"] = b
+    return repairs

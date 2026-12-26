@@ -16,15 +16,15 @@ Do not split a continuous drawing by component or finish. Do not group views int
 
 Use [left, top, right, bottom] in pixels of the supplied full-page image at size [width, height]. Origin is top left. X increases rightward, Y downward. Use the referenced page's size for detail_parent.area. Keep coordinates in the displayed orientation. Do not normalize or rescale.
 
-core_bbox encloses the entire depiction or information block, including its outermost strokes and all lines of text within it. Exclude external annotations.
+Trace core_bbox from visible strokes independently of candidate boxes. Include every part of the depiction, even across gaps, or every line of an information block. Exclude external dimensions and captions.
 
 Follow leaders, arrows and dimension lines to their endpoints in any orientation. Match captions by alignment, reading direction and meaning. Link annotations by supplied evidence ID. Do not rely on proximity or overlap alone.
 
 bbox starts at core_bbox. Expand only the sides needed to include complete titles, labels, codes, symbols, notes, leaders, dimension and extension lines, arrows, signs, values and units. Without external annotations, the boxes coincide.
 
-Attach each sample’s complete label. Separate adjacent labels even when OCR combines them. Keep shared headings and notes once as separate islands. Preserve original labels and named targets by evidence ID.
+Link a single view’s title to that view by evidence ID and include it in bbox. Keep page and group headings once as separate islands. Attach each sample’s own label, even if OCR combines adjacent labels. Keep shared notes once. Preserve named targets by evidence ID.
 
-Check all four edges for clipping before trimming blank space. Allow overlap between islands. Keep both boxes on the page and core_bbox inside bbox.
+Check all four edges for clipping. Keep both boxes on the page and core_bbox inside bbox. Overlap of either box, including core_bbox, is valid and does not establish a duplicate or a shared label.
 
 ### 3. Classify each island
 
@@ -71,7 +71,7 @@ Use detail_parent only for a detail linked by a matching callout or distinctive 
 
 - Unclear type. Keep the island and use unknown.
 - Unclear edge. Retain a narrow margin to avoid clipping.
-- Conflicting readings. Preserve the alternatives and their IDs.
+- Conflicting readings. Use only the supplied transcript. Leave an unsupported link unset.
 - Unproven association. Keep the evidence and leave the link or detail_parent unset.
 
 ## Final check

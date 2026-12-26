@@ -178,7 +178,9 @@ class OCRComparison:
                 from agents.anthropic_adapter import build_detection_page_evidence_inventory
 
                 base_facts = build_detection_page_evidence_inventory(package, include_paired=False)
-            self.fusion = merge_readings(rows, base_facts)
+            from agents.detection_selection import selected_rows
+
+            self.fusion = merge_readings(selected_rows(package.get("evidence") or {},rows), base_facts)
         package.setdefault("evidence", {})["paired_ocr"] = self.fusion
 
     def finish(self, package, usage_events):

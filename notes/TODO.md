@@ -331,11 +331,72 @@ unit-тестов и 12 отдельных проверок стенда. Вкл
 Приёмка требует проверить, что публикация тестового коммита и действия тестового
 аккаунта не меняют рабочую сборку, данные, авторизацию и события партнёров.
 
-### Detection 13.2.2, isolated staging and 13.2 incident
+### Detection 13.3, OCR transfer and island boundaries
 
-**P1, active, owner decision 26 Dec.** Deploy the tested 13.2.2 candidate
-to isolated staging only after both gates pass. The owner will upload the
-test document. Evaluate two outcomes against the original sheet.
+**P1, active, owner decision 26 Dec.** Local candidate on 13.2.2
+`e25437d`. Keep all five input sources. Use Haiku 5.5 for Claude calls
+throughout Detection, including conditional review, Membership and its
+follow-ups, retries, Naming and Document Identity. Keep Calculation and
+Membership grouping rules unchanged. No ADA branch or Sonnet fallback.
+Revisit a general solution only if benchmarks warrant it.
+
+Owner approved 13.3 for isolated staging only on 26 Dec. Verify both
+release gates, the public staging shell and the staging server revision.
+The owner will rerun the TV unit. Compare OCR completeness, islands and
+stage timings with run `6423134d`. No production approval or permission
+for agent-initiated paid inference. **Deferred** by
+the owner, comparisons with 11.21 until the model choice is controlled.
+After approval, compare fresh owner runs on this sheet and other layouts
+against the physical references below. Track elapsed time and per-stage
+tokens separately. Do not use cost or a change of model as evidence of
+better recognition. Test repeatability before accepting a checkpoint.
+
+[verified] **Keep for live testing.** Two offline replays of the accepted
+initial Discovery answer from `6423134d` produced the same local inventory
+and geometry. Evidence was remapped by location and text. Two obsolete
+links were removed, one to the rejected Rapid reading and one to the
+corrupt paragraph. No replacement links or extra islands were supplied
+by the fixture. Provider responses downstream were mocked. Detection Gate
+checked all 32 blocks against staging. 18 block revisions changed,
+including blocks that share code. Its 542 offline tests passed. The
+separate, overlapping application suite passed 4,100 unit tests. Browser
+and staging checks remain pending. The project benchmark stores per-region
+measurements in `benchmarks/detection/tv-unit/6423134d/local-13.3-metrics.json`.
+
+- Select the working transcript before issuing evidence IDs. Correctly
+  linked words covered 22/22 raster lines, up from 19. One list dash still
+  differs. Both names in the stamp matched PDF and Google. No rejected
+  0091 or damaged text copies reached the checked requests. For the same
+  saved paired OCR, the final fact inventory retained 17/17 drawing labels
+  instead of 15. Previously, a redundant Google line could veto its own
+  confirmed value (front 1600 and plan 4000). Preserve unresolved readings
+  for local OCR without inventing a winner.
+- Enclose a single view's caption and allow overlapping cores. Keep shared
+  headings once with page or group scope. The nine graphic views stayed
+  distinct. The two headings became separate context, giving 13/13
+  reference regions with expected types instead of 11/13. All 17 drawing
+  labels fit their own envelopes instead of 16. Check actual glyphs when
+  padding overlaps another view. The shelf includes the full 30 mm label.
+- Follow visible contours separately from provider boxes. The three
+  projections retained their detached components and excluded all 13
+  external labels from the core, previously none excluded. Render coverage
+  rose from 93.7% to 99.8% of its approximate reference. **Retest** pale
+  edges on other drawings. The two sample boxes preserved their contents
+  but overlap with the reference fell from .958/.981 to .946/.945.
+- **Retest** model quality and speed. The three prior review zones were
+  resolved locally on this saved answer. That does not predict the number
+  of zones or latency on a fresh answer. Check missed ink in large PDF
+  containers, competing captions and visually overlapping views.
+
+#### Baseline on isolated staging and the 13.2 incident
+
+**P1, active, owner run evaluated 26 Dec.** Evaluate two outcomes against the
+original sheet. The TV reference for source d499cf85f9 is in the project
+workspace under `benchmarks/detection/tv-unit/reference.json`. It records
+17 drawing measurements, four more values in the description, 22 raster
+text lines, 24 visible PDF tokens, one embedded raster and 17 PDF lines.
+Check nine graphical regions and four context groups individually. Allow
+shared headings as context. Island count alone cannot decide acceptance.
 
 - Check OCR and source coverage. Compare every printed occurrence, value,
   unit, position, text block, graphic and vector with the stored evidence.
@@ -348,13 +409,67 @@ test document. Evaluate two outcomes against the original sheet.
 
 Neither OCR provider agreement nor centre containment measures full coverage.
 Do not score product ownership, item counts, Membership or Calculation here.
-The owner approval covers staging deployment only. No new model runs by the
-agent or production release.
+The prior staging approval covered 13.2.2 only.
+
+[verified] Staging deployment completed 26 Dec. Candidate `e25437d` passed
+Detection Gate (51928305648), UI release gate (51928305593, second attempt)
+and all 11 local browser suites. The first remote Objects test saw a disabled
+saving button but timed out measuring it. The unchanged job passed on retry.
+Staging checks 51929797758 and 51929797809 passed. The staging branch had
+no active required checks. Both gates were checked before pushing.
+The staging wrapper, embedded QA server and revision endpoint matched
+`e25437debb780c97767772e09db6cfc853d87d5b` and health returned ok twice
+after a transient 502. This confirms deployment only.
+
+[verified] Owner staging run `6423134d`, 13.2.2, same PDF. **Keep** the
+pixel transform on this case. Offline round trips through the two logged
+image sizes deviated by at most 1 px for 87 readings, 10 candidates, 17
+lines and 22 boxes. This measures the transform, not model localisation.
+All five sources completed. Correct alternatives were present for 17/17
+drawing values, 4/4 values in notes, words on 22/22 raster lines and 24/24
+visible PDF tokens. One list dash differed. One embedded raster and 17/17
+vector lines were preserved (maximum endpoint error 0.48 px).
+
+**13.2.2 findings, addressed locally in 13.3.** OCR handoff and island geometry
+missed the goal. Once an OCR conflict is resolved, pass only the chosen reading to
+all consumers. Keep rejected readings confined to original provider audit
+data. Prevent re-entry through numeric labels, text and table copies, or
+rereads. This supersedes the prior instruction to supply all alternatives.
+Agent proposal pending discussion for genuine ties: reread the local region
+and retain a single flagged location if the value cannot be resolved.
+
+Derive core_bbox from the visible depiction independently of Mistral.
+Remove the 20% growth cap for justified bbox expansion. Follow the callout
+and enclose the full label, unit and leader. In this case the padded OCR
+rectangle crossed the next core by 14 px while the actual text did not.
+Removing the cap alone would leave the second rejection condition active.
+Retest nearby competing callouts and shared headings as well.
+
+- The accepted 1600 retained Rapid's rejected 0091 as a separate unmarked
+  reading. Three correct Google lines (e69-e71) were present but unlinked.
+  Only a garbled Mistral paragraph (e7) reached the notes island for those
+  lines. The paragraph and individual lines fail the same-box test. Correct
+  text links covered 19/22 raster lines despite an empty missing-readings list.
+- All nine graphical depictions were separate and typed correctly. Eleven
+  islands included the description and stamp but absorbed the two shared
+  headings into front and stone. All nine cores reproduced Mistral bounds
+  within 1 px, including 13 external dimensions on the three projections.
+- Eight automatic expansions on six islands raised fully enclosed linked
+  readings from 50/60 to 58/60, drawing labels from 14/17 to 16/17. The
+  shelf section links e83 but ends at x=1467. All visible 30 mm glyphs
+  fall in the adjacent floor section. Growth needed 33.5% and the padded
+  reading touched the next core. Sonnet returned no_mistake. The other
+  outside link is invisible publisher metadata in the stamp. Compare the
+  original PDF crops under `benchmarks/detection/tv-unit/6423134d/`.
+- The first Discovery failed stamp-field validation. Retry succeeded.
+  The whole-raster verification patch referenced 16 stamp IDs outside
+  its local scope and was rejected. The other two checks left the shelf
+  and stamp unchanged. No fresh inference by the agent. One sheet only.
 
 **P1, active, owner decision 26 Dec.** Preserve usable Discovery results
 when the candidate list or a local verification is faulty. Keep geometry
 and OCR references strict. Local 13.2.1 includes the three-task contract
-below. No staging or production deployment without explicit approval.
+below. Staging approved for 13.2.2. Production remains unapproved.
 
 **P1, active, frame alignment. Owner decision 26 Dec.** Preserve one
 oriented page grid in Detection through the File Review and Evidence handoff.
@@ -396,20 +511,37 @@ Synthetic PDF rotations at 0, 90, 180, 270, EXIF orientation, mixed page
 sizes, invalid corrections, provider windows and edge pixels are covered by
 `tests/test_detection1322.py`. Detection Gate verified 32 blocks against
 `3fdfdeb`, with 453 offline checks and 2 gate tests. The standard unit
-profile passed 4,100 tests. No browser session was run. Local replay metrics
-are in `/private/tmp/costerly-1322-local/tv-replay.json`. Fresh user-run
-acceptance remains pending.
+profile passed 4,100 tests. Browser checks are recorded above. Local replay metrics
+are in `/private/tmp/costerly-1322-local/tv-replay.json`. See the live
+owner run above for the independent OCR and island assessment.
 
 **P1, pending, evidence assignments. Agent finding, defer to the approved
 association work.** On the TV replay the publisher string from the lower
 left was linked to the title block on the right. Graphic c3 is over the
 sample but linked to notes. The existing dimension halo attached SF00029
 (`117`, inside the title-block area) to the render and extended its bottom
-from 2052 to 2173. Recheck the combined stone and veneer samples and the
-top view labeled as floor plan. Do not tune to this file or alter ownership
+from 2052 to 2173. The fresh run separated stone and veneer, correctly
+linked c3 and returned top_view. The hidden publisher link persisted.
+Do not tune to this file or alter ownership
 rules as part of the pixel fix.
 
-**P1, pending, verification latency.** Replay of the saved responses
+Earlier feasibility experiment, superseded by 13.3. An isolated process
+with the review model overridden addressed all seven mocked requests to
+Haiku on the saved TV input. 47 focused tests passed with the override.
+
+**P1, pending, verification latency.** [verified] On staging run
+`6423134d`, Haiku Discovery used 3.790 + 3.248 s. One Sonnet verification
+batch took 22.178 s (23.1% of 95.882 s elapsed). Offline replay of the
+accepted Haiku output through Python alone matched all eight local repairs
+and the final sheet exactly, including its mistakes. Sonnet Membership
+took 24.7 s for the stage, with 15.841 s for the main call and 8.524 s for
+shared sources. Keep the model choices for Discovery, verification and
+Membership independent. Agent recommendation for discussion: reserve vision
+review for competing semantic interpretations after deterministic checks.
+Test the benefit against a Python-only baseline on multiple sheets.
+The Haiku trial above supersedes the earlier Sonnet model choice.
+
+Replay of the saved responses
 reconstructed six copies of the page and six crops in the first Sonnet
 request. Wall time 39.57 s, 21,108 input and 1,661 output tokens. Timing
 by network and generation phase is unavailable. The planner counted every
@@ -443,6 +575,9 @@ Membership request on redesign. A linked OCR reading can extend an island box.
 
 **P2, deferred to Document Identity.** Revisit title-block kv at that stage.
 Changing a saved field pair did not change the current Identity input.
+Run `6423134d` retained correct native names but both identity table
+sources repeated the same two Mistral name errors. The accepted title
+block had no kv pairs. No downstream naming assessment.
 
 **P1, active, owner decision 26 Dec.** Remove generated island descriptions
 from Discovery and verification. Find islands, locate both boxes and classify
@@ -450,7 +585,7 @@ the type. Explain exclusions, link a detail to a supported parent and handle
 uncertainty without inventing a type or association. This supersedes both
 the two-sentence rule and the proposal to omit explanations. Keep the
 existing saved-map field compatible using the type as its label. No change
-to Membership grouping rules. Included in the 13.2.2 staging candidate.
+to Membership grouping rules. Included in the 13.2.2 staging deployment.
 
 [verified] Removing only "specification" from the old descriptions changed
 the notes list from 10 to 8 by dropping the two material samples. Removing
@@ -2334,6 +2469,10 @@ annotations0; причина из GitHub не доступна. Pages14140203386
 
 **deferred, P2.** Источник: технический хвост.
 Успешные Core/Railway/Pages не доказывают исправление Workers Builds.
+[verified] Detection 13.2.2 staging, 26 Dec. The existing separate Workers
+check failed on e25437d (160556125377) and its parent (160522359088).
+GitHub supplied a build link and no diagnostic annotations. The cause is
+unknown. QA Pages, Railway QA and both release checks passed. Still deferred.
 [verified] При сверке 29 ноября 09:14UTC check141285530480 для638ab00e завершён
 failure, Pages и UI gate success. Для кандидата V4.1 dbaf688e также
 Workers check141311856141 failure при успешных Pages/UI gate; подробная причина

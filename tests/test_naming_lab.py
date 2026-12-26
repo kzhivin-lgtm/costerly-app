@@ -33,6 +33,8 @@ def test_naming_retries_a_truncated_response_with_the_same_locked_ids(monkeypatc
     budgets = []
 
     def reply(_client, *, max_tokens, **request):
+        from config import CLAUDE_HAIKU_MODEL
+        assert request["model"] == CLAUDE_HAIKU_MODEL
         budgets.append(max_tokens)
         truncated = len(budgets) == 1
         text = '{"names":[{"object_id":"' if truncated else json.dumps({"names": names})
@@ -44,7 +46,6 @@ def test_naming_retries_a_truncated_response_with_the_same_locked_ids(monkeypatc
         )
 
     monkeypatch.setattr("agents.naming_lab.get_anthropic_client", lambda: object())
-    monkeypatch.setattr("agents.naming_lab.get_secret", lambda _name, default: default)
     monkeypatch.setattr("agents.naming_lab.create_claude_message", reply)
     result = run_naming_lab_call(locked_objects)
     assert 2048 < budgets[0] < budgets[1] <= 12288
@@ -59,7 +60,6 @@ def test_naming_does_not_retry_incomplete_json_without_budget_exhaustion(monkeyp
         return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text="{")])
 
     monkeypatch.setattr("agents.naming_lab.get_anthropic_client", lambda: object())
-    monkeypatch.setattr("agents.naming_lab.get_secret", lambda _name, default: default)
     monkeypatch.setattr("agents.naming_lab.create_claude_message", reply)
     with pytest.raises(NamingResponseError) as raised:
         run_naming_lab_call([{"object_id": "object-001"}])

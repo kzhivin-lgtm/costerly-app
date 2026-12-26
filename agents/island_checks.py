@@ -7,6 +7,7 @@ from itertools import combinations
 
 from agents.detection_page_fusion import center, inside, measurement, rectangle, union
 from agents.island_inventory import area, intersection, iou, role, validate
+from agents.island_geometry import refine
 
 FIELD = re.compile(
     r"(?i)\b(?:client|project|architect|designer|revision|sheet|scale|date|заказчик|дизайнер|лист|проект|масштаб|дата|подпись|לקוח|תאריך|פרויקט|גיליון|אדריכל)\b"
@@ -15,7 +16,7 @@ DUPLICATE_IOU = 0.80
 REASONS = frozenset("missing merged split duplicate clipped classification association".split())
 
 
-def pixels(image, size):
+def page_layers(image, size):
     import cv2
     import numpy as np
 
@@ -25,7 +26,7 @@ def pixels(image, size):
     w, h = size
     if gray.shape != (h, w):
         gray = cv2.resize(gray, (w, h))
-    return cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+    return gray, cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
 
 
 def sample(ink, b):
@@ -118,15 +119,38 @@ def unresolved_labels(ink, page, views):
     return result
 
 
+def _duplicate(a, b):
+    overlap = iou(a["core_bbox"], b["core_bbox"])
+    if overlap < DUPLICATE_IOU:
+        return False
+    if set(a["ev"]) & set(b["ev"]) or set(a["cr"]) & set(b["cr"]):
+        return True
+    return overlap > .97 and a["t"] == b["t"] and not (a["ev"] and b["ev"] or a["cr"] and b["cr"])
+
+
+def _covered_container(candidate, cards, ink):
+    """A PDF raster may be a backdrop. Keep the missing check for unexplained ink."""
+    if not any(kind == "pdf" for kind, _ in candidate.get("sources", ())):
+        return False
+    b = candidate["box"]
+    children = [v["bbox"] for v in cards if inside(center(v["core_bbox"]), b)]
+    if len(children) < 2:
+        return False
+    rest = sample(ink,b).copy()
+    for x,y,u,d in children:
+        rest[max(0,y-b[1]):max(0,d-b[1]),max(0,x-b[0]):max(0,u-b[0])] = 0
+    return not rest.any()
+
+
 def inspect_sheet(sheet, page, frames, image, *, check_only=False):
     missing = validate(sheet, page, frames, correction=check_only)
     cards = sheet["islands"]
     ev = {r["id"]: r for r in page["ev"]}
     candidates = {k: v["box"] for k, v in page["cr"].items()}
-    ink = pixels(image, page["size"])
+    gray, ink = page_layers(image, page["size"])
     segments = page["vectors"] + linework(ink)
     signals = []
-    repairs = []
+    repairs = refine(cards, page, ink, segments, gray)
 
     def issue(reason, b, indices=(), refs=()):
         assert reason in REASONS
@@ -142,6 +166,7 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False):
             tile.size
             and 0.02 < tile.mean() / 255 < 0.98
             and not any(intersection(v["core_bbox"], b) > 0.7 * area(b) for v in cards)
+            and not _covered_container(page["cr"][ref], cards, ink)
         ):
             issue("missing", b, refs=[ref])
     fields = [r["box"] for r in ev.values() if r["box"] and FIELD.search(r["text"])]
@@ -183,10 +208,7 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False):
                     issue("association", parent["area"], [i, *owners])
         if intersection(c, b) < area(c):
             outer = union([c, b])
-            if intersection(c, b) and not any(
-                j != i and intersection(v["core_bbox"], outer) > intersection(v["core_bbox"], b)
-                for j, v in enumerate(cards)
-            ):
+            if intersection(c, b):
                 repairs.append(dict(index=i, before=b, after=outer))
                 card["bbox"] = b = list(outer)
             else:
@@ -227,14 +249,7 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False):
             i = indices[0]
             b = cards[i]["bbox"]
             if intersection(b, q) < area(q):
-                grown = union([b, q])
-                if area(grown) <= 1.2 * area(b) and not any(
-                    j != i and intersection(q, v["core_bbox"]) for j, v in enumerate(cards)
-                ):
-                    repairs.append(dict(index=i, before=b, after=grown))
-                    cards[i]["bbox"] = list(grown)
-                else:
-                    issue("association", q, [i])
+                issue("association", q, [i])
         if indices or not measurement(r["text"]) or any(inside(center(q), c["bbox"]) for c in cards):
             continue
         margin = max(q[2] - q[0], q[3] - q[1])
@@ -261,9 +276,7 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False):
             issue("association" if len(close) > 1 else "clipped", q, close)
     for (i, u), (j, v) in combinations(enumerate(cards), 2):
         a, b = u["core_bbox"], v["core_bbox"]
-        if iou(a, b) >= DUPLICATE_IOU and (
-            set(u["ev"]) & set(v["ev"]) or set(u["cr"]) & set(v["cr"]) or iou(a, b) > 0.97
-        ):
+        if _duplicate(u,v):
             issue("duplicate", union([a, b]), [i, j])
         elif (
             role(u) == role(v) == "Product View"
@@ -353,7 +366,7 @@ def checked_patch(answer, target, page, frames, outside):
     for v in after:
         if not intersection(target["box"], v["core_bbox"]):
             raise ValueError("out of scope correction")
-        if any(iou(other["core_bbox"], v["core_bbox"]) >= DUPLICATE_IOU for other in outside):
+        if any(_duplicate(other,v) for other in outside):
             raise ValueError("correction takes a neighboring island")
     return patch
 

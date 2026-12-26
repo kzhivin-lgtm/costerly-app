@@ -18,7 +18,8 @@ from agents.detection_coordinates import (
     oriented_size,
     visual_tokens,
 )
-from agents.island_checks import apply_checks, inspect_sheet, zones
+from agents.island_checks import apply_checks, inspect_sheet, linework, page_layers, zones
+from agents.island_geometry import refine
 from agents.island_inventory import (
     area,
     build_pages,
@@ -34,7 +35,7 @@ from agents.island_inventory import (
 )
 from config import CLAUDE_HAIKU_MODEL
 
-REVIEW_MODEL = "claude-sonnet-4-6"
+REVIEW_MODEL = CLAUDE_HAIKU_MODEL
 CONTEXT_TARGET = 105000
 REPLY_ALLOWANCE = 16384
 IMAGE_LIMIT = 100
@@ -459,6 +460,10 @@ def review(sheets, pages, images, frames, stream, report, stage):
             [r for r in answers if r["z"] in ids],
             report["verification_failures"],
         )
+        if changed["islands"] != s["islands"]:
+            gray, ink = page_layers(images[p-1], pages[p]["size"])
+            fixes = refine(changed["islands"], pages[p], ink, pages[p]["vectors"] + linework(ink), gray)
+            report["repairs"].extend(dict(p=p, **fix) for fix in fixes)
         report["unassigned_candidates"][p] = validate(changed, pages[p], frames)
         for v in changed["islands"]:
             if intersection(v["bbox"], v["core_bbox"]) != area(v["core_bbox"]):
@@ -496,7 +501,7 @@ def discover(package, facts, candidates, frames, images, stream, stage, units):
     except (ValueError, TimeoutError) as exc:
         exc.delivery_report = report
         raise
-    ids = issue_ids(sheets)
+    ids = issue_ids(sheets, pages)
     report["islands"] = ids
     report["sheets"] = sheets
     report["readings"] = {p: page["ev"] for p, page in pages.items()}

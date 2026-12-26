@@ -10,7 +10,7 @@ import unicodedata
 _COUNT = re.compile(
     r"(?<!\w)\d{1,5}(?:(?:[ \t\xa0\u2009\u202f]*[/,;|][ \t\xa0\u2009\u202f]*|[ \t\xa0\u2009\u202f]+)\d{1,5}){31,}(?!\w)"
 )
-_MIXED = re.compile(r"[^\W\d_]{5,}", re.UNICODE)
+_MIXED = re.compile(r"[^\W\d_]{4,}", re.UNICODE)
 
 
 def counting(text):

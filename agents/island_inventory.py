@@ -1,4 +1,4 @@
-"""Detection 13.2.2. Page-scoped references and the shared island contract."""
+"""Detection 13.3. Page-scoped references and the shared island contract."""
 
 import json
 from collections import defaultdict
@@ -66,6 +66,23 @@ def build_pages(package, facts, regions, frames):
         n: dict(p=n, size=dimensions(f), ev=readings.get(n, []), cr={}, vectors=[])
         for n, f in frames.items()
     }
+    # Local metadata is never part of the model schema or the geometry contract.
+    origins = defaultdict(dict)
+    for row in ev.get("text_blocks", ()):
+        if row.get("source") == "native_pdf_text" or row.get("block_type") == "title":
+            kind = "titles" if row.get("block_type") == "title" else "native"
+            origins[row["page_number"]][valid(row.get("bbox"))] = kind
+    corrected = {
+        pc["page_number"]: {k for r in pc.get("selection", {}).get("substitutions", ())
+                            if "observation" in r for k in r["winners"]}
+        for pc in ev.get("page_comparison", ())
+    }
+    for n, page in pages.items():
+        for r in page["ev"]:
+            if r["box"] and (kind := origins[n].get(r["box"])):
+                page.setdefault(kind, set()).add(r["id"])
+            if corrected.get(n, set()).intersection(r["refs"]):
+                page.setdefault("replacements", set()).add(r["id"])
 
     def add(n, b, kind, source):
         if n not in pages or not b:
@@ -219,7 +236,7 @@ def validate(sheet, page, frames, *, correction=False):
     return sorted(missing)
 
 
-def issue_ids(sheets):
+def issue_ids(sheets, pages=None):
     """Assign IDs after reconciliation. No model ID is ever an island identity."""
     indexed = {}
     for sheet in sorted(sheets, key=lambda s: s["p"]):
@@ -253,6 +270,24 @@ def issue_ids(sheets):
             cyclic.update(path[path.index(gid) :])
     for gid in cyclic:
         indexed[gid].pop("detail_parent")
+    for view in indexed.values():
+        if view["t"] != "heading" or not pages:
+            continue
+        scopes = pages[view["p"]].get("heading_scopes", {})
+        for ref in view["ev"]:
+            scope = scopes.get(ref)
+            if scope == "page":
+                view["heading_scope"] = "page"
+                break
+            if scope:
+                targets = [
+                    key for key, other in indexed.items()
+                    if other["p"] == view["p"] and other["t"] != "heading"
+                    and any(other["core_bbox"] == member["core_bbox"] and other["t"] == member["t"]
+                            for member in scope)
+                ]
+                if len(targets) >= 2:
+                    view["heading_scope"] = targets
     return indexed
 
 

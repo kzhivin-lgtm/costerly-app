@@ -13,7 +13,6 @@ from agents.anthropic_adapter import (
     DEFAULT_CLAUDE_DETECTION_MODEL,
     extract_text_from_claude_response,
     get_anthropic_client,
-    get_secret,
     strip_schema_for_claude,
 )
 from agents.multilingual_evidence import multilingual_fallback_signal
@@ -906,10 +905,7 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
                     page_images[number - 1] = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale)).tobytes("jpeg")
         else:
             page_images = [file_bytes]
-    model = str(
-        get_secret("CLAUDE_DOCUMENT_IDENTITY_MODEL", DEFAULT_CLAUDE_DETECTION_MODEL)
-        or DEFAULT_CLAUDE_DETECTION_MODEL
-    )
+    model = DEFAULT_CLAUDE_DETECTION_MODEL
     crops, crop_audit = build_document_identity_title_block_crops(page_images)
     overviews = {}
     if page_images:
@@ -917,13 +913,10 @@ def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, fi
             if not page_images[page - 1]:
                 continue
             from PIL import Image, ImageOps
-            from agents.detection_coordinates import model_size
             with Image.open(BytesIO(page_images[page - 1])) as source:
                 ImageOps.exif_transpose(source, in_place=True)
                 overview = source.convert("RGB")
                 overview.thumbnail((1200, 1200))
-                if model != DEFAULT_CLAUDE_DETECTION_MODEL:
-                    overview = overview.resize(model_size(overview.size, high_resolution=False))
                 overviews[page] = overview.size
                 output = BytesIO()
                 overview.save(output, "JPEG", quality=83)

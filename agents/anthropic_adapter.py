@@ -820,6 +820,8 @@ def build_detection_page_evidence_inventory(
         for item in (evidence.get("paired_ocr") or {}).get("readings", ()):
             add_fact(page_number=item["page_number"], source=item["source"], bbox=item["bbox"], text=item["text"],
                      kind="text", image_context=({"coordinate_basis":"unlocalized"} if not item["bbox"] else None))
+    from agents.detection_selection import selected_rows
+    facts = selected_rows(evidence, facts)
     if include_paired and "reread_decisions" in evidence:
         from agents.ocr_reread import resolved_measurements
         return resolved_measurements(facts,evidence)
@@ -4684,6 +4686,7 @@ def run_anthropic_detection_visual_registry_agent(
     compile_merge_edges = hooks.compile_merge_edges
     count_input_tokens = hooks.count_input_tokens
     from agents.island_discovery import discover, REVIEW_MODEL
+    from agents.detection_selection import select_working_evidence
     from agents.ocr_comparison import ACTIVE_COMPARISON
 
     review_model = REVIEW_MODEL
@@ -4691,6 +4694,7 @@ def run_anthropic_detection_visual_registry_agent(
     if ocr_package is None:
         ocr_package = {}
     evidence = ocr_package.setdefault("evidence", {})
+    select_working_evidence(evidence)
     review_prompt = load_detection_v5_review_prompt()
     document_dimension_unit_profile = extract_detection_document_dimension_unit_profile(ocr_package)
     source_facts = (

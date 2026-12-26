@@ -190,11 +190,16 @@ def resolved_measurements(facts, evidence):
         pending = {ref for group in pc.get("unresolved", ()) for ref in group}
         for mark in pc.get("marks", ()):
             pending.update(mark.get("alternatives", ()))
+            # Older receipts list duplicate lines among the rejected IDs.
+            # An accepted occurrence survives even if a copy has the same key.
+            if measurement(mark.get("text")) and (pos := valid(mark.get("bbox"))):
+                confirmed[(page, reading_key(mark["text"]))].append(pos)
         if not pending:
             continue
         for rows in (
             pc.get("groups", ()),
             pc.get("google", ()),
+            (d["observation"] for d in pc.get("selection", {}).get("discarded", ())),
             evidence.get("literal_items", ()),
             evidence.get("text_blocks", ()),
             evidence.get("numeric_labels", ()),

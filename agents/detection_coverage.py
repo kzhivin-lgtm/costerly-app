@@ -121,6 +121,7 @@ def primary_inputs(comparison, package):
     """Populate OCR evidence before Discovery, even when no objects are discovered."""
     from agents.ocr_adapter import ocr_page_dimensions
     from agents.detection_tables import table_cells
+    from agents.detection_selection import select_working_evidence
     evidence = package.setdefault("evidence",{})
     sizes = ocr_page_dimensions(package)
     rapid = package.get("coordinate_ocr",{}).get("readings",[])
@@ -159,6 +160,7 @@ def primary_inputs(comparison, package):
         evidence.setdefault("page_comparison",[]).append(result)
         rows[number] = projected
         states.append(page_status(number,package,google,result,comparison.file_name.lower().endswith(".pdf")))
+    select_working_evidence(evidence)
     package["primary_ocr"] = dict(run_id=comparison.run_id, source_sha256=comparison.digest,
         detection_version=VERSION, expected_pages=expected, pages=states,
         ready_to_save=bool(states) and all(s["ready_to_save"] for s in states))

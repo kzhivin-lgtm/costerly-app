@@ -64,6 +64,7 @@ LINKS = {
         "run_ordinary_membership",
     },
     "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent": {
+        "select_working_evidence",
         "discovery_input_facts",
         "discover",
         "enrich",
@@ -80,14 +81,21 @@ LINKS = {
     },
     "agents/island_discovery.py#review": {
         "model_frames", "model_input", "model_image", "project_sheet", "review_crop",
-        "inspect_sheet", "zones", "send", "apply_checks"
+        "inspect_sheet", "zones", "send", "apply_checks", "refine"
     },
+    "agents/detection_coverage.py#primary_inputs": {"select_working_evidence"},
+    "agents/document_identity.py#run_document_identity_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
+    "agents/naming_lab.py#run_naming_lab_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
+    "agents/anthropic_adapter.py#build_detection_page_evidence_inventory": {"selected_rows"},
+    "agents/island_checks.py#inspect_sheet": {"refine", "_duplicate", "_covered_container"},
+    "agents/island_geometry.py#refine": {"_headings", "_drawing_core", "_recover_image", "_justified"},
     "agents/island_discovery.py#project_sheet": {"contain", "inverse", "box"},
     "agents/detection_item_review.py#view_facts": {"crop_center"},
     "use_cases/evidence_preview.py#crop_ocr_region_to_webp": {"PixelMap", "box"},
     "agents/island_checks.py#apply_checks": {"checked_patch"},
     "agents/island_checks.py#checked_patch": {"validate"},
     "agents/ocr_comparison.py#OCRComparison": {
+        "selected_rows",
         "reread_regions",
         "filter_crop",
         "reconcile_crop",
@@ -114,7 +122,7 @@ def verify(current, previous=None, read=component):
     errors = list(missing_links(read))
     blocks = current["blocks"]
     if (
-        current.get("detection") != "13.2.2"
+        current.get("detection") != "13.3"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

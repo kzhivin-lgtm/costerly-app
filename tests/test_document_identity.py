@@ -335,7 +335,6 @@ def test_deferred_identity_records_evidence_and_decisions_on_both_outcomes(monke
                                usage=SimpleNamespace(input_tokens=300, output_tokens=220),
                                content=[SimpleNamespace(type="text", text=data)])
 
-    monkeypatch.setattr(reader, "get_secret", lambda name, default: default)
     monkeypatch.setattr(reader, "get_anthropic_client", lambda: object())
     monkeypatch.setattr("agents.anthropic_adapter.create_claude_message_streamed", lambda *a,**kw:(reply(*a,**kw),{}))
     monkeypatch.setattr(processing, "insert_agent_usage_event", lambda _, event: events.append(event))
@@ -343,6 +342,8 @@ def test_deferred_identity_records_evidence_and_decisions_on_both_outcomes(monke
     result = processing._run_deferred_document_identity(client=None, company_id="test", run_id="test",
         file_name="sample.png", ocr_package={}, page_images=[_page_image()])
     assert len(calls) == len(events) == 1
+    from config import CLAUDE_HAIKU_MODEL
+    assert calls[0]["model"] == CLAUDE_HAIKU_MODEL
     assert "evidence_note" in calls[0]["output_config"]["format"]["schema"]["properties"]["client"]["required"]
     usage = events[0]["raw_usage"]
     diagnostics = usage["field_diagnostics"]
