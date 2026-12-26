@@ -916,8 +916,8 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     from jsonschema import ValidationError, validate
     from agents.anthropic_adapter import _prepare_claude_request
 
-    from island_fixture import sheet,card,image
-    proposal=dict(sheets=[sheet(card(b=(10,10,15,20)))],dimension_unit="mm")
+    from island_fixture import card, image
+    proposal = dict(sheets={"p1": dict(islands=[card(b=(10, 10, 15, 20))], excluded=[])}, dimension_unit="mm")
 
 
     facts = [{
@@ -2388,8 +2388,27 @@ def test_v667_same_page_membership_queue_is_complete_only_for_retained_object_ev
 
 
 def _run_island_membership(types):
+    from io import BytesIO
+    from PIL import Image, ImageDraw
     from island_fixture import card, sheet, image, mock_response
     from agents import anthropic_adapter as aa
+
+    page = image()
+    if "technical_3d" in types:
+        # Provide the depth edges of the declared view so a blank fixture
+        # does not itself require a classification review.
+        drawing = Image.new("RGB", (400, 300), "white")
+        pen = ImageDraw.Draw(drawing)
+        for i, kind in enumerate(types):
+            x = 16 + 100 * i
+            pen.rectangle((x, 34, x + 52, 74), outline="black", width=2)
+            if kind == "technical_3d":
+                pen.line([(x, 34), (x+20, 16), (x+72, 16), (x+72, 56), (x+52, 74)], fill="black", width=2)
+                pen.line([(x+52, 34), (x+72, 16)], fill="black", width=2)
+        buf = BytesIO()
+        drawing.save(buf, "PNG")
+        page = buf.getvalue()
+
     captured=[]
     def stream(client,**request):
         fields=request["output_config"]["format"]["schema"]["properties"]
@@ -2405,7 +2424,7 @@ def _run_island_membership(types):
         lambda **kw:5000,membership_inventory=lambda *args:None)
     with patch.object(aa,'get_anthropic_client',return_value=object()):
         _,registry,usage=aa.run_anthropic_detection_visual_registry_agent(
-            file_name="drawing.pdf",company_id="001",file_bytes=b"pdf",page_images=[image()],
+            file_name="drawing.pdf",company_id="001",file_bytes=b"pdf",page_images=[page],
             regions=[],ocr_package={},model="claude-sonnet-4-6",review_hooks=hooks)
     return captured,registry,usage["raw_usage"]
 
