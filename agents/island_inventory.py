@@ -1,6 +1,7 @@
-"""Detection 13.3.1. Page-scoped references and the shared island contract."""
+"""Page-scoped references and the shared Detection island contract."""
 
 import json
+from copy import deepcopy
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
@@ -40,9 +41,8 @@ def contract(verification=False, units=False):
         schema["$defs"] = contract()[1]["$defs"]
         # Keep geometry, type and exclusion rules. The response is a decision per zone.
         rules = approved[approved.index("[B] FIND ISLANDS"):approved.index("[G] FINAL CHECK")]
-        approved = rules.strip() + "\n\n" + (
-            ROOT / "prompts" / "detection_island_verification.md"
-        ).read_text().strip()
+        approved = (ROOT / "prompts" / "detection_island_verification.md").read_text().strip()
+        approved += "\n\n## Island rules for the supplied zones\n\n" + rules.strip()
     elif units:
         schema["properties"]["dimension_unit"] = {"type": "string", "enum": ["mm", "cm", "m", "unknown"]}
         schema["required"].append("dimension_unit")
@@ -54,6 +54,58 @@ def contract(verification=False, units=False):
 def dimensions(frame):
     f = frame.get("fusion_dimensions", frame)
     return int(f["width"]), int(f["height"])
+
+
+def response_schema(batch, *, verify=False, units=False):
+    """Bind IDs supplied by Python once per page or zone."""
+    schema = deepcopy(contract(verify, units)[1])
+    sheet = schema["$defs"]["sheet"]
+    sheet["required"].remove("p")
+    del sheet["properties"]["p"]
+    field = "checks" if verify else "sheets"
+    item = schema["properties"][field]["items"]
+    if verify:
+        for choice in item["anyOf"]:
+            choice["required"].remove("z")
+            del choice["properties"]["z"]
+        schema["$defs"]["decision"] = item
+        item = {"$ref": "#/$defs/decision"}
+    keys = [r["z"] if verify else f"p{r['p']}" for r in batch]
+    if not keys or len(keys) != len(set(keys)):
+        raise ValueError("Empty or duplicate request scope")
+    schema["properties"][field] = {
+        "type": "object", "additionalProperties": False,
+        "properties": {key: item for key in keys}, "required": keys,
+    }
+    return schema
+
+
+def bind_response(data, batch, *, verify=False):
+    """Restore the local page references for validation and storage."""
+    field = "checks" if verify else "sheets"
+    if not isinstance(data, dict) or not isinstance(data.get(field), dict):
+        raise ValueError("Missing keyed reply")
+    supplied = data[field]
+    scope = {(job["z"] if verify else f"p{job['p']}"): job["p"] for job in batch}
+    if supplied.keys() - scope.keys():
+        raise ValueError("Unexpected scope")
+    rows = []
+    for key, p in scope.items():
+        if key not in supplied:
+            continue
+        item = supplied[key]
+        if not isinstance(item, dict) or ("z" if verify else "p") in item:
+            item = {}
+        row = dict(item)
+        if verify:
+            row["z"] = key
+            if isinstance(row.get("patch"), dict):
+                patch = row["patch"]
+                row["patch"] = {} if "p" in patch else dict(patch, p=p)
+        else:
+            row["p"] = p
+        rows.append(row)
+    return {**data, field: rows}
 
 
 def build_pages(package, facts, regions, frames):
@@ -100,7 +152,6 @@ def wire(page):
         size=page["size"],
         ev=[[r["id"], r["box"], r["text"]] + (["suspect"] if r.get("suspect") else []) for r in page["ev"]],
         cr=[[key, r["box"]] for key, r in page["cr"].items()],
-        vectors=page["vectors"],
     )
 
 

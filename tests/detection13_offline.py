@@ -225,7 +225,7 @@ def test_standalone_image_retains_other_inputs_after_exhausted_mistral(monkeypat
     assert flags["sources"] == dict(pdf_text="not_applicable",pdf_graphics="not_applicable",
                                   google="complete",rapidocr="complete",mistral="failed")
     assert not flags["ready_to_save"] and flags["compared"]
-    assert package["primary_ocr"]["detection_version"] == "13.3.1"
+    assert package["primary_ocr"]["detection_version"] == "13.4"
     assert package["evidence"]["page_comparison"][0]["discovery_google"][0]["text"] == "Полка"
 
 

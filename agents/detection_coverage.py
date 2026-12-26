@@ -6,7 +6,7 @@ from agents.ocr_pair_fusion import project_readings
 from agents.detection_version import VERSION
 
 
-def annotation_state(image):
+def annotation_state(image, invalid=None):
     if not isinstance(image, dict) or image.get("annotation_error"):
         return "malformed"
     if image.get("image_annotation") is None:
@@ -15,21 +15,21 @@ def annotation_state(image):
     entries = (payload or {}).get("literal_items")
     if not isinstance(entries, list):
         return "malformed"
-    for item in entries:
+    for index, item in enumerate(entries):
         if (not isinstance(item, dict) or not isinstance(item.get("text"), str)
                 or not item["text"].strip() or "bbox_px" not in item):
             return "malformed"
         box = item["bbox_px"]
         if box is None:
             continue
-        if not isinstance(box, dict):
-            return "malformed"
-        x,y,u,v = (box.get(k) for k in ("x1","y1","x2","y2"))
-        if not all(type(z) is int for z in (x,y,u,v)) or not (0 <= x < u and 0 <= y < v):
-            return "malformed"
+        coords = tuple(box.get(k) for k in ("x1", "y1", "x2", "y2")) if isinstance(box, dict) else ()
         bounds = valid(image.get("source_bbox")) or valid(image)
-        if not bounds or u > bounds[2]-bounds[0] or v > bounds[3]-bounds[1]:
-            return "malformed"
+        ok = len(coords) == 4 and all(type(v) is int for v in coords)
+        if ok and bounds:
+            x, y, u, v = coords
+            ok = 0 <= x < u <= bounds[2]-bounds[0] and 0 <= y < v <= bounds[3]-bounds[1]
+        if (not ok or not bounds) and invalid is not None:
+            invalid.append(index)
     return "populated" if entries else "empty"
 
 
@@ -56,8 +56,11 @@ def page_status(number, package, google, comparison, is_pdf):
     source["mistral"] = "failed"
     if page:
         for i, image in enumerate(page.get("images") or []):
-            state = annotation_state(image)
+            invalid = []
+            state = annotation_state(image, invalid)
             row = dict(index=i, status=state)
+            if invalid:
+                row["invalid_label_boxes"] = invalid
             if state == 'empty' and (box := valid(image)):
                 reads = (comparison.get('google', []) +
                          list(package.get('coordinate_ocr',{}).get('readings',[])) +
@@ -90,29 +93,12 @@ def discovery_google(rows):
     Only suppress a word when the line reproduces the same sequence and pixel
     extent. Never collapse repeated occurrences by text or across pages/tiles.
     """
-    from collections import defaultdict
-    from agents.detection_page_fusion import union
+    from agents.detection_page_fusion import link_words
 
-    words = [r for r in rows if not r.get("derived_line") and not r.get("members")]
-    starts = defaultdict(list)
-    for i, word in enumerate(words):
-        starts[(word.get("tile"), word["text"])].append(i)
-    covered = set()
-    for line in rows:
-        if not line.get("derived_line") or not (box := valid(line.get("bbox"))):
-            continue
-        tokens = line["text"].split()
-        if len(tokens) < 2:
-            continue
-        for i in starts.get((line.get("tile"), tokens[0]), ()):
-            run = words[i:i+len(tokens)]
-            if [r["text"] for r in run] != tokens:
-                continue
-            if any(r.get("tile") != line.get("tile") or not valid(r.get("bbox")) for r in run):
-                continue
-            if union([valid(r["bbox"]) for r in run]) == box:
-                covered.update(r["reading_id"] for r in run)
-                break
+    if any(r.get("derived_line") and "word_refs" not in r for r in rows):
+        rows = [dict(row) if row.get("derived_line") else row for row in rows]
+        link_words(rows)
+    covered = {ref for line in rows for ref in line.get("word_refs", ())}
     return [{"reading_id": r["reading_id"], "text": r["text"], "bbox": r.get("bbox")}
             for r in rows if r["reading_id"] not in covered]
 

@@ -25,7 +25,8 @@ from use_cases.estimation_originals import persist_estimation_original
 
 
 PRIMARY = ThreadPoolExecutor(max_workers=2, thread_name_prefix="vision-page")
-REREADS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ocr-reread")
+MAX_CROP_PAIRS = 4
+REREADS = ThreadPoolExecutor(max_workers=2 * MAX_CROP_PAIRS, thread_name_prefix="ocr-reread")
 COLLECT = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ocr-comparison")
 GOOGLE_UNIT_USD = 0.0015  # List estimate before the monthly free allowance.
 
@@ -264,36 +265,68 @@ class OCRComparison:
                         candidates.append((number, region, dims, size))
             comparisons = {v["page_number"]: v for v in evidence.get("page_comparison", ())}
             evidence["reread_decisions"] = []
-            # Submit a single pair at a time. Both providers get the identical crop.
+            # Each window is read once per provider, even for multiple conflicts.
+            # Bound in-flight pairs and apply the decisions in source order.
+            from collections import deque
+            from agents.ocr_reread import reconcile_crop, recover_label
+
+            labels = evidence.get("literal_items", ())
+            by_id = {row["reading_id"]: row for row in labels if row.get("reading_id")}
+            windows = {}
             for number, region, dims, size in candidates:
-                with Image.open(BytesIO(self.inputs[number][0])) as image:
-                    output = BytesIO()
-                    image.crop(region["page_pixels"]).save(output, "PNG")
-                crop = output.getvalue()
-                futures = [
-                    REREADS.submit(self._read, provider, "crop", number, crop, monotonic(), region)
-                    for provider in ("google", "mistral")
-                ]
-                local = []
+                key = (number, tuple(region["page_pixels"]))
+                windows.setdefault(key, []).append((region, dims, size))
+
+            def collect(number, batch, futures):
+                first, dims, size = batch[0]
+                observed = []
                 for future in futures:
                     receipt, readings = future.result()
                     summary["rereads"].append(receipt)
-                    projected = project_readings(
-                        receipt["provider"],
-                        "crop",
-                        number,
-                        readings,
-                        (dims["width"], dims["height"]),
-                        size,
-                        region["page_pixels"],
-                    )
-                    local.extend(filter_crop(projected, region, comparisons.get(number, {})))
-                from agents.ocr_reread import reconcile_crop
+                    observed.extend(project_readings(
+                        receipt["provider"], "crop", number, readings,
+                        (dims["width"], dims["height"]), size, first["page_pixels"],
+                    ))
+                for region, _, _ in batch:
+                    local = filter_crop(observed, region, comparisons.get(number, {}))
+                    if region["reason"] == "unlocated_label":
+                        label = by_id[region["refs"][0]]
+                        recovered = recover_label(label, local, labels)
+                        decision = dict(page_number=number, region=region, observations=[], accepted=[],
+                                        status="confirmed" if recovered else "unlocated")
+                        if recovered:
+                            decision["recovered_box"] = label["bbox"]
+                    else:
+                        eligible, decision = reconcile_crop(number, region, local)
+                        if rows is not None:
+                            rows.extend(eligible)
+                    evidence["reread_decisions"].append(decision)
 
-                eligible, decision = reconcile_crop(number, region, local)
-                evidence["reread_decisions"].append(decision)
-                if rows is not None:
-                    rows.extend(eligible)
+            pending = deque()
+            image = None
+            current = None
+            try:
+                for (number, window), batch in windows.items():
+                    if len(pending) == MAX_CROP_PAIRS:
+                        collect(*pending.popleft())
+                    if current != number:
+                        if image is not None:
+                            image.close()
+                        image = Image.open(BytesIO(self.inputs[number][0]))
+                        current = number
+                    output = BytesIO()
+                    image.crop(window).save(output, "PNG")
+                    crop = output.getvalue()
+                    futures = [
+                        REREADS.submit(self._read, provider, "crop", number, crop, monotonic(), batch[0][0])
+                        for provider in ("google", "mistral")
+                    ]
+                    pending.append((number, batch, futures))
+            finally:
+                if image is not None:
+                    image.close()
+            while pending:
+                collect(*pending.popleft())
             summary["deferred_reread_pages"] = []
             summary["missing_rendered_pages"] = sorted(
                 set(range(1, (self.page_count or len(pages)) + 1)) - self.inputs.keys()

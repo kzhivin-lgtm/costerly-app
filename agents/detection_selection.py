@@ -219,6 +219,7 @@ def select_working_evidence(evidence):
             for ref in m.get(k, ())
         }
         rejected = {ref for m in marks for ref in m.get("alternatives", ())} - supported
+        rejected.update(pc.get("suppressed_lines", ()))
         google = [
             r for r in pc.get("google", ()) if r.get("reading_id") not in rejected
         ]

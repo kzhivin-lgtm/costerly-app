@@ -321,7 +321,14 @@ def _edge_labels(cards, page, ev, segments):
                 0 <= b[1] - q[3] <= (q[3] - q[1]) / 2
                 and (q[0] <= center(core)[0] <= q[2] or core[0] <= center(q)[0] <= core[2])
             )
-            caption = aligned and (tight or title or v["t"] in {"material_sample", "section"})
+            # Include a closely aligned caption above or below any drawing.
+            aligned_caption = (
+                aligned and any(c.isalpha() for c in r["text"])
+                and not measurement(r["text"])
+                and core[0] <= center(q)[0] <= core[2]
+                and max(b[1]-q[3], q[1]-b[3]) <= 2 * (q[3]-q[1])
+            )
+            caption = aligned and (tight or title or aligned_caption or v["t"] in {"material_sample", "section"})
             if not overlap and not caption and not measurement(r["text"]):
                 continue
             if not caption and measurement(r["text"]):

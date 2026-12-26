@@ -398,13 +398,12 @@ The offline replay below used a different Discovery response.
   and stamp pointed to disjoint graphic candidates. The three projection
   cores averaged 74.1% IoU vs 65.3%. Front omitted the detached slab and
   top retained four external dimensions. Retest with this saved answer.
-- **P1, active, Detection 13.3.1, staging approved on 26 Dec.** Owner
+- **P1, active, Detection 13.3.1, deployed to QA staging on 26 Dec.** Owner
   approved the prompt, schema and all readers through selective rereading.
-  Deploy to the QA staging service only after the candidate gates pass.
-  Compare the next owner TV unit run with 13.3 at `cc01d79`, run
-  `1eedb62f`. Score OCR preservation, island boundaries and type accuracy.
-  Report stage timings separately. No production release or agent-run
-  inference. Membership and Document Identity remain deferred.
+  Owner TV unit run `55d59691` on `18d2e63` assessed against 13.3
+  `cc01d79`, run `1eedb62f`. Cross-file verification and owner acceptance
+  are pending. No production release or agent-run inference. Membership
+  and Document Identity remain deferred.
   - **Keep.** Both replies use the same island fields (t, core_bbox,
     bbox, optional mods). Python issues IDs and derives local coverage
     after projection and correction. Merged OCR and candidate IDs are
@@ -448,16 +447,241 @@ The offline replay below used a different Discovery response.
     4,101. Broad collection passed 5,015 with 11 failures reproduced
     on the unmodified 13.3 source (UI, pricing, catalog and Estimation
     handoff). Updated two obsolete Discovery test fixtures, including
-    the model-to-source pixel conversion. No browser or staging test.
-  - **P1, pending owner run on staging.** Retest on fresh OCR and
-    additional sheets before inferring repeatability across files. The single live
-    conflict check does not prove repeatability of verification.
+    the model-to-source pixel conversion.
+  - **[verified] Staging release.** Synced the shell and runtime build labels.
+    Released `18d2e631aa4df91faf1ceefecded92f53e33c7d1` with build
+    `labor-v14.3-detection-v13.3.1-b20261226124942-qa`. Local release
+    checks passed on this SHA (4,101 Python tests and 11 browser suites).
+    Candidate Detection 51950156836 and UI 51950156862 passed. Navigation
+    initially failed at Save Prices after a simulated error and passed a
+    retry on the same SHA. Cause unknown. Checked both gates before updating
+    staging because the branch has no enforced rules. Staging Detection
+    51951820419 and UI 51951820558 passed. QA Pages 160625767888 and
+    Railway QA 62592742198 succeeded. Two public checks confirmed the
+    wrapper, manifest, QA iframe host, health and matching server SHA
+    at 13:07 and 13:08 UTC. Main stayed at fb86692. No production release.
+  - **[verified] Owner staging benchmark, 26 Dec, keep on this sheet.**
+    Matched PDF and 200 dpi raster hashes. Five sources complete. All 85
+    merged readings and ten candidate boxes matched 13.3. Six of 129
+    paired records changed confidence only. Both runs captured 17/17
+    drawing labels, four sizes in notes, 22/22 lines by words, 24/24
+    stamp tokens, the embedded raster and 17/17 vectors. One list dash
+    persisted as a separate equals sign. Two side dimension boxes remain
+    broad. No additional crop reread was requested.
+  - **[verified] Retest first-pass coverage.** One valid Discovery call
+    instead of two. Both accepted replies identified 12 islands. Before
+    repairs 13.3.1 missed seven captions entirely and left both section
+    dimensions out of their boxes. Python recovered captions and the
+    materials heading. One verification call restored the 30 mm and
+    200 mm labels. Final coverage and correct types rose from 12 to
+    13 of 13. Zero extra islands. Mean IoU of the same 12 outer boxes
+    rose from 92.8% to 94.2%, the three main cores from 74.1% to 96.4%.
+    All 17 dimension labels remained inside their respective boxes.
+    Extra dimension records went from eight to zero despite two partial
+    overlaps. Cores differ by at most 1 px from the two local trials,
+    outer boxes by up to 32 px. No claim of identical geometry.
+    Evidence in `benchmarks/detection/tv-unit/55d59691/` under
+    `staging-13.3.1-metrics.json` and `tv-unit-staging-13.3.1.png`.
+  - **P1, active, owner samples.** Report four criteria only: OCR
+    completeness and accuracy, island coverage and boundaries, island
+    types, and selective rereading. For each conflict, check whether
+    rereading was warranted, triggered and resolved the disputed value.
+    A successful response alone does not establish a correct resolution.
+    Keep owner summaries short. Exclude Membership and timing unless asked.
+  - **[verified] Hall wardrobe, staging 13.3.1, run `e3dcd31f`, two
+    sheets, missed the goal.** All 24 graphical dimensions present in
+    Discovery readings (15+9), alongside wrong 081 081 for two ~180
+    labels. Five disputed rereads. Page 1 Mistral annotation 3 malformed,
+    OCR event failed. Paired crop data also contain spurious 60 and 4 mm.
+    Both headings, two side captions, top caption and pull-out shoe shelf
+    callout remained outside final boxes. Page 2 isolated 1000/360/1360
+    from their front view as a section. The shelf detail was labelled
+    exploded_view. Verification rejected an out-of-scope correction
+    on page 1 and logged missing or duplicate verification on page 2.
+    Retest conflict handling, caption coverage and type rules across
+    upcoming samples. No implementation change or acceptance implied.
+    [verified] A single material caption ended at 245 px in a 239 px
+    Mistral image. In a copy, changing only that edge changed malformed
+    to populated. The Google derived line 081 081 had its own ID outside
+    the individual 081 conflicts. All five disputed crops admitted some
+    rows on replay. Proposed: reconcile only the disputed occurrence
+    with original readings.
+    **P1, active, 13.4 duplicate handling, local replay passed.** Record the
+    constituent word IDs of each derived line. Resolve the source
+    readings first, then build the final line from selected readings.
+    A line cannot vote independently or restore a rejected reading.
+    Preserve repeated dimensions at different locations.
+    **P1, active, 13.4 Mistral recovery, local replay passed.** Validate each
+    label independently, recover its coordinates from other sources, then
+    reread the affected region if needed. If unresolved, keep the text
+    without a trusted location. Retain raw data for diagnostics.
+    [verified] On the byte-matched 200 dpi wardrobe raster, clipping y2
+    from 245 to 239 cleared the validator but left x2 at page pixel
+    2035. The label ink extended to about 2098. Proposal only: tolerate
+    crop overflow for local recovery on the page, require corroborated
+    location and full ink coverage before accepting the working box.
+    Keep the physical page boundary strict.
+    [verified] The live handoff retained two versions of the caption.
+    Spatial grouping skipped the unlocated Mistral annotation. Google
+    g252 was a derived line with extra spaces inside the parentheses.
+    Offline, ignoring those spaces produced one match within the source
+    image. Its box with the existing 4 px margin ended at 2100 and
+    covered the visible label. Proposed: match a unique local occurrence
+    before selecting text and geometry separately. Check printed ink
+    coverage and neighboring labels. A match by text alone is unsafe.
+    [verified] Primary Mistral OCR only, TV 55d59691 and wardrobe
+    e3dcd31f, three sheets. All 21 image rectangles fit the page. Of
+    48 inner annotation boxes one exceeded its image (above). Of the
+    47 valid ones, three missed the printed center before fusion (TV
+    side ~350 and 360, wardrobe sheet 1 side 360). All three contained
+    the center after fusion. Center checks use TV reference.json and
+    manually selected wardrobe preview regions with dark-pixel extents,
+    not full glyph containment. The invalid caption survived twice,
+    unlocated from Mistral and located from Google. TV raw image boxes
+    and annotation strings matched 13.3 on the same raster. Floor 06
+    lacks the primary receipt for this check. Mistral correctly read
+    both wardrobe ~180 marks. All nine texts from image 3 reached
+    Discovery (e41-e49), eight with Mistral coordinates. Google e125
+    located the last caption. The failed document_ocr status did not
+    prevent persistence. On sheet 2 the numeric join rejected g25/g26,
+    yet the independent Google line builder emitted g245 without member
+    IDs. Both individual conflicts remained open. Proposed regression
+    cases: carry both real ~180 positions without a third reading,
+    and keep a confirmed, spaced thousands value as one measurement.
+    Proposal only: test suppressing inner coordinates separately from
+    removing Mistral before any switch.
 - **Pending proposal, check the measurement handoff.** Source-linked
   structured measurements covered 13/17 printed drawing positions vs
   12/17. Both builds omitted both approximate 350 labels and the 30 mm
   and 200 mm section labels. Both classified street number 21 and sheet
   117 as mm. Preserve these as text. No conclusion about pricing or grouping.
-- **Retest timing.** Server time 95.882 to 42.900 s, first render event
+  - **[verified] Floor 06, run `ec78cb91`, 15 sheets, missed the goal.**
+    OCR completeness failed despite 15 matching page pairs and 226
+    successful crop requests. The saved Discovery inputs had 4,274
+    readings. A location probe matched 1,233/1,235 digit-only native
+    words one-to-one. Two remaining 2s overlap another 2 each. This
+    does not validate all printed dimensions or image-only content.
+    Of 47 requested checks 26 failed, including 23 missing or duplicate
+    replies. Twelve pages flagged. Reviewed overlays for 99 final
+    islands. Title block limited to the logo area on several sheets.
+    Evidence in `benchmarks/detection/floor-06/ec78cb91/`.
+    [verified] Two matching-PDF Haiku receipts on Dec 16, edfb70fc and
+    4e2f2756, found all three drawings on 14 in five-page batches.
+    Exact prior release unknown. Current Discovery made eight initial
+    calls plus four retries. Keep batching per owner. The two initial
+    cores shared by 7 and 8 exactly match candidates c2/c3 of 8 in
+    input pixels. The narrow one was pure white on 7 at 200 dpi.
+    Sheet 7's large core covered three candidate centers. All three
+    failed the 13.2 merged-view size filter (2.43%, 11.65%, 10.56% vs
+    12%). Two pairs passed the existing whitespace and OCR tests offline.
+    [verified] Correction to the assessment on 14: the retained view
+    was section B-B (caption below the box), called technical_3d.
+    Only clipping was checked there. The missing plan and front view
+    generated p14z1/p14z2. Neither had a unique valid answer. A reply
+    with just p14z4 passed schema in a three-zone batch. The caller
+    logged missing/duplicate answers and continued without retry.
+    **P1, active, Detection 13.4, QA deployment approved 26 Dec.** Preserve
+    multi-page Discovery and aim for three primary requests on Floor 06.
+    Every conflict requires an explicit decision. Assess OCR, island
+    recall/bounds, type and recovery through rereading. No Membership,
+    Assembly Set or Document Identity redesign. Owner will run TV unit,
+    wardrobe and Floor 06 on staging. Compare all four criteria with
+    13.3.1 and report stage timings separately. No production approval.
+    - Keep full vector geometry in Python. Send complete pages, merged
+      OCR and candidate boxes in page-scoped records. Bring relevant
+      segments into local checks. On stored inputs, omitting the full
+      segment lists reduced primary context characters by 80.6% while
+      preserving all 4,274 readings and 117 candidates. The planner
+      estimated that the old 6/4/5 groups each fit the token budget.
+      Validate recognition separately. No paid requests in this probe.
+    - Validate cores against page ink, check disjoint regions without
+      the 12% filter, check uncovered drawing clusters and captions,
+      and verify all stamp cells. Owner direction: classify drawings
+      from visual geometry independently of captions. Keep captions in
+      evidence and BBox. Distinguish receding depth edges, the five
+      face projections and cut material in the shared definitions. Check
+      the same drawings with and without captions, including open
+      cabinets, sections, axonometric drawings and details.
+      Require one response field per zone, retry only invalid zones
+      together, recheck patches against the source and retain unresolved
+      cases explicitly. A local schema probe rejected one answer to
+      three checks that the current reply schema accepted. Fresh model
+      behavior remains untested.
+    - [verified] Manually reviewed both prompts and the actual keyed
+      reply schemas. All 23 types match. Keep detail and reference as
+      optional modifiers. The owner declined a new automated name check.
+      Keep the existing version gate.
+    - Owner confirmed the local-first reread sequence. Reuse the
+      approved derived-line fix above. Match complete occurrences and
+      resolve unambiguous independent agreements, check page contours,
+      then try local RapidOCR for disputed numeric values. External
+      rereads are reserved for remaining conflicts and anomalies.
+      [verified] Floor 06 contained 108 reading conflicts and five
+      sequence checks. In a read-only probe, 13 conflicts compared a
+      Google reading to a composite containing it. Another 28 had matching
+      full code strings after normalizing hyphen spacing, over 90%
+      overlap of the smaller box and no competing Rapid reading in that
+      location. These 41 are candidates for local reconciliation only.
+      Preserve ambiguous grouping and differences such as 3.00/13.00,
+      60/09 and 27,15/37,15. Recheck other sources and position before
+      a local decision. Verify decisions and exceptions against print
+      before eliminating a reread. Never cap outstanding conflicts.
+    - [verified] Local 13.4 replay with saved OCR, matching 200 dpi
+      rasters and local RapidOCR kept the 33 TV marks. Wardrobe retained
+      both approximate 180 positions and suppressed the extra joined
+      line. One invalid Mistral box recovered from Google g252, ending
+      at x=2100. Five potential crop conflicts fell to three, all still
+      disputed on the stored replies. Keep the raw observations.
+    - [verified] Floor 06 saved input estimate yielded three batches.
+      Replaying old islands on the original pages flagged a white core
+      and a merged drawing on 7, retained the corresponding core on 8
+      and raised a type conflict and two missing regions on 14.
+      These are local signals only. Retest new model output, time,
+      and repeatability on fresh runs before acceptance.
+    - Recheck the same inputs, especially sheets 7, 8, 14, on repeated
+      runs and held-out cases. Record per-block gate revisions before
+      release. Preserve previous TV/wardrobe gains. Measure time to end
+      of rereading separately from saving or File Review.
+- **P1, pending, owner-reported 23% stall.** [verified] Detection 13.2
+  removed the Processing plan prepared event in 1923454 without updating
+  the UI reader. On 13.3.1 staging the 15-sheet trace omitted this event.
+  Offline execution of the current progress JS without a plan reproduced
+  23.997839% at 210 s, published as 23. All 29 older completed cycles
+  on this PDF supplied a plan. Proposed repair: emit a current work plan
+  from Discovery and report verification, rereading and saving separately.
+  Test the actual server-to-UI integration, including failures. No fix shipped.
+- **P1, pending, Floor 06 save and File Review.** [verified] Worker started
+  13:20:30 UTC on 26 Dec. Registry committed and cards present. Last
+  stage Saving results at 13:28:44. Naming event persisted at 13:29:28.
+  An independent Supabase status read returned 521 before subsequent
+  successful reads. No saved document_ocr, source receipt, cycle, failure
+  or first-render event as of 13:34:16. QA health passed. No evidence
+  assigning the missing handoff to 521 alone. Check QA worker logs and
+  persistence outcome for this run before retrying. No rerun authorized.
+- **P1, retest timing on new files.** [verified] Floor 06 first OCR stage
+  53.6 s. Previous three runs used four crop pairs each. After removal
+  of the cap, 113 serial crop pairs (108 conflicts and five sequence
+  checks) took 191.382 s from first request through manifest. Each pair
+  waits for both providers, response storage and ledger writes. Prior
+  median server cycle for 29 runs was 212.901 s. Proposed experiment:
+  bounded parallel crop processing with ordered output, preserving all
+  candidates, and explicit per-stage timing. A scheduling simulation
+  reusing the 113 observed pair intervals gives 96.2 s with two slots
+  or 48.7 s with four, assuming unchanged service and storage durations.
+  These are estimates without provider contention. Check actual latency,
+  rate limits and output equivalence before adoption. The saved 13.3.1
+  run reached Membership after 420.85 s. Time to saving was 493.56 s.
+  No new limits approved.
+  For 13.3 to 13.3.1 on the TV unit,
+  Discovery plus the verification interval fell from 16.820 to 13.875 s.
+  OCR rose from 7.464 to 24.622 s. The extra wait for parallel RapidOCR
+  grew from 1.673 to 17.459 s. Its text-region detection grew from 1.081
+  to 15.194 s, initialization from 1.911 to 4.407 s. One attempt, under
+  1 ms in queue, no recorded CPU throttling. Process CPU delta over OCR
+  rose from 5.481 to 35.599 s. Cause unknown. First logged File Review
+  moved from 46.480 to 63.400 s. Server time 42.900 to 59.548 s. Check
+  whether detection time varies on subsequent runs before changing OCR.
+  Earlier baseline through 13.3. Server time 95.882 to 42.900 s, first render event
   98.787 to 46.480 s from start. OCR 22.094 to 7.464 s including Rapid
   wait 14.517 to 1.673 s. Discovery 11.629 to 9.285 s, both retried stamp
   validation. Review 22.940 to 7.535 s (three zones to two). One run per
@@ -2594,6 +2818,9 @@ unknown. QA Pages, Railway QA and both release checks passed. Still deferred.
 Workers checks 160587284865 and 160591719577 also failed without
 annotations. QA Pages, Railway QA and both release gates succeeded.
 Cause unknown. Independent Workers investigation remains deferred.
+[verified] Detection 13.3.1 `18d2e63`, checks 160620081449 and 160625249039
+failed without annotations. QA Pages, Railway QA, both gates and public
+staging revision checks passed. The separate Workers issue remains deferred.
 [verified] При сверке 29 ноября 09:14UTC check141285530480 для638ab00e завершён
 failure, Pages и UI gate success. Для кандидата V4.1 dbaf688e также
 Workers check141311856141 failure при успешных Pages/UI gate; подробная причина

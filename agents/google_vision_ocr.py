@@ -35,6 +35,7 @@ def read_image(data, key, post=httpx.post):
 
 def words(response):
     """Pixel vertices may omit zero-valued coordinates, but a missing polygon stays unknown."""
+    word_number = 0
     paragraph_number = 0
     for page in response.get("fullTextAnnotation", {}).get("pages", []):
         for block in page.get("blocks", []):
@@ -43,7 +44,8 @@ def words(response):
                 for word in paragraph.get("words", []):
                     vertices = word.get("boundingBox", {}).get("vertices", [])
                     polygon = [(v.get("x", 0), v.get("y", 0)) for v in vertices] if len(vertices) == 4 else []
-                    yield {"text": "".join(s.get("text", "") for s in word.get("symbols", [])),
+                    word_number += 1
+                    yield {"word_number": word_number, "text": "".join(s.get("text", "") for s in word.get("symbols", [])),
                            **({"paragraph": paragraph_number, "reading_size": (page.get("width"), page.get("height"))}
                               if (page.get('width') and page.get('height')) else {}),
                            "polygon": polygon, "confidence": word.get("confidence")}
@@ -51,16 +53,19 @@ def words(response):
 
 def caption_lines(response):
     """Keep caption text spanning multiple words, including author marks in RTL scripts."""
+    word_number = 0
     for page in response.get("fullTextAnnotation", {}).get("pages", ()):
         for block in page.get("blocks", ()):
             for paragraph in block.get("paragraphs", ()):
-                line = []
+                line, numbers = [], []
                 words_in_paragraph = paragraph.get("words", ())
                 for index, word in enumerate(words_in_paragraph):
+                    word_number += 1
                     chars = word.get("symbols", ())
                     if not chars:
                         continue
                     line.append(word)
+                    numbers.append(word_number)
                     ending = chars[-1].get("property", {}).get("detectedBreak", {}).get("type")
                     if index + 1 < len(words_in_paragraph) and ending not in {"EOL_SURE_SPACE", "LINE_BREAK"}:
                         continue
@@ -74,8 +79,8 @@ def caption_lines(response):
                                 ys = [v.get("y",0) for poly in polys for v in poly]
                                 polygon = [(min(xs),min(ys)),(max(xs),min(ys)),(max(xs),max(ys)),(min(xs),max(ys))]
                             yield {"text":reading, "polygon":polygon,"confidence":None,
-                                   **(({'derived_line': True}))}
-                    line = []
+                                   "derived_line": True, "word_numbers": numbers}
+                    line, numbers = [], []
 
 
 def tiles(data, limit=10_000_000):

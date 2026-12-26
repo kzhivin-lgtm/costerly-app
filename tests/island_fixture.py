@@ -30,8 +30,27 @@ def sheet(*cards, p=1, excluded=()):
 
 
 def mock_response(value, model, reason="end_turn"):
+    # Fixtures use the local representation with Python's page and zone IDs.
+    # Convert only the provider side to the actual keyed wire format.
+    if isinstance(value, dict) and any(isinstance(value.get(k), list) for k in ("sheets","checks")):
+        field = "sheets" if "sheets" in value else "checks"
+        key = "p" if field == "sheets" else "z"
+        pairs = []
+        for row in value[field]:
+            name = f"p{row['p']}" if key == "p" else row["z"]
+            item = {k: v for k, v in row.items() if k != key}
+            patch = item.get("patch")
+            if isinstance(patch, dict) and name.startswith(f"p{patch.get('p')}z"):
+                item["patch"] = {k: v for k, v in patch.items() if k != "p"}
+            pairs.append(pack(name) + ":" + pack(item))
+        # Serialize pairs directly so duplicate page and zone keys reach the parser.
+        fields = [pack(k) + ":" + pack(v) for k,v in value.items() if k != field]
+        fields.append(pack(field) + ":{" + ",".join(pairs) + "}")
+        payload = "{" + ",".join(fields) + "}"
+    else:
+        payload = pack(value)
     return NS(
-        content=[NS(type="text", text=pack(value))] if value is not None else [],
+        content=[NS(type="text", text=payload)] if value is not None else [],
         model=model,
         id="local",
         stop_reason=reason,

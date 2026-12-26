@@ -82,6 +82,20 @@ def unresolved_labels(ink, page, views):
     import cv2
 
     result = []
+    ticks = defaultdict(list)
+    for a, b, c, d in page["vectors"]:
+        if 3 <= min(abs(c-a), abs(d-b)) and max(abs(c-a), abs(d-b)) <= 24:
+            for x, y in ((a, b), (c, d)):
+                ticks[x // 8, y // 8].append((x, y))
+
+    def tick_at(x, y):
+        return any(
+            abs(x - a) < 4 and abs(y - b) < 4
+            for i in range((x - 3) // 8, (x + 3) // 8 + 1)
+            for j in range((y - 3) // 8, (y + 3) // 8 + 1)
+            for a, b in ticks.get((i, j), ())
+        )
+
     for s in page["vectors"]:
         x, y, u, v = s
         if min(abs(u - x), abs(y - v)) > 2 or max(abs(x - u), abs(y - v)) < 35:
@@ -92,14 +106,7 @@ def unresolved_labels(ink, page, views):
             for r in views
         ):
             continue
-        ends = [set(), set()]
-        for j, (a, b, c, d) in enumerate(page["vectors"]):
-            if max(abs(c - a), abs(d - b)) > 24 or min(abs(c - a), abs(d - b)) < 3:
-                continue
-            for k, (px, py) in enumerate(((x, y), (u, v))):
-                if min(max(abs(px - a), abs(py - b)), max(abs(px - c), abs(py - d))) < 4:
-                    ends[k].add(j)
-        if not all(ends):
+        if not (tick_at(x, y) and tick_at(u, v)):
             continue
         w, h = page["size"]
         pad = max(12, round(min(w, h) * 0.013))
@@ -153,6 +160,24 @@ def _covered_container(candidate, cards, ink, signals=()):
     return True
 
 
+def blank_core(gray, card):
+    if card["t"] in {"material_sample", "render", "photograph"}:
+        return False
+    region = sample(gray, card["core_bbox"])
+    return bool(region.size and region.min() >= 253)
+
+
+def _has_oblique_edge(core, segments):
+    # A missing depth edge triggers visual review, never a change of type.
+    # Short diagonal strokes (hatching, arrows) do not establish visible depth.
+    min_span = max(5, min(core[2] - core[0], core[3] - core[1]) * .10)
+    return any(
+        min(abs(x - u), abs(y - v)) >= min_span
+        and inside(((x + u) / 2, (y + v) / 2), core)
+        for x, y, u, v in segments
+    )
+
+
 def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, input_size=None):
     validate(sheet, page, frames, correction=check_only)
     cards = sheet["islands"]
@@ -167,6 +192,12 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
         assert reason in REASONS
         signals.append((reason, tuple(b), set(indices), set(refs)))
 
+    # Do not let a white core keep an unrelated reading or claim a source.
+    if gray.min() < 245:
+        for i in reversed(range(len(cards))):
+            if blank_core(gray, cards[i]):
+                repairs.append(dict(index=i, reason="empty_core", before=cards[i]["core_bbox"]))
+                cards.pop(i)
     claimed = {k for v in cards for k in v["cr"]}
     disputed = set()
     kept = []
@@ -201,24 +232,27 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
         if (
             sum(
                 intersection(cluster, (min(x, u), min(y, v), max(x, u) + 1, max(y, v) + 1)) > 0
-                for x, y, u, v in page["vectors"]
+                for x, y, u, v in segments
+                if (abs(u-x) <= 2 or abs(v-y) <= 2)
+                and max(abs(u-x), abs(v-y)) >= .5 * min(cluster[2]-cluster[0], cluster[3]-cluster[1])
             )
             >= 3
         ):
-            issue("missing", cluster)
+            stamps = [i for i, v in enumerate(cards) if v["t"] == "title_block" and
+                      min(cluster[2],v["bbox"][2]) > max(cluster[0],v["bbox"][0])]
+            issue("clipped" if len(stamps)==1 else "missing", cluster, stamps if len(stamps)==1 else ())
     linked = defaultdict(list)
     for i, card in enumerate(cards):
         b, c = card["bbox"], card["core_bbox"]
         for r in card["ev"]:
             linked[r].append(i)
-        if (
-            card["t"] == "title_block"
-            and not any(inside(center(x), b) for x in fields)
-            and outside
+        if card["t"] == "unknown" or (
+            card["t"] == "technical_3d" and not _has_oblique_edge(c, segments)
         ):
             issue("classification", b, [i])
-        if role(card) == "Product View" and sum(inside(center(x), c) for x in fields) >= 3:
-            issue("classification", b, [i])
+        if tuple(c) in page.get("repeated_cores", ()) and role(card) != "Document Context" and candidates:
+            if not any(iou(c, candidates[k]) >= .5 for k in card["cr"]) and ink.any():
+                issue("clipped", b, [i])
         if intersection(c, b) < area(c):
             outer = union([c, b])
             if intersection(c, b):
@@ -226,7 +260,7 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
                 card["bbox"] = b = list(outer)
             else:
                 issue("clipped", outer, [i])
-        assigned = [candidates[x] for x in card["cr"] if area(candidates[x]) >= area(c) * 0.12]
+        assigned = [candidates[x] for x in card["cr"]]
         for left, right in combinations(assigned, 2):
             if (
                 not intersection(left, right)
@@ -265,6 +299,11 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
             b = cards[i]["bbox"]
             if intersection(b, q) < area(q):
                 issue("association", q, [i])
+        if not indices and not measurement(r["text"]) and any(ch.isalpha() for ch in r["text"]):
+            if r["id"] in page.get("titles", ()) or r["text"].startswith("# "):
+                if sample(ink, q).any():
+                    issue("missing", q)
+            continue
         if indices or not measurement(r["text"]) or any(inside(center(q), c["bbox"]) for c in cards):
             continue
         margin = max(q[2] - q[0], q[3] - q[1])
@@ -380,6 +419,20 @@ def checked_patch(answer, target, page, frames, outside):
     retained = [v for i, v in enumerate(before, 1) if i not in removed]
     if len(after) < len(retained):
         raise ValueError("island removed without explanation")
+    if after and target.get("raster"):
+        from io import BytesIO
+        from PIL import Image
+        from agents.detection_coordinates import PixelMap
+        with Image.open(BytesIO(target["raster"])) as raster:
+            transform = PixelMap(page["size"], raster.size)
+            gray = raster.convert("L")
+            if gray.getextrema()[0] < 245:
+                for v in after:
+                    if v["t"] in {"material_sample", "render", "photograph"}:
+                        continue
+                    b = transform.box(v["core_bbox"], enclosing=True)
+                    if gray.crop(b).getextrema()[0] >= 253:
+                        raise ValueError("empty corrected core")
     if before and not after and not patch["excluded"]:
         raise ValueError("empty correction discards existing evidence")
     for original, replacement in zip(retained, after):

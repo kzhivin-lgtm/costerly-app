@@ -77,7 +77,7 @@ def measurement(text):
 
 
 def reading_key(text):
-    if not numeric(text):
+    if not numeric(text) or re.fullmatch(r"[^\W\d_]+\s*[-‐‑]\s*\d+", text.strip()):
         from agents.detection_observations import text_key
         return text_key(text)
     # Never let fallback whitespace removal turn adjacent values into a number.
@@ -182,6 +182,91 @@ def _join(a,b):
     gap = right[i]-left[i+2]
     return (min(left[j+2], right[j+2])-max(left[j], right[j]) >= .6*extent
             and -.1*extent <= gap <= .85*extent)
+
+
+def link_words(rows):
+    """Bind a line to its own source words, including older saved receipts."""
+    words = [r for r in rows if not r.get("derived_line") and not r.get("members")]
+    indexed = {(r.get("tile"), r["word_number"]): r for r in words if r.get("word_number")}
+    starts = defaultdict(list)
+    for i, row in enumerate(words):
+        starts[(row.get("tile"), row["text"])].append(i)
+    for line in rows:
+        if not line.get("derived_line") or not (box := valid(line.get("bbox"))):
+            continue
+        tile, tokens = line.get("tile"), line["text"].split()
+        if len(tokens) < 2:
+            continue
+        if line.get("word_numbers"):
+            runs = [[indexed.get((tile, n)) for n in line["word_numbers"]]]
+        else:
+            runs = (words[i:i+len(tokens)] for i in starts[(tile, tokens[0])])
+        for run in runs:
+            if any(not r or r.get("tile") != tile or not valid(r.get("bbox")) for r in run):
+                continue
+            if " ".join(" ".join(r["text"] for r in run).split()) != " ".join(tokens):
+                continue
+            if union([valid(r["bbox"]) for r in run]) == box:
+                line["word_refs"] = [r["reading_id"] for r in run]
+                break
+
+
+def _whole_codes(google, other, rapid):
+    """Use a complete printed code only with an independent reading at the same location."""
+    from agents.detection_observations import text_key
+
+    def code(row):
+        key = text_key(row["text"])
+        return key if re.fullmatch(r"[^\W\d_]+-\d+", key) else None
+
+    def colocated(a, b):
+        if not same(a, b):
+            return False
+        overlap = (min(a[2], b[2])-max(a[0], b[0])) * (min(a[3], b[3])-max(a[1], b[1]))
+        return overlap > .9 * min((x[2]-x[0])*(x[3]-x[1]) for x in (a, b))
+
+    alternatives = [(code(r), valid(r.get("bbox"))) for r in other if code(r)]
+    for line in google:
+        if not line.get("word_refs") or not (key := code(line)):
+            continue
+        box = valid(line.get("bbox"))
+        if {v for v, b in alternatives if colocated(box, b)} != {key}:
+            continue
+        if any(inside(center(b), box) for r in rapid if (b := valid(r.get("bbox")))):
+            continue
+        yield dict(line, members=line["word_refs"])
+
+
+def _locate_labels(labels, peers, gray):
+    """Repair only unique, ink-backed occurrences inside the original drawing."""
+    from agents.detection_working_box import working_box
+    indexed = defaultdict(list)
+    for peer in peers:
+        if valid(peer.get("bbox")):
+            indexed[reading_key(peer["text"])].append(peer)
+    counts = Counter((r.get("source_image_id"), reading_key(r["text"])) for r in labels)
+    for row in labels:
+        if valid(row.get("bbox")) or "source_bbox_px" not in row:
+            continue
+        parent = valid(row.get("source_image_bbox"))
+        key = reading_key(row["text"])
+        if not parent or counts[(row.get("source_image_id"), key)] != 1:
+            continue
+        matches = [r for r in indexed[key] if inside(center(valid(r["bbox"])), parent)]
+        if not matches:
+            continue
+        boxes = [valid(r["bbox"]) for r in matches]
+        if not all(same(boxes[0], b) for b in boxes):
+            continue
+        box = union(boxes)
+        x, y, u, v = map(round, box)
+        if not (gray[max(0,y):v, max(0,x):u] < 235).any():
+            continue
+        fitted = working_box(gray, box, len(number(row["text"]) or ""), _turn(matches[0]))
+        if fitted["box"]:
+            row.update(bbox=rectangle(fitted["box"]), coordinate_basis="corroborated_page_pixels",
+                       position_refs=[r["reading_id"] for r in matches])
+            yield row
 
 
 def _groups(words):
@@ -466,11 +551,17 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
     r = sources("rapid", [row for row in rapid if measurement(row.get("text"))])
     # RapidOCR's general text is archived separately. Only numeric observations
     # are candidates in this lane. Captions retain their constituent word IDs.
-    composites = [row for source in (native,g,r,mistral) for row in _groups(source)]
+    link_words(g)
+    located = list(_locate_labels(mistral, native + g + r, gray))
+    codes = list(_whole_codes(g, native + mistral, r))
+    code_parts = {ref for c in codes for ref in c["members"]}
+    tokens = [row for row in g if row["reading_id"] not in code_parts]
+    composites = [row for source in (native,g,r,mistral) for row in _groups(source)
+                  if not code_parts.intersection(row["members"])]
     for row in composites:
         original[row["reading_id"]] = row
     combined = g + [row for row in composites if row["lane"]=="google"]
-    groups = _clusters(native + [a for a in g if not a.get("derived_line")]
+    groups = _clusters(native + codes + [a for a in tokens if not a.get("derived_line")]
                        + r + mistral + [a for a in composites if a["lane"]!="rapid" or measurement(a["text"])])
     groups = _qualifiers(groups)
     notes = _note_support(composites, native + [m for m in mistral if not m.get("source_image_id")])
@@ -510,6 +601,29 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
         if not numeric_rows:
             continue
         strong = [a for a in numeric_rows if a["lane"]!="rapid" or (a.get("confidence") or 0)>=.7]
+        if (len({a["key"] for a in group}) > 1 and len({a["lane"] for a in group}) > 1
+                and not any(a.get("members") or a["reading_id"] in fragments for a in group)
+                and all(measurement(a["text"]) and a["key"] not in {"06","09","60","90"} for a in group)):
+            # A local numeric read can corroborate a different provider only.
+            # Never repeat a Rapid vote or guess the orientation of a vertical mark.
+            directed = [a for a in strong if a["lane"] != "rapid" and _turn(a) is not None]
+            turns = {_turn(a) for a in directed}
+            if len(turns) == 1:
+                seed = directed[0]
+                turn = _turn(seed)
+                x,y,u,v = seed["box"]
+                vertical = (turn % 180 == 90)
+                if vertical == (v-y > u-x):
+                    reads = _read_crop(image, seed["box"], [turn])
+                    rereads.append({"id":seed["reading_id"], "values":reads})
+                    key = reads.get(turn)
+                    if (key and any(a["lane"] != "rapid" and a["key"] == key for a in group)
+                            and all(a["key"] == key for a in anchors)
+                            and all(a["key"] == key for a in strong if a["lane"] == "rapid")):
+                        accepted.append(_confirmed(group,key,turn,"local_reread",gray))
+                        continue
+                    disputed.append(group)
+                    continue
         if {a["lane"] for a in strong} == {"google","rapid"} and len({a["key"] for a in strong}) > 1:
             disputed.append(group)
             continue
@@ -559,6 +673,7 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
              and _measure_key(row["text"]) for part in row["members"]}
     parts.update(row["reading_id"] for row in composites if set(row["members"]) <= parts
                  and row["reading_id"] not in confirmed)
+    parts.update(code_parts)
     parts.update(_covered_lines(g,accepted))
     accepted = [m for m in accepted if not set(m["support"]) <= parts]
 
@@ -584,6 +699,10 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
             by_ref[ref] = matches[0]
 
     # Commit to the working index only after the whole comparison succeeded.
+    for repaired in located:
+        row = original[repaired["reading_id"]]
+        row.update(bbox=repaired["bbox"], position_refs=repaired["position_refs"],
+                   coordinate_basis=repaired["coordinate_basis"])
     raw_google = [dict(row) for row in g]
     rapid_labels = {a["reading_id"]:a for a in evidence.get("numeric_labels",()) if a.get("reading_id")}
     for index,mark in enumerate(accepted,1):
@@ -603,13 +722,25 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
     for ref, row in original.items():
         row["reading_id"] = ref
     alternatives = {ref for mark in accepted for ref in mark["alternatives"]}
+    unsettled = [group for group in groups if (len({r["key"] for r in group})>1 or group in disputed)
+                 and not any(r["reading_id"] in by_ref for r in group)
+                 and not all(r["reading_id"] in parts for r in group)
+                 # An inferred join cannot conflict with its own fragments.
+                 and not any(row.get("members") and all(r is row or r["reading_id"] in row["members"]
+                                                        for r in group) for row in group)]
+    disputed_refs = {r["reading_id"] for group in unsettled for r in group}
+    hidden_lines = {
+        w["reading_id"] for w in g if w.get("word_refs") and w["reading_id"] not in confirmed
+        and (set(w["word_refs"]) & (alternatives | parts | disputed_refs)
+             or all(numeric(original[k]["text"]) for k in w["word_refs"]))
+    }
     projected = []
     full = {(original[ref]["text"],valid(original[ref]["bbox"])) for ref in confirmed if original[ref].get("members")}
     for word in combined:
         ref = word["reading_id"]
         if word.get("derived_line") and (word["text"],valid(word.get("bbox"))) in full:
             continue
-        if ref in alternatives or ref in parts:
+        if ref in alternatives or ref in parts or ref in hidden_lines:
             continue
         if (word.get("members") and ref not in confirmed
                 and (re.search(r"\d \d{3}\b", word["text"]) or _mixed_fraction(word["text"]))):
@@ -621,11 +752,9 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
             if any(original[k].get("source")=="native_pdf_text" for k in mark["support"]):
                 continue
         projected.append({k:v for k,v in word.items() if k!="lane"})
-    unsettled = [g for g in groups if (len({r["key"] for r in g})>1 or g in disputed)
-                 and not any(r["reading_id"] in by_ref for r in g)]
     result = {"page_number":page,"size":list(size),"coordinate_basis":"page_pixels",
               "source_counts":{"native":len(native),"google":len(g),"rapid":len(r),"mistral":len(mistral)},
-              "google":raw_google, "groups":composites,
+              "google":raw_google, "groups":composites, "suppressed_lines":sorted(hidden_lines),
               "marks":accepted, "rereads":rereads,
               "direction_conflicts":[[r["reading_id"] for r in g] for g in unsettled
                                      if g in disputed and len({r["key"] for r in g})==1],

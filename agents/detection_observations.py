@@ -60,6 +60,14 @@ def text_key(text):
     text = re.sub(r"(?m)^[ \t]*#{1,6}[ \t]+", "", text)
     text = re.sub(r"\s+([,.;:!?])", r"\1", text)
     text = re.sub(r"(?<=[^\W\d])\s+[–—-]\s+(?=[^\W\d])", " ", text)
+    text = re.sub(r"\(\s+", "(", text)
+    text = re.sub(r"\s+\)", ")", text)
+    # A label can end at a word boundary or include its punctuation.
+    if re.fullmatch(r"[^\W\d_]{2,}[:,]", text.strip()):
+        text = text.strip()[:-1]
+    # A tag has a letter prefix followed by a hyphen and digits.
+    if re.fullmatch(r"[^\W\d_]+\s*[-‐‑]\s*\d+", text.strip()):
+        text = re.sub(r"\s*[-‐‑]\s*", "-", text)
     return " ".join(text.split())
 
 

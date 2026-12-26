@@ -31,7 +31,8 @@ def test_independent_sources_survive_partial_delivery(native,graphic,mistral,goo
     before=deepcopy(package)
     pages=build_pages(package,discovery_input_facts(package,facts),regions,{1:dict(width=400,height=300)})
     target=wire(pages[1])
-    assert target["vectors"]==([[0,10,42,10]] if graphic else [])
+    assert "vectors" not in target
+    assert pages[1]["vectors"]==([[0,10,42,10]] if graphic else [])
     assert len(target["cr"])==int(graphic or mistral)
     assert len(target["ev"])==int(native or google or mistral)+int(rapid)
     assert sum(len(r["refs"]) for r in pages[1]["ev"])==sum([native,mistral,google,rapid])

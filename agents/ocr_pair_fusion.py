@@ -33,6 +33,9 @@ def project_readings(provider, stage, number, readings, page_size, raster_size, 
                            coordinate_basis="page_pixels" if box else "unlocalized"))
         if provider == 'google':
             projected = result[-1]
+            for key in ("word_number", "word_numbers"):
+                if key in item:
+                    projected[key] = item[key]
             projected.update(confidence=item.get("confidence"), paragraph=item.get("paragraph"),
                              derived_line=bool(item.get("derived_line")), tile=item.get("tile"),
                              source_polygon=polygon, source_size=(iw, ih))

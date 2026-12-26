@@ -122,7 +122,7 @@ def missing_links(read):
 ISLAND_FIELDS = {
     # JSON path: section, rule, reader, behavioral test in test_detection1331
     "sheets": ("A", "include each supplied page once", "read_sheets", "sheet_coverage"),
-    "sheets[].p": ("A", "Copy the page number into p", "validate", "sheet_coverage"),
+    "sheets[].p": ("A", "Use the required key pN", "validate", "sheet_coverage"),
     "sheets[].islands": ("B", "one entry to islands for each island", "issue_ids", "sheet_coverage"),
     "sheets[].islands[].core_bbox": ("C", "Enclose the complete depiction", "validate", "bounds"),
     "sheets[].islands[].bbox": ("C", "include complete local titles", "locate", "bounds"),
@@ -211,7 +211,7 @@ def verify(current, previous=None, read=component):
     errors = [*missing_links(read), *island_contract_errors(read)]
     blocks = current["blocks"]
     if (
-        current.get("detection") != "13.3.1"
+        current.get("detection") != "13.4"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

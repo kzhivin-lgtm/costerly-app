@@ -138,7 +138,7 @@ def _visual_registry_response_sequence(payload,*,pages=1,scale=True):
     reply=json.dumps({"object_hypotheses":proposal["object_hypotheses"],"presentation_render_decisions":[]})
     for k,val in aliases.items():
         reply=reply.replace(json.dumps(k),json.dumps(val)).replace("registry_view:"+k,"registry_view:"+val)
-    return [json.dumps(dict(sheets=sheets,**({"dimension_unit":"unknown"} if scale else {}))),reply]
+    return [json.dumps(dict(sheets={f"p{s['p']}":{k:v for k,v in s.items() if k!='p'} for s in sheets},**({"dimension_unit":"unknown"} if scale else {}))),reply]
 
 
 def test_document_dimension_unit_profile_requires_one_explicit_unit_across_document():

@@ -97,8 +97,7 @@ def test_invalid_correction_preserves_checked_original_and_flags_page(monkeypatc
         monkeypatch,
         [
             dict(sheets=[deepcopy(original)]),
-            dict(checks=[change] * (2 if fault == "duplicate" else 0 if fault == "omitted" else 1)),
-        ],
+        ] + [dict(checks=[change] * (2 if fault == "duplicate" else 0 if fault == "omitted" else 1))] * 2,
     )
     assert report["sheets"] == [original]
     assert report["review_pages"] == [1]
@@ -131,7 +130,7 @@ def test_every_reason_has_a_concrete_detector():
         ),
         (sheet(card(), card()), empty),
         (sheet(card(bbox=[200, 10, 320, 100])), empty),
-        (sheet(card()), dict(empty, ev=evidence(("Client", 35), ("Дата", 51), ("פרויקט", 84)))),
+        (sheet(card("technical_3d")), dict(empty, vectors=[[24, 30, 90, 30], [90, 30, 90, 102]])),
         (
             sheet(card(b=(20, 20, 103, 120)), card(b=(99, 20, 185, 130))),
             dict(empty, ev=evidence(("120", 96))),

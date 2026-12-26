@@ -116,8 +116,35 @@ def reread_regions(page, evidence, views):
         if row["page_number"] == p:
             add("visible_unreadable", valid(row.get("bbox")))
     for repeat in repeated_regions(page):
-        add(repeat["reason"], repeat["bbox"])
+        matching = {valid(m["bbox"]) for m in pc.get("marks", ()) if m.get("method") == "agreement"
+                    and reading_key(m["text"]) == reading_key(repeat["text"])
+                    and valid(m.get("bbox")) and inside(center(valid(m["bbox"])), repeat["bbox"])}
+        if len(matching) < repeat["count"]:
+            add(repeat["reason"], repeat["bbox"])
+    # A parent image scopes recovery only. It is never a label rectangle.
+    for row in evidence.get("literal_items", ()):
+        if (row.get("page_number") != p or row.get("source") != "mistral_ocr"
+                or "source_bbox_px" not in row or valid(row.get("bbox")) or not row.get("reading_id")):
+            continue
+        if parent := valid(row.get("source_image_bbox")):
+            result.append(dict(reason="unlocated_label", bbox=parent, refs=[row["reading_id"]]))
     return result
+
+
+def recover_label(label, rows, siblings):
+    """A repeated request to the same OCR provider is not corroboration."""
+    from agents.detection_page_fusion import valid, same, reading_key
+
+    key = reading_key(label["text"])
+    if sum(other.get("page_number") == label.get("page_number")
+           and other.get("source_image_id") == label.get("source_image_id")
+           and reading_key(other["text"]) == key for other in siblings) != 1:
+        return False
+    matches = [r for r in rows if r["source"] == "google_crop" and reading_key(r["text"]) == key]
+    if not matches or not all(same(valid(r["bbox"]), valid(matches[0]["bbox"])) for r in matches):
+        return False
+    label.update(bbox=matches[0]["bbox"], coordinate_basis="corroborated_crop_pixels")
+    return True
 
 
 def filter_crop(rows, region, comparison):
@@ -132,6 +159,8 @@ def filter_crop(rows, region, comparison):
     for row in rows:
         b = valid(row.get("bbox"))
         if not row["text"] or not b or not (inside(center(b), target) or same(target, b)):
+            continue
+        if region.get("reason") in {"conflicting_readings", "direction"} and not same(b, target):
             continue
         if any(inside(center(b), m) or same(b, m) for m in marks if m):
             continue

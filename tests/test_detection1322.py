@@ -118,7 +118,8 @@ def test_input_evidence_vectors_and_boxes_are_not_mutated():
     wire = model_input(page, PixelMap(page["size"], (900, 480)))
     assert wire["ev"] == [["e", [90, 96, 270, 240], "A"], ["u", None, "note"]]
     assert wire["cr"] == [["c", [45, 24, 405, 384]]]
-    assert wire["vectors"] == [[360, 96, 90, 96], [405, 0, 405, 480]]
+    assert "vectors" not in wire
+    assert page["vectors"] == [[800, 200, 200, 200], [900, 0, 900, 1000]]
     assert page == original
 
 
@@ -173,12 +174,12 @@ def test_verification_projects_whole_zone_and_restores_edits_only(monkeypatch, i
 
     _, _, r = run(
         monkeypatch,
-        [{"sheets": [sheet(original, original)]}, answer],
+        [{"sheets": [sheet(original, original)]}, answer] + ([answer] if invalid else []),
         frames={1: dims(3308, 2339)},
         images=[image((1985, 1404))],
         calls=calls,
     )
-    assert len(calls) == 2
+    assert len(calls) == (3 if invalid else 2)
     v = r["initial"][0]["islands"][0]
     assert v["bbox"] == [433, 550, 1850, 1466]
     if invalid:
