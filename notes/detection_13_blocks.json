@@ -1,11 +1,11 @@
 {
-  "detection": "13.3",
+  "detection": "13.3.1",
   "count": 32,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -17,9 +17,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Set the Detection 13.3 trial version and staging configuration. Leave Calculation unchanged.",
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "sha256": "bc291e09c33f3d917dedb0a5239815622759c5fcc71870ad96d1420dc603e723"
+      "note": "Select Detection 13.3.1 in the isolated staging profile and use its matching local version constant.",
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "sha256": "70a00eaf371b5dd9680c5730bcbc50a16ee4ec60d793b3bfad3b2dc290736429"
     },
     "1.2": {
       "name": "Original",
@@ -256,7 +256,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -271,13 +271,13 @@
         "3.2",
         "3.3"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Use Haiku throughout Detection, including verification, Membership, Naming and Document Identity. Reuse the same evidence selection for cached OCR.",
-      "sha256": "3b96d275b2039ae0fa02298c672518cdbbf4076381e22d55b6e3f2931a749c7b"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Produce the final spatial inventory after review. Keep the sheet response distinct from Python IDs and source references.",
+      "sha256": "84df0cd722c99f427fdaeb3733139e6737d16bdc116484450b9580a8d61f11f8"
     },
     "3.2": {
       "name": "Page inputs",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/island_inventory.py#build_pages",
         "agents/island_inventory.py#wire",
@@ -291,13 +291,13 @@
         "3.3",
         "3.5"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Keep source, title and restored-line references for local checks without expanding the model input.",
-      "sha256": "8c51ee2c702428d059a4bec4a00c93d57dd0d8a6e2b9418d68e758cb0a330f7b"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Keep merged text and candidates as input. Retain original PDF vector indices across pages for final spatial coverage.",
+      "sha256": "03194d08a50e9a68142b1b235d3a8a1de53020614f3f7f8bc54d2d2c6ec315f3"
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/island_discovery.py",
         "agents/island_discovery.py#plan",
@@ -309,13 +309,13 @@
         "3.7",
         "3.8"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Use Haiku for every Discovery and verification batch under the existing request budgets.",
-      "sha256": "4488837dfcbcc3de941c53f12d456baf246abdf8fd333771596656812a2d49aa"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Consume dimension_unit only when requested. Retry just the offending sheet for a local schema violation.",
+      "sha256": "290ad3b9bb268803668acc6067afd02580d2d2c34b9092e2b607004d09b76f9e"
     },
     "3.4": {
       "name": "Discovery prompt",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/prompts/detection_discovery.md",
         "agents/island_inventory.py#contract"
@@ -323,33 +323,36 @@
       "consumers": [
         "3.5",
         "3.6",
-        "3.7"
+        "3.7",
+        "4.5"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Use visible drawing boundaries, explicit local title links, separate shared headings and permissible overlap.",
-      "sha256": "e60c084f4528a8fb77070b92d7792d3d27adacd09d3362e5f507ed0e23d456f1"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Specify three Discovery tasks, the two distinct boxes and the 23 types. Share the geometry, type and exclusion rules with verification.",
+      "sha256": "46d7d2e134ccb685f2b78def218db7604c7edb87d5b9b939464d4034b68abee1"
     },
     "3.5": {
       "name": "Island geometry",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/island_inventory.py#dimensions",
         "agents/island_inventory.py#contain",
         "agents/island_inventory.py#validate",
         "agents/island_discovery.py#project_sheet",
-        "agents/island_geometry.py"
+        "agents/island_geometry.py",
+        "agents/island_inventory.py#graphic_refs",
+        "agents/island_inventory.py#locate"
       ],
       "consumers": [
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Derive cores independently of OCR proposals and enclose justified labels without an area cap. Protect adjacent evidence.",
-      "sha256": "39cb82f8f3ac8fc83a3fe2bf12874f6d1db087c18bc7c2c65d55f1721b6c2c61"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Derive local evidence from source-pixel geometry. Separate captions from cores, avoid growth on neighbouring OCR padding and preserve a cut border after rescaling.",
+      "sha256": "f96aaa9df5f414eb3a5dc146815d0997cd59666bf8489193d71ff179617a3029"
     },
     "3.6": {
       "name": "Type and role",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/island_inventory.py",
         "agents/island_inventory.py#role"
@@ -358,29 +361,36 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Preserve local heading and native text cues in the inventory. Keep existing types and three roles.",
-      "sha256": "424c249eec451b0812b9112266a3941299fc5cfd2bc5709bc453068d14eeca16"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Use the approved type and optional modifiers to assign the role in Python. Do not infer a parent or read title block fields here.",
+      "sha256": "facad9ad205023ce994bc20d08ddefbae1115410225aafe35048c2d64f475582"
     },
     "3.7": {
       "name": "Discovery contract",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/schemas/island_discovery.json",
         "agents/island_inventory.py#contract",
-        "agents/compact_json.py"
+        "agents/compact_json.py",
+        "tools/check_detection_gate.py#ISLAND_FIELDS",
+        "tools/check_detection_gate.py#ISLAND_RULES",
+        "tools/check_detection_gate.py#island_contract_errors",
+        "agents/island_inventory.py#reply_sheet",
+        "agents/document_scale.py#finish_profile",
+        "tests/test_detection1331.py"
       ],
       "consumers": [
         "3.8",
-        "4.1"
+        "4.1",
+        "4.5"
       ],
-      "approval": "Owner, Detection 13.2, three Discovery tasks without island descriptions, keep exclusion reasons, 2026-12-26",
-      "note": "Remove visual_description from the closed island schema. Keep the two boxes, references, explanations of exclusions and optional fields.",
-      "sha256": "7fd093a78ac5a8d44db67406f860d0adbc9c161c543ad7ddb11332803fd45371"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Close both island outputs to t, core_bbox, bbox and optional mods. Gate field paths, prompt sections, readers and behavioral tests including the conditional unit.",
+      "sha256": "12a8da8dd61409250ec781d2b10146ab64375e6087f44ba1a34182b1879c14fb"
     },
     "3.8": {
       "name": "Island IDs and handoff",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/island_inventory.py#issue_ids",
         "agents/island_inventory.py#registry_projection",
@@ -400,49 +410,55 @@
         "agents/detection_agent.py#_registry_to_detection_result",
         "use_cases/evidence_preview.py#crop_ocr_region_to_webp",
         "use_cases/detection_previews.py#normalize_preview_bbox",
-        "agents/detection_agent.py#_audit_coordinate_fingerprints"
+        "agents/detection_agent.py#_audit_coordinate_fingerprints",
+        "agents/island_inventory.py#locate"
       ],
       "consumers": [
         "4.1",
         "5.1"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Retain shared heading scope against Python-issued IDs without grouping products.",
-      "sha256": "29a212b3a655b5b6f8c9e7b6daee944389a65bd6cb5257fc4e0240a1c3aa9bb5"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Issue IDs after corrections. Keep shared readings, complete partial records and vector references without model assignments.",
+      "sha256": "96536ebf85781022f968e0cd0b8c9e63f3d1b68bb76d22e86fd633d5384c9f9b"
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
-        "agents/island_inventory.py#reconcile_candidates"
+        "agents/island_inventory.py#reconcile_candidates",
+        "agents/island_inventory.py#graphic_refs",
+        "agents/island_inventory.py#reply_sheet",
+        "agents/island_geometry.py#protect_edges"
       ],
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Resolve unambiguous evidence and geometric repairs in the local inspection before emitting conflicts.",
-      "sha256": "5fe10e5ef68e938e0ea30b3f47cfcbb2923422b1a9514b3b9e46d72cec988234"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Check geometric coverage and explicit region_id/why exclusions. A missing drawing on a PDF backdrop can trigger a check without model links.",
+      "sha256": "5a5d2b81e8244c73ac3504520806602ccad2aa8ef8f6c2709a42e0f0f3c2b1fc"
     },
     "4.2": {
       "name": "Visual conflicts",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/island_checks.py",
-        "agents/island_checks.py#zones"
+        "agents/island_checks.py#zones",
+        "agents/island_geometry.py#_edge_labels",
+        "agents/island_checks.py#_covered_container"
       ],
       "consumers": [
         "4.3",
         "5.1"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Allow overlapping cores, check for actual duplicates and inspect a PDF backdrop for unexplained ink.",
-      "sha256": "16d4c0eb4313129eabbbb6d1f6e9b781addcbf2617f406d444556e5c0ca919ef"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Detect uncertain dimension placement from page layout. Treat shared OCR as dependent on the boxes, not independent evidence of a duplicate.",
+      "sha256": "f18f63fd387be0f079d4ee16499df6a4add2f15728fe36f821595169d66eb91b"
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
@@ -453,13 +469,13 @@
         "4.5",
         "4.6"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Route remaining visual checks to Haiku. Enforce local evidence rules on accepted patches.",
-      "sha256": "279f87ccf576c235c57e512291a18f23781ae3757a2e1b29418d08f5b6b13772"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Show only the approved fields in the before inventory. Keep the OCR and graphic candidates in the supplied page input.",
+      "sha256": "758ad1c64d33e26882ede36b277cf9a8cc903d55bd7785d520d7e24fba96c7a2"
     },
     "4.4": {
       "name": "Verification prompt",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/prompts/detection_island_verification.md",
         "agents/prompts/detection_discovery.md"
@@ -467,56 +483,61 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Apply the same title, overlap and external-dimension policy to visual verification.",
-      "sha256": "f27cda739a7d04ea1b69b73be2ef47c31a314e58f7a3891d6488c1c1cd1b55d0"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Review clipping and classification under the same rules as Discovery, with explicit reasons for removals and exclusions.",
+      "sha256": "afcf6abaa51951420c1092dc7eefaf08df392a2914be41b6d51b43cd60dd8923"
     },
     "4.5": {
       "name": "Verification contract",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/schemas/island_verification.json",
         "agents/schemas/island_discovery.json",
-        "agents/island_inventory.py#contract"
+        "agents/island_inventory.py#contract",
+        "agents/island_inventory.py#reply_sheet",
+        "agents/island_checks.py#checked_patch",
+        "agents/island_geometry.py#protect_edges"
       ],
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.2.1, local verification and island preservation, 2026-12-26",
-      "note": "Validate each decision and the local index and explanation for each removal. Use the description-free shared island schema.",
-      "sha256": "0cc8ee9d0abb8fbc14f9b906ab27f81fac290eb129dd72f80333a0bda684b6eb"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Validate a correction with the shared sheet definition. Reject retired keys in both initial and correction replies.",
+      "sha256": "39879fa2d68bdabd67c2a7fd6e422f8c4e4e3c8e1a1d16822d70d202e7b6b5b1"
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
         "agents/island_inventory.py#issue_ids",
         "agents/island_checks.py#checked_patch",
-        "agents/island_discovery.py#project_sheet"
+        "agents/island_discovery.py#project_sheet",
+        "agents/island_inventory.py#locate"
       ],
       "consumers": [
         "5.1"
       ],
-      "approval": "Owner, Detection 13.3, Haiku, OCR selection and island boundaries, 2026-12-26",
-      "note": "Permit overlapping corrections without admitting duplicate neighbors. Reconcile corrected boxes with linked evidence.",
-      "sha256": "be8cc7eaf0d2abed0131c86a48dd21044270c5768b73dc6d8113bf7c6b410cb9"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Recompute spatial evidence for proposed boxes, protect readings and neighbours and rebuild the accepted inventory after a correction.",
+      "sha256": "f9c8fb51bbbd8ca0d63dc8bc7611027d45e0e6a5d2fc409fb205ec09f003ecdb"
     },
     "5.1": {
       "name": "Reread reasons",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/ocr_reread.py#reread_regions",
         "agents/ocr_reread.py#repeated_regions",
-        "agents/island_checks.py#unresolved_labels"
+        "agents/island_checks.py#unresolved_labels",
+        "agents/island_discovery.py#review"
       ],
       "consumers": [
         "5.2"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Find genuine conflicts, unreadable visible labels, ambiguous direction and anomalous observations.",
-      "sha256": "c4a334b1eeb8860ae9dcc49350ce1f8f222b9b3fb393d02e3cada000a665d40c"
+      "approval": "Owner, Detection 13.3.1, Discovery prompt and schema through rereading, 2026-12-26",
+      "note": "Recheck missing readings against corrected geometry before selective rereading. Preserve provider routing and the existing conflict criteria.",
+      "sha256": "382a21a1bd5576111a65e592e7e5afed214ca091ced55fed4c1a978de9c40d96"
     },
     "5.2": {
       "name": "Reread exclusions",

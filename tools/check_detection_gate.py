@@ -74,6 +74,8 @@ LINKS = {
         "read_sheets",
         "review",
         "issue_ids",
+        "locate",
+        "reply_sheet",
         "registry_projection",
     },
     "agents/island_discovery.py#read_sheets": {
@@ -81,19 +83,21 @@ LINKS = {
     },
     "agents/island_discovery.py#review": {
         "model_frames", "model_input", "model_image", "project_sheet", "review_crop",
-        "inspect_sheet", "zones", "send", "apply_checks", "refine"
+        "inspect_sheet", "zones", "send", "apply_checks", "refine", "reply_sheet", "unresolved_labels", "protect_edges"
     },
     "agents/detection_coverage.py#primary_inputs": {"select_working_evidence"},
     "agents/document_identity.py#run_document_identity_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
     "agents/naming_lab.py#run_naming_lab_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
     "agents/anthropic_adapter.py#build_detection_page_evidence_inventory": {"selected_rows"},
-    "agents/island_checks.py#inspect_sheet": {"refine", "_duplicate", "_covered_container"},
-    "agents/island_geometry.py#refine": {"_headings", "_drawing_core", "_recover_image", "_justified"},
+    "agents/island_checks.py#inspect_sheet": {"refine", "_duplicate", "_covered_container", "protect_edges"},
+    "agents/island_geometry.py#refine": {"locate", "_edge_labels", "_headings", "_drawing_core", "_recover_image", "_justified"},
     "agents/island_discovery.py#project_sheet": {"contain", "inverse", "box"},
     "agents/detection_item_review.py#view_facts": {"crop_center"},
     "use_cases/evidence_preview.py#crop_ocr_region_to_webp": {"PixelMap", "box"},
     "agents/island_checks.py#apply_checks": {"checked_patch"},
-    "agents/island_checks.py#checked_patch": {"validate"},
+    "agents/island_checks.py#checked_patch": {"validate", "locate"},
+    "agents/island_inventory.py#locate": {"graphic_refs", "inside", "intersection"},
+    "agents/island_inventory.py#validate": {"graphic_refs", "contain"},
     "agents/ocr_comparison.py#OCRComparison": {
         "selected_rows",
         "reread_regions",
@@ -113,16 +117,101 @@ def missing_links(read):
             yield f"{spec} disconnected from {missing}"
 
 
+# Both producers share the sheet definition. The sections below are the
+# approved prompt rules. A new key needs a purpose, a reader and a test.
+ISLAND_FIELDS = {
+    # JSON path: section, rule, reader, behavioral test in test_detection1331
+    "sheets": ("A", "include each supplied page once", "read_sheets", "sheet_coverage"),
+    "sheets[].p": ("A", "Copy the page number into p", "validate", "sheet_coverage"),
+    "sheets[].islands": ("B", "one entry to islands for each island", "issue_ids", "sheet_coverage"),
+    "sheets[].islands[].core_bbox": ("C", "Enclose the complete depiction", "validate", "bounds"),
+    "sheets[].islands[].bbox": ("C", "include complete local titles", "locate", "bounds"),
+    "sheets[].islands[].t": ("D", "Set t to exactly one type", "role", "types"),
+    "sheets[].islands[].mods": ("E", "Omit mods unless supported", "role", "types"),
+    "sheets[].excluded": ("F", "In excluded, list a candidate once", "reconcile_candidates", "exclusions"),
+    "sheets[].excluded[].region_id": ("F", "current page's cr into region_id", "validate", "exclusions"),
+    "sheets[].excluded[].why": ("F", "specific visible reason in why", "registry_projection", "exclusions"),
+    "dimension_unit": ("H", "Set dimension_unit once for the document", "read_sheets", "unit"),
+}
+
+# Instructions that constrain behavior without adding an output field.
+ISLAND_RULES = {
+    "A": ("merged OCR readings", "bounds"),
+    "B": ("Keep separate views and repeated placements distinct", "sheet_coverage"),
+    "C": ("Do not return lists of readings", "closed_replies"),
+    "D": ("Do not extract or interpret its fields", "closed_replies"),
+    "E": ("Preserve the original island type", "types"),
+    "F": ("Never exclude a candidate represented by an island", "exclusions"),
+    "G": ("Do not group islands into products", "closed_replies"),
+    "H": ("A drawing scale ratio does not establish", "unit"),
+}
+
+
+def island_contract_errors(read):
+    prompt = read("agents/prompts/detection_discovery.md")
+    schema = json.loads(read("agents/schemas/island_discovery.json"))
+    check = json.loads(read("agents/schemas/island_verification.json"))
+    sections = {m[1]: " ".join(m[2].split()) for m in re.finditer(
+        r"^\[([A-Z])\](.*?)(?=^\[[A-Z]\]|\Z)", prompt, re.MULTILINE | re.DOTALL
+    )}
+    if set(sections) != set(ISLAND_RULES):
+        yield "Unmapped Discovery prompt section"
+    tests = read("tests/test_detection1331.py")
+
+    def rules(section, rule, test):
+        if rule not in sections.get(section, ""):
+            yield f"Missing Discovery rule [{section}] {rule}"
+        if f"def test_{test}(" not in tests:
+            yield f"Missing Discovery regression test: {test}"
+
+    for section, (rule, test) in ISLAND_RULES.items():
+        yield from rules(section, rule, test)
+
+    def paths(obj, prefix=""):
+        if "$ref" in obj:
+            obj = schema["$defs"][obj["$ref"].split("/")[-1]]
+        if obj.get("type") == "array":
+            yield from paths(obj["items"], prefix + "[]")
+        elif obj.get("type") == "object":
+            if obj.get("additionalProperties") is not False:
+                yield prefix + ".*", False
+            for name, field in obj["properties"].items():
+                path = prefix + "." + name if prefix else name
+                yield path, name in obj.get("required", ())
+                yield from paths(field, path)
+
+    actual = dict(paths(schema))
+    expected = {p: not p.endswith(".mods") for p in ISLAND_FIELDS if p != "dimension_unit"}
+    if actual != expected:
+        yield "Unmapped or incorrectly required Discovery field"
+    for path, (section, rule, reader, test) in ISLAND_FIELDS.items():
+        yield from rules(section, rule, test)
+        module = "island_discovery" if reader == "read_sheets" else "island_inventory"
+        node = ast.parse(read(f"agents/{module}.py#{reader}"))
+        if not any(isinstance(c, ast.Constant) and c.value == path.split(".")[-1]
+                   for c in ast.walk(node)):
+            yield f"Disconnected Discovery field {path} in {reader}"
+    props = schema["$defs"]["island"]["properties"]
+    for section, names in [("D", props["t"]["enum"]), ("E", props["mods"]["items"]["enum"])]:
+        if any(not re.search(rf"\b{re.escape(n)}\b", sections.get(section, "")) for n in names):
+            yield f"Discovery enum missing from prompt [{section}]"
+    actions = check["properties"]["checks"]["items"]["anyOf"]
+    if [r["properties"]["patch"] for r in actions if "patch" in r["properties"]] != [
+        {"$ref": "#/$defs/sheet"}
+    ]:
+        yield "Verification disconnected from Discovery sheet"
+
+
 def fingerprint(block, read=component):
     content = [(name, read(name)) for name in block["components"]]
     return sha256(json.dumps([content, block["consumers"]], ensure_ascii=False).encode()).hexdigest()
 
 
 def verify(current, previous=None, read=component):
-    errors = list(missing_links(read))
+    errors = [*missing_links(read), *island_contract_errors(read)]
     blocks = current["blocks"]
     if (
-        current.get("detection") != "13.3"
+        current.get("detection") != "13.3.1"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

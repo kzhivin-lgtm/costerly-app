@@ -14,11 +14,6 @@
       "items": {"type": "integer"},
       "minItems": 4, "maxItems": 4
     },
-    "ids": {
-      "type": "array",
-      "items": {"type": "string"},
-      "uniqueItems": true
-    },
     "sheet": {
       "type": "object",
       "additionalProperties": false,
@@ -34,9 +29,9 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["cr", "why"],
+            "required": ["region_id", "why"],
             "properties": {
-              "cr": {"type": "string"},
+              "region_id": {"type": "string"},
               "why": {"type": "string", "minLength": 1}
             }
           }
@@ -46,7 +41,7 @@
     "island": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["t", "core_bbox", "bbox", "ev", "cr"],
+      "required": ["t", "core_bbox", "bbox"],
       "properties": {
         "t": {
           "type": "string",
@@ -63,40 +58,12 @@
         },
         "core_bbox": {"$ref": "#/$defs/box"},
         "bbox": {"$ref": "#/$defs/box"},
-        "ev": {
-          "$ref": "#/$defs/ids",
-          "description": "Linked evidence IDs"
-        },
-        "cr": {
-          "$ref": "#/$defs/ids",
-          "description": "Covered candidate region IDs"
-        },
         "mods": {
           "type": "array",
           "uniqueItems": true,
           "items": {
             "type": "string",
             "enum": ["detail", "reference"]
-          }
-        },
-        "kv": {
-          "description": "Title block [label ID, value ID]",
-          "type": "array",
-          "items": {
-            "type": "array",
-            "items": {"type": "string"},
-            "minItems": 2, "maxItems": 2
-          }
-        },
-        "detail_parent": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["p", "area", "feature", "adds"],
-          "properties": {
-            "p": {"type": "integer", "minimum": 1},
-            "area": {"$ref": "#/$defs/box"},
-            "feature": {"type": "string", "minLength": 1},
-            "adds": {"type": "string", "minLength": 1}
           }
         }
       }

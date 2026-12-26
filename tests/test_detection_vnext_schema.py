@@ -1010,8 +1010,10 @@ def test_island_contract_contains_only_evidence_and_classification_facts():
     from agents.island_inventory import contract
     schema=contract()[1]
     assert set(schema["properties"])=={"sheets"}
-    assert set(schema["$defs"]["island"]["properties"])=={
-        "t","mods","bbox","core_bbox","visual_description","ev","cr","kv","detail_parent"}
+    island = schema["$defs"]["island"]
+    assert set(island["properties"]) == {"t", "mods", "bbox", "core_bbox"}
+    assert set(island["required"]) == {"t", "bbox", "core_bbox"}
+    assert island["additionalProperties"] is False
     assert {"p","islands","excluded"}==set(schema["$defs"]["sheet"]["required"])
 
 

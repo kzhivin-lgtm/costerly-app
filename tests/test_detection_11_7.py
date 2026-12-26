@@ -32,8 +32,8 @@ def primary_request(active, *, count=2):
         captured.append(kwargs)
         fields = kwargs["output_config"]["format"]["schema"]["properties"]
         if "sheets" in fields:
-            if "drawing_scale" in fields:
-                discovery["drawing_scale"] = "mm"
+            if "dimension_unit" in fields:
+                discovery["dimension_unit"] = "mm"
             return mock_response(discovery, kwargs["model"])
         return mock_response({k: [] for k in fields}, kwargs["model"])
 

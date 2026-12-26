@@ -529,7 +529,7 @@ def test_image_sources_are_evidence_with_one_model_contract(monkeypatch,graphic_
     from config import CLAUDE_HAIKU_MODEL
     graphics=[dict(page_number=1,graphic_id=str(i),bbox=rectangle((20+i,22,75+i,65))) for i in range(graphic_count)]
     calls=[]
-    _,_,report=run(monkeypatch,[dict(sheets=[sheet(card(cr=[f"c{i+1}" for i in range(graphic_count)]))])],
+    _,_,report=run(monkeypatch,[dict(sheets=[sheet(card(b=(18,18,115,72)))])],
         package=dict(evidence=dict(graphic_regions=graphics)),calls=calls)
     assert len(calls)==1 and calls[0]["model"]==CLAUDE_HAIKU_MODEL
     assert len(report["islands"])==1 and len(report["candidates"][1])==graphic_count

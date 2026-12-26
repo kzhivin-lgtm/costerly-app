@@ -10,10 +10,10 @@ def region(key,b):
 @pytest.mark.parametrize("reason",["","     "])
 def test_exclusion_needs_reason(monkeypatch,reason):
     check = dict(z="p1z1", action="no_mistake", why="The area is blank")
-    _, _, r = run(monkeypatch, [dict(sheets=[sheet(excluded=[dict(cr="c1",why=reason)])]),
+    _, _, r = run(monkeypatch, [dict(sheets=[sheet(excluded=[dict(region_id="c1",why=reason)])]),
                                 dict(checks=[check])], regions=[region("fig",[1,1,50,60])])
     assert r["candidate_issues"] == [dict(p=1, cr="c1", reason="invalid_exclusion")]
-    assert r["sheets"][0]["excluded"] == [dict(cr="c1", why=check["why"])]
+    assert r["sheets"][0]["excluded"] == [dict(region_id="c1", why=check["why"])]
     assert len(r["calls"]) == 1 and not r["review_pages"]
 
 
@@ -23,8 +23,8 @@ def test_exclusion_needs_reason(monkeypatch,reason):
     ("both", "covered_and_excluded"),
 ])
 def test_every_candidate_has_an_unambiguous_disposition(monkeypatch,flaw,expected):
-    row=dict(cr="c2" if flaw=="foreign" else "c1",why="blank")
-    result=sheet(card(cr=["c1"] if flaw=="both" else []),excluded=[row]*(2 if flaw=="duplicate" else 1))
+    row=dict(region_id="c2" if flaw=="foreign" else "c1",why="blank")
+    result=sheet(card() if flaw=="both" else card(b=(210, 50, 280, 110)),excluded=[row]*(2 if flaw=="duplicate" else 1))
     check = dict(z="p1z1", action="no_mistake", why="No independent content")
     _,_,report=run(monkeypatch,[dict(sheets=[result]),dict(checks=[check])],
                    regions=[region("A",[22,22,90,90])])
@@ -37,13 +37,13 @@ def test_every_candidate_has_an_unambiguous_disposition(monkeypatch,flaw,expecte
 
 def test_uncovered_candidate_requires_explicit_investigation(monkeypatch):
     _,_,report=run(monkeypatch,[dict(sheets=[sheet()]),dict(checks=[
-        dict(z="p1z1",action="correction",why="independent image",patch=sheet(card(cr=["c1"])))])],
+        dict(z="p1z1",action="correction",why="independent image",patch=sheet(card()))])],
         regions=[region("A",[22,22,90,90])])
     assert report["targets"][0]["reasons"]==["missing"] and report["unassigned_candidates"]=={1:[]}
     assert len(report["islands"])==1
 
 
 def test_same_location_stores_both_sources_but_one_region(monkeypatch):
-    _,_,report=run(monkeypatch,[dict(sheets=[sheet(card(cr=["c1"]))])],
+    _,_,report=run(monkeypatch,[dict(sheets=[sheet(card())])],
         regions=[region(k,[22,22,90,90]) for k in ("A","B")])
     assert report["candidates"][1]["c1"]["sources"]==[["graphic","A"],["graphic","B"]]

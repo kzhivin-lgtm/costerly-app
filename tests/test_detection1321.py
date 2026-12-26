@@ -45,8 +45,8 @@ def test_every_removal_needs_a_distinct_local_index_and_reason(monkeypatch, remo
 
 def test_only_invalid_zone_rolls_back_even_when_the_two_share_a_candidate(monkeypatch):
     region = dict(candidate_region_id="sheet", page_number=1, bbox=rectangle([0, 0, 400, 300]))
-    a = card(cr=["c1"])
-    b = card(b=(200, 10, 310, 90), cr=["c1"])
+    a = card()
+    b = card(b=(200, 10, 310, 90))
     source = sheet(a, a, b, b)
     checks = [
         duplicate_fix("p1z1", a, removed=[dict(index=2, why="Same front view")]),
@@ -85,22 +85,19 @@ def test_timeout_preserves_input_and_does_not_log_provider_text(monkeypatch):
 
 
 def test_graphic_reconciliation_does_not_sanitize_ocr_or_geometry():
-    page = dict(p=1, ev=[], cr={"c1": {}}, size=(400, 300))
-    baseline = sheet(card(cr=["c1", "c1", "private-id"]), excluded=[dict(cr="c1", why="blank")])
+    from agents.island_inventory import contract
+    page = dict(p=1, ev=[], cr={"c1": {"box": [20, 20, 30, 30]}}, size=(400, 300))
+    baseline = sheet(card(), excluded=[dict(region_id="private-id", why="blank")])
     issues = reconcile_candidates(baseline, page)
-    assert [r["reason"] for r in issues] == [
-        "duplicate_candidate_link",
-        "unknown_candidate_link",
-        "covered_and_excluded",
-    ]
+    assert [r["reason"] for r in issues] == ["unknown_exclusion"]
     assert "private-id" not in json.dumps(issues)
-    assert baseline == sheet(card(cr=["c1"]))
-    for change in (dict(ev=["missing"]), dict(core_bbox=[0, 0, 500, 30])):
-        invalid = deepcopy(baseline)
-        invalid["islands"][0].update(change)
+    assert baseline == sheet(card())
+    for change in (dict(ev=["missing"]), dict(cr=["c1"])):
+        invalid = sheet(card(**change))
         reconcile_candidates(invalid, page)
-        with pytest.raises(ValueError):
-            validate(invalid, page, {1: page})
+        assert not contract()[2].is_valid(dict(sheets=[invalid]))
+    with pytest.raises(ValueError):
+        validate(sheet(card(core_bbox=[0, 0, 500, 30])), page, {1: page})
 
 
 def test_accepted_removal_cannot_drop_linked_reading(monkeypatch):
@@ -113,8 +110,8 @@ def test_accepted_removal_cannot_drop_linked_reading(monkeypatch):
             bbox=rectangle([40, 40, 55, 56]),
         )
     ]
-    base = sheet(card(ev=["e1"]), card())
-    change = duplicate_fix("p1z1", card(), removed=[dict(index=2, why="Same drawing")])
+    base = sheet(card(), card())
+    change = duplicate_fix("p1z1", card(b=(60,20,120,120)), removed=[dict(index=2, why="Same drawing")])
     _, _, report = run(monkeypatch, [dict(sheets=[deepcopy(base)]), dict(checks=[change])], facts=facts)
     assert report["sheets"] == [base]
     assert report["verification_failures"][0]["reason"] == "correction loses linked evidence"

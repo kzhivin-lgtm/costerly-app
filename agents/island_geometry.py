@@ -1,10 +1,10 @@
-"""Resolve page-pixel envelopes from the drawing and explicit evidence links."""
+"""Resolve page-pixel envelopes from the drawing and local page geometry."""
 
 import re
 from collections import defaultdict
 
 from agents.detection_page_fusion import center, inside, measurement, union
-from agents.island_inventory import PRODUCT, area, intersection
+from agents.island_inventory import PRODUCT, area, intersection, locate
 
 
 def _strip(ink, box):
@@ -12,20 +12,7 @@ def _strip(ink, box):
     return ink[y:v, x:u]
 
 
-def _has_glyphs(gray, q):
-    """Ignore a page border through a detached, otherwise empty PDF text box."""
-    tile = _strip(gray, q) < 245
-    if not tile.size:
-        return True
-    # Leave out antialiasing on the edges of the box.
-    y, x = (round(n * 0.05) for n in tile.shape)
-    tile = tile[y : tile.shape[0] - y, x : tile.shape[1] - x]
-    rows = tile.mean(axis=1) < 0.8
-    cols = tile.mean(axis=0) < 0.8
-    return tile[rows][:, cols].any() if rows.any() and cols.any() else True
-
-
-def _drawing_core(ink, box, labels):
+def _drawing_core(ink, box, labels, captions=()):
     """Peel an outer dimension band only across a visible break at a drawing edge.
 
     Scan inwards from each side. A labelled margin, a sparse gutter, and a
@@ -42,6 +29,23 @@ def _drawing_core(ink, box, labels):
         def depth(q, sign=sign, axis=axis, edge=edge):
             return sign * (center(q)[axis] - result[edge])
 
+        # Remove a standalone caption band first. Its letters can mask the
+        # white separator next to a perpendicular dimension line.
+        for q in captions:
+            thickness = q[axis + 2] - q[axis]
+            if not inside(center(q), result) or depth(q) > thickness:
+                continue
+            tile = _strip(ink, result)
+            if q[3 - axis] - q[1 - axis] < tile.shape[axis] / 2:
+                continue
+            start = max(0, int(depth(q) - thickness / 2))
+            end = int(depth(q) + thickness / 2)
+            counts = np.count_nonzero(tile, axis=axis)[::sign]
+            if counts[:start].any() or not counts[start:end].any():
+                continue
+            lines = np.flatnonzero(counts[end:] > 0)
+            if len(lines) and 3 <= lines[0] <= thickness:
+                result[edge] += sign * (end + int(lines[0]) - 2)
         near = [
             q
             for q in labels
@@ -124,7 +128,7 @@ def _headings(cards, page, ev, linked, repairs):
         owners = linked[ref]
         headings = [i for i in owners if cards[i]["t"] == "heading"]
         views = [i for i in owners if cards[i]["t"] != "heading"]
-        if not owners or any(
+        if any(
             cards[i]["t"] in {"title_block", "text_notes", "specification_table"}
             for i in views
         ):
@@ -189,7 +193,7 @@ def _headings(cards, page, ev, linked, repairs):
         page.setdefault("heading_scopes", {})[ref] = (
             "page" if repeated else [cards[i] for i in (row if len(row) > 1 else views)]
         )
-        if views:
+        if views or not headings:
             repairs.append({"reason": "shared_heading", "ref": ref})
     if redundant:
         cards[:] = [v for i, v in enumerate(cards) if i not in redundant]
@@ -247,7 +251,7 @@ def _trim_foreign_margin(ink, card, own, foreign):
     keep = union([card["core_bbox"], *own])
     b = list(card["bbox"])
     for q in foreign:
-        if not inside(center(q), b) or inside(center(q), keep):
+        if not intersection(q, b) or inside(center(q), keep):
             continue
         for k in (0, 1, 2, 3):
             sign = 1 if k < 2 else -1
@@ -280,45 +284,121 @@ def _trim_foreign_margin(ink, card, own, foreign):
     return b
 
 
-def refine(cards, page, ink, segments, gray):
-    """Repair unambiguous links. Leave other claims for conditional review."""
-    ev = {r["id"]: r for r in page["ev"]}
+def _edge_labels(cards, page, ev, segments):
+    """Repair only a local clipped label, an aligned title or a traced callout."""
     linked = defaultdict(list)
-    repairs = []
     for i, card in enumerate(cards):
         for ref in card["ev"]:
             linked[ref].append(i)
-    for ref, r in ev.items():
+    for k, r in ev.items():
         q = r["box"]
-        if not q:
+        if not q or linked[k] or not r["text"].strip():
             continue
-        if not linked[ref] and ref in page.get("replacements", ()):
-            owners = [
-                i
-                for i, v in enumerate(cards)
-                if v["t"] == "text_notes"
-                and intersection(q, v["core_bbox"]) >= 0.9 * area(q)
+        title = k in page.get("titles", ()) or r["text"].startswith("# ")
+        if title:
+            # A caption spanning views is independent. Growing either box to
+            # include it would swallow the other view.
+            span = [
+                i for i, v in enumerate(cards)
+                if v["t"] != "heading"
+                and 0 <= v["core_bbox"][1] - q[3] <= 2 * (q[3] - q[1])
+                and min(q[2], v["core_bbox"][2]) > max(q[0], v["core_bbox"][0])
             ]
-            if len(owners) == 1:
-                cards[owners[0]]["ev"].append(ref)
-                linked[ref] = owners
-                repairs.append(
-                    {"index": owners[0], "reason": "restored_line", "ref": ref}
+            if len(span) > 1:
+                linked[k] = span
+                for i in span:
+                    cards[i]["ev"].append(k)
+                continue
+        choices = []
+        for i, v in enumerate(cards):
+            b, core = v["bbox"], v["core_bbox"]
+            if v["t"] in {"heading", "title_block", "text_notes", "specification_table"}:
+                continue
+            # A clipped reading may have its centre just outside the box.
+            overlap = intersection(q, b)
+            aligned = q[1] >= b[3] or q[3] <= b[1]
+            tight = (
+                0 <= b[1] - q[3] <= (q[3] - q[1]) / 2
+                and (q[0] <= center(core)[0] <= q[2] or core[0] <= center(q)[0] <= core[2])
+            )
+            caption = aligned and (tight or title or v["t"] in {"material_sample", "section"})
+            if not overlap and not caption and not measurement(r["text"]):
+                continue
+            if not caption and measurement(r["text"]):
+                # A padded OCR box can graze the wrong neighbour. A line that
+                # lies entirely inside the OCR box is not a leader to a view.
+                leads = any(
+                    (inside(s[:2], q) and inside(s[2:], core) and not inside(s[2:], q))
+                    or (inside(s[2:], q) and inside(s[:2], core) and not inside(s[:2], q))
+                    for s in segments
                 )
-        if (
-            ref in page.get("native", ())
-            and not _strip(ink, q).any()
-            and not _has_glyphs(gray, q)
-        ):
-            for i in linked[ref]:
-                card = cards[i]
-                if not intersection(card["bbox"], q) and not any(
-                    ref in pair for pair in card.get("kv", ())
-                ):
-                    card["ev"].remove(ref)
-                    repairs.append(
-                        {"index": i, "reason": "unprinted_off_view", "ref": ref}
-                    )
+                if not leads:
+                    continue
+            others = [u["core_bbox"] for j, u in enumerate(cards) if i != j]
+            if _justified(q, b, core, others, segments):
+                choices.append(i)
+        if len(choices) == 1 or title and len(choices) > 1:
+            for i in choices:
+                cards[i]["ev"].append(k)
+                linked[k].append(i)
+    return linked
+
+
+def protect_edges(cards, gray, input_size):
+    """Close a raster cut only where a continuous stroke runs into a short gutter."""
+    from math import ceil
+
+    import numpy as np
+
+    repairs = []
+    if not input_size:
+        return repairs
+    for index, card in enumerate(cards):
+        core = card["core_bbox"]
+        b = card["bbox"]
+        grown = list(b)
+        for edge in range(4):
+            axis = edge % 2
+            step = ceil(gray.shape[1 - axis] / input_size[axis])
+            if step <= 1:
+                continue
+            sign = 1 if edge >= 2 else -1
+            # Only inspect antialiasing at a common core/envelope edge.
+            # This is not a limit on the extent of a caption or a leader.
+            if b[edge] != core[edge]:
+                continue
+            lines = gray.T if axis == 0 else gray
+            lo, hi = core[1 - axis], core[3 - axis]
+            pos = b[edge] - 1 if sign > 0 else len(lines) - b[edge] - 1
+            # Check one input pixel for rounding and one on each side for interpolation.
+            band = lines[::sign][pos:pos + 3 * step + 1, lo:hi] < 244
+            if len(band) < 2:
+                continue
+            if band[0].mean() < 0.85 and (band[0] & band[1]).mean() <= 0.15:
+                continue
+            clear = np.flatnonzero(band[1:].mean(axis=1) <= 0.015)
+            if not len(clear):
+                continue
+            candidate = list(grown)
+            candidate[edge] += sign * (1 + int(clear[0]))
+            if not any(
+                intersection(candidate, other["core_bbox"]) > intersection(b, other["core_bbox"])
+                for other in cards if other is not card
+            ):
+                grown = candidate
+        if grown != b:
+            repairs.append(dict(index=index, reason="edge_stroke", before=b, after=grown))
+            card["bbox"] = grown
+            card["core_bbox"] = [grown[k] if grown[k] != b[k] else core[k] for k in range(4)]
+    return repairs
+
+
+def refine(cards, page, ink, segments, gray):
+    """Derive working references on this page and rebuild them after every repair."""
+    locate(cards, page)
+    ev = {r["id"]: r for r in page["ev"]}
+    linked = _edge_labels(cards, page, ev, segments)
+    repairs = []
     _headings(cards, page, ev, linked, repairs)
     linked.clear()
     mask = None
@@ -345,7 +425,13 @@ def refine(cards, page, ink, segments, gray):
                 for k in card["ev"]
                 if ev[k]["box"] and measurement(ev[k]["text"])
             ]
-            new = _drawing_core(ink, core, labels)
+            captions = [
+                ev[k]["box"]
+                for k in card["ev"]
+                if ev[k]["box"] and any(c.isalpha() for c in ev[k]["text"])
+                and not measurement(ev[k]["text"])
+            ]
+            new = _drawing_core(ink, core, labels, captions)
             if new != core:
                 repairs.append(
                     {
@@ -406,4 +492,5 @@ def refine(cards, page, ink, segments, gray):
                     }
                 )
                 card["bbox"] = b
+    locate(cards, page)
     return repairs

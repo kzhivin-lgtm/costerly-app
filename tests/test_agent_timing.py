@@ -138,7 +138,7 @@ def _visual_registry_response_sequence(payload,*,pages=1,scale=True):
     reply=json.dumps({"object_hypotheses":proposal["object_hypotheses"],"presentation_render_decisions":[]})
     for k,val in aliases.items():
         reply=reply.replace(json.dumps(k),json.dumps(val)).replace("registry_view:"+k,"registry_view:"+val)
-    return [json.dumps(dict(sheets=sheets,**({"drawing_scale":"unknown"} if scale else {}))),reply]
+    return [json.dumps(dict(sheets=sheets,**({"dimension_unit":"unknown"} if scale else {}))),reply]
 
 
 def test_document_dimension_unit_profile_requires_one_explicit_unit_across_document():
@@ -917,7 +917,7 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     from agents.anthropic_adapter import _prepare_claude_request
 
     from island_fixture import sheet,card,image
-    proposal=dict(sheets=[sheet(card(b=(10,10,15,20)))],drawing_scale="mm")
+    proposal=dict(sheets=[sheet(card(b=(10,10,15,20)))],dimension_unit="mm")
 
 
     facts = [{
@@ -1061,13 +1061,14 @@ def test_visual_registry_keeps_semantic_facts_outside_dimension_queue_for_global
 
 
 def test_visual_registry_materializes_view_package_from_immutable_source_fact():
+    # Discovery receives 2212 x 1659 pixels. The 46 px edge projects to 50 px on the source.
     payload = _visual_registry_payload({
         "visual_groups": [{
             "group_id": "cabinet", "page_number": 1, "location_hint": "center",
             "visual_description": "cabinet elevation", "representation_kind": "elevation",
             "bbox": {
                 "top_left_x": 0, "top_left_y": 0,
-                "bottom_right_x": 50, "bottom_right_y": 50,
+                "bottom_right_x": 46, "bottom_right_y": 46,
             },
         }],
     })
@@ -2396,8 +2397,8 @@ def _run_island_membership(types):
         value={k:[] for k in fields}
         if "sheets" in fields:
             value["sheets"]=[sheet(*(card(t,b=(10+100*i,10,100+100*i,80)) for i,t in enumerate(types)))]
-            if "drawing_scale" in fields:
-                value["drawing_scale"]="mm"
+            if "dimension_unit" in fields:
+                value["dimension_unit"]="mm"
         return mock_response(value, request["model"])
     hooks=aa.DetectionRegistryHooks(stream,aa.normalize_detection_visual_map_group_ids,
         aa.compile_detection_v5_semantic_facts,aa.compile_detection_v5_merge_edges,

@@ -16,8 +16,8 @@ def test_handoff(monkeypatch):
         calls.append((req["model"], list(fields)))
         if "sheets" in fields:
             result = {"sheets": [sheet(card())]}
-            if "drawing_scale" in fields:
-                result["drawing_scale"] = "mm"
+            if "dimension_unit" in fields:
+                result["dimension_unit"] = "mm"
         elif "object_hypotheses" in fields:
             result = {k: [] for k in fields}
         else:
@@ -71,11 +71,11 @@ def test_duplicate_receives_one_conditional_check(monkeypatch):
 @pytest.mark.parametrize("units", [False, True])
 def test_discovery_and_verification_share_three_tasks_without_prose(verify, units):
     prompt, schema, _ = contract(verify, units)
-    assert "## Three primary tasks" in prompt
-    assert "## Three conditional tasks" in prompt
+    assert all(part in prompt for part in ("[B] FIND ISLANDS", "[C] DETERMINE BOUNDARIES", "[D] CLASSIFY ISLANDS"))
+    assert "[F] EXCLUSIONS" in prompt and "[E] MODIFIERS" in prompt
     assert "visual_description" not in prompt + json.dumps(schema)
     assert "Describe each island" not in prompt
-    assert set(schema["$defs"]["island"]["required"]) == {"t", "core_bbox", "bbox", "cr", "ev"}
+    assert set(schema["$defs"]["island"]["required"]) == {"t", "core_bbox", "bbox"}
 
 
 def test_island_handoff_without_descriptions(monkeypatch):
@@ -109,8 +109,8 @@ def test_failed_delivery_identifies_both_attempts_without_recording_the_reply(mo
     def respond(client, **req):
         fields = req["output_config"]["format"]["schema"]["properties"]
         result = dict(sheets=[sheet(next(answers))])
-        if "drawing_scale" in fields:
-            result["drawing_scale"] = "unknown"
+        if "dimension_unit" in fields:
+            result["dimension_unit"] = "unknown"
         return mock_response(result, req["model"])
 
     monkeypatch.setattr(aa, "get_anthropic_client", lambda: object())
@@ -124,7 +124,7 @@ def test_failed_delivery_identifies_both_attempts_without_recording_the_reply(mo
         )
     raw = failure.value.usage_event["raw_usage"]
     assert raw["delivery_errors"] == [
-        dict(pages=[1], attempt=1, error="unknown evidence ID"),
+        dict(pages=[1], attempt=1, error="schema", rule="additionalProperties", path=["sheets", 0, "islands", 0]),
         dict(pages=[1], attempt=2, error="schema", rule="minItems",
              path=["sheets", 0, "islands", 0, "core_bbox"]),
     ]

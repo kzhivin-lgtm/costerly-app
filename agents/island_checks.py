@@ -6,13 +6,13 @@ from copy import deepcopy
 from itertools import combinations
 
 from agents.detection_page_fusion import center, inside, measurement, rectangle, union
-from agents.island_inventory import area, intersection, iou, role, validate
-from agents.island_geometry import refine
+from agents.island_inventory import area, intersection, iou, locate, role, validate
+from agents.island_geometry import protect_edges, refine
 
 FIELD = re.compile(
     r"(?i)\b(?:client|project|architect|designer|revision|sheet|scale|date|заказчик|дизайнер|лист|проект|масштаб|дата|подпись|לקוח|תאריך|פרויקט|גיליון|אדריכל)\b"
 )
-DUPLICATE_IOU = 0.80
+DUPLICATE_IOU = 0.97
 REASONS = frozenset("missing merged split duplicate clipped classification association".split())
 
 
@@ -120,30 +120,41 @@ def unresolved_labels(ink, page, views):
 
 
 def _duplicate(a, b):
-    overlap = iou(a["core_bbox"], b["core_bbox"])
-    if overlap < DUPLICATE_IOU:
-        return False
-    if set(a["ev"]) & set(b["ev"]) or set(a["cr"]) & set(b["cr"]):
-        return True
-    return overlap > .97 and a["t"] == b["t"] and not (a["ev"] and b["ev"] or a["cr"] and b["cr"])
+    # Shared readings now follow geometry and cannot independently prove a duplicate.
+    return a["t"] == b["t"] and iou(a["core_bbox"], b["core_bbox"]) > DUPLICATE_IOU
 
 
-def _covered_container(candidate, cards, ink):
-    """A PDF raster may be a backdrop. Keep the missing check for unexplained ink."""
+def _covered_container(candidate, cards, ink, signals=()):
+    """None for a simple region, otherwise check the uncovered PDF raster."""
     if not any(kind == "pdf" for kind, _ in candidate.get("sources", ())):
-        return False
+        return None
     b = candidate["box"]
     children = [v["bbox"] for v in cards if inside(center(v["core_bbox"]), b)]
     if len(children) < 2:
-        return False
+        return None
     rest = sample(ink,b).copy()
     for x,y,u,d in children:
         rest[max(0,y-b[1]):max(0,d-b[1]),max(0,x-b[0]):max(0,u-b[0])] = 0
-    return not rest.any()
+    if not rest.any():
+        return True
+    import cv2
+
+    # Ignore specks left along raster edges. A connected shape in a gap
+    # must still be reviewed even if the model didn't mention the backdrop.
+    contours, _ = cv2.findContours(rest, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    for contour in contours:
+        x, y, w, h = cv2.boundingRect(contour)
+        if min(w, h) < 4:
+            continue
+        point = (b[0] + x + w / 2, b[1] + y + h / 2)
+        if not any(reason in {"association", "clipped"} and inside(point, box)
+                   for reason, box, _, _ in signals):
+            return False
+    return True
 
 
-def inspect_sheet(sheet, page, frames, image, *, check_only=False):
-    missing = validate(sheet, page, frames, correction=check_only)
+def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, input_size=None):
+    validate(sheet, page, frames, correction=check_only)
     cards = sheet["islands"]
     ev = {r["id"]: r for r in page["ev"]}
     candidates = {k: v["box"] for k, v in page["cr"].items()}
@@ -156,10 +167,22 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False):
         assert reason in REASONS
         signals.append((reason, tuple(b), set(indices), set(refs)))
 
-    for ref in missing:
+    claimed = {k for v in cards for k in v["cr"]}
+    disputed = set()
+    kept = []
+    for row in sheet["excluded"]:
+        ref = row["region_id"]
+        if ref in claimed:
+            if issues is not None:
+                issues.append(dict(p=page["p"], cr=ref, reason="covered_and_excluded"))
+            disputed.add(ref)
+        else:
+            kept.append(row)
+    sheet["excluded"] = kept
+    for ref in validate(sheet, page, frames):
         issue("missing", candidates[ref], refs=[ref])
     for row in sheet["excluded"]:
-        ref = row["cr"]
+        ref = row["region_id"]
         b = candidates[ref]
         tile = sample(ink, b)
         if (
@@ -190,22 +213,12 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False):
             linked[r].append(i)
         if (
             card["t"] == "title_block"
-            and not card.get("kv")
             and not any(inside(center(x), b) for x in fields)
             and outside
         ):
             issue("classification", b, [i])
         if role(card) == "Product View" and sum(inside(center(x), c) for x in fields) >= 3:
             issue("classification", b, [i])
-        if parent := card.get("detail_parent"):
-            if parent["p"] == sheet["p"]:
-                owners = [
-                    j
-                    for j, u in enumerate(cards)
-                    if j != i and intersection(parent["area"], u["core_bbox"]) == area(parent["area"])
-                ]
-                if len(owners) > 1:
-                    issue("association", parent["area"], [i, *owners])
         if intersection(c, b) < area(c):
             outer = union([c, b])
             if intersection(c, b):
@@ -243,7 +256,9 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False):
         if not q:
             continue
         indices = linked[r["id"]]
-        if len(indices) > 1 and measurement(r["text"]):
+        if len(indices) > 1 and measurement(r["text"]) and not any(
+            intersection(cards[i]["bbox"], q) == area(q) for i in indices
+        ):
             issue("association", q, indices)
         if len(indices) == 1:
             i = indices[0]
@@ -267,11 +282,14 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False):
             )
         ]
         # The endpoints of a dimension line can both lie outside its label.
+        # A partial overlap of a number and a view is itself a clipping signal.
         import cv2
 
         x, y, u, v = map(round, q)
-        if close and any(
-            cv2.clipLine((x, y, u - x + 1, v - y + 1), tuple(s[:2]), tuple(s[2:]))[0] for s in segments
+        if close and (
+            any(intersection(q, cards[i]["bbox"]) for i in close)
+            or any(cv2.clipLine((x, y, u - x + 1, v - y + 1), tuple(s[:2]), tuple(s[2:]))[0]
+                   for s in segments)
         ):
             issue("association" if len(close) > 1 else "clipped", q, close)
     for (i, u), (j, v) in combinations(enumerate(cards), 2):
@@ -286,6 +304,14 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False):
             and continuing(segments, a, b)
         ):
             issue("split", union([a, b]), [i, j])
+    # A number already covered by a local conflict must not trigger a second
+    # verification of the entire background image.
+    for ref in sorted(claimed):
+        covered = _covered_container(page["cr"][ref], cards, ink, signals)
+        if covered is False or (ref in disputed and covered is None):
+            issue("missing", candidates[ref], refs=[ref])
+    if not signals:
+        repairs.extend(protect_edges(cards, gray, input_size))
     return signals, repairs, unresolved_labels(ink, page, cards)
 
 
@@ -312,7 +338,7 @@ def zones(sheet, page, signals):
         scope = {
             "p": page["p"],
             "islands": [sheet["islands"][i] for i in indices],
-            "excluded": [x for x in sheet["excluded"] if x["cr"] in g["refs"]],
+            "excluded": [x for x in sheet["excluded"] if x["region_id"] in g["refs"]],
         }
         # A conflicting exclusion may concern a region shared by several valid islands.
         # Supply their locations as read-only context without extending the edit scope.
@@ -350,6 +376,7 @@ def checked_patch(answer, target, page, frames, outside):
     local = dict(page, cr={k: page["cr"][k] for k in target["cr"]}, ev=target["evidence"])
     validate(patch, local, frames, correction=True)
     after = patch["islands"]
+    locate(after, page)
     retained = [v for i, v in enumerate(before, 1) if i not in removed]
     if len(after) < len(retained):
         raise ValueError("island removed without explanation")
@@ -361,7 +388,7 @@ def checked_patch(answer, target, page, frames, outside):
             raise ValueError("correction loses original location")
     if {r for v in before for r in v["ev"]} - {r for v in after for r in v["ev"]}:
         raise ValueError("correction loses linked evidence")
-    if {r["cr"] for r in patch["excluded"]} & {r for v in outside for r in v["cr"]}:
+    if {r["region_id"] for r in patch["excluded"]} & {r for v in outside for r in v["cr"]}:
         raise ValueError("correction excludes shared candidate")
     for v in after:
         if not intersection(target["box"], v["core_bbox"]):
@@ -376,7 +403,7 @@ def apply_checks(sheet, page, frames, targets, answers, failures):
     by_zone = {answer["z"]: answer for answer in answers}
     kept = dict(enumerate(sheet["islands"]))
     extra = []
-    excluded = {row["cr"]: row for row in sheet["excluded"]}
+    excluded = {row["region_id"]: row for row in sheet["excluded"]}
     for target in targets:
         answer = by_zone.get(target["z"])
         if answer is None:  # Transport or schema failure was recorded by the caller.
@@ -388,7 +415,7 @@ def apply_checks(sheet, page, frames, targets, answers, failures):
                 if not target["indices"]:
                     for ref in target["cr"]:
                         if not any(ref in v["cr"] for v in sheet["islands"]):
-                            excluded.setdefault(ref, dict(cr=ref, why=answer["why"]))
+                            excluded.setdefault(ref, dict(region_id=ref, why=answer["why"]))
                 continue
             outside = [v for i, v in kept.items() if i not in target["indices"]] + extra
             patch = checked_patch(answer, target, page, frames, outside)
@@ -400,5 +427,5 @@ def apply_checks(sheet, page, frames, targets, answers, failures):
         for ref in target["cr"]:
             excluded.pop(ref, None)
         extra.extend(patch["islands"])
-        excluded.update((row["cr"], row) for row in patch["excluded"])
+        excluded.update((row["region_id"], row) for row in patch["excluded"])
     return dict(p=sheet["p"], islands=[*kept.values(), *extra], excluded=list(excluded.values()))

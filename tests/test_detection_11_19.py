@@ -30,8 +30,8 @@ def test_bounded_same_page_questions_keep_every_issued_pair(monkeypatch, count, 
             answer = dict(
                 sheets=[sheet(*(card(b=(10 + i * 40, 25, 42 + i * 40, 90)) for i in range(count)))]
             )
-            if "drawing_scale" in fields:
-                answer["drawing_scale"] = "mm"
+            if "dimension_unit" in fields:
+                answer["dimension_unit"] = "mm"
         elif "object_hypotheses" in fields:
             steps.append("group")
             answer = {k: [] for k in fields}

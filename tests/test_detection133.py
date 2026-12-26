@@ -62,7 +62,7 @@ def test_patch_must_still_enclose_a_linked_caption(monkeypatch):
                     "z": msg["zone"]["z"],
                     "action": "correction",
                     "why": "Duplicate",
-                    "patch": sheet(card(ev=["e1"])),
+                    "patch": sheet(card(bbox=[4, 2, 154, 120])),
                     "removed": [{"index": 2, "why": "One depiction"}],
                 }
             ]
@@ -70,7 +70,7 @@ def test_patch_must_still_enclose_a_linked_caption(monkeypatch):
 
     _, _, report = run(
         monkeypatch,
-        [{"sheets": [sheet(card(ev=["e1"]), card())]}, reply],
+        [{"sheets": [sheet(card(bbox=[4, 2, 154, 120]), card())]}, reply],
         facts=[label],
     )
     assert not report["verification_failures"]
@@ -79,7 +79,7 @@ def test_patch_must_still_enclose_a_linked_caption(monkeypatch):
 
 
 def test_shared_heading_links_only_final_python_ids(monkeypatch):
-    doc = sheet(card(ev=["e1"]), card("side_elevation", (220, 20, 320, 120), ev=["e1"]))
+    doc = sheet(card(), card("side_elevation", (220, 20, 320, 120)))
     title = reading("h", "# Views", (60, 2, 253, 17), fact_id="h")
     _, _, report = run(monkeypatch, [{"sheets": [doc]}], facts=[title])
     indexed = report["islands"]
@@ -267,34 +267,35 @@ def drawing(*boxes, fill="black"):
 
 @pytest.mark.parametrize("label", ["Section A", "45 mm", "חזית"])
 def test_single_caption_or_dimension_grows_without_ratio_cap(label):
-    v = card(b=(50, 100, 100, 180), ev=["0"])
+    v = card(b=(50, 100, 100, 180))
     cards, signals, _ = check(v, labels=[(label, (20, 66, 170, 94))])
     assert not signals and cards[0]["bbox"] == [20, 66, 170, 180]
     assert v["core_bbox"] == [50, 100, 100, 180]
 
 
 def test_ownership_survives_padding_overlap_and_ambiguous_claims_are_reviewed():
-    a = card("section", ev=["0"])
-    b = card("section", (184, 20, 270, 120), bbox=[120, 20, 270, 120])
+    a = card("section", bbox=[20, 20, 158, 120])
+    b = card("section", (184, 20, 270, 120), bbox=[155, 20, 270, 120])
     labels = [("45mm", (117, 50, 191, 80))]
     _, signals, _ = check(a, b, labels=labels, data=drawing((127, 53, 174, 78)))
     assert not signals and a["bbox"][2] == 191 and b["bbox"][0] > 174
-    b["ev"] = ["0"]
+    a["bbox"][2] = 160
+    b["bbox"][0] = 150
     assert "association" in check(a, b, labels=labels)[1]
 
 
-def test_unexplained_distant_link_needs_review_but_leader_reaches_full_label():
+def test_distant_value_is_unassigned_unless_a_leader_reaches_the_label():
     labels = [("120", (295, 155, 345, 181))]
-    v = card(ev=["0"])
-    assert "association" in check(v, labels=labels)[1]
+    v = card()
+    assert not check(v, labels=labels)[1] and not v["ev"]
     assert v["bbox"] == v["core_bbox"]
     assert not check(v, labels=labels, vectors=[[70, 90, 303, 168]])[1]
     assert v["bbox"] == [20, 20, 345, 181]
 
 
 def test_local_and_shared_headings_are_distinct():
-    a = card(ev=["0", "1"])
-    b = card("side_elevation", (180, 20, 280, 120), ev=["0"])
+    a = card()
+    b = card("side_elevation", (180, 20, 280, 120))
     labels = [("Group A", (20, 1, 280, 12)), ("Front", (20, 13, 96, 19))]
     cards, signals, _ = check(a, b, labels=labels, titles=["0", "1"])
     assert not signals and len(cards) == 3
@@ -303,8 +304,8 @@ def test_local_and_shared_headings_are_distinct():
 
 
 def test_independent_captions_of_two_samples_are_not_a_shared_heading():
-    a = card("material_sample", (10, 50, 108, 115), ev=["0", "1"])
-    b = card("material_sample", (150, 50, 248, 115), ev=["2", "3"])
+    a = card("material_sample", (10, 50, 108, 115))
+    b = card("material_sample", (150, 50, 248, 115))
     labels = [
         ("Oak", (10, 30, 62, 48)),
         ("100-A", (10, 125, 78, 141)),
@@ -315,14 +316,14 @@ def test_independent_captions_of_two_samples_are_not_a_shared_heading():
     assert not signals and len(cards) == 2 and [v["bbox"][1] for v in cards] == [30, 30]
 
 
-def test_overlapping_cores_are_valid_even_at_high_iou_with_distinct_evidence():
-    a = card(ev=["0"])
-    b = card(b=(21, 21, 121, 121), ev=["1"])
+def test_overlapping_cores_are_valid_even_when_they_share_readings():
+    a = card()
+    b = card(b=(21, 21, 121, 121))
     assert not check(a, b, labels=[("A", (25, 25, 55, 45)), ("B", (69, 68, 95, 90))])[1]
 
 
 def test_remove_dimension_band_but_preserve_detached_base_and_whole_bbox():
-    v = card(b=(40, 30, 240, 200), ev=["0"])
+    v = card(b=(40, 30, 240, 200))
     data = drawing((40, 30, 239, 108), (40, 135, 239, 153), (113, 175, 149, 189))
     _, signals, _ = check(v, labels=[("200", (109, 172, 154, 194))], data=data)
     assert not signals and v["core_bbox"] == [40, 30, 240, 156]
@@ -330,7 +331,7 @@ def test_remove_dimension_band_but_preserve_detached_base_and_whole_bbox():
 
 
 def test_no_trimming_a_drawing_without_a_separator():
-    v = card(ev=["0"])
+    v = card()
     check(v, labels=[("50", (42, 101, 81, 116))], data=drawing((20, 20, 120, 120)))
     assert v["core_bbox"] == v["bbox"]
 
@@ -338,18 +339,18 @@ def test_no_trimming_a_drawing_without_a_separator():
 def test_ink_on_label_edge_adds_margin_but_respects_adjacent_core():
     labels = [("Oak", (50, 150, 110, 180))]
     data = drawing((55, 155, 109, 179))
-    owner = card("material_sample", (40, 40, 100, 145), ev=["0"])
+    owner = card("material_sample", (40, 40, 100, 145))
     adjacent = card("material_sample", (111, 145, 179, 195))
     check(owner, adjacent, labels=labels, data=data)
     assert owner["bbox"] == [40, 40, 110, 183]
-    alone = card("material_sample", (40, 40, 100, 145), ev=["0"])
+    alone = card("material_sample", (40, 40, 100, 145))
     check(alone, labels=labels, data=data)
     assert alone["bbox"] == [40, 40, 113, 183]
 
 
 def test_extra_title_padding_cannot_pull_in_the_last_character_of_an_adjacent_value():
-    left = card("section", ev=["0"])
-    right = card("section", (195, 66, 283, 195), bbox=[125, 25, 286, 195], ev=["1"])
+    left = card("section", bbox=[20, 20, 164, 120])
+    right = card("section", (195, 66, 283, 195), bbox=[160, 25, 286, 195])
     labels = [("35 mm", (116, 71, 198, 108)), ("Other view", (182, 24, 286, 55))]
     data = drawing((128, 82, 146, 105), (166, 82, 180, 105), (182, 28, 245, 48))
     check(left, right, labels=labels, data=data)
@@ -370,7 +371,7 @@ def test_dimension_band_in_any_orientation(turns):
     for rect in [(40, 30, 240, 109), (40, 135, 240, 154), (113, 175, 150, 190)]:
         x, y, u, v = rotate(rect)
         boxes.append((x, y, u - 1, v - 1))
-    view = card(b=rotate((40, 30, 240, 200)), ev=["0"])
+    view = card(b=rotate((40, 30, 240, 200)))
     check(view, labels=[("200", rotate((109, 172, 154, 194)))], data=drawing(*boxes))
     assert view["core_bbox"] == rotate((40, 30, 240, 156))
 
@@ -385,9 +386,10 @@ def test_low_contrast_render_edges_and_competing_neighbor():
     assert b["core_bbox"] == [64, 66, 237, 201]
 
 
-def test_container_does_not_suppress_a_missing_drawing():
+@pytest.mark.parametrize("excluded", [[], [{"region_id": "b", "why": "Whole raster"}]])
+def test_container_does_not_suppress_a_missing_drawing(excluded):
     cr = {"b": {"box": (0, 0, 390, 260), "sources": [["pdf", "backdrop"]]}}
-    options = {"cr": cr, "excluded": [{"cr": "b", "why": "Whole raster"}]}
+    options = {"cr": cr, "excluded": excluded}
     boxes = [(25, 25, 110, 115), (185, 25, 258, 115)]
     a, b = card(), card("diagram", (180, 20, 270, 120))
     assert not check(a, b, **options, data=drawing(*boxes))[1]
@@ -398,7 +400,7 @@ def test_container_does_not_suppress_a_missing_drawing():
 
 
 def test_hidden_native_label_does_not_expand_title_block_along_page_border():
-    v = card("title_block", (190, 208, 385, 282), ev=["0"])
+    v = card("title_block", (190, 208, 385, 282))
     labels = [("hidden", (10, 270, 70, 290))]
     check(v, labels=labels, native=["0"], vectors=[[10, 280, 251, 280]])
     assert v["ev"] == [] and v["bbox"] == v["core_bbox"]

@@ -1,4 +1,4 @@
-"""Detection 13.3. Page-scoped references and the shared island contract."""
+"""Detection 13.3.1. Page-scoped references and the shared island contract."""
 
 import json
 from collections import defaultdict
@@ -8,7 +8,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from agents.detection_observations import combine
-from agents.detection_page_fusion import rectangle, valid
+from agents.detection_page_fusion import center, inside, rectangle, valid
 
 ROOT = Path(__file__).parent
 PRODUCT = frozenset(
@@ -34,21 +34,19 @@ def contract(verification=False, units=False):
     name = "island_verification" if verification else "island_discovery"
     schema = json.loads((ROOT / "schemas" / (name + ".json")).read_text())
     approved = (ROOT / "prompts" / "detection_discovery.md").read_text().strip()
+    prompt, unit_rule = approved.split("[H] DOCUMENT UNIT")
+    approved = prompt.strip()
     if verification:
         schema["$defs"] = contract()[1]["$defs"]
-        # Share the exact definitions, not the initial task or its response instructions.
-        rules = approved.removeprefix("# DISCOVERY").split("## Final check")[0]
-        approved = (
-            rules.strip()
-            + "\n\n"
-            + (ROOT / "prompts" / "detection_island_verification.md").read_text().strip()
-        )
+        # Keep geometry, type and exclusion rules. The response is a decision per zone.
+        rules = approved[approved.index("[B] FIND ISLANDS"):approved.index("[G] FINAL CHECK")]
+        approved = rules.strip() + "\n\n" + (
+            ROOT / "prompts" / "detection_island_verification.md"
+        ).read_text().strip()
     elif units:
-        schema["properties"]["drawing_scale"] = {"type": "string", "enum": ["mm", "cm", "m", "unknown"]}
-        schema["required"].append("drawing_scale")
-        approved += (
-            "\nFor drawing_scale, give the printed dimension unit only if supported. Otherwise use unknown."
-        )
+        schema["properties"]["dimension_unit"] = {"type": "string", "enum": ["mm", "cm", "m", "unknown"]}
+        schema["required"].append("dimension_unit")
+        approved += "\n\n[H] DOCUMENT UNIT" + unit_rule
     Draft202012Validator.check_schema(schema)
     return approved, schema, Draft202012Validator(schema)
 
@@ -66,23 +64,14 @@ def build_pages(package, facts, regions, frames):
         n: dict(p=n, size=dimensions(f), ev=readings.get(n, []), cr={}, vectors=[])
         for n, f in frames.items()
     }
-    # Local metadata is never part of the model schema or the geometry contract.
-    origins = defaultdict(dict)
+    titles = defaultdict(set)
     for row in ev.get("text_blocks", ()):
-        if row.get("source") == "native_pdf_text" or row.get("block_type") == "title":
-            kind = "titles" if row.get("block_type") == "title" else "native"
-            origins[row["page_number"]][valid(row.get("bbox"))] = kind
-    corrected = {
-        pc["page_number"]: {k for r in pc.get("selection", {}).get("substitutions", ())
-                            if "observation" in r for k in r["winners"]}
-        for pc in ev.get("page_comparison", ())
-    }
+        if row.get("block_type") == "title":
+            titles[row["page_number"]].add(valid(row.get("bbox")))
     for n, page in pages.items():
-        for r in page["ev"]:
-            if r["box"] and (kind := origins[n].get(r["box"])):
-                page.setdefault(kind, set()).add(r["id"])
-            if corrected.get(n, set()).intersection(r["refs"]):
-                page.setdefault("replacements", set()).add(r["id"])
+        page["titles"] = {
+            r["id"] for r in page["ev"] if r["box"] and r["box"] in titles[n]
+        }
 
     def add(n, b, kind, source):
         if n not in pages or not b:
@@ -100,6 +89,7 @@ def build_pages(package, facts, regions, frames):
     for i, r in enumerate(ev.get("vector_line_segments", ())):
         n = r.get("page_number")
         if n in pages and r.get("start") and r.get("end"):
+            pages[n].setdefault("vector_ids", []).append(i)
             pages[n]["vectors"].append([round(r[k][axis]) for k in ("start", "end") for axis in ("x", "y")])
     return pages
 
@@ -133,46 +123,80 @@ def contain(box, w, h):
         raise ValueError("island rectangle outside the source frame")
 
 
+def graphic_refs(island, page):
+    """A region may enclose multiple views, or be a fragment of one."""
+    b = island["bbox"]
+    c = island["core_bbox"]
+    for key, candidate in page["cr"].items():
+        q = candidate["box"]
+        if intersection(q, b) and (inside(center(q), b) or inside(center(c), q)):
+            yield key
+
+
+def locate(cards, page, *, final=False):
+    """Internal references in source pixels. Never sent as model assignments."""
+    for v in cards:
+        b = v["bbox"]
+        for key in ("edge_readings", "edge_regions", "vector_indices"):
+            v.pop(key, None)
+        v["ev"] = []
+        v["cr"] = list(graphic_refs(v, page))
+        edges = []
+        for r in page["ev"]:
+            q = r["box"]
+            if not q or not (overlap := intersection(b, q)):
+                continue
+            if inside(center(q), b):
+                v["ev"].append(r["id"])
+            if overlap < area(q):
+                edges.append(r["id"])
+        if final:
+            # Preserve the full records across boundaries, including shared sources.
+            if edges:
+                v["edge_readings"] = edges
+            boundary = [k for k, r in page["cr"].items()
+                        if 0 < intersection(b, r["box"]) < area(r["box"])]
+            if boundary:
+                v["edge_regions"] = boundary
+            if page.get("vectors"):
+                import cv2
+
+                x, y, u, d = b
+                window = (x, y, u - x + 1, d - y + 1)
+                v["vector_indices"] = [
+                    page["vector_ids"][j] for j, s in enumerate(page["vectors"])
+                    if cv2.clipLine(window, tuple(s[:2]), tuple(s[2:]))[0]
+                ]
+
+
+def reply_sheet(sheet):
+    """Project the Python inventory back onto the closed correction schema."""
+    return dict(p=sheet["p"], excluded=sheet["excluded"], islands=[
+        {k: v[k] for k in ("t", "core_bbox", "bbox", "mods") if k in v}
+        for v in sheet["islands"]
+    ])
+
+
 def reconcile_candidates(sheet, page):
-    """Isolate faulty graphic references before validating the rest of the sheet."""
+    """Isolate bad exclusions. Determine geometric coverage after projection."""
     issued = page["cr"]
     issues = []
-    claimed = set()
 
     def record(reason, ref=None):
-        # Never log arbitrary provider strings as IDs.
         issues.append(dict(p=page["p"], reason=reason, **({"cr": ref} if ref in issued else {})))
 
-    if isinstance(sheet.get("islands"), list):
-        for island in sheet["islands"]:
-            if not isinstance(island, dict) or not isinstance(island.get("cr"), list):
-                continue  # The schema reports structural errors.
-            refs = {}
-            for ref in island["cr"]:
-                if not isinstance(ref, str) or ref not in issued:
-                    record("unknown_candidate_link")
-                elif ref in refs:
-                    record("duplicate_candidate_link", ref)
-                else:
-                    refs[ref] = None
-            island["cr"] = list(refs)
-            claimed.update(refs)
     if not isinstance(sheet.get("excluded"), list):
         return issues
+    if any(isinstance(row, dict) and set(row) - {"region_id", "why"} for row in sheet["excluded"]):
+        return issues  # Unknown output fields must fail the closed schema.
     reasons = defaultdict(set)
-    disputed = set()
     for row in sheet["excluded"]:
-        ref = row.get("cr") if isinstance(row, dict) else None
+        ref = row.get("region_id") if isinstance(row, dict) else None
         if not isinstance(ref, str) or ref not in issued:
             record("unknown_exclusion")
             continue
-        if ref in claimed:
-            if ref not in disputed:
-                record("covered_and_excluded", ref)
-                disputed.add(ref)
-            continue
         why = row.get("why")
-        if not isinstance(why, str) or not why.strip() or set(row) != {"cr", "why"}:
+        if not isinstance(why, str) or not why.strip() or set(row) != {"region_id", "why"}:
             record("invalid_exclusion", ref)
             continue
         reason = why.strip()
@@ -184,7 +208,7 @@ def reconcile_candidates(sheet, page):
         if len(options) > 1:
             record("conflicting_exclusions", ref)
         else:
-            sheet["excluded"].append(dict(cr=ref, why=next(iter(options))))
+            sheet["excluded"].append(dict(region_id=ref, why=next(iter(options))))
     return issues
 
 
@@ -192,39 +216,19 @@ def validate(sheet, page, frames, *, correction=False):
     """Check after transport, including constraints omitted from the provider grammar."""
     if sheet["p"] != page["p"]:
         raise ValueError("foreign page")
-    ids = {r["id"]: r for r in page["ev"]}
     claimed = set()
     w, h = page["size"]
     for island in sheet["islands"]:
-        if not set(island["ev"]) <= ids.keys():
-            raise ValueError("unknown evidence ID")
-        if "kv" in island and island["t"] != "title_block":
-            raise ValueError("fields outside title block")
-        for key, val in island.get("kv", ()):
-            if key == val or key not in ids or val not in ids:
-                raise ValueError("unknown stamp field")
-            for ref in (key, val):
-                if ref not in island["ev"]:
-                    island["ev"].append(ref)
-        if proof := island.get("detail_parent"):
-            if (
-                "detail" not in island.get("mods", [])
-                or proof["p"] not in frames
-                or not proof["feature"].strip()
-                or not proof["adds"].strip()
-            ):
-                raise ValueError("invalid detail evidence")
-            contain(proof["area"], *dimensions(frames[proof["p"]]))
         for k in ("core_bbox", "bbox"):
             contain(island[k], w, h)
         if correction and intersection(island["bbox"], island["core_bbox"]) != area(island["core_bbox"]):
             raise ValueError("correction clips the core")
-        claimed.update(island["cr"])
-    excluded = [x["cr"] for x in sheet["excluded"]]
+        claimed.update(graphic_refs(island, page))
+    excluded = [x["region_id"] for x in sheet["excluded"]]
     excluded_ids = set(excluded)
     if len(excluded_ids) != len(excluded):
         raise ValueError("duplicate candidate exclusion")
-    if claimed & excluded_ids:
+    if correction and claimed & excluded_ids:
         raise ValueError("candidate both covered and excluded")
     if not (claimed | excluded_ids) <= page["cr"].keys():
         raise ValueError("unknown candidate ID")
@@ -243,33 +247,10 @@ def issue_ids(sheets, pages=None):
 
         def order(v):
             x, y, u, b = v["core_bbox"]
-            return y, x, b, u, v["t"], sorted(v["ev"]), sorted(v["cr"]), v["bbox"], sorted(v.get("mods", []))
+            return y, x, b, u, v["t"], v["bbox"], sorted(v.get("mods", []))
 
         for i, v in enumerate(sorted(sheet["islands"], key=order), 1):
             indexed[f"sheet-{sheet['p']}-view-{i}"] = dict(v, p=sheet["p"], role=role(v))
-    for gid, view in indexed.items():
-        proof = view.pop("detail_parent", None)
-        if not proof:
-            continue
-        parents = [
-            key
-            for key, other in indexed.items()
-            if key != gid
-            and other["p"] == proof["p"]
-            and intersection(other["core_bbox"], proof["area"]) == area(proof["area"])
-        ]
-        if len(parents) == 1:
-            view["detail_parent"] = parents[0]
-    cyclic = set()
-    for gid in indexed:
-        path = []
-        while gid and gid not in path:
-            path.append(gid)
-            gid = indexed[gid].get("detail_parent")
-        if gid:
-            cyclic.update(path[path.index(gid) :])
-    for gid in cyclic:
-        indexed[gid].pop("detail_parent")
     for view in indexed.values():
         if view["t"] != "heading" or not pages:
             continue
@@ -340,7 +321,7 @@ def registry_projection(sheets, pages, indexed):
         coverage.append(dict(page_number=p, visual_group_ids=ids))
     for s in sheets:
         for row in s["excluded"]:
-            for kind, ref in pages[s["p"]]["cr"][row["cr"]]["sources"]:
+            for kind, ref in pages[s["p"]]["cr"][row["region_id"]]["sources"]:
                 if kind != "pdf":
                     excluded.append(dict(candidate_region_id=ref, reason=row["why"]))
     return dict(

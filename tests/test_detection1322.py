@@ -70,7 +70,7 @@ def test_real_model_limits_and_roundtrip(size, high):
         assert abs(original - back) <= 0.5 * size[i % 2] / target[i % 2] + 0.5
 
 
-def test_multiple_frames_and_parent_page_in_both_directions(monkeypatch):
+def test_multiple_frames_and_independent_detail_coordinates(monkeypatch):
     frames = {1: dims(1000, 600), 2: dims(300, 1200)}
     replies = {
         "sheets": [
@@ -78,12 +78,6 @@ def test_multiple_frames_and_parent_page_in_both_directions(monkeypatch):
                 card(
                     b=(10, 10, 50, 40),
                     mods=["detail"],
-                    detail_parent={
-                        "p": 1,
-                        "area": [60, 40, 80, 70],
-                        "adds": "hinge detail",
-                        "feature": "hinge",
-                    },
                 ),
                 p=2,
             ),
@@ -104,12 +98,8 @@ def test_multiple_frames_and_parent_page_in_both_directions(monkeypatch):
     first, second = report["initial"]
     assert first["islands"][0]["core_bbox"] == [100, 50, 400, 375]
     v = second["islands"][0]
-    assert v["bbox"] == [30, 30, 150, 120] and v["detail_parent"]["area"] == [
-        150,
-        100,
-        200,
-        175,
-    ]
+    assert v["bbox"] == [30, 30, 150, 120]
+    assert v["mods"] == ["detail"] and "detail_parent" not in v
     assert len(calls) == 1 and len(report["islands"]) == 2
 
 
@@ -208,28 +198,21 @@ def test_verification_projects_whole_zone_and_restores_edits_only(monkeypatch, i
         assert corrected["core_bbox"] == v["core_bbox"]
 
 
-def test_authoritative_geometry_survives_noop_patch_and_cross_sheet_proof():
+def test_authoritative_geometry_survives_noop_patch_across_two_pages():
     maps = {
         1: PixelMap((3308, 2339), (1307, 924)),
         2: PixelMap((600, 1000), (120, 200)),
     }
-    item = card(
-        b=[92, 57, 873, 580],
-        mods=["detail"],
-        detail_parent={
-            "p": 2,
-            "area": [113, 331, 135, 550],
-            "feature": "A",
-            "adds": "B",
-        },
-    )
-    data = sheet(item)
-    prompt = project_sheet(data, maps, to_page=False)
-    assert prompt["islands"][0]["detail_parent"]["area"] == [23, 66, 27, 110]
-    assert project_sheet(prompt, maps, to_page=True, retained=[item]) == data
-    prompt["islands"][0]["detail_parent"]["area"][2] = 121
-    with pytest.raises(ValueError, match="outside"):
-        project_sheet(prompt, maps, to_page=True)
+    for p, box, invalid in [(1, [92, 57, 873, 580], 1308), (2, [113, 331, 135, 550], 121)]:
+        item = card(b=box, mods=["detail"])
+        data = sheet(item, p=p)
+        prompt = project_sheet(data, maps, to_page=False)
+        if p == 2:
+            assert prompt["islands"][0]["bbox"] == [23, 66, 27, 110]
+        assert project_sheet(prompt, maps, to_page=True, retained=[item]) == data
+        prompt["islands"][0]["bbox"][2] = invalid
+        with pytest.raises(ValueError, match="outside"):
+            project_sheet(prompt, maps, to_page=True)
 
 
 def test_three_ocr_sources_and_reread_match_without_double_scaling(
@@ -426,8 +409,8 @@ def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
         if "sheets" in fields:
             assert decode(req["messages"][0]["content"][0])["size"] == [400, 300]
             result = {"sheets": [sheet(card(b=(40, 60, 260, 240)))]}
-            if "drawing_scale" in fields:
-                result["drawing_scale"] = "mm"
+            if "dimension_unit" in fields:
+                result["dimension_unit"] = "mm"
         else:
             assert "object_hypotheses" in fields
             result = {k: [] for k in fields}

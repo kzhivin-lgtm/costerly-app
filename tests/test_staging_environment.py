@@ -57,7 +57,7 @@ def shared(qa):
 def test_shared_database_separate_server(shared):
     env, commit = staging.server_environment(shared)
     assert commit == SHA and env["COSTERLY_PUBLIC_URL"] == staging.PUBLIC + "/"
-    assert env["COSTERLY_DETECTION_VERSION"] == "13.3"
+    assert env["COSTERLY_DETECTION_VERSION"] == "13.3.1"
     assert env["COMPANY_AUTH_ENABLED"] == "true"
     for name in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"):
         assert env[name] == shared["SHARED_" + name]

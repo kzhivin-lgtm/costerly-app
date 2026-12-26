@@ -11,8 +11,8 @@ def test_shared_prompt_and_schema(verify,units):
     prompt,schema,_=contract(verify,units)
     for t in schema["$defs"]["island"]["properties"]["t"]["enum"]:
         assert t in prompt
-    assert all(word in prompt for word in ("island","core_bbox","bbox","detail_parent","unknown","excluded"))
-    assert set(schema["properties"])==({"checks"} if verify else ({"sheets","drawing_scale"} if units else {"sheets"}))
+    assert all(word in prompt for word in ("island","core_bbox","bbox","region_id","unknown","excluded"))
+    assert set(schema["properties"])==({"checks"} if verify else ({"sheets","dimension_unit"} if units else {"sheets"}))
     Draft202012Validator.check_schema(strip_schema_for_claude(schema))
 
 

@@ -331,19 +331,18 @@ unit-тестов и 12 отдельных проверок стенда. Вкл
 Приёмка требует проверить, что публикация тестового коммита и действия тестового
 аккаунта не меняют рабочую сборку, данные, авторизацию и события партнёров.
 
-### Detection 13.3, OCR transfer and island boundaries
+### Detection 13.3 and 13.3.1, OCR transfer and island boundaries
 
-**P1, active, owner decision 26 Dec.** Local candidate on 13.2.2
+**P1, active, owner run evaluated 26 Dec.** Detection 13.3 on 13.2.2
 `e25437d`. Keep all five input sources. Use Haiku 5.5 for Claude calls
 throughout Detection, including conditional review, Membership and its
 follow-ups, retries, Naming and Document Identity. Keep Calculation and
 Membership grouping rules unchanged. No ADA branch or Sonnet fallback.
 Revisit a general solution only if benchmarks warrant it.
 
-Owner approved 13.3 for isolated staging only on 26 Dec. Verify both
-release gates, the public staging shell and the staging server revision.
-The owner will rerun the TV unit. Compare OCR completeness, islands and
-stage timings with run `6423134d`. No production approval or permission
+Owner approved 13.3 for isolated staging only on 26 Dec.
+Owner TV unit run `1eedb62f` was compared with `6423134d` on the identical
+PDF. No production approval or permission
 for agent-initiated paid inference. **Deferred** by
 the owner, comparisons with 11.21 until the model choice is controlled.
 After approval, compare fresh owner runs on this sheet and other layouts
@@ -359,9 +358,112 @@ corrupt paragraph. No replacement links or extra islands were supplied
 by the fixture. Provider responses downstream were mocked. Detection Gate
 checked all 32 blocks against staging. 18 block revisions changed,
 including blocks that share code. Its 542 offline tests passed. The
-separate, overlapping application suite passed 4,100 unit tests. Browser
-and staging checks remain pending. The project benchmark stores per-region
+separate, overlapping application suite passed 4,100 unit tests. The project benchmark stores per-region
 measurements in `benchmarks/detection/tv-unit/6423134d/local-13.3-metrics.json`.
+
+[verified] **Staging deployed, 26 Dec.** All 11 local browser suites
+passed on clean commit `cc01d79c7db43e4f4a213468d23be556da3a58f1`.
+Candidate Detection Gate 51939713020 and UI contract 51939713058 passed
+before the staging push. Staging had no enforced branch checks. Detection
+51941085654 and UI 51941085663 passed on staging. Cloudflare Pages QA
+160592124982 and Railway QA 8861081948 succeeded. The live staging shell
+and server revision matched the commit, the iframe pointed to staging Core
+and health returned ok twice. Build `labor-v14.3-detection-v13.3-b20261226102043-qa`.
+Main stayed at `fb86692b`. No agent-initiated model run.
+
+[verified] **Live TV benchmark, partial pass.** Compare the saved owner
+runs in `benchmarks/detection/tv-unit/1eedb62f/staging-13.3-metrics.json`.
+The offline replay below used a different Discovery response.
+
+- **Keep OCR selection and label expansion.** Both runs had five sources,
+  21/21 values entering Discovery, words on 22/22 raster lines (one list
+  dash differed), 24 stamp tokens, one raster and 17 vectors. The base
+  fact list improved from 15 to 17 drawing labels. Including supplementary
+  RapidOCR, saved observations improved from 16 to 17 because Rapid had
+  already preserved the plan 4000. Front 1600 replaced 0091. The two
+  incorrect stamp names and broken Russian paragraph disappeared.
+  All 17 labels fit the correct outer boxes, including the shelf 30 mm.
+- **Missed the goal, verify links and geometry before accepting.** Both
+  found nine graphical islands. Correct context increased from two to
+  three. The materials heading had no owner and the local heading rule
+  skips unlinked text. Correct text links rose from 19/22 to 21/22.
+  Haiku corrected floor_plan to top_view but preserved eight extra links
+  on the front (three side, five top) despite flagging the error.
+  [verified] This is a Discovery ev-list error. Registry projection drops
+  ev. In saved cycle facts SF00044–46 belong only to the side and
+  SF00047–51 only to the top. None belong to the front. The model's
+  extra references did trigger review. They do not demonstrate incorrect
+  downstream ownership. The whole-raster patch duplicated neighbors and
+  was rejected. Description
+  and stamp pointed to disjoint graphic candidates. The three projection
+  cores averaged 74.1% IoU vs 65.3%. Front omitted the detached slab and
+  top retained four external dimensions. Retest with this saved answer.
+- **P1, active, Detection 13.3.1, staging approved on 26 Dec.** Owner
+  approved the prompt, schema and all readers through selective rereading.
+  Deploy to the QA staging service only after the candidate gates pass.
+  Compare the next owner TV unit run with 13.3 at `cc01d79`, run
+  `1eedb62f`. Score OCR preservation, island boundaries and type accuracy.
+  Report stage timings separately. No production release or agent-run
+  inference. Membership and Document Identity remain deferred.
+  - **Keep.** Both replies use the same island fields (t, core_bbox,
+    bbox, optional mods). Python issues IDs and derives local coverage
+    after projection and correction. Merged OCR and candidate IDs are
+    inputs. Only explicit exclusions require region_id and why.
+    dimension_unit replaces drawing_scale only when Python needs a vote.
+    Keep detail as a modifier. Resolve parents later by Python ID. No
+    parent call or kv extraction here. The full stamp remains an island.
+    Revisit the separate fixed corner crop at Document Identity.
+  - **Keep.** A padded number can touch the wrong neighbour. Send the
+    local conflict for verification instead of expanding on that contact.
+    Do not count the same conflict again on a PDF backdrop. Separate
+    captions before looking for a dimension gutter. Preserve clipped
+    strokes at shared core and outer edges after rescaling. Recompute
+    missing readings after a correction. The existing Gate now maps
+    field paths to prompt rules, readers and tests. 16 of 32 blocks
+    revised (1.1, 3.1 through 3.8, 4.1 through 4.6, 5.1).
+  - **[verified] TV unit, run 1eedb62f.** Two fresh Haiku Discovery
+    calls on the same page with the saved 13.3 OCR. One fresh Haiku
+    verification for the disputed 30 mm between sections. Reused this
+    answer for the identical second verification request. Replayed both
+    through final local edge protection and reread selection. No new
+    OCR, grouping, Identity or Calculation calls. All five inputs present,
+    21/21 dimension positions, 22/22 lines by words (one missing dash),
+    24/24 stamp tokens, 17/17 vectors and the raster preserved. Zero
+    eligible reread crops. All 129 paired readings, directions and
+    corroboration matched the original. The publisher watermark remains
+    on the page outside the islands.
+  - **[verified] Keep on this case.** 12 initial islands each time.
+    Python recovered the shared materials heading. Both final outputs
+    matched 13/13 types and locations vs 12/13 on staging. The corrected
+    shelf includes 30 mm. All 17 drawing labels stayed inside their own
+    boxes, extra dimension references fell from eight to zero. Mean core
+    IoU on front, side and top rose from 74.1% to 96.3%. All cores matched
+    across the two replies. One diagram envelope varied by one pixel.
+    Four envelopes include 98.7% to 99.9% of their hand-marked reference
+    rectangles. No labelled dimension or caption was clipped in scoring.
+    Evidence under `benchmarks/detection/tv-unit/1eedb62f/` in
+    `local-13.3.1-metrics.json` and `tv-unit-13.3.1-overlay.png`.
+  - **[verified] Local checks.** Detection Gate against cc01d79 passed,
+    565 nested tests and two gate tests. Python release suite passed
+    4,101. Broad collection passed 5,015 with 11 failures reproduced
+    on the unmodified 13.3 source (UI, pricing, catalog and Estimation
+    handoff). Updated two obsolete Discovery test fixtures, including
+    the model-to-source pixel conversion. No browser or staging test.
+  - **P1, pending owner run on staging.** Retest on fresh OCR and
+    additional sheets before inferring repeatability across files. The single live
+    conflict check does not prove repeatability of verification.
+- **Pending proposal, check the measurement handoff.** Source-linked
+  structured measurements covered 13/17 printed drawing positions vs
+  12/17. Both builds omitted both approximate 350 labels and the 30 mm
+  and 200 mm section labels. Both classified street number 21 and sheet
+  117 as mm. Preserve these as text. No conclusion about pricing or grouping.
+- **Retest timing.** Server time 95.882 to 42.900 s, first render event
+  98.787 to 46.480 s from start. OCR 22.094 to 7.464 s including Rapid
+  wait 14.517 to 1.673 s. Discovery 11.629 to 9.285 s, both retried stamp
+  validation. Review 22.940 to 7.535 s (three zones to two). One run per
+  build cannot isolate model effects. No acceptance of repeatability yet.
+
+**Earlier offline replay only, same saved Discovery answer as 13.2.2**
 
 - Select the working transcript before issuing evidence IDs. Correctly
   linked words covered 22/22 raster lines, up from 19. One list dash still
@@ -573,8 +675,23 @@ On `3fdfdeb` the handoff collapses the roles to two classes, projects unknown
 and heading to text notes and omits the resolved parent. Verify the actual
 Membership request on redesign. A linked OCR reading can extend an island box.
 
-**P2, deferred to Document Identity.** Revisit title-block kv at that stage.
-Changing a saved field pair did not change the current Identity input.
+**P1, deferred by owner until Document Identity work begins.** At the
+start of that review, remind the owner of the TV unit stamp crop on
+island 12 in run 1eedb62f before making changes. In the 13.3.1 local
+replay the stamp is island 13. Discovery located the entire stamp.
+The separate corner crop omitted part of it. Keep this change out of
+13.3.1. At the Document Identity stage, give Document Identity the
+entire title-block crop and local OCR with page, position and island ID.
+Keep document context and fallback coverage if detection misses a stamp.
+Use the existing identity call. When a stamp is found, use its entire
+BBox instead of a fixed corner window. Check that image coordinate
+conversion preserves all four edges. The 32% by 36% corner heuristic
+dates to Detection 6.17 (2f4175a). [verified] On owner run 1eedb62f the
+fourth kv pair failed minItems, forcing Discovery to retry. Removing kv
+from saved islands left the current Identity text input identical. The
+fixed lower-right crop starts at about x=2250 on the 3308 px page and
+omits the designer and client labels and names. The overview and text
+remain available. Test the actual handoff before claiming improvement.
 Run `6423134d` retained correct native names but both identity table
 sources repeated the same two Mistral name errors. The accepted title
 block had no kv pairs. No downstream naming assessment.
@@ -2473,6 +2590,10 @@ annotations0; причина из GitHub не доступна. Pages14140203386
 check failed on e25437d (160556125377) and its parent (160522359088).
 GitHub supplied a build link and no diagnostic annotations. The cause is
 unknown. QA Pages, Railway QA and both release checks passed. Still deferred.
+[verified] On Detection 13.3 `cc01d79`, the separate costerly-app
+Workers checks 160587284865 and 160591719577 also failed without
+annotations. QA Pages, Railway QA and both release gates succeeded.
+Cause unknown. Independent Workers investigation remains deferred.
 [verified] При сверке 29 ноября 09:14UTC check141285530480 для638ab00e завершён
 failure, Pages и UI gate success. Для кандидата V4.1 dbaf688e также
 Workers check141311856141 failure при успешных Pages/UI gate; подробная причина

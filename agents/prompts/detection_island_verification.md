@@ -17,7 +17,7 @@ MISSING
 Check whether an independent depiction or information
 block was overlooked or incorrectly excluded.
 If read_only lists existing [type, core_bbox] pairs,
-the candidate was both linked and excluded. Check for
+these islands cannot be changed. Check for
 missing content without duplicating those islands.
 
 MERGED
@@ -41,8 +41,8 @@ Check whether the assigned type or modifiers
 contradict the visible content.
 
 ASSOCIATION
-Check whether annotations, labels, dimensions or
-details are linked to the correct island.
+Check whether ambiguous captions and dimensions are
+fully enclosed by the correct box. Overlap is allowed.
 
 ## 2. Evaluate the evidence
 
@@ -84,9 +84,9 @@ Keep surviving islands in their original order, then
 append new islands. For each original island removed
 or absorbed into another, include its one-based index
 in before.islands and a specific reason in removed.
-Preserve evidence IDs when combining islands.
-Account for every supplied candidate. Keep existing
-links unless visible evidence supports a change.
+Preserve visible content when combining islands.
+Account for each supplied candidate. Return only
+the type, both boxes and supported modifiers per island.
 
 Use the approved Discovery JSON structure.
 
@@ -98,7 +98,7 @@ Give one concise reason based on visible evidence.
 Return all boxes in full-page pixels at input.size.
 The second image is a zoom of crop_in_page at crop_size.
 Never return zoom-local coordinates.
-Use only supplied evidence and candidate IDs.
+Use supplied candidate IDs only for excluded[].region_id.
 
 Do not generate island IDs.
 Do not modify anything outside the supplied scope.

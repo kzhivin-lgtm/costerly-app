@@ -12,7 +12,7 @@ def test_same_entry_for_native_and_image_only_inputs(monkeypatch,count,text):
     package={"evidence":{"graphic_regions":regions}}
     facts=[dict(page_number=1,source="native_pdf_text",text=text,fact_id="original",bbox=None)] if text else []
     calls=[]
-    v=card(b=(0,0,350,100),cr=[f"c{i+1}" for i in range(count)])
+    v=card(b=(0,0,350,100))
     _,_,report=run(monkeypatch,[dict(sheets=[sheet(v)])],package=package,facts=facts,calls=calls)
     first,=calls
     assert first["model"]==CLAUDE_HAIKU_MODEL

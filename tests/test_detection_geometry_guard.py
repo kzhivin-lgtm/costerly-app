@@ -118,7 +118,7 @@ def test_every_reason_has_a_concrete_detector():
     cases = [
         (sheet(), dict(empty, cr={"c1": {"box": [30, 30, 80, 80]}})),
         (
-            sheet(card(cr=["a", "b"])),
+            sheet(card()),
             dict(
                 empty,
                 cr={"a": {"box": [20, 20, 55, 110]}, "b": {"box": [80, 20, 120, 110]}},
@@ -133,7 +133,7 @@ def test_every_reason_has_a_concrete_detector():
         (sheet(card(bbox=[200, 10, 320, 100])), empty),
         (sheet(card()), dict(empty, ev=evidence(("Client", 35), ("Дата", 51), ("פרויקט", 84)))),
         (
-            sheet(card(ev=["e1"]), card(b=(90, 20, 185, 130), ev=["e1"])),
+            sheet(card(b=(20, 20, 103, 120)), card(b=(99, 20, 185, 130))),
             dict(empty, ev=evidence(("120", 96))),
         ),
     ]

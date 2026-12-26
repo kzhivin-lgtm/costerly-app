@@ -18,8 +18,8 @@ from agents.detection_coordinates import (
     oriented_size,
     visual_tokens,
 )
-from agents.island_checks import apply_checks, inspect_sheet, linework, page_layers, zones
-from agents.island_geometry import refine
+from agents.island_checks import apply_checks, inspect_sheet, linework, page_layers, unresolved_labels, zones
+from agents.island_geometry import protect_edges, refine
 from agents.island_inventory import (
     area,
     build_pages,
@@ -27,8 +27,10 @@ from agents.island_inventory import (
     contract,
     intersection,
     issue_ids,
+    locate,
     pack,
     reconcile_candidates,
+    reply_sheet,
     registry_projection,
     validate,
     wire,
@@ -92,7 +94,7 @@ def plan(rows, overhead):
 
 
 def model_frames(pages, images, report, *, verify):
-    """Keep one transform per page and model, even for cross-page detail references."""
+    """Keep one transform per page for each model input size."""
     result = {}
     for p, page in pages.items():
         with Image.open(BytesIO(images[p - 1])) as image:
@@ -152,10 +154,6 @@ def project_sheet(sheet, maps, *, to_page, retained=()):
                 max(x + 1, min(r, u)),
                 max(y + 1, min(b, d)),
             ]
-        if proof := v.get("detail_parent"):
-            old = previous.get("detail_parent") or {}
-            original = old.get("area") if old.get("p") == proof["p"] else None
-            proof["area"] = convert(proof["p"], proof["area"], original)
     return projected
 
 
@@ -262,14 +260,26 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
                     ):
                         p = row["p"]
                         candidate_issues[p].extend(reconcile_candidates(row, pages[p]))
-            validator.validate(data)
-            if "drawing_scale" in data:
-                report["votes"].append(data["drawing_scale"])
+            invalid = set()
+            for exc in validator.iter_errors(data):
+                path = list(exc.absolute_path)
+                if len(path) < 2 or path[0] != "sheets" or len(requested) == 1:
+                    raise exc
+                bad = data["sheets"][path[1]]
+                p = bad.get("p") if isinstance(bad, dict) else None
+                if type(p) is not int or p not in requested:
+                    raise exc
+                if p not in invalid:
+                    errors.append(dict(pages=[p], attempt=attempt, error="schema",
+                                       rule=exc.validator, path=path))
+                    invalid.add(p)
             sheets = defaultdict(list)
             for s in data["sheets"]:
                 sheets[s["p"]].append(s)
             if not set(sheets) <= set(requested):
                 raise ValueError("foreign sheet")
+            if not invalid and "dimension_unit" in data:
+                report["votes"].append(data["dimension_unit"])
         except (ValueError, ValidationError) as exc:
             from agents.anthropic_adapter import ClaudeEmptyTextResponseError
 
@@ -289,6 +299,8 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
                 raise ValueError("Invalid Discovery answer on a repeated page") from exc
         else:
             for p in requested:
+                if p in invalid:
+                    continue
                 if len(sheets[p]) != 1:
                     reason = "duplicate sheet" if sheets[p] else "missing sheet"
                     errors.append(dict(pages=[p], attempt=attempt, error=reason))
@@ -330,11 +342,10 @@ def review(sheets, pages, images, frames, stream, report, stage):
     for s in sheets:
         p = s["p"]
         page = pages[p]
-        signals, fixes, missing = inspect_sheet(s, page, frames, images[p - 1])
-        for issue in report["candidate_issues"]:
-            if issue["p"] == p and issue["reason"] == "covered_and_excluded":
-                ref = issue["cr"]
-                signals.append(("missing", page["cr"][ref]["box"], set(), {ref}))
+        signals, fixes, missing = inspect_sheet(
+            s, page, frames, images[p - 1],
+            issues=report["candidate_issues"], input_size=report["pixel_frames"][p]["discovery"],
+        )
         report["repairs"].extend(dict(p=p, **fix) for fix in fixes)
         report["missing_readings"].extend(missing)
         for z in zones(s, page, signals):
@@ -349,7 +360,7 @@ def review(sheets, pages, images, frames, stream, report, stage):
             view = dict(
                 z,
                 box=transform.box(z["box"]),
-                before=project_sheet(z["before"], maps, to_page=False),
+                before=project_sheet(reply_sheet(z["before"]), maps, to_page=False),
             )
             if "read_only" in z:
                 view["read_only"] = [
@@ -386,13 +397,15 @@ def review(sheets, pages, images, frames, stream, report, stage):
     report["targets"] = [
         {k: v for k, v in target.items() if k != "evidence"} for target in targets
     ]
-    if not jobs:
-        return sheets
-    if stage:
+    if stage and jobs:
         stage("Island verification")
-    prompt, schema, validator = contract(True)
     answers = []
-    for batch in plan(jobs, len(prompt) + len(pack(schema))):
+    if jobs:
+        prompt, schema, validator = contract(True)
+        batches = plan(jobs, len(prompt) + len(pack(schema)))
+    else:
+        batches = ()
+    for batch in batches:
         try:
             reply = send(batch, stream, report, verify=True)
         except (anthropic.APIError, OSError, ValueError, RuntimeError) as exc:
@@ -460,10 +473,18 @@ def review(sheets, pages, images, frames, stream, report, stage):
             [r for r in answers if r["z"] in ids],
             report["verification_failures"],
         )
-        if changed["islands"] != s["islands"]:
+        if local:
             gray, ink = page_layers(images[p-1], pages[p]["size"])
-            fixes = refine(changed["islands"], pages[p], ink, pages[p]["vectors"] + linework(ink), gray)
+            fixes = []
+            input_size = report["pixel_frames"][p]["discovery"]
+            if reply_sheet(changed)["islands"] != reply_sheet(s)["islands"]:
+                fixes = refine(changed["islands"], pages[p], ink, pages[p]["vectors"] + linework(ink), gray)
+            fixes.extend(protect_edges(changed["islands"], gray, input_size))
             report["repairs"].extend(dict(p=p, **fix) for fix in fixes)
+            report["missing_readings"] = [
+                r for r in report["missing_readings"] if r["page_number"] != p
+            ]
+            report["missing_readings"].extend(unresolved_labels(ink, pages[p], changed["islands"]))
         report["unassigned_candidates"][p] = validate(changed, pages[p], frames)
         for v in changed["islands"]:
             if intersection(v["bbox"], v["core_bbox"]) != area(v["core_bbox"]):
@@ -501,9 +522,11 @@ def discover(package, facts, candidates, frames, images, stream, stage, units):
     except (ValueError, TimeoutError) as exc:
         exc.delivery_report = report
         raise
+    for sh in sheets:
+        locate(sh["islands"], pages[sh["p"]], final=True)
     ids = issue_ids(sheets, pages)
     report["islands"] = ids
-    report["sheets"] = sheets
+    report["sheets"] = [reply_sheet(s) for s in sheets]
     report["readings"] = {p: page["ev"] for p, page in pages.items()}
     report["candidates"] = {p: page["cr"] for p, page in pages.items()}
     payload, coverage = registry_projection(sheets, pages, ids)

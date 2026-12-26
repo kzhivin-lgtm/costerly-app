@@ -1177,29 +1177,6 @@ def extract_detection_document_dimension_unit_profile(
     }
 
 
-def format_detection_document_dimension_unit_profile(
-    profile: dict[str, Any],
-) -> str:
-    """Give Registry a short deterministic unit fact, never a new decision."""
-    unit = str(profile.get("unit") or "unknown")
-    status = str(profile.get("status") or "unknown")
-    pages = ", ".join(str(page) for page in profile.get("evidence_pages") or [])
-    if document_scale.request_scale(profile):
-        return ("DOCUMENT DIMENSION UNIT PROFILE: ambiguous. Set drawing_scale to mm, cm or m "
-                "only if the drawings, proportions and construction context support one physical scale. "
-                "Otherwise use unknown. Preserve literal labels. Do not change grouping.")
-    if unit == "unknown":
-        return (
-            "DOCUMENT DIMENSION UNIT PROFILE: unknown. Do not infer a unit; "
-            "return only literal numeric readings."
-        )
-    return (
-        f"DOCUMENT DIMENSION UNIT PROFILE: {unit}, basis {status}, OCR "
-        f"markers on page(s) {pages or '?'}. Bare numeric dimensions in this "
-        "document use this one profile."
-    )
-
-
 def build_detection_system_content(
     *,
     cache_enabled: bool = False,

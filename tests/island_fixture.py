@@ -20,8 +20,6 @@ def card(t="front_elevation", b=(20, 20, 120, 120), **extra):
             t=t,
             core_bbox=list(b),
             bbox=list(b),
-            ev=[],
-            cr=[],
         ),
         **extra,
     )
@@ -44,7 +42,7 @@ def mock_response(value, model, reason="end_turn"):
 
 
 def run(
-    monkeypatch, answers, *, n=1, regions=(), facts=(), frames=None, package=None, images=None, calls=None
+    monkeypatch, answers, *, n=1, regions=(), facts=(), frames=None, package=None, images=None, calls=None, units=False
 ):
     answers = iter(answers)
     monkeypatch.setattr(aa, "get_anthropic_client", lambda: object())
@@ -65,5 +63,5 @@ def run(
         images or [image()] * n,
         provider,
         None,
-        False,
+        units,
     )
