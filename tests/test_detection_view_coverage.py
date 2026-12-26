@@ -9,16 +9,30 @@ def region(key,b):
 
 @pytest.mark.parametrize("reason",["","     "])
 def test_exclusion_needs_reason(monkeypatch,reason):
-    with pytest.raises(ValueError):
-        run(monkeypatch,[dict(sheets=[sheet(excluded=[dict(cr="c1",why=reason)])])]*2,
-            regions=[region("fig",[1,1,50,60])])
+    check = dict(z="p1z1", action="no_mistake", why="The area is blank")
+    _, _, r = run(monkeypatch, [dict(sheets=[sheet(excluded=[dict(cr="c1",why=reason)])]),
+                                dict(checks=[check])], regions=[region("fig",[1,1,50,60])])
+    assert r["candidate_issues"] == [dict(p=1, cr="c1", reason="invalid_exclusion")]
+    assert r["sheets"][0]["excluded"] == [dict(cr="c1", why=check["why"])]
+    assert len(r["calls"]) == 1 and not r["review_pages"]
 
 
-@pytest.mark.parametrize("flaw",["duplicate","foreign","both"])
-def test_every_candidate_has_an_unambiguous_disposition(monkeypatch,flaw):
+@pytest.mark.parametrize("flaw,expected", [
+    ("duplicate", "duplicate_exclusion"),
+    ("foreign", "unknown_exclusion"),
+    ("both", "covered_and_excluded"),
+])
+def test_every_candidate_has_an_unambiguous_disposition(monkeypatch,flaw,expected):
     row=dict(cr="c2" if flaw=="foreign" else "c1",why="blank")
     result=sheet(card(cr=["c1"] if flaw=="both" else []),excluded=[row]*(2 if flaw=="duplicate" else 1))
-    with pytest.raises(ValueError):run(monkeypatch,[dict(sheets=[result])]*2,regions=[region("A",[22,22,90,90])])
+    check = dict(z="p1z1", action="no_mistake", why="No independent content")
+    _,_,report=run(monkeypatch,[dict(sheets=[result]),dict(checks=[check])],
+                   regions=[region("A",[22,22,90,90])])
+    assert report["candidate_issues"][0]["reason"] == expected
+    assert len(report["calls"]) == 1 and not report["delivery_errors"]
+    assert len(report["verification_calls"]) == int(flaw != "duplicate")
+    assert len(report["islands"]) == 1 and not report["review_pages"]
+    assert len(report["sheets"][0]["excluded"]) == int(flaw != "both")
 
 
 def test_uncovered_candidate_requires_explicit_investigation(monkeypatch):

@@ -11,12 +11,12 @@ def test_shared_prompt_and_schema(verify,units):
     prompt,schema,_=contract(verify,units)
     for t in schema["$defs"]["island"]["properties"]["t"]["enum"]:
         assert t in prompt
-    assert all(word in prompt for word in ("island","core_bbox","bbox","detail_parent","visual_description"))
+    assert all(word in prompt for word in ("island","core_bbox","bbox","detail_parent","unknown","excluded"))
     assert set(schema["properties"])==({"checks"} if verify else ({"sheets","drawing_scale"} if units else {"sheets"}))
     Draft202012Validator.check_schema(strip_schema_for_claude(schema))
 
 
-@pytest.mark.parametrize("key", ["id","group_id","role","items","quantity","ownership","confidence","parent_id"])
+@pytest.mark.parametrize("key", ["id","group_id","role","items","quantity","ownership","confidence","parent_id","visual_description"])
 def test_free_model_identity_and_ownership_not_accepted(key):
     v=card()
     v[key]="invented"

@@ -4,11 +4,11 @@ from agents.island_inventory import issue_ids
 from agents.detection_page_receipts import review_pages
 
 
-@pytest.mark.parametrize("issue",["missing","foreign","duplicate","reference","geometry","description"])
+@pytest.mark.parametrize("issue",["missing","foreign","duplicate","reference","geometry","retired_field"])
 def test_invalid_receipt_is_recovered_once_or_stops(monkeypatch,issue):
     bad={"missing":[], "foreign":[sheet(p=9)],"duplicate":[sheet(),sheet()],
           "reference":[sheet(card(ev=["z"]))],"geometry":[sheet(card(b=(2,2,1,2)))],
-          "description":[sheet(card(visual_description=""))]}[issue]
+          "retired_field":[sheet(card(visual_description="Obsolete prose."))]}[issue]
     with pytest.raises(ValueError): run(monkeypatch,[dict(sheets=bad)]*2)
     _,_,report=run(monkeypatch,[dict(sheets=bad),dict(sheets=[sheet(card())])])
     assert len(report["calls"])==2 and len(report["islands"])==1

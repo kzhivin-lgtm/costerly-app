@@ -35,7 +35,7 @@ from agents.detection_dimension_chains import PageDimensionSpans, build_dimensio
 from agents.detection_pixel_outlines import measure_view_outlines, same_page_outline_context
 from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.ocr_contract import is_unlocated_image_reading
-from agents.detection_version import DETECTION_1117
+from agents.detection_version import DETECTION_1117, VERSION as DETECTION_VERSION
 from agents.detection_view_text import ANNOTATION_REVIEW_LIMIT
 from agents.detection_view_text import (
     ANNOTATION_MEMBERSHIP_INSTRUCTION,
@@ -55,7 +55,9 @@ from agents.detection_fusion_candidate_regions import (
     build_detection_fusion_candidate_regions,
     build_detection_fusion_page_profile_audit,
 )
-from agents.detection_page_images import DEFAULT_PAGE_IMAGE_DPI, render_detection_pdf_view_crops
+from agents.detection_coordinates import PixelMap, oriented_size, overview_maps
+from agents.detection_page_images import render_detection_pdf_view_crops
+from agents.detection_shared_sources import KEYS as BOX_KEYS
 from agents.schemas.detection_registry_schema import (
     DetectionRegistrySchemaError,
     derive_detection_package_decision_audit,
@@ -81,7 +83,7 @@ from agents.schemas.detection_visual_map_schema import (
 
 DEFAULT_CLAUDE_DETECTION_MODEL = CLAUDE_HAIKU_MODEL
 DEFAULT_CLAUDE_AGENT_MODEL = CLAUDE_HAIKU_MODEL
-DETECTION_PROMPT_VERSION = "detection_13_2"
+DETECTION_PROMPT_VERSION = "detection_" + DETECTION_VERSION.replace(".", "_")
 DETECTION_MEMBERSHIP_PAIR_FIELDS = ("group_id_a", "group_id_b")
 # V5.0 keeps one Haiku call. Registry returns Islands, classifications, and
 # sparse positive semantic facts. Runtime owns every graph and package decision.
@@ -1431,42 +1433,22 @@ def build_detection_v5_review_coordinate_frames(
     ocr_package: dict[str, Any] | None,
     page_images: list[bytes],
 ) -> tuple[dict[int, dict[str, Any]], list[dict[str, Any]]]:
-    """Map Fusion's OCR pixel frame onto the smaller Registry review images.
-
-    Fusion facts, Candidate Regions and Registry bboxes use the Mistral-rendered
-    page frame (normally 200 dpi). Registry pages now request the same 200-DPI
-    frame, but actual dimensions can still differ because renderers cap the
-    longest page side. Review crops and overlays must retain the measured
-    transform rather than assume coordinates are equal.
-    """
+    """Record the canonical page raster and the actual oriented review raster."""
     try:
         from PIL import Image
     except ImportError:
         return {}, [{"reason": "Pillow unavailable"}]
 
-    source_pages: dict[int, dict[str, Any]] = {}
-    for page in (ocr_package or {}).get("pages") or []:
-        if not isinstance(page, dict):
-            continue
-        try:
-            page_number = int(page.get("page_number"))
-        except (TypeError, ValueError):
-            continue
-        if page_number >= 1:
-            source_pages[page_number] = page
-
     source_dimensions = _source_dimensions_by_page(ocr_package)
-    rendering = (ocr_package or {}).get("rendering") or {}
-    try:
-        fusion_dpi = float(rendering.get("dpi") or 200)
-    except (TypeError, ValueError):
-        fusion_dpi = 200.0
+    rendered = _source_dimensions_by_page({
+        "rendered_page_frames": (ocr_package or {}).get("rendered_page_frames", [])
+    })
     frames: dict[int, dict[str, Any]] = {}
     audit: list[dict[str, Any]] = []
     for page_number, page_bytes in enumerate(page_images, start=1):
         try:
             with Image.open(BytesIO(page_bytes)) as image:
-                review_width, review_height = image.size
+                review_width, review_height = oriented_size(image)
         except Exception as exc:
             audit.append({
                 "page_number": page_number,
@@ -1475,11 +1457,11 @@ def build_detection_v5_review_coordinate_frames(
             continue
 
         fusion_width, fusion_height = source_dimensions.get(page_number, (0, 0))
-        source = "mistral_page_dimensions" if page_number in source_pages else "local_raster_frame"
+        source = ("local_raster_frame" if rendered.get(page_number) == (fusion_width, fusion_height)
+                  else "mistral_page_dimensions")
         if fusion_width <= 0 or fusion_height <= 0:
-            fusion_width = max(1, round(review_width * fusion_dpi / DEFAULT_PAGE_IMAGE_DPI))
-            fusion_height = max(1, round(review_height * fusion_dpi / DEFAULT_PAGE_IMAGE_DPI))
-            source = "dpi_ratio_fallback"
+            fusion_width, fusion_height = review_width, review_height
+            source = "review_image_only"
 
         frame = {
             "page_number": page_number,
@@ -1505,12 +1487,12 @@ def _source_dimensions_by_page(
 def format_detection_v5_coordinate_frame_context(
     frames: dict[int, dict[str, Any]],
 ) -> str:
-    """State the output bbox frame explicitly when page images use another dpi."""
+    """Describe the measured image and storage frames for diagnostics."""
     if not frames:
         return "PAGE COORDINATE FRAMES: unavailable."
     lines = [
         "PAGE COORDINATE FRAMES:",
-        "All returned Island bbox coordinates must use the FUSION frame, not image pixels.",
+        "Island boxes are stored in FUSION pixels after conversion from the model image.",
         "FRAME=P|FUSION=widthxheight|IMAGE=widthxheight.",
     ]
     for page_number, frame in sorted(frames.items()):
@@ -1542,22 +1524,8 @@ def _scale_detection_bbox_to_review_image(
     if fusion_width <= 0 or fusion_height <= 0:
         return None
 
-    def scale_x(value: int) -> int:
-        return round(value * review_width / fusion_width)
-
-    def scale_y(value: int) -> int:
-        return round(value * review_height / fusion_height)
-
-    left = max(0, min(review_width - 1, scale_x(bbox["top_left_x"])))
-    top = max(0, min(review_height - 1, scale_y(bbox["top_left_y"])))
-    right = max(left + 1, min(review_width, scale_x(bbox["bottom_right_x"])))
-    bottom = max(top + 1, min(review_height, scale_y(bbox["bottom_right_y"])))
-    return {
-        "top_left_x": left,
-        "top_left_y": top,
-        "bottom_right_x": right,
-        "bottom_right_y": bottom,
-    }
+    transform = PixelMap((fusion_width, fusion_height), (review_width, review_height))
+    return transform.named_box(bbox)
 
 
 def _detection_bbox_centre_inside(
@@ -1593,7 +1561,7 @@ def _build_detection_view_crops(
     max_side: int,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
     except ImportError:
         return [], [{"reason": "Pillow unavailable"}]
 
@@ -1614,10 +1582,12 @@ def _build_detection_view_crops(
             continue
         try:
             with Image.open(BytesIO(page_images[page_number - 1])) as image:
+                ImageOps.exif_transpose(image, in_place=True)
                 width, height = image.size
+                frame = (coordinate_frames or {}).get(page_number)
                 review_bbox = _scale_detection_bbox_to_review_image(
                     bbox,
-                    frame=(coordinate_frames or {}).get(page_number),
+                    frame=frame,
                     review_width=width,
                     review_height=height,
                 )
@@ -1629,7 +1599,10 @@ def _build_detection_view_crops(
                 top = max(0, min(height - 1, review_bbox["top_left_y"] - margin_y))
                 right = max(left + 1, min(width, review_bbox["bottom_right_x"] + margin_x))
                 bottom = max(top + 1, min(height, review_bbox["bottom_right_y"] + margin_y))
-                crop = image.crop((left, top, right, bottom))
+                page_size = frame["fusion_dimensions"] if frame else {"width": width, "height": height}
+                to_page = PixelMap((width, height), (page_size["width"], page_size["height"]))
+                page_box = to_page.box((left, top, right, bottom))
+                crop = image.crop((left, top, right, bottom)).convert("RGB")
                 crop.thumbnail(
                     (max_side,) * 2,
                     Image.Resampling.LANCZOS,
@@ -1649,6 +1622,7 @@ def _build_detection_view_crops(
             "page_number": page_number,
             "source_bbox": bbox,
             "review_bbox": review_bbox,
+            "page_crop_bbox": dict(zip(BOX_KEYS, page_box, strict=True)),
             "crop_bbox": {
                 "top_left_x": left, "top_left_y": top,
                 "bottom_right_x": right, "bottom_right_y": bottom,
@@ -1675,7 +1649,7 @@ def build_detection_v5_review_page_context_images(
     every View that belongs to it.
     """
     try:
-        from PIL import Image, ImageDraw
+        from PIL import Image, ImageDraw, ImageOps
     except ImportError:
         return [], [{"reason": "Pillow unavailable"}]
 
@@ -1699,6 +1673,7 @@ def build_detection_v5_review_page_context_images(
             continue
         try:
             with Image.open(BytesIO(page_images[page_number - 1])) as image:
+                ImageOps.exif_transpose(image, in_place=True)
                 page = image.convert("RGB")
                 original_width, original_height = page.size
                 if max_side > 0:
@@ -1706,8 +1681,9 @@ def build_detection_v5_review_page_context_images(
                         (max_side,) * 2,
                         Image.Resampling.LANCZOS,
                     )
-                scale_x = page.width / original_width
-                scale_y = page.height / original_height
+                frame = (coordinate_frames or {}).get(page_number)
+                source = frame["fusion_dimensions"] if frame else {"width": original_width, "height": original_height}
+                to_overlay = PixelMap((source["width"], source["height"]), page.size)
                 draw = ImageDraw.Draw(page)
                 overlay_audit: list[dict[str, Any]] = []
                 for index, group in enumerate(sorted(groups, key=lambda row: str(row.get("group_id") or ""))):
@@ -1727,13 +1703,8 @@ def build_detection_v5_review_page_context_images(
                         group_id,
                         palette[index % len(palette)],
                     )
-                    box = (
-                        round(review_bbox["top_left_x"] * scale_x),
-                        round(review_bbox["top_left_y"] * scale_y),
-                        round(review_bbox["bottom_right_x"] * scale_x),
-                        round(review_bbox["bottom_right_y"] * scale_y),
-                    )
-                    draw.rectangle(box, outline=colour, width=3)
+                    box = to_overlay.box([bbox[k] for k in BOX_KEYS])
+                    draw.rectangle((box[0], box[1], box[2] - 1, box[3] - 1), outline=colour, width=3)
                     label = (overlay_labels_by_group_id or {}).get(group_id, group_id)
                     label_box = (box[0], max(0, box[1] - 13), box[0] + max(46, len(label) * 6), box[1])
                     draw.rectangle(label_box, fill=colour)
@@ -1758,6 +1729,7 @@ def build_detection_v5_review_page_context_images(
         audit.append({
             "page_number": page_number,
             "coordinate_frame": "fusion_to_review",
+            "overview_size": page.size,
             "overlays": overlay_audit,
         })
     return contexts, audit
@@ -1787,7 +1759,7 @@ def format_detection_v5_membership_handoff(
         kind = str(group.get("representation_kind") or "")[:80]
         if group.get("evidence_class") == "document_context":
             context_by_page.setdefault(page_number, []).append(
-                f"{group_id}|{kind}|{description}"
+                f"{group_id}|{kind}" + (f"|{description}" if description else "")
             )
             continue
         local_facts: list[str] = []
@@ -1822,8 +1794,9 @@ def format_detection_v5_membership_handoff(
             if DETECTION_1117:
                 if len(local_facts) >= max_facts_per_view:
                     break
+        detail = f"D={description}|" if description else ""
         object_lines.append(
-            f"{group_id}|P{page_number}|K={kind}|D={description}|"
+            f"{group_id}|P{page_number}|K={kind}|{detail}"
             f"SRC=registry_view:{group_id}{';' + ';'.join(local_facts) if local_facts else ''}"
         )
     context_lines = [
@@ -2604,7 +2577,7 @@ def build_detection_v5_registry_visual_sources(
             "fact_id": f"registry_view:{group_id}",
             "page_number": page_number,
             "bbox": bbox,
-            "text": " ".join(str(group.get("visual_description") or "").split()),
+            "text": " ".join(str(group.get("visual_description") or group.get("representation_kind") or "").split()),
             "source": "registry_membership_crop",
         })
     return sources
@@ -3078,7 +3051,7 @@ def _resolve_component_page_coverage(
 
 
 def _visual_map_from_registry_groups(groups: object) -> dict[str, Any]:
-    """Drop Registry-only fields before validating the visual inventory."""
+    """The saved visual map still requires a label. Use the type for new islands."""
     required_visual_fields = (
         "group_id",
         "page_number",
@@ -3088,14 +3061,16 @@ def _visual_map_from_registry_groups(groups: object) -> dict[str, Any]:
     )
     if not isinstance(groups, list):
         return {"visual_groups": groups}
-    return {
-        "visual_groups": [
-            {field: group.get(field) for field in required_visual_fields}
-            if isinstance(group, dict)
-            else group
-            for group in groups
-        ]
-    }
+    views = []
+    for group in groups:
+        if not isinstance(group, dict):
+            views.append(group)
+            continue
+        view = {field: group.get(field) for field in required_visual_fields}
+        if "visual_description" not in group:
+            view["visual_description"] = group.get("representation_kind")
+        views.append(view)
+    return {"visual_groups": views}
 
 
 def _validate_and_apply_visual_registry_classifications(
@@ -4599,7 +4574,7 @@ def build_detection_v5_membership_page_context_images(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Supply low-resolution page geometry to Membership without new inventory."""
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
     except ImportError:
         return [], [{"reason": "Pillow unavailable"}]
 
@@ -4611,6 +4586,7 @@ def build_detection_v5_membership_page_context_images(
             continue
         try:
             with Image.open(BytesIO(page_images[page_number - 1])) as image:
+                ImageOps.exif_transpose(image, in_place=True)
                 page = image.convert("RGB")
                 page.thumbnail(
                     (DETECTION_V5_MEMBERSHIP_PAGE_CONTEXT_MAX_SIDE,) * 2,
@@ -4725,7 +4701,6 @@ def run_anthropic_detection_visual_registry_agent(
     review_coordinate_frames, review_coordinate_frame_audit = build_detection_v5_review_coordinate_frames(
         ocr_package=ocr_package, page_images=page_images
     )
-    format_detection_v5_coordinate_frame_context(review_coordinate_frames)
     candidate_regions = build_detection_fusion_candidate_regions(ocr_package, source_facts)
     fusion_page_profiles = build_detection_fusion_page_profile_audit(ocr_package)
     vocabulary = (ocr_package or {}).get("length_aliases") or document_scale.BASE
@@ -4935,12 +4910,21 @@ def run_anthropic_detection_visual_registry_agent(
             )
         review_handoff += "Where the same item number recurs on two sheets, inspect the corresponding item depictions. On a sheet with multiple item numbers identify each product and its source views. If the products share all depictions use their distinct item marks with blank anchors. Omit links without a physical witness. Do not invent an extra item from a view letter."
     if zone_sources:
-        review_handoff += "\nSOURCE RECTANGLES (page pixels; S IDs identify sources only):\n" + "\n".join(
-            (
-                f"{token} {row['group_id']} P{row['page_number']} {row['representation_kind']} {row['class']} {list((row['bbox'].get(k) for k in ('top_left_x', 'top_left_y', 'bottom_right_x', 'bottom_right_y')))}"
-                for token, row in zone_sources.items()
+        maps = overview_maps(review_coordinate_frame_audit, review_page_context_audit)
+        review_handoff += "\nSOURCE RECTANGLES (full-page overview pixels; S IDs identify sources only):"
+        for token, row in zone_sources.items():
+            page = row["page_number"]
+            bounds = [row["bbox"][k] for k in BOX_KEYS]
+            if page in maps:
+                bounds = maps[page].box(bounds)
+                size = maps[page].target
+            else:
+                size = review_coordinate_frames[page]["fusion_dimensions"]
+                size = (size["width"], size["height"])
+            review_handoff += (
+                f"\n{token} {row['group_id']} P{page} {row['representation_kind']} {row['class']} "
+                f"{bounds} in {size[0]}x{size[1]}"
             )
-        )
     if cross:
         review_handoff += "\nREQUIRED CROSS-SHEET PAIRS:\n" + "\n".join(
             (
@@ -5367,6 +5351,7 @@ def run_anthropic_detection_visual_registry_agent(
             "page_evidence_source_fact_count": len(source_facts),
             "v5_9_coordinate_frame_audit": review_coordinate_frame_audit,
             "island_verification": report,
+            "discovery_coverage_gaps": {"review_pages": report["review_pages"]},
             "v5_9_proposal": report["calls"][-1],
             "v6_13_proposal_truncation_retry": {
                 "attempts": report["calls"],

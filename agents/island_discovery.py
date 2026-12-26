@@ -1,26 +1,38 @@
 """One Discovery workflow including local verification and bounded transport retries."""
 
 import base64
+import json
 from collections import defaultdict
 from copy import deepcopy
 from io import BytesIO
-import json
-from PIL import Image, ImageOps
-from jsonschema.exceptions import ValidationError
 
-from config import CLAUDE_HAIKU_MODEL
-from agents.island_inventory import (
-    contract,
-    pack,
-    build_pages,
-    wire,
-    issue_ids,
-    validate,
-    registry_projection,
-    intersection,
-    area,
+import anthropic
+from jsonschema.exceptions import ValidationError
+from PIL import Image, ImageOps
+
+from agents.detection_coordinates import (
+    PixelMap,
+    encode_image,
+    model_image,
+    model_size,
+    oriented_size,
+    visual_tokens,
 )
-from agents.island_checks import inspect_sheet, zones, apply_checks
+from agents.island_checks import apply_checks, inspect_sheet, zones
+from agents.island_inventory import (
+    area,
+    build_pages,
+    contain,
+    contract,
+    intersection,
+    issue_ids,
+    pack,
+    reconcile_candidates,
+    registry_projection,
+    validate,
+    wire,
+)
+from config import CLAUDE_HAIKU_MODEL
 
 REVIEW_MODEL = "claude-sonnet-4-6"
 CONTEXT_TARGET = 105000
@@ -39,7 +51,11 @@ def image_block(data):
     kind = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
     return {
         "type": "image",
-        "source": {"type": "base64", "media_type": kind, "data": base64.b64encode(data).decode("ascii")},
+        "source": {
+            "type": "base64",
+            "media_type": kind,
+            "data": base64.b64encode(data).decode("ascii"),
+        },
     }
 
 
@@ -51,7 +67,9 @@ def plan(rows, overhead):
     count = 0
     for row in rows:
         payload = row["text"].encode()
-        cost = (len(payload) + 1) // 2 + sum((w * h + 749) // 750 for w, h in row["sizes"])
+        cost = (len(payload) + 1) // 2 + sum(
+            visual_tokens(size) for size in row["sizes"]
+        )
         size = len(payload) + sum(4 * ((len(d) + 2) // 3) for d in row["images"])
         if batch and (
             tokens + cost > CONTEXT_TARGET
@@ -72,24 +90,92 @@ def plan(rows, overhead):
         yield batch
 
 
-def review_crop(data, b, size):
+def model_frames(pages, images, report, *, verify):
+    """Keep one transform per page and model, even for cross-page detail references."""
+    result = {}
+    for p, page in pages.items():
+        with Image.open(BytesIO(images[p - 1])) as image:
+            raster = oriented_size(image)
+        target = model_size(raster, high_resolution=not verify)
+        result[p] = PixelMap(page["size"], target)
+        sizes = report.setdefault("pixel_frames", {}).setdefault(
+            p, dict(page=page["size"], image=raster)
+        )
+        sizes["verification" if verify else "discovery"] = target
+    return result
+
+
+def model_input(page, transform):
+    data = wire(page)
+    data["size"] = transform.target
+    for row in data["ev"] + data["cr"]:
+        if row[1] is not None:
+            row[1] = transform.box(row[1])
+    data["vectors"] = [transform.points(line) for line in data["vectors"]]
+    return data
+
+
+def project_sheet(sheet, maps, *, to_page, retained=()):
+    """Convert only geometry. Validate provider bounds before any rounding or clipping."""
+
+    def convert(p, box, original=None):
+        if p not in maps:
+            raise ValueError("foreign geometry page")
+        transform = maps[p]
+        if not to_page:
+            return transform.box(box)
+        contain(box, *transform.target)
+        result = transform.inverse().box(box)
+        if original is not None:
+            # Preserve exact edges when a correction changes only part of a box.
+            sent = transform.box(original)
+            for i, edge in enumerate(box):
+                if edge == sent[i]:
+                    result[i] = original[i]
+        return result
+
+    projected = deepcopy(sheet)
+    for index, v in enumerate(projected["islands"]):
+        previous = retained[index] if index < len(retained) else {}
+        nested = intersection(v["bbox"], v["core_bbox"]) == area(v["core_bbox"])
+        for key in ("bbox", "core_bbox"):
+            v[key] = convert(sheet["p"], v[key], previous.get(key))
+        # A subpixel core on the far edge can round one pixel beyond its envelope.
+        # Do not conceal a containment error already present in the reply.
+        if nested and intersection(v["bbox"], v["core_bbox"]) != area(v["core_bbox"]):
+            x, y, r, b = v["bbox"]
+            l, t, u, d = v["core_bbox"]
+            v["core_bbox"] = [
+                min(r - 1, max(x, l)),
+                min(b - 1, max(y, t)),
+                max(x + 1, min(r, u)),
+                max(y + 1, min(b, d)),
+            ]
+        if proof := v.get("detail_parent"):
+            old = previous.get("detail_parent") or {}
+            original = old.get("area") if old.get("p") == proof["p"] else None
+            proof["area"] = convert(proof["p"], proof["area"], original)
+    return projected
+
+
+def review_crop(data, b, size, *, display=None):
     with Image.open(BytesIO(data)) as img:
         img = ImageOps.exif_transpose(img)
         w, h = size
         pad = max(6, round(0.015 * min(w, h)))
         x, y, r, t = b
         bounds = (max(0, x - pad), max(0, y - pad), min(w, r + pad), min(h, t + pad))
-        crop = img.crop(tuple(round(c * img.size[k % 2] / size[k % 2]) for k, c in enumerate(bounds)))
-        crop.thumbnail((1568, 1568))
-        out = BytesIO()
-        crop.convert("RGB").save(out, "JPEG", quality=91)
-        return bounds, crop.size, out.getvalue()
+        region = PixelMap(size, img.size).box(bounds, enclosing=True)
+        crop = img.crop(region)
+        target = model_size(crop.size, high_resolution=False)
+        rect = PixelMap(img.size, display or size).box(region, enclosing=True)
+        return rect, target, encode_image(crop, target)
 
 
 def send(batch, stream, report, *, verify=False, units=False, attempt=1):
     from agents import anthropic_adapter as adapter
 
-    prompt, schema, validator = contract(verify, units)
+    prompt, schema, _ = contract(verify, units)
     content = []
     for row in batch:
         content.append({"type": "text", "text": row["text"]})
@@ -104,7 +190,10 @@ def send(batch, stream, report, *, verify=False, units=False, attempt=1):
         system=[dict(type="text", text=prompt)],
         messages=[{"role": "user", "content": content}],
         output_config={
-            "format": {"type": "json_schema", "schema": adapter.strip_schema_for_claude(deepcopy(schema))}
+            "format": {
+                "type": "json_schema",
+                "schema": adapter.strip_schema_for_claude(deepcopy(schema)),
+            }
         },
         **options,
     )
@@ -140,17 +229,19 @@ def send(batch, stream, report, *, verify=False, units=False, attempt=1):
         raise
     except adapter.ClaudeEmptyTextResponseError as exc:
         raise ValueError("No island response text") from exc
-    try:
-        validator.validate(value)
-    except ValidationError as exc:
-        raise ValueError("Invalid island response shape") from exc
     return value
 
 
 def read_sheets(pages, images, frames, stream, report, units, stage):
-    prompt, schema, _ = contract(False, units)
+    prompt, schema, validator = contract(False, units)
+    maps = model_frames(pages, images, report, verify=False)
     rows = [
-        dict(p=p, text=HINT + pack(wire(page)), images=[images[p - 1]], sizes=[page["size"]])
+        dict(
+            p=p,
+            text=HINT + pack(model_input(page, maps[p])),
+            images=[model_image(images[p - 1], maps[p].target)],
+            sizes=[maps[p].target],
+        )
         for p, page in sorted(pages.items())
     ]
     result = {}
@@ -160,6 +251,17 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
         errors = report["delivery_errors"]
         try:
             data = send(batch, stream, report, units=units, attempt=attempt)
+            candidate_issues = defaultdict(list)
+            if isinstance(data, dict) and isinstance(data.get("sheets"), list):
+                for row in data["sheets"]:
+                    if (
+                        isinstance(row, dict)
+                        and type(row.get("p")) is int
+                        and row["p"] in requested
+                    ):
+                        p = row["p"]
+                        candidate_issues[p].extend(reconcile_candidates(row, pages[p]))
+            validator.validate(data)
             if "drawing_scale" in data:
                 report["votes"].append(data["drawing_scale"])
             sheets = defaultdict(list)
@@ -172,9 +274,11 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
 
             issue = dict(pages=requested, attempt=attempt, error=type(exc).__name__)
             # A schema exception can contain the whole reply. Retain only its rule and path.
-            cause = exc.__cause__
+            cause = exc if isinstance(exc, ValidationError) else exc.__cause__
             if isinstance(cause, ValidationError):
-                issue.update(error="schema", rule=cause.validator, path=list(cause.absolute_path))
+                issue.update(
+                    error="schema", rule=cause.validator, path=list(cause.absolute_path)
+                )
             elif isinstance(cause, ClaudeEmptyTextResponseError):
                 issue["error"] = "empty response"
             elif str(exc) == "foreign sheet":
@@ -189,14 +293,18 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
                     errors.append(dict(pages=[p], attempt=attempt, error=reason))
                     continue
                 try:
-                    validate(sheets[p][0], pages[p], frames)
+                    sheet = project_sheet(sheets[p][0], maps, to_page=True)
+                    validate(sheet, pages[p], frames)
                 except ValueError as exc:
                     # validate() raises fixed local reasons without any document text.
                     errors.append(dict(pages=[p], attempt=attempt, error=str(exc)))
                     if attempt > 1:
-                        raise ValueError("Invalid Discovery answer on a repeated page") from exc
+                        raise ValueError(
+                            "Invalid Discovery answer on a repeated page"
+                        ) from exc
                 else:
-                    result[p] = sheets[p][0]
+                    result[p] = sheet
+                    report["candidate_issues"].extend(candidate_issues[p])
         for row in batch:
             if row["p"] not in result:
                 if attempt > 1:
@@ -215,50 +323,151 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
 def review(sheets, pages, images, frames, stream, report, stage):
     targets = []
     jobs = []
+    maps = {}
+    full_pages = {}
     report["initial"] = deepcopy(sheets)
     for s in sheets:
         p = s["p"]
         page = pages[p]
         signals, fixes, missing = inspect_sheet(s, page, frames, images[p - 1])
+        for issue in report["candidate_issues"]:
+            if issue["p"] == p and issue["reason"] == "covered_and_excluded":
+                ref = issue["cr"]
+                signals.append(("missing", page["cr"][ref]["box"], set(), {ref}))
         report["repairs"].extend(dict(p=p, **fix) for fix in fixes)
         report["missing_readings"].extend(missing)
         for z in zones(s, page, signals):
-            rect, size, clip = review_crop(images[p - 1], z["box"], page["size"])
+            if not maps:
+                maps = model_frames(pages, images, report, verify=True)
+            transform = maps[p]
+            if p not in full_pages:
+                full_pages[p] = model_image(images[p - 1], transform.target)
+            rect, size, clip = review_crop(
+                images[p - 1], z["box"], page["size"], display=transform.target
+            )
+            view = dict(
+                z,
+                box=transform.box(z["box"]),
+                before=project_sheet(z["before"], maps, to_page=False),
+            )
+            if "read_only" in z:
+                view["read_only"] = [
+                    [kind, transform.box(box)] for kind, box in z["read_only"]
+                ]
             # Give the page for context. Only the declared scope can be modified.
             scope = dict(page, cr={r: page["cr"][r] for r in z["cr"]})
             included = {r for v in z["before"]["islands"] for r in v["ev"]}
+            window = transform.inverse().box(rect, enclosing=True)
             scope["ev"] = [
-                r for r in page["ev"] if r["id"] in included or (r["box"] and intersection(r["box"], rect))
+                r
+                for r in page["ev"]
+                if r["id"] in included or (r["box"] and intersection(r["box"], window))
             ]
-            text = HINT + pack({"zone": z, "crop_in_page": rect, "input": wire(scope)})
-            jobs.append(
-                dict(p=p, z=z["z"], text=text, images=[images[p - 1], clip], sizes=[page["size"], size])
+            text = HINT + pack(
+                dict(
+                    zone=view,
+                    crop_in_page=rect,
+                    crop_size=size,
+                    input=model_input(scope, transform),
+                )
             )
-            targets.append(z)
-    report["targets"] = targets
+            jobs.append(
+                dict(
+                    p=p,
+                    z=z["z"],
+                    text=text,
+                    images=[full_pages[p], clip],
+                    sizes=[transform.target, size],
+                    before=z["before"]["islands"],
+                )
+            )
+            targets.append(dict(z, evidence=scope["ev"]))
+    report["targets"] = [
+        {k: v for k, v in target.items() if k != "evidence"} for target in targets
+    ]
     if not jobs:
         return sheets
     if stage:
         stage("Island verification")
-    prompt, schema, _ = contract(True)
+    prompt, schema, validator = contract(True)
     answers = []
     for batch in plan(jobs, len(prompt) + len(pack(schema))):
-        reply = send(batch, stream, report, verify=True)
-        if sorted(x["z"] for x in reply["checks"]) != sorted(x["z"] for x in batch):
-            raise ValueError("Unexpected verification scope")
-        answers.extend(reply["checks"])
+        try:
+            reply = send(batch, stream, report, verify=True)
+        except (anthropic.APIError, OSError, ValueError, RuntimeError) as exc:
+            for job in batch:
+                report["verification_failures"].append(
+                    dict(p=job["p"], z=job["z"], reason=type(exc).__name__)
+                )
+            continue
+        # One broken patch must not invalidate unrelated answers in the batch.
+        received = defaultdict(list)
+        requested = {job["z"] for job in batch}
+        if (
+            isinstance(reply, dict)
+            and set(reply) == {"checks"}
+            and isinstance(reply["checks"], list)
+        ):
+            for row in reply["checks"]:
+                if (
+                    isinstance(row, dict)
+                    and isinstance(row.get("z"), str)
+                    and row["z"] in requested
+                ):
+                    received[row["z"]].append(row)
+                else:
+                    report["verification_issues"].append("unexpected zone")
+        for job in batch:
+            rows = received[job["z"]]
+            if len(rows) == 1 and validator.is_valid({"checks": rows}):
+                answer = rows[0]
+                if "patch" in answer:
+                    removed = {x["index"] for x in answer.get("removed", ())}
+                    retained = [
+                        v for i, v in enumerate(job["before"], 1) if i not in removed
+                    ]
+                    try:
+                        answer["patch"] = project_sheet(
+                            answer["patch"], maps, to_page=True, retained=retained
+                        )
+                    except ValueError as exc:
+                        report["verification_failures"].append(
+                            dict(p=job["p"], z=job["z"], reason=str(exc))
+                        )
+                        continue
+                answers.append(answer)
+            else:
+                reason = (
+                    "invalid patch schema"
+                    if len(rows) == 1
+                    else "missing or duplicate verification"
+                )
+                report["verification_failures"].append(
+                    dict(p=job["p"], z=job["z"], reason=reason)
+                )
     report["checks"] = answers
     final = []
     for s in sheets:
         p = s["p"]
         local = [z for z in targets if z["p"] == p]
         ids = {z["z"] for z in local}
-        changed = apply_checks(s, pages[p], frames, local, [r for r in answers if r["z"] in ids])
+        changed = apply_checks(
+            s,
+            pages[p],
+            frames,
+            local,
+            [r for r in answers if r["z"] in ids],
+            report["verification_failures"],
+        )
         report["unassigned_candidates"][p] = validate(changed, pages[p], frames)
         for v in changed["islands"]:
             if intersection(v["bbox"], v["core_bbox"]) != area(v["core_bbox"]):
                 raise ValueError("Verification left an invalid island rectangle")
         final.append(changed)
+    report["review_pages"] = sorted(
+        {f["p"] for f in report["verification_failures"]}
+        | {p for p, refs in report["unassigned_candidates"].items() if refs}
+    )
     return final
 
 
@@ -269,6 +478,10 @@ def discover(package, facts, candidates, frames, images, stream, stage, units):
     report = dict(
         calls=[],
         verification_calls=[],
+        verification_failures=[],
+        verification_issues=[],
+        review_pages=[],
+        candidate_issues=[],
         delivery_errors=[],
         repairs=[],
         votes=[],

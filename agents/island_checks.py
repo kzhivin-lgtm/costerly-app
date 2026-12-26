@@ -1,11 +1,11 @@
 """One local verification pass. Geometric observations are signals, not decisions."""
 
+import re
 from collections import defaultdict
 from copy import deepcopy
 from itertools import combinations
-import re
 
-from agents.detection_page_fusion import center, inside, union, measurement, rectangle
+from agents.detection_page_fusion import center, inside, measurement, rectangle, union
 from agents.island_inventory import area, intersection, iou, role, validate
 
 FIELD = re.compile(
@@ -277,42 +277,37 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False):
 
 
 def zones(sheet, page, signals):
-    """Close scopes over shared candidates. A patch cannot rewrite another zone."""
+    """Only an explicit signal authorizes editing an island. Candidate IDs are context."""
     groups = []
     for reason, b, indices, refs in signals:
-        group = dict(box=b, indices=indices, refs=refs, reasons={reason})
-        while True:
-            n = len(group["indices"])
-            for i, v in enumerate(sheet["islands"]):
-                if i in group["indices"] or group["refs"].intersection(v["cr"]):
-                    group["indices"].add(i)
-                    group["refs"].update(v["cr"])
-                    group["box"] = union([group["box"], v["bbox"]])
-            match = next(
-                (
-                    g
-                    for g in groups
-                    if g["indices"] & group["indices"]
-                    or g["refs"] & group["refs"]
-                    or intersection(g["box"], group["box"])
-                ),
-                None,
-            )
-            if match:
+        group = dict(box=b, indices=set(indices), refs=set(refs), reasons={reason})
+        for match in list(groups):
+            if match["indices"] & group["indices"] or (
+                not indices and not match["indices"] and group["refs"] & match["refs"]
+            ):
                 groups.remove(match)
                 group["box"] = union([group["box"], match["box"]])
                 for k in ("indices", "refs", "reasons"):
                     group[k].update(match[k])
-            elif n == len(group["indices"]):
-                break
         groups.append(group)
     for n, g in enumerate(groups, 1):
         indices = sorted(g["indices"])
+        for i in indices:
+            v = sheet["islands"][i]
+            g["refs"].update(v["cr"])
+            g["box"] = union([g["box"], v["bbox"]])
         scope = {
             "p": page["p"],
             "islands": [sheet["islands"][i] for i in indices],
             "excluded": [x for x in sheet["excluded"] if x["cr"] in g["refs"]],
         }
+        # A conflicting exclusion may concern a region shared by several valid islands.
+        # Supply their locations as read-only context without extending the edit scope.
+        context = [
+            [v["t"], v["core_bbox"]]
+            for v in sheet["islands"]
+            if not indices and g["refs"].intersection(v["cr"])
+        ]
         yield dict(
             z=f"p{page['p']}z{n}",
             p=page["p"],
@@ -321,47 +316,76 @@ def zones(sheet, page, signals):
             cr=sorted(g["refs"]),
             reasons=sorted(g["reasons"]),
             before=deepcopy(scope),
+            **({"read_only": context} if context else {}),
         )
 
 
-def apply_checks(sheet, page, frames, targets, answers):
-    approved = {t["z"]: t for t in targets}
-    if sorted(approved) != sorted(r["z"] for r in answers):
-        raise ValueError("verification must cover each zone exactly once")
-    dropped, refs, add, exceptions = set(), set(), [], []
-    for answer in answers:
-        target = approved[answer["z"]]
-        if not answer["why"].strip():
-            raise ValueError("no visual reason")
-        if answer["action"] == "no_mistake":
-            if "patch" in answer:
-                raise ValueError("unexpected change")
+def checked_patch(answer, target, page, frames, outside):
+    before = target["before"]["islands"]
+    removed = set()
+    for row in answer.get("removed", ()):
+        index = row["index"]
+        if (
+            type(index) is not int
+            or not 1 <= index <= len(before)
+            or index in removed
+            or not row["why"].strip()
+        ):
+            raise ValueError("invalid removal reason or index")
+        removed.add(index)
+    patch = deepcopy(answer["patch"])
+    local = dict(page, cr={k: page["cr"][k] for k in target["cr"]}, ev=target["evidence"])
+    validate(patch, local, frames, correction=True)
+    after = patch["islands"]
+    retained = [v for i, v in enumerate(before, 1) if i not in removed]
+    if len(after) < len(retained):
+        raise ValueError("island removed without explanation")
+    if before and not after and not patch["excluded"]:
+        raise ValueError("empty correction discards existing evidence")
+    for original, replacement in zip(retained, after):
+        a, b = original["core_bbox"], replacement["core_bbox"]
+        if 2 * intersection(a, b) < min(area(a), area(b)):
+            raise ValueError("correction loses original location")
+    if {r for v in before for r in v["ev"]} - {r for v in after for r in v["ev"]}:
+        raise ValueError("correction loses linked evidence")
+    if {r["cr"] for r in patch["excluded"]} & {r for v in outside for r in v["cr"]}:
+        raise ValueError("correction excludes shared candidate")
+    for v in after:
+        if not intersection(target["box"], v["core_bbox"]):
+            raise ValueError("out of scope correction")
+        if any(iou(other["core_bbox"], v["core_bbox"]) >= DUPLICATE_IOU for other in outside):
+            raise ValueError("correction takes a neighboring island")
+    return patch
+
+
+def apply_checks(sheet, page, frames, targets, answers, failures):
+    """Apply each validated zone independently. Never infer deletion from an omission."""
+    by_zone = {answer["z"]: answer for answer in answers}
+    kept = dict(enumerate(sheet["islands"]))
+    extra = []
+    excluded = {row["cr"]: row for row in sheet["excluded"]}
+    for target in targets:
+        answer = by_zone.get(target["z"])
+        if answer is None:  # Transport or schema failure was recorded by the caller.
             continue
-        if answer["action"] != "correction" or "patch" not in answer:
-            raise ValueError("missing correction")
-        patch = answer["patch"]
-        local = dict(page, cr={k: page["cr"][k] for k in target["cr"]})
-        validate(patch, local, frames, correction=True)
-        for v in patch["islands"]:
-            if not intersection(target["box"], v["core_bbox"]):
-                raise ValueError("out of scope correction")
-            for j, neighbor in enumerate(sheet["islands"]):
-                if (
-                    j not in target["indices"]
-                    and iou(neighbor["core_bbox"], v["core_bbox"]) >= DUPLICATE_IOU
-                ):
-                    raise ValueError("correction takes a neighboring island")
-            if any(iou(other["core_bbox"], v["core_bbox"]) >= DUPLICATE_IOU for other in add):
-                raise ValueError("correction duplicates another zone")
-        if not patch["islands"] and not patch["excluded"] and target["indices"]:
-            raise ValueError("empty correction discards existing evidence")
-        dropped.update(target["indices"])
-        refs.update(target["cr"])
-        add.extend(patch["islands"])
-        exceptions.extend(patch["excluded"])
-    out = dict(
-        p=sheet["p"],
-        islands=[c for i, c in enumerate(sheet["islands"]) if i not in dropped] + add,
-        excluded=[r for r in sheet["excluded"] if r["cr"] not in refs] + exceptions,
-    )
-    return out
+        try:
+            if not answer["why"].strip():
+                raise ValueError("no visual reason")
+            if answer["action"] == "no_mistake":
+                if not target["indices"]:
+                    for ref in target["cr"]:
+                        if not any(ref in v["cr"] for v in sheet["islands"]):
+                            excluded.setdefault(ref, dict(cr=ref, why=answer["why"]))
+                continue
+            outside = [v for i, v in kept.items() if i not in target["indices"]] + extra
+            patch = checked_patch(answer, target, page, frames, outside)
+        except ValueError as exc:
+            failures.append(dict(p=page["p"], z=target["z"], reason=str(exc)))
+            continue
+        for i in target["indices"]:
+            del kept[i]
+        for ref in target["cr"]:
+            excluded.pop(ref, None)
+        extra.extend(patch["islands"])
+        excluded.update((row["cr"], row) for row in patch["excluded"])
+    return dict(p=sheet["p"], islands=[*kept.values(), *extra], excluded=list(excluded.values()))

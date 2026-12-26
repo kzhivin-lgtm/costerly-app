@@ -17,6 +17,7 @@ from agents.anthropic_adapter import (
     run_anthropic_detection_visual_registry_agent,
 )
 from agents.detection_view_text import bind_sheet_annotations
+from agents.detection_version import VERSION as DETECTION_VERSION
 from config import CLAUDE_HAIKU_MODEL
 from agents.detection_page_images import (
     render_detection_pdf_pages,
@@ -266,11 +267,9 @@ def _audit_coordinate_fingerprints(
     *,
     ocr_package: dict,
     visual_map: dict | None,
-    page_images: list[bytes],
-    use_review_frame: bool,
     existing_unit: str,
 ) -> dict:
-    """Attribute numeric readings to locked Views without changing their ownership."""
+    """Both locked boxes and numeric readings already use the canonical page frame."""
     labels = (ocr_package.get("evidence") or {}).get("numeric_labels") or []
     facts = [
         {**label, "fact_id": f"COCR{index:05d}", "kind": "literal:numeric_label", "bbox": bbox}
@@ -279,21 +278,6 @@ def _audit_coordinate_fingerprints(
         and isinstance(label.get("page_number"), int)
         and (bbox := _registry_group_bbox(label)) is not None
     ]
-    if use_review_frame:
-        frames, _ = build_detection_v5_review_coordinate_frames(
-            ocr_package=ocr_package, page_images=page_images,
-        )
-        facts = [
-            {
-                **fact,
-                "bbox": {
-                    key: round(value * frame["scale_x" if key.endswith("_x") else "scale_y"])
-                    for key, value in fact["bbox"].items()
-                },
-            }
-            for fact in facts
-            if (frame := frames.get(fact["page_number"])) is not None
-        ]
     groups = _registry_owned_visual_groups(visual_map)
     boxes = {
         group_id: bbox for group_id, group in groups.items()
@@ -319,7 +303,7 @@ def _audit_coordinate_fingerprints(
             if package["source_facts"]
         },
         "unassigned_count": len(facts) - sum(len(package["source_facts"]) for package in packages),
-        "bbox_frame": "review_page_pixels" if use_review_frame else "ocr_page_pixels",
+        "bbox_frame": "ocr_page_pixels",
     }
 
 
@@ -783,7 +767,7 @@ def run_detection_agent(
         registry_images = [file_bytes]
     if not registry_images:
         raise ValueError("Detection registry requires rendered PDF pages.")
-    route = {"version":"13.2", "category":"ordinary_object_set","decision":"unified",
+    route = {"version":DETECTION_VERSION, "category":"ordinary_object_set","decision":"unified",
              "registry_model":CLAUDE_HAIKU_MODEL, "membership_model":REVIEW_MODEL,
              "evidence_model":REVIEW_MODEL}
     if stage_callback:
@@ -902,8 +886,6 @@ def run_detection_agent(
         if ocr_package and (ocr_package.get("evidence") or {}).get("numeric_labels"):
             raw_usage["coordinate_dimension_audit"] = _audit_coordinate_fingerprints(
                 ocr_package=ocr_package, visual_map=presentation_visual_map,
-                page_images=registry_images,
-                use_review_frame=bool(presentation_evidence_audit.get("applied")),
                 existing_unit=str(
                     (raw_usage.get("dimension_graph_audit") or {}).get("effective_document_dimension_unit")
                     or "unknown"

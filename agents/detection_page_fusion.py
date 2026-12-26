@@ -13,6 +13,7 @@ import unicodedata
 
 from PIL import Image, ImageOps
 
+from agents.detection_coordinates import PixelMap
 from use_cases.cycle_facts.units import DEPTH_UNITS, normalize_measurement_text
 
 KEYS = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
@@ -138,7 +139,7 @@ def align_mistral_pages(pages, sizes):
                 if b:
                     row["source_bbox"] = rectangle(b)
                     if all(isinstance(v, (int, float)) and v > 0 for v in src):
-                        row.update(rectangle(tuple(round(x*size[i%2]/src[i%2]) for i,x in enumerate(b))))
+                        row.update(rectangle(PixelMap(src, size).box(b)))
                     else:
                         for k in KEYS:
                             row.pop(k, None)
@@ -439,7 +440,9 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
     with Image.open(BytesIO(image_bytes)) as source:
         image = ImageOps.exif_transpose(source).convert("RGB")
     if image.size != tuple(size):
-        raise ValueError("Page frame differs from OCR raster")
+        # Replays can carry a smaller copy of the same page. Readings are
+        # already projected, so align only the pixel grid used for local checks.
+        image = image.resize(tuple(size), Image.Resampling.LANCZOS)
     gray = np.asarray(image.convert("L"))
     original = {}
     def sources(lane, items):

@@ -76,12 +76,13 @@ def _engine(directory: Path) -> Any:
 
 def read_page_labels(page_bytes: bytes, directory: Path) -> tuple[tuple[int, int], list[dict[str, Any]]]:
     """Return standalone numeric readings and tight boxes in original raster pixels."""
+    from agents.detection_coordinates import PixelMap
     with Image.open(BytesIO(page_bytes)) as source:
         ImageOps.exif_transpose(source, in_place=True)
         width, height = source.size
         source.thumbnail((_MAX_SIDE, _MAX_SIDE), Image.Resampling.LANCZOS)
         image = source.convert("RGB")
-    scale_x, scale_y = width / image.width, height / image.height
+    to_page = PixelMap(image.size, (width, height))
     oriented = (image)
     started = time.perf_counter()
     engine = _engine(directory)
@@ -106,8 +107,7 @@ def read_page_labels(page_bytes: bytes, directory: Path) -> tuple[tuple[int, int
                 raise ValueError("invalid polygon")
             xx,yy = zip(*vertices)
             if 0 <= min(xx) < max(xx) <= image.width and 0 <= min(yy) < max(yy) <= image.height:
-                bounds = dict(zip(_BBOX_KEYS, (round(min(xx)*scale_x), round(min(yy)*scale_y),
-                                               round(max(xx)*scale_x), round(max(yy)*scale_y))))
+                bounds = dict(zip(_BBOX_KEYS, to_page.box((min(xx), min(yy), max(xx), max(yy))), strict=True))
         except (TypeError, ValueError, IndexError):
             vertices = []
         score = float(result.scores[i]) if result.scores is not None and len(result.scores)>i else None
@@ -198,13 +198,12 @@ class CoordinateOCR:
                                       unprojected_bbox=row.get("bbox"), bbox=None)
                                  for i, row in enumerate(rows))
                 continue
+            from agents.detection_coordinates import PixelMap
+            from agents.detection_page_fusion import measurement, valid
+            transform = PixelMap((width, height), (frame_width, frame_height))
             for index, row in enumerate(rows):
-                bbox = {
-                    key: round(value * (frame_width / width if key.endswith("_x") else frame_height / height))
-                    for key, value in row["bbox"].items()
-                }
-                from agents.detection_page_fusion import measurement, valid
-                box = valid(bbox)
+                box = valid(row.get("bbox"))
+                bbox = transform.named_box(row["bbox"]) if box else None
                 item = dict(row, page_number=page, bbox=bbox if box else None, reading_id=f"p{page}:r{index}")
                 originals.append(item)
                 if box and measurement(row["text"]):

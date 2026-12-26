@@ -7,6 +7,7 @@ import json
 import re
 
 from agents.detection_cross_sheet import printed_item_marks
+from agents.detection_coordinates import crop_center, indexed_crops
 from agents.schemas.detection_registry_schema import requires_technical_attachment
 
 # Bound the extra work by items and views, independent of the document's page count.
@@ -190,11 +191,10 @@ def counterevidence(row, answer, facts):
     return False
 
 
-def view_facts(package, turn=0, *, for_group=False):
+def view_facts(package, turn=0, *, for_group=False, crop=None):
     if not DETECTION_1117:
         """Only printed-item review enumerates facts in a bounded owner schema."""
     from agents.detection_shared_sources import rectangle
-    frame = rectangle(package.get("bbox"))
     if DETECTION_1117:
         rows = [f for f in package["source_facts"] if f.get("bbox") and 0 < len(f.get("text","")) <= 100]
     else:
@@ -209,10 +209,8 @@ def view_facts(package, turn=0, *, for_group=False):
         if not b or not text or (text,tuple(b)) in seen:
             continue
         seen.add((text,tuple(b)))
-        where = ([round(1000*((b[i]+b[i+2])/2-frame[i])/(frame[i+2]-frame[i])) for i in (0,1)] if frame else [])
-        for _ in range(turn if where else 0):
-            where = [where[1],1000-where[0]]
-        facts[f["fact_id"]] = {"text":text, "center_in_view_1000":where}
+        where = crop_center(b, crop, turn)
+        facts[f["fact_id"]] = {"text": text, "center_in_crop_px": where}
         if DETECTION_1117:
             if len(facts) >= MAX_LOCAL_FACTS:
                 break
@@ -430,6 +428,7 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
                               for g in audit.get("visual_groups", ())])
     readings = usage["drawing_text"]["page_readings"]
     fields = verified_fields(readings, marks)
+    crop_frames = indexed_crops(usage)
 
     def visual(job):
         mark, sheets, members, options = job
@@ -448,7 +447,7 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
                 images.extend((label,orient_image(image,upright_turn(directions,p))))
         if set(members) != visible:
             return [], {**record,"status":"missing_view_pixels"}
-        facts = {gid:view_facts(by_id[gid],turns[gid]) for gid in members}
+        facts = {gid:view_facts(by_id[gid], turns[gid], crop=crop_frames.get(gid)) for gid in members}
         for gid in members:
             if gid in captions:
                 caption = captions[gid]

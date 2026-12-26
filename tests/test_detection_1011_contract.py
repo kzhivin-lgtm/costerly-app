@@ -87,9 +87,12 @@ def test_conflicting_candidate_exemptions_leave_the_source_candidate_available(m
     from island_fixture import run,card,sheet
     from agents.detection_page_fusion import rectangle
     region=dict(candidate_region_id="A",page_number=1,bbox=rectangle((1,2,50,60)))
+    restored = card(b=(1,2,50,60), cr=["c1"])
+    check = dict(z="p1z1", action="correction", why="Visible view", patch=sheet(restored))
     _,_,report=run(monkeypatch,[dict(sheets=[sheet(excluded=[dict(cr="c1",why="fragment"),dict(cr="c1",why="empty")])]),
-                                 dict(sheets=[sheet(card(cr=["c1"]))])],regions=[region])
-    assert len(report["calls"])==2 and report["sheets"][0]["islands"][0]["cr"]==["c1"]
+                                 dict(checks=[check])],regions=[region])
+    assert len(report["calls"])==len(report["verification_calls"])==1
+    assert report["sheets"] == [sheet(restored)] and not report["review_pages"]
 
 
 def test_same_box_different_identity_requires_issued_owner():

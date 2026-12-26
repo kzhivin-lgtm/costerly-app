@@ -46,6 +46,7 @@ def test_only_authorized_zone_changes(monkeypatch, answer):
     check = dict(z="p1z1", why="visible division", action=answer)
     if answer == "correction":
         check["patch"] = sheet(card())
+        check["removed"] = [dict(index=2, why="Second view duplicates the first")]
     _, _, r = run(monkeypatch, [dict(sheets=[first]), dict(checks=[check])])
     assert r["sheets"][0] == (original if answer == "no_mistake" else sheet(other, card()))
     assert len(r["verification_calls"]) == 1
@@ -67,10 +68,11 @@ def test_only_authorized_zone_changes(monkeypatch, answer):
         "omitted",
     ],
 )
-def test_invalid_correction_fails_closed(monkeypatch, fault):
+def test_invalid_correction_preserves_checked_original_and_flags_page(monkeypatch, fault):
     other = card(b=(220, 125, 320, 225))
     patch = sheet(card())
     change = dict(z="p1z1", why="visible division", action="correction", patch=patch)
+    change["removed"] = [dict(index=2, why="Duplicate of the first")]
     v = patch["islands"][0]
     if fault == "page":
         patch["p"] = 2
@@ -90,14 +92,17 @@ def test_invalid_correction_fails_closed(monkeypatch, fault):
         v["ev"] = ["e1"]
     if fault == "candidate":
         v["cr"] = ["c1"]
-    with pytest.raises(ValueError):
-        run(
-            monkeypatch,
-            [
-                dict(sheets=[sheet(card(), card(), other)]),
-                dict(checks=[change] * (2 if fault == "duplicate" else 0 if fault == "omitted" else 1)),
-            ],
-        )
+    original = sheet(card(), card(), other)
+    _, _, report = run(
+        monkeypatch,
+        [
+            dict(sheets=[deepcopy(original)]),
+            dict(checks=[change] * (2 if fault == "duplicate" else 0 if fault == "omitted" else 1)),
+        ],
+    )
+    assert report["sheets"] == [original]
+    assert report["review_pages"] == [1]
+    assert report["verification_failures"][0]["z"] == "p1z1"
 
 
 def test_partial_overlap_is_not_duplicate():

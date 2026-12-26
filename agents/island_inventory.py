@@ -1,12 +1,14 @@
-"""Detection 13.2. Page-scoped references and the shared island contract."""
+"""Detection 13.2.2. Page-scoped references and the shared island contract."""
 
-from functools import lru_cache
 import json
+from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
+
 from jsonschema import Draft202012Validator
 
 from agents.detection_observations import combine
-from agents.detection_page_fusion import valid, rectangle
+from agents.detection_page_fusion import rectangle, valid
 
 ROOT = Path(__file__).parent
 PRODUCT = frozenset(
@@ -35,8 +37,7 @@ def contract(verification=False, units=False):
     if verification:
         schema["$defs"] = contract()[1]["$defs"]
         # Share the exact definitions, not the initial task or its response instructions.
-        rules = approved.split("## Four primary tasks")[0].split("# DISCOVERY")[1]
-        rules += approved.split("## Four primary tasks")[1].split("## Final check")[0]
+        rules = approved.removeprefix("# DISCOVERY").split("## Final check")[0]
         approved = (
             rules.strip()
             + "\n\n"
@@ -115,6 +116,61 @@ def contain(box, w, h):
         raise ValueError("island rectangle outside the source frame")
 
 
+def reconcile_candidates(sheet, page):
+    """Isolate faulty graphic references before validating the rest of the sheet."""
+    issued = page["cr"]
+    issues = []
+    claimed = set()
+
+    def record(reason, ref=None):
+        # Never log arbitrary provider strings as IDs.
+        issues.append(dict(p=page["p"], reason=reason, **({"cr": ref} if ref in issued else {})))
+
+    if isinstance(sheet.get("islands"), list):
+        for island in sheet["islands"]:
+            if not isinstance(island, dict) or not isinstance(island.get("cr"), list):
+                continue  # The schema reports structural errors.
+            refs = {}
+            for ref in island["cr"]:
+                if not isinstance(ref, str) or ref not in issued:
+                    record("unknown_candidate_link")
+                elif ref in refs:
+                    record("duplicate_candidate_link", ref)
+                else:
+                    refs[ref] = None
+            island["cr"] = list(refs)
+            claimed.update(refs)
+    if not isinstance(sheet.get("excluded"), list):
+        return issues
+    reasons = defaultdict(set)
+    disputed = set()
+    for row in sheet["excluded"]:
+        ref = row.get("cr") if isinstance(row, dict) else None
+        if not isinstance(ref, str) or ref not in issued:
+            record("unknown_exclusion")
+            continue
+        if ref in claimed:
+            if ref not in disputed:
+                record("covered_and_excluded", ref)
+                disputed.add(ref)
+            continue
+        why = row.get("why")
+        if not isinstance(why, str) or not why.strip() or set(row) != {"cr", "why"}:
+            record("invalid_exclusion", ref)
+            continue
+        reason = why.strip()
+        if reason in reasons[ref]:
+            record("duplicate_exclusion", ref)
+        reasons[ref].add(reason)
+    sheet["excluded"] = []
+    for ref, options in reasons.items():
+        if len(options) > 1:
+            record("conflicting_exclusions", ref)
+        else:
+            sheet["excluded"].append(dict(cr=ref, why=next(iter(options))))
+    return issues
+
+
 def validate(sheet, page, frames, *, correction=False):
     """Check after transport, including constraints omitted from the provider grammar."""
     if sheet["p"] != page["p"]:
@@ -123,8 +179,6 @@ def validate(sheet, page, frames, *, correction=False):
     claimed = set()
     w, h = page["size"]
     for island in sheet["islands"]:
-        if not island["visual_description"].strip():
-            raise ValueError("empty island description")
         if not set(island["ev"]) <= ids.keys():
             raise ValueError("unknown evidence ID")
         if "kv" in island and island["t"] != "title_block":
@@ -150,14 +204,16 @@ def validate(sheet, page, frames, *, correction=False):
             raise ValueError("correction clips the core")
         claimed.update(island["cr"])
     excluded = [x["cr"] for x in sheet["excluded"]]
-    if (
-        len(set(excluded)) != len(excluded)
-        or claimed.intersection(excluded)
-        or not (claimed | set(excluded)) <= page["cr"].keys()
-        or any(not x["why"].strip() for x in sheet["excluded"])
-    ):
-        raise ValueError("invalid candidate accounting")
-    missing = page["cr"].keys() - claimed - set(excluded)
+    excluded_ids = set(excluded)
+    if len(excluded_ids) != len(excluded):
+        raise ValueError("duplicate candidate exclusion")
+    if claimed & excluded_ids:
+        raise ValueError("candidate both covered and excluded")
+    if not (claimed | excluded_ids) <= page["cr"].keys():
+        raise ValueError("unknown candidate ID")
+    if any(not x["why"].strip() for x in sheet["excluded"]):
+        raise ValueError("blank candidate exclusion reason")
+    missing = page["cr"].keys() - claimed - excluded_ids
     if correction and missing:
         raise ValueError("correction loses a candidate")
     return sorted(missing)
@@ -170,7 +226,7 @@ def issue_ids(sheets):
 
         def order(v):
             x, y, u, b = v["core_bbox"]
-            return y, x, b, u, v["t"], sorted(v["ev"]), sorted(v["cr"]), v["visual_description"]
+            return y, x, b, u, v["t"], sorted(v["ev"]), sorted(v["cr"]), v["bbox"], sorted(v.get("mods", []))
 
         for i, v in enumerate(sorted(sheet["islands"], key=order), 1):
             indexed[f"sheet-{sheet['p']}-view-{i}"] = dict(v, p=sheet["p"], role=role(v))
@@ -234,7 +290,6 @@ def registry_projection(sheets, pages, indexed):
                     group_id=gid,
                     page_number=p,
                     location_hint=hint,
-                    visual_description=v["visual_description"],
                     representation_kind=kind,
                     bbox=rectangle(v["bbox"]),
                     core_bbox=rectangle(v["core_bbox"]),

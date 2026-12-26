@@ -9,6 +9,7 @@ import re
 from jsonschema import Draft202012Validator
 
 from agents import anthropic_adapter as adapter
+from agents.detection_coordinates import indexed_crops, overview_maps
 from agents.detection_group_evidence import endpoints, grounded_captions, verified_fields, conflict
 from agents.detection_item_review import view_facts
 from agents.detection_projections import near
@@ -112,7 +113,10 @@ def prepare(usage, codes, ids, pages, owners, canonical, contexts, crops, marks)
                   for z in marks.get(p, [])] for p in selected}
     info = dict(confirmed_sets=frozen, number_fields=fields, views={},
                 drawing_sheet_code={p: codes.get(p) for p in selected})
-    info["headings"] = [dict(page=r["page_number"], text=r["text"], bbox=r.get("bbox"))
+    maps = overview_maps(usage.get("v5_9_coordinate_frame_audit", ()), usage.get("v5_9_review_page_context_audit", ()))
+    def overview_box(page, box):
+        return maps[page].named_box(box) if page in maps and rectangle(box) else box
+    info["headings"] = [dict(page=r["page_number"], text=r["text"], bbox=overview_box(r["page_number"], r.get("bbox")))
                         for r in readings.values() if r["page_number"] in selected
                         and len(r["text"]) < 65 and HEADING.search(r["text"])]
     dims = []
@@ -131,20 +135,29 @@ def prepare(usage, codes, ids, pages, owners, canonical, contexts, crops, marks)
     for p in selected:
         content.extend([dict(type="text", text=f"PDF page {p} overview, context only."), contexts[p]])
     packages = {r["visual_group_id"]: r for r in usage["view_evidence_packages"]}
+    crop_frames = indexed_crops(usage)
     for v in ids:
         g = canonical[v]
         page = pages[g]
         content.extend([dict(type="text", text=f"View {v} on page {page}"), crops[v]])
         if DETECTION_1117:
             caption = drawing.get("exterior_captions", {}).get(g, {}).get("text")
-            info["views"][v] = dict(page=page, adjacent_caption=caption, localized_facts=view_facts(packages[g]))
+            info["views"][v] = dict(page=page, adjacent_caption=caption,
+                                    localized_facts=view_facts(packages[g], crop=crop_frames.get(g)))
         else:
             package = packages[g]
             caption = drawing.get("exterior_captions", {}).get(g, {})
+            nearby = adjacent_captions(package, readings.values(), caption.get("fact_id"))
+            bounds = rectangle(overview_box(page, package.get("bbox")))
+            if page in maps and bounds:
+                for row in nearby:
+                    x, y, r, b = row["bbox"] = maps[page].box(row["bbox"])
+                    gap = max(bounds[0]-r, x-bounds[2], 0)**2 + max(bounds[1]-b, y-bounds[3], 0)**2
+                    row["distance_px"] = round(gap**0.5, 1)
             info["views"][v] = dict(
-                page=page, image_source=f"registry_view:{v}", bbox=rectangle(package.get("bbox")),
-                adjacent_captions=adjacent_captions(package, readings.values(), caption.get("fact_id")),
-                localized_facts=view_facts(package, for_group=True),
+                page=page, image_source=f"registry_view:{v}", bbox=bounds,
+                adjacent_captions=nearby,
+                localized_facts=view_facts(package, for_group=True, crop=crop_frames.get(g)),
             )
     content.append(dict(type="text", text=json.dumps(info, ensure_ascii=False, separators=(",", ":"))))
     return info, content

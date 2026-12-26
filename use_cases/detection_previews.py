@@ -51,10 +51,8 @@ def normalize_preview_bbox(
 ) -> dict[str, float]:
     """Return a crop box in the persisted OCR pixel coordinate system.
 
-    Detection is told to emit OCR pixel coordinates, but visual models can
-    occasionally return page fractions instead. A box entirely within 0..1
-    is unambiguously fractional and must be expanded before crop creation and
-    persistence. All other valid boxes remain unchanged.
+    Expand legacy fractional coordinates only when a fraction is present.
+    An integer box [0, 0, 1, 1] covers a single pixel.
     """
     keys = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
     try:
@@ -67,7 +65,9 @@ def normalize_preview_bbox(
     if width <= 0 or height <= 0:
         raise ValueError("OCR page dimensions must be positive")
 
-    if all(0 <= value <= 1 for value in normalized.values()):
+    if all(0 <= value <= 1 for value in normalized.values()) and any(
+        not value.is_integer() for value in normalized.values()
+    ):
         return {
             "top_left_x": normalized["top_left_x"] * width,
             "top_left_y": normalized["top_left_y"] * height,

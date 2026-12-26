@@ -5,8 +5,9 @@ from html import unescape
 from io import BytesIO
 import re
 
-from PIL import Image
+from PIL import Image, ImageOps
 
+from agents.detection_coordinates import PixelMap
 from agents.detection_shared_sources import rectangle
 from use_cases.manufacturing_lexicon import manufacturing_signal
 
@@ -143,10 +144,12 @@ def _image_keys(rows, images, frames):
         if not frame or not frame.get('width') or not frame.get('height'):
             continue
         with Image.open(BytesIO(images[page-1])) as im:
+            ImageOps.exif_transpose(im, in_place=True)
+            transform = PixelMap((frame['width'], frame['height']), im.size)
             for box,text,key in items:
-                xy = tuple(round(v*s) for v,s in zip(box,(im.width/frame['width'],im.height/frame['height'])*2))
-                if not (0<=xy[0]<xy[2]<=im.width and 0<=xy[1]<xy[3]<=im.height):
+                if box[2] > frame['width'] or box[3] > frame['height']:
                     continue
+                xy = tuple(transform.box(box))
                 if len(text) < 24:
                     margin = max(4, xy[3] - xy[1])
                     xy = (max(0,xy[0]-margin), max(0,xy[1]-margin),

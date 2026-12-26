@@ -122,7 +122,9 @@ def measure_view_outlines(visual_groups, required_pairs, crops, crop_audit):
         if (source := _outline_mask(crop["bytes"])) is None:
             continue
         mask, scale_x, scale_y = source
-        bbox, dimensions = frames[group_id]["crop_bbox"], frames[group_id]["crop_dimensions"]
+        frame = frames[group_id]
+        # Older saved crops used just the review raster. Fresh measurements use page pixels.
+        bbox, dimensions = frame.get("page_crop_bbox") or frame["crop_bbox"], frame["crop_dimensions"]
         scale_x *= (bbox["bottom_right_x"] - bbox["top_left_x"]) / dimensions["width"]
         scale_y *= (bbox["bottom_right_y"] - bbox["top_left_y"]) / dimensions["height"]
         size = _closed_rectangle(mask) if group_id in rectangles else None

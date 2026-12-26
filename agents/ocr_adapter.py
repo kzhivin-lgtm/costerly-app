@@ -153,6 +153,7 @@ def _compact_literal_text(value: Any) -> str:
 
 
 def _pixel_bbox(value, image, frame):
+    from agents.detection_coordinates import PixelMap
     from agents.detection_page_fusion import valid, rectangle
     if not isinstance(value, dict) or not valid(frame):
         return None
@@ -162,9 +163,8 @@ def _pixel_bbox(value, image, frame):
     if not all(type(n) is int for n in (x,y,u,v)) or not (0 <= x < u <= width and 0 <= y < v <= height):
         return None
     l,t,r,b = valid(frame)
-    points = [round(l+x*(r-l)/width),round(t+y*(b-t)/height),
-              round(l+u*(r-l)/width),round(t+v*(b-t)/height)]
-    return rectangle(points) if points[2]>points[0] and points[3]>points[1] else None
+    local = PixelMap((width, height), (r-l, b-t)).box((x, y, u, v))
+    return rectangle([offset + n for offset, n in zip((l,t,l,t), local, strict=True)])
 
 
 def _annotation_bbox_to_page_bbox(
@@ -348,7 +348,8 @@ def _extract_declared_dimension_literals(
 
 
 def ocr_page_dimensions(package: dict[str, Any] | None) -> dict[int, tuple[int, int]]:
-    # Local raster frames supplement pages on which the provider returned nothing.
+    # Fresh pages are already aligned to the raster. Saved evidence retains its recorded
+    # page frame. Use the local raster when the OCR provider did not return this page.
     package = package or {}
     result: dict[int, tuple[int, int]] = {}
     for page in [*(package.get("rendered_page_frames") or []), *(package.get("pages") or [])]:

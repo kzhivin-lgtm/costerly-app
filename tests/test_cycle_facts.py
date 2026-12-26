@@ -1,6 +1,5 @@
 from copy import deepcopy
 from hashlib import sha256
-import json
 
 import pytest
 
@@ -145,7 +144,7 @@ def test_new_coordinate_ids_remain_unique_through_detection_registry_and_owned_b
         ocr_package={'evidence': {'numeric_labels': [dict(page_number=1, text=text, bbox=box)
                        for text, box in zip(coordinate_values, boxes)]}},
         visual_map={'_registry_owned_evidence': [dict(group_id='view', page_number=1, bbox=view_box)]},
-        page_images=[], use_review_frame=False, existing_unit='cm',
+        existing_unit='cm',
     )
     data = dict(view_evidence_packages=[package], dimension_inventory=primary,
                 coordinate_dimension_audit=coordinate)

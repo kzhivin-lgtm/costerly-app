@@ -125,9 +125,7 @@ def _visual_registry_response_sequence(payload,*,pages=1,scale=True):
         kind=k if k in types else {"title_page":"cover","plan":"top_view","presentation_render":"render"}.get(k,"front_elevation")
         if kind=="section" and any(v["group_id"] in h["group_ids"] for h in proposal["object_hypotheses"]):
             kind="side_elevation"
-        desc=v["visual_description"]
-        if len(desc.split())<10:desc+=" with a visible outline and related labels in the drawing"
-        grouped.setdefault(v["page_number"],[]).append(card(kind,b=valid(v["core_bbox"]),bbox=list(valid(v["bbox"])),visual_description=desc))
+        grouped.setdefault(v["page_number"],[]).append(card(kind,b=valid(v["core_bbox"]),bbox=list(valid(v["bbox"]))))
     sheets=[sheet(*grouped.get(i,[]),p=i) for i in range(1,max(pages,max(grouped,default=1))+1)]
     ids=issue_ids(sheets)
     aliases={}

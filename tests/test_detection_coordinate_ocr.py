@@ -30,7 +30,7 @@ def test_rotated_label_boxes_stay_local_and_feed_the_fingerprint(monkeypatch):
     }
     audit = _audit_coordinate_fingerprints(
         ocr_package=package, visual_map={"_registry_owned_evidence": [locked_view]},
-        page_images=[], use_review_frame=False, existing_unit="mm",
+        existing_unit="mm",
     )
     dimension = audit["view_fingerprints"][0]["occurrences"][0]
     assert dimension["value_mm"] == "1830"

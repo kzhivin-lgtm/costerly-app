@@ -1,11 +1,11 @@
 {
-  "detection": "13.2",
+  "detection": "13.2.2",
   "count": 32,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.2",
+      "revision": "1.4",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -17,9 +17,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select Detection 13.2 and preserve the saved-original and calculation boundaries.",
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "sha256": "7cf4e5bdaa289a350ccceeb17b30a7ac85d69e4b28ae11f13d18efa008d298f6"
+      "note": "Select Detection 13.2.2 for the local coordinate fix and the staging build configuration.",
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "sha256": "2d29996de4e2891910c8aa11bb6619a03877930398d4a1914942e163a750b93a"
     },
     "1.2": {
       "name": "Original",
@@ -103,7 +103,7 @@
     },
     "2.2": {
       "name": "Mistral",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/ocr_contract.py",
         "agents/ocr_adapter.py",
@@ -118,9 +118,9 @@
         "2.6",
         "2.9"
       ],
-      "note": "Use the same annotated contract for every attempt. Time delivery and quarantine long counting sequences before merging.",
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "sha256": "9e0a3fd655c2b08756880a3d0ddd4da60cfaca0550d85e5ece9b33724dda0937"
+      "note": "Map image-local literal boxes from the original Mistral image into the aligned page image, retaining thin boxes.",
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "sha256": "3937c0fa27c93bf797eaf31394638ad87c850c297433401cd774fde26f2cf85a"
     },
     "2.3": {
       "name": "Vision",
@@ -139,7 +139,7 @@
     },
     "2.4": {
       "name": "RapidOCR",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/detection_coordinate_ocr.py"
       ],
@@ -149,9 +149,9 @@
         "2.8",
         "2.9"
       ],
-      "note": "Only measurements participate from RapidOCR. Record queue, recognition and retry timing separately.",
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "sha256": "a92e0311b57b9290ff9b08e88967233104bfe6d87f366c741649546c18b6a916"
+      "note": "Scale RapidOCR bounds from its measured input to the oriented page and keep unlocated readings.",
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "sha256": "9c11db0eca80138586bb0d4ad994feffa0cf7bc19f003b03e907eb75cd9a2e7d"
     },
     "2.5": {
       "name": "Line assembly",
@@ -179,21 +179,26 @@
     },
     "2.6": {
       "name": "Page pixels",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/detection_tables.py",
         "agents/ocr_pair_fusion.py#project_readings",
         "agents/detection_page_fusion.py#align_mistral_pages",
-        "agents/ocr_adapter.py#_pixel_bbox"
+        "agents/ocr_adapter.py#_pixel_bbox",
+        "agents/detection_coordinates.py",
+        "agents/ocr_adapter.py#ocr_page_dimensions",
+        "agents/anthropic_adapter.py#build_detection_v5_review_coordinate_frames",
+        "agents/anthropic_adapter.py#_scale_detection_bbox_to_review_image",
+        "agents/detection_page_images.py#render_detection_pdf_view_crops"
       ],
       "consumers": [
         "2.7",
         "2.8",
         "2.9"
       ],
-      "note": "Retain pixel coordinates and screen affected table fields without assigning invented geometry.",
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "sha256": "bc2e4ca76a6da15c2b5679e580d44c29ff524b61d69fdc9b8ce70d5146d9f1c6"
+      "note": "Use the actual page and oriented raster dimensions on each axis. Preserve the local frame of each crop and reverse it before comparing or storing coordinates.",
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "sha256": "61913bbb8302cb1fa271a0bd2cefbfa651205cdd6cfd0bd49c06d9049da5cfbe"
     },
     "2.7": {
       "name": "Working bounds",
@@ -212,7 +217,7 @@
     },
     "2.8": {
       "name": "Reconciliation",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/detection_page_fusion.py",
         "agents/ocr_pair_fusion.py",
@@ -222,13 +227,13 @@
       "consumers": [
         "2.9"
       ],
-      "note": "Merge at the same printed position and retain alternatives, direction conflicts, provenance and text quality signals.",
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "sha256": "ea1f70c88a0fc7e796e089a974e447a640157d20cb77c5f8688f2dfb76a5267b"
+      "note": "Keep aligned Mistral regions and Google rectangles and polygons in page pixels, including reread offsets.",
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "sha256": "d684164e6ba286ea8e8c7785d03dbedabf8fcce47bc51111730458244401c89d"
     },
     "2.9": {
       "name": "Coverage and transfer",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/detection_coverage.py",
         "agents/ocr_comparison.py",
@@ -244,49 +249,52 @@
         "3.1",
         "3.2"
       ],
-      "note": "Transfer primary coverage, timings and observations once to Discovery. Defer additional reads to verified islands.",
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "sha256": "2f53a026924d1f7d7e68d64226681ea443c6cdd45f8da7c88946c3bb3507d921"
+      "note": "Align title block and field references with the oriented Document Identity overview. Keep absent positions unlocated.",
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "sha256": "05fb36924695534a71ae6914bffd1cd925567d7ddda8d04b9aaa95389246acdd"
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.1",
+      "revision": "1.3",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
         "agents/detection_agent.py#run_detection_agent",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
-        "agents/island_discovery.py#discover"
+        "agents/island_discovery.py#discover",
+        "agents/anthropic_adapter.py#DETECTION_PROMPT_VERSION"
       ],
       "consumers": [
         "3.2",
         "3.3"
       ],
-      "approval": "Owner, 13.2 stage diagnostics, 2026-12-25. Discovery rejection follow-up, 2026-12-26",
-      "note": "Preserve the existing Discovery delivery audit on failure so a rejected description or other validation fault can be traced.",
-      "sha256": "1f80823aaf184377befde5a5960506173aa24a2b384abefbbb0d39a7e4df8595"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Use the measured overview frame for source rectangles in the downstream handoff. Only the model boundary uses image pixels.",
+      "sha256": "c49d68a45f7c28bd6b6b65ff5e97c8ccb337a4c75df5f39a14e6b6f5f8bf472e"
     },
     "3.2": {
       "name": "Page inputs",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/island_inventory.py#build_pages",
         "agents/island_inventory.py#wire",
         "agents/detection_observations.py#combine",
         "agents/detection_fusion_candidate_regions.py",
-        "agents/anthropic_adapter.py#discovery_input_facts"
+        "agents/anthropic_adapter.py#discovery_input_facts",
+        "agents/island_discovery.py#model_input",
+        "agents/island_discovery.py#model_frames"
       ],
       "consumers": [
         "3.3",
         "3.5"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Supply full pages and the merged five sources with native graphics, readings, reverse IDs and uncertainty.",
-      "sha256": "7043be67fff94abd1ed86841d712401b74a13aaec1d24ca97fcc89b29b412522"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Project the merged readings, graphic candidates and vector endpoints to the exact image supplied per page.",
+      "sha256": "cc00b0b89e73110c18ab82ed4f7687e13d4db3a8a169d30638afda874acfb583"
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.1",
+      "revision": "1.3",
       "components": [
         "agents/island_discovery.py",
         "agents/island_discovery.py#plan",
@@ -298,13 +306,13 @@
         "3.7",
         "3.8"
       ],
-      "approval": "Owner, 13.2 stage diagnostics, 2026-12-25. Discovery rejection follow-up, 2026-12-26",
-      "note": "Record the page, attempt and failing check for rejected Discovery sheets. Keep the same retry budget.",
-      "sha256": "bf4d39fd9bb2ae6e927f4bf0e8ec8069b511e98abd3c2da99467e5e6ab567a46"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Fit images within the model edge and visual token limits. Plan requests from the pixels actually sent.",
+      "sha256": "8dbeb5e0b345cfb57c7e4297eb250433b41375aa4ec9077f3de2aa5452e5591f"
     },
     "3.4": {
       "name": "Discovery prompt",
-      "revision": "1.1",
+      "revision": "1.3",
       "components": [
         "agents/prompts/detection_discovery.md",
         "agents/island_inventory.py#contract"
@@ -314,29 +322,30 @@
         "3.6",
         "3.7"
       ],
-      "approval": "Owner, Detection 13.2 concise island descriptions, 2026-12-26",
-      "note": "Describe each island in at most two short English sentences without a word quota.",
-      "sha256": "62d352e009912a1d888f454134ee71fed7e691c3eaa1d2a7448a917bab8040f8"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Ask for full-image pixels, including the referenced page for a parent area. Python owns the inverse transform.",
+      "sha256": "5a40af7bf5011fea02c508af7c19e6ea848839d5bb035301d58b095669b25e75"
     },
     "3.5": {
       "name": "Island geometry",
-      "revision": "1.1",
+      "revision": "1.3",
       "components": [
         "agents/island_inventory.py#dimensions",
         "agents/island_inventory.py#contain",
-        "agents/island_inventory.py#validate"
+        "agents/island_inventory.py#validate",
+        "agents/island_discovery.py#project_sheet"
       ],
       "consumers": [
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.2 concise island descriptions, 2026-12-26",
-      "note": "Require nonblank descriptions alongside both rectangles. Retain the original page and geometry checks.",
-      "sha256": "ff0b9554739284bb22f9415b892df4438593e74e30743b7fba97bc45273dd0ab"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Validate each returned image rectangle before converting it to page pixels. Convert parent proofs with their own page transform.",
+      "sha256": "ebac4a41c2fd41e29ab4ce06d721f8fa519b3a5cf097ba1ac1c2367f5b529ef4"
     },
     "3.6": {
       "name": "Type and role",
-      "revision": "1.1",
+      "revision": "1.4",
       "components": [
         "agents/island_inventory.py",
         "agents/island_inventory.py#role"
@@ -345,13 +354,13 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.2 concise island descriptions, 2026-12-26",
-      "note": "The shared inventory accepts concise descriptions. Keep all type and role mappings unchanged.",
-      "sha256": "0c2c0cd7138eeb0f15c407929697db31364a31af9dbf3315aa3257b5b837e4fc"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Update the shared island inventory release marker. The type and role mapping is unchanged.",
+      "sha256": "c1be78ce92e3ea378ac88c1db84195816f3e18f2ce2aac05fe296df9cccaa7c0"
     },
     "3.7": {
       "name": "Discovery contract",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/schemas/island_discovery.json",
         "agents/island_inventory.py#contract",
@@ -361,42 +370,60 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Keep compact output, scoped references, optional scale and explicit exclusions.",
-      "sha256": "c076a7b32f4f5657d516def31059b71784504fbb82a99328d3277bbfbb017ade"
+      "approval": "Owner, Detection 13.2, three Discovery tasks without island descriptions, keep exclusion reasons, 2026-12-26",
+      "note": "Remove visual_description from the closed island schema. Keep the two boxes, references, explanations of exclusions and optional fields.",
+      "sha256": "7fd093a78ac5a8d44db67406f860d0adbc9c161c543ad7ddb11332803fd45371"
     },
     "3.8": {
       "name": "Island IDs and handoff",
-      "revision": "1.0",
+      "revision": "1.2",
       "components": [
         "agents/island_inventory.py#issue_ids",
-        "agents/island_inventory.py#registry_projection"
+        "agents/island_inventory.py#registry_projection",
+        "agents/anthropic_adapter.py#format_detection_v5_membership_handoff",
+        "agents/anthropic_adapter.py#build_detection_v5_registry_visual_sources",
+        "agents/anthropic_adapter.py#_visual_map_from_registry_groups",
+        "agents/anthropic_adapter.py#_build_detection_view_crops",
+        "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
+        "agents/anthropic_adapter.py#build_detection_v5_membership_page_context_images",
+        "agents/detection_pixel_outlines.py#measure_view_outlines",
+        "agents/detection_membership_text.py#_image_keys",
+        "agents/detection_ordinary_membership.py#improve_local_crops",
+        "agents/detection_group_review.py#prepare",
+        "agents/detection_item_review.py#view_facts",
+        "agents/detection_item_review.py#orient_image",
+        "agents/naming_lab.py#_fill_repeated_sheet_marks",
+        "agents/detection_agent.py#_registry_to_detection_result",
+        "use_cases/evidence_preview.py#crop_ocr_region_to_webp",
+        "use_cases/detection_previews.py#normalize_preview_bbox",
+        "agents/detection_agent.py#_audit_coordinate_fingerprints"
       ],
       "consumers": [
         "4.1",
         "5.1"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Issue stable IDs only in Python, bind proven detail parents and retain all three roles.",
-      "sha256": "377e53bf59b65e342a687d7b26500b969f55db6e2604af5641b2e9f33810d95f"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Preserve page geometry through Membership, naming, File Review and Evidence. Use the specific padded crop and rotation only for displayed facts.",
+      "sha256": "19004951fcee57aea79fb2805a1931db0c98fa79c92264009f79ce161e350e52"
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.1",
+      "revision": "1.3",
       "components": [
         "agents/island_inventory.py#validate",
-        "agents/island_checks.py#inspect_sheet"
+        "agents/island_checks.py#inspect_sheet",
+        "agents/island_inventory.py#reconcile_candidates"
       ],
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, Detection 13.2 concise island descriptions, 2026-12-26",
-      "note": "Reject blank descriptions and preserve the original text at any word count. Geometry, references and coverage remain strict.",
-      "sha256": "e4b415caf5abdafd8565b257851e05e6cc8a7e95d1036d0f877a3333ae571677"
+      "approval": "Owner, Detection 13.2.1, local verification and island preservation, 2026-12-26",
+      "note": "Deduplicate identical exclusions and isolate invalid graphic IDs. Route disputed exclusions to inspection and enforce valid OCR, geometry and final accounting.",
+      "sha256": "79511749263c652b98ca5849986f816673f4cc5c141a3cf0babb272aa3828cea"
     },
     "4.2": {
       "name": "Visual conflicts",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/island_checks.py",
         "agents/island_checks.py#zones"
@@ -405,13 +432,13 @@
         "4.3",
         "5.1"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Find missing, merged, split, duplicate, clipped, classification and association issues using measurable signals.",
-      "sha256": "369a59e7872c99f08e145300951e19e21bf0f87936bbaa989ce8b5a30a66821f"
+      "approval": "Owner, Detection 13.2.1, local verification and island preservation, 2026-12-26",
+      "note": "Scope edits to the indices in the reported conflict. Shared regions and intersecting boxes grant no extra edit rights.",
+      "sha256": "9914c5a8b56b69433ad321fce20061b2dd98ad424a213b9993a988880d236134"
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.0",
+      "revision": "1.2",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
@@ -422,13 +449,13 @@
         "4.5",
         "4.6"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Send only affected zones with page context. No model check on a clean sheet.",
-      "sha256": "8e009292b6a75d9dcc8c9e3414563073e0a3f29470cd3b593240fcc201bb83f7"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Align verification inputs, scoped cards, read-only boxes and the actual zoom window to the verification page.",
+      "sha256": "afe285fef2886b9e6f96d2c3797649855f5e43df4226219065a101aa96cea343"
     },
     "4.4": {
       "name": "Verification prompt",
-      "revision": "1.1",
+      "revision": "1.4",
       "components": [
         "agents/prompts/detection_island_verification.md",
         "agents/prompts/detection_discovery.md"
@@ -436,13 +463,13 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.2 concise island descriptions, 2026-12-26",
-      "note": "Apply the same two-sentence instruction to corrected islands as to Discovery.",
-      "sha256": "7522f35c72839baa7deeffb07eff0b194e4059393d204b838ae719c2d7645ea2"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Require verification coordinates in the full-page image frame and identify the zoom crop explicitly.",
+      "sha256": "4f20c56f1596110d68ddb61cf4988cad696cdd1a2a8af5bedbba9c7079091f23"
     },
     "4.5": {
       "name": "Verification contract",
-      "revision": "1.0",
+      "revision": "1.2",
       "components": [
         "agents/schemas/island_verification.json",
         "agents/schemas/island_discovery.json",
@@ -451,24 +478,26 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Validate the exact zone and replacement schema, keeping delivery errors distinct.",
-      "sha256": "9273770cc42a167a7ee4d7edbf9be39cce1b23900ab52adbdd433dde770adfac"
+      "approval": "Owner, Detection 13.2.1, local verification and island preservation, 2026-12-26",
+      "note": "Validate each decision and the local index and explanation for each removal. Use the description-free shared island schema.",
+      "sha256": "0cc8ee9d0abb8fbc14f9b906ab27f81fac290eb129dd72f80333a0bda684b6eb"
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.0",
+      "revision": "1.3",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
-        "agents/island_inventory.py#issue_ids"
+        "agents/island_inventory.py#issue_ids",
+        "agents/island_checks.py#checked_patch",
+        "agents/island_discovery.py#project_sheet"
       ],
       "consumers": [
         "5.1"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Preserve the before state and outside islands. Revalidate replacements before handoff.",
-      "sha256": "e9bb5eec4421785b5bb1b2129dae64b0ad02377d19cfc8fc66984f788e0eb0e1"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Project valid patches back before checking edit scope. Keep unchanged boxes exact and isolate invalid replies by zone.",
+      "sha256": "f0dedd8e2785fe6b9ca5e0e33d3f64e9f27c0bdcd6a68cc3c1975c5dd0da4597"
     },
     "5.1": {
       "name": "Reread reasons",
@@ -501,7 +530,7 @@
     },
     "5.3": {
       "name": "Reread execution",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/ocr_comparison.py#OCRComparison",
         "agents/ocr_reread.py#crop_window",
@@ -510,9 +539,9 @@
       "consumers": [
         "5.4"
       ],
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "note": "Read all eligible locations with Google and Mistral in parallel per crop, projecting back to page pixels.",
-      "sha256": "453e9d26cf1b35a5dcf9f773827c6975c963db1722479d2b41f68da16dbeea3b"
+      "approval": "Owner, Detection 13.2.2, page coordinate transforms only, 2026-12-26",
+      "note": "Project crop-local provider readings and polygons through raster offsets and provider dimensions in one pass.",
+      "sha256": "a6e3172d9167f74180555a1757f8fd9795a7a11113df67dd7a9ee93bd7adaed1"
     },
     "5.4": {
       "name": "Reread results",

@@ -53,6 +53,18 @@
               },
               "patch": {
                 "$ref": "#/$defs/sheet"
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["index", "why"],
+                  "properties": {
+                    "index": {"type": "integer", "minimum": 1},
+                    "why": {"type": "string", "minLength": 1}
+                  }
+                }
               }
             }
           }

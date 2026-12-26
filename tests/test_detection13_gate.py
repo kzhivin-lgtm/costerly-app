@@ -28,6 +28,7 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         "island_discovery.json",
         "detection_island_verification.md",
         "island_verification.json",
+        "detection_coordinates.py",
     ):
 
         def changed(spec):
@@ -35,6 +36,7 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
 
         assert any("content or wiring" in err for err in gate.verify(baseline, read=changed))
     assert list(gate.missing_links(lambda spec: gate.component(spec).replace("reconcile_crop", "unwired")))
+    assert list(gate.missing_links(lambda spec: gate.component(spec).replace("project_sheet", "unwired")))
     edited = deepcopy(baseline)
     del edited["blocks"]["2.3"]
     edited["count"] -= 1
@@ -51,6 +53,13 @@ def test_detection_13_offline():
             "--tb=short",
             "tests/detection13_offline.py",
             "tests/test_detection132.py",
+            "tests/test_detection1321.py",
+            "tests/test_detection1322.py",
+            "tests/test_detection_v5_coordinate_frames.py",
+            "tests/test_evidence_preview.py",
+            "tests/test_detection_view_coverage.py",
+            "tests/test_detection_page_receipts.py",
+            "tests/test_detection_prompt.py",
             "tests/test_detection_source_capability.py",
             "tests/test_detection_coordinate_ocr.py",
             "tests/test_mistral_ocr_delivery.py",
@@ -62,7 +71,7 @@ def test_detection_13_offline():
             "tests/test_detection_11_7.py",
             "tests/test_detection_11_9.py",
         ],
-        env={**os.environ, "COSTERLY_DETECTION_VERSION": "13.2"},
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "13.2.2"},
         check=True,
         cwd=Path(__file__).resolve().parents[1],
         timeout=120,

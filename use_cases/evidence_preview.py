@@ -5,7 +5,9 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Any, Mapping
 
-from PIL import Image
+from PIL import Image, ImageOps
+
+from agents.detection_coordinates import PixelMap
 
 
 def crop_ocr_region_to_webp(
@@ -30,16 +32,13 @@ def crop_ocr_region_to_webp(
     if source_width <= 0 or source_height <= 0 or not (0 <= left < right <= source_width and 0 <= top < bottom <= source_height):
         raise ValueError("bbox must be inside the OCR page dimensions")
     with Image.open(BytesIO(page_image)) as source:
+        ImageOps.exif_transpose(source, in_place=True)
         image = source.convert("RGB")
-        scale_x = image.width / source_width
-        scale_y = image.height / source_height
+        transform = PixelMap((source_width, source_height), image.size)
         pad_x = (right - left) * padding_ratio
         pad_y = (bottom - top) * padding_ratio
-        crop = image.crop((
-            max(0, int((left - pad_x) * scale_x)),
-            max(0, int((top - pad_y) * scale_y)),
-            min(image.width, int((right + pad_x) * scale_x)),
-            min(image.height, int((bottom + pad_y) * scale_y)),
+        crop = image.crop(transform.box(
+            (left - pad_x, top - pad_y, right + pad_x, bottom + pad_y), enclosing=True,
         ))
         if crop.width < 1 or crop.height < 1:
             raise ValueError("bbox produced an empty crop")

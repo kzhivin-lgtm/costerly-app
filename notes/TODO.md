@@ -14,6 +14,14 @@
 
 ## Ближайший план
 
+### Model calls across all cycles
+
+**P1, active, owner decision 26 Dec 2026.** Review each model call by task
+and output. Identify the actual next consumer, the decision it changes and
+the effect of omitting it. Distinguish audit storage from downstream use.
+Check one changed field at a time offline before proposing a change. Start
+with Discovery and apply the same review as each subsequent call is revisited.
+
 ### Calculation, Wooden Heart and Labor 11
 
 **P1, active. Wooden Heart staging scope, owner target morning of 22 Dec 2026.**
@@ -302,6 +310,11 @@ Staging `run_87e6f865c91d48a492837f3a59594a3d`, 24 строки вместо 32�
 
 ### Изолированная тестовая площадка и выпуск стабильной версии
 
+**P1, active, owner release instruction 26 Dec 2026.** Ask for explicit
+approval before each deployment, including isolated staging. Local testing
+and approval of a proposed fix do not authorize deployment. Keep production
+approval separate and specific to the tested revision.
+
 **P1, active.** 16 декабря владелец разрешил второй сервис с оплатой по фактическому расходу. По запросу владельца оставить `app.costerly.ai` и `core.costerly.ai`
 для партнёров. Проверять новые версии отдельно и переносить только проверенный
 коммит после подтверждения владельца и штатного UI release gate.
@@ -318,7 +331,131 @@ unit-тестов и 12 отдельных проверок стенда. Вкл
 Приёмка требует проверить, что публикация тестового коммита и действия тестового
 аккаунта не меняют рабочую сборку, данные, авторизацию и события партнёров.
 
-### Detection 13.2, Discovery delivery on isolated staging
+### Detection 13.2.2, isolated staging and 13.2 incident
+
+**P1, active, owner decision 26 Dec.** Deploy the tested 13.2.2 candidate
+to isolated staging only after both gates pass. The owner will upload the
+test document. Evaluate two outcomes against the original sheet.
+
+- Check OCR and source coverage. Compare every printed occurrence, value,
+  unit, position, text block, graphic and vector with the stored evidence.
+  Distinguish recognition errors from losses during merging or transfer.
+  Count omissions, extra readings and misplaced evidence separately.
+- Check Discovery and verification. Compare the final islands against a
+  sheet inventory fixed independently of model output. Inspect both boxes,
+  type, captions, leaders, exclusions, missing islands, duplicates, splits
+  and merges. Report changes introduced by verification separately.
+
+Neither OCR provider agreement nor centre containment measures full coverage.
+Do not score product ownership, item counts, Membership or Calculation here.
+The owner approval covers staging deployment only. No new model runs by the
+agent or production release.
+
+**P1, active, owner decision 26 Dec.** Preserve usable Discovery results
+when the candidate list or a local verification is faulty. Keep geometry
+and OCR references strict. Local 13.2.1 includes the three-task contract
+below. No staging or production deployment without explicit approval.
+
+**P1, active, frame alignment. Owner decision 26 Dec.** Preserve one
+oriented page grid in Detection through the File Review and Evidence handoff.
+Convert to the measured pixels of each supplied model image only at the
+boundary. Return all model geometry to page pixels before local checks.
+Keep downstream decisions out of scope. The staging decision above supersedes
+the earlier local-only hold.
+
+The first live Discovery returned layout
+in pixels of the 1985 x 1404 review image while the supplied coordinates
+and frame used 3308 x 2339 page pixels. Only 2/73 linked OCR centres fell
+inside their assigned envelopes. Scaling that same response from review
+pixels to page pixels placed 66/73 inside. The second live Haiku trial
+used review-image coordinates for all inputs and mapped the reply back
+offline. It reached 78/79. These are containment checks, not recognition
+accuracy. The original 13.2.1 trial used a separate script.
+
+[verified] The 2,000 px review renderer cap predates 13.2. It yielded
+120 dpi here. 13.2 kept both known image sizes in Python but sent only
+the page dimensions in Discovery and accepted reply boxes directly.
+13.2.2 fits each image to both model vision limits before sending. Python maps
+evidence, candidates, vectors, both island boxes, detail proofs, review zones
+and patches. The TV sheet uses 1985 x 1404 for Discovery and 1307 x 924 for
+verification. The crop is a zoom. Replies use the full image grid for that
+call. The canonical page remains 3308 x 2339. OCR crop offsets, rotated and
+padded Membership crops, outlines, overview annotations, identity fields,
+previews and stored view boxes now use the corresponding page transforms.
+Historical OCR keeps its recorded page dimensions when a different preview
+raster is present. A regression test caught the opposite precedence.
+
+[verified] Local 13.2.2, keep the transform and retest live. The saved
+second Haiku reply on source d499cf85f9 reproduced 78/79 linked OCR centres
+and 8/9 linked graphic intersections in the app. Its outgoing geometry matched
+the successful trial. A network-blocked replay with four no-change decisions
+and simulated Membership preserved all four view cores and four final boxes
+in the frozen evidence registry. All three mock File Review references matched
+their packages and preview crops rendered. No object-count or UI acceptance.
+Synthetic PDF rotations at 0, 90, 180, 270, EXIF orientation, mixed page
+sizes, invalid corrections, provider windows and edge pixels are covered by
+`tests/test_detection1322.py`. Detection Gate verified 32 blocks against
+`3fdfdeb`, with 453 offline checks and 2 gate tests. The standard unit
+profile passed 4,100 tests. No browser session was run. Local replay metrics
+are in `/private/tmp/costerly-1322-local/tv-replay.json`. Fresh user-run
+acceptance remains pending.
+
+**P1, pending, evidence assignments. Agent finding, defer to the approved
+association work.** On the TV replay the publisher string from the lower
+left was linked to the title block on the right. Graphic c3 is over the
+sample but linked to notes. The existing dimension halo attached SF00029
+(`117`, inside the title-block area) to the render and extended its bottom
+from 2052 to 2173. Recheck the combined stone and veneer samples and the
+top view labeled as floor plan. Do not tune to this file or alter ownership
+rules as part of the pixel fix.
+
+**P1, pending, verification latency.** Replay of the saved responses
+reconstructed six copies of the page and six crops in the first Sonnet
+request. Wall time 39.57 s, 21,108 input and 1,661 output tokens. Timing
+by network and generation phase is unavailable. The planner counted every
+image at OCR dimensions, splitting ten zones into six and four. Using
+actual image sizes in the same estimate gives 81,077 against a 105,000
+budget for all ten zones. Sending one page per batch gives 47,633.
+These 13.2.1 estimates include the output allowance. 13.2.2 budgets actual
+model pixels and packed visual tokens. The four replay zones fit one request.
+Proposed after the frame fix, reuse the page once per request, keep zone crops and independent edit
+scope, measure first token and generation times, and verify bounded reasons.
+
+[verified] Same TV sheet, stored 13.1 OCR, no fresh OCR or Membership.
+Live 13.2.1 returned 10 islands on the first attempt without candidate
+accounting errors. Ten conflict zones required two batches. The authorized
+single Sonnet call handled six zones. The external test limit stopped the
+second batch before transmission. Offline replay with an unavailable second
+batch accepted three of the six corrections and preserved the rest with a
+page flag. The second Haiku trial had four zones and no live verification.
+Two Haiku calls and one Sonnet call consumed 40,639 input and 3,447 output
+tokens, estimated USD 0.091085 using project rates. No budget remains.
+No complete live verification or File Review acceptance. Local evidence
+is in `/private/tmp/costerly-1321-local/`. Retest before deployment.
+
+**P1, deferred to Membership, owner decision 26 Dec.** Pass Product View,
+Supporting Evidence and Document Context through to Membership. Preserve the
+original type, including unknown. Keep detail_parent as an optional reference
+to the identified parent island and include its Python-issued ID when known.
+On `3fdfdeb` the handoff collapses the roles to two classes, projects unknown
+and heading to text notes and omits the resolved parent. Verify the actual
+Membership request on redesign. A linked OCR reading can extend an island box.
+
+**P2, deferred to Document Identity.** Revisit title-block kv at that stage.
+Changing a saved field pair did not change the current Identity input.
+
+**P1, active, owner decision 26 Dec.** Remove generated island descriptions
+from Discovery and verification. Find islands, locate both boxes and classify
+the type. Explain exclusions, link a detail to a supported parent and handle
+uncertainty without inventing a type or association. This supersedes both
+the two-sentence rule and the proposal to omit explanations. Keep the
+existing saved-map field compatible using the type as its label. No change
+to Membership grouping rules. Included in the 13.2.2 staging candidate.
+
+[verified] Removing only "specification" from the old descriptions changed
+the notes list from 10 to 8 by dropping the two material samples. Removing
+all descriptions kept all three crops, three pairs and 17 distinct OCR
+references in notes. Quality of model grouping remains untested.
 
 **P1, active.** The owner reported a failed one-page TV unit upload.
 At `1923454`, 26 Dec 2026 07:45 UTC, the OCR manifest recorded a successful
@@ -330,7 +467,45 @@ The owner chose at most two short sentences in the shared prompt. A nonblank
 description satisfies the local check. All 13 saved descriptions passed in a
 single offline response. The failure audit now retains per-attempt reasons
 without the rejected text. Geometry and evidence checks remain strict.
-Confirm a fresh owner upload reaches File Review before closing.
+[verified] Both staging services matched `3fdfdeb`. The 08:06 UTC upload
+matched the PDF hash. Both Discovery attempts passed description validation
+and failed candidate accounting (event `e0e2b229`). The first run's exact
+cause remains unknown. The description fix met its local objective.
+File Review is still blocked.
+
+[verified] Offline 26 Dec. All four injected faults below passed the JSON
+schema and reached the same Python error. When the second supplied answer
+was valid, all 13 test islands survived in each case. Linking one region to
+multiple islands passed. An unassigned region triggered the missing-region
+check. The failed Haiku replies were unavailable, so these are controlled
+tests, not a replay of the actual provider answers.
+
+**P1, active, candidate accounting.** Replaced the proposed whole-page retry
+for bad exclusions with local reconciliation in 13.2.1. Deduplicate matching
+reasons, isolate unissued candidate IDs, and investigate conflicting or
+unassigned regions. Only directly implicated islands can change. Each removal
+needs a local index and a reason. Reject faulty patches independently and
+keep the checked inventory with a diagnostic page flag.
+
+[verified] All 14 archived TV runs had used the former ADA route, with
+126 accepted anchors and no candidate exclusions. The older ordinary path
+isolated bad exceptions before final validation. On the new offline controls,
+all 134 original cores and types survived across the 14 inventories. Six
+injected candidate faults retained all 13 test islands and 17 OCR references
+in notes. A single classification conflict allowed one edit. An unexplained
+deletion failed and the original survived. The timeout control retained all
+islands and flagged the page. Detection Gate verified all 32 blocks against
+`3fdfdeb` and 419 staging-profile tests passed. Standard unit suite, 4,100
+tests passed. Live geometry still needs work as described above.
+
+**P2, deferred to Membership.** In the forced 13.2 profile, 13 extra V12 text
+tests fail on both the base and the local revision. Recheck production notes
+in schedules, note limits and repeated-text receipts during the redesign.
+The same V12 file passes under its default profile.
+
+**P3, deferred to UI review.** The extra Last Estimate callback source check
+in test_agent_timing fails on both the base and the local revision. Validate
+actual callback behavior before revising the source assertion.
 
 ### Detection V10. План следующего деплоя
 

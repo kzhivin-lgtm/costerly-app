@@ -22,7 +22,6 @@ def card(t="front_elevation", b=(20, 20, 120, 120), **extra):
             bbox=list(b),
             ev=[],
             cr=[],
-            visual_description="One rectangular cabinet with a pair of doors and two inset panels.",
         ),
         **extra,
     )

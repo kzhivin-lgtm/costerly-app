@@ -46,10 +46,7 @@
     "island": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "t", "core_bbox", "bbox", "ev", "cr",
-        "visual_description"
-      ],
+      "required": ["t", "core_bbox", "bbox", "ev", "cr"],
       "properties": {
         "t": {
           "type": "string",
@@ -74,7 +71,6 @@
           "$ref": "#/$defs/ids",
           "description": "Covered candidate region IDs"
         },
-        "visual_description": {"type": "string", "minLength": 1},
         "mods": {
           "type": "array",
           "uniqueItems": true,

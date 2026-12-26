@@ -75,8 +75,18 @@ LINKS = {
         "issue_ids",
         "registry_projection",
     },
-    "agents/island_discovery.py#read_sheets": {"plan", "send", "validate"},
-    "agents/island_discovery.py#review": {"inspect_sheet", "zones", "send", "apply_checks"},
+    "agents/island_discovery.py#read_sheets": {
+        "model_frames", "model_input", "model_image", "project_sheet", "plan", "send", "reconcile_candidates", "validate"
+    },
+    "agents/island_discovery.py#review": {
+        "model_frames", "model_input", "model_image", "project_sheet", "review_crop",
+        "inspect_sheet", "zones", "send", "apply_checks"
+    },
+    "agents/island_discovery.py#project_sheet": {"contain", "inverse", "box"},
+    "agents/detection_item_review.py#view_facts": {"crop_center"},
+    "use_cases/evidence_preview.py#crop_ocr_region_to_webp": {"PixelMap", "box"},
+    "agents/island_checks.py#apply_checks": {"checked_patch"},
+    "agents/island_checks.py#checked_patch": {"validate"},
     "agents/ocr_comparison.py#OCRComparison": {
         "reread_regions",
         "filter_crop",
@@ -104,7 +114,7 @@ def verify(current, previous=None, read=component):
     errors = list(missing_links(read))
     blocks = current["blocks"]
     if (
-        current.get("detection") != "13.2"
+        current.get("detection") != "13.2.2"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

@@ -360,8 +360,8 @@ def _fill_repeated_sheet_marks(ocr_result: dict[str, Any], codes: dict[int, str]
     family = _dominant_source_identifier_family(codes)
     if family is None:
         return codes
-    frames = {page.get("page_number"): page.get("dimensions") or {}
-              for page in ocr_result.get("pages", []) if isinstance(page, dict)}
+    from agents.ocr_adapter import ocr_page_dimensions
+    frames = ocr_page_dimensions(ocr_result)
     observations = []
     for row in _ocr_items(ocr_result):
         value = str(row.get("text") or "").strip()
@@ -370,8 +370,8 @@ def _fill_repeated_sheet_marks(ocr_result: dict[str, Any], codes: dict[int, str]
         try:
             page = int(row["page_number"])
             frame, box = frames[page], row["bbox"]
-            x = (float(box["top_left_x"]) + float(box["bottom_right_x"])) / (2 * float(frame["width"]))
-            y = (float(box["top_left_y"]) + float(box["bottom_right_y"])) / (2 * float(frame["height"]))
+            x = (float(box["top_left_x"]) + float(box["bottom_right_x"])) / (2 * frame[0])
+            y = (float(box["top_left_y"]) + float(box["bottom_right_y"])) / (2 * frame[1])
         except (KeyError, TypeError, ValueError, ZeroDivisionError):
             continue
         if 0.78 <= y <= 1 and (0 <= x <= 0.3 or 0.7 <= x <= 1):

@@ -57,7 +57,8 @@ def test_duplicate_receives_one_conditional_check(monkeypatch):
         body = json.loads(req["messages"][0]["content"][0]["text"].split("\n", 1)[1])
         return dict(
             checks=[
-                dict(z=body["zone"]["z"], action="correction", why="same view twice", patch=sheet(card()))
+                dict(z=body["zone"]["z"], action="correction", why="same view twice", patch=sheet(card()),
+                     removed=[dict(index=2, why="Same drawing and location as the first view")])
             ]
         )
 
@@ -68,36 +69,38 @@ def test_duplicate_receives_one_conditional_check(monkeypatch):
 
 @pytest.mark.parametrize("verify", [False, True])
 @pytest.mark.parametrize("units", [False, True])
-def test_description_instruction_is_shared(verify, units):
-    prompt, _, _ = contract(verify, units)
-    assert "at most two short English sentences" in prompt
-    assert "10 to 25" not in prompt
+def test_discovery_and_verification_share_three_tasks_without_prose(verify, units):
+    prompt, schema, _ = contract(verify, units)
+    assert "## Three primary tasks" in prompt
+    assert "## Three conditional tasks" in prompt
+    assert "visual_description" not in prompt + json.dumps(schema)
+    assert "Describe each island" not in prompt
+    assert set(schema["$defs"]["island"]["required"]) == {"t", "core_bbox", "bbox", "cr", "ev"}
 
 
-@pytest.mark.parametrize("description", [
-    "Oak veneer.",
-    "Side elevation with two shelves and an upper panel.",
-    "The front elevation shows a cabinet with three framed doors, two shelves and a recessed base. "
-    "A dimension line extends across the entire cabinet above the doors.",
-])
-def test_description_length_does_not_trigger_a_second_request(monkeypatch, description):
+def test_island_handoff_without_descriptions(monkeypatch):
     calls = []
-    view = card(visual_description=description)
-    payload, _, report = run(monkeypatch, [dict(sheets=[sheet(view)])], calls=calls)
+    page = sheet(card(), card(t="material_sample", b=(190, 15, 240, 50)))
+    payload, _, report = run(monkeypatch, [dict(sheets=[page])], calls=calls)
     assert len(calls) == 1 and not report["delivery_errors"]
-    assert payload["visual_groups"][0]["visual_description"] == description
+    assert "visual_description" not in json.dumps([payload, report, calls])
+    groups = aa._validate_and_apply_visual_registry_classifications(payload)[0]["visual_groups"]
+    handoff = aa.format_detection_v5_membership_handoff(visual_groups=groups, source_facts=[])
+    assert "K=front_elevation|SRC=" in handoff and "material_sample" in handoff
+    assert "|D=" not in handoff
+    assert aa.build_detection_v5_registry_visual_sources(groups)[0]["text"] == "front_elevation"
+    saved = aa._visual_map_from_registry_groups(groups)["visual_groups"]
+    assert all(v["visual_description"] == v["representation_kind"] for v in saved)
+    assert all("visual_description" not in v for v in groups)
 
 
-def test_short_description_in_verified_correction(monkeypatch):
-    patch = sheet(card(visual_description="Oak veneer."))
-    reply = dict(checks=[dict(z="p1z1", action="correction", why="Duplicate", patch=patch)])
+def test_verified_correction_keeps_unknown_without_descriptions(monkeypatch):
+    patch = sheet(card(t="unknown"))
+    reply = dict(checks=[dict(z="p1z1", action="correction", why="Duplicate", patch=patch,
+                             removed=[dict(index=2, why="Duplicate of the first view")])])
     _, _, report = run(monkeypatch, [dict(sheets=[sheet(card(), card())]), reply])
     assert report["sheets"] == [patch]
-
-
-def test_blank_description_still_rejected(monkeypatch):
-    with pytest.raises(ValueError):
-        run(monkeypatch, [dict(sheets=[sheet(card(visual_description="  "))])] * 2)
+    assert report["islands"]["sheet-1-view-1"]["t"] == "unknown"
 
 
 def test_failed_delivery_identifies_both_attempts_without_recording_the_reply(monkeypatch):

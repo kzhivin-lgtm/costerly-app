@@ -2,13 +2,15 @@
 from collections import defaultdict
 from math import isfinite, atan2, degrees
 
+from agents.detection_coordinates import PixelMap
 from agents.detection_shared_sources import KEYS, rectangle
 
 
 def project_readings(provider, stage, number, readings, page_size, raster_size, window=None):
-    pw, ph = page_size
     w, h = raster_size
-    left, top, right, bottom = window or (0, 0, w, h)
+    transform = PixelMap(raster_size, page_size)
+    window = window or (0, 0, w, h)
+    left, top, right, bottom = window
     result = []
     for item in readings:
         value = str(item.get("text") or "").strip()
@@ -24,19 +26,18 @@ def project_readings(provider, stage, number, readings, page_size, raster_size, 
         box = None
         if (bounds and iw and ih and all(isfinite(v) for v in bounds) and
                 0 <= bounds[0]<bounds[2]<=iw and 0<=bounds[1]<bounds[3]<=ih):
-            box = dict(zip(KEYS, [round((base + v*extent/size)*page/raster) for base,v,extent,size,page,raster in
-                           zip((left,top)*2,bounds,(right-left,bottom-top)*2,(iw,ih)*2,(pw,ph)*2,(w,h)*2,strict=True)]))
-            if not rectangle(box):
-                box = None
+            start = transform.from_window(bounds[:2], window, (iw, ih))
+            end = transform.from_window(bounds[2:], window, (iw, ih))
+            box = dict(zip(KEYS, transform.bounded(*map(round, start + end)), strict=True))
         result.append(dict(page_number=number,text=value,bbox=box,source=provider+"_"+stage,
                            coordinate_basis="page_pixels" if box else "unlocalized"))
-        if (provider == 'google' and stage == 'page'):
+        if provider == 'google':
             projected = result[-1]
             projected.update(confidence=item.get("confidence"), paragraph=item.get("paragraph"),
                              derived_line=bool(item.get("derived_line")), tile=item.get("tile"),
                              source_polygon=polygon, source_size=(iw, ih))
             if len(polygon) == 4 and box:
-                projected["polygon"] = [(x*pw/iw, y*ph/ih) for x,y in polygon]
+                projected["polygon"] = [transform.from_window(point, window, (iw, ih)) for point in polygon]
                 a,b = projected["polygon"][:2]
                 if a != b:
                     projected["direction_degrees"] = degrees(atan2(b[1]-a[1], b[0]-a[0])) % 360
