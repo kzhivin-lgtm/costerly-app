@@ -4,7 +4,7 @@ import json
 from copy import deepcopy
 
 import pytest
-from island_fixture import card, run, sheet
+from island_fixture import near_duplicate, card, run, sheet
 
 from agents.detection_page_fusion import rectangle
 from agents.island_checks import zones
@@ -20,7 +20,7 @@ def test_shared_page_region_and_intersecting_boxes_do_not_expand_edit_rights():
     package = {"evidence": {"graphic_regions": [dict(page_number=1, bbox=rectangle([0, 0, 400, 300]))]}}
     page = build_pages(package, [], [], frames)[1]
     views = [card(b=(i * 20, 5, i * 20 + 36, 60), cr=["c1"]) for i in range(13)]
-    signals = [("classification", views[i]["bbox"], {i}, set()) for i in (3, 4)]
+    signals = [("clipped", views[i]["bbox"], {i}, set()) for i in (3, 4)]
     scopes = list(zones(sheet(*views), page, signals))
     assert [x["indices"] for x in scopes] == [[3], [4]]
     assert all(x["cr"] == ["c1"] and len(x["before"]["islands"]) == 1 for x in scopes)
@@ -36,7 +36,7 @@ def test_shared_page_region_and_intersecting_boxes_do_not_expand_edit_rights():
     ],
 )
 def test_every_removal_needs_a_distinct_local_index_and_reason(monkeypatch, removed):
-    original = sheet(card(), card())
+    original = sheet(card(), near_duplicate())
     answer = duplicate_fix("p1z1", card(), removed=removed)
     _, _, report = run(monkeypatch, [dict(sheets=[deepcopy(original)]), dict(checks=[answer]), dict(checks=[answer])])
     assert report["sheets"] == [original]
@@ -47,13 +47,13 @@ def test_only_invalid_zone_rolls_back_even_when_the_two_share_a_candidate(monkey
     region = dict(candidate_region_id="sheet", page_number=1, bbox=rectangle([0, 0, 400, 300]))
     a = card()
     b = card(b=(200, 10, 310, 90))
-    source = sheet(a, a, b, b)
+    source = sheet(a, near_duplicate(a), b, near_duplicate(b))
     checks = [
         duplicate_fix("p1z1", a, removed=[dict(index=2, why="Same front view")]),
         duplicate_fix("p1z2", b),
     ]
     _, _, report = run(monkeypatch, [dict(sheets=[source]), dict(checks=checks), dict(checks=checks[1:])], regions=[region])
-    assert report["sheets"] == [sheet(b, b, a)]
+    assert report["sheets"] == [sheet(b, near_duplicate(b), a)]
     assert report["verification_failures"] == [
         dict(p=1, z="p1z2", reason="island removed without explanation")
     ]
@@ -62,7 +62,7 @@ def test_only_invalid_zone_rolls_back_even_when_the_two_share_a_candidate(monkey
 
 
 def test_invalid_verification_schema_is_local_to_one_page(monkeypatch):
-    a, b = sheet(card(), card()), sheet(card(), card(), p=2)
+    a, b = sheet(card(), near_duplicate()), sheet(card(), near_duplicate(), p=2)
     checks = [
         duplicate_fix("p1z1", card(), removed=[dict(index=2, why="Same view")]),
         dict(z="p2z1", action="correction", why="Patch missing"),
@@ -74,7 +74,7 @@ def test_invalid_verification_schema_is_local_to_one_page(monkeypatch):
 
 
 def test_timeout_preserves_input_and_does_not_log_provider_text(monkeypatch):
-    original = sheet(card(), card())
+    original = sheet(card(), near_duplicate())
 
     def timeout(req):
         raise TimeoutError("private response text")
@@ -111,7 +111,7 @@ def test_accepted_removal_cannot_drop_linked_reading(monkeypatch):
             bbox=rectangle([40, 40, 55, 56]),
         )
     ]
-    base = sheet(card(), card())
+    base = sheet(card(), near_duplicate())
     change = duplicate_fix("p1z1", card(b=(60,20,120,120)), removed=[dict(index=2, why="Same drawing")])
     _, _, report = run(monkeypatch, [dict(sheets=[deepcopy(base)]), dict(checks=[change]), dict(checks=[change])], facts=facts)
     assert report["sheets"] == [base]

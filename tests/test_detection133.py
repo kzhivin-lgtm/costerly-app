@@ -5,7 +5,7 @@ from copy import deepcopy
 from io import BytesIO
 
 import pytest
-from island_fixture import card, image, run, sheet
+from island_fixture import near_duplicate, card, image, run, sheet
 from PIL import Image, ImageDraw
 
 from agents import anthropic_adapter as aa
@@ -38,7 +38,7 @@ def test_haiku_for_discovery_and_conditional_review(monkeypatch):
     run(
         monkeypatch,
         [
-            {"sheets": [sheet(card(), card())]},
+            {"sheets": [sheet(card(), near_duplicate())]},
             {
                 "checks": [
                     {"z": "p1z1", "action": "no_mistake", "why": "Separate overlays"}

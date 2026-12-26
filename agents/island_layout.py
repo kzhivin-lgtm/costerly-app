@@ -8,7 +8,7 @@ from agents.detection_page_fusion import center, inside, measurement, union
 from agents.island_inventory import PRODUCT, area, intersection, role
 
 
-def _paths(segments):
+def _paths(segments, *, closed_only=False):
     """Group vector strokes that share endpoints in the original page frame."""
     neighbors = defaultdict(set)
     for x, y, u, v in segments:
@@ -18,12 +18,15 @@ def _paths(segments):
     while neighbors:
         stack = [next(iter(neighbors))]
         points = set()
+        open_end = False
         while stack:
             point = stack.pop()
             if point not in points:
                 points.add(point)
-                stack.extend(neighbors.pop(point))
-        if len(points) >= 4:
+                adjacent = neighbors.pop(point)
+                open_end |= len(adjacent) == 1
+                stack.extend(adjacent)
+        if len(points) >= 4 and not (closed_only and open_end):
             xs, ys = zip(*points)
             yield min(xs), min(ys), max(xs), max(ys)
 
@@ -207,12 +210,12 @@ def _separate_panels(core, bounds, numbers, glyph, ink):
     return False
 
 
-def trace_edges(cards, page, gray, merged=None):
+def trace_edges(cards, page, gray, merged=None, note_frames=None):
     """Tighten a measured core or follow the full ruled panel. Never shrink the envelope."""
     import cv2
 
     labels = [q["box"] for q in page["ev"] if q["box"]]
-    if not labels or not cards:
+    if not labels or (not cards and note_frames is None):
         return []
     numbers = [q["box"] for q in page["ev"] if q["box"] and measurement(q["text"])]
     glyph = max(3, median(min(u-x, v-y) for x, y, u, v in labels))
@@ -248,6 +251,17 @@ def trace_edges(cards, page, gray, merged=None):
             fixes.append(dict(index=index, reason="printed_border", before=core, after=new))
             v["core_bbox"] = new
             v["bbox"] = list(union((v["bbox"], new)))
+    if note_frames is not None:
+        # Reuse the contours already traced for geometry, including on scanned pages.
+        free = [r["box"] for r in page["ev"] if r["box"]
+                and any(ch.isalpha() for ch in r["text"]) and not measurement(r["text"])
+                and not any(inside(center(r["box"]), c["bbox"]) for c in cards)]
+        if free:
+            for box, fill in ordered:
+                if (fill >= .9 and not any(intersection(box, c["bbox"]) for c in cards)
+                        and not any(inside(center(box), prev) for prev in note_frames)
+                        and any(intersection(box, q) == area(q) for q in free)):
+                    note_frames.append(box)
     return fixes
 
 

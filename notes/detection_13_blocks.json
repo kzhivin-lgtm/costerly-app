@@ -1,11 +1,11 @@
 {
-  "detection": "13.4.1",
+  "detection": "13.4.2",
   "count": 32,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -20,9 +20,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Identify local Detection 13.4.1 and retry transient storage errors using the same event or run ID. Keep progress separate from saved review readiness.",
-      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
-      "sha256": "c1b0574b9e2daf858915743890980250a07c163403a84eb4e01fd0741d13ecec"
+      "note": "Select Detection 13.4.2 on QA. Keep the production profile unchanged.",
+      "approval": "Owner, Detection 13.4.2 island verification and batching, 2026-12-27",
+      "sha256": "aa4e6ade14df73494be2aab2a1dce3ef22c77a3dcce48f806b4e47c9928fb971"
     },
     "1.2": {
       "name": "Original",
@@ -306,7 +306,7 @@
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/island_discovery.py",
         "agents/island_discovery.py#plan",
@@ -321,9 +321,9 @@
         "3.7",
         "3.8"
       ],
-      "approval": "Owner, Detection 13.4.1 island and verification update, 2026-12-26",
-      "note": "Revisit a batch page once for an uncovered printed outline. Never repeat a page already retried for delivery.",
-      "sha256": "75f36a2fbb92c315942125226f8094c1781474d5fe47263f9d6418306af51ea8"
+      "approval": "Owner, Detection 13.4.2 island verification and batching, 2026-12-27",
+      "note": "Pack verification zones by estimated tokens, wire bytes and image count with headroom. Count a full page once per batch and again after a split.",
+      "sha256": "6e2417dd617bc3b164e56364777e2ef49bee2c92ad68b3dcb5101bdff7f31c23"
     },
     "3.4": {
       "name": "Discovery prompt",
@@ -344,7 +344,7 @@
     },
     "3.5": {
       "name": "Island geometry",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/island_inventory.py#dimensions",
         "agents/island_inventory.py#contain",
@@ -357,15 +357,16 @@
         "agents/island_layout.py#_strip_panel",
         "agents/island_layout.py#_dimensioned",
         "agents/island_layout.py#_tight_core",
-        "agents/island_layout.py#_separate_panels"
+        "agents/island_layout.py#_separate_panels",
+        "agents/island_layout.py#_paths"
       ],
       "consumers": [
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.4.1 island and verification update, 2026-12-26",
-      "note": "Follow supported drawing strokes and ruled title panels in page pixels. Preserve detached parts and outside annotations.",
-      "sha256": "76d5daf8c25909dde2bd9738b21c5e2e715e78565fd31244dffb445ceebfedd4"
+      "approval": "Owner, Detection 13.4.2 island verification and batching, 2026-12-27",
+      "note": "Recover title panels before surfacing unclaimed bordered text. Complete dimension chains in reviewed areas. Preserve the independent outline and unlabelled closed paths of a new view.",
+      "sha256": "71ea64626a21a60d27c3ddaaa00bb3203ce9147b70fa9738f7bc609da1e041f6"
     },
     "3.6": {
       "name": "Type and role",
@@ -442,7 +443,7 @@
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
@@ -455,48 +456,54 @@
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, Detection 13.4.1 island and verification update, 2026-12-26",
-      "note": "Inspect vector paths and raster outlines on the current page. Require a strict gain with prior islands, context and local readings preserved.",
-      "sha256": "ded59310375e9033d4199a45b96a2bcf7cd9b4e420fe034cd2d9aaa463dd48c9"
+      "approval": "Owner, Detection 13.4.2 island verification and batching, 2026-12-27",
+      "note": "Consolidate identical cards before measuring gaps. Keep partial overlaps and route geometry conflicts independently of type uncertainty.",
+      "sha256": "59bf583315eb57dde31e98c3613a6b7df4a4efd688378cb487afe36db3f13dec"
     },
     "4.2": {
       "name": "Visual conflicts",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/island_checks.py",
         "agents/island_checks.py#zones",
         "agents/island_geometry.py#_edge_labels",
-        "agents/island_checks.py#_covered_container"
+        "agents/island_checks.py#_covered_container",
+        "agents/island_checks.py#_distinct_cards",
+        "agents/island_checks.py#_finish_label_edges",
+        "agents/island_checks.py#_resolve_candidates",
+        "agents/island_checks.py#_one_gap",
+        "agents/island_checks.py#text_scope"
       ],
       "consumers": [
         "4.3",
         "5.1"
       ],
-      "approval": "Owner, Detection 13.4.1 island and verification update, 2026-12-26",
-      "note": "Route remaining gaps and separated measured panels to existing local zones, including drawings with no provider reference.",
-      "sha256": "dfb54b1cb32e182cca9a4545314b7311392c2edd8f4288012af5bbbd6730c040"
+      "approval": "Owner, Detection 13.4.2 island verification and batching, 2026-12-27",
+      "note": "Resolve safe label extensions and covered readings locally. Combine signals for one gap, keep real missing drawings and send ambiguous annotations for boundary review.",
+      "sha256": "76a11db2fabdf52bd4d5c7f0216374165a7787d94333a56a800b3f642c16d997"
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
         "agents/island_discovery.py#send",
-        "agents/island_discovery.py#request_batches"
+        "agents/island_discovery.py#request_batches",
+        "agents/island_discovery.py#plan"
       ],
       "consumers": [
         "4.4",
         "4.5",
         "4.6"
       ],
-      "approval": "Owner, Detection 13.4.1 island and verification update, 2026-12-26",
-      "note": "Forward unresolved physical gaps to local review and recompute coverage after corrections.",
-      "sha256": "8f1b63aff6c35f94c7571d0083404ded9aa8696ee871d2efc69af8c64eaf8092"
+      "approval": "Owner, Detection 13.4.2 island verification and batching, 2026-12-27",
+      "note": "Remove the six-zone cap. Share page images, include nearby read-only cores and retain a keyed decision and targeted retry for each conflict.",
+      "sha256": "58a87cdc9679dcae6a0932ca766da55aa7431a8a083f6eb1d4b7500f137128ec"
     },
     "4.4": {
       "name": "Verification prompt",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/prompts/detection_island_verification.md",
         "agents/prompts/detection_discovery.md"
@@ -504,13 +511,13 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.4.1 island and verification update, 2026-12-26",
-      "note": "Use the shared page-first island instructions during local verification. Keep the same correction schema.",
-      "sha256": "f19bc1da84d745af91ab1901abc9313fc1339af724a515f990d5ac80ad4949a5"
+      "approval": "Owner, Detection 13.4.2 island verification and batching, 2026-12-27",
+      "note": "Distinguish actual drawings from padded OCR groups. Review standalone notes, respect neighbouring cores and preserve the inventory on boundary-only corrections.",
+      "sha256": "d12f31101c9b9cb39fa2e9c72018a7240785cd9ddf28151a7724684015346249"
     },
     "4.5": {
       "name": "Verification contract",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/schemas/island_verification.json",
         "agents/schemas/island_discovery.json",
@@ -525,13 +532,13 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.4.1 island and verification update, 2026-12-26",
-      "note": "Check actual uncovered linework and printed measurements before allowing a claim that a drawing is accounted for.",
-      "sha256": "9b247be36dc0840c8582eacd02433224db4fa406fe25cc4d5fc21b4126013e17"
+      "approval": "Owner, Detection 13.4.2 island verification and batching, 2026-12-27",
+      "note": "Keep the keyed JSON output. Reject drawings based on text alone and count or type changes in boundary-only patches.",
+      "sha256": "7851bc5859cea93d31b56bad885c61541b9265c6c13f958f9e87c68c94f92908"
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -539,18 +546,20 @@
         "agents/island_checks.py#checked_patch",
         "agents/island_discovery.py#project_sheet",
         "agents/island_inventory.py#locate",
-        "agents/island_layout.py#improved_sheet"
+        "agents/island_layout.py#improved_sheet",
+        "agents/island_geometry.py#finish_dimensions",
+        "agents/island_geometry.py#finish_additions"
       ],
       "consumers": [
         "5.1"
       ],
-      "approval": "Owner, Detection 13.4.1 island and verification update, 2026-12-26",
-      "note": "Retain unresolved page marks when a retry is invalid or would lose evidence. Recheck printed coverage after a patch.",
-      "sha256": "cf1c81895076698e3cfaa2ef7a10ab453438401290e2b38e76d61286a594df50"
+      "approval": "Owner, Detection 13.4.2 island verification and batching, 2026-12-27",
+      "note": "Retry a dismissed bordered note when no island covers it. Protect neighbouring cores and keep the scale with recovered views.",
+      "sha256": "12c59eac9fb955a312374da37a60dd2432b61147203c40ea5198abca069a00ad"
     },
     "5.1": {
       "name": "Reread reasons",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/ocr_reread.py#reread_regions",
         "agents/ocr_reread.py#repeated_regions",
@@ -560,9 +569,9 @@
       "consumers": [
         "5.2"
       ],
-      "approval": "Owner, Detection 13.4.1 island and verification update, 2026-12-26",
-      "note": "Preserve selective OCR handoff and report outstanding geometry separately from missing readings.",
-      "sha256": "cfeca1b09b26ed2ccdfc5b3612810d554cf31cd28d2967c89aa21836d9b6d7d9"
+      "approval": "Owner, Detection 13.4.2 island verification and batching, 2026-12-27",
+      "note": "Pass locally corrected envelopes and reviewed conflicts to the existing unresolved-label check. Preserve the OCR reread rules.",
+      "sha256": "72a006df890527e043d724d3d50c3682c3523242b5bcfe055fb6e5e50540c235"
     },
     "5.2": {
       "name": "Reread exclusions",

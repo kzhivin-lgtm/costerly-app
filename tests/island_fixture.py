@@ -25,6 +25,13 @@ def card(t="front_elevation", b=(20, 20, 120, 120), **extra):
     )
 
 
+def near_duplicate(view=None):
+    """Force a genuinely ambiguous pair for tests of model checks and rollback."""
+    v = view or card()
+    x, y, u, d = v["core_bbox"]
+    return dict(v, core_bbox=[x, y, u - 1, d])
+
+
 def sheet(*cards, p=1, excluded=()):
     return dict(p=p, islands=list(cards), excluded=list(excluded))
 

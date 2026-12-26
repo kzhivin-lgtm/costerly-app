@@ -5,7 +5,7 @@ from collections import defaultdict
 
 from agents.detection_page_fusion import center, inside, measurement, union
 from agents.island_inventory import PRODUCT, area, intersection, locate
-from agents.island_layout import trace_edges
+from agents.island_layout import _paths, trace_edges
 
 
 def _strip(ink, box):
@@ -352,6 +352,150 @@ def _edge_labels(cards, page, ev, segments):
     return linked
 
 
+def _scale_line(box, label, scale):
+    """Both readings project onto the same edge, including rotated captions."""
+    return any(
+        box[k] <= center(scale)[k] <= box[k+2] and box[k] <= center(label)[k] <= box[k+2]
+        and abs(center(label)[1-k]-center(scale)[1-k]) <= 2*(label[3-k]-label[1-k])
+        for k in (0, 1)
+    )
+
+
+def finish_dimensions(cards, page, windows, gaps):
+    """Complete a dimension chain only in the footprint of a reported conflict."""
+    if not windows:
+        return []
+    labels = [r for r in page["ev"] if r["box"]]
+    original = [c["bbox"] for c in cards]
+    scales = [r["box"] for r in labels if re.fullmatch(r"\s*\d+\s*:\s*\d+\s*", r["text"])]
+    repairs = []
+    for i, window in windows.items():
+        v = cards[i]
+        if "reference" in v.get("mods", ()):
+            continue
+        if v["t"] not in PRODUCT and v["t"] not in {"section", "diagram", "floor_plan", "architectural_plan"}:
+            continue
+        other = [b for j, b in enumerate(original) if j != i]
+        protected = [c["core_bbox"] for j, c in enumerate(cards) if j != i] + list(gaps)
+        pending = []
+        for row in labels:
+            q = row["box"]
+            if not inside(center(q), window) or any(inside(center(q), b) for b in original):
+                continue
+            if re.search(r"(?:^|\s)(\S+)(?:\s+\1){3}(?:\s|$)", row["text"]):
+                continue  # Repeated OCR output cannot justify enlarging a view.
+            # A short caption may share a line with the printed scale or sit just above it.
+            caption = any(ch.isalpha() for ch in row["text"]) and any(
+                inside(center(s), window) and _scale_line(original[i], q, s) for s in scales
+            )
+            if not (measurement(row["text"]) or q in scales or caption):
+                continue
+            if not any(_justified(q, b, b, (), ()) for b in other):
+                pending.append(q)
+        b = original[i]
+        while pending:
+            adjacent = [q for q in pending if _justified(q, b, b, (), ())]
+            if not adjacent:
+                break
+            new = list(union([b, *adjacent]))
+            if any(intersection(new, q) > intersection(b, q) for q in protected):
+                break
+            # Do not enclose unrelated information while extending to an outer row.
+            if any(not inside(center(r["box"]), b) and inside(center(r["box"]), new)
+                   and r["box"] not in pending for r in labels):
+                break
+            pending = [q for q in pending if not inside(center(q), new)]
+            b = new
+        if b != original[i]:
+            v["bbox"] = b
+            repairs.append(dict(index=i, reason="dimension_edge", before=original[i], after=b))
+    if repairs:
+        locate(cards, page)
+    return repairs
+
+
+def _complete_paths(cards, index, paths, labels):
+    """Keep an entire closed component inside the core of a recovered view."""
+    v = cards[index]
+    core = v["core_bbox"]
+    found = [
+        q for q in paths if area(q) and inside(center(q), core)
+        and intersection(q, v["bbox"]) == area(q) and intersection(q, core) < area(q)
+        and not any(inside(center(t), q) for t in labels)
+    ]
+    if not found:
+        return []
+    grown = list(union([core, *found]))
+    # OCR padding can touch a drawing. Use the same centre rule as locate
+    # for readings, but never extend the overlap with a neighbouring core.
+    if any(inside(center(q), grown) and not inside(center(q), core) for q in labels):
+        return []
+    if any(intersection(grown, c["core_bbox"]) > intersection(core, c["core_bbox"])
+           for j, c in enumerate(cards) if j != index):
+        return []
+    v["core_bbox"] = grown
+    return [dict(index=index, reason="closed_path", before=core, after=grown)]
+
+
+def finish_additions(cards, page, windows, gaps):
+    """A new view may cut through the independent contour that triggered its review."""
+    fixes = []
+    for i, window in windows.items():
+        v = cards[i]
+        if v["t"] in {"text_notes", "title_block", "heading", "legend", "specification_table"}:
+            continue
+        core = v["core_bbox"]
+        matches = [g for g in gaps if inside(center(g), window) and inside(center(g), core)
+                   and inside(center(core), g) and intersection(core, g) >= .95 * area(core)]
+        if len(matches) != 1:
+            continue
+        outline = matches[0]
+        # Only follow a matching outline. A small inset in a larger graphic
+        # cannot inherit that graphic merely because their centres coincide.
+        if not any(min(core[k+2], outline[k+2]) - max(core[k], outline[k])
+                   >= .95 * max(core[k+2]-core[k], outline[k+2]-outline[k]) for k in (0, 1)):
+            continue
+        grown = list(union([outline, core]))
+        if grown != core and not any(
+            intersection(grown, c["core_bbox"]) > intersection(core, c["core_bbox"])
+            for j, c in enumerate(cards) if j != i
+        ):
+            v["core_bbox"] = grown
+            v["bbox"] = list(union([v["bbox"], grown]))
+            fixes.append(dict(index=i, reason="missing_outline", before=core, after=grown))
+    fixes.extend(finish_dimensions(cards, page, windows, gaps))
+    paths = list(_paths(page.get("vectors", ()), closed_only=True))
+    # The reported missing outline can stop before the title. Check the
+    # printed scale and caption together, independent of the assigned type.
+    labels = [r for r in page["ev"] if r["box"]]
+    for i in windows:
+        v = cards[i]
+        if v["t"] not in PRODUCT and v["t"] not in {"section", "diagram", "unknown", "floor_plan", "architectural_plan"}:
+            continue
+        if paths:
+            fixes.extend(_complete_paths(cards, i, paths, [r["box"] for r in labels]))
+        b = v["bbox"]
+        others = [c["bbox"] for j, c in enumerate(cards) if j != i]
+        for row in labels:
+            scale = row["box"]
+            if inside(center(scale), b) or not re.fullmatch(r"\s*\d+\s*:\s*\d+\s*", row["text"]):
+                continue
+            words = [r["box"] for r in labels if any(ch.isalpha() for ch in r["text"])
+                     and _scale_line(b, r["box"], scale) and not intersection(r["box"], b)]
+            if not words:
+                continue
+            band = union([scale, *words])
+            if not _justified(band, b, b, (), ()) or any(_justified(band, q, q, (), ()) for q in others):
+                continue
+            grown = list(union([b, band]))
+            if any(intersection(grown, q) > intersection(b, q) for q in [*others, *gaps]):
+                continue
+            v["bbox"] = grown
+            fixes.append(dict(index=i, reason="scale_caption", before=b, after=grown))
+            break
+    return fixes
+
+
 def protect_edges(cards, gray, input_size):
     """Close a raster cut only where a continuous stroke runs into a short gutter."""
     from math import ceil
@@ -401,7 +545,7 @@ def protect_edges(cards, gray, input_size):
     return repairs
 
 
-def refine(cards, page, ink, segments, gray, *, merged=None):
+def refine(cards, page, ink, segments, gray, *, merged=None, note_frames=None):
     """Derive working references on this page and rebuild them after every repair."""
     locate(cards, page)
     ev = {r["id"]: r for r in page["ev"]}
@@ -500,6 +644,6 @@ def refine(cards, page, ink, segments, gray, *, merged=None):
                     }
                 )
                 card["bbox"] = b
-    repairs.extend(trace_edges(cards, page, gray, merged))
+    repairs.extend(trace_edges(cards, page, gray, merged, note_frames))
     locate(cards, page)
     return repairs

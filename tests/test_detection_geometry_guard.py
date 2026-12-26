@@ -1,6 +1,6 @@
 import pytest
 from copy import deepcopy
-from island_fixture import card, sheet, run, image
+from island_fixture import near_duplicate, card, sheet, run, image
 from agents.island_checks import inspect_sheet, REASONS
 from agents.island_inventory import build_pages
 
@@ -41,7 +41,7 @@ def test_minor_envelope_underflow_repaired_without_model(monkeypatch):
 @pytest.mark.parametrize("answer", ["no_mistake", "correction"])
 def test_only_authorized_zone_changes(monkeypatch, answer):
     other = card(b=(220, 125, 320, 225))
-    original = sheet(card(), card(), other)
+    original = sheet(card(), near_duplicate(), other)
     first = deepcopy(original)
     check = dict(z="p1z1", why="visible division", action=answer)
     if answer == "correction":
@@ -92,7 +92,7 @@ def test_invalid_correction_preserves_checked_original_and_flags_page(monkeypatc
         v["ev"] = ["e1"]
     if fault == "candidate":
         v["cr"] = ["c1"]
-    original = sheet(card(), card(), other)
+    original = sheet(card(), near_duplicate(), other)
     _, _, report = run(
         monkeypatch,
         [
@@ -128,9 +128,8 @@ def test_every_reason_has_a_concrete_detector():
             sheet(card(), card(b=(121, 20, 210, 120))),
             dict(empty, vectors=[[30, 40, 195, 40], [30, 60, 195, 60]]),
         ),
-        (sheet(card(), card()), empty),
+        (sheet(card(), near_duplicate()), empty),
         (sheet(card(bbox=[200, 10, 320, 100])), empty),
-        (sheet(card("technical_3d")), dict(empty, vectors=[[24, 30, 90, 30], [90, 30, 90, 102]])),
         (
             sheet(card(b=(20, 20, 103, 120)), card(b=(99, 20, 185, 130))),
             dict(empty, ev=evidence(("120", 96))),

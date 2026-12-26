@@ -18,11 +18,12 @@ from agents.detection_coordinates import (
     oriented_size,
     visual_tokens,
 )
+from agents.detection_page_fusion import center, inside
 from agents.island_checks import (
     apply_checks, inspect_sheet,
-    linework, page_layers, unresolved_labels, zones,
+    linework, page_layers, text_scope, unresolved_labels, zones,
 )
-from agents.island_geometry import protect_edges, refine
+from agents.island_geometry import finish_additions, finish_dimensions, protect_edges, refine
 from agents.island_layout import improved_sheet, layout_gaps, page_outlines
 from agents.island_inventory import (
     area,
@@ -72,35 +73,50 @@ def image_block(data):
 
 
 def plan(rows, overhead):
-    """Budget complete sheets or complete zones. Never slice OCR strings or arrays."""
+    """Keep every page or zone whole. Budget a verification sheet once per request."""
     batch = []
     tokens = overhead + REPLY_ALLOWANCE
-    bytes_used = 0
-    count = regions = readings = 0
+    bytes_used = count = regions = readings = 0
+    shown = set()
+
+    def cost(row, payload, skip):
+        images = row["images"][skip:]
+        estimate = (payload + 1) // 2 + sum(visual_tokens(sz) for sz in row["sizes"][skip:])
+        size = payload + sum(4 * ((len(d) + 2) // 3) for d in images)
+        return estimate, size, len(images)
+
     for row in rows:
-        payload = row["text"].encode()
-        cost = (len(payload) + 1) // 2 + sum(
-            visual_tokens(size) for size in row["sizes"]
-        )
-        size = len(payload) + sum(4 * ((len(d) + 2) // 3) for d in row["images"])
+        verify = "z" in row
+        payload = len(row["text"].encode())
+        # The per-zone key occurs in properties and required in the output schema.
+        if verify:
+            payload += 2 * len(row["z"].encode()) + 64
+
+        expense, size, image_count = cost(row, payload, int(verify and row["p"] in shown))
+        # Reserve headroom for estimation error and wire overhead in addition to the reply.
+        limit = CONTEXT_TARGET * 85 // 100 if verify else CONTEXT_TARGET
+        byte_limit = REQUEST_BYTES * 85 // 100 if verify else REQUEST_BYTES
         if batch and (
-            ("z" in row and len(batch) >= 6)
-            or regions + row.get("region_count", 0) > REGIONS_PER_BATCH
+            regions + row.get("region_count", 0) > REGIONS_PER_BATCH
             or readings + row.get("reading_count", 0) > READINGS_PER_BATCH
-            or tokens + cost > CONTEXT_TARGET
-            or bytes_used + size > REQUEST_BYTES
-            or count + len(row["images"]) > IMAGE_LIMIT
+            or tokens + expense > limit
+            or bytes_used + size > byte_limit
+            or count + image_count > IMAGE_LIMIT
         ):
             yield batch
             batch = []
+            shown.clear()
             tokens = overhead + REPLY_ALLOWANCE
             bytes_used = count = regions = readings = 0
+            expense, size, image_count = cost(row, payload, 0)
         if size > REQUEST_BYTES:
             raise ValueError("Single image and evidence exceed transport capacity")
         batch.append(row)
-        tokens += cost
+        if verify:
+            shown.add(row["p"])
+        tokens += expense
         bytes_used += size
-        count += len(row["images"])
+        count += image_count
         regions += row.get("region_count", 0)
         readings += row.get("reading_count", 0)
     if batch:
@@ -460,14 +476,29 @@ def review(sheets, pages, images, frames, stream, report, stage):
     for s in sheets:
         p = s["p"]
         page = pages[p]
+        notes = []
         signals, fixes, missing = inspect_sheet(
             s, page, frames, images[p - 1],
             issues=report["candidate_issues"], input_size=report["pixel_frames"][p]["discovery"],
-            outlines=report.get("layout_checks", {}).get(p, {}).get("outlines", ()),
+            outlines=report.get("layout_checks", {}).get(p, {}).get("outlines", ()), note_frames=notes,
         )
         report["repairs"].extend(dict(p=p, **fix) for fix in fixes)
         report["missing_readings"].extend(missing)
-        for z in zones(s, page, signals):
+        gaps = layout_gaps(s, report.get("layout_checks", {}).get(p, {}).get("outlines", ()))
+        local_zones = list(zones(s, page, signals))
+        windows = {i: z["box"] for z in local_zones if {"clipped", "association"}.intersection(z["reasons"])
+                   for i in z["indices"]}
+        edges = finish_dimensions(s["islands"], page, windows, (*gaps, *notes))
+        if edges:
+            report["repairs"].extend(dict(p=p, **fix) for fix in edges)
+            claimed = {key for v in s["islands"] for key in v["cr"]}
+            s["excluded"] = [row for row in s["excluded"] if row["region_id"] not in claimed]
+            local_zones = list(zones(s, page, signals))
+        for z in local_zones:
+            if text_scope(z, page, gaps):
+                z["text_only"] = True
+            if tuple(z["box"]) in notes:
+                z["framed_note"] = True
             if not maps:
                 maps = model_frames(pages, images, report, verify=True)
             transform = maps[p]
@@ -482,14 +513,21 @@ def review(sheets, pages, images, frames, stream, report, stage):
                 before=project_sheet(reply_sheet(z["before"]), maps, to_page=False),
             )
             view.pop("indices")
-            if "read_only" in z:
-                view["read_only"] = [
-                    [kind, transform.box(box)] for kind, box in z["read_only"]
-                ]
+            # The crop can show an already detected neighbour with no shared candidate ID.
+            # Its position is evidence, never permission to edit it.
+            window = transform.inverse().box(rect, enclosing=True)
+            neighbours = [
+                [v["t"], v["core_bbox"]]
+                for i, v in enumerate(s["islands"])
+                if i not in z["indices"]
+                and (intersection(v["bbox"], window) or set(v["cr"]).intersection(z["cr"]))
+            ]
+            if neighbours:
+                z["read_only"] = neighbours
+                view["read_only"] = [[kind, transform.box(box)] for kind, box in neighbours]
             # Give the page for context. Only the declared scope can be modified.
             scope = dict(page, cr={r: page["cr"][r] for r in z["cr"]})
             included = {r for v in z["before"]["islands"] for r in v["ev"]}
-            window = transform.inverse().box(rect, enclosing=True)
             scope["ev"] = [
                 r
                 for r in page["ev"]
@@ -586,11 +624,24 @@ def review(sheets, pages, images, frames, stream, report, stage):
             input_size = report["pixel_frames"][p]["discovery"]
             if reply_sheet(changed)["islands"] != reply_sheet(s)["islands"]:
                 fixes = refine(changed["islands"], pages[p], ink, pages[p]["vectors"] + linework(ink), gray)
+                # Only newly accepted missing views can use the original unclaimed contour.
+                missing = [z["box"] for z in local if not z["indices"] and "missing" in z["reasons"]
+                           and answers.get(z["z"], {}).get("action") == "correction"]
+                original = {id(c) for c in s["islands"]}
+                windows = {i: box for i, c in enumerate(changed["islands"]) if id(c) not in original
+                           for box in missing if inside(center(c["core_bbox"]), box)}
+                if windows:
+                    gaps = layout_gaps(s, report.get("layout_checks", {}).get(p, {}).get("outlines", ()))
+                    fixes.extend(finish_additions(changed["islands"], pages[p], windows, gaps))
             fixes.extend(protect_edges(changed["islands"], gray, input_size))
             report["repairs"].extend(dict(p=p, **fix) for fix in fixes)
             report["missing_readings"] = [
                 r for r in report["missing_readings"] if r["page_number"] != p
             ]
+            # Geometry repairs after a patch can cover a previously excluded hint.
+            locate(changed["islands"], pages[p])
+            claimed = {key for v in changed["islands"] for key in v["cr"]}
+            changed["excluded"] = [row for row in changed["excluded"] if row["region_id"] not in claimed]
             report["missing_readings"].extend(unresolved_labels(ink, pages[p], changed["islands"]))
         report["unassigned_candidates"][p] = validate(changed, pages[p], frames)
         layout = report.get("layout_checks", {}).get(p)

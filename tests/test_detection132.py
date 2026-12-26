@@ -5,7 +5,7 @@ from agents import anthropic_adapter as aa
 from agents.island_discovery import REVIEW_MODEL
 from agents.island_inventory import contract
 from agents.detection_ordinary_membership import run_ordinary_membership
-from island_fixture import run, sheet, card, image, mock_response
+from island_fixture import near_duplicate, run, sheet, card, image, mock_response
 
 
 def test_handoff(monkeypatch):
@@ -62,7 +62,7 @@ def test_duplicate_receives_one_conditional_check(monkeypatch):
             ]
         )
 
-    _, _, report = run(monkeypatch, [dict(sheets=[sheet(card(), card())]), answer], calls=calls)
+    _, _, report = run(monkeypatch, [dict(sheets=[sheet(card(), near_duplicate())]), answer], calls=calls)
     assert len(calls) == 2 and calls[-1]["model"] == REVIEW_MODEL
     assert len(report["islands"]) == 1 and report["targets"][0]["reasons"] == ["duplicate"]
 
@@ -98,7 +98,7 @@ def test_verified_correction_keeps_unknown_without_descriptions(monkeypatch):
     patch = sheet(card(t="unknown"))
     reply = dict(checks=[dict(z="p1z1", action="correction", why="Duplicate", patch=patch,
                              removed=[dict(index=2, why="Duplicate of the first view")])])
-    _, _, report = run(monkeypatch, [dict(sheets=[sheet(card(), card())]), reply])
+    _, _, report = run(monkeypatch, [dict(sheets=[sheet(card(), near_duplicate())]), reply])
     assert report["sheets"] == [patch]
     assert report["islands"]["sheet-1-view-1"]["t"] == "unknown"
 

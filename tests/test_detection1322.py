@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pymupdf
 import pytest
-from island_fixture import card, image, mock_response, run, sheet
+from island_fixture import near_duplicate, card, image, mock_response, run, sheet
 from PIL import Image, ImageDraw
 
 from agents import anthropic_adapter as aa
@@ -174,7 +174,7 @@ def test_verification_projects_whole_zone_and_restores_edits_only(monkeypatch, i
 
     _, _, r = run(
         monkeypatch,
-        [{"sheets": [sheet(original, original)]}, answer] + ([answer] if invalid else []),
+        [{"sheets": [sheet(original, near_duplicate(original))]}, answer] + ([answer] if invalid else []),
         frames={1: dims(3308, 2339)},
         images=[image((1985, 1404))],
         calls=calls,

@@ -686,7 +686,48 @@ The offline replay below used a different Discovery response.
       [hypothesis] Replaying recorded 13.4 verification durations in
       two slots with the retry barrier gives 77.8 vs 135.5 s for calls
       only. No provider contention or other stages modeled.
-    - **P1, active, 13.4.1 local candidate, retest before release.**
+    - **P1, active, Detection 13.4.2, local island verification.**
+      Owner approved implementation and tests. Deployment requires
+      separate approval. Base 7896f73 is the QA reference.
+      [verified] Keep the grouped review. Resolve identical duplicates
+      and unambiguous labels locally. Preserve independent gaps, group
+      related signals, show adjacent cores without edit rights, and
+      do not turn OCR padding into a new view. Do not invoke Haiku
+      for type uncertainty alone. Pack whole zones by estimated tokens,
+      encoded bytes and image count with 15% headroom. Send each full
+      sheet once per request. Retry only rejected keys once.
+      [verified] Retain all 13 TV Unit regions and boxes on the saved
+      input, 0.49-0.55 s locally with no Haiku verification. Floor 06
+      used the saved first inventory of QA run 31eaa8d1, same-source
+      raster, paths and OCR. The two accepted grouped views on 3 and 8
+      give 64/64 matches in both revisions (63/66 on the original
+      reference). Both missed views recovered on 3 and 5. All 14
+      stamps retained, both false additions on 10 removed, N33 on 4
+      recovered. Enclosed readings 3994 to 4022 of 4079 located.
+      No previously enclosed box lost. 11 readings have no position.
+      [verified] Initial Haiku decisions clipped a recovered outline,
+      missed labels and later dismissed a separate note. Preserve the
+      corresponding isolated contour, closed paths and scale line.
+      A dismissed standalone framed note now retries only when it
+      still lies outside all boxes. Two offline replays reproduced
+      the final output with matching request digests. Paid scope used
+      four Haiku checks plus one authorized retry of 4 and 5 only.
+      [verified] 31 to 14 zones, 7 to 2 calls including retries.
+      Final requests took 11.312 s for 14 and 14.243 s for 2.
+      Input tokens 138201 to 58324. Paired local CPU-side wall times
+      21.01 and 20.58 s, with two 1 px differences from QA when
+      rerendering the old baseline. [estimate] Including provider
+      waits under the two-worker policy gives about 58 vs 46 s for
+      verification alone. No new OCR, Discovery or downstream calls.
+      [pending] Retest on a full fresh run after deployment approval.
+      Review the retained layout warning on 8, edges on 3, 14 and 15,
+      unclaimed captions and nested stamp fragments. Classification
+      and Membership remain deferred. Repeatability of fresh model
+      outputs and time to File Review remain unverified.
+      Evidence in the main workspace under
+      benchmarks/detection/floor-06/31eaa8d1/verification-13.4.2.json,
+      verification-13.4.2.png and edges-13.4.2.png.
+    - **Detection 13.4.1, QA baseline and earlier experiments.**
       [verified] Local update over ab87902. Owner approved the island
       and verification update, with no deployment. Keep 95% duplicate
       merging separate from coverage. Use native paths and raster marks
