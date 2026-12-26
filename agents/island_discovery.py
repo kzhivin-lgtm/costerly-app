@@ -19,10 +19,11 @@ from agents.detection_coordinates import (
     visual_tokens,
 )
 from agents.island_checks import (
-    apply_checks, improves_layout, inspect_sheet, layout_anchors, layout_matches,
+    apply_checks, inspect_sheet,
     linework, page_layers, unresolved_labels, zones,
 )
 from agents.island_geometry import protect_edges, refine
+from agents.island_layout import improved_sheet, layout_gaps, page_outlines
 from agents.island_inventory import (
     area,
     bind_response,
@@ -418,22 +419,16 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
         ))
     for batch, response in request_batches(batches, stream, units, report, stage):
         request(batch, received=response)
-    # Revisit a collapsed layout once, before generating separate local checks.
-    # An invalid or unhelpful repeat cannot displace a valid first response.
+    # A standalone repeat can reveal a view suppressed by a crowded batch.
+    # The local inspection also uses these observations on singleton pages.
     retried = {p for call in report["calls"] if call["attempt"] > 1 for p in call["page_numbers"]}
     for batch in batches:
-        if len(batch) == 1:
-            continue
         for row in batch:
             p = row["p"]
-            if p in retried:
-                continue
-            anchors = layout_anchors(pages[p], row["images"][0])
-            if len(anchors) < 2:
-                continue
-            matched = layout_matches(result[p], anchors)
-            audit = layout[p] = dict(anchors=sorted(anchors), matched=sorted(matched))
-            if 2 * len(matched) >= len(anchors):
+            outlines = page_outlines(pages[p], row["images"][0])
+            missing = layout_gaps(result[p], outlines)
+            audit = layout[p] = dict(outlines=outlines, initial_gaps=missing, uncovered=missing)
+            if not missing or len(batch) == 1 or p in retried:
                 continue
             if stage:
                 stage(f"Discovery layout recovery page {p}")
@@ -444,11 +439,13 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
             except (anthropic.APIError, OSError, ValueError, RuntimeError) as exc:
                 audit["error"] = type(exc).__name__
                 continue
-            audit["recovered"] = sorted(layout_matches(candidate, anchors))
-            if improves_layout(result[p], candidate, anchors):
-                result[p] = candidate
+            audit["repeat_gaps"] = layout_gaps(candidate, outlines)
+            replacement = improved_sheet(result[p], candidate, outlines, pages[p])
+            if replacement is not None:
+                result[p] = replacement
                 report["candidate_issues"] = [e for e in report["candidate_issues"] if e["p"] != p] + issues
                 audit["accepted"] = True
+                audit["uncovered"] = audit["repeat_gaps"]
     if set(result) != set(pages):
         raise ValueError("Incomplete Discovery coverage")
     return [result[n] for n in sorted(result)]
@@ -466,6 +463,7 @@ def review(sheets, pages, images, frames, stream, report, stage):
         signals, fixes, missing = inspect_sheet(
             s, page, frames, images[p - 1],
             issues=report["candidate_issues"], input_size=report["pixel_frames"][p]["discovery"],
+            outlines=report.get("layout_checks", {}).get(p, {}).get("outlines", ()),
         )
         report["repairs"].extend(dict(p=p, **fix) for fix in fixes)
         report["missing_readings"].extend(missing)
@@ -596,14 +594,8 @@ def review(sheets, pages, images, frames, stream, report, stage):
             report["missing_readings"].extend(unresolved_labels(ink, pages[p], changed["islands"]))
         report["unassigned_candidates"][p] = validate(changed, pages[p], frames)
         layout = report.get("layout_checks", {}).get(p)
-        if layout and "accepted" in layout:
-            # A reply cannot erase the fact that a substantial graphic is
-            # completely outside every island on a failed layout.
-            layout["uncovered"] = sorted(
-                ref for ref in layout["anchors"]
-                if not any(intersection(v["bbox"], pages[p]["cr"][ref]["box"])
-                           for v in changed["islands"])
-            )
+        if layout:
+            layout["uncovered"] = layout_gaps(changed, layout["outlines"])
         for v in changed["islands"]:
             if intersection(v["bbox"], v["core_bbox"]) != area(v["core_bbox"]):
                 raise ValueError("Verification left an invalid island rectangle")

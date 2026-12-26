@@ -687,6 +687,48 @@ The offline replay below used a different Discovery response.
       two slots with the retry barrier gives 77.8 vs 135.5 s for calls
       only. No provider contention or other stages modeled.
     - **P1, active, 13.4.1 local candidate, retest before release.**
+      [verified] Local update over ab87902. Owner approved the island
+      and verification update, with no deployment. Keep 95% duplicate
+      merging separate from coverage. Use native paths and raster marks
+      on each page. Candidates remain search hints. Retry a batch page
+      once for a likely omission, protect existing islands, labels and
+      context, and send remaining conflicts through local inspection.
+      Follow measured contours and ruled title panels without trimming
+      evidence. Preserve sparse paths and separate components.
+      [verified] 32 blocks passed Detection Gate, 10 revisions in this
+      update. 612 Detection tests and 4,104 UI contract unit tests passed.
+      The browser suites below refer to the first build only.
+      [verified] A further 12/12 Haiku Discovery calls used with saved
+      OCR. TV, eight Floor batches, a page 9 frame retry and repeats
+      of 7-8 and 13-14. Stop here. No other model calls or deployment
+      authorized. The final geometry ran locally on the recorded replies.
+      Keep measured geometry. TV matched 13/13 cores, outer boxes and
+      types, with the materials heading recovered locally. Discovery
+      3.97 s, local inspection 0.36 s. Floor 06 took 27.16 s and 9.46 s
+      respectively. Core matches rose from 51 to 62/66 versus the first
+      local build. On the same fresh reply Python improved 52 to 62
+      (45 to 57 at 0.70 IoU). No prior 13.4.1 match lost. The provisional
+      0.50 IoU score is for the benchmark only. 15/19 information regions
+      including 14/14 title panels. All 2,948 readings previously fully
+      inside a BBox retained coverage. This does not verify attribution.
+      Keep recovery in saved replay. It took pages 7 and 13 and rejected
+      a broad replacement on 8. Page 7 reached 8/8 on both fresh replies
+      after local processing, page 13 reached 7/7 twice. Retest page 8.
+      The second reply merged two views, falling from 3/3 to 2/3.
+      Offline checks flagged it. A further live retry was out of budget.
+      Missed the full target. Page 3 has a merged pair and a missing
+      circular detail. Page 5 has one loose plan at 0.49 IoU. End views
+      on 7 were labelled front_elevation. On 8 the plan was called
+      section and the cut floor_plan. No complete type reference.
+      P1 next, retest type consistency and real verification on 3 and 8.
+      43 Floor zones vs 53. All reached the offline verifier. A blanket
+      simulated no_mistake left one measured gap open after retry.
+      Live verification, fresh OCR, rereading and first visible File
+      Review latency still require separate testing and authorization.
+      Evidence under benchmarks/detection/{tv-unit/829d7e4b,floor-06/5f573f42}/
+      local-13.4.1-update-metrics.json and local-13.4.1-update-sheet-7.png
+      (Floor 06) in the owner workspace.
+      First local build ab87902 and original diagnostics follow.
       Owner resumed the build on base 19d1f33. No deployment. The
       Detection Gate passed all 32 blocks (14 new revisions) and the
       nested suite passed 604 tests. The final UI Python run passed
@@ -694,7 +736,7 @@ The offline replay below used a different Discovery response.
       historical Last Estimate source assertion remains deferred below.
       No change to Membership or Identity.
       [verified] 12 of 12 paid Haiku Discovery calls used with saved
-      13.4 OCR. No further calls authorized. No live OCR, verification,
+      13.4 OCR in the first run. No live OCR, verification,
       rereading, Membership or end-to-end File Review timing.
       Keep literal keys, source-preserving graphic merge and per-sheet
       coordinate checks. TV retained 75 readings. Floor 06 retained
@@ -728,15 +770,28 @@ The offline replay below used a different Discovery response.
       primary result, 13.57 s in total. On 7, 8 and 13 the matching
       scores changed from 3/8 to 8/8, 2/3 to 2/3 and 4/7 to 5/7.
       Automatic recovery did not fire. On 7 the six matched candidates
-      became three despite all eight drawings being found. The present
-      score would reject the better reply. Each of the six first cores
+      became three despite all eight drawings being found. That
+      score rejected the better reply. Each of the six first cores
       is within one pixel of a Mistral proposal. Missed the goal for recovery.
-      P1 proposal for owner review, compare independent printed groups
-      and edge fit before using candidate agreement as a secondary
-      signal. Protect correct islands and stamps. Retest page 7, 8,
-      13 and held-out pages without teaching the system file-specific
-      rules. Recheck classification, verification and first visible
-      File Review independently. Preserve the four release criteria.
+      [verified] Page 7 replay, no new model calls. The normal retry
+      never ran (6/6 anchors matched). Feeding the diagnostic reply
+      to improves_layout returns false. All six old cores each contain
+      a distinct tighter core from the repeat. The subsequent local
+      check flagged one missing zone p7z1 covering both omitted ends.
+      Grouping original PDF segments by shared endpoints yielded two
+      disjoint outlines there, uncovered in the first reply and matched
+      at IoU 0.84 and 0.85 in the repeat. This is a local observation,
+      not a validated detector on other drawings or scans.
+      [verified] Follow-up offline diagnostic on the whole sheet, with
+      no candidate boxes or reference targets in the detector. Group
+      source vectors by shared pixel endpoints. Of 12 groups with at
+      least four vertices and nonzero box area outside all first cores,
+      only two have standalone OCR numbers alongside both axes. Each
+      also shares its 98 by 222 pixel extent with a represented group.
+      Both are the omitted end views and both are covered on the repeat.
+      These corroborating signals can trigger one sheet-level retry.
+      Do not require repeated dimensions for every drawing or infer
+      island count from component count. Superseded by the update above.
       See benchmarks/detection/{tv-unit/829d7e4b,floor-06/5f573f42}/
       local-13.4.1-metrics.json, local-13.4.1-islands.png (TV) and
       local-13.4.1-sheet-7.png (Floor 06) in the owner workspace.

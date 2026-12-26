@@ -5,6 +5,7 @@ from collections import defaultdict
 
 from agents.detection_page_fusion import center, inside, measurement, union
 from agents.island_inventory import PRODUCT, area, intersection, locate
+from agents.island_layout import trace_edges
 
 
 def _strip(ink, box):
@@ -400,7 +401,7 @@ def protect_edges(cards, gray, input_size):
     return repairs
 
 
-def refine(cards, page, ink, segments, gray):
+def refine(cards, page, ink, segments, gray, *, merged=None):
     """Derive working references on this page and rebuild them after every repair."""
     locate(cards, page)
     ev = {r["id"]: r for r in page["ev"]}
@@ -499,5 +500,6 @@ def refine(cards, page, ink, segments, gray):
                     }
                 )
                 card["bbox"] = b
+    repairs.extend(trace_edges(cards, page, gray, merged))
     locate(cards, page)
     return repairs

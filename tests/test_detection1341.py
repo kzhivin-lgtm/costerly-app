@@ -11,6 +11,7 @@ import pytest
 from agents import anthropic_adapter as adapter, compact_json
 from agents import island_checks as checks, island_discovery as di, island_inventory as inv
 from agents.detection_page_fusion import rectangle
+from agents.island_layout import improved_sheet, layout_gaps, page_outlines, trace_edges
 from island_fixture import card, sheet, run, mock_response
 
 
@@ -139,21 +140,132 @@ def test_only_failed_sheet_can_be_recovered_once(monkeypatch, outcome):
             reply = {"better":[correct], "same":[wrong], "missing":[]}[outcome]
         return mock_response(dict(sheets=reply), request["model"])
     report = dict(calls=[], delivery_errors=[], candidate_issues=[], votes=[])
-    result = di.read_sheets(pages,[drawing(*boxes)]*2,{},response,report,False,None)
+    result = di.read_sheets(pages,[drawing(*boxes), drawing((20, 20, 120, 120))],{},response,report,False,None)
     assert calls == [["p1","p2"], ["p1"]]
     assert result == [correct if outcome == "better" else wrong, sheet(card(),p=2)]
     assert report["layout_checks"][1]["accepted"] == (outcome == "better")
 
 
-def test_more_candidates_cannot_replace_located_islands():
-    anchors = {str(i):(10+i*60,20,60+i*60,70) for i in range(4)}
-    old = sheet(card(b=anchors["0"]), card("heading",b=(1,220,170,240)))
-    new = sheet(*(card(b=b) for b in anchors.values()))
-    assert not checks.improves_layout(old, new, anchors)
+def test_recovery_protects_existing_drawings_and_context():
+    boxes = [(10+i*60,20,60+i*60,70) for i in range(4)]
+    old = sheet(card(b=boxes[0]), card("heading",b=(1,220,170,240)))
+    new = sheet(*(card(b=b) for b in boxes))
+    page = dict(size=(400,300), ev=[], vectors=[])
+    outlines = page_outlines(page, drawing(*boxes))
+    assert len(outlines) == 4
+    assert improved_sheet(old, new, outlines, page) is None
     new["islands"].append(old["islands"][-1])
-    assert checks.improves_layout(old, new, anchors)
+    assert improved_sheet(old, new, outlines, page) == new
     new["islands"].pop(0)
-    assert not checks.improves_layout(old, new, anchors)
+    assert improved_sheet(old, new, outlines, page) is None
+
+
+def test_missing_measured_paths_do_not_require_provider_boxes():
+    # Both end views are outside the only proposed region. Scale is page-local.
+    page = dict(size=(800, 600), ev=[], vectors=[])
+    boxes = [(80, 80, 160, 200), (80, 330, 160, 450)]
+    for x, y, u, v in boxes:
+        page["vectors"] += [(x,y,u,y), (u,y,u,v), (u,v,x,v), (x,v,x,y)]
+        page["ev"] += [dict(text="90", box=[100,y-24,132,y-10]),
+                       dict(text="120", box=[u+8,y+25,u+22,y+57])]
+    measured = page_outlines(page, drawing())
+    assert set(layout_gaps(sheet(), measured)) == set(boxes)
+    page["cr"] = {"c1": dict(box=(300, 50, 700, 500))}
+    assert page_outlines(page, drawing()) == measured
+    old = sheet(card(b=(300,80,700,200)), card(b=(300,330,700,450)))
+    new = sheet(card(b=(310,92,680,186)), card(b=(310,342,680,434)),
+                *(card("side_elevation", b=b) for b in boxes))
+    assert improved_sheet(old, new, measured, page) == new
+    assert improved_sheet(old, sheet(card(b=(60,60,730,490))), measured, page) is None
+
+
+def test_recovery_preserves_reading_extents_without_changing_raw_reply():
+    a, b = (30,40,105,120), (180,40,220,120)
+    page = dict(ev=[dict(box=[40,130,95,150], text="900")])
+    original = sheet(card(b=a, bbox=[25,35,115,155]))
+    trial = sheet(card(b=a, bbox=[25,35,112,134]), card(b=b))
+    saved = deepcopy(trial)
+    result = improved_sheet(original,trial,[dict(box=list(b),basis="measured_path")],page)
+    assert result["islands"][0]["bbox"] == [25,35,112,150]
+    assert result["islands"][0]["core_bbox"] == list(a)
+    assert trial == saved
+    trial["islands"][1] = card(b=(199,79,201,81))
+    assert improved_sheet(original, trial, [dict(box=b, basis="measured_path")], page) is None
+
+
+def test_unclaimed_scan_is_reviewed_without_an_extra_discovery(monkeypatch):
+    a, b = (25,30,135,140), (201,45,315,200)
+    correction = dict(z="p1z1",action="correction",why="Separate end view",patch=sheet(card(b=b)))
+    _, _, report = run(monkeypatch,[dict(sheets=[sheet(card(b=a))]),dict(checks=[correction])],
+                       images=[drawing(a,b)])
+    assert len(report["calls"]) == 1
+    assert len(report["targets"]) == 1
+    assert report["targets"][0]["reasons"] == ["missing"]
+    assert not report["targets"][0]["cr"]
+    assert not report["layout_checks"][1]["uncovered"]
+    assert not report["review_pages"]
+    assert len(report["sheets"][0]["islands"]) == 2
+
+
+def test_unanswered_layout_gap_is_not_lost_or_retried_after_delivery(monkeypatch):
+    a, b = (25,30,135,140), (201,45,315,200)
+    _, _, report = run(monkeypatch,[
+        dict(sheets=[sheet(card(b=a),p=2)]),
+        dict(sheets=[sheet(card(b=a))]),
+        dict(checks=[dict(z="p1z1",action="no_mistake",why="No change")]),
+    ],n=2,images=[drawing(a,b),drawing(a)])
+    assert [c["page_numbers"]for c in report["calls"]] == [[1,2],[1]]
+    assert report["layout_checks"][1]["uncovered"]
+    assert report["review_pages"] == [1]
+
+
+def test_dimension_band_inside_envelope_does_not_become_a_missing_view():
+    page = dict(size=(400,300),ev=[dict(text="12",box=[75,164,90,175]),
+                                  dict(text="18",box=[125,164,140,175])])
+    img = drawing((30,30,180,120),(30,150,180,194))
+    marks = page_outlines(page,img)
+    assert any(r["basis"]=="dimension_band" for r in marks)
+    assert not layout_gaps(sheet(card(b=(30,30,180,120),bbox=[25,25,190,200])),marks)
+
+
+def test_printed_edges_keep_dimensions_and_detached_graphics():
+    page = dict(ev=[dict(text="200",box=(140,55,170,65)),
+                    dict(text="110",box=(54,103,64,124))])
+    border, core = (80,80,310,190), (30,30,360,260)
+    view = card("section",b=core)
+    gray,_ = checks.page_layers(drawing(border), (400,300))
+    assert trace_edges([view],page,gray)
+    assert view["bbox"] == list(core)
+    assert view["core_bbox"] == [78,78,313,193]
+    wide = card(b=core)
+    gray,_ = checks.page_layers(drawing(border, (110,201,216,243)),(400,300))
+    assert not trace_edges([wide],page,gray)
+    assert wide["core_bbox"] == list(core)
+
+
+def test_panel_can_follow_vertical_or_horizontal_rules_but_never_another_view():
+    import numpy as np
+
+    gray,_ = checks.page_layers(drawing((10,8,82,288), (10,65,82,164)),(400,300))
+    for transpose in (False, True):
+        def orient(b):
+            return [b[1], b[0], b[3], b[2]] if transpose else list(b)
+        image = np.ascontiguousarray(gray.T) if transpose else gray
+        page = dict(ev=[dict(text="Project",box=orient((20,30,60,40)))])
+        logo = card("title_block",b=orient((17,243,70,275)))
+        assert not trace_edges([logo, card(b=orient((20,72,70,140)))],page,image)
+        assert trace_edges([logo],page,image)
+        assert logo["core_bbox"] == logo["bbox"] == orient((10,8,83,289))
+
+
+def test_independently_measured_panels_trigger_a_merge_check_without_deleting_either():
+    page = dict(ev=[dict(text="100", box=[90,100,113,112]),dict(text="110",box=[280,63,300,75])])
+    gray,_ = checks.page_layers(drawing((25,30,170,224),(230,33,366,224)),(400,300))
+    view = card(b=(20,20,370,227))
+    merged = set()
+    assert not trace_edges([view], page, gray, merged)
+    assert merged == {0}
+    assert view == card(b=(20,20,370,227))
 
 
 def test_repeated_edge_assets_and_fragments_keep_their_own_observations():

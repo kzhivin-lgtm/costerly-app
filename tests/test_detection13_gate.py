@@ -31,6 +31,7 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         "detection_coordinates.py",
         "detection_selection.py",
         "island_geometry.py",
+        "island_layout.py",
     ):
 
         def changed(spec, contract=contract):
@@ -39,7 +40,7 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         assert any("content or wiring" in err for err in gate.verify(baseline, read=changed))
     assert list(gate.missing_links(lambda spec: gate.component(spec).replace("reconcile_crop", "unwired")))
     assert list(gate.missing_links(lambda spec: gate.component(spec).replace("project_sheet", "unwired")))
-    for name in ("select_working_evidence", "_drawing_core", "refine"):
+    for name in ("select_working_evidence", "_drawing_core", "refine", "trace_edges", "layout_gaps", "improved_sheet"):
         assert list(gate.missing_links(lambda spec, name=name: gate.component(spec).replace(name, "unwired")))
     edited = deepcopy(baseline)
     del edited["blocks"]["2.3"]
