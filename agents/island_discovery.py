@@ -646,8 +646,15 @@ def review(sheets, pages, images, frames, stream, report, stage):
         model_calls.event("verification_decision", attempt=attempt, error=bool(failed),
                           requested=len(pending), accepted=sum(j["z"] in answers and j["z"] not in failed for j in pending),
                           failed_zones=sorted(failed), remaining=len(failed))
-        for key in failed:
-            answers.pop(key, None)
+        for key, reason in failed.items():
+            rejected = answers.pop(key, None)
+            if rejected:
+                patch = rejected.get("patch", {})
+                report.setdefault("verification_rejections", []).append(dict(
+                    z=key, attempt=attempt, reason=reason, action=rejected["action"],
+                    islands=[{k: v[k] for k in ("t", "bbox", "core_bbox")} for v in patch.get("islands", ())],
+                    excluded=[r["region_id"] for r in patch.get("excluded", ())],
+                ))
         if attempt == 1:
             report["verification_issues"].extend(failures)
             pending = [

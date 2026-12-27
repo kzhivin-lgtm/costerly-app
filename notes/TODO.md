@@ -722,11 +722,100 @@ The offline replay below used a different Discovery response.
       [hypothesis] Replaying recorded 13.4 verification durations in
       two slots with the retry barrier gives 77.8 vs 135.5 s for calls
       only. No provider contention or other stages modeled.
-    - **P1, active, Detection 13.4.6, retry, OCR and Classification.**
-      [owner approved, 27 Dec 2026] Isolated staging only. Compare the
-      owner's new Floor 06 run to 13.4.5 run 3bed68e2. Assess OCR and its
-      archive, island coverage and geometry, then types. Report timings
-      separately through File Review. Keep Membership outside this review.
+    - **P1, active, Detection 13.4.7, RapidOCR, island verification and Classification.**
+      [owner approved, 27 Dec 2026] Test and deploy to isolated staging.
+      [verified locally, retest on staging] Time starts when a worker reads
+      a page. Check progress every 12 s or sooner on completion. Stop waiting
+      on that page after 45 s and bound additional collection at 90 s.
+      Keep complete labels, including late results available at collection.
+      The native worker cannot be interrupted safely. Log in-flight and
+      queued omissions separately. On the same 15 local Floor 06 pages,
+      two workers with two ONNX threads each were faster than one thread
+      each (median 21.04 vs 22.13 s). Keep two. Three final runs returned
+      519 numeric labels and unchanged geometry each. CPU contention and
+      end-to-end staging timings require a new upload.
+      [verified, one live verification pass with recorded OCR and Discovery]
+      7/7 decisions in two calls (19.93 s provider time), down from 9 zones
+      and two rejections in 6b546604. Sheet 7 needed one targeted retry.
+      Use the same graphic coverage rule as validation. Retain rejected
+      geometry locally in the registry. The bottom on 7 and cut on 8 matched.
+      Deduplicate the heading frame on 13. A blank OCR duplicate no longer
+      vetoes a dimension chain on 3. Outside readings 29 to 5, partial 4
+      unchanged. 65/66 depiction and 18/19 information matches. Still
+      missing a whole cover and the open view on 5 at IoU >= 0.5. Seven
+      unmatched predictions remain. TV Unit matched 13/13 plus one extra.
+      [verified, partial] All 14 real stamps were correctly located before
+      Classification overwrote them with unknown in 6b546604. Two local
+      13.4.6 controls both identified the stamps in the raw answers but
+      each returned the unsupported generic elevation label, invalidating
+      the entire batch. Exact cause of the original model output unknown.
+      Restrict t to the same 23 types on the wire. Keep title_block on
+      unknown only with two independent field names. Prior reply replay
+      52 to 66 of 81 with the stamp rule alone. The cover stays unprotected.
+      [verified, retest] Final Haiku prompt, identical 90 local crops from
+      6b546604, 70/72/71 of 81 aligned, all stamps and 21/21 front/rear,
+      10/14 top and local plan, 8/11 section with one false section each.
+      Corrected frames, 72 and 74 of 83, 10/12 section with four and two
+      false sections. Watch bottom vs section, plans and shelf close-ups
+      vs material_sample. TV Unit dimensioned front was labeled render.
+      Prefer the projection when flat and dimensioned. Two final trials
+      matched 13/13. One Classification call per trial. No new Discovery,
+      cloud OCR, rereads or Membership. Compare fresh staging results and
+      time through rereads before accepting. Local evidence under
+      benchmarks/detection/floor-06/local-13.4.7/experiment.json.
+    - **P1, prior staging evidence, Detection 13.4.6, retry, OCR and Classification.**
+      [verified, 27 Dec 2026 14:33 UTC] Owner-approved staging deployment
+      fed8c58e780342cd374f7df2a94ce1ab52103f87. Cloudflare Pages manifest,
+      wrapper, QA Core revision and health matched. Detection Gate and UI
+      release gate passed (candidate 52122336331 / 52122336346, staging
+      52123268484 / 52123268503). Production unchanged.
+      [verified, partial, one staging run 6b546604 vs 3bed68e2] See
+      benchmarks/detection/floor-06/6b546604/island-types.json. Exclude
+      Membership. Score types only after matching geometry.
+      [missed the goal, P1] RapidOCR completed 9/15. At collection timeout
+      10 and 11 had started, 12-15 had no attempt. Two workers and a 12 s
+      interval without a completed job left six pages out. Other sources
+      complete. Merged readings 4,090 to 4,012. All net differences on 10-15.
+      Diagnose queue wait and in-flight time separately before changing
+      the watchdog. No evidence of 78 independently lost dimensions.
+      [verified] Four earlier same-PDF runs with recorded source status
+      (13.4.1, 13.4.3, 13.4.4, 13.4.5) completed 15/15 each. The reader
+      has not changed since 13.2.2. In 6b546604 two completed jobs alone
+      took 33.36 and 23.23 s. The reason for the slowdown is unknown.
+      [approved, tested in 13.4.7] Time each active page separately,
+      retain queued pages and bound total waiting. Compare two workers
+      with one ONNX thread each against the current two each on cold and
+      warm runs. Require complete coverage, identical evidence and report
+      latency through rereads. Do not duplicate a running job.
+      [keep, retest] Reread stage 39.60 to 22.97 s. All 101 receipts for
+      53 windows recorded. 20 confirmed, 32 disputed (21 dimensions), six
+      unlocated. OCR through rereads 192.49 to 206.14 s. See save entry.
+      [partial] 63/66 drawing cores, 18/19 information regions. On sheet
+      11 all four were present from the first pass. Only sheet 8 had a
+      layout retry, so the revised tie-break on 11 is not live-proven.
+      Outside readings 64 to 29, including 16 on 3 beyond the right edge
+      and nine on 7. Verification 15 to nine targets, seven decisions
+      accepted in two calls. Still missing the bottom view on 7, cut
+      merged into the front on 8. Two duplicate headings on 13.
+      [missed the goal, P1] Classification improved 34 to 48 of 63 drawings
+      but dropped 18 to four of 18 information types. All 14 matched
+      title_block islands became unknown and changed role. On the 76
+      shared targets, 13.4.5 to 13.4.6 fell from 58 to 48 correct despite
+      drawing types increasing 42 to 46 of 60.
+      [approved, tested in 13.4.7] Keep a supported title_block when
+      Classification returns unknown. Retaining just the 14 correct labels
+      on the saved result would yield 66/81 vs 52/81. A cover fragment
+      also had the provisional type title_block. Use independent layout
+      and field evidence, not a blanket lock or location rule.
+      [approved, tested in 13.4.7] Test a separate caption cue inside
+      the existing BBox even when CoreBBox coincides with it. The
+      top-view title on 6 and B-B section title on 11 were filtered out.
+      A title alone is insufficient. On 14 both titles were sent yet
+      both views became front_elevation. Compare footprint vs height,
+      local room context vs item geometry, cut locator vs actual cut and
+      constructed components vs finish-only samples. Reuse 90 frozen
+      crops and one pass per trial. Do not change geometry or add calls
+      to the live cycle. Protect the 21/21 front or rear matches.
       See benchmarks/detection/floor-06/local-13.4.6/experiment.json.
       [verified offline, retest] Choose clipped replacements within a
       retry already requested. Require separate same-page graphic and
@@ -769,7 +858,7 @@ The offline replay below used a different Discovery response.
       Use existing short OCR lines inside the BBox that extend beyond the
       CoreBBox. Crop pixels, fixed IDs, same output schema. Use a compatible
       caption or direct evidence of a cut. Keep ambiguous end views as
-      side_elevation. One Haiku call per trial. Staging retest pending.
+      side_elevation. One Haiku call per trial. See live outcome above.
       [verified] See classification-repeats.json and classification-trials.json
       under benchmarks/detection/floor-06/local-13.4.6. Three byte-identical
       request repeats per variant on 88 fixed crops. Score only the same 78
@@ -785,7 +874,8 @@ The offline replay below used a different Discovery response.
       The integrated path reproduced the tested request and all three label
       and role sets with unchanged geometry and OCR. One document only.
       Detection Gate verified 33 blocks and 701 checks. The separate unit
-      suite passed 4,104 tests. No browser run or new end-to-end cycle.
+      suite passed 4,104 tests. All three GitHub browser groups passed.
+      See staging results above for the owner's first fresh cycle.
       [pending] The horizontal and right cuts on sheet 3 were missed in
       every trial. Check its circular detail and the sheet 15 top view for
       variability. The framed note on 4 changed from text_notes on staging
@@ -1439,8 +1529,14 @@ The offline replay below used a different Discovery response.
   extraction adds 48,715 segments, 9.65 MB of compact JSON. Historical
   package with these segments and new rereads measured 16.24 MB,
   archived to 1.54 MB in memory. [unknown] Exact failed payload size
-  and upstream cause of HTTP 520. Verify actual save and subsequent
-  retrieval on staging before accepting the fix.
+  and upstream cause of HTTP 520.
+  [verified, keep, 13.4.6 Floor 06 run 6b546604] Saved 26.51 MB as
+  3.26 MB in 2.55 s. Repository read-back verified run, company, digest
+  and source PDF. Both OCR statuses reported incomplete due to RapidOCR.
+  Upload to File Review browser ready 553.37 to 354.03 s. Worker return
+  after the cycle timer 157.24 to 3.66 s. [open] First File Review server
+  marker still preceded browser readiness by 54.47 s, including a 15.94 s
+  transition timeout. Isolate the browser wait and upload-to-worker gap.
   [verified] On staging
   13.4.5, run 3bed68e2, primary OCR persistence again reported HTTP 520.
   No document_ocr event was found. Original saved. The 329.8 s server

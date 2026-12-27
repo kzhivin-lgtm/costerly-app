@@ -1,5 +1,6 @@
 """Classify a frozen island inventory. Only Python can issue IDs or update types."""
 import json
+import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
@@ -9,6 +10,7 @@ from time import perf_counter
 from PIL import Image, ImageFont, ImageOps
 
 from agents.detection_coordinates import PixelMap, encode_image, model_size
+from agents.island_checks import FIELD
 from agents.island_discovery import image_block, plan, unique_fields
 from agents.island_inventory import ROOT, area, contract, intersection, pack
 from config import CLAUDE_HAIKU_MODEL
@@ -17,6 +19,24 @@ from observability import model_calls
 STRIP = 32
 FONT = ROOT.parent / "assets/fonts/proposal/SpaceGrotesk-600.ttf"
 TEXT_BLOCKS = frozenset("title_block sheet_index legend cover specification_table text_notes heading".split())
+VIEW_CAPTION = re.compile(
+    r"(?i)\b(?:plan|view|elevation|section|план|вид|фасад|разрез|сечение|מבט|חתך|חזית|תכנית|תוכנית)\b"
+    r"|\b([^\W\d_])\s*[-–‐‑]\s*\1\b"
+)
+
+
+def supported_stamp(view, readings):
+    """Require independent OCR evidence before preserving a provisional stamp."""
+    if view["t"] != "title_block":
+        return False
+    fields = set()
+    for row in readings:
+        q = row.get("box")
+        if q and intersection(view["bbox"], q) == area(q):
+            fields.update(m.casefold() for m in FIELD.findall(row.get("text") or ""))
+            if len(fields) >= 2:
+                return True
+    return False
 
 
 @lru_cache
@@ -47,7 +67,7 @@ def stamp(photo, key):
 def margin_text(view, readings, transform, origin, resize):
     """Local caption candidates in crop pixels. Never change the OCR record or view."""
     outer, core = view["bbox"], view["core_bbox"]
-    if outer == core or view["t"] in TEXT_BLOCKS:
+    if view["t"] in TEXT_BLOCKS:
         return []
     x, y = origin
     rows = []
@@ -55,13 +75,19 @@ def margin_text(view, readings, transform, origin, resize):
         box = row.get("box")
         if not box or not (size := area(box)):
             continue
-        if intersection(outer, box) != size or intersection(core, box) == size:
+        if intersection(outer, box) != size:
             continue
         text = " ".join((row.get("text") or "").split())
         if sum(ch.isalpha() for ch in text) < 2:
             continue
         # Exclude strings too long for their line, in either orientation.
         width, height = box[2] - box[0], box[3] - box[1]
+        if intersection(core, box) == size:
+            # A tight core can also contain the printed caption. Use the line
+            # thickness so portrait and landscape labels have the same reach.
+            edge = min(abs(a-b) for a, b in zip(core, box))
+            if edge > 4 * min(width, height) or len(text.split()) > 6 or not VIEW_CAPTION.search(text):
+                continue
         if len(text.replace(" ", "")) * min(width, height) > 4 * max(width, height):
             continue
         a, b, c, d = transform.box(box, enclosing=True)
@@ -188,6 +214,13 @@ def classify_islands(indexed, pages, images, stream, report):
         info["batches"] = audits
         labels = {k: t for result in results for k, t in result.items()}
         if labels.keys() == indexed.keys():
+            kept = [
+                k for k, t in labels.items()
+                if t == "unknown" and supported_stamp(indexed[k], pages[indexed[k]["p"]].get("ev", ()))
+            ]
+            for key in kept:
+                labels[key] = "title_block"
+            info["kept_title_blocks"] = kept
             info.update(status="applied", changed=sum(indexed[k]["t"] != t for k, t in labels.items()))
             return labels
     except Exception as exc:

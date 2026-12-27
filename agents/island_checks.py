@@ -7,7 +7,7 @@ from itertools import combinations
 from statistics import median
 
 from agents.detection_page_fusion import center, inside, measurement, rectangle, union
-from agents.island_inventory import area, intersection, iou, locate, role, validate
+from agents.island_inventory import area, graphic_refs, intersection, iou, locate, role, validate
 from agents.island_geometry import protect_edges, refine
 from agents.island_envelopes import clear_gutter, covered, finish_split, grow_envelopes, thickness, GAP
 from agents.island_layout import layout_gaps
@@ -634,6 +634,10 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
     for b in notes:
         if covered(b, cards):
             continue
+        # A heading and its surrounding frame can be reported independently.
+        # Keep the tighter conflict only when it accounts for every reading.
+        if _same_heading(b, signals, page):
+            continue
         if not any(reason == "missing" and intersection(b, rect) == area(b)
                    for reason, rect, _, _ in signals):
             issue("missing", b)
@@ -661,6 +665,16 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
     if not signals and not annotations:
         repairs.extend(protect_edges(cards, gray, input_size))
     return signals, repairs, unresolved_labels(ink, page, cards)
+
+
+def _same_heading(frame, signals, page):
+    boxes = [r["box"] for r in page["ev"] if r["box"] and inside(center(r["box"]), frame)]
+    return bool(boxes) and any(
+        reason == "missing" and not indices and not refs
+        and intersection(frame, box) == area(box)
+        and all(inside(center(q), box) for q in boxes)
+        for reason, box, indices, refs in signals
+    )
 
 
 def zones(sheet, page, signals, annotations=()):
@@ -740,10 +754,11 @@ def checked_patch(answer, target, page, frames, outside):
         removed.add(index)
     patch = deepcopy(answer["patch"])
     local = dict(page, cr={k: page["cr"][k] for k in target["cr"]}, ev=target["evidence"])
+    # Use the exact ownership rule used by validate and locate. A provider
+    # rectangle may extend beyond an otherwise complete corrected view.
+    claimed = {ref for v in patch["islands"] for ref in graphic_refs(v, local)}
     patch["excluded"] = [
-        row for row in patch["excluded"]
-        if row["region_id"] not in local["cr"]
-        or not covered(local["cr"][row["region_id"]]["box"], patch["islands"])
+        row for row in patch["excluded"] if row["region_id"] not in claimed
     ]
     validate(patch, local, frames, correction=True)
     after = patch["islands"]

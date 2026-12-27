@@ -234,7 +234,7 @@ def verify(current, previous=None, read=component):
     errors = [*missing_links(read), *island_contract_errors(read)]
     blocks = current["blocks"]
     if (
-        current.get("detection") != "13.4.6"
+        current.get("detection") != "13.4.7"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

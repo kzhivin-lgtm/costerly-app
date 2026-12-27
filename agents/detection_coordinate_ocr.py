@@ -7,7 +7,7 @@ import os
 import sys
 import threading
 import time
-from concurrent.futures import Future, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -23,9 +23,12 @@ _MODELS = {
 }
 _ENGINE_NAME = "rapidocr_ppocrv6_tiny"
 _MAX_SIDE = 2200
-_MAX_WAIT_SECONDS = 12.0
+_MAX_WAIT_SECONDS = 12.0  # longest interval between progress checks
+_PAGE_LIMIT = 45.0  # active time per page, including any retry
+_COLLECTION_LIMIT = 90.0  # additional wait once the other sources finish
+_WORKERS = 2
 _BBOX_KEYS = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
-_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="detection-coordinate-ocr")
+_POOL = ThreadPoolExecutor(max_workers=_WORKERS, thread_name_prefix="detection-coordinate-ocr")
 _WORKER = threading.local()
 _ENGINE_SETUP_LOCK = threading.Lock()
 _engine_setup_complete = False
@@ -129,6 +132,9 @@ class CoordinateOCR:
         self.pending: dict[Future, int] = {}
         self.attempts = {}
         self.timings = {}
+        self.queued = {}
+        self.started = {}
+        self.closed = threading.Event()
 
     def submit(self, page_number: int, page_bytes: bytes) -> None:
         if not self.enabled or not self.available:
@@ -136,9 +142,12 @@ class CoordinateOCR:
         if page_number in self.pending.values():
             return
         # Queue references on the existing bounded worker pool. Do not block dispatch.
-        queued = time.perf_counter()
+        queued = self.queued[page_number] = time.perf_counter()
         attempts = self.timings[page_number] = []
         def read_with_retry():
+            if self.closed.is_set():
+                raise TimeoutError("collection ended before page start")
+            self.started[page_number] = time.perf_counter()
             for attempt in (1, 2):
                 started = time.perf_counter()
                 self.attempts[page_number] = attempt
@@ -150,7 +159,8 @@ class CoordinateOCR:
                     return result
                 except Exception as exc:
                     item["outcome"] = type(exc).__name__
-                    if attempt == 2:
+                    if (attempt == 2 or self.closed.is_set()
+                            or time.perf_counter() - self.started[page_number] >= _PAGE_LIMIT):
                         raise
                 finally:
                     item["elapsed_seconds"] = round(time.perf_counter()-started,5)
@@ -159,26 +169,53 @@ class CoordinateOCR:
         self.pending[_POOL.submit(read_with_retry)] = page_number
         return
 
+    def _wait_for_pages(self, start):
+        """A progress check can wake up without a result. Only real deadlines expire work."""
+        done, pending = wait(self.pending, timeout=0)
+        expired = set()
+        timeouts = {}
+        limit = start + _COLLECTION_LIMIT
+        while pending:
+            now = time.perf_counter()
+            deadline = min(limit, now + _MAX_WAIT_SECONDS)
+            for job in tuple(pending):
+                page = self.pending[job]
+                began = self.started.get(page)
+                if job.done():
+                    done.add(job)
+                    pending.remove(job)
+                elif began is not None and now - began >= _PAGE_LIMIT:
+                    pending.remove(job)
+                    expired.add(job)
+                    timeouts[page] = self._timeout(page, now, "page_limit")
+                elif began is not None:
+                    deadline = min(deadline, began + _PAGE_LIMIT)
+            # A timed-out native worker still owns its slot until it returns.
+            # Let the other worker continue to drain this document's queue.
+            blocked = sum(not job.done() for job in expired) >= _WORKERS
+            if not pending or deadline <= now or blocked:
+                for job in pending:
+                    page = self.pending[job]
+                    timeouts[page] = self._timeout(page, now, "workers_busy" if blocked else "collection_limit")
+                break
+            ready, pending = wait(pending, timeout=deadline-now, return_when=FIRST_COMPLETED)
+            done.update(ready)
+        self.closed.set()
+        # No extra wait for expired jobs. A native worker may have returned
+        # while its peer was draining the queue. Keep that evidence too.
+        for job in expired:
+            if job.done() and not job.cancelled() and job.exception() is None:
+                done.add(job)
+                del timeouts[self.pending[job]]
+        return done, timeouts
+
     def collect(self, pages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         start = time.perf_counter()
         if not self.enabled or not self.available:
             return [], {"status": "disabled" if not self.enabled else "models_unavailable"}
         frames = {page["page_number"]: page.get("dimensions") or {} for page in pages}
-        done, pending = wait(self.pending, timeout=_MAX_WAIT_SECONDS)
-        missing = {self.pending[future]: "timeout" for future in pending}
-        if (pending):
-            # Keep late jobs. Never submit another copy of a live task.
-            from concurrent.futures import FIRST_COMPLETED
-            # Sliding inactivity watchdog, independent of document length. A hung local
-            # engine must not prevent the remaining four sources from reaching storage.
-            while pending:
-                late, pending = wait(pending, timeout=max(1.,_MAX_WAIT_SECONDS),
-                                     return_when=FIRST_COMPLETED)
-                if not late:
-                    break
-                done.update(late)
-                for job in late:
-                    missing.pop(self.pending[job], None)
+        done, timeouts = self._wait_for_pages(start)
+        missing = dict.fromkeys(timeouts, "timeout")
         labels: list[dict[str, Any]] = []
         originals = []
         completed: list[int] = []
@@ -210,16 +247,27 @@ class CoordinateOCR:
                     labels.append({k:item[k] for k in ("page_number","source","text","bbox","confidence","reading_id") if k in item})
             completed.append(page)
         return labels, {
-            **(({'readings': originals, 'attempts': dict(self.attempts), 'page_timings': {k: list(v) for k, v in self.timings.items()}, 'collection_seconds': round(time.perf_counter() - collection_start, 5)})),
+            "readings": originals,
+            "attempts": dict(self.attempts),
+            "page_timings": {k: list(v) for k, v in self.timings.items()},
+            "collection_seconds": round(time.perf_counter() - collection_start, 5),
             "engine": _ENGINE_NAME,
             "status": "partial" if missing else "complete",
             "pages_completed": completed,
             "pages_unavailable": dict(sorted(missing.items())),
+            "timeouts": timeouts,
             "label_count": len(labels),
             "wait_seconds": round(time.perf_counter() - start, 3),
         }
 
+    def _timeout(self, page, now, reason):
+        began = self.started.get(page)
+        return dict(reason=reason, state="queued" if began is None else "running",
+                    queue_seconds=round((now if began is None else began) - self.queued.get(page, now), 5),
+                    active_seconds=0.0 if began is None else round(now - began, 5))
+
     def cancel(self) -> None:
+        self.closed.set()
         for future in self.pending:
             future.cancel()
 

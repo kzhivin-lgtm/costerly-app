@@ -332,6 +332,16 @@ def finish_dimensions(cards, page, windows, gaps, *, ink=None, labels=None, rese
         and not any(inside(center(r["box"]), band) for band in reserved)
         and _visible(ink, r["box"])
     ]
+    # A duplicate OCR box on blank paper beside its printed number cannot
+    # veto an entire edge. Keep it in evidence, never use it to grow a box.
+    blockers = [
+        r for r in free
+        if _visible(ink, r["box"]) or not any(
+            r["text"] == n["text"]
+            and sum(_distance(r["box"], n["box"], k) for k in (0, 1)) <= thickness(n["box"])
+            for n in numbers
+        )
+    ]
     repairs = []
     for i, window in windows.items():
         if not _eligible(cards[i]):
@@ -372,7 +382,7 @@ def finish_dimensions(cards, page, windows, gaps, *, ink=None, labels=None, rese
                     and not any(_nested_dimension(r, chain) and
                                 intersection(new, chain["box"]) == area(chain["box"])
                                 for chain in adjacent)
-                    for r in free
+                    for r in blockers
                 ):
                     continue
                 b = new
