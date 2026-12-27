@@ -816,10 +816,6 @@ def process_uploaded_rfq(
             file_bytes=file_bytes,
             ocr_package=detection_ocr_package,
             page_images=page_images,
-            page_image_diagnostics=page_image_diagnostics,
-            # V6.12 categorizes the completed OCR/Fusion package before any
-            # Detection model call and selects the scenario-owned model.
-            model=None,
             stage_callback=lambda label, metadata=None: emit_progress(
                 label, page_count, metadata,
             ),

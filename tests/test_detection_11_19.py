@@ -6,7 +6,6 @@ import pytest
 
 from agents import anthropic_adapter as adapter
 from agents import detection_ordinary_membership as membership
-from agents.island_discovery import REVIEW_MODEL
 from island_fixture import card, sheet, image, mock_response
 
 
@@ -75,7 +74,6 @@ def test_bounded_same_page_questions_keep_every_issued_pair(monkeypatch, count, 
         page_images=[data],
         regions=[],
         ocr_package=package,
-        model=REVIEW_MODEL,
         verified_inventory={},
     )
     _, registry, event = membership.run_ordinary_membership(

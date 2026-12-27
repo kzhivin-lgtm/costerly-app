@@ -2,7 +2,8 @@
 from collections import defaultdict
 from math import isfinite, atan2, degrees
 
-from agents.detection_coordinates import PixelMap
+from agents.detection_coordinates import PixelMap, fit_reading
+from agents.detection_page_fusion import valid
 from agents.detection_shared_sources import KEYS, rectangle
 
 
@@ -19,13 +20,14 @@ def project_readings(provider, stage, number, readings, page_size, raster_size, 
         polygon = item.get("polygon", [])
         if polygon:
             xs, ys = zip(*polygon)
-            bounds = [min(xs), min(ys), max(xs), max(ys)]
+            bounds = ([min(xs), min(ys), max(xs), max(ys)]
+                      if all(isfinite(v) for v in (*xs, *ys)) else None)
         else:
-            bounds = rectangle(item.get("bbox"))
+            bounds = valid(item.get("bbox"))
         iw, ih = item.get("reading_size") or (right-left, bottom-top)
         box = None
-        if (bounds and iw and ih and all(isfinite(v) for v in bounds) and
-                0 <= bounds[0]<bounds[2]<=iw and 0<=bounds[1]<bounds[3]<=ih):
+        bounds = fit_reading(bounds, iw, ih) if iw and ih else None
+        if bounds:
             start = transform.from_window(bounds[:2], window, (iw, ih))
             end = transform.from_window(bounds[2:], window, (iw, ih))
             box = dict(zip(KEYS, transform.bounded(*map(round, start + end)), strict=True))
@@ -40,7 +42,10 @@ def project_readings(provider, stage, number, readings, page_size, raster_size, 
                              derived_line=bool(item.get("derived_line")), tile=item.get("tile"),
                              source_polygon=polygon, source_size=(iw, ih))
             if len(polygon) == 4 and box:
-                projected["polygon"] = [transform.from_window(point, window, (iw, ih)) for point in polygon]
+                projected["polygon"] = [
+                    transform.from_window((max(0, min(iw, x)), max(0, min(ih, y))), window, (iw, ih))
+                    for x, y in polygon
+                ]
                 a,b = projected["polygon"][:2]
                 if a != b:
                     projected["direction_degrees"] = degrees(atan2(b[1]-a[1], b[0]-a[0])) % 360

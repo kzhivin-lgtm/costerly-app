@@ -4669,7 +4669,6 @@ def run_anthropic_detection_visual_registry_agent(
     page_images: list[bytes],
     regions: list[dict[str, Any]],
     ocr_package: dict[str, Any] | None,
-    model: str | None,
     verified_inventory: dict | None = None,
     classifier: Callable | None = None,
     stage_callback: Callable[..., None] | None = None,

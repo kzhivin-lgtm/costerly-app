@@ -51,6 +51,29 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
     assert any("unapproved deletion" in s for s in gate.verify(edited, baseline))
 
 
+def test_candidate_identity_uses_content_and_cannot_be_published_as_a_release():
+    release = json.loads(gate.source(gate.MAP))
+    release["status"] = "release"
+    for block in release["blocks"].values():
+        block["revision"] = block["revision"].partition("-")[0]
+    assert gate.verify(release, publishing=True) == []
+    candidate = deepcopy(release)
+    candidate["status"] = "candidate"
+    block = candidate["blocks"]["3.3"]
+    block.update(revision="2.0", note="Test planning revision", approval="Test plan")
+    assert any("content-specific" in msg for msg in gate.verify(candidate, release))
+    block["revision"] = gate.candidate_revision("2.0", block["sha256"])
+    assert gate.verify(candidate, release) == []
+    assert gate.verify(candidate, publishing=True)
+    block["consumers"].append("1.1")
+    block["sha256"] = gate.fingerprint(block)
+    assert any("invalid revision" in msg for msg in gate.verify(candidate, release))
+    block["revision"] = gate.candidate_revision("2.0", block["sha256"])
+    assert gate.verify(candidate, release) == []
+    block["components"].append("agents/island_discovery.py#read_sheets")
+    assert any("redundant component" in msg for msg in gate.verify(candidate))
+
+
 def test_detection_13_offline():
     subprocess.run(
         [
@@ -72,6 +95,7 @@ def test_detection_13_offline():
             "tests/test_detection1345.py",
             "tests/test_detection1346.py",
             "tests/test_detection1347.py",
+            "tests/test_detection1349.py",
             "tests/test_island_classification.py",
             "tests/test_detection_document_classifier.py",
             "tests/test_detection_vnext_schema.py::test_island_contract_contains_only_evidence_and_classification_facts",
@@ -94,7 +118,7 @@ def test_detection_13_offline():
             "tests/test_detection_11_7.py",
             "tests/test_detection_11_9.py",
         ],
-        env={**os.environ, "COSTERLY_DETECTION_VERSION": "13.4.8"},
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "13.4.9"},
         check=True,
         cwd=Path(__file__).resolve().parents[1],
         timeout=120,

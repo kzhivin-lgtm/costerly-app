@@ -2,11 +2,41 @@
 
 from dataclasses import dataclass
 from io import BytesIO
-from math import ceil, floor
+from math import ceil, floor, isfinite
 
 from PIL import Image, ImageOps
 
 from agents.detection_shared_sources import KEYS
+
+
+def edge_slack(span):
+    """Three percent of the local extent along this axis, in the current pixel frame."""
+    return max(1, min(6, int(span * .03)))
+
+
+def near_contains(outer, inner):
+    """Only for matching or repairing edges. Never count a partial crop as fully covered."""
+    for axis in (0, 1):
+        start, end = inner[axis], inner[axis + 2]
+        low, high = outer[axis], outer[axis + 2]
+        if start >= end or low >= high:
+            return False
+        if low <= start and end <= high:
+            continue
+        spill = max(0, low - start) + max(0, end - high)
+        if spill * 2 >= end - start or spill > edge_slack(end - start):
+            return False
+    return True
+
+
+def fit_reading(box, width, height):
+    """Clip minor OCR overshoot in provider pixels. Preserve raw provider coordinates separately."""
+    if not box or not all(isfinite(v) for v in (*box, width, height)):
+        return None
+    if not near_contains((0, 0, width, height), box):
+        return None
+    x, y, u, v = box
+    return max(0, x), max(0, y), min(width, u), min(height, v)
 
 
 @dataclass(frozen=True)

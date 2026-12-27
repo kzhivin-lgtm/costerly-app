@@ -106,7 +106,7 @@ def test_invalid_correction_preserves_checked_original_and_flags_page(monkeypatc
 
 def test_partial_overlap_is_not_duplicate():
     s = sheet(card(), card(b=(105, 105, 210, 220)))
-    assert inspect_sheet(s, empty, frames, image())[0] == []
+    assert inspect_sheet(s, empty, image())[0] == []
 
 
 def test_every_reason_has_a_concrete_detector():
@@ -137,7 +137,7 @@ def test_every_reason_has_a_concrete_detector():
     ]
     found = set()
     for s, page in cases:
-        signals, _, _ = inspect_sheet(s, page, frames, image())
+        signals, _, _ = inspect_sheet(s, page, image())
         found.update(x[0] for x in signals)
     assert found == REASONS
 
@@ -153,5 +153,5 @@ def test_dimension_line_crosses_an_unassigned_label_outside_the_core(monkeypatch
         cv2, "createLineSegmentDetector", lambda *_: SimpleNamespace(detect=lambda _: (line,))
     )
     page = dict(empty, ev=[dict(id="e1", text="230mm", box=(128, 48, 184, 72))])
-    signals, _, _ = inspect_sheet(sheet(card()), page, frames, image())
+    signals, _, _ = inspect_sheet(sheet(card()), page, image())
     assert any(reason == "clipped" and owners == {0} for reason, _, owners, _ in signals)

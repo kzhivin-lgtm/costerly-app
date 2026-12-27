@@ -79,7 +79,7 @@ def _engine(directory: Path) -> Any:
 
 def read_page_labels(page_bytes: bytes, directory: Path) -> tuple[tuple[int, int], list[dict[str, Any]]]:
     """Return standalone numeric readings and tight boxes in original raster pixels."""
-    from agents.detection_coordinates import PixelMap
+    from agents.detection_coordinates import PixelMap, fit_reading
     with Image.open(BytesIO(page_bytes)) as source:
         ImageOps.exif_transpose(source, in_place=True)
         width, height = source.size
@@ -109,8 +109,9 @@ def read_page_labels(page_bytes: bytes, directory: Path) -> tuple[tuple[int, int
             if len(vertices) != 4 or not all(math.isfinite(v) for p in vertices for v in p):
                 raise ValueError("invalid polygon")
             xx,yy = zip(*vertices)
-            if 0 <= min(xx) < max(xx) <= image.width and 0 <= min(yy) < max(yy) <= image.height:
-                bounds = dict(zip(_BBOX_KEYS, to_page.box((min(xx), min(yy), max(xx), max(yy))), strict=True))
+            local = fit_reading((min(xx), min(yy), max(xx), max(yy)), *image.size)
+            if local:
+                bounds = dict(zip(_BBOX_KEYS, to_page.box(local), strict=True))
         except (TypeError, ValueError, IndexError):
             vertices = []
         score = float(result.scores[i]) if result.scores is not None and len(result.scores)>i else None

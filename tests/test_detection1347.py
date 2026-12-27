@@ -80,11 +80,11 @@ def test_covered_hint_overrule_only_locally_and_preserve_bad_id_rejection():
     page = dict(p=1, size=(400, 300), cr={'c1': dict(box=[15, 15, 124, 124])}, ev=[])
     target = dict(before=sheet(), cr=['c1'], evidence=[], reasons=['missing'], box=[10, 10, 130, 130])
     answer = dict(patch=sheet(card(), excluded=[dict(region_id='c1', why='padding')]))
-    result = checks.checked_patch(answer, target, page, {}, [])
+    result = checks.checked_patch(answer, target, page, [])
     assert not result['excluded'] and result['islands'][0]['cr'] == ['c1']
     answer['patch']['excluded'][0]['region_id'] = 'missing'
     with pytest.raises(ValueError, match='unknown candidate'):
-        checks.checked_patch(answer, target, page, {}, [])
+        checks.checked_patch(answer, target, page, [])
 
 
 def test_unknown_retains_only_a_corroborated_stamp_and_its_role(monkeypatch):

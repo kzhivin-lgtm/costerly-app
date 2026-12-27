@@ -957,7 +957,6 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
         _, registry, _ = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
             page_images=[image()], regions=[], ocr_package=None,
-            model="claude-sonnet-4-6",
         )
     assert create.call_count == 2
     assert len(registry["objects"]) == 1
@@ -1063,7 +1062,7 @@ def test_visual_registry_keeps_semantic_facts_outside_dimension_queue_for_global
     ):
         _, _, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image()], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None,
         )
 
     assert len(usage["raw_usage"]["semantic_ledger_audit"]["accepted"]) == 1
@@ -1112,7 +1111,7 @@ def test_visual_registry_materializes_view_package_from_immutable_source_fact():
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image((2400,1800))], regions=[], ocr_package=ocr_package, model="model",
+            page_images=[image((2400,1800))], regions=[], ocr_package=ocr_package,
         )
 
     package = usage["raw_usage"]["view_evidence_packages"][0]
@@ -1169,7 +1168,7 @@ def test_visual_registry_retains_visual_island_without_source_text():
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image((2400,1800))], regions=[], ocr_package=ocr_package, model="model",
+            page_images=[image((2400,1800))], regions=[], ocr_package=ocr_package,
         )
 
     raw_usage = usage["raw_usage"]
@@ -1228,7 +1227,7 @@ def test_integrated_visual_registry_uses_two_literal_overall_dimensions_to_merge
     ):
         visual_map, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image()], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None,
         )
 
     assert [group["group_id"] for group in visual_map["visual_groups"]] == [
@@ -1286,7 +1285,7 @@ def test_integrated_visual_registry_keeps_upload_actionable_when_dimension_index
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image()], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None,
         )
 
     assert [item["visual_group_ids"] for item in registry["objects"]] == [
@@ -1334,7 +1333,7 @@ def test_integrated_visual_registry_keeps_title_code_as_label_but_not_graph_edge
             page_images=[image((2400,1800))], regions=[], ocr_package={"pages": [{
                 "page_number": 1,
                 "blocks": [{"type": "table", "content": "<table>DRAWING NAME N57</table>"}],
-            }]}, model="model",
+            }]},
         )
 
     assert [item["transport_label"] for item in registry["objects"]] == [
@@ -1379,7 +1378,7 @@ def test_integrated_visual_registry_does_not_accept_model_package_metadata():
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image()], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None,
         )
     assert [item["transport_label"] for item in registry["objects"]] == ["Unlabelled"]
     assert usage["raw_usage"]["registry_metadata_fallback_object_ids"] == ["object-001"]
@@ -1415,7 +1414,7 @@ def test_integrated_visual_registry_keeps_unproved_group_as_review_fallback():
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image()], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None,
         )
     assert [item["visual_group_ids"] for item in registry["objects"]] == [
         ["view-001"], ["view-002"],
@@ -1464,7 +1463,7 @@ def test_integrated_visual_registry_derives_missing_page_coverage_from_graph():
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None, model="model",
+            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None,
         )
 
     assert registry["objects"][0]["estimation_evidence_pages"] == [1]
@@ -1508,7 +1507,7 @@ def test_integrated_visual_registry_excludes_non_object_pages_from_estimation_ev
     ):
         _, registry, _ = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None, model="model",
+            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None,
         )
 
     assert registry["objects"][0]["visual_group_ids"] == ["view-001"]
@@ -1568,7 +1567,7 @@ def test_integrated_visual_registry_discards_document_context_before_pair_ledger
     ):
         visual_map, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None, model="model",
+            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None,
         )
 
     assert [group["page_number"] for group in visual_map["visual_groups"]] == [2]
@@ -1610,7 +1609,7 @@ def test_integrated_visual_registry_accepts_document_only_upload_without_object_
     ):
         visual_map, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="cover.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image((2400,1800))], regions=[], ocr_package=None, model="model",
+            page_images=[image((2400,1800))], regions=[], ocr_package=None,
         )
 
     assert visual_map == {"visual_groups": []}
@@ -1664,7 +1663,7 @@ def test_integrated_visual_registry_reconciles_missing_object_on_only_page():
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image()], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None,
         )
 
     assert [item["estimation_evidence_pages"] for item in registry["objects"]] == [[1], [1]]
@@ -1713,7 +1712,7 @@ def test_integrated_visual_registry_keeps_valid_graph_when_page_coverage_is_inco
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None, model="model",
+            page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None,
         )
 
     assert registry["objects"][0]["estimation_evidence_pages"] == [1]
@@ -1740,7 +1739,7 @@ def test_integrated_visual_registry_json_failure_carries_transport_diagnostics()
     ):
         run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image()], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None,
         )
 
     event = raised.value.usage_event
@@ -1800,7 +1799,7 @@ def test_integrated_visual_registry_allows_one_physical_page_for_multiple_compon
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image()], regions=[], ocr_package=None, model="model",
+            page_images=[image()], regions=[], ocr_package=None,
         )
 
     assert [item["object_id"] for item in registry["objects"]] == [
@@ -2442,7 +2441,7 @@ def _run_island_membership(types):
     with patch.object(aa,'get_anthropic_client',return_value=object()):
         _,registry,usage=aa.run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf",company_id="001",file_bytes=b"pdf",page_images=[page],
-            regions=[],ocr_package={},model="claude-sonnet-4-6",review_hooks=hooks)
+            regions=[],ocr_package={},review_hooks=hooks)
     return captured,registry,usage["raw_usage"]
 
 def test_membership_compares_every_same_sheet_pair_independently_of_grouping():

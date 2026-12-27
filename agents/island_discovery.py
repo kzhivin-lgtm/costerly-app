@@ -341,7 +341,7 @@ def request_batches(batches, stream, units, report, stage=None, *, verify=False,
             yield from completed
 
 
-def read_sheets(pages, images, frames, stream, report, units, stage):
+def read_sheets(pages, images, stream, report, units, stage):
     prompt, schema, validator = contract(False, units)
     maps = model_frames(pages, images, report, verify=False)
     rows = list(page_inputs(pages, images, maps))
@@ -375,7 +375,7 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
                                 item = dict(p=p, islands=[view], excluded=[])
                                 try:
                                     validator.validate(dict(data, sheets=[item]))
-                                    validate(project_sheet(item, maps, to_page=True), pages[p], frames)
+                                    validate(project_sheet(item, maps, to_page=True), pages[p])
                                 except (ValueError, ValidationError) as exc:
                                     layout[p].setdefault("invalid_islands", []).append(
                                         dict(index=index, reason=type(exc).__name__))
@@ -431,7 +431,7 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
                     continue
                 try:
                     sheet = project_sheet(sheets[p][0], maps, to_page=True)
-                    validate(sheet, pages[p], frames)
+                    validate(sheet, pages[p])
                 except ValueError as exc:
                     # validate() raises fixed local reasons without any document text.
                     errors.append(dict(pages=[p], attempt=attempt, error=str(exc)))
@@ -515,7 +515,7 @@ def envelope_coverage(cards, page):
     return result
 
 
-def review(sheets, pages, images, frames, stream, report, stage):
+def review(sheets, pages, images, stream, report, stage):
     targets = []
     jobs = []
     maps = {}
@@ -527,7 +527,7 @@ def review(sheets, pages, images, frames, stream, report, stage):
         page = pages[p]
         notes, annotations, separators = [], [], {}
         signals, fixes, missing = inspect_sheet(
-            s, page, frames, images[p - 1],
+            s, page, images[p - 1],
             issues=report["candidate_issues"], input_size=report["pixel_frames"][p]["discovery"],
             outlines=report.get("layout_checks", {}).get(p, {}).get("outlines", ()), note_frames=notes, annotations=annotations, separators=separators,
         )
@@ -644,7 +644,7 @@ def review(sheets, pages, images, frames, stream, report, stage):
             local = [z for z in targets if z["p"] == number]
             if local:
                 changed_pages[number] = apply_checks(
-                    sheet, pages[number], frames, local,
+                    sheet, pages[number], local,
                     [answers[z["z"]] for z in local if z["z"] in answers], failures,
                 )
         failed = {f["z"]: f["reason"] for f in failures}
@@ -704,7 +704,7 @@ def review(sheets, pages, images, frames, stream, report, stage):
         for z in local:
             if z.get("annotation") and not covered(z["box"], changed["islands"]) and z["z"] in answers:
                 report["verification_failures"].append(dict(p=p, z=z["z"], reason="annotation still uncovered"))
-        report["unassigned_candidates"][p] = validate(changed, pages[p], frames)
+        report["unassigned_candidates"][p] = validate(changed, pages[p])
         report["envelope_coverage"][p]["final"] = envelope_coverage(changed["islands"], pages[p])
         layout = report.get("layout_checks", {}).get(p)
         if layout:
@@ -741,8 +741,8 @@ def discover(package, facts, candidates, frames, images, stream, stage, units, *
         targets=[],
     )
     try:
-        sheets = read_sheets(pages, images, frames, stream, report, units, stage)
-        sheets = review(sheets, pages, images, frames, stream, report, stage)
+        sheets = read_sheets(pages, images, stream, report, units, stage)
+        sheets = review(sheets, pages, images, stream, report, stage)
     except (ValueError, TimeoutError) as exc:
         exc.delivery_report = report
         raise

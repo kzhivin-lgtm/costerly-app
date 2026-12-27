@@ -1,6 +1,6 @@
 # Island classification
 
-Detection 13.4.8 · Block 3.9 · Revision 1.6
+Detection 13.4.9 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
 
 Use one branch for each verified island. A decision ends at one value of
 [`t`](../agents/schemas/island_discovery.json). A missing cue does not establish
@@ -8,7 +8,6 @@ the opposite view. When the only remaining choices are `section` and
 `side_elevation`, prefer `side_elevation` unless the cut is established.
 If the rules leave other choices indistinguishable, keep the island as `unknown`.
 
-A dimensioned flat projection uses the drawing branch even when shaded.
 A dimensioned flat projection uses the drawing branch even when shaded.
 Use the geometry of this projection. A compatible section designation
 can name either a horizontal or a vertical cut. A cutting line with

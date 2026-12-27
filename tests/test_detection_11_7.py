@@ -53,7 +53,6 @@ def primary_request(active, *, count=2):
             page_images=[image(), image()],
             regions=[],
             ocr_package={"evidence": {"annotation_receipts": []}} if active else {},
-            model="claude-sonnet-4-6",
             review_hooks=hooks,
         )
     return captured[-1], usage["raw_usage"]

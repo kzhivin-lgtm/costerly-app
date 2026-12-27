@@ -200,7 +200,7 @@ def test_line_repairs_are_all_or_nothing(fault):
     pages = build_pages(package, facts, [], {1: {"width": 400, "height": 300}})
     assert len(pages[1]["ev"]) == 2
     view = card("text_notes", (5, 12, 225, 96))
-    inspect_sheet(sheet(view), pages[1], {1: {"width": 400, "height": 300}}, image())
+    inspect_sheet(sheet(view), pages[1], image())
     assert view["ev"] == ["e1", "e2"]
 
 
@@ -251,7 +251,7 @@ def check(
     }
     out = sheet(*cards, excluded=excluded)
     signals, fixes, _ = inspect_sheet(
-        out, page, {1: {"width": 400, "height": 300}}, data or image()
+        out, page, data or image()
     )
     return out["islands"], {r[0] for r in signals}, fixes
 

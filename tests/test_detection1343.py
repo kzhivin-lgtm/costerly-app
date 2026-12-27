@@ -134,10 +134,10 @@ def test_one_label_decision_can_only_select_one_local_view():
     assert contract(True)[2].is_valid(dict(checks=[good]))
     for bad in [dict(good, owner=3), dict(z=zone["z"], action="no_mistake", why="Unclear")]:
         errors = []
-        out = checks.apply_checks(s, pg, {}, [zone], [bad], errors)
+        out = checks.apply_checks(s, pg, [zone], [bad], errors)
         assert out == s and errors
     errors = []
-    out = checks.apply_checks(s, pg, {}, [zone], [good], errors)
+    out = checks.apply_checks(s, pg, [zone], [good], errors)
     assert not errors and out["islands"][0] == views[0]
     assert out["islands"][1]["bbox"] == [179, 30, 375, 175]
     assert out["islands"][1]["core_bbox"] == views[1]["core_bbox"]
@@ -153,7 +153,7 @@ def test_identical_correction_does_not_resolve_a_conflict():
     reply = dict(z=target["z"], action="correction", why="Expanded", patch=sheet(card()))
     errors = []
     before = deepcopy(s)
-    assert checks.apply_checks(s, pg, {}, [target], [reply], errors) == before
+    assert checks.apply_checks(s, pg, [target], [reply], errors) == before
     assert "unchanged correction" in errors[0]["reason"]
 
 
@@ -176,11 +176,11 @@ def test_visible_strip_rejects_nested_split_and_keeps_the_original():
         patch=sheet(card(b=a), card(b=[30, 25, 431, 280])),
     )
     errors = []
-    assert checks.apply_checks(s, pg, {}, [target], [reply], errors) == s
+    assert checks.apply_checks(s, pg, [target], [reply], errors) == s
     assert len(errors) == 1 and "opposite sides" in errors[0]["reason"]
     reply["patch"] = sheet(card(b=a), card(b=b))
     errors = []
-    assert len(checks.apply_checks(s, pg, {}, [target], [reply], errors)["islands"]) == 2
+    assert len(checks.apply_checks(s, pg, [target], [reply], errors)["islands"]) == 2
     assert not errors
 
 

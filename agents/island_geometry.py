@@ -3,6 +3,7 @@
 import re
 from collections import defaultdict
 
+from agents.detection_coordinates import edge_slack
 from agents.detection_page_fusion import center, inside, measurement, union
 from agents.island_envelopes import grow_envelopes
 from agents.island_inventory import PRODUCT, area, intersection, locate
@@ -431,9 +432,9 @@ def protect_edges(cards, gray, input_size):
             if step <= 1:
                 continue
             sign = 1 if edge >= 2 else -1
-            # Only inspect antialiasing at a common core/envelope edge.
+            # Only inspect antialiasing at a common or nearly common edge.
             # This is not a limit on the extent of a caption or a leader.
-            if b[edge] != core[edge]:
+            if abs(b[edge] - core[edge]) > edge_slack(core[axis+2] - core[axis]):
                 continue
             lines = gray.T if axis == 0 else gray
             lo, hi = core[1 - axis], core[3 - axis]
@@ -457,7 +458,7 @@ def protect_edges(cards, gray, input_size):
         if grown != b:
             repairs.append(dict(index=index, reason="edge_stroke", before=b, after=grown))
             card["bbox"] = grown
-            card["core_bbox"] = [grown[k] if grown[k] != b[k] else core[k] for k in range(4)]
+            card["core_bbox"] = [grown[k] if core[k] == b[k] else core[k] for k in range(4)]
     return repairs
 
 

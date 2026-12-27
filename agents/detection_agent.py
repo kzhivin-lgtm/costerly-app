@@ -744,8 +744,6 @@ def run_detection_agent(
     file_bytes: bytes | None = None,
     ocr_package: dict | None = None,
     page_images: list[bytes] | None = None,
-    page_image_diagnostics: dict | None = None,
-    model: str | None = None,
     stage_callback: Callable[[str], None] | None = None,
 ) -> dict:
     """
@@ -785,7 +783,7 @@ def run_detection_agent(
             run_anthropic_detection_visual_registry_agent,
             file_name=file_name, company_id=company_id,file_bytes=file_bytes,
             page_images=registry_images,regions=[],ocr_package=ocr_package,
-            model=REVIEW_MODEL, verified_inventory={},
+            verified_inventory={},
             classifier=classify_islands,
             read_dimension_spans=(native_dimension_span_reader(file_bytes) if file_name.lower().endswith(".pdf") else None))
         _visual_map,registry,visual_registry_usage=run_ordinary_membership(

@@ -3,7 +3,7 @@
 from collections import defaultdict
 from statistics import median
 
-from agents.detection_coordinates import PixelMap
+from agents.detection_coordinates import PixelMap, near_contains
 from agents.detection_page_fusion import center, inside, measurement, union
 from agents.island_inventory import PRODUCT, area, intersection, role
 
@@ -84,7 +84,7 @@ def page_outlines(page, image):
     def add(b, why):
         # A text panel is reviewed as context. A row of dimensions inside
         # an existing envelope is not on its own evidence of another view.
-        if any(intersection(b, q) == area(b) for q in labels):
+        if any(near_contains(q, b) for q in labels):
             return
         enclosed = [q for q in labels if inside(center(q), b)]
         if why != "dense_image" and any(
@@ -324,7 +324,7 @@ def _restore_clipped(trial, proposal, outlines, page, audit):
         prev = old["core_bbox"]
         if old["t"] not in drawings or area(core) <= area(prev):
             continue
-        if any(agrees(prev, a) for a in anchors) or not any(agrees(core, a) for a in anchors):
+        if any(agrees(prev, a) for a in anchors):
             continue
         # A large graphic can contain several views. Protect independent marks,
         # neighbouring drawings and every previously covered part of a label.
@@ -332,11 +332,31 @@ def _restore_clipped(trial, proposal, outlines, page, audit):
             continue
         if any(inside(center(a), prev) and not inside(center(a), core) for a in anchors):
             continue
-        if any(intersection(q, old["bbox"]) > intersection(q, box) for q in labels):
-            continue
         gain = sum(intersection(q, core) == area(q) for q in missing)
-        if gain:
-            claims[i].append((j, v, gain))
+        if not gain:
+            continue
+        # Some source regions include the peripheral dimensions. Keep those
+        # labels in BBox without stretching the retry's actual drawing core.
+        edges = [q for q in labels if intersection(q, old["bbox"]) > intersection(q, box)]
+        if edges or not any(agrees(core, a) for a in anchors):
+            envelope = list(union([box, *edges]))
+            # A large empty margin alone cannot corroborate a small core.
+            supported = union([core, *(q for q in labels if intersection(q, envelope) == area(q))])
+            if not any(
+                agrees(envelope, a) and agrees(supported, a) and _fits(a, core)
+                and intersection(core, a) >= .95 * area(core)
+                and all(near_contains(a, q) and intersection(q, old["bbox"]) == area(q)
+                        for q in edges)
+                for a in anchors
+            ):
+                continue
+            if any(k != i and intersection(envelope, u["core_bbox"]) > intersection(box, u["core_bbox"])
+                   for k, u in enumerate(cards)):
+                continue
+            if any(q not in edges and intersection(q, envelope) > intersection(q, box) for q in labels):
+                continue
+            v = dict(v, bbox=envelope)
+        claims[i].append((j, v, gain))
 
     restored = set()
     for i, choices in claims.items():
@@ -355,6 +375,14 @@ def _restore_clipped(trial, proposal, outlines, page, audit):
     return restored
 
 
+def enclose_core(view):
+    """Repair rounding in a retry or correction. The raw response remains immutable."""
+    b, c = view["bbox"], view["core_bbox"]
+    if intersection(b, c) < area(c) and near_contains(b, c):
+        return dict(view, bbox=list(union([b, c])))
+    return view
+
+
 def improved_sheet(original, proposal, outlines, page, *, decisions=None):
     """Recover independently supported views. A retry never owns the whole page."""
     from copy import deepcopy
@@ -366,6 +394,7 @@ def improved_sheet(original, proposal, outlines, page, *, decisions=None):
     if not gaps or original["p"] != proposal["p"]:
         return None
     trial = deepcopy(original)
+    proposal = dict(proposal, islands=[enclose_core(v) for v in proposal["islands"]])
     restored = _restore_clipped(trial, proposal, outlines, page, audit)
     if restored:
         gaps = set(layout_gaps(trial, outlines))
@@ -394,10 +423,19 @@ def improved_sheet(original, proposal, outlines, page, *, decisions=None):
             audit.append(dict(index=index, reason="unrelated" if not hits else "spans_separate_gaps"))
             continue
         b = hits[0]
-        interior = (b[0], b[1], b[2]-1, b[3]-1)
-        if intersection(box, interior) != area(interior):
+        if not near_contains(box, b):
             audit.append(dict(index=index, reason="incomplete_outline"))
             continue
+        # Raster boundingRect includes the last ink pixel. A matching
+        # inclusive right/bottom edge does not justify moving the envelope.
+        interior = (b[0], b[1], b[2]-1, b[3]-1)
+        if intersection(box, interior) != area(interior):
+            grown = list(union([b, box]))
+            if any(intersection(grown, u["core_bbox"]) > intersection(box, u["core_bbox"])
+                   and not inside(center(u["core_bbox"]), core) for u in first):
+                audit.append(dict(index=index, reason="would_cross_neighbor"))
+                continue
+            card = dict(card, bbox=grown)
         # A centre inside a broad background or tiny artefact is insufficient.
         if not _fits(b, core) and not any(
             _fits(row["box"], core) and inside(center(b), row["box"])
@@ -433,7 +471,7 @@ def improved_sheet(original, proposal, outlines, page, *, decisions=None):
             overlap = [v for v in trial["islands"] if inside(center(v["core_bbox"]), core)]
             if overlap:
                 if len(overlap) != 1 or role(overlap[0]) == "Document Context" or not (
-                    intersection(core, overlap[0]["core_bbox"]) == area(overlap[0]["core_bbox"])
+                    near_contains(core, overlap[0]["core_bbox"])
                 ):
                     row["reason"] = "would_absorb_existing_view"
                     continue

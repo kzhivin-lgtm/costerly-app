@@ -8,6 +8,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
+from agents.detection_coordinates import near_contains
 from agents.detection_observations import combine
 from agents.detection_page_fusion import center, inside, rectangle, union, valid
 
@@ -182,7 +183,7 @@ def mark_context_graphics(pages):
             parents = [
                 key for key, r in page["cr"].items()
                 if any(k == "mistral_graphic_region" for k, _ in r["sources"])
-                and intersection(b, r["box"]) == area(b)
+                and near_contains(r["box"], b)
                 and area(b) < .002 * area(r["box"])
             ]
             if len(parents) == 1:
@@ -362,7 +363,7 @@ def reconcile_candidates(sheet, page):
     return issues
 
 
-def validate(sheet, page, frames, *, correction=False):
+def validate(sheet, page, *, correction=False):
     """Check after transport, including constraints omitted from the provider grammar."""
     if sheet["p"] != page["p"]:
         raise ValueError("foreign page")

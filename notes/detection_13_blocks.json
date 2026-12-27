@@ -1,11 +1,12 @@
 {
-  "detection": "13.4.8",
+  "detection": "13.4.9",
+  "status": "candidate",
   "count": 33,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.15",
+      "revision": "1.16-rc.e637244acc79",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -22,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Identify Detection 13.4.8 for QA intake and saved results.",
-      "approval": "Owner, 2026-12-27, Detection 13.4.8. Numbered Classification responses, staging only.",
-      "sha256": "3487e35f44e3fa18629bed91b4e0cddf27e8a0b0f39a7d874a819b58eef8a10a"
+      "note": "Identify the 13.4.9 candidate. Keep render metrics at RFQ intake and remove unused model and diagnostics arguments.",
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "sha256": "e637244acc79f0505a8e85075f59b940c8c5ee176abeee1ef9404709b7eee1c8"
     },
     "1.2": {
       "name": "Original",
@@ -43,7 +44,7 @@
     },
     "1.3": {
       "name": "Render",
-      "revision": "1.2",
+      "revision": "1.3-rc.7925c8bb2e1b",
       "components": [
         "agents/ocr_rendering.py",
         "use_cases/rfq_processing.py#_run_optional_ocr"
@@ -53,9 +54,9 @@
         "1.5",
         "2.1"
       ],
-      "note": "Separate post-provider native PDF wait, coordinate OCR collection and evidence assembly to diagnose stalls on large sheets.",
-      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
-      "sha256": "beb99e19d3b3c783fdd24bffaa357d6af20951f5d2ee0b1c13840ac922644057"
+      "note": "Remove obsolete rendering imports. The 200 DPI render settings stay unchanged.",
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "sha256": "7925c8bb2e1b353536988d670ab8b042107f8ef089f726d3963df94314518cf5"
     },
     "1.4": {
       "name": "PDF text",
@@ -108,7 +109,7 @@
     },
     "2.2": {
       "name": "Mistral",
-      "revision": "1.3",
+      "revision": "1.4-rc.56d57078ab59",
       "components": [
         "agents/ocr_contract.py",
         "agents/ocr_adapter.py",
@@ -124,9 +125,9 @@
         "2.6",
         "2.9"
       ],
-      "note": "Report invalid image annotation rectangles individually. Retain valid neighbors, text and original coordinates for recovery.",
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "sha256": "c73a254aecd0bfae5f3f0f9da7cb4fae1e16d5533f4d44a7a2b1762267a29246"
+      "note": "Map and validate individual Mistral labels with the same pixel-edge tolerance. Preserve the original annotation.",
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "sha256": "56d57078ab590e707c6e9a49c30e56c7bd4897fab8e8266a6256f71f1fd1c1ac"
     },
     "2.3": {
       "name": "Vision",
@@ -145,7 +146,7 @@
     },
     "2.4": {
       "name": "RapidOCR",
-      "revision": "1.3",
+      "revision": "1.4-rc.d2ce6a1fd3f1",
       "components": [
         "agents/detection_coordinate_ocr.py"
       ],
@@ -155,9 +156,9 @@
         "2.8",
         "2.9"
       ],
-      "note": "Separate RapidOCR queue and active time. Bound active pages and final waiting without dropping other completed pages or duplicating a running job.",
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "sha256": "6de70793ef78660316d136f64e64c744f3962f12ed46e5fc48df62621696834f"
+      "note": "Bound minor RapidOCR polygon overruns in source pixels. Preserve the provider vertices and reject displaced geometry.",
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "sha256": "d2ce6a1fd3f1f090f79caa38812a5fc41d820732dca48a10eaefe6bd91cc5b24"
     },
     "2.5": {
       "name": "Line assembly",
@@ -187,7 +188,7 @@
     },
     "2.6": {
       "name": "Page pixels",
-      "revision": "1.3",
+      "revision": "1.4-rc.1bcd65e5b35a",
       "components": [
         "agents/detection_tables.py",
         "agents/ocr_pair_fusion.py#project_readings",
@@ -198,16 +199,17 @@
         "agents/anthropic_adapter.py#build_detection_v5_review_coordinate_frames",
         "agents/anthropic_adapter.py#_scale_detection_bbox_to_review_image",
         "agents/detection_page_images.py#render_detection_pdf_view_crops",
-        "agents/detection_page_fusion.py#_locate_labels"
+        "agents/detection_page_fusion.py#_locate_labels",
+        "agents/ocr_adapter.py#_literal_bounds"
       ],
       "consumers": [
         "2.7",
         "2.8",
         "2.9"
       ],
-      "note": "Propagate word identity through tile and crop projection. Use unique corroborated positions for unlocated labels.",
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "sha256": "63a194e3eee2a127d08375cd99276c6012f41f99cda94ccf36870d08b70e048c"
+      "note": "Apply local 3 percent edge slack per axis, 1 to 6 pixels. Use original provider frames, exact output geometry and unmodified source coordinates.",
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "sha256": "1bcd65e5b35a907c348ac84ae5ef85748ac0331c36af15df80e7a3b61bced971"
     },
     "2.7": {
       "name": "Working bounds",
@@ -226,7 +228,7 @@
     },
     "2.8": {
       "name": "Reconciliation",
-      "revision": "1.5",
+      "revision": "1.6-rc.cb5640dc6d82",
       "components": [
         "agents/detection_page_fusion.py",
         "agents/ocr_pair_fusion.py",
@@ -237,13 +239,13 @@
       "consumers": [
         "2.9"
       ],
-      "note": "Resolve corroborated whole codes and linked words before exposing conflicts. Check unique label positions against visible ink and try local recognition for directed numeric conflicts.",
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "sha256": "4cc9520ad5f7b3fd756740079852f5b7256db1650f009638935afbe68eb4a8cd"
+      "note": "Project bounded Google and crop OCR coordinates before reconciliation. Keep raw vertices separate.",
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "sha256": "cb5640dc6d826ff70c42c7744f64ea267eb383fa9600da6b575258f3a848c08a"
     },
     "2.9": {
       "name": "Coverage and transfer",
-      "revision": "1.8",
+      "revision": "1.9-rc.2f3b9700898f",
       "components": [
         "agents/detection_coverage.py",
         "agents/ocr_comparison.py",
@@ -263,13 +265,13 @@
         "3.1",
         "3.2"
       ],
-      "note": "Store the complete OCR handoff in private immutable gzip storage. Verify company, digest and source run when restoring. Retain inline reads. Measure Google wait and local fusion.",
-      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
-      "sha256": "98040ee356561e136ec63477306d7dfe481ebe8de95b53a9d2ae9dc05df6a9cb"
+      "note": "Align Mistral coverage with localization. A source disagreement keeps the prior corroboration and reread path even for a small edge overrun.",
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "sha256": "2f3b9700898fbfd69feb4adf39da8077b97daa952b16be179e82e8e31a5648b1"
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.8",
+      "revision": "1.9-rc.97095844351f",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -290,13 +292,13 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner, Detection 13.4.5 staging, one independent Classification pass after frozen 13.4.4 geometry, 2026-12-27.",
-      "note": "Run Classification once on the verified inventory before OCR rereading and Membership. Include provider usage in the RFQ total.",
-      "sha256": "75a142a3951013918ccbc49c057b41419cce8428aedd33caaa99205e08635eb5"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Remove unused model overrides at both Detection entry points and unused diagnostics at the RFQ boundary.",
+      "sha256": "97095844351f92e41e31707f6da8ee6a207954c1de91208893fa100cbb87e0af"
     },
     "3.2": {
       "name": "Page inputs",
-      "revision": "1.5",
+      "revision": "1.6-rc.2272f291edb0",
       "components": [
         "agents/island_inventory.py#build_pages",
         "agents/island_inventory.py#wire",
@@ -312,20 +314,15 @@
         "3.3",
         "3.5"
       ],
-      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
-      "note": "Combine unambiguous PDF and Mistral depictions locally. Keep original source references, full pages and compact page-local regions.",
-      "sha256": "bbbdba085bccea49161ed76a4868f4fbca6c48d3ec526ffa701bb94970c9e6c4"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Allow minor embedding edge drift for a small PDF graphic within one source region.",
+      "sha256": "2272f291edb0f5819661e44e31e40681b43517754946d3ecf9165b8ffa5316bb"
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.14",
+      "revision": "1.15-rc.161e90673c01",
       "components": [
         "agents/island_discovery.py",
-        "agents/island_discovery.py#plan",
-        "agents/island_discovery.py#read_sheets",
-        "agents/island_discovery.py#send",
-        "agents/island_discovery.py#page_inputs",
-        "agents/island_discovery.py#request_batches",
         "agents/island_layout.py#page_outlines"
       ],
       "consumers": [
@@ -334,9 +331,9 @@
         "3.8",
         "3.9"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.8. Numbered Classification responses, staging only.",
-      "note": "Number Classification crops within each planned batch and account for the actual stamped image on overflow. Preserve Discovery and Verification budgets.",
-      "sha256": "1ed51646e90f8ba4b3dfc005102a37aa8a7f2d4d0a27a9cdbd76fe87b127b6a6"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Track the complete Discovery module once and pass page geometry through the page record. Batch planning is unchanged.",
+      "sha256": "161e90673c011ee371a348bf80f50534f54b89401c001a3374322ef03bb545b5"
     },
     "3.4": {
       "name": "Discovery prompt",
@@ -357,7 +354,7 @@
     },
     "3.5": {
       "name": "Island geometry",
-      "revision": "1.11",
+      "revision": "1.12-rc.ec3c9f130ded",
       "components": [
         "agents/island_inventory.py#dimensions",
         "agents/island_inventory.py#contain",
@@ -378,24 +375,23 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "note": "Allow a printed dimension chain to grow past a blank offset copy of the same number. Preserve the reading, core, gutters and shared boundaries.",
-      "sha256": "901aaf72b1e443b188e1ca3ee74aa617e99181d87f4f3581f3c18e0b5158cdc4"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Keep exact page and core validation, account for rounding at shared stroke edges and never trim a drawing to fit.",
+      "sha256": "ec3c9f130ded098bdd060b77c1099df8b266063e0be585dcb418efc421ad0621"
     },
     "3.6": {
       "name": "Type and role",
-      "revision": "1.9",
+      "revision": "1.10-rc.0f95d7c88dde",
       "components": [
-        "agents/island_inventory.py",
-        "agents/island_inventory.py#role"
+        "agents/island_inventory.py"
       ],
       "consumers": [
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.4.5 staging, one independent Classification pass after frozen 13.4.4 geometry, 2026-12-27.",
-      "note": "Derive each role from the accepted type and original modifiers. Retain the provisional role on failure.",
-      "sha256": "e37c3aa1cb4a58ecbfb95dc24ba3416c4f48e09cf6a70a597b9d5d378b93589b"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Track inventory once and remove the redundant validation argument. Keep the type and role mapping.",
+      "sha256": "0f95d7c88ddeaae1a67e42ab94bbcd6381ae7fca5c6ef76c2740cf0cc329b08f"
     },
     "3.7": {
       "name": "Discovery contract",
@@ -457,7 +453,7 @@
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.6",
+      "revision": "1.7-rc.64c61853ee10",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -472,13 +468,13 @@
         "3.8",
         "5.1"
       ],
-      "note": "Use a numbered crop and [number, type] response. Keep Python IDs local, retain valid matches and isolate ambiguous numbers or failed batches. Preserve type criteria.",
-      "approval": "Owner, 2026-12-27, Detection 13.4.8. Numbered Classification responses, staging only.",
-      "sha256": "a383755e1d47e030a662757505115bed97ec03493fb4afe1121907fbc575ada8"
+      "note": "Remove the duplicate sentence from the decision tree. Keep the numbered protocol and 13.4.8 runtime prompt for this candidate.",
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "sha256": "64c61853ee10619096526cff0eec341722cf55d6a678d45d9369d3cf5cfaf576"
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.13",
+      "revision": "1.14-rc.f6e37ce6913d",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
@@ -492,35 +488,28 @@
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "note": "Consolidate a standalone heading and its own frame when their OCR evidence agrees. Prevent a matching number over blank pixels from blocking a real chain.",
-      "sha256": "e9464da2baaeece049eae6ce903029cecb924ca43eadd78c3c63ba93dd7f2e98"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Accept corroborated retry geometry and preserve existing readings. Distinguish partial coverage from rounding-tolerant review routing.",
+      "sha256": "f6e37ce6913d52947f5c7710dd6f46b22db07eb449e4557f67b2c7b810539727"
     },
     "4.2": {
       "name": "Visual conflicts",
-      "revision": "1.10",
+      "revision": "1.11-rc.62a4ac0aeb42",
       "components": [
         "agents/island_checks.py",
-        "agents/island_checks.py#zones",
-        "agents/island_geometry.py#_edge_labels",
-        "agents/island_checks.py#_covered_container",
-        "agents/island_checks.py#_distinct_cards",
-        "agents/island_checks.py#_finish_label_edges",
-        "agents/island_checks.py#_resolve_candidates",
-        "agents/island_checks.py#_one_gap",
-        "agents/island_checks.py#text_scope"
+        "agents/island_geometry.py#_edge_labels"
       ],
       "consumers": [
         "4.3",
         "5.1"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "note": "Send one conflict for a frame containing exactly the same readings as a pending heading. Preserve independent framed instructions.",
-      "sha256": "a55d13a91f8d13be23934de34f1b52ab63c6d745d8769f6ae4de43f4974f3028"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Use one duplicate decision, including identical projection copies with conflicting provisional types. Resolve edge labels after separating adjacent margins. Count the entire checks module once.",
+      "sha256": "62a4ac0aeb42ef946247400aaf2d3c2df6bcf74065dd7efc5255b497e36fe250"
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.12",
+      "revision": "1.13-rc.338b8ccbc0b6",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
@@ -533,9 +522,9 @@
         "4.5",
         "4.6"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.8. Numbered Classification responses, staging only.",
-      "note": "Use the revised shared planner with the existing unnumbered verification inputs. Preserve verification triggers and batching.",
-      "sha256": "6a23bfaf2d57d8237fe8d4ffb8fb7fade060eab564f8e1ae77efa933b9a32204"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Read verification dimensions from the page itself and retain the actual projection maps.",
+      "sha256": "338b8ccbc0b6183a4841dcea3eb6be1d7d2ecae3827194ef306b7910a363757d"
     },
     "4.4": {
       "name": "Verification prompt",
@@ -553,7 +542,7 @@
     },
     "4.5": {
       "name": "Verification contract",
-      "revision": "1.10",
+      "revision": "1.11-rc.1984691d27a2",
       "components": [
         "agents/schemas/island_verification.json",
         "agents/schemas/island_discovery.json",
@@ -568,13 +557,13 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "note": "Resolve a conflicting exclusion using the same page-local graphic ownership rule as validation and final indexing.",
-      "sha256": "6b6eb392616a3a24874a2fac5c64aa05ebe13798fec2f6ed6473b5ca6e2d4bd2"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Repair minor core underflow on the copied correction before strict local validation. Keep the wire schema.",
+      "sha256": "1984691d27a2f8e35780521f7c62a6bf139db0fb0708ad48f408c94b0cac4c68"
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.14",
+      "revision": "1.15-rc.e340f63a027e",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -586,19 +575,20 @@
         "agents/island_envelopes.py#finish_split",
         "agents/island_envelopes.py#finish_dimensions",
         "agents/island_geometry.py#finish_additions",
-        "agents/island_layout.py#_restore_clipped"
+        "agents/island_layout.py#_restore_clipped",
+        "agents/island_layout.py#enclose_core"
       ],
       "consumers": [
         "5.1",
         "3.9"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "note": "Accept a corrected view when a larger candidate is already represented. Maintain local scope, original locations, measured evidence and core containment.",
-      "sha256": "7690f919b83fd2f2e4cd1bf5b3053bb4c956ed010270233c70fdfedd95b938e6"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Accept a unique drawing supported by page graphics and OCR. Preserve edge readings in the outer box, relevant neighbors and independent views.",
+      "sha256": "e340f63a027e3aaa1b6911ec4651a00e45d12d13c6f80008522decf7ef6b9861"
     },
     "5.1": {
       "name": "Reread reasons",
-      "revision": "1.9",
+      "revision": "1.10-rc.11335436525c",
       "components": [
         "agents/ocr_reread.py#reread_regions",
         "agents/ocr_reread.py#repeated_regions",
@@ -610,13 +600,13 @@
       "consumers": [
         "5.2"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "note": "Carry the diagnostics of rejected verification corrections through review. Reread triggers and providers are unchanged.",
-      "sha256": "72fe3e1d481d3dfa4563238f0e17cc5959b7ab81b9ce542d3b9a6bfd77f05f68"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Propagate revised geometry and administrative edge handling through review. Keep reread triggers.",
+      "sha256": "11335436525c44133d3ef7f39a998e2612aeef64abe9f845839982728b22dc9d"
     },
     "5.2": {
       "name": "Reread exclusions",
-      "revision": "1.2",
+      "revision": "1.3-rc.c9d9e221958a",
       "components": [
         "agents/ocr_reread.py#filter_crop",
         "agents/ocr_reread.py#reread_regions",
@@ -627,13 +617,13 @@
       "consumers": [
         "5.3"
       ],
-      "approval": "Owner, Detection 13.4.5 staging and selective OCR rereading, 2026-12-27.",
-      "note": "Skip administrative-only stamps and legends, ordinary text and equivalent whole tags. Retain conflicts where a drawing overlaps.",
-      "sha256": "3ba61c5334351c6c3c5e83c4f9f18bf2ceade3177fcb7730bdc3464d09e5766f"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Suppress small administrative edge overruns only if no drawing owns the same reading.",
+      "sha256": "c9d9e221958a848615ac5ab9173c11e92d4b6c29a1658e4edacbd72dbd2554f0"
     },
     "5.3": {
       "name": "Reread execution",
-      "revision": "1.6",
+      "revision": "1.7-rc.546ca3b682fe",
       "components": [
         "agents/ocr_comparison.py#OCRComparison",
         "agents/ocr_reread.py#crop_window",
@@ -647,17 +637,15 @@
       "consumers": [
         "5.4"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
-      "note": "For unlocated Mistral labels only, request Google. Reuse per-provider crops and overlap bounded persistence with reading. Drain writes before publishing the manifest.",
-      "sha256": "fa8abf3a4def571aa70fc871ec9ff6434de17899f89eb8dd64e6c98c9d2c88df"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Project OCR rereads through the same bounded local window as primary OCR.",
+      "sha256": "546ca3b682fe0a71714a7a294947862c08eaf86114a621979268cb99e6251506"
     },
     "5.4": {
       "name": "Reread results",
-      "revision": "1.3",
+      "revision": "1.4-rc.5f35cfc4517d",
       "components": [
         "agents/ocr_reread.py",
-        "agents/ocr_reread.py#reconcile_crop",
-        "agents/ocr_reread.py#resolved_measurements",
         "agents/ocr_pair_fusion.py#merge_readings",
         "agents/anthropic_adapter.py#build_detection_page_evidence_inventory",
         "agents/ocr_conflicts.py",
@@ -665,9 +653,9 @@
         "tests/test_detection1345.py"
       ],
       "consumers": [],
-      "approval": "Owner, Detection 13.4.5 staging and selective OCR rereading, 2026-12-27.",
-      "note": "Resolve whole readings with independent support and unambiguous interval evidence. Retain disputed alternatives in the diagnostic record.",
-      "sha256": "e94c7fefa80b8bca3aa114b9277c29784b3bc6825c8a2516e49bac6887235a74"
+      "approval": "Owner, 2026-12-27. Local 13.4.9 candidate for cleanup, versioning, island recovery and edge tolerance. Release approval pending.",
+      "note": "Track the complete reread module once. Apply the administrative boundary rule without changing value selection.",
+      "sha256": "5f35cfc4517d22023ddb826d3b496367a351bced71c6257e5b5fe30041bfdcc8"
     }
   },
   "removed": {}

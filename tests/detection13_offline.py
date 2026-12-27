@@ -225,7 +225,7 @@ def test_standalone_image_retains_other_inputs_after_exhausted_mistral(monkeypat
     assert flags["sources"] == dict(pdf_text="not_applicable",pdf_graphics="not_applicable",
                                   google="complete",rapidocr="complete",mistral="failed")
     assert not flags["ready_to_save"] and flags["compared"]
-    assert package["primary_ocr"]["detection_version"] == "13.4.8"
+    assert package["primary_ocr"]["detection_version"] == "13.4.9"
     assert package["evidence"]["page_comparison"][0]["discovery_google"][0]["text"] == "Полка"
 
 
@@ -459,7 +459,7 @@ def test_first_discovery_request_contains_the_independent_google_reading(monkeyp
     with pytest.raises(RequestCaptured):
         aa.run_anthropic_detection_visual_registry_agent(
             file_name="sheet.png",company_id="test",file_bytes=png(),page_images=[png()],
-            regions=[],ocr_package=data,model="claude-haiku-5-5")
+            regions=[],ocr_package=data)
 
 
 def test_google_transcript_survives_failed_comparison_without_false_success(monkeypatch):

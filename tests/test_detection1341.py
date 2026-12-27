@@ -140,7 +140,7 @@ def test_only_failed_sheet_can_be_recovered_once(monkeypatch, outcome):
             reply = {"better":[correct], "same":[wrong], "missing":[]}[outcome]
         return mock_response(dict(sheets=reply), request["model"])
     report = dict(calls=[], delivery_errors=[], candidate_issues=[], votes=[])
-    result = di.read_sheets(pages,[drawing(*boxes), drawing((20, 20, 120, 120))],{},response,report,False,None)
+    result = di.read_sheets(pages,[drawing(*boxes), drawing((20, 20, 120, 120))],response,report,False,None)
     assert calls == [["p1","p2"], ["p1"]]
     assert result == [correct if outcome == "better" else wrong, sheet(card(),p=2)]
     assert report["layout_checks"][1]["accepted"] == (outcome == "better")
@@ -296,12 +296,12 @@ def test_nonempty_reason_cannot_dismiss_a_measured_drawing():
     target = dict(z="p1z1", indices=[], cr=["c1"], reasons=["missing"])
     reason = dict(z="p1z1", action="no_mistake", why="Already present")
     failures = []
-    result = checks.apply_checks(sheet(), page, {}, [target], [reason], failures)
+    result = checks.apply_checks(sheet(), page, [target], [reason], failures)
     assert result["excluded"] == []
     assert failures == [dict(p=1, z="p1z1", reason="measured drawing still uncovered")]
     page["vectors"].clear()
     failures.clear()
-    result = checks.apply_checks(sheet(), page, {}, [target], [reason], failures)
+    result = checks.apply_checks(sheet(), page, [target], [reason], failures)
     assert not failures
     assert result["excluded"] == [dict(region_id="c1", why=reason["why"])]
 
@@ -335,7 +335,7 @@ def test_plan_is_published_before_discovery(monkeypatch):
 
     pages = inv.build_pages({}, [], [], {1:dict(width=400, height=300)})
     report = dict(calls=[], delivery_errors=[], candidate_issues=[], votes=[])
-    di.read_sheets(pages, [drawing()], {}, answer, report, False, stage)
+    di.read_sheets(pages, [drawing()], answer, report, False, stage)
     plan = events[0][1]
     assert plan["page_count"] == 1 and plan["discovery_workers"] == 2
     assert len(plan["discovery_batches_estimated_tokens"]) == 1

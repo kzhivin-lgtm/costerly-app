@@ -10,6 +10,7 @@ import ast
 from functools import lru_cache
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -93,14 +94,21 @@ LINKS = {
         "inspect_sheet", "zones", "text_scope", "plan", "request_batches", "apply_checks", "refine",
         "finish_additions", "merge_duplicates", "covered", "envelope_coverage", "reply_sheet", "unresolved_labels", "protect_edges", "layout_gaps"
     },
-    "agents/detection_coverage.py#primary_inputs": {"select_working_evidence"},
+    "agents/detection_coverage.py#primary_inputs": {"select_working_evidence", "_defer_disputed_edges"},
+    "agents/detection_coverage.py#annotation_state": {"_literal_bounds"},
+    "agents/ocr_adapter.py#_pixel_bbox": {"_literal_bounds"},
+    "agents/ocr_adapter.py#_literal_bounds": {"fit_reading"},
+    "agents/detection_coordinate_ocr.py#read_page_labels": {"fit_reading"},
+    "agents/ocr_pair_fusion.py#project_readings": {"fit_reading"},
+    "agents/island_layout.py#improved_sheet": {"enclose_core", "_restore_clipped", "near_contains"},
     "agents/document_identity.py#run_document_identity_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
     "agents/naming_lab.py#run_naming_lab_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
     "agents/anthropic_adapter.py#build_detection_page_evidence_inventory": {"selected_rows"},
     "agents/island_checks.py#inspect_sheet": {
         "refine", "grow_envelopes", "_text_copies", "_finish_leaders", "_visible_overrun", "_duplicate", "_covered_container", "protect_edges", "layout_gaps",
-        "_distinct_cards", "_finish_label_edges", "_resolve_candidates", "_one_gap",
+        "merge_duplicates", "_finish_label_edges", "_resolve_candidates", "_one_gap",
     },
+    "agents/island_checks.py#merge_duplicates": {"_duplicate", "locate"},
     "agents/island_geometry.py#refine": {"locate", "_edge_labels", "_headings", "_drawing_core", "_recover_image", "_justified", "trace_edges"},
     "agents/island_geometry.py#finish_additions": {"_paths", "_complete_paths", "grow_envelopes"},
     "agents/island_envelopes.py#grow_envelopes": {"finish_dimensions", "_captions", "_caption_choices", "locate"},
@@ -109,7 +117,7 @@ LINKS = {
     "agents/detection_item_review.py#view_facts": {"crop_center"},
     "use_cases/evidence_preview.py#crop_ocr_region_to_webp": {"PixelMap", "box"},
     "agents/island_checks.py#apply_checks": {"checked_patch"},
-    "agents/island_checks.py#checked_patch": {"validate", "locate", "finish_split"},
+    "agents/island_checks.py#checked_patch": {"validate", "locate", "finish_split", "enclose_core"},
     "agents/island_inventory.py#locate": {"graphic_refs", "inside", "intersection"},
     "agents/island_inventory.py#issue_ids": {"classify", "role"},
     "agents/island_classification.py#classify_islands": {"plan", "crops", "numbered_crop", "send"},
@@ -231,11 +239,19 @@ def fingerprint(block, read=component):
     return sha256(json.dumps([content, block["consumers"]], ensure_ascii=False).encode()).hexdigest()
 
 
-def verify(current, previous=None, read=component):
+def candidate_revision(revision, digest):
+    """Two experiments targeting one revision must have distinct content identities."""
+    return f"{revision}-rc.{digest[:12]}"
+
+
+def verify(current, previous=None, read=component, *, publishing=False):
     errors = [*missing_links(read), *island_contract_errors(read)]
     blocks = current["blocks"]
+    status = current.get("status", "release")
+    if status not in {"candidate", "release"} or publishing and status != "release":
+        errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "13.4.8"
+        current.get("detection") != "13.4.9"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):
@@ -244,14 +260,27 @@ def verify(current, previous=None, read=component):
     for key, block in blocks.items():
         if not block.get("components") or not set(block["consumers"]) <= blocks.keys():
             errors.append(f"{key} missing component or consumer")
-        if not re.fullmatch(r"[1-9][0-9]*[.][0-9]+", block["revision"]):
-            errors.append(f"{key} invalid revision")
+        specs = block["components"]
+        if len(set(specs)) != len(specs) or any(
+            "#" in spec and spec.partition("#")[0] in specs for spec in specs
+        ):
+            errors.append(f"{key} redundant component coverage")
         actual = fingerprint(block, read)
         if actual != block["sha256"]:
             errors.append(f"{key} content or wiring changed at {block['revision']}")
         old = prior.get(key)
+        revision = block["revision"]
+        number = revision.partition("-")[0]
+        draft = revision != number
+        if not re.fullmatch(r"[1-9][0-9]*[.][0-9]+", number) or (
+            draft and (status != "candidate" or revision != candidate_revision(number, actual))
+        ):
+            errors.append(f"{key} invalid revision")
+            continue
+        if status == "candidate" and previous and old != block and not draft:
+            errors.append(f"{key} changed candidate needs a content-specific revision")
         if old and old != block:
-            before, after = (tuple(map(int, z["revision"].split("."))) for z in (old, block))
+            before, after = (tuple(map(int, z.split("."))) for z in (old["revision"].partition("-")[0], number))
             if after <= before or old["note"] == block["note"] or old["approval"] == block["approval"]:
                 errors.append(f"{key} new revision, note and approval required")
         if not block.get("approval", "").strip() or not block.get("note", "").strip():
@@ -291,7 +320,7 @@ def main():
     args = parser.parse_args()
     current = json.loads(source(MAP))
     previous = git_map(args.base) if args.base else None
-    errors = verify(current, previous)
+    errors = verify(current, previous, publishing=os.environ.get("GITHUB_REF") == "refs/heads/staging")
     if errors:
         print(*errors, sep="\n", file=sys.stderr)
         return 1

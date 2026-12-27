@@ -4,6 +4,7 @@ import re
 import unicodedata
 from collections import defaultdict
 
+from agents.detection_coordinates import near_contains
 from agents.detection_page_fusion import (
     _metric_unit,
     center,
@@ -106,7 +107,7 @@ def administrative(box, views):
         bool(owners)
         and all(kind(v) in {"title_block", "legend"} for v in owners)
         and any(
-            inside(box[:2], b) and inside(box[2:], b)
+            near_contains(b, box)
             for v in owners
             if (b := valid(v.get("bbox")))
         )

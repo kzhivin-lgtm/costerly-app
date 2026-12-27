@@ -38,7 +38,6 @@ def test_handoff(monkeypatch):
         page_images=[data],
         regions=[],
         ocr_package=package,
-        model=REVIEW_MODEL,
         verified_inventory=cache,
     )
     result = run_ordinary_membership(task, file_bytes=data, ocr_package=package, stage_callback=None)
@@ -120,7 +119,7 @@ def test_failed_delivery_identifies_both_attempts_without_recording_the_reply(mo
         aa.run_anthropic_detection_visual_registry_agent(
             file_name="page.png", company_id="c", file_bytes=data, page_images=[data], regions=[],
             ocr_package={"pages": [dict(page_number=1, dimensions=dict(width=400, height=300))],
-                         "evidence": {}}, model=REVIEW_MODEL,
+                         "evidence": {}},
         )
     raw = failure.value.usage_event["raw_usage"]
     assert raw["delivery_errors"] == [

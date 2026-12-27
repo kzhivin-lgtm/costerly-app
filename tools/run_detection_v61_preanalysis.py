@@ -71,7 +71,7 @@ def main() -> None:
     )
     ocr_seconds = time.monotonic() - ocr_started
     render_started = time.monotonic()
-    page_images, page_image_diagnostics = render_detection_pdf_pages(file_bytes)
+    page_images, _ = render_detection_pdf_pages(file_bytes)
     render_seconds = time.monotonic() - render_started
     detection_started = time.monotonic()
     result = run_detection_agent(
@@ -80,7 +80,6 @@ def main() -> None:
         file_bytes=file_bytes,
         ocr_package=ocr,
         page_images=page_images,
-        page_image_diagnostics=page_image_diagnostics,
     )
     detection_seconds = time.monotonic() - detection_started
     events = result.pop("_agent_usage_events", [])

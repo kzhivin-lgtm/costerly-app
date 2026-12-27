@@ -102,7 +102,7 @@ def test_graphic_reconciliation_does_not_sanitize_ocr_or_geometry():
         reconcile_candidates(invalid, page)
         assert not contract()[2].is_valid(dict(sheets=[invalid]))
     with pytest.raises(ValueError):
-        validate(sheet(card(core_bbox=[0, 0, 500, 30])), page, {1: page})
+        validate(sheet(card(core_bbox=[0, 0, 500, 30])), page)
 
 
 def test_accepted_removal_cannot_drop_linked_reading(monkeypatch):

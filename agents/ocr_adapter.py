@@ -152,18 +152,28 @@ def _compact_literal_text(value: Any) -> str:
     return re.sub(r"(?:\r?\n[ \t]*){5,}", "\n\n", str(value or "")).strip()
 
 
+def _literal_bounds(value, source):
+    from agents.detection_coordinates import fit_reading
+    if not isinstance(value, dict) or not source:
+        return None
+    box = tuple(value.get(k) for k in ("x1", "y1", "x2", "y2"))
+    if not all(type(n) is int for n in box):
+        return None
+    return fit_reading(box, source[2] - source[0], source[3] - source[1])
+
+
 def _pixel_bbox(value, image, frame):
     from agents.detection_coordinates import PixelMap
     from agents.detection_page_fusion import valid, rectangle
-    if not isinstance(value, dict) or not valid(frame):
+    if not valid(frame):
         return None
-    x,y,u,v = (value.get(k) for k in ("x1","y1","x2","y2"))
     source = valid(image.get("source_bbox")) or valid(frame)
-    width, height = source[2]-source[0], source[3]-source[1]
-    if not all(type(n) is int for n in (x,y,u,v)) or not (0 <= x < u <= width and 0 <= y < v <= height):
+    box = _literal_bounds(value, source)
+    if box is None:
         return None
+    width, height = source[2]-source[0], source[3]-source[1]
     l,t,r,b = valid(frame)
-    local = PixelMap((width, height), (r-l, b-t)).box((x, y, u, v))
+    local = PixelMap((width, height), (r-l, b-t)).box(box)
     return rectangle([offset + n for offset, n in zip((l,t,l,t), local, strict=True)])
 
 

@@ -1,6 +1,6 @@
 """Delivery and evidence completeness. Interpretation confidence is a separate property."""
 from time import monotonic
-from agents.ocr_adapter import _annotation_dict
+from agents.ocr_adapter import _annotation_dict, _literal_bounds
 from agents.ocr_contract import OCR_PROFILE_ANNOTATED_PAGE
 from agents.detection_page_fusion import valid, inside, center, compare_page
 from agents.ocr_pair_fusion import project_readings
@@ -23,13 +23,8 @@ def annotation_state(image, invalid=None):
         box = item["bbox_px"]
         if box is None:
             continue
-        coords = tuple(box.get(k) for k in ("x1", "y1", "x2", "y2")) if isinstance(box, dict) else ()
         bounds = valid(image.get("source_bbox")) or valid(image)
-        ok = len(coords) == 4 and all(type(v) is int for v in coords)
-        if ok and bounds:
-            x, y, u, v = coords
-            ok = 0 <= x < u <= bounds[2]-bounds[0] and 0 <= y < v <= bounds[3]-bounds[1]
-        if (not ok or not bounds) and invalid is not None:
+        if invalid is not None and _literal_bounds(box, bounds) is None:
             invalid.append(index)
     return "populated" if entries else "empty"
 
@@ -104,6 +99,37 @@ def discovery_google(rows):
             for r in rows if r["reading_id"] not in covered]
 
 
+def _defer_disputed_edges(page, evidence, google, rapid):
+    """A small overrun can repair placement, but cannot resolve competing readings."""
+    from agents.detection_observations import comparable
+    from agents.detection_page_fusion import measurement, reading_key, same
+
+    number = page["page_number"]
+    sources = {im.get("id"): valid(im.get("source_bbox")) or valid(im)
+               for im in page.get("images") or () if isinstance(im, dict)}
+    for row in evidence.get("literal_items", ()):
+        if row.get("page_number") != number or not row.get("text") or not (box := valid(row.get("bbox"))):
+            continue
+        raw = row.get("source_bbox_px")
+        bounded = _literal_bounds(raw, sources.get(row.get("source_image_id")))
+        if not bounded or bounded == tuple(raw[k] for k in ("x1", "y1", "x2", "y2")):
+            continue
+        # Fall back to existing same-page corroboration and rereading. Raw
+        # pixels and text remain available even if no location can be confirmed.
+        peers = (
+            google,
+            (r for r in rapid if measurement(r.get("text") or "")),
+            (r for r in evidence.get("text_blocks", ()) if r.get("source") == "native_pdf_text"),
+        )
+        if any(
+            peer.get("page_number") == number and peer.get("text")
+            and same(box, valid(peer.get("bbox"))) and comparable(row, peer)
+            and reading_key(row["text"]) != reading_key(peer["text"])
+            for group in peers for peer in group
+        ):
+            row.update(bbox=None, coordinate_basis="unlocalized")
+
+
 def primary_inputs(comparison, package):
     """Populate OCR evidence before Discovery, even when no objects are discovered."""
     started, google_wait = monotonic(), 0.0
@@ -135,6 +161,8 @@ def primary_inputs(comparison, package):
                                     coordinate_basis="unlocalized") for r in readings if r.get("text")]
                     raise ValueError("missing_page_frame")
                 projected = project_readings('google','page',number,readings,size,google["raster_size"])
+                if number in by_page:
+                    _defer_disputed_edges(by_page[number], evidence, projected, rapid)
                 projected, result = compare_page(number,data,size,evidence,projected,rapid)
                 result["discovery_google"] = discovery_google(projected)
                 result["table_cells"] = table_cells(by_page.get(number,{}),result,evidence,rapid)

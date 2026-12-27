@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -23,7 +21,7 @@ from agents.ocr_adapter import (
     wait_for_mistral_http_warmup,
     warm_mistral_http_client_async,
 )
-from agents.ocr_contract import OCR_PROFILE_ANNOTATED_PAGE, OCR_PROFILE_BASIC, OCR_PROFILE_EVIDENCE
+from agents.ocr_contract import OCR_PROFILE_ANNOTATED_PAGE, OCR_PROFILE_BASIC
 from agents.mistral_ocr_delivery import MistralOCRStage
 from agents.pdf_page_inspection import (
     PDF_PAGE_INSPECTION_CONTRACT_VERSION,
