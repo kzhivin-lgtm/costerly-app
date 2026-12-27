@@ -16,6 +16,42 @@
 
 ### Model calls across all cycles
 
+**P1, active, cross-cycle model diagnostics, Detection 13.4.4, 27 Dec 2026.**
+[owner approved] Build and deploy to staging. Assess from the owner's
+fresh RFQ. No additional paid replay or production publication.
+[owner] Make every Claude call and failure traceable in development
+and QA, including Detection, all checks, Membership, Calculation and
+other callers. Include OCR diagnostics in the same run history.
+[verified] 7077c84 routes the SDK through messages.create, stream and
+count_tokens in agents/anthropic_adapter.py. Offline SDK 0.111.0 tests
+reproduced identical RuntimeError classifications without verification
+receipts for HTTP 400, 429, timeout and connection errors. A 429 followed
+by a 200 retained only the last response at the application boundary.
+Counting returned None on HTTP 400. Calculation can time out before
+its worker returns. Provider success and application acceptance differ.
+[implementation] Reuse app_runtime_events, server logs and agent_usage_events.
+Identify run, estimate, stage, batch or zone, logical call and individual
+HTTP attempts including nested retries and fallback. Carry context
+across workers. Preserve request IDs, redacted errors and validation
+paths, request and contract fingerprints, queue and stream timings,
+usage when known, and accepted or rejected outcomes. Log missing or
+late responses and audit persistence failures independently. Avoid
+plaintext document contents or secrets in routine logs. QA request and
+response bodies stay on the designated QA instance only, gzip by call ID
+under /tmp/costerly-qa-model-calls with owner-only access, a 512 MiB
+capacity and seven-day expiry sweep. Redeployment can remove them sooner.
+The private archive is best effort. No uploads to the shared database.
+Check server.model.qa_archive for storage errors. Link events by
+metadata.rfq_run_id and metadata.call_id. Only the original usage
+ledger is billable. [verified] Mocked 400 responses on streaming and
+token count retain status, request ID and type. A mocked 429 then 200
+kept both attempts. Fresh staging behavior requires an actual run.
+[acceptance proposed] A single run lookup explains the actual sequence
+from input to outcome, including parallel calls, no response, partial
+stream, invalid reply, rejections and unavailable storage. A replay
+or a logging failure must never resubmit inference or double cost.
+No change to model settings or workflow planned with the audit.
+
 **P1, active, owner decision 26 Dec 2026.** Review each model call by task
 and output. Identify the actual next consumer, the decision it changes and
 the effect of omitting it. Distinguish audit storage from downstream use.
@@ -580,7 +616,7 @@ The offline replay below used a different Discovery response.
     generated p14z1/p14z2. Neither had a unique valid answer. A reply
     with just p14z4 passed schema in a three-zone batch. The caller
     logged missing/duplicate answers and continued without retry.
-    **P1, active, Detection 13.4 on QA, Floor 06 missed the goal.**
+    **P1, superseded by 13.4.1 on QA, 13.4 Floor 06 missed the goal.**
     [verified] Staging commit `19d1f33` reached the public QA shell and
     Railway QA on 26 Dec at 18:28 UTC. The manifest, iframe route, Core
     revision and health matched. Main stayed at `fb86692`, Labor 14.3 on QA.
@@ -686,7 +722,23 @@ The offline replay below used a different Discovery response.
       [hypothesis] Replaying recorded 13.4 verification durations in
       two slots with the retry barrier gives 77.8 vs 135.5 s for calls
       only. No provider contention or other stages modeled.
-    - **P1, active, Detection 13.4.3, island envelopes.**
+    - **P1, active, Detection 13.4.4, staging release and owner retest.**
+      [owner approved] Count evidence fully enclosed by an island BBox
+      even when Discovery excluded the same graphic. Preserve the
+      discrepancy in diagnostics. Permit a nested numeric subsequence
+      inside the same label without losing a reading. Consolidate matching
+      duplicates only with matching type, modifiers, evidence and at
+      least 95% IoU of both boxes. Admit supported retry additions
+      independently, preserve valid original views and labels, and
+      require the complete replacement set to split a merged view.
+      Keep real coverage gaps available for review. Log attempts across
+      all Claude paths as described above. No prompt or schema change.
+      [pending] Compare actual OCR, island geometry, category, remaining
+      conflicts, review decisions and rereads plus elapsed time on fresh
+      staging input. Prior counts (2 and 20) are different Discovery
+      outputs, not targets. Preserve the agreed grouped-view exceptions.
+      Do not infer benchmark success from release gates.
+    - **P1, Detection 13.4.3, previous staging comparison.**
       [owner] Grow at 40 px of clear paper in the 200 dpi page frame.
       Find captions by alignment, scale rows and repeated placements.
       Check actual enclosure before and after targeted review. Keep the
@@ -694,7 +746,7 @@ The offline replay below used a different Discovery response.
       passing gates, fewer errors and no regressions. No production.
       [verified] Compared the saved Discovery and OCR of 59828b45
       (07e10d7, Floor 06) with the same inputs and fresh Haiku review.
-      Two deterministic replays reproduced the final result with the
+      Three deterministic replays reproduced the final result with the
       same request digest as call 3. All 27 PDF dimensions and all 19
       caption groups returned to the intended reference views, with
       no other owner for these groups. No fully enclosed reading lost.
@@ -714,11 +766,86 @@ The offline replay below used a different Discovery response.
       local processing, no fresh timing claim. No new OCR, Discovery,
       Membership or File Review runs. Evidence in main workspace under
       benchmarks/detection/floor-06/59828b45/verification-13.4.3.json.
-      [pending] Recheck on staging. Classification, Membership and
-      the File Review reopening issue remain outside this release.
+      [verified] Owner-authorized staging release 7077c84, 27 Dec 2026.
+      Detection gates 52085464794 and 52086909674 passed. Local 32
+      blocks, 649 tests, 4104 UI Python tests and all browser suites.
+      UI release gates 52085464763 and 52086909652 passed. Candidate
+      auth_resume.mjs:63 first observed a stale user marker alongside
+      the sign-in button. The unmodified profile group passed again
+      locally and on the GitHub retry. Cause unverified. Revisit if
+      repeated, without relaxing the assertion. Both Pages checks and
+      Railway QA 8878318664 succeeded. Manifest, shell and Core revision
+      confirmed. Isolated QA browser reached Sign in without an error.
+      No new RFQ, no production release. Main confirmed at fb86692b.
+      [verified] Fresh staging Floor 06, run 86488d2a, 27 Dec. Discovery
+      returned 93 islands on 15 sheets. Verification missed the goal.
+      All 20 zones on eight sheets failed with RuntimeError. No checks
+      or provider receipts were recorded. The error detail is unknown.
+      OCR reread finished for 79 regions (158 successful provider
+      events). Registry completed at 09:27:22 UTC. File Review server
+      render succeeded at 09:29:55, 6m24s after upload acceptance.
+      [verified] Offline cross-check, 59828b45 against 86488d2a.
+      With the same 13.4.3 code, swapping OCR left both counts intact.
+      Previous Discovery (88 islands) produced two zones. Fresh
+      Discovery (93) produced 20. All 15 candidate maps matched.
+      The 13.4.2 controls produced 18 and 25 zones respectively.
+      Only the note on 4 recurred. Six covered PDF fragments on 15
+      were also excluded, four readings from one chain on 9 became
+      separate targets, and expanded stamps overlapped on 4, 5, 6.
+      The other seven zones cover two clipped regions, two framed
+      notes and three potential drawing gaps. The isolated retries on
+      7 and 11 showed zero remaining outline gaps but both replacements
+      were rejected. The audit lacks the rejected boxes and reason.
+      Fresh result meets 59/66 provisional core matches at 0.50 IoU,
+      14/14 stamps. Saved-input acceptance reached 65/66 with review.
+      [verified] Local replay reproduced zone reasons and grouping.
+      One target edge differed by 1 px. Both attempts used one batch
+      of 20 zones with 28 images each. Offline failures were simulated.
+      The exception handler preserves only the class, no HTTP status,
+      reason or request ID. Railway has no matching lines at 09:25 UTC.
+      [verified] No entry in the accessible Claude Console Messages
+      log in the approved UTC interval 09:25:00 to 09:25:10 on 27 Dec.
+      This does not establish whether Anthropic received the request.
+      A replay of the same fresh Discovery with 13.4.2 produced 25
+      targets, versus 20 on 13.4.3. See cross-cycle diagnostics above.
+      [verified] Causal probes on copies of 86488d2a, no provider calls.
+      Discovery model, prompt, schema and eight primary page batches
+      matched. Exact requests may differ. Clearing only the six exclusions
+      on sheet 15 removed six missing signals with unchanged geometry.
+      On 9 the 40 px search accepted all four nearby readings. The
+      contained OCR fragment ", 15" vetoed each expansion as unrelated
+      evidence. Removing only that veto preserved all inputs and took
+      four signals to zero. On 4, 5 and 6 both pieces of the title panel
+      expanded to 98-99.6% core IoU. One stamp per page removed all three
+      duplicates and preserved the separate note on 4. These probes
+      explain 13 review zones. They do not validate a general fix.
+      [verified] The seven other targets are on sheets 3 (1), 4 (1),
+      7 (1) and 11 (4). Only the note on 4 recurred from the earlier
+      pair. The fresh Discovery separated both views on 8. Moving just
+      the outer left edge on 3 back by 4 px removed its clipping signal.
+      On 11 restoring the earlier left edge of the lower left envelope
+      removed both the clipping and the uncovered ven-01 signal.
+      On 7 two absent end views produced one review zone. Zone count is
+      not a quality metric. Preserve the independent core and label
+      coverage checks. These observations are diagnostic, not thresholds.
+      [approved for 13.4.4] Resolve covered fragments, nested dimension readings
+      and duplicate stamp expansions in Python before model review.
+      Keep unresolved areas and evaluate against reference coverage.
+      [P1, pending] Identify the original provider error, preserve safe
+      diagnostics per attempt, and distinguish failed review from a
+      successful registry. Recheck fresh and fixed inputs separately,
+      including TV Unit. Classification and Membership remain deferred.
     - **Detection 13.4.2, previous QA baseline, Floor 06 reviewed.**
       [verified] Owner approved staging only. QA served 07e10d7 with
-      Labor 14.3. The local release history follows.
+      Labor 14.3 as of 26 Dec 2026, 23:18 UTC. Main stayed at fb86692.
+      GitHub Detection and UI gates passed for the candidate
+      (52022771547, 52022771575) and staging (52023558904, 52023558888).
+      Staging verified the candidate's existing UI reports. Both Pages
+      builds and Railway QA deployment 8870972127 succeeded. Public
+      manifest, shell, iframe, health and Core revision matched. The
+      separate shell tab showed the existing one-tab guard. Direct QA
+      Core rendered Sign in. No new RFQ or paid call during deployment.
+      Compare against 7896f73 using the saved baseline below.
       [verified] Keep the grouped review. Resolve identical duplicates
       and unambiguous labels locally. Preserve independent gaps, group
       related signals, show adjacent cores without edit rights, and
@@ -749,15 +876,156 @@ The offline replay below used a different Discovery response.
       rerendering the old baseline. [estimate] Including provider
       waits under the two-worker policy gives about 58 vs 46 s for
       verification alone. No new OCR, Discovery or downstream calls.
-      [verified] Floor 06 was retested on staging as run 59828b45.
-      Review the retained layout warning on 8, edges on 3, 14 and 15,
-      unclaimed captions and nested stamp fragments. Classification
-      and Membership remain deferred. Repeatability of fresh model
-      outputs and time to File Review remain unverified.
+      [verified] Floor 06, owner staging run 59828b45, 26 Dec 2026.
+      Persisted all 15 sheets, 88 Discovery islands, 89 final,
+      14/14 title blocks, 18 decisions and 83 reread decisions.
+      The comparison manifest verifies 15/15 rendered sheets, matching
+      primary pixels and Mistral annotation profiles. No standalone
+      document_ocr receipt found. Full primary OCR replay is unverified.
+      Saved detector-only records and checked the readback in
+      benchmarks/detection/floor-06/59828b45/ under the main workspace.
+      [verified] Keep batching. Eight Discovery batches plus one retry
+      on 8. Haiku review went from seven calls to two, including a retry
+      for one zone on 5. Provider duration sum 53.408 to 19.172 s.
+      Two corrections returned. On 3 the patch repeated the input
+      boxes. On 4 the standalone N33 note was added. Original 66-view
+      reference, CoreBBox IoU >= 0.50, 54 before and 64 after review.
+      Two separate sections on 3. On 5 the drawing fits a loose box
+      (0.493). On 8 the shared box is acceptable but a partial extra
+      island remains and the sheet is flagged. Retest edges, extra
+      stamp fragments on 2, 4, 10, 15 and the three-piece cover.
+      [verified] Island coverage before the 13.4.3 update. Compared
+      runs 31eaa8d1 and 59828b45 on the same 15 sheets. All 4090
+      reading texts match by sheet and ID. Seven OCR boxes changed
+      by up to four pixels with no effect on the comparison. Of 4079
+      located readings, 105 outside vs 72 previously. 38 always out,
+      65 previously enclosed and two partial fell out, 34 now enclosed.
+      All 67 were outside at initial Discovery. Of 105, 27 real PDF
+      dimension labels on the two sections on 3, two merged misreads,
+      71 observations at 19 captions and scales, five sheet identifiers.
+      On 3 Python refused entire dimension expansions when A-A and B-B
+      would also enter the box. The 1167 by 1320 px reading "11" put
+      nine editable islands in one zone. Haiku answered about the stamp
+      and samples. Verify final enclosure independently of the answer.
+      The first offline control had one rejection. A targeted replay
+      matched 18 zone rectangles, reason sets and editable indices. One
+      sample edge differed by 1 px. Only live records used for scoring.
+      [assessment] 26 signals grouped into 18 checks. One useful new
+      note, ten zones still missing relevant labels (73 observations),
+      two with wrong scope, five addressable locally. Three observations
+      in a read-only neighbour on 5 and 29 outside local check crops.
+      Haiku's 16 no_mistake replies and unchanged correction on 3 do
+      not prove coverage. No new paid calls. Classification deferred.
+      [owner proposal] Starting at a view, grow each side repeatedly
+      over nearby groups until a clear gap separates it from other
+      content. [verified] On the original Floor 06 raster at 200 dpi,
+      sheet 3 has 14 and 30 px gaps to the side chains, 22-23 px
+      between columns, then 84 and 100 px to neighbouring graphics.
+      The B-B caption is 107 px below its drawing. On 13 all four
+      view captions have an 89 px gap. Only one was fully covered.
+      [proposal] Use local text scale, aligned dimension chains and
+      actual strokes for growth. Do not propagate through empty BBox
+      corners or absorb neighbouring cores. Test caption groups by
+      alignment, scale line and repeated placement independently of
+      the dimension gap. Keep settled edges when a label is ambiguous.
+      Check the 27 dimension occurrences, all 19 caption locations and
+      unwanted expansion on independent drawings before choosing a rule.
+      Evidence under benchmarks/detection/floor-06/59828b45/
+      outside-and-verification.json and output/pdf/
+      Floor06_Detection_13.4.2_vs_13.4.1_OCR_Islands.pdf in main workspace.
+      [verified] In 82 paired crops spanning 57.288 s, 23 decisions
+      confirmed, 54 disputed (seven partial), six unlocated.
+      [pending] TV Unit on QA and fresh repeatability. Owner paused
+      evaluation after rereading. Classification and Membership deferred.
+      [P1, deferred by owner scope] File Review reopening. First server
+      render succeeded, then a new session failed at file_review.py:649.
+      No cycle or source reference receipt in the query. Empty timing
+      HTML reproduced the Streamlit exception on creation and refresh.
+      Check persistence and handle absent timings before testing restore.
+      No application changes. First visible render time unverified.
       Evidence in the main workspace under
       benchmarks/detection/floor-06/31eaa8d1/verification-13.4.2.json,
       verification-13.4.2.png and edges-13.4.2.png.
     - **Detection 13.4.1, QA baseline and earlier experiments.**
+      [verified] Owner approved staging only. On 26 Dec at 21:42 UTC
+      the staging shell and Railway QA both served 7896f73 with Labor
+      14.3. Manifest, iframe, service health and Core revision agreed.
+      Core rendered Sign in. The separate shell smoke tab displayed
+      the second-tab guard. No new RFQ or paid call during deployment.
+      Main remained fb86692. GitHub Detection and UI gates passed on
+      codex/detection-13 (52011697550, 52011697523) and staging
+      (52012588216, 52012588406). Staging reused the UI artifacts.
+      The separate Workers check 160818261755 failed with zero
+      annotations. Both Pages checks and Railway QA succeeded. The
+      existing Workers investigation remains deferred.
+      [verified] Owner's QA run 31eaa8d1, Floor 06, 15 sheets.
+      First File Review render after 427 s. Replayed logged changes,
+      reproducing all 90 final types, cores and envelopes. Original
+      reference, CoreBBox IoU >= 0.50, Discovery / Python / final:
+      drawings 51/61/63 of 66, information 5/15/15 of 19. Of these,
+      title panels scored 4/14/14 of 14. All were identified on
+      first pass, six only around lower fields and four around logos.
+      Python improved 10 drawing matches on sheets 5, 7, 13, 15
+      and all 10 partial stamp matches without adding islands.
+      [verified] Owner accepts the two adjacent views sharing a box on
+      sheet 3 and the section/elevation sharing one on 8 in this run.
+      Headings inside corresponding envelopes on 13 are acceptable.
+      Scoring those two unions gives 52/62/64 of 64 drawings. This
+      does not establish edge precision or a general merge rule.
+      Model verification added a real detail on 3 and drawing on 5,
+      plus two false fragments on 10. Both missing zones reproduced
+      from PDF dimension clusters with saved OCR positions. Centers
+      missed existing envelopes by 40 and 12.5 px. The model had no
+      existing scope or read-only island boxes for those two zones.
+      The near-identical-box check accepted the partial duplicates.
+      [verified] Haiku verification only. 31 zones in six calls with
+      a six-zone cap, then four rejected decisions in one retry.
+      Both true additions came on retry. Final decisions included 23
+      unchanged, four boundary corrections and two false additions.
+      Provider durations sum to 53.408 s, about 37.189 s with paired
+      execution and the retry barrier. Exact wall time unavailable.
+      [superseded by 13.4.2] Offline triage retained both true misses:
+      handle 10 unique OCR edge extensions in Python when no other
+      reading or core is touched, keep two enclosed stamp fragments
+      as context, combine two signals for the same gap on sheet 5.
+      Reconstructed inputs gave 18 zones, three primary calls under
+      the six-zone cap. All eight corrections stayed in scope, including
+      both false ones. Supply nearby cores for review.
+      [implemented in 13.4.2] Owner accepted removing the
+      six-zone cap for Haiku verification. Pack complete zones by
+      payload budget with headroom, count and send each full sheet
+      once per batch. Preserve all local crops and keyed decisions.
+      Keep targeted retries. Both true additions required the retry.
+      On saved inputs, two parallel batches fit all 31 primary zones
+      and one fits the preliminary 18. No live timing or recall yet.
+      [implemented in 13.4.2] Extend triage. A text or dimension cluster
+      alone cannot demonstrate a new view. With no independent marks,
+      close fully covered readings and combine uncovered ones with
+      the applicable existing boundary review, showing nearby cores.
+      Protect unclaimed visual evidence even without OCR. Include
+      unclaimed framed notes. Do not trigger on type uncertainty
+      alone pending the owner's separate classification review.
+      [verified] Offline signal selection only. Starting from 18,
+      two fully covered text groups cleared, four were routed to
+      existing zones including both false additions on sheet 10.
+      One new uncovered note on sheet 4 matched N33 at IoU 0.94.
+      13 proposed zones retained both real misses and all four
+      boundary decisions. Reconstructed with saved OCR, same-file
+      candidate metadata and local raster. On separate saved local
+      inputs, Floor 06 went from 43 to 23 and TV stayed at zero.
+      This preliminary estimate predates the 13.4.2 Haiku tests.
+      [verified] Cover title, date and revision were separate from
+      Discovery onward. The cover prompt gives no grouping rule.
+      Six nested stamp fragments on 2, 4, 5, 6 and 10 also predated
+      model verification. Three OCR boxes exceeded stamp envelopes by
+      up to 8 pixels on 2, 6 and 14. No associated text loss established.
+      [pending] Review partial duplicates and cover grouping. Retest
+      core tightening on 3 and 14 and the original left edge on 15.
+      N33 returned in the 13.4.2 local test. Island acceptance pending.
+      Evidence: benchmarks/detection/floor-06/31eaa8d1/ in the main
+      workspace (before-after-islands.png, overlays, geometry).
+      Owner deferred categorization. Membership was out of scope.
+      No production authorization. The following evidence predates deployment.
       [verified] Local update over ab87902. Owner approved the island
       and verification update, with no deployment. Keep 95% duplicate
       merging separate from coverage. Use native paths and raster marks
@@ -791,7 +1059,7 @@ The offline replay below used a different Discovery response.
       circular detail. Page 5 has one loose plan at 0.49 IoU. End views
       on 7 were labelled front_elevation. On 8 the plan was called
       section and the cut floor_plan. No complete type reference.
-      P1 next, retest type consistency and real verification on 3 and 8.
+      Retest actual verification on 3 and 8. Type consistency deferred.
       43 Floor zones vs 53. All reached the offline verifier. A blanket
       simulated no_mistake left one measured gap open after retry.
       Live verification, fresh OCR, rereading and first visible File
@@ -945,7 +1213,13 @@ The offline replay below used a different Discovery response.
   Discovery, with separate verification, rereading and saving signals.
   Python and controlled progress checks passed. Retest on an actual
   full-length run, including failures. No fix shipped.
-- **P1, active, Floor 06 save and File Review.** [verified] QA 13.4,
+- **P1, active, Floor 06 save and File Review.** [verified] Recurred
+  on 13.4.3, QA 86488d2a, 27 Dec 09:29 UTC. Railway logged 520/521
+  on OCR handoff and PGRST002 on the source reference after verification.
+  Ledger has neither document_ocr nor rfq_source_original. The cycle
+  receipt reports saved original storage. Registry and cycle persisted.
+  This later incident cannot establish the cause of the 09:25 failure.
+  [verified] QA 13.4,
   5f573f42, 26 Dec UTC. Saving started 18:39:20. Railway costerly-qa
   logged Supabase 520 on document_ocr at 18:40:41, then 521 on source
   reference and cycle diagnostics at 18:40:42. Browser trace 8a79b
@@ -3147,6 +3421,17 @@ Cause unknown. Independent Workers investigation remains deferred.
 [verified] Detection 13.3.1 `18d2e63`, checks 160620081449 and 160625249039
 failed without annotations. QA Pages, Railway QA, both gates and public
 staging revision checks passed. The separate Workers issue remains deferred.
+[verified] Detection 13.4 `19d1f33`, 26 Dec. Workers Builds checks
+160739674733 and 160744878124 failed with zero annotations. Cause
+unknown. QA Pages, Railway QA, both release gates and the live staging
+revision checks passed independently. Workers repair remains deferred.
+[verified] Detection 13.4.3, 7077c84, 27 Dec. Separate Workers check
+161051817929 failed with zero annotations. Pages, Railway QA, both
+gates and public staging route passed. Workers repair stays deferred.
+[verified] Detection 13.4.2, 07e10d7, 26 Dec. Separate legacy Workers
+checks 160850808916 and 160853339579 failed with zero annotations.
+Both Pages checks, Railway QA, live routes and GitHub gates passed.
+Cause remains unknown. Investigation remains deferred.
 [verified] При сверке 29 ноября 09:14UTC check141285530480 для638ab00e завершён
 failure, Pages и UI gate success. Для кандидата V4.1 dbaf688e также
 Workers check141311856141 failure при успешных Pages/UI gate; подробная причина

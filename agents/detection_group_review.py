@@ -1,4 +1,5 @@
 """One bounded group question for a technical split left after ordinary Membership."""
+from observability import model_calls
 from agents.detection_version import DETECTION_1117
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -253,7 +254,9 @@ def review(usage, request, views, canonical, ocr, hard_conflicts, record, worker
     blocked = set(hard_conflicts)
     blocked.update((a, b) for a, b in combinations(sorted(anchored), 2) if anchored[a] != anchored[b])
 
+    @model_calls.operation("membership.group")
     def ask(page):
+        model_calls.bind(page=page)
         scope = {x for g in owners if pages[g] == page for x in owners[g]}
         ids = sorted(aliases[g] for g in scope)
         selected = sorted({pages[g] for g in scope})
@@ -289,20 +292,22 @@ def review(usage, request, views, canonical, ocr, hard_conflicts, record, worker
                 return [], trace
             data = json.loads(adapter.extract_text_from_claude_response(response))
             if not Draft202012Validator(contract).is_valid(data):
+                model_calls.event("membership_rejected", error=True, reason="invalid_answer")
                 return [], dict(trace, status="invalid_answer")
             return grounded_edges(data, info, canonical, owners, signals[page], blocked, labels, trace), trace
         except (RuntimeError, ValueError, KeyError, TypeError, OSError, adapter.anthropic.APIError) as exc:
+            model_calls.event("membership_rejected", error=True, **model_calls.failure(exc))
             return [], dict(trace, status="unavailable", error_type=type(exc).__name__)
 
     edges, audit = [], []
     if DETECTION_1117:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            for additions, entry in pool.map(ask, sorted(signals)):
+            for additions, entry in pool.map(model_calls.inherit(ask), sorted(signals)):
                 edges.extend(additions)
                 audit.append(entry)
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            for additions, entry in pool.map(ask, sorted(signals)):
+            for additions, entry in pool.map(model_calls.inherit(ask), sorted(signals)):
                 edges.extend(additions)
                 audit.append(entry)
     return edges, audit

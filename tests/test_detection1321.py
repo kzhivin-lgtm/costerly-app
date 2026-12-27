@@ -47,13 +47,17 @@ def test_only_invalid_zone_rolls_back_even_when_the_two_share_a_candidate(monkey
     region = dict(candidate_region_id="sheet", page_number=1, bbox=rectangle([0, 0, 400, 300]))
     a = card()
     b = card(b=(200, 10, 310, 90))
-    source = sheet(a, near_duplicate(a), b, near_duplicate(b))
+    # The cores agree but the envelopes differ by more than 5 percent.
+    # Otherwise Python resolves both copies before a model correction is possible.
+    a2 = dict(near_duplicate(a), bbox=[20, 20, 140, 120])
+    b2 = dict(near_duplicate(b), bbox=[200, 10, 330, 90])
+    source = sheet(a, a2, b, b2)
     checks = [
         duplicate_fix("p1z1", a, removed=[dict(index=2, why="Same front view")]),
         duplicate_fix("p1z2", b),
     ]
     _, _, report = run(monkeypatch, [dict(sheets=[source]), dict(checks=checks), dict(checks=checks[1:])], regions=[region])
-    assert report["sheets"] == [sheet(b, near_duplicate(b), a)]
+    assert report["sheets"] == [sheet(b, b2, a)]
     assert report["verification_failures"] == [
         dict(p=1, z="p1z2", reason="island removed without explanation")
     ]
@@ -111,7 +115,7 @@ def test_accepted_removal_cannot_drop_linked_reading(monkeypatch):
             bbox=rectangle([40, 40, 55, 56]),
         )
     ]
-    base = sheet(card(), near_duplicate())
+    base = sheet(card(), dict(near_duplicate(), bbox=[20, 20, 140, 120]))
     change = duplicate_fix("p1z1", card(b=(60,20,120,120)), removed=[dict(index=2, why="Same drawing")])
     _, _, report = run(monkeypatch, [dict(sheets=[deepcopy(base)]), dict(checks=[change]), dict(checks=[change])], facts=facts)
     assert report["sheets"] == [base]

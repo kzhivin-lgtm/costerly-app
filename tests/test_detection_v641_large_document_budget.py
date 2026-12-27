@@ -38,14 +38,19 @@ def test_single_image_exceeding_transport_is_visible(monkeypatch):
 
 def test_split_delivery_does_not_repeat_or_renumber_views(monkeypatch):
     monkeypatch.setattr(pipeline, "IMAGE_LIMIT", 2)
+    # The two workers can reach the provider in either order. Keep the
+    # intentionally reversed first reply and missing fourth page.
+    def answer(request):
+        keys = tuple(request["output_config"]["format"]["schema"]["properties"]["sheets"]["required"])
+        return {
+            ("p1", "p2"): dict(sheets=[sheet(card(), p=2), sheet(card())]),
+            ("p3", "p4"): dict(sheets=[sheet(card(), p=3)]),
+            ("p4",): dict(sheets=[sheet(p=4)]),
+            ("p5",): dict(sheets=[sheet(card(), p=5)]),
+        }[keys]
     _, _, report = run(
         monkeypatch,
-        [
-            dict(sheets=[sheet(card(), p=2), sheet(card())]),
-            dict(sheets=[sheet(card(), p=3)]),
-            dict(sheets=[sheet(p=4)]),
-            dict(sheets=[sheet(card(), p=5)]),
-        ],
+        [answer] * 4,
         n=5,
     )
     assert [r["page_numbers"] for r in report["calls"]] == [[1, 2], [3, 4], [4], [5]]

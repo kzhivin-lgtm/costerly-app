@@ -1,5 +1,6 @@
 """Produce and publish Parts Check from the immutable File Review handoff."""
 
+from observability import model_calls
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -100,7 +101,9 @@ def _request_provider(company_id, run_id, estimate_id, file_name, usage_events, 
             diagnostics.request_finished(stage)
         return result
 
+    @model_calls.operation("calculation", rfq_run_id=run_id, estimate_id=estimate_id, version=version)
     def send(anthropic, limit, stage, request, validate):
+        model_calls.bind(stage=stage, limit_seconds=limit)
         started = datetime.now(UTC).isoformat()
         try:
             response = _create_message_with_hard_timeout(anthropic, timeout_seconds=limit, **request)

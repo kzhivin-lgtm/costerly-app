@@ -691,8 +691,10 @@ def test_discovery_uses_planned_output_capacity_on_every_batch(monkeypatch,batch
     from island_fixture import run,sheet
     monkeypatch.setattr(pipeline,"IMAGE_LIMIT",batch_size)
     calls=[]
-    run(monkeypatch,[dict(sheets=[sheet(p=i+1) for i in range(batch_size)]),dict(sheets=[sheet(p=batch_size+1)])],
-        n=batch_size+1,calls=calls)
+    def reply(request):
+        keys = request["output_config"]["format"]["schema"]["properties"]["sheets"]["required"]
+        return dict(sheets=[sheet(p=int(k[1:])) for k in keys])
+    run(monkeypatch, [reply] * 2, n=batch_size+1, calls=calls)
     assert [call["max_tokens"] for call in calls]==[pipeline.REPLY_ALLOWANCE]*2
     assert all(call["temperature"]==0 for call in calls)
 
@@ -901,7 +903,11 @@ def test_discovery_receipt_includes_every_call(monkeypatch,count):
     from island_fixture import run,sheet,card
     monkeypatch.setattr(pipeline,"IMAGE_LIMIT",1)
     calls=[]
-    _,_,report=run(monkeypatch,[dict(sheets=[sheet(card(),p=i+1)]) for i in range(count)],n=count,calls=calls)
+    def reply(request):
+        key, = request["output_config"]["format"]["schema"]["properties"]["sheets"]["required"]
+        return dict(sheets=[sheet(card(), p=int(key[1:]))])
+    _,_,report=run(monkeypatch, [reply] * count, n=count, calls=calls)
+    assert [row["page_numbers"] for row in report["calls"]] == [[i+1] for i in range(count)]
     assert len(calls)==len(report["calls"])==count
     assert sum(r["input_tokens"] for r in report["calls"])==11*count
     assert sum(r["output_tokens"] for r in report["calls"])==7*count
@@ -979,7 +985,11 @@ def test_ordinary_discovery_requires_every_page_before_membership(monkeypatch,re
     from island_fixture import run, sheet, card
     monkeypatch.setattr(pipeline,"IMAGE_LIMIT",6 if batched else 100)
     pages=[sheet(card(),p=i) for i in range(1,11)]
-    answers=[dict(sheets=pages[:6]),dict(sheets=pages[6:])] if batched else [dict(sheets=pages)]
+    def initial(request):
+        keys = tuple(request["output_config"]["format"]["schema"]["properties"]["sheets"]["required"])
+        assert keys in (tuple(f"p{i}" for i in range(1,7)), tuple(f"p{i}" for i in range(7,12)))
+        return dict(sheets=pages[:6] if keys[0] == "p1" else pages[6:])
+    answers=[initial, initial] if batched else [dict(sheets=pages)]
     def timeout(req): raise TimeoutError("injected")
     answers.append({"recovered":dict(sheets=[sheet(card(),p=11)]),
                     "omitted":dict(sheets=[]),"wrong_count":dict(sheets=[sheet(p=11)]*2),

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from observability import model_calls
 import json
 import base64
 import html
@@ -793,6 +794,7 @@ def apply_name_mapping(
         )
 
 
+@model_calls.operation("naming")
 def run_naming_lab_call(
     locked_objects: list[dict[str, Any]],
     visual_pages_by_number: dict[int, bytes] | None = None,
@@ -877,6 +879,7 @@ def run_naming_lab_call(
     attempts: list[dict[str, Any]] = []
 
     def send(output_budget: int):
+        model_calls.bind(attempt=len(attempts) + 1)
         response = create_claude_message(client, max_tokens=output_budget, **request)
         usage = getattr(response, "usage", None)
         attempts.append({
@@ -891,6 +894,7 @@ def run_naming_lab_call(
     try:
         result = json.loads(extract_text_from_claude_response(response))
     except (json.JSONDecodeError, RuntimeError) as initial_error:
+        model_calls.event("naming_rejected", error=True, **model_calls.failure(initial_error))
         if attempts[-1]["stop_reason"] != "max_tokens" or max_tokens >= _NAMING_MAX_OUTPUT_TOKENS:
             raise NamingResponseError(initial_error, model=model, attempts=attempts) from initial_error
         try:

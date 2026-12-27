@@ -1,11 +1,11 @@
 {
-  "detection": "13.4.3",
+  "detection": "13.4.4",
   "count": 32,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -14,15 +14,17 @@
         "use_cases/rfq_processing.py#assign_server_run_id",
         "db/detection_audit.py#_RETRY_CODES",
         "db/detection_audit.py#persist_usage_event",
-        "use_cases/rfq_processing.py#_persist_rfq_diagnostics"
+        "use_cases/rfq_processing.py#_persist_rfq_diagnostics",
+        "observability/model_calls.py",
+        "observability/model_archive.py"
       ],
       "consumers": [
         "1.2",
         "1.3"
       ],
-      "note": "Set the isolated QA intake and server environment to Detection 13.4.3. Leave Labor and production settings unchanged.",
-      "approval": "Owner, Detection 13.4.3 island envelopes and verification, 2026-12-27",
-      "sha256": "427a713fcd4cd4edc175a81047d138721868cf8ca33282508fa55c30d8678b10"
+      "note": "Release 13.4.4. Correlate the RFQ, OCR and background work with safe model events and isolated QA replay.",
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "sha256": "46edcc7032497e0bf777d456fb2091918875362004a7146c99bdc6c4f14fe7d8"
     },
     "1.2": {
       "name": "Original",
@@ -90,7 +92,7 @@
     },
     "2.1": {
       "name": "Dispatch",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/ocr_rendering.py#run_mistral_document_evidence_ocr",
         "agents/ocr_comparison.py#OCRComparison"
@@ -100,9 +102,9 @@
         "2.3",
         "2.4"
       ],
-      "note": "Keep primary OCR dispatch intact. Execute selective crops through a bounded pool in the same comparison session.",
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "sha256": "daab1e35fdd83196cadabeead4c886893445211e95d9c436ca6970f7042660b3"
+      "note": "Report failed OCR dispatch, response storage or usage persistence with the original RFQ id.",
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "sha256": "6b8455f1381b8f55918cb74ccd858288ee8456c1aa01be5c97352cf504836e58"
     },
     "2.2": {
       "name": "Mistral",
@@ -241,7 +243,7 @@
     },
     "2.9": {
       "name": "Coverage and transfer",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/detection_coverage.py",
         "agents/ocr_comparison.py",
@@ -257,13 +259,13 @@
         "3.1",
         "3.2"
       ],
-      "note": "Keep individual coordinate defects in the page receipt. Send selected Google readings without rejected composite copies.",
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "sha256": "b4f5a902a78a4459b12a6902407f73b875cf862cf94f926b87397ecf4d75b889"
+      "note": "Trace the Document Identity handoff and application outcome without changing the delivered evidence.",
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "sha256": "c8b700a446febb17ccd62b1317b86a7cbaa2b852270358fb3e11088cce965de6"
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -272,15 +274,20 @@
         "agents/island_discovery.py#discover",
         "agents/anthropic_adapter.py#DETECTION_PROMPT_VERSION",
         "agents/anthropic_adapter.py#DEFAULT_CLAUDE_DETECTION_MODEL",
-        "agents/naming_lab.py#run_naming_lab_call"
+        "agents/naming_lab.py#run_naming_lab_call",
+        "agents/anthropic_adapter.py#get_anthropic_client",
+        "agents/anthropic_adapter.py#create_claude_message",
+        "agents/anthropic_adapter.py#create_claude_message_streamed",
+        "agents/anthropic_adapter.py#_v641_count_input_tokens",
+        "agents/anthropic_adapter.py#summarize_detection_provider_call"
       ],
       "consumers": [
         "3.2",
         "3.3"
       ],
-      "approval": "Owner, Detection 13.4.1 local build and recovery, 2026-12-26",
-      "note": "Pass actual batch planning and progress through the existing Haiku Discovery entry.",
-      "sha256": "e810b1a869cc666f59c7baca07bb4dd4afbf4878434f2cc1371b0fb87a788fdf"
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "note": "Record Claude attempts for Discovery and deferred Naming under the RFQ run.",
+      "sha256": "16d15a1ebce4a6e3150c9478ce823d628f54ecca2beed2a406cc6abc1917ba06"
     },
     "3.2": {
       "name": "Page inputs",
@@ -306,7 +313,7 @@
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/island_discovery.py",
         "agents/island_discovery.py#plan",
@@ -321,9 +328,9 @@
         "3.7",
         "3.8"
       ],
-      "approval": "Owner, Detection 13.4.3 island envelopes and verification, 2026-12-27",
-      "note": "Retain volume-based planning. Supply only remaining island conflicts to the existing request batches.",
-      "sha256": "5e0cad80a4464e23b2bb58135977bf0a8fd7d6f170ba9e058ce081525d0661ab"
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "note": "Retain independent retry proposals and explain each accepted or rejected gap. Record batch transport failures.",
+      "sha256": "f64aa4a2b546c1feeb7e93fe0a86763285f890567ac80a9aecae533fac26aef6"
     },
     "3.4": {
       "name": "Discovery prompt",
@@ -344,7 +351,7 @@
     },
     "3.5": {
       "name": "Island geometry",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/island_inventory.py#dimensions",
         "agents/island_inventory.py#contain",
@@ -365,9 +372,9 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, Detection 13.4.3 island envelopes and verification, 2026-12-27",
-      "note": "Complete each outer envelope across local 40 px printed gaps in the 200 dpi frame. Check captions and scales independently of the dimension gap and keep original core geometry.",
-      "sha256": "a100a2b4cfba8b7e2377c23e5db019c31084014c3cfe69dc39b0b8ccc693a8ca"
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "note": "Allow a proven nested OCR numeric sequence inside a dimension line. Keep other growth barriers.",
+      "sha256": "89cd749a510108ddcdbf297d5834053c9b375d9670528afce3bddd2c877b9937"
     },
     "3.6": {
       "name": "Type and role",
@@ -444,7 +451,7 @@
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
@@ -458,13 +465,13 @@
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, Detection 13.4.3 island envelopes and verification, 2026-12-27",
-      "note": "Record actual reading enclosure before and after review. Protect adjacent cores and complete corroborated leader ends locally.",
-      "sha256": "c49bf3c8604cccd3c85489b0e4dff43c0338b2e23010b9677d12864eab340a6e"
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "note": "Validate supported partial additions or complete splits without replacing unaffected views, context or labels.",
+      "sha256": "d30a177feb951e96f5b9272a8b636fe1f863d7941a1871db382afbbd0a003223"
     },
     "4.2": {
       "name": "Visual conflicts",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/island_checks.py",
         "agents/island_checks.py#zones",
@@ -480,13 +487,13 @@
         "4.3",
         "5.1"
       ],
-      "approval": "Owner, Detection 13.4.3 island envelopes and verification, 2026-12-27",
-      "note": "Suppress redundant OCR padding, repeated fields and subpixel overruns. Mark a blank strip between views and restrict residual label checks to plausible owners.",
-      "sha256": "a262754772a797a815e99c8c6600b1dda057d25ca8100f4d4435052c9a505fff"
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "note": "Count contained evidence once and consolidate same-content cards only at 95 percent overlap of both boxes.",
+      "sha256": "c9156b1cdb03c415e08883157077419b40bf57a36794bd16566e5893719546ce"
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
@@ -499,9 +506,9 @@
         "4.5",
         "4.6"
       ],
-      "approval": "Owner, Detection 13.4.3 island envelopes and verification, 2026-12-27",
-      "note": "Send only unresolved zones with explicit read-only neighbours. Recheck containment after corrections and use the existing targeted retry.",
-      "sha256": "9a8d19afb71db68223f2d789b466ad7ad73c9001fd34e00990fac5eaba50cd49"
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "note": "Keep attempt identities and rejected zones distinct from billable responses before repeating verification.",
+      "sha256": "a51c2dafcd101c278e09aa053b022b1f29725bc2ab26b7be4fb8be0f81dbfc6d"
     },
     "4.4": {
       "name": "Verification prompt",
@@ -519,7 +526,7 @@
     },
     "4.5": {
       "name": "Verification contract",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/schemas/island_verification.json",
         "agents/schemas/island_discovery.json",
@@ -534,13 +541,13 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.4.3 island envelopes and verification, 2026-12-27",
-      "note": "Keep the two decision actions. Require a local owner for label corrections and a complete patch for structural corrections. Reject unchanged or nested false splits.",
-      "sha256": "aa7f077abe5719e53b4ece3ade6e5ddbb1141e04a83137fcc54b96b914f7fed6"
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "note": "Keep the verification wire contract intact. Track page and zone outcomes and exclude contained conflicts.",
+      "sha256": "a805a7e827e3fd86f5b5db8ee12400ead9c973256f4e229d22e4865cbaa95798"
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -556,13 +563,13 @@
       "consumers": [
         "5.1"
       ],
-      "approval": "Owner, Detection 13.4.3 island envelopes and verification, 2026-12-27",
-      "note": "Partition the original evidence at a verified blank strip when the model confirms two separate cores. Retain source geometry and apply corrections locally.",
-      "sha256": "0b87115075daefbdf4d284fa3b7e3818e4913d75dc95250146b469353812a740"
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "note": "Recheck local duplicate envelopes after patching and reconcile exclusions with contained evidence.",
+      "sha256": "1039e2fc661dfe8f9b012268ad136fe042387cda95d51546abe3ff9ad1b2cf3c"
     },
     "5.1": {
       "name": "Reread reasons",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/ocr_reread.py#reread_regions",
         "agents/ocr_reread.py#repeated_regions",
@@ -572,9 +579,9 @@
       "consumers": [
         "5.2"
       ],
-      "approval": "Owner, Detection 13.4.3 island envelopes and verification, 2026-12-27",
-      "note": "Run the existing missing-reading check on the completed envelopes. Do not request new OCR for a resolved label.",
-      "sha256": "2b9d914b886adaf6971176565003ba63e5940d28d77505a7a3510b02bf6a102c"
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "note": "Use corrected local coverage for reread decisions. Leave real gaps available to the existing reread path.",
+      "sha256": "1cf75d240454f2a0d169bb9d89885f9561403363b0aad2d4053c099300a9ca66"
     },
     "5.2": {
       "name": "Reread exclusions",
@@ -592,7 +599,7 @@
     },
     "5.3": {
       "name": "Reread execution",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/ocr_comparison.py#OCRComparison",
         "agents/ocr_reread.py#crop_window",
@@ -603,9 +610,9 @@
       "consumers": [
         "5.4"
       ],
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "note": "Share identical crop windows and limit concurrent rereads to four provider pairs. Apply results in request order.",
-      "sha256": "14ac0543ceb6da9e2f8d23b008a2bc17590ef5c8e707f98e05cd166e1a4f5ea1"
+      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
+      "note": "Record crop provider failures and audit write errors separately without changing retry policy.",
+      "sha256": "2f3e22dcac5ca671683c544c728973dbee6001d0a61fe944127d481906af1f38"
     },
     "5.4": {
       "name": "Reread results",

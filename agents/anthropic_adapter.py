@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from observability import model_calls
 from agents import compact_json, document_scale
 import base64
 import copy
@@ -247,7 +248,10 @@ def get_anthropic_client() -> anthropic.Anthropic:
 
     # A source extraction must fail visibly rather than leave a synchronous
     # Streamlit interaction spinning for the SDK's much longer default.
-    return anthropic.Anthropic(api_key=api_key, timeout=90.0)
+    transport = anthropic.DefaultHttpxClient(event_hooks={
+        "request": [model_calls.http_request], "response": [model_calls.http_response],
+    })
+    return anthropic.Anthropic(api_key=api_key, timeout=90.0, http_client=transport)
 
 
 def _claude_runtime_model(model: str | None) -> str | None:
@@ -271,11 +275,15 @@ def _prepare_claude_request(
     return kwargs
 
 
+@model_calls.endpoint("create")
 def create_claude_message(client: anthropic.Anthropic, **kwargs: Any) -> Any:
     """Call Claude and turn SDK transport errors into actionable app errors."""
     try:
         request, inverse = compact_json.prepare(_prepare_claude_request(kwargs))
-        return compact_json.restore(client.messages.create(**request), inverse)
+        model_calls.prepare(request)
+        response = client.messages.create(**request)
+        model_calls.received(response)
+        return compact_json.restore(response, inverse)
     except anthropic.APITimeoutError as exc:
         raise RuntimeError(
             "Claude request timed out before receiving a response. Try again with the same file."
@@ -330,6 +338,7 @@ def _grammar_too_large(message: str) -> bool:
     ))
 
 
+@model_calls.endpoint("stream")
 def create_claude_message_streamed(
     client: anthropic.Anthropic,
     *,
@@ -354,6 +363,7 @@ def create_claude_message_streamed(
         kwargs, membership_stage=membership_stage, preserve_model=preserve_model,
     )
     wire_request, inverse = compact_json.prepare(prepared)
+    model_calls.prepare(wire_request)
     receipt = {}
 
     def validate_response(response, diagnostics):
@@ -387,6 +397,7 @@ def create_claude_message_streamed(
             **wire_request,
         ) as stream:
             request_id = stream.request_id
+            model_calls.progress(request_id=request_id)
             for event in stream:
                 if cancel_requested is not None and cancel_requested():
                     raise RuntimeError("Claude stream was cancelled.")
@@ -399,6 +410,7 @@ def create_claude_message_streamed(
                 stream_event_count += 1
                 if first_event_seconds is None:
                     first_event_seconds = elapsed
+                    model_calls.progress(first_event_s=round(elapsed, 5))
                     if on_stream_phase is not None:
                         on_stream_phase("first_event", elapsed)
 
@@ -411,12 +423,15 @@ def create_claude_message_streamed(
                     continue
 
                 text_delta_count += 1
+                model_calls.delta(delta.text)
                 if first_token_seconds is None:
                     first_token_seconds = elapsed
+                    model_calls.progress(first_delta_s=round(elapsed, 5))
                     if on_stream_phase is not None:
                         on_stream_phase("first_token", elapsed)
 
             response = stream.get_final_message()
+            model_calls.received(response)
     except anthropic.APITimeoutError as exc:
         raise RuntimeError(
             "Claude request timed out before receiving a response. Try again with the same file."
@@ -437,6 +452,7 @@ def create_claude_message_streamed(
             )
             grammar_error = _grammar_too_large(exc.message)
             if grammar_error and membership_stage in {"primary", "focused"}:
+                model_calls.rejected(exc, "fallback")
                 fallback_response, fallback_usage = retry_membership_with_smaller_grammar(
                     client, rejection, kwargs, max_stream_seconds=max_stream_seconds,
                     preserve_model=preserve_model, on_stream_phase=on_stream_phase,
@@ -458,6 +474,7 @@ def create_claude_message_streamed(
 
     return validate_response(compact_json.restore(response, inverse), {
         **({"membership_request": {**receipt, "provider_request_id": request_id}} if receipt else {}),
+        "call_id": model_calls.call_id(),
         "request_id": request_id,
         "request_started_at": started_at,
         "first_event_seconds": (
@@ -1345,6 +1362,7 @@ def _add_inventory_call_usage(usage, provider_calls):
         "input_tokens", "output_tokens", "input_cost_usd", "output_cost_usd", "total_cost_usd")})
 
 
+@model_calls.endpoint("count")
 def _v641_count_input_tokens(
     *, client: anthropic.Anthropic, model: str, system: str,
     messages: list[dict[str, Any]], output_config: dict[str, Any],
@@ -1355,10 +1373,13 @@ def _v641_count_input_tokens(
             model=_claude_runtime_model(model), system=system, messages=messages,
             output_config=output_config,
         ))
+        model_calls.prepare(request)
         result = client.messages.count_tokens(**request)
+        model_calls.received(result)
         value = getattr(result, "input_tokens", None)
         return int(value) if isinstance(value, int) and value >= 0 else None
-    except Exception:
+    except Exception as exc:
+        model_calls.rejected(exc, "local_estimate")
         # Local estimate remains the safety gate if the optional count endpoint
         # is unavailable.  It must never restore the failing all-pages request.
         return None
@@ -2306,11 +2327,13 @@ def review_detection_unattached_renders_on_same_sheet(
     contexts = {image["page_number"]: image for image in page_context_images}
     source_boxes = {row["group_id"]: row["source_bbox"] for row in crop_audit or [] if "source_bbox" in row}
 
+    @model_calls.operation("membership.render")
     def review_sheet(
         page: int, targets: set[str], client: anthropic.Anthropic, *,
         decision_source: str = "primary_same_sheet",
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         started = time.perf_counter()
+        model_calls.bind(page=page, review=decision_source)
         refine = decision_source == "focused_core_retry"
         crops = groups_by_page.get(page, [])
         render_crops = [crop for crop in crops if crop["group_id"] in targets]
@@ -2434,7 +2457,7 @@ def review_detection_unattached_renders_on_same_sheet(
     with get_anthropic_client().with_options(max_retries=0, timeout=20.0) as client:
         with ThreadPoolExecutor(max_workers=4) as workers:
             futures = [
-                workers.submit(review_sheet, page, targets_by_page[page], client)
+                workers.submit(model_calls.inherit(review_sheet), page, targets_by_page[page], client)
                 for page in sorted(targets_by_page)
             ]
             facts, retries = [], []
@@ -2457,7 +2480,7 @@ def review_detection_unattached_renders_on_same_sheet(
                 retries.append((entry["page_number"], targets, source))
             queued.update({(source,page): time.perf_counter() for page, _, source in retries})
             for future in [
-                workers.submit(review_sheet, page, targets, client, decision_source=source)
+                workers.submit(model_calls.inherit(review_sheet), page, targets, client, decision_source=source)
                 for page, targets, source in retries
             ]:
                 entry, accepted = future.result()
@@ -2602,6 +2625,9 @@ def summarize_detection_provider_call(
     except ValueError:
         pass
     return {
+        **{k: diagnostics[k] for k in ("call_id", "request_id", "first_event_seconds",
+             "time_to_first_token_seconds", "generation_after_first_token_seconds", "stream_total_seconds")
+           if diagnostics.get(k) is not None},
         **({"membership_request": diagnostics["membership_request"]} if "membership_request" in diagnostics else {}),
         **({"rejected_hypothesis_evidence": diagnostics["rejected_hypothesis_evidence"]}
            if "rejected_hypothesis_evidence" in diagnostics else {}),

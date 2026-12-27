@@ -292,65 +292,105 @@ def layout_gaps(sheet, outlines):
     return missing
 
 
-def _protect_labels(old, new, readings):
-    # A tighter core must not truncate an attached caption or dimension.
-    initial = b = new["bbox"]
-    for q in readings:
-        if intersection(q, old["bbox"]) == area(q) and intersection(q, initial):
-            b = union((b, q))
-    new["bbox"] = list(b)
-
-
-def improved_sheet(original, proposal, outlines, page):
-    """Accept only a strict physical coverage gain. Never edit either raw answer."""
+def improved_sheet(original, proposal, outlines, page, *, decisions=None):
+    """Recover independently supported views. A retry never owns the whole page."""
     from copy import deepcopy
+    from agents.island_inventory import graphic_refs
 
-    old = set(layout_gaps(original, outlines))
-    remaining = set(layout_gaps(proposal, outlines))
-    if not remaining < old:
+    audit = decisions if decisions is not None else []
+    gaps = set(layout_gaps(original, outlines))
+    bands = {tuple(row["box"]) for row in outlines if row["basis"] == "dimension_band"}
+    if not gaps or original["p"] != proposal["p"]:
         return None
-    # A centred speck is not a recovery. The new envelope must include
-    # the outline, allowing for the exclusive last pixel of a raster box.
-    for b in old - remaining:
+    trial = deepcopy(original)
+    first = trial["islands"]
+    # A merged drawing can only be replaced by a complete set of its parts.
+    owners = {b: [i for i, c in enumerate(first) if inside(center(b), c["core_bbox"])] for b in gaps}
+    groups = defaultdict(list)
+    for gap in sorted(gaps):
+        hits = owners[gap]
+        key = ("split", hits[0]) if len(hits) == 1 else ("gap", gap)
+        groups[key].append(gap)
+
+    matches = defaultdict(list)
+    for index, card in enumerate(proposal["islands"]):
+        core, box = card["core_bbox"], card["bbox"]
+        if intersection(core, box) != area(core) or role(card) == "Document Context":
+            audit.append(dict(index=index, reason="invalid_core_or_context"))
+            continue
+        hits = [b for b in gaps if inside(center(b), core)]
+        # A dimension strip can belong to the same view as its printed outline.
+        if len(hits) > 1 and any(b not in bands for b in hits):
+            hits = [b for b in hits if b not in bands]
+        if len(hits) != 1:
+            audit.append(dict(index=index, reason="unrelated" if not hits else "spans_separate_gaps"))
+            continue
+        b = hits[0]
         interior = (b[0], b[1], b[2]-1, b[3]-1)
-        if not any(_fits(b, v["core_bbox"]) and intersection(interior, v["bbox"]) == area(interior)
-                   for v in proposal["islands"]):
-            return None
-    trial = deepcopy(proposal)
-    after = trial["islands"]
-    if any(intersection(v["core_bbox"], v["bbox"]) != area(v["core_bbox"]) for v in after):
+        if intersection(box, interior) != area(interior):
+            audit.append(dict(index=index, reason="incomplete_outline"))
+            continue
+        # A centre inside a broad background or tiny artefact is insufficient.
+        if not _fits(b, core) and not any(
+            _fits(row["box"], core) and inside(center(b), row["box"])
+            for row in page.get("cr", {}).values()
+        ):
+            audit.append(dict(index=index, reason="unsupported_position"))
+            continue
+        matches[b].append((index, card))
+
+    labels = [r["box"] for r in page["ev"] if r.get("box")]
+    current = gaps
+    for (kind, owner), group in groups.items():
+        if not current.intersection(group):
+            audit.append(dict(outlines=group, reason="covered_by_recovered_view"))
+            continue
+        row = dict(outlines=group, accepted=False)
+        audit.append(row)
+        if any(len(matches[b]) != 1 or len(owners[b]) > 1 for b in group):
+            row["reason"] = "unmatched_or_ambiguous"
+            continue
+        additions = [deepcopy(matches[b][0][1]) for b in group]
+        row["indices"] = [matches[b][0][0] for b in group]
+        removed = []
+        if kind == "split":
+            if len(group) < 2 or role(first[owner]) == "Document Context":
+                row["reason"] = "unconfirmed_split"
+                continue
+            removed = [first[owner]]
+        else:
+            # Only extend a displaced view if the old drawing fits inside
+            # the proposed core. A nearby unrelated drawing stays untouched.
+            core = additions[0]["core_bbox"]
+            overlap = [v for v in trial["islands"] if inside(center(v["core_bbox"]), core)]
+            if overlap:
+                if len(overlap) != 1 or role(overlap[0]) == "Document Context" or not (
+                    intersection(core, overlap[0]["core_bbox"]) == area(overlap[0]["core_bbox"])
+                ):
+                    row["reason"] = "would_absorb_existing_view"
+                    continue
+                removed = overlap
+                additions[0]["bbox"] = list(union([overlap[0]["bbox"], additions[0]["bbox"]]))
+        retained = [v for v in trial["islands"] if all(v is not u for u in removed)]
+        if any(_fits(v["core_bbox"], c["core_bbox"]) for v in retained for c in additions):
+            row["reason"] = "duplicate_core"
+            continue
+        candidate = dict(trial, islands=retained + additions)
+        if any(any(intersection(v["bbox"], q) == area(q) for v in removed)
+               and not any(intersection(v["bbox"], q) == area(q) for v in candidate["islands"])
+               for q in labels):
+            row["reason"] = "would_lose_reading"
+            continue
+        remaining = set(layout_gaps(candidate, outlines))
+        if not remaining < current or remaining.intersection(group):
+            row["reason"] = "no_local_gain"
+            continue
+        row.update(accepted=True, reason="split" if kind == "split" else "extended" if removed else "added")
+        current = remaining
+        trial = candidate
+    if current == gaps:
         return None
-
-    # Distinct existing depictions and document context need distinct successors.
-    # One merged core can be replaced by its independently supported components.
-    free = set(range(len(after)))
-    labels = [r["box"] for r in page["ev"] if r["box"]]
-    for view in sorted(original["islands"], key=lambda v: area(v["core_bbox"])):
-        core = view["core_bbox"]
-        candidates = [i for i in free if _fits(core, after[i]["core_bbox"])
-                      and (role(view) != "Document Context" or view["t"] == after[i]["t"])
-                      and not (role(view) == "Product View" and role(after[i]) == "Document Context")]
-        if candidates:
-            i = min(candidates, key=lambda i: abs(area(after[i]["core_bbox"])-area(core)))
-            free.remove(i)
-            _protect_labels(view, after[i], labels)
-            continue
-        split = [q for q in old if inside(center(q), core)]
-        if role(view) == "Document Context" or len(split) < 2:
-            return None
-        if any(not any(_fits(q, c["core_bbox"]) for c in after) for q in split):
-            return None
-
-    # Preserve a complete local label if the corresponding core became
-    # tighter. A former merged view cannot donate labels across a split.
-    for q in labels:
-        if any(intersection(v["bbox"], q) == area(q) for v in after):
-            continue
-        previous = [v for v in original["islands"] if intersection(v["bbox"], q) == area(q)]
-        if not previous:
-            continue
-        successors = [v for v in after if any(_fits(v["core_bbox"], u["core_bbox"]) for u in previous)]
-        if len(successors) != 1:
-            return None
-        successors[0]["bbox"] = list(union((successors[0]["bbox"], q)))
+    if "cr" in page:
+        claimed = {ref for v in trial["islands"] for ref in graphic_refs(v, page)}
+        trial["excluded"] = [r for r in trial["excluded"] if r["region_id"] not in claimed]
     return trial

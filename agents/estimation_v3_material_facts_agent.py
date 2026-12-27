@@ -6,6 +6,8 @@ Engine. It deliberately has no labor, machinery, price or overhead behavior.
 
 from __future__ import annotations
 
+from observability import model_calls
+import anthropic
 import base64
 from datetime import UTC, datetime
 import json
@@ -42,6 +44,7 @@ MAX_OUTPUT_TOKENS = 8_000
 TIMEOUT_SECONDS = 90.0
 
 
+@model_calls.operation("calculation.request")
 def _create_message_with_hard_timeout(
     client: anthropic.Anthropic,
     *,
@@ -63,10 +66,15 @@ def _create_message_with_hard_timeout(
         except BaseException as exc:
             failure.append(exc)
 
-    request_thread = Thread(target=invoke, name="estimation-v3-material-facts", daemon=True)
+    from threading import Event
+    deadline = Event()
+    model_calls.bind(_deadline=deadline, limit_s=timeout_seconds)
+    request_thread = Thread(target=model_calls.inherit(invoke), name="estimation-v3-material-facts", daemon=True)
     request_thread.start()
     request_thread.join(timeout=max(0.0, timeout_seconds))
     if request_thread.is_alive():
+        deadline.set()
+        model_calls.event("deadline", error=True, limit_s=timeout_seconds)
         raise RuntimeError(
             f"Estimation material-facts request exceeded the {timeout_seconds:.0f}-second limit. "
             "Try the estimate again."

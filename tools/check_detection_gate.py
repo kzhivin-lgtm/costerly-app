@@ -88,7 +88,7 @@ LINKS = {
     "agents/island_discovery.py#review": {
         "model_frames", "model_input", "model_image", "project_sheet", "review_crop",
         "inspect_sheet", "zones", "text_scope", "plan", "request_batches", "apply_checks", "refine",
-        "finish_additions", "covered", "envelope_coverage", "reply_sheet", "unresolved_labels", "protect_edges", "layout_gaps"
+        "finish_additions", "merge_duplicates", "covered", "envelope_coverage", "reply_sheet", "unresolved_labels", "protect_edges", "layout_gaps"
     },
     "agents/detection_coverage.py#primary_inputs": {"select_working_evidence"},
     "agents/document_identity.py#run_document_identity_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
@@ -222,7 +222,7 @@ def verify(current, previous=None, read=component):
     errors = [*missing_links(read), *island_contract_errors(read)]
     blocks = current["blocks"]
     if (
-        current.get("detection") != "13.4.3"
+        current.get("detection") != "13.4.4"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

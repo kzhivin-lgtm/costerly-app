@@ -1,4 +1,5 @@
 """Run Membership from the verified inventory of a single RFQ."""
+from observability import model_calls
 from agents.detection_version import DETECTION_1117
 from agents.detection_local_context import local_lines
 from agents.schemas.detection_registry_schema import requires_technical_attachment
@@ -440,6 +441,7 @@ def improve_local_crops(request, pdf_bytes, ocr, usage, page_number):
 ITEM_REVIEW_BUDGETS = (4096, 8192)
 
 
+@model_calls.operation("membership.item")
 def read_item_views(request, images, handoff, pages, schema, record_call):
     """Only retry an incomplete generation. Never parse partial evidence."""
     from anthropic import APIError
@@ -447,6 +449,7 @@ def read_item_views(request, images, handoff, pages, schema, record_call):
     from observability.runtime import MembershipRequestRejected
 
     for attempt, budget in enumerate(ITEM_REVIEW_BUDGETS, start=1):
+        model_calls.bind(attempt=attempt, pages=pages)
         try:
             response, diagnostics = adapter.create_claude_message_streamed(
                 adapter.get_anthropic_client(), model=request["model"], max_tokens=budget, temperature=0,
@@ -757,6 +760,7 @@ def preserves_components(before, after, blocked):
             and not any(a in new and b in new and old[a] != old[b] and new[a] == new[b] for a,b in blocked))
 
 
+@model_calls.operation("membership_pipeline")
 def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_callback):
     """Use current-run replies for deterministic recompilation only."""
     timings = {"recompilations": [], "crop_seconds": 0.0}
@@ -777,8 +781,11 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
         canonical_ids.update(zip(raw_ids, (g["group_id"] for g in normalized["visual_groups"]), strict=True))
         return normalized
 
+    @model_calls.operation("membership")
     def observe(client, **request):
         stage = kind_of(request)
+        fields = request.get("output_config", {}).get("format", {}).get("schema", {}).get("properties", {})
+        model_calls.bind(stage="island_verification" if "checks" in fields else stage)
         prepared = request
         if stage == "membership" and not is_technical_request(request):
             prepared = primary_request(request, views=structured["views"], conflict_matrix=structured["matrix"])
@@ -920,6 +927,7 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
                                               for field in coverage.FIELDS)
     receipt = {}
     coverage_pairs = set()
+    @model_calls.operation("membership.focused")
     def review(page, questions, usage):
         pages = {page}
         marked = {view for pair in questions for view in pair}
@@ -965,6 +973,7 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
         try:
             improve_local_crops(prepared, file_bytes, ocr_package, usage, page)
             step = "request_or_response_validation"
+            model_calls.bind(pages=sorted(pages))
             response, diagnostics = adapter.create_claude_message_streamed(adapter.get_anthropic_client(), **prepared)
             step = "record_response"
             content = prepared["messages"][0]["content"]
@@ -986,6 +995,7 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
             hypotheses = candidate_hypotheses({"same_page_witnesses": positive}, pages, views, requested)
             return normalize_local_membership_hypotheses(hypotheses, marked, review_aliases)
         except (RuntimeError, ValueError, KeyError, OSError, adapter.anthropic.APIError) as exc:
+            model_calls.event("membership_rejected", error=True, step=step, **model_calls.failure(exc))
             failure = {"stage": "focused_pair_review", "step": step, "pages": [page],
                        "pairs": sorted(questions), "error_type": type(exc).__name__,
                        "error": str(exc)[:240], "request_sha256": request_hash(prepared)}
@@ -1090,7 +1100,7 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
                     replies = [read_batch(batches[0])]
                 else:
                     with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
-                        replies = list(pool.map(read_batch, batches))
+                        replies = list(pool.map(model_calls.inherit(read_batch), batches))
 
                 def apply_proposals(enriched, targets, pending, pages):
                     nonlocal final, components, intermediate_usage
@@ -1152,7 +1162,7 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
                 for start in range(0, len(pairs), FOCUSED_LIMIT):
                     jobs.append((page, {pair: questions[pair] for pair in pairs[start:start+FOCUSED_LIMIT]}))
             with ThreadPoolExecutor(max_workers=BATCH_SIZE) as pool:
-                local = list(pool.map(review_local, jobs))
+                local = list(pool.map(model_calls.inherit(review_local), jobs))
             negatives = {tuple(sorted(canonical_ids[v] for v in row["views"])) for row in focused_decisions
                          if row.get("status") == "answered" and row.get("verdict") in {"different", "reference"}}
             facts = []

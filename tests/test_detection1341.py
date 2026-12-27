@@ -153,11 +153,14 @@ def test_recovery_protects_existing_drawings_and_context():
     page = dict(size=(400,300), ev=[], vectors=[])
     outlines = page_outlines(page, drawing(*boxes))
     assert len(outlines) == 4
-    assert improved_sheet(old, new, outlines, page) is None
+    expected = sheet(*old["islands"], *new["islands"][1:])
+    # A retry can omit the heading, the first drawing, or both. The initial
+    # cards survive in their original order in every case.
+    assert improved_sheet(old, new, outlines, page) == expected
     new["islands"].append(old["islands"][-1])
-    assert improved_sheet(old, new, outlines, page) == new
+    assert improved_sheet(old, new, outlines, page) == expected
     new["islands"].pop(0)
-    assert improved_sheet(old, new, outlines, page) is None
+    assert improved_sheet(old, new, outlines, page) == expected
 
 
 def test_missing_measured_paths_do_not_require_provider_boxes():
@@ -175,7 +178,7 @@ def test_missing_measured_paths_do_not_require_provider_boxes():
     old = sheet(card(b=(300,80,700,200)), card(b=(300,330,700,450)))
     new = sheet(card(b=(310,92,680,186)), card(b=(310,342,680,434)),
                 *(card("side_elevation", b=b) for b in boxes))
-    assert improved_sheet(old, new, measured, page) == new
+    assert improved_sheet(old, new, measured, page) == sheet(*old["islands"], *new["islands"][2:])
     assert improved_sheet(old, sheet(card(b=(60,60,730,490))), measured, page) is None
 
 
@@ -186,7 +189,7 @@ def test_recovery_preserves_reading_extents_without_changing_raw_reply():
     trial = sheet(card(b=a, bbox=[25,35,112,134]), card(b=b))
     saved = deepcopy(trial)
     result = improved_sheet(original,trial,[dict(box=list(b),basis="measured_path")],page)
-    assert result["islands"][0]["bbox"] == [25,35,112,150]
+    assert result["islands"][0] == original["islands"][0]
     assert result["islands"][0]["core_bbox"] == list(a)
     assert trial == saved
     trial["islands"][1] = card(b=(199,79,201,81))

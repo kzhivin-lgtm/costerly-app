@@ -7,6 +7,7 @@ package, and every source page must be accounted for in its response.
 
 from __future__ import annotations
 
+from observability import model_calls
 import base64
 from datetime import UTC, datetime
 import json
@@ -68,6 +69,7 @@ class RequestDeadlineExceeded(RuntimeError):
     """The application stopped waiting while the provider thread was still active."""
 
 
+@model_calls.operation("calculation.request")
 def _create_message_with_hard_timeout(client: Any, *, timeout_seconds: float, **kwargs: Any) -> Any:
     """Bound every V4.1 cloud request without sharing V3's call binding."""
     result: list[Any] = []
@@ -79,10 +81,15 @@ def _create_message_with_hard_timeout(client: Any, *, timeout_seconds: float, **
         except BaseException as exc:
             failure.append(exc)
 
-    request_thread = Thread(target=invoke, name="estimation-v4-1-material-facts", daemon=True)
+    from threading import Event
+    deadline = Event()
+    model_calls.bind(_deadline=deadline, limit_s=timeout_seconds)
+    request_thread = Thread(target=model_calls.inherit(invoke), name="estimation-v4-1-material-facts", daemon=True)
     request_thread.start()
     request_thread.join(timeout=max(0.0, timeout_seconds))
     if request_thread.is_alive():
+        deadline.set()
+        model_calls.event("deadline", error=True, limit_s=timeout_seconds)
         raise RequestDeadlineExceeded(f"Estimation V4.1 material-facts request exceeded the {timeout_seconds:.0f}-second limit.")
     if failure:
         raise failure[0]

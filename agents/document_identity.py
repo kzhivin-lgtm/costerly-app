@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from observability import model_calls
 import base64
 import html
 import json
@@ -888,6 +889,7 @@ def _document_input(package, overviews=None):
     return payload
 
 
+@model_calls.operation("document_identity")
 def run_document_identity_call(*, page_images: list[bytes], ocr_package=None, file_bytes=b"", file_name="",
                                call_audit: dict | None = None) -> dict[str, Any]:
     """Extract document-level roles after object boundaries are locked."""

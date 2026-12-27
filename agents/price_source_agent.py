@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from observability import model_calls
 import json
 from pathlib import Path
 from typing import Any, Callable
@@ -292,6 +293,7 @@ def _mark_unverified_source_table_rows_for_review(
         )
 
 
+@model_calls.operation("price_source.recheck")
 def _run_price_source_arithmetic_recheck(
     *,
     company_id: str,
@@ -421,6 +423,7 @@ def _run_price_source_arithmetic_recheck(
     return rows if isinstance(rows, list) else [], usage_event
 
 
+@model_calls.operation("price_source")
 def run_price_source_agent(
     *,
     company_id: str,

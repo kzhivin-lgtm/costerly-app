@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from observability import model_calls
 from collections.abc import Iterable
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -653,6 +654,7 @@ def _initial_pdf_page_count(*, file_name: str, file_bytes: bytes) -> int | None:
         return None
 
 
+@model_calls.operation("detection")
 def process_uploaded_rfq(
     *,
     file_name: str,
@@ -762,6 +764,7 @@ def process_uploaded_rfq(
         file_name=file_name, file_bytes=file_bytes,
     )
     comparison = OCRComparison.for_document(file_bytes, company_id, file_name, initial_page_count, client)
+    model_calls.bind(rfq_run_id=getattr(comparison, "run_id", None))
     render_start = time.perf_counter()
     if use_page_images:
         emit_progress("Preparing document pages", initial_page_count)
@@ -780,6 +783,7 @@ def process_uploaded_rfq(
             status="error" if ocr_package.get("status") == "failed" else "ok",
             duration_ms=1000 * float(ocr_package.get("processing_seconds") or 0),
             metadata={
+                "rfq_run_id": getattr(comparison, "run_id", None),
                 "page_count": initial_page_count or (ocr_package.get("ocr_delivery") or {}).get("page_count"),
                 "ocr_page_count": len(ocr_package.get("pages") or []),
             },
@@ -918,6 +922,7 @@ def process_uploaded_rfq(
                 for key in ("view_ocr", "annotation_bindings")
             }
     run_id = detection_result["rfq_run"]["run_id"]
+    model_calls.bind(rfq_run_id=run_id)
 
     # Build source memory for this cycle only, after the server issues its run ID.
     from hashlib import sha256
@@ -961,7 +966,7 @@ def process_uploaded_rfq(
         )
     if locked_objects is not None:
         naming_future = _NAMING_EXECUTOR.submit(
-            _run_deferred_naming,
+            model_calls.inherit(_run_deferred_naming),
             client=client,
             detected_objects=deepcopy(detection_result["detected_objects"]),
             locked_objects=locked_objects,
@@ -976,7 +981,7 @@ def process_uploaded_rfq(
             provisional_project_name=str(detection_result["rfq_run"].get("project_name") or ""),
         )
     document_identity_future = _NAMING_EXECUTOR.submit(
-        _run_deferred_document_identity,
+        model_calls.inherit(_run_deferred_document_identity),
         client=client,
         company_id=company_id,
         run_id=run_id,

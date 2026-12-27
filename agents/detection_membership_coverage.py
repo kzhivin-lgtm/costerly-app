@@ -1,4 +1,5 @@
 """Accounting for every technical view without inferring ownership from omissions."""
+from observability import model_calls
 from agents.detection_version import DETECTION_1117
 from collections import Counter
 from copy import deepcopy
@@ -231,7 +232,9 @@ def recovery_request(request, pairs, views, canonical, components, target):
     return prepared, scope, sorted(pages)
 
 
+@model_calls.operation("membership.coverage")
 def read_once(adapter, request, pages, calls, receipt):
+    model_calls.bind(pages=pages)
     with adapter.get_anthropic_client().with_options(max_retries=0) as client:
         response, timing = adapter.create_claude_message_streamed(client, **request)
     content = request["messages"][0]["content"]

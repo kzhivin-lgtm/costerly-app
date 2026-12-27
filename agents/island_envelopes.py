@@ -303,6 +303,19 @@ def _caption_choices(cards, band, unit, gaps, scale, scales):
     return sorted((min(s for s, j in scores if i == j), i) for i in {j for _, j in scores})
 
 
+def _nested_dimension(part, whole):
+    """A clipped OCR row may repeat a numeric subsequence of a longer label."""
+    q, outer = part["box"], whole["box"]
+    if q == outer or intersection(q, outer) < .95 * area(q):
+        return False
+    def tokens(row):
+        return re.findall(r"\d+|[^\d\s,;]", row["text"].casefold())
+    child, parent = tokens(part), tokens(whole)
+    n = len(child)
+    return (0 < n < len(parent) and any(t.isdigit() for t in child)
+            and any(parent[i:i+n] == child for i in range(len(parent)-n+1)))
+
+
 def finish_dimensions(cards, page, windows, gaps, *, ink=None, labels=None, reserved=()):
     """Grow eligible sides repeatedly. A new paper gap is measured for every step."""
     if not windows:
@@ -326,10 +339,11 @@ def finish_dimensions(cards, page, windows, gaps, *, ink=None, labels=None, rese
         core = cards[i]["core_bbox"]
         protected = [c["core_bbox"] for j, c in enumerate(cards) if i != j] + list(gaps)
         b = original[i]
-        pending = [r["box"] for r in numbers if not window or inside(center(r["box"]), window)]
+        pending = [r for r in numbers if not window or inside(center(r["box"]), window)]
         while pending:
             adjacent = []
-            for q in pending:
+            for row in pending:
+                q = row["box"]
                 if not any(
                     core[1 - k] <= center(q)[1 - k] <= core[3 - k] and _touches(ink, b, q, k) for k in (0, 1)
                 ):
@@ -338,28 +352,33 @@ def finish_dimensions(cards, page, windows, gaps, *, ink=None, labels=None, rese
                     j != i and _distance(q, t, 0) + _distance(q, t, 1) <= GAP for j, t in enumerate(original)
                 ):
                     continue
-                adjacent.append(q)
+                adjacent.append(row)
             if not adjacent:
                 break
             # Test each requested change independently. A blocked side
             # must not veto a valid chain on another side.
             prior = b
-            for q in sorted(adjacent, key=lambda rect: sum(_distance(prior, rect, k) for k in (0, 1))):
+            nearby = {tuple(row["box"]) for row in adjacent}
+            for row in sorted(adjacent, key=lambda r: sum(_distance(prior, r["box"], k) for k in (0, 1))):
+                q = row["box"]
                 new = list(union([b, q]))
                 if new == b or _crosses(b, new, protected):
                     continue
                 if any(
                     not inside(center(r["box"]), b)
                     and inside(center(r["box"]), new)
-                    and r["box"] not in adjacent
+                    and tuple(r["box"]) not in nearby
                     and not any(inside(center(r["box"]), band) for band in reserved)
+                    and not any(_nested_dimension(r, chain) and
+                                intersection(new, chain["box"]) == area(chain["box"])
+                                for chain in adjacent)
                     for r in free
                 ):
                     continue
                 b = new
             if prior == b:
                 break
-            pending = [q for q in pending if intersection(b, q) < area(q)]
+            pending = [r for r in pending if intersection(b, r["box"]) < area(r["box"])]
         if b != original[i]:
             cards[i]["bbox"] = b
             repairs.append(dict(index=i, reason="dimension_edge", before=original[i], after=b))

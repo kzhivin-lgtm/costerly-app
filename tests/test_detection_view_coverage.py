@@ -30,7 +30,9 @@ def test_every_candidate_has_an_unambiguous_disposition(monkeypatch,flaw,expecte
                    regions=[region("A",[22,22,90,90])])
     assert report["candidate_issues"][0]["reason"] == expected
     assert len(report["calls"]) == 1 and not report["delivery_errors"]
-    assert len(report["verification_calls"]) == int(flaw != "duplicate")
+    assert len(report["verification_calls"]) == int(flaw == "foreign")
+    if flaw == "both":
+        assert not report["targets"] and any(r.get("reason") == "embedded_graphic" for r in report["repairs"])
     assert len(report["islands"]) == 1 and not report["review_pages"]
     assert len(report["sheets"][0]["excluded"]) == int(flaw != "both")
 

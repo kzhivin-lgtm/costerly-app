@@ -184,6 +184,38 @@ def _distinct_cards(cards):
     return fixes
 
 
+def merge_duplicates(cards, page, protected=()):
+    """Consolidate only corroborated same-page copies after geometry changes."""
+    if len(cards) < 2:
+        return []
+    locate(cards, page)
+    kept, fixes = [], []
+    for i, v in enumerate(cards):
+        match = next((j for j, u in enumerate(kept)
+                      if (v["ev"] or v["cr"]) and id(u) not in protected and id(v) not in protected
+                      and u["t"] == v["t"] and set(u.get("mods", ())) == set(v.get("mods", ()))
+                      and u["ev"] == v["ev"] and u["cr"] == v["cr"]
+                      and all(iou(u[k], v[k]) >= .95 for k in ("core_bbox", "bbox"))), None)
+        if match is None:
+            kept.append(v)
+            continue
+        first = kept[match]
+        box = list(union([first["bbox"], v["bbox"]]))
+        # A rectangular union must not introduce a previously unrelated label.
+        if any(r["box"] and inside(center(r["box"]), box) and r["id"] not in v["ev"]
+               for r in page["ev"]):
+            kept.append(v)
+            continue
+        fixes.append(dict(reason="same_content_duplicate", index=i, kept=match,
+                          before=[first["bbox"], v["bbox"]], after=box))
+        first["bbox"] = box
+        first["core_bbox"] = list(union([first["core_bbox"], v["core_bbox"]]))
+    if fixes:
+        cards[:] = kept
+        locate(cards, page)
+    return fixes
+
+
 def _finish_label_edges(cards, ev, gaps):
     """Extend just the envelope for a single unambiguous crossing. Never pull in new evidence."""
     repairs = []
@@ -404,6 +436,7 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
     repairs = _distinct_cards(cards)
     repairs.extend(refine(cards, page, ink, segments, gray, merged=merged, note_frames=notes))
     merged_ids = {id(cards[i]) for i in merged}
+    repairs.extend(merge_duplicates(cards, page, merged_ids))
 
     def issue(reason, b, indices=(), refs=()):
         assert reason in REASONS
@@ -441,6 +474,9 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
         if ref in claimed:
             if issues is not None:
                 issues.append(dict(p=page["p"], cr=ref, reason="covered_and_excluded"))
+            if covered(candidates[ref], cards):
+                repairs.append(dict(reason="embedded_graphic", refs=[ref]))
+                continue
             disputed.add(ref)
         else:
             kept.append(row)
@@ -586,6 +622,8 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
     # A number already covered by a local conflict must not trigger a second
     # verification of the entire background image.
     for ref in sorted(claimed):
+        if covered(candidates[ref], cards):
+            continue
         container = _covered_container(page["cr"][ref], cards, ink, signals)
         if container is False or (ref in disputed and container is None):
             issue("missing", candidates[ref], refs=[ref])
@@ -594,6 +632,8 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
     signals = _resolve_candidates(sheet, page, signals, gaps, notes, repairs)
     signals = _one_gap(signals, gaps)
     for b in notes:
+        if covered(b, cards):
+            continue
         if not any(reason == "missing" and intersection(b, rect) == area(b)
                    for reason, rect, _, _ in signals):
             issue("missing", b)
@@ -700,6 +740,11 @@ def checked_patch(answer, target, page, frames, outside):
         removed.add(index)
     patch = deepcopy(answer["patch"])
     local = dict(page, cr={k: page["cr"][k] for k in target["cr"]}, ev=target["evidence"])
+    patch["excluded"] = [
+        row for row in patch["excluded"]
+        if row["region_id"] not in local["cr"]
+        or not covered(local["cr"][row["region_id"]]["box"], patch["islands"])
+    ]
     validate(patch, local, frames, correction=True)
     after = patch["islands"]
     retained = [v for i, v in enumerate(before, 1) if i not in removed]

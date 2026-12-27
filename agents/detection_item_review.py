@@ -1,4 +1,5 @@
 """Resolve split packages using the author's item-number field and local view evidence."""
+from observability import model_calls
 from agents.detection_version import DETECTION_1117
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -430,6 +431,7 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
     fields = verified_fields(readings, marks)
     crop_frames = indexed_crops(usage)
 
+    @model_calls.operation("membership.item_review")
     def visual(job):
         mark, sheets, members, options = job
         record = {"mark":mark, "pages":sorted(sheets)}
@@ -483,6 +485,7 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
         try:
             answer, receipt = call(images, handoff, sorted(sheets), schema)
         except (RuntimeError, ValueError, KeyError, OSError) as exc:
+            model_calls.event("item_rejected", error=True, **model_calls.failure(exc))
             return [], {**record,"status":"failed","error":type(exc).__name__}
         record.update(receipt)
         disputed = [r for r in answer if isinstance(r,dict) and r.get("view") in facts
@@ -513,6 +516,7 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
                           and len(replacements[r["view"]])==1 else r for r in answer]
                 record["caption_recheck"] = {**second,"views":sorted(selected)}
             except (RuntimeError, ValueError, KeyError, OSError) as exc:
+                model_calls.event("caption_rejected", error=True, **model_calls.failure(exc))
                 record["caption_recheck"] = {"status":"failed","error":type(exc).__name__}
         decisions = defaultdict(list)
         for row in answer:
@@ -559,12 +563,12 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
 
     if DETECTION_1117:
         with ThreadPoolExecutor(max_workers=min(2,len(queue))) as pool:
-            for added, record in pool.map(visual,queue[:MAX_REVIEWS]):
+            for added, record in pool.map(model_calls.inherit(visual),queue[:MAX_REVIEWS]):
                 edges.extend(added)
                 audits.append(record)
     else:
         with ThreadPoolExecutor(max_workers=min(2,len(queue))) as pool:
-            for added, record in pool.map(visual,queue[:MAX_REVIEWS]):
+            for added, record in pool.map(model_calls.inherit(visual),queue[:MAX_REVIEWS]):
                 edges.extend(added)
                 audits.append(record)
     audits.extend({"mark":m,"pages":sorted(s),"status":"deferred"} for m,s,_,_ in queue[MAX_REVIEWS:])

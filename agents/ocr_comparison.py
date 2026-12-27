@@ -15,6 +15,7 @@ from uuid import uuid4
 import httpx
 from PIL import Image
 
+from observability import model_calls
 from agents import google_vision_ocr as vision
 from agents.ocr_adapter import get_mistral_ocr_model, get_secret, ocr_page_dimensions, run_mistral_ocr
 from agents.ocr_contract import OCR_PROFILE_VIEW
@@ -141,6 +142,12 @@ class OCRComparison:
             meta["ledger_error"] = _error_code(exc)
             print(f"[OCR comparison] {self.run_id} page {number} ledger: {meta['ledger_error']}")
         meta["ledger_seconds"] = round(monotonic() - ledger_started, 5)
+        if not ok or "ledger_error" in meta:
+            model_calls.event("ocr_error", error=True, rfq_run_id=self.run_id, model=model,
+                              provider_error=meta.get("error"),
+                              **{k: meta[k] for k in ("provider", "stage", "page_number", "attempt",
+                                 "queue_seconds", "api_seconds", "failed_tiles", "storage_error",
+                                 "ledger_error", "provider_status") if k in meta})
         return meta, readings
 
     def submit_page(self, number, data):

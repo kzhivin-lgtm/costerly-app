@@ -1,5 +1,6 @@
 """One Discovery workflow including local verification and bounded transport retries."""
 
+from observability import model_calls
 import base64
 import json
 from collections import defaultdict
@@ -20,7 +21,7 @@ from agents.detection_coordinates import (
 )
 from agents.detection_page_fusion import center, inside
 from agents.island_checks import (
-    apply_checks, inspect_sheet,
+    apply_checks, inspect_sheet, merge_duplicates,
     linework, page_layers, text_scope, unresolved_labels, zones,
 )
 from agents.island_geometry import finish_additions, protect_edges, refine
@@ -208,9 +209,13 @@ def unique_fields(pairs):
     return value
 
 
+@model_calls.operation("discovery")
 def send(batch, stream, report, *, verify=False, units=False, attempt=1):
     from agents import anthropic_adapter as adapter
 
+    model_calls.bind(stage="island_verification" if verify else "discovery",
+                     pages=sorted({row["p"] for row in batch}), attempt=attempt,
+                     zones=[row["z"] for row in batch] if verify else [])
     prompt = contract(verify, units)[0]
     schema = response_schema(batch, verify=verify, units=units)
     content = []
@@ -292,7 +297,6 @@ def page_inputs(pages, images, maps):
 def request_batches(batches, stream, units, report, stage=None, *, verify=False, attempt=1):
     """Send independent requests in pairs. Only the coordinator accepts results."""
     from concurrent.futures import ThreadPoolExecutor
-    from contextvars import copy_context
 
     receipts = "verification_calls" if verify else "calls"
     if len(batches) == 1 and not verify:
@@ -309,7 +313,7 @@ def request_batches(batches, stream, units, report, stage=None, *, verify=False,
                     stage(f"Discovery batch {i}")
                 local = {receipts: []}
                 future = pool.submit(
-                    copy_context().run, send, batch, stream, local,
+                    model_calls.inherit(send), batch, stream, local,
                     units=units, verify=verify, attempt=attempt,
                 )
                 pending.append((batch, future, local))
@@ -319,6 +323,10 @@ def request_batches(batches, stream, units, report, stage=None, *, verify=False,
                     response = future.result()
                 except Exception as exc:
                     response = exc
+                    report.setdefault("call_failures", []).append({
+                        "stage": receipts, "attempt": attempt, "pages": sorted({j["p"] for j in batch}),
+                        "zones": [j["z"] for j in batch] if verify else [], **model_calls.failure(exc),
+                    })
                 report[receipts].extend(local[receipts])
                 if local.get("started"):
                     report["started"] = min(report.get("started") or local["started"], local["started"])
@@ -354,6 +362,21 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
                         and row["p"] in requested
                     ):
                         p = row["p"]
+                        if recovery and isinstance(row.get("islands"), list):
+                            # Validate each proposed addition separately, still enforcing
+                            # the full transport and document schema on the enclosing sheet.
+                            cards = []
+                            for index, view in enumerate(row["islands"]):
+                                item = dict(p=p, islands=[view], excluded=[])
+                                try:
+                                    validator.validate(dict(data, sheets=[item]))
+                                    validate(project_sheet(item, maps, to_page=True), pages[p], frames)
+                                except (ValueError, ValidationError) as exc:
+                                    layout[p].setdefault("invalid_islands", []).append(
+                                        dict(index=index, reason=type(exc).__name__))
+                                else:
+                                    cards.append(view)
+                            row["islands"] = cards
                         candidate_issues[p].extend(reconcile_candidates(row, pages[p]))
             invalid = set()
             for exc in validator.iter_errors(data):
@@ -390,6 +413,7 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
             elif str(exc) == "foreign sheet":
                 issue["error"] = "foreign sheet"
             errors.append(issue)
+            model_calls.event("discovery_rejected", error=True, pages=requested, attempt=attempt, **model_calls.failure(exc))
             if attempt > 1:
                 raise ValueError("Invalid Discovery answer on a repeated page") from exc
         else:
@@ -457,12 +481,14 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
                 audit["error"] = type(exc).__name__
                 continue
             audit["repeat_gaps"] = layout_gaps(candidate, outlines)
-            replacement = improved_sheet(result[p], candidate, outlines, pages[p])
+            audit["repeat"] = reply_sheet(candidate)
+            audit["decisions"] = []
+            replacement = improved_sheet(result[p], candidate, outlines, pages[p], decisions=audit["decisions"])
             if replacement is not None:
                 result[p] = replacement
-                report["candidate_issues"] = [e for e in report["candidate_issues"] if e["p"] != p] + issues
+                report["candidate_issues"].extend(issues)
                 audit["accepted"] = True
-                audit["uncovered"] = audit["repeat_gaps"]
+                audit["uncovered"] = layout_gaps(replacement, outlines)
     if set(result) != set(pages):
         raise ValueError("Incomplete Discovery coverage")
     return [result[n] for n in sorted(result)]
@@ -617,6 +643,9 @@ def review(sheets, pages, images, frames, stream, report, stage):
                     [answers[z["z"]] for z in local if z["z"] in answers], failures,
                 )
         failed = {f["z"]: f["reason"] for f in failures}
+        model_calls.event("verification_decision", attempt=attempt, error=bool(failed),
+                          requested=len(pending), accepted=sum(j["z"] in answers and j["z"] not in failed for j in pending),
+                          failed_zones=sorted(failed), remaining=len(failed))
         for key in failed:
             answers.pop(key, None)
         if attempt == 1:
@@ -650,6 +679,7 @@ def review(sheets, pages, images, frames, stream, report, stage):
                     gaps = layout_gaps(s, report.get("layout_checks", {}).get(p, {}).get("outlines", ()))
                     fixes.extend(finish_additions(changed["islands"], pages[p], windows, gaps, gray < 230))
             fixes.extend(protect_edges(changed["islands"], gray, input_size))
+            fixes.extend(merge_duplicates(changed["islands"], pages[p]))
             report["repairs"].extend(dict(p=p, **fix) for fix in fixes)
             report["missing_readings"] = [
                 r for r in report["missing_readings"] if r["page_number"] != p
@@ -711,5 +741,9 @@ def discover(package, facts, candidates, frames, images, stream, stage, units):
     report["sheets"] = [reply_sheet(s) for s in sheets]
     report["readings"] = {p: page["ev"] for p, page in pages.items()}
     report["candidates"] = {p: page["cr"] for p, page in pages.items()}
+    model_calls.event("island_outcome", error=bool(report["review_pages"]),
+                      islands=len(ids), zones=len(report["targets"]), checked=len(report["checks"]),
+                      failed_zones=len(report["verification_failures"]), review_pages=report["review_pages"],
+                      repairs=len(report["repairs"]), missing_readings=len(report["missing_readings"]))
     payload, coverage = registry_projection(sheets, pages, ids)
     return payload, coverage, report
