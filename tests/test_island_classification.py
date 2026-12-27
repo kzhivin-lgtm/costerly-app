@@ -8,7 +8,7 @@ from PIL import Image, ImageChops
 
 from agents import anthropic_adapter as adapter, compact_json, island_discovery as discovery
 from agents.detection_ordinary_membership import kind_of
-from agents.island_classification import classify_islands, decode, stamp
+from agents.island_classification import classify_islands, crops, decode, stamp
 from agents.island_inventory import pack
 from island_fixture import card, image, mock_response, sheet
 
@@ -62,6 +62,41 @@ def test_reordered_reply_changes_only_type_and_role(monkeypatch):
         data = base64.b64decode(content[2*i+1]["source"]["data"])
         with Image.open(BytesIO(data)) as tile:
             assert tile.height == 132 and tile.crop((0, 100, tile.width, 132)).getextrema()[0][0] < 100
+
+
+def test_margin_captions_follow_the_same_pixel_maps_as_the_core():
+    view = card(b=(45, 35, 90, 70), bbox=[30, 20, 110, 90], p=1)
+    readings = [
+        dict(text="B - B", box=[50, 80, 75, 90]),
+        dict(text="B  -  B", box=[50, 80, 75, 90]),
+        dict(text="מבט צד", box=[32, 30, 38, 64]),
+        dict(text="A-A", box=[40, 65, 60, 75]),  # Crosses the core edge.
+        dict(text="Other view", box=[92, 81, 111, 90]),
+        dict(text="Inside", box=[50, 40, 70, 50]),
+        dict(text="Unplaced", box=None),
+        dict(text="2000", box=[40, 70, 80, 80]),
+        dict(text="noise" * 200, box=[40, 70, 80, 80]),
+    ]
+    pages = {1: dict(size=(200, 100), ev=readings)}
+    source = [image((400, 300))]
+    with_text, = crops({"view": view}, pages, source)
+    plain, = crops({"view": view}, {1: dict(size=(200, 100))}, source)
+    assert with_text["images"] == plain["images"]
+    meta = json.loads(with_text["text"])
+    assert meta.pop("margin_text") == [
+        ["מבט צד", [4, 30, 16, 132]], ["A-A", [20, 135, 60, 165]], ["B - B", [40, 180, 90, 210]],
+    ]
+    assert meta == json.loads(plain["text"])
+    assert meta["core_in_crop"] == [30, 45, 120, 150]
+    assert readings[1]["text"] == "B  -  B"
+
+
+def test_no_margin_text_for_stamps_or_empty_margins():
+    inset = card(t="title_block", b=(35, 35, 70, 70), bbox=[10, 10, 80, 80], p=1)
+    views = {"stamp": inset, "tight": card(p=1)}
+    page = dict(size=(400, 300), ev=[dict(text="Name", box=[22, 22, 64, 32])])
+    for row in crops(views, {1: page}, [image()]):
+        assert "margin_text" not in json.loads(row["text"])
 
 
 def test_strip_never_covers_or_moves_the_smallest_crop():

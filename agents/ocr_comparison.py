@@ -1,7 +1,8 @@
 """Collect page evidence from both OCR providers for this RFQ."""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextvars import ContextVar
+from threading import BoundedSemaphore
 
 ACTIVE_COMPARISON = ContextVar("active_paired_ocr", default=None)
 from datetime import UTC, datetime
@@ -28,6 +29,9 @@ from use_cases.estimation_originals import persist_estimation_original
 PRIMARY = ThreadPoolExecutor(max_workers=2, thread_name_prefix="vision-page")
 MAX_CROP_PAIRS = 4
 REREADS = ThreadPoolExecutor(max_workers=2 * MAX_CROP_PAIRS, thread_name_prefix="ocr-reread")
+CROP_WRITES = ThreadPoolExecutor(max_workers=2 * MAX_CROP_PAIRS, thread_name_prefix="ocr-save")
+# At most one additional wave of raw responses may wait for storage across RFQs.
+WRITE_SLOTS = BoundedSemaphore(4 * MAX_CROP_PAIRS)
 COLLECT = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ocr-comparison")
 GOOGLE_UNIT_USD = 0.0015  # List estimate before the monthly free allowance.
 
@@ -121,7 +125,23 @@ class OCRComparison:
             meta.update(provider_status="failed", error=_error_code(exc))
         meta["api_seconds"] = round(monotonic() - start, 3)
         meta["finished_at"] = datetime.now(UTC).isoformat()
+        if stage == "crop":
+            queued = monotonic()
+            WRITE_SLOTS.acquire()
+            try:
+                saved = CROP_WRITES.submit(self._save_response, meta, model, response, cost, queued)
+            except BaseException:
+                WRITE_SLOTS.release()
+                raise
+            saved.add_done_callback(lambda _: WRITE_SLOTS.release())
+            return saved, readings
+        return self._save_response(meta, model, response, cost), readings
+
+    def _save_response(self, meta, model, response, cost, queued=None):
+        stage, provider, number = meta["stage"], meta["provider"], meta["page_number"]
         store_started = monotonic()
+        if queued is not None:
+            meta["write_queue_seconds"] = round(store_started - queued, 5)
         if response is not None:
             try:
                 blob = gzip.compress(json.dumps(response, ensure_ascii=False).encode(), mtime=0)
@@ -148,7 +168,7 @@ class OCRComparison:
                               **{k: meta[k] for k in ("provider", "stage", "page_number", "attempt",
                                  "queue_seconds", "api_seconds", "failed_tiles", "storage_error",
                                  "ledger_error", "provider_status") if k in meta})
-        return meta, readings
+        return meta
 
     def submit_page(self, number, data):
         if number in self.inputs:
@@ -293,7 +313,7 @@ class OCRComparison:
                 key = (number, tuple(region["page_pixels"]))
                 windows.setdefault(key, []).append((region, dims, size))
 
-            # The cache belongs to this run and this fixed pair of OCR profiles.
+            # The cache belongs to this run and each provider's fixed OCR profile.
             # Share pixels, never decisions or coordinates, across page frames.
             crops = {}
             indexes = {}
@@ -315,15 +335,13 @@ class OCRComparison:
                                                      before_crop=local))
                 return True
 
-            def collect(number, batch, futures, reused, sheet):
+            def collect(number, batch, futures, sheet):
                 first, dims, size = batch[0]
                 observed = []
-                for future in futures:
-                    receipt, readings = future.result()
-                    if not reused:
-                        summary["rereads"].append(receipt)
+                for provider, future in futures.items():
+                    _, readings = future.result()
                     observed.extend(project_readings(
-                        receipt["provider"], "crop", number, readings,
+                        provider, "crop", number, readings,
                         (dims["width"], dims["height"]), size, first["page_pixels"],
                     ))
                 for region, _, _ in batch:
@@ -358,6 +376,7 @@ class OCRComparison:
                 if n != current and (not pending or pending[0][0] != n):
                     images.pop(n).close()
 
+            crop_start = monotonic()
             try:
                 for (number, window), batch in windows.items():
                     if len(pending) == MAX_CROP_PAIRS:
@@ -377,22 +396,35 @@ class OCRComparison:
                     image.crop(window).save(output, "PNG")
                     crop = output.getvalue()
                     key = sha256(crop).hexdigest()
-                    reused = key in crops
-                    if not reused:
-                        crops[key] = [
-                            REREADS.submit(self._read, provider, "crop", number, crop, monotonic(), batch[0][0])
-                            for provider in ("google", "mistral")
-                        ]
-                    else:
+                    # Only Google can independently locate an unplaced Mistral
+                    # label. A mixed window still needs both providers.
+                    providers = ("google",) if all(r["reason"] == "unlocated_label" for r, _, _ in batch) else (
+                        "google", "mistral"
+                    )
+                    if all((key, pr) in crops for pr in providers):
                         summary["reused_windows"].append(dict(
                             page_number=number, page_pixels=window, image_sha256=key,
                         ))
-                    pending.append((number, batch, crops[key], reused, image))
+                    for provider in providers:
+                        if (key, provider) not in crops:
+                            crops[key, provider] = REREADS.submit(
+                                self._read, provider, "crop", number, crop, monotonic(), batch[0][0]
+                            )
+                    pending.append((number, batch, {pr: crops[key, pr] for pr in providers}, image))
                 while pending:
                     consume()
             finally:
                 for image in images.values():
                     image.close()
+                # Do not block the next crop on a receipt. Join every write
+                # before publishing the manifest, including on reconciliation errors.
+                tail = monotonic()
+                wait(crops.values())
+                receipts = [job.result()[0] for job in crops.values() if job.exception() is None]
+                wait([r for r in receipts if isinstance(r, Future)])
+                summary["rereads"] = [r.result() if isinstance(r, Future) else r for r in receipts]
+                summary["crop_seconds"] = round(monotonic() - crop_start, 4)
+                summary["write_tail_seconds"] = round(monotonic() - tail, 4)
             summary["deferred_reread_pages"] = []
             summary["missing_rendered_pages"] = sorted(
                 set(range(1, (self.page_count or len(pages)) + 1)) - self.inputs.keys()

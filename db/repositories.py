@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-import json
 
 import pandas as pd
 from postgrest.types import ReturnMethod
@@ -596,9 +595,11 @@ def fetch_deferred_preview_status(client: Client, run_id: str) -> dict | None:
 
 def fetch_latest_ocr_result(client: Client, run_id: str, *, company_id: str | None = None, before: str | None = None) -> dict | None:
     """Load the latest complete OCR result and Detection handoff for a run."""
+    from use_cases.ocr_archive import restore_usage
+
     query = (
         client.table("agent_usage_events")
-        .select("id,raw_usage")
+        .select("id,company_id,raw_usage")
         .eq("run_id", run_id)
         .eq("agent_name", "ocr")
         .eq("operation", "document_ocr")
@@ -613,14 +614,9 @@ def fetch_latest_ocr_result(client: Client, run_id: str, *, company_id: str | No
     if not response.data:
         return None
 
-    raw_usage = response.data[0].get("raw_usage") or {}
-    if isinstance(raw_usage, str):
-        try:
-            raw_usage = json.loads(raw_usage)
-        except (TypeError, ValueError):
-            return None
-    if not isinstance(raw_usage, dict):
-        return None
+    row = response.data[0]
+    raw_usage = restore_usage(client, row.get("raw_usage"), run_id=run_id,
+                              company_id=company_id or row.get("company_id"))
 
     ocr_result = raw_usage.get("ocr_result")
     if not isinstance(ocr_result, dict):

@@ -1,11 +1,11 @@
 {
-  "detection": "13.4.5",
+  "detection": "13.4.6",
   "count": 33,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.12",
+      "revision": "1.13",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -22,9 +22,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select Detection 13.4.5 on isolated staging and record Island Classification elapsed time separately in the RFQ stage ledger.",
-      "approval": "Owner, Detection 13.4.5 staging and selective OCR rereading, 2026-12-27.",
-      "sha256": "fb666668473609b1eb3ddf6681fd47a9a5fbcf0175a5662d0dd11f39ab72cd39"
+      "note": "Save the OCR archive before the usage receipt. Record encoding, upload, ledger and total duration even when the ledger fails.",
+      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
+      "sha256": "ba8316f2e9f78909fb0b8f9f0a1d60520d4f0f5f327f1312937e2dc91b0e1027"
     },
     "1.2": {
       "name": "Original",
@@ -43,7 +43,7 @@
     },
     "1.3": {
       "name": "Render",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/ocr_rendering.py",
         "use_cases/rfq_processing.py#_run_optional_ocr"
@@ -53,9 +53,9 @@
         "1.5",
         "2.1"
       ],
-      "note": "Use the 200 dpi rendered page for each Detection provider and keep direct PDF use outside Detection.",
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "sha256": "390cf7cb0fbafd5bb0a34c2201e2aad14d4f3621179227a2d974b3c599638c58"
+      "note": "Separate post-provider native PDF wait, coordinate OCR collection and evidence assembly to diagnose stalls on large sheets.",
+      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
+      "sha256": "beb99e19d3b3c783fdd24bffaa357d6af20951f5d2ee0b1c13840ac922644057"
     },
     "1.4": {
       "name": "PDF text",
@@ -92,7 +92,7 @@
     },
     "2.1": {
       "name": "Dispatch",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/ocr_rendering.py#run_mistral_document_evidence_ocr",
         "agents/ocr_comparison.py#OCRComparison"
@@ -102,9 +102,9 @@
         "2.3",
         "2.4"
       ],
-      "note": "Share identical crop requests within one comparison. Full-page OCR dispatch is unchanged.",
-      "approval": "Owner, Detection 13.4.5 staging and selective OCR rereading, 2026-12-27.",
-      "sha256": "5cb2d96bbf79ec1f17b312c0391e00e7783d876a51fa74b3829c3af2054c1b29"
+      "note": "Keep the primary read path synchronous. Only reread responses use the bounded storage queue.",
+      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
+      "sha256": "c1a73e0e0b8cbc016ed708e9543f496c1e99d0cc46221522e8df4e95f4d1e574"
     },
     "2.2": {
       "name": "Mistral",
@@ -243,7 +243,7 @@
     },
     "2.9": {
       "name": "Coverage and transfer",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/detection_coverage.py",
         "agents/ocr_comparison.py",
@@ -253,15 +253,19 @@
         "use_cases/rfq_processing.py#_runtime_event",
         "use_cases/rfq_processing.py#_run_deferred_document_identity",
         "config.py#calculate_ocr_page_cost_usd",
-        "agents/anthropic_adapter.py#discovery_input_facts"
+        "agents/anthropic_adapter.py#discovery_input_facts",
+        "use_cases/ocr_archive.py",
+        "db/repositories.py#fetch_latest_ocr_result",
+        "use_cases/project_recalculation.py#_read_reviewed_inputs",
+        "tests/test_detection1346.py"
       ],
       "consumers": [
         "3.1",
         "3.2"
       ],
-      "note": "Retain the primary evidence and include reasons for local decisions, shared windows and dimension chains in the comparison manifest.",
-      "approval": "Owner, Detection 13.4.5 staging and selective OCR rereading, 2026-12-27.",
-      "sha256": "93efd386a9fc2d579108168c3c0c948dfce28204ef6f3ad72aa7403ef1112dd7"
+      "note": "Store the complete OCR handoff in private immutable gzip storage. Verify company, digest and source run when restoring. Retain inline reads. Measure Google wait and local fusion.",
+      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
+      "sha256": "98040ee356561e136ec63477306d7dfe481ebe8de95b53a9d2ae9dc05df6a9cb"
     },
     "3.1": {
       "name": "Discovery entry",
@@ -453,7 +457,7 @@
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.2",
+      "revision": "1.4",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -468,13 +472,13 @@
         "3.8",
         "5.1"
       ],
-      "note": "Move the tree out of Discovery and Verification. Classify ID-stamped crops in one request within volume limits. Reject partial or invalid assignments as a unit.",
-      "approval": "Owner, Detection 13.4.5 staging, one independent Classification pass after frozen 13.4.4 geometry, 2026-12-27.",
-      "sha256": "da29e6a87325864a705e76a2fd1e987bbd17892c4ac72af577683a1c510dcef8"
+      "note": "Classify a cut from product geometry or its compatible local designation. Use the visible axes for elevations and prefer side_elevation for a two-way tie. Pass optional margin_text from existing in-box OCR in crop pixels. Preserve original IDs, crops, geometry and output schema.",
+      "approval": "Owner, Detection 13.4.6, 2026-12-27. Include local margin_text after repeatable improvement on the frozen Floor 06 comparison. Local validation only.",
+      "sha256": "3c552c3f53bfe11d055a9bb9ad53cb288831fe2f105d6422004a63f445587ff4"
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.11",
+      "revision": "1.12",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
@@ -488,9 +492,9 @@
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, Detection 13.4.4, fewer unsupported checks, local recovery and model diagnostics, 2026-12-27.",
-      "note": "Validate supported partial additions or complete splits without replacing unaffected views, context or labels.",
-      "sha256": "d30a177feb951e96f5b9272a8b636fe1f863d7941a1871db382afbbd0a003223"
+      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
+      "note": "On an existing retry, consider a displaced or clipped view on the same page only with independent drawing and OCR gain. Retain context, readings and neighbouring cores.",
+      "sha256": "91554a6940d788afb500ab67a31d306e0f0a24d68050c027ec3f1bb4438f7a76"
     },
     "4.2": {
       "name": "Visual conflicts",
@@ -570,7 +574,7 @@
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.12",
+      "revision": "1.13",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -581,15 +585,16 @@
         "agents/island_layout.py#improved_sheet",
         "agents/island_envelopes.py#finish_split",
         "agents/island_envelopes.py#finish_dimensions",
-        "agents/island_geometry.py#finish_additions"
+        "agents/island_geometry.py#finish_additions",
+        "agents/island_layout.py#_restore_clipped"
       ],
       "consumers": [
         "5.1",
         "3.9"
       ],
-      "approval": "Owner, Detection 13.4.5 staging, one independent Classification pass after frozen 13.4.4 geometry, 2026-12-27.",
-      "note": "Complete all corrections before labeling, including new islands after splits. Never feed classification back into geometry.",
-      "sha256": "6c046385eaed14d1e4e637dd03c54623bf18644828df98bf6f989069db4b8aa3"
+      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
+      "note": "Apply unambiguous supported replacements before adding missing views. Audit their original positions and preserve the original evidence when in doubt.",
+      "sha256": "787d2ad14d11a98c8f4cf18d4608c5a1cd56b4fe5ae14b55100ff6f612948029"
     },
     "5.1": {
       "name": "Reread reasons",
@@ -628,21 +633,23 @@
     },
     "5.3": {
       "name": "Reread execution",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/ocr_comparison.py#OCRComparison",
         "agents/ocr_reread.py#crop_window",
         "agents/ocr_pair_fusion.py#project_readings",
         "agents/ocr_comparison.py#MAX_CROP_PAIRS",
         "agents/ocr_comparison.py#REREADS",
-        "agents/ocr_dimension_chain.py#chain_decision"
+        "agents/ocr_dimension_chain.py#chain_decision",
+        "agents/ocr_comparison.py#CROP_WRITES",
+        "agents/ocr_comparison.py#WRITE_SLOTS"
       ],
       "consumers": [
         "5.4"
       ],
-      "approval": "Owner, Detection 13.4.5 staging and selective OCR rereading, 2026-12-27.",
-      "note": "Read identical inputs once per provider per run. Reproject for each occurrence and try local dimension intervals before calling OCR.",
-      "sha256": "374e381d50fcadd92ad89804c6fd2fa87d44674ee2a0cd1418cac2f76a06c664"
+      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
+      "note": "For unlocated Mistral labels only, request Google. Reuse per-provider crops and overlap bounded persistence with reading. Drain writes before publishing the manifest.",
+      "sha256": "fa8abf3a4def571aa70fc871ec9ff6434de17899f89eb8dd64e6c98c9d2c88df"
     },
     "5.4": {
       "name": "Reread results",

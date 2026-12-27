@@ -292,6 +292,69 @@ def layout_gaps(sheet, outlines):
     return missing
 
 
+def _restore_clipped(trial, proposal, outlines, page, audit):
+    """Use the rest of an existing retry only for unique, better supported drawing cores."""
+    from copy import deepcopy
+    from agents.island_checks import _text_only
+    from agents.island_envelopes import covered
+
+    cards = trial["islands"]
+    labels = [r["box"] for r in page["ev"] if r.get("box")]
+    missing = [q for q in labels if not covered(q, cards)]
+    if not missing:
+        return set()
+    anchors = [r["box"] for r in outlines if r["basis"] != "dimension_band"]
+    anchors.extend(r["box"] for r in page.get("cr", {}).values()
+                   if not (_text_only(r) or r.get("margin_asset") or r.get("embedded_in")))
+
+    def agrees(a, b):
+        return intersection(a, b) >= .95 * max(area(a), area(b))
+
+    claims = defaultdict(list)
+    drawings = PRODUCT | {"section"}
+    for j, v in enumerate(proposal["islands"]):
+        core, box = v["core_bbox"], v["bbox"]
+        if v["t"] not in drawings or not area(core) or intersection(core, box) != area(core):
+            continue
+        owners = [i for i, u in enumerate(cards) if inside(center(u["core_bbox"]), core)]
+        if len(owners) != 1:
+            continue
+        i = owners[0]
+        old = cards[i]
+        prev = old["core_bbox"]
+        if old["t"] not in drawings or area(core) <= area(prev):
+            continue
+        if any(agrees(prev, a) for a in anchors) or not any(agrees(core, a) for a in anchors):
+            continue
+        # A large graphic can contain several views. Protect independent marks,
+        # neighbouring drawings and every previously covered part of a label.
+        if any(k != i and inside(center(core), u["core_bbox"]) for k, u in enumerate(cards)):
+            continue
+        if any(inside(center(a), prev) and not inside(center(a), core) for a in anchors):
+            continue
+        if any(intersection(q, old["bbox"]) > intersection(q, box) for q in labels):
+            continue
+        gain = sum(intersection(q, core) == area(q) for q in missing)
+        if gain:
+            claims[i].append((j, v, gain))
+
+    restored = set()
+    for i, choices in claims.items():
+        if len(choices) != 1:
+            continue
+        j, v, gain = choices[0]
+        before = set(layout_gaps(trial, outlines))
+        previous = cards[i]
+        cards[i] = deepcopy(v)
+        if not set(layout_gaps(trial, outlines)) <= before:
+            cards[i] = previous
+            continue
+        audit.append(dict(indices=[j], replaced=i, accepted=True,
+                          reason="restored_clipped_view", recovered_readings=gain))
+        restored.add(j)
+    return restored
+
+
 def improved_sheet(original, proposal, outlines, page, *, decisions=None):
     """Recover independently supported views. A retry never owns the whole page."""
     from copy import deepcopy
@@ -303,6 +366,9 @@ def improved_sheet(original, proposal, outlines, page, *, decisions=None):
     if not gaps or original["p"] != proposal["p"]:
         return None
     trial = deepcopy(original)
+    restored = _restore_clipped(trial, proposal, outlines, page, audit)
+    if restored:
+        gaps = set(layout_gaps(trial, outlines))
     first = trial["islands"]
     # A merged drawing can only be replaced by a complete set of its parts.
     owners = {b: [i for i, c in enumerate(first) if inside(center(b), c["core_bbox"])] for b in gaps}
@@ -314,6 +380,8 @@ def improved_sheet(original, proposal, outlines, page, *, decisions=None):
 
     matches = defaultdict(list)
     for index, card in enumerate(proposal["islands"]):
+        if index in restored:
+            continue
         core, box = card["core_bbox"], card["bbox"]
         if intersection(core, box) != area(core) or role(card) == "Document Context":
             audit.append(dict(index=index, reason="invalid_core_or_context"))
@@ -388,7 +456,7 @@ def improved_sheet(original, proposal, outlines, page, *, decisions=None):
         row.update(accepted=True, reason="split" if kind == "split" else "extended" if removed else "added")
         current = remaining
         trial = candidate
-    if current == gaps:
+    if current == gaps and not restored:
         return None
     if "cr" in page:
         claimed = {ref for v in trial["islands"] for ref in graphic_refs(v, page)}

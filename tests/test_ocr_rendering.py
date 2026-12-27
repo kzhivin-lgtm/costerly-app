@@ -79,6 +79,9 @@ def test_pdf_pages_are_ocrd_in_order_and_combined():
         "pipeline_seconds",
         "pipeline_overlap_seconds",
         "assembly_seconds",
+        "native_join_seconds",
+        "coordinate_collect_seconds",
+        "evidence_seconds",
         "unattributed_seconds",
     }
     assert package["rendering"]["pipeline_enabled"] is False

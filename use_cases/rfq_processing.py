@@ -1067,14 +1067,26 @@ def process_uploaded_rfq(
     receipt = {"status": "pending", "estimated_cost_usd": ocr_event.get("total_cost_usd"),
                "page_count": len(ocr_package.get("pages") or [])}
     cycle_event["raw_usage"]["primary_ocr_persistence"] = receipt
+    from use_cases.ocr_archive import archive_usage
+    receipt["ocr_timings"] = ocr_package.get("timings", {})
+    save_started = time.perf_counter()
     try:
-        ocr_event_id = insert_agent_usage_event_returning_id(client, ocr_event)
+        archived = archive_usage(client, ocr_event, receipt, store=_save_original)
+        ledger_start = time.perf_counter()
+        try:
+            ocr_event_id = insert_agent_usage_event_returning_id(client, archived)
+        finally:
+            receipt["ledger_seconds"] = round(time.perf_counter() - ledger_start, 4)
     except Exception as exc:
         receipt.update(status="failed", error_type=type(exc).__name__,
                        code=str(getattr(exc, "code", ""))[:80])
-        print(f"[Estimation] Could not persist OCR handoff event: {exc}")
+        print(f"[Estimation] OCR handoff failed run={run_id} stage={receipt['stage']} "
+              f"error={receipt['error_type']} code={receipt['code']}")
     else:
         receipt["status"] = "saved" if ocr_event_id else "missing_id"
+        if ocr_event_id:
+            receipt["stage"] = "complete"
+    receipt["save_seconds"] = round(time.perf_counter()-save_started, 4)
     from agents.detection_coverage import saved_coverage
     primary = ocr_package.get("primary_ocr",{"pages":[],"ready_to_save":False})
     cycle_event["raw_usage"]["primary_ocr"] = saved_coverage(primary, receipt["status"]=="saved")

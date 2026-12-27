@@ -706,6 +706,7 @@ def run_mistral_document_evidence_ocr(
             pages.append(normalized_page)
     assembly_seconds = time.perf_counter() - assembly_started
 
+    native_join_start = time.perf_counter()
     native_text_error: str | None = None
     native_text_seconds = 0.0
     native_graphic_error: str | None = None
@@ -763,6 +764,7 @@ def run_mistral_document_evidence_ocr(
             native_executor.shutdown(wait=True)
         if native_inspection_executor is not None:
             native_inspection_executor.shutdown(wait=True)
+    native_join_seconds = time.perf_counter() - native_join_start
     page_profiles = []
     for page_profile in native_inspection.get("page_profiles") or []:
         if not isinstance(page_profile, dict):
@@ -788,7 +790,9 @@ def run_mistral_document_evidence_ocr(
         {"page_number": page_number, "dimensions": {"width": width, "height": height}}
         for page_number, (width, height) in dimensions.items()
     ]
+    coordinate_join_start = time.perf_counter()
     labels, coordinate_audit = coordinate_ocr.collect(coordinate_frames)
+    coordinate_join_seconds = time.perf_counter() - coordinate_join_start
     finished_at = datetime.now(UTC).isoformat()
     total_seconds = time.perf_counter() - started
     result = {
@@ -826,12 +830,14 @@ def run_mistral_document_evidence_ocr(
             "pipeline_seconds": round(pipeline_seconds, 3),
             "pipeline_overlap_seconds": round(pipeline_overlap_seconds, 3),
             "assembly_seconds": round(assembly_seconds, 3),
+            "native_join_seconds": round(native_join_seconds, 3),
+            "coordinate_collect_seconds": round(coordinate_join_seconds, 3),
             "unattributed_seconds": round(
                 max(
                     0.0,
                     total_seconds
                     - pipeline_seconds
-                    - assembly_seconds,
+                    - assembly_seconds - native_join_seconds - coordinate_join_seconds,
                 ),
                 3,
             ),
@@ -879,6 +885,7 @@ def run_mistral_document_evidence_ocr(
             result["status"] = "partial" if pages else "failed"
             if not pages:
                 result["error"] = "No OCR page returned"
+    evidence_start = time.perf_counter()
     result["evidence"] = build_ocr_evidence(
         pages,
         native_text_blocks=native_text_blocks,
@@ -895,6 +902,7 @@ def run_mistral_document_evidence_ocr(
     result["page_title_fields"] = build_page_title_fields(
         pages, result["evidence"],
     )
+    result["timings"]["evidence_seconds"] = round(time.perf_counter() - evidence_start, 3)
     # OCR/Fusion is the sole source of title facts. A second per-page OCR pass
     # made latency and cost scale with missing labels, while not improving the
     # HSL title-fact audit enough to justify the requests.

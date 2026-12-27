@@ -10,12 +10,13 @@ from PIL import Image, ImageFont, ImageOps
 
 from agents.detection_coordinates import PixelMap, encode_image, model_size
 from agents.island_discovery import image_block, plan, unique_fields
-from agents.island_inventory import ROOT, contract, pack
+from agents.island_inventory import ROOT, area, contract, intersection, pack
 from config import CLAUDE_HAIKU_MODEL
 from observability import model_calls
 
 STRIP = 32
 FONT = ROOT.parent / "assets/fonts/proposal/SpaceGrotesk-600.ttf"
+TEXT_BLOCKS = frozenset("title_block sheet_index legend cover specification_table text_notes heading".split())
 
 
 @lru_cache
@@ -43,6 +44,33 @@ def stamp(photo, key):
     return data.getvalue(), result.size
 
 
+def margin_text(view, readings, transform, origin, resize):
+    """Local caption candidates in crop pixels. Never change the OCR record or view."""
+    outer, core = view["bbox"], view["core_bbox"]
+    if outer == core or view["t"] in TEXT_BLOCKS:
+        return []
+    x, y = origin
+    rows = []
+    for row in readings:
+        box = row.get("box")
+        if not box or not (size := area(box)):
+            continue
+        if intersection(outer, box) != size or intersection(core, box) == size:
+            continue
+        text = " ".join((row.get("text") or "").split())
+        if sum(ch.isalpha() for ch in text) < 2:
+            continue
+        # Exclude strings too long for their line, in either orientation.
+        width, height = box[2] - box[0], box[3] - box[1]
+        if len(text.replace(" ", "")) * min(width, height) > 4 * max(width, height):
+            continue
+        a, b, c, d = transform.box(box, enclosing=True)
+        local = resize.box([a-x, b-y, c-x, d-y], enclosing=True)
+        if local and [text, local] not in rows:
+            rows.append([text, local])
+    return sorted(rows, key=lambda row: (row[1][1], row[1][0]))
+
+
 def crops(indexed, pages, images):
     by_page = defaultdict(list)
     for key, view in indexed.items():
@@ -59,10 +87,14 @@ def crops(indexed, pages, images):
                 if size[1] + STRIP > 1568:
                     size = max(1, round(size[0] * (1568 - STRIP) / size[1])), 1568 - STRIP
                 u, z, w, h = transform.box(view["core_bbox"], enclosing=True)
-                core = PixelMap(tile.size, size).box([u-x, z-y, w-x, h-y], enclosing=True)
-                meta = pack(dict(id=key, crop_size=size, core_in_crop=core))
+                resize = PixelMap(tile.size, size)
+                core = resize.box([u-x, z-y, w-x, h-y], enclosing=True)
+                meta = dict(id=key, crop_size=size, core_in_crop=core)
+                labels = margin_text(view, pages[p].get("ev", ()), transform, (x, y), resize)
+                if labels:
+                    meta["margin_text"] = labels
                 data, actual = stamp(encode_image(tile, size), key)
-                yield dict(p=p, key=key, text=meta, images=[data], sizes=[actual])
+                yield dict(p=p, key=key, text=pack(meta), images=[data], sizes=[actual])
 
 
 def decode(raw, expected):

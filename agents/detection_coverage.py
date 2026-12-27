@@ -1,4 +1,5 @@
 """Delivery and evidence completeness. Interpretation confidence is a separate property."""
+from time import monotonic
 from agents.ocr_adapter import _annotation_dict
 from agents.ocr_contract import OCR_PROFILE_ANNOTATED_PAGE
 from agents.detection_page_fusion import valid, inside, center, compare_page
@@ -105,6 +106,7 @@ def discovery_google(rows):
 
 def primary_inputs(comparison, package):
     """Populate OCR evidence before Discovery, even when no objects are discovered."""
+    started, google_wait = monotonic(), 0.0
     from agents.ocr_adapter import ocr_page_dimensions
     from agents.detection_tables import table_cells
     from agents.detection_selection import select_working_evidence
@@ -122,7 +124,11 @@ def primary_inputs(comparison, package):
         if number in comparison.inputs:
             data, future = comparison.inputs[number]
             try:
-                google, readings = future.result()
+                waiting = monotonic()
+                try:
+                    google, readings = future.result()
+                finally:
+                    google_wait += monotonic() - waiting
                 size = sizes.get(number) or (google.get('raster_size') if not package.get('rendered_page_frames') else None)
                 if not size:
                     projected=[dict(page_number=number,text=r["text"],bbox=None,source="google_page",
@@ -147,6 +153,10 @@ def primary_inputs(comparison, package):
         rows[number] = projected
         states.append(page_status(number,package,google,result,comparison.file_name.lower().endswith(".pdf")))
     select_working_evidence(evidence)
+    package.setdefault("timings", {}).update(
+        google_join_seconds=round(google_wait, 3),
+        primary_fusion_seconds=round(monotonic() - started - google_wait, 3),
+    )
     package["primary_ocr"] = dict(run_id=comparison.run_id, source_sha256=comparison.digest,
         detection_version=VERSION, expected_pages=expected, pages=states,
         ready_to_save=bool(states) and all(s["ready_to_save"] for s in states))

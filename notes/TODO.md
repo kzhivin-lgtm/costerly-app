@@ -722,12 +722,132 @@ The offline replay below used a different Discovery response.
       [hypothesis] Replaying recorded 13.4 verification durations in
       two slots with the retry barrier gives 77.8 vs 135.5 s for calls
       only. No provider contention or other stages modeled.
+    - **P1, active, Detection 13.4.6, retry, OCR and Classification.**
+      [owner approved, 27 Dec 2026] Isolated staging only. Compare the
+      owner's new Floor 06 run to 13.4.5 run 3bed68e2. Assess OCR and its
+      archive, island coverage and geometry, then types. Report timings
+      separately through File Review. Keep Membership outside this review.
+      See benchmarks/detection/floor-06/local-13.4.6/experiment.json.
+      [verified offline, retest] Choose clipped replacements within a
+      retry already requested. Require separate same-page graphic and
+      OCR support and preserve context and prior readings. Floor 06
+      replay reproduced all 15 original targets. Only sheet 11 changed,
+      1/4 to 4/4. Total 62 to 65 of 66 drawing cores and 15 to 8 targets.
+      The remaining sheet 5 drawing is present with core IoU 0.493.
+      Information remains 16/19. TV Unit retained all 13 matches.
+      [verified offline, retest] An earlier alternative Discovery
+      response on sheet 9 improved from 4/6 to 6/6 with 11 to 0 targets.
+      No change on saved 13.4.4 repeats. Keep the changed geometry
+      out of the controlled Classification comparison below.
+      [verified simulation, retest] A bounded write queue overlaps
+      storage with OCR and drains before the manifest. With recorded
+      latency, 51 windows took 26.72 s on the baseline and 13.85 s
+      with the queue alone. Use only Google for locating unplaced
+      Mistral text. Mixed windows still use both. With both changes
+      13.71 and 13.69 s, 97 receipts for 97 calls. Retest actual elapsed
+      time, completeness and decisions on staging after approval.
+      [proposal, pending] On sheet 13 each heading and its outer band
+      cover identical OCR IDs. Verify once per genuinely shared target
+      and preserve a standalone heading even if no single view owns it.
+      Keep sheet 4 note and sheet 8 split as controls. Do not waive
+      unresolved conflicts or change verification without agreement.
+      [owner approved experiment, block 3.9 revision 1.3, missed the goal]
+      Require a proven cut in the item, permit a compatible local section
+      designation and prefer side_elevation in a two-way tie. Saved
+      decision tree and exact prompt in benchmarks/detection/floor-06/
+      local-13.4.6/classification-1.3.md, ID pairs in classification-1.3.json.
+      [verified] One fresh Haiku call returned all 88 Python IDs from
+      3bed68e2 on the same boxes. Compare the same 78 matched references
+      only. Versus the 13.4.5 staging response, section fell 4 to 2 of
+      11, losing sheets 3 and 10 to side_elevation. Both false sections
+      on 13 persisted. Other types stayed 55/67 in aggregate, with
+      two gains and two losses including note 033. 42/62 drawing types
+      and 15/16 information types. Total time 12.437 s locally versus
+      9.983 s on staging. Encoded PNG sizes differ across hosts.
+      [owner approved, block 3.9 revision 1.4, local, keep and retest]
+      The owner approved optional margin_text after repeated improvement.
+      Use existing short OCR lines inside the BBox that extend beyond the
+      CoreBBox. Crop pixels, fixed IDs, same output schema. Use a compatible
+      caption or direct evidence of a cut. Keep ambiguous end views as
+      side_elevation. One Haiku call per trial. Staging retest pending.
+      [verified] See classification-repeats.json and classification-trials.json
+      under benchmarks/detection/floor-06/local-13.4.6. Three byte-identical
+      request repeats per variant on 88 fixed crops. Score only the same 78
+      provisional matches. Local 13.4.5 control 58/54/57, sections 3/6/4
+      of 11 with 3/8/2 false positives. The revised axes rule without the
+      margin input scored 54/52/54, sections 5/4/7 with 6/2/8 false positives.
+      With margin_text (axis) 66/66/67, sections 8/7/9, zero false sections,
+      6/6 side views and 19/19 front or rear views in every trial. Median
+      local elapsed time 17.38 s versus 13.95 s for the original control.
+      Prefer this over the higher peak of exterior_cues which lost up to
+      three side views. Separate rejected variant projection returned an
+      invalid type. The existing whole-response fallback preserved all IDs.
+      The integrated path reproduced the tested request and all three label
+      and role sets with unchanged geometry and OCR. One document only.
+      Detection Gate verified 33 blocks and 701 checks. The separate unit
+      suite passed 4,104 tests. No browser run or new end-to-end cycle.
+      [pending] The horizontal and right cuts on sheet 3 were missed in
+      every trial. Check its circular detail and the sheet 15 top view for
+      variability. The framed note on 4 changed from text_notes on staging
+      to heading in all three trials, also missed in local controls. Check
+      top_view versus architectural_plan and render versus material_sample.
+      Retest with fresh geometry and other documents before acceptance.
     - **P1, active, Detection 13.4.5, standalone Classification and selective OCR.**
+      [verified, partial, Floor 06, staging 078a2b8, run 3bed68e2]
+      See benchmarks/detection/floor-06/3bed68e2/island-types.json.
+      All five sources reported complete on 15 sheets. The same 4,090 merged
+      reading texts as ff568f95 reached Discovery. Two boxes shifted by at
+      most 2 px. Rereads fell from 84 to 51 windows and 49.8 to 39.6 s.
+      Of 53 decisions, 17 confirmed, 30 disputed (20 dimensions) and six
+      unlocated. Retest accuracy on disputed dimensions. For the failed
+      document_ocr write see the Floor 06 save and File Review entry.
+      [keep, retest] One classification call applied to 88 ID-stamped
+      crops in 10.0 s including preparation. Same 62 matched drawings:
+      35 correct in 13.4.4, 32 before and 43 after this pass. Sixteen
+      gains, five losses. Retest section (4/11), plans and material samples.
+      [missed the goal] 62/66 drawing cores versus 65/66. The retry for
+      sheet 11 had 4/4 correct. Only upper right was added. Upper left
+      hit would_absorb_existing_view and the lower two had no gap match.
+      56 of 64 outside OCR readings are on this sheet. Four unresolved
+      verification zones on sheets 11 and 13. Through rereading 192.5 s
+      versus 144.2 s including 30.4 s versus 4.4 s for verification.
+      [verified offline] Replayed the exact seven pre-verification
+      zones and coverage on sheet 11. Substituting the four saved
+      repeat views, keeping the original title block, matched 4/4
+      cores, zero outside positioned readings and zero zones. The
+      deployed output matched 1/4 with 56 readings outside. Retest
+      a general selection rule across pages before changing behavior.
+      [verified] Verification used 14.8 s plus a 5.9 s retry with no
+      accepted additional decisions. Two apparent note frames on
+      each of sheets 11 and 13 were rejected twice. Keep the note on
+      sheet 4 and the split on sheet 8 as positive controls.
+      [profiled, see 13.4.6] Blocking crop storage and per-call writes.
+      Of 51 windows, 16 confirmed at least one decision, six had
+      partial evidence only and 29 had no accepted observations.
+      One additional dimension chain resolved before calling OCR.
+      A four-window FIFO replay reproduced 28.12 s. Excluding storage
+      and ledger waits gives 10.24 s with fixed provider times. This
+      is a simulation, not a measured speedup. Preserve all records.
+      [P1, owner priority after OCR and verification] Improve section
+      classification. On the 11 matched sections, four classified
+      correctly, four became front_elevation and three side_elevation.
+      Two side_elevation views on 13 became section. Preserve accuracy
+      on non-sections and compare against the same frozen crops.
+      [owner direction, tested under 13.4.6] Keep section distinct.
+      Prefer side_elevation when only a side profile versus a cut is
+      ambiguous. Require positive evidence of a cut in the item. Four
+      of seven actual misses were front_elevation, so avoid a universal
+      side fallback. Let an explicit local section caption
+      corroborate compatible geometry, never override it. Check both
+      end views on sheet 13 and sections on sheets 3, 5, 12, 14 and 15.
+      Keep the 13.4.5 staging control separate from candidate results.
       [owner approved, 27 Dec 2026] Isolated staging only. Preserve the
       13.4.4 Discovery, Verification, retries and island geometry. Python
       issues final IDs and stamps each BBox crop. Classify once by default.
       Split only for volume. Keep every provisional type if any batch is
-      invalid. Recompute roles after acceptance. No further paid tests.
+      invalid. Recompute roles after acceptance. The original paid-call
+      limits applied to 13.4.5. The owner since authorized the necessary
+      paid Classification trials for 13.4.6 on the same Floor 06 crops.
       [verified, experiment] Floor 06 ff568f95, 86 fixed crops, 65 matched
       drawings. Baseline 38/65 and 16/16 matched information blocks.
       With visible IDs one Haiku request gave 48/65 and 14/16 in 24.955 s
@@ -1309,7 +1429,28 @@ The offline replay below used a different Discovery response.
   Discovery, with separate verification, rereading and saving signals.
   Python and controlled progress checks passed. Retest on an actual
   full-length run, including failures. No fix shipped.
-- **P1, active, Floor 06 save and File Review.** [verified] Recurred
+- **P1, active, Floor 06 save and File Review.** [verified locally,
+  13.4.6] Owner approved a private gzip archive plus a small ledger
+  reference. Reuse content-addressed Storage. Validate owner, digest
+  and run on retrieval and accept old inline events. Track archive
+  bytes and each write phase separately, plus post-provider wait and
+  fusion timings. Exact read-back on historical Floor 06 and TV Unit.
+  The same historical PDF had no retained vectors. Current local
+  extraction adds 48,715 segments, 9.65 MB of compact JSON. Historical
+  package with these segments and new rereads measured 16.24 MB,
+  archived to 1.54 MB in memory. [unknown] Exact failed payload size
+  and upstream cause of HTTP 520. Verify actual save and subsequent
+  retrieval on staging before accepting the fix.
+  [verified] On staging
+  13.4.5, run 3bed68e2, primary OCR persistence again reported HTTP 520.
+  No document_ocr event was found. Original saved. The 329.8 s server
+  timer omitted another 157.2 s before the worker returned, including
+  synchronous OCR persistence and 15.1 s waiting for the original.
+  First File Review server marker at 488.7 s from worker start. A 15 s
+  transition timeout preceded File Review readiness at 530.8 s on the
+  same trace. Retest durable OCR retrieval and time through browser
+  readiness. Isolate slow writes before attributing all delay to OCR.
+  [verified] Recurred
   on 13.4.3, QA 86488d2a, 27 Dec 09:29 UTC. Railway logged 520/521
   on OCR handoff and PGRST002 on the source reference after verification.
   Ledger has neither document_ocr nor rfq_source_original. The cycle
