@@ -97,7 +97,12 @@ def _tables(value):
 
 def island_classification_schema(schema):
     props = schema.get("properties", {})
-    return set(props) == {"rows"} and set(props["rows"].get("items", {}).get("properties", {})) == {"id", "t"}
+    if set(props) != {"rows"}:
+        return False
+    pair = props["rows"].get("items", {})
+    choices = pair.get("items", {}).get("anyOf", [])
+    return (pair.get("type") == "array" and len(choices) == 2
+            and choices[0].get("type") == "integer" and "enum" in choices[1])
 
 
 def prepare(request):
@@ -109,7 +114,7 @@ def prepare(request):
     system = request.get("system") or ""
     if fmt.get("type") == "json_schema":
         schema = fmt["schema"]
-        # Classification already uses literal rows, id and t in both prompt and schema.
+        # Classification already uses compact [number, type] rows.
         if island_classification_schema(schema):
             return request, None
         # Island contracts already use compact, literal page and zone keys.

@@ -1,11 +1,11 @@
 {
-  "detection": "13.4.7",
+  "detection": "13.4.8",
   "count": 33,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.14",
+      "revision": "1.15",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -22,9 +22,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Activate the Detection 13.4.7 staging profile independently of Labor.",
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "sha256": "6053d4363de8c95c489e5148a4b4786659ad8f4b1279f15e04f192ee3355c27b"
+      "note": "Identify Detection 13.4.8 for QA intake and saved results.",
+      "approval": "Owner, 2026-12-27, Detection 13.4.8. Numbered Classification responses, staging only.",
+      "sha256": "3487e35f44e3fa18629bed91b4e0cddf27e8a0b0f39a7d874a819b58eef8a10a"
     },
     "1.2": {
       "name": "Original",
@@ -318,7 +318,7 @@
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.13",
+      "revision": "1.14",
       "components": [
         "agents/island_discovery.py",
         "agents/island_discovery.py#plan",
@@ -334,9 +334,9 @@
         "3.8",
         "3.9"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "note": "Retain compact rejected zone geometry and reasons with each verification attempt in the existing coordinator. Discovery batching is unchanged.",
-      "sha256": "28e55dc6e2c8b8f8e22391e3f9662c18f3e1ff9ab0e18f5f9073d343d66a7053"
+      "approval": "Owner, 2026-12-27, Detection 13.4.8. Numbered Classification responses, staging only.",
+      "note": "Number Classification crops within each planned batch and account for the actual stamped image on overflow. Preserve Discovery and Verification budgets.",
+      "sha256": "1ed51646e90f8ba4b3dfc005102a37aa8a7f2d4d0a27a9cdbd76fe87b127b6a6"
     },
     "3.4": {
       "name": "Discovery prompt",
@@ -399,7 +399,7 @@
     },
     "3.7": {
       "name": "Discovery contract",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/schemas/island_discovery.json",
         "agents/island_inventory.py#contract",
@@ -418,9 +418,9 @@
         "4.1",
         "4.5"
       ],
-      "approval": "Owner, Detection 13.4.5 staging, one independent Classification pass after frozen 13.4.4 geometry, 2026-12-27.",
-      "note": "Keep literal rows, id and t on the wire. Version the independent classification prompt separately from Discovery.",
-      "sha256": "cd019d5d1bb8b0847355d63019255640563fc7afe2b189b8ae077c3dc0d4b8ae"
+      "approval": "Owner, 2026-12-27, Detection 13.4.8. Numbered Classification responses, staging only.",
+      "note": "Recognize the compact Classification pair schema in the shared request adapter. Preserve Discovery payloads and fields.",
+      "sha256": "7abc20615aa29209a67f2edc1ed307282f8fc13b2f7afcc2f782d8d0f6e4be2c"
     },
     "3.8": {
       "name": "Island IDs and handoff",
@@ -457,7 +457,7 @@
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -472,9 +472,9 @@
         "3.8",
         "5.1"
       ],
-      "note": "Classify dimensioned projections by their axes, distinguish local plans, cuts and surface samples. Admit short captions on core edges, restrict the response to the existing types and preserve independently supported stamps on unknown.",
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "sha256": "9d4f86e0d0d410f5bb00b6a292f7efb2aa3f6fb6b6a0b19c2eebc90a8526b788"
+      "note": "Use a numbered crop and [number, type] response. Keep Python IDs local, retain valid matches and isolate ambiguous numbers or failed batches. Preserve type criteria.",
+      "approval": "Owner, 2026-12-27, Detection 13.4.8. Numbered Classification responses, staging only.",
+      "sha256": "a383755e1d47e030a662757505115bed97ec03493fb4afe1121907fbc575ada8"
     },
     "4.1": {
       "name": "Validation",
@@ -520,7 +520,7 @@
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.11",
+      "revision": "1.12",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
@@ -533,9 +533,9 @@
         "4.5",
         "4.6"
       ],
-      "approval": "Owner, 2026-12-27, Detection 13.4.7. RapidOCR, island verification and Classification on staging.",
-      "note": "Retain the rejected zone, attempt, reason, geometry and excluded IDs without copying the original images or model prose.",
-      "sha256": "cf7e56cdf00d3d6c7f9cc8959fd4a4b274770467542b3c151cd1cacbfbe675ce"
+      "approval": "Owner, 2026-12-27, Detection 13.4.8. Numbered Classification responses, staging only.",
+      "note": "Use the revised shared planner with the existing unnumbered verification inputs. Preserve verification triggers and batching.",
+      "sha256": "6a23bfaf2d57d8237fe8d4ffb8fb7fade060eab564f8e1ae77efa933b9a32204"
     },
     "4.4": {
       "name": "Verification prompt",

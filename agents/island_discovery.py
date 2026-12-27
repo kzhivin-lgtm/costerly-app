@@ -74,7 +74,7 @@ def image_block(data):
     }
 
 
-def plan(rows, overhead):
+def plan(rows, overhead, *, prepare_row=None):
     """Keep every page or zone whole. Budget a verification sheet once per request."""
     batch = []
     tokens = overhead + REPLY_ALLOWANCE
@@ -87,7 +87,8 @@ def plan(rows, overhead):
         size = payload + sum(4 * ((len(d) + 2) // 3) for d in images)
         return estimate, size, len(images)
 
-    for row in rows:
+    for source in rows:
+        row = prepare_row(source, len(batch) + 1) if prepare_row else source
         verify = "z" in row
         payload = len(row["text"].encode())
         # The per-zone key occurs in properties and required in the output schema.
@@ -110,6 +111,10 @@ def plan(rows, overhead):
             shown.clear()
             tokens = overhead + REPLY_ALLOWANCE
             bytes_used = count = regions = readings = 0
+            if prepare_row:
+                # A crop that overflowed is the first image of the next batch.
+                row = prepare_row(source, 1)
+                payload = len(row["text"].encode())
             expense, size, image_count = cost(row, payload, 0)
         if size > REQUEST_BYTES:
             raise ValueError("Single image and evidence exceed transport capacity")

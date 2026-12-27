@@ -8,7 +8,7 @@ from PIL import Image, ImageChops
 
 from agents import anthropic_adapter as adapter, compact_json, island_discovery as discovery
 from agents.detection_ordinary_membership import kind_of
-from agents.island_classification import classify_islands, crops, decode, stamp
+from agents.island_classification import classify_islands, crops, decode, numbered_crop, stamp
 from agents.island_inventory import pack
 from island_fixture import card, image, mock_response, sheet
 
@@ -41,7 +41,7 @@ def test_reordered_reply_changes_only_type_and_role(monkeypatch):
     calls, stages = [], []
 
     def reply(model, meta):
-        return mock_response({"rows": [{"id": m["id"], "t": t} for m, t in
+        return mock_response({"rows": [[m["n"], t] for m, t in
                                        zip(reversed(meta), ("title_block", "section"), strict=True)]}, model)
 
     report = exercise(monkeypatch, reply, calls=calls, stages=stages)
@@ -58,7 +58,9 @@ def test_reordered_reply_changes_only_type_and_role(monkeypatch):
         assert row["bbox"] == row["core_bbox"] == [20, 20, 120, 120]
         assert row["t"] == report["sheets"][i]["islands"][0]["t"] == kind
         assert row["role"] == role and row["p"] == i+1
-        assert json.loads(content[2*i]["text"]) == dict(id=key, crop_size=[100, 100], core_in_crop=[0, 0, 100, 100])
+        assert json.loads(content[2*i]["text"]) == dict(
+            n=i+1, sheet=i+1, crop_size=[100, 100], core_in_crop=[0, 0, 100, 100],
+        )
         data = base64.b64decode(content[2*i+1]["source"]["data"])
         with Image.open(BytesIO(data)) as tile:
             assert tile.height == 132 and tile.crop((0, 100, tile.width, 132)).getextrema()[0][0] < 100
@@ -79,8 +81,8 @@ def test_margin_captions_follow_the_same_pixel_maps_as_the_core():
     ]
     pages = {1: dict(size=(200, 100), ev=readings)}
     source = [image((400, 300))]
-    with_text, = crops({"view": view}, pages, source)
-    plain, = crops({"view": view}, {1: dict(size=(200, 100))}, source)
+    with_text = numbered_crop(next(crops({"view": view}, pages, source)), 1)
+    plain = numbered_crop(next(crops({"view": view}, {1: dict(size=(200, 100))}, source)), 1)
     assert with_text["images"] == plain["images"]
     meta = json.loads(with_text["text"])
     assert meta.pop("margin_text") == [
@@ -95,13 +97,14 @@ def test_no_margin_text_for_stamps_or_empty_margins():
     inset = card(t="title_block", b=(35, 35, 70, 70), bbox=[10, 10, 80, 80], p=1)
     views = {"stamp": inset, "tight": card(p=1)}
     page = dict(size=(400, 300), ev=[dict(text="Name", box=[22, 22, 64, 32])])
-    for row in crops(views, {1: page}, [image()]):
+    for n, item in enumerate(crops(views, {1: page}, [image()]), 1):
+        row = numbered_crop(item, n)
         assert "margin_text" not in json.loads(row["text"])
 
 
 def test_strip_never_covers_or_moves_the_smallest_crop():
     photo = image((3, 2))
-    stamped, size = stamp(photo, "sheet-1234-view-999")
+    stamped, size = stamp(photo, "100")
     with Image.open(BytesIO(stamped)) as tile:
         assert tile.size == size and size[0] > 3 and size[1] == 34
         assert ImageChops.difference(tile.crop((0, 0, 3, 2)), Image.open(BytesIO(photo))).getbbox() is None
@@ -109,38 +112,48 @@ def test_strip_never_covers_or_moves_the_smallest_crop():
 
 
 @pytest.mark.parametrize("bad", [
-    [], [{"id": "a", "t": "section"}] * 2,
-    [{"id": "a", "t": "section"}, {"id": "foreign", "t": "section"}],
-    [{"id": "a", "t": "unsupported"}], [{"id": "a", "t": "section", "bbox": []}],
-    [{"id": 1, "t": "section"}],
+    [], [[1, "section"]] * 2, [[1, "section"], [1, "unknown"]],
+    [[3, "section"]], [[0, "section"]], [[True, "section"]], [[1.0, "section"]],
+    [["1", "section"]], [[1, "unsupported"]], [[1, "section", []]], [[1]],
+    [{"id": "a", "t": "section"}],
 ])
-def test_invalid_rows_never_become_island_ids(bad):
-    with pytest.raises(ValueError):
-        decode(pack(dict(rows=bad)), {"a", "b"})
-    with pytest.raises(ValueError):
-        decode('{"rows":[{"id":"other","id":"a","t":"section"}]}', {"a"})
+def test_invalid_rows_leave_only_the_affected_type_unchanged(bad):
+    rows = bad + [[2, "top_view"]]
+    assert decode(pack(dict(rows=rows)), ["a", "b"], {}) == {"b": "top_view"}
 
 
-@pytest.mark.parametrize("failure", [None, "missing_id", "incomplete_response", "timeout"])
-def test_overflow_splits_and_partial_delivery_keeps_every_original_type(monkeypatch, failure):
+def test_ambiguous_numbers_are_reported_without_shifting_other_answers():
+    audit = {}
+    rows = [[3, "section"], [1, "section"], [1, "unknown"], [4, "wrong"], [5, "legend"]]
+    assert decode(pack(dict(rows=rows)), ["a", "b", "c", "d"], audit) == {"c": "section"}
+    assert audit == dict(returned=5, duplicate_numbers=[1], missing_numbers=[2],
+                         invalid_numbers=[4], unbound_rows=1)
+    with pytest.raises(ValueError):
+        decode('{"rows":[],"rows":[[1,"section"]]}', ["a"], {})
+
+
+@pytest.mark.parametrize("failure", [None, "missing_number", "incomplete_response", "timeout"])
+def test_overflow_restarts_numbering_and_isolates_failed_batches(monkeypatch, failure):
     monkeypatch.setattr(discovery, "IMAGE_LIMIT", 1)
     calls = []
 
     def reply(model, meta):
-        key = meta[0]["id"]
-        if key == "sheet-2-view-1" and failure:
+        assert meta[0]["n"] == 1
+        if meta[0]["sheet"] == 2 and failure:
             if failure == "timeout":
                 raise TimeoutError("private document")
-            if failure == "missing_id":
+            if failure == "missing_number":
                 return mock_response({"rows": []}, model)
-            return mock_response({"rows": [{"id": key, "t": "section"}]}, model, reason="max_tokens")
-        return mock_response({"rows": [{"id": key, "t": "section"}]}, model)
+            return mock_response({"rows": [[1, "section"]]}, model, reason="max_tokens")
+        return mock_response({"rows": [[1, "section"]]}, model)
 
     report = exercise(monkeypatch, reply, calls=calls)
     assert len(calls) == 2
     assert len(report["classification_calls"]) == (1 if failure == "timeout" else 2)
-    assert report["classification"]["status"] == ("fallback" if failure else "applied")
-    assert {v["t"] for v in report["islands"].values()} == ({"front_elevation"} if failure else {"section"})
+    assert report["classification"]["status"] == ("partial" if failure else "applied")
+    assert report["classification"]["fallback_ids"] == (["sheet-2-view-1"] if failure else [])
+    assert report["islands"]["sheet-1-view-1"]["t"] == "section"
+    assert report["islands"]["sheet-2-view-1"]["t"] == ("front_elevation" if failure else "section")
     assert "private document" not in pack(report["classification"])
 
 
@@ -152,7 +165,7 @@ def test_detection_counts_classification_once_including_fallback(monkeypatch):
     monkeypatch.setattr(adapter, "get_anthropic_client", lambda: object())
     monkeypatch.setattr(adapter, "_v641_count_input_tokens", lambda **kw: 245)
     source = image()
-    for labels in ([dict(id="sheet-1-view-1", t="side_elevation")], []):
+    for labels in ([[1, "side_elevation"]], []):
         calls = []
         stages = []
 

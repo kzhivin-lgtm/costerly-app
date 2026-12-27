@@ -8,44 +8,41 @@
     "rows": {
       "type": "array",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "t"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "t": {
-            "type": "string",
-            "enum": [
-              "front_elevation",
-              "rear_elevation",
-              "side_elevation",
-              "top_view",
-              "bottom_view",
-              "technical_3d",
-              "assembly_view",
-              "exploded_view",
-              "section",
-              "diagram",
-              "render",
-              "photograph",
-              "material_sample",
-              "text_notes",
-              "specification_table",
-              "architectural_plan",
-              "floor_plan",
-              "heading",
-              "legend",
-              "title_block",
-              "cover",
-              "sheet_index",
-              "unknown"
-            ]
-          }
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "front_elevation",
+                "rear_elevation",
+                "side_elevation",
+                "top_view",
+                "bottom_view",
+                "technical_3d",
+                "assembly_view",
+                "exploded_view",
+                "section",
+                "diagram",
+                "render",
+                "photograph",
+                "material_sample",
+                "text_notes",
+                "specification_table",
+                "architectural_plan",
+                "floor_plan",
+                "heading",
+                "legend",
+                "title_block",
+                "cover",
+                "sheet_index",
+                "unknown"
+              ]
+            }
+          ]
         }
       }
     }

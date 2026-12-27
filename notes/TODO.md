@@ -722,8 +722,55 @@ The offline replay below used a different Discovery response.
       [hypothesis] Replaying recorded 13.4 verification durations in
       two slots with the retry barrier gives 77.8 vs 135.5 s for calls
       only. No provider contention or other stages modeled.
+    - **P1, active, Detection 13.4.8, Island Classification correspondence.**
+      [owner approved, 27 Dec 2026] Stage the numbered format only.
+      Keep permanent IDs in Python. Match each [number, type] within its
+      request. Keep valid rows and retain provisional types for ambiguous
+      or missing numbers. Preserve Discovery, OCR and the type criteria.
+      [retest] Owner will run the staged build. Check attribution and
+      per-type quality separately. No fresh local tests or model calls
+      requested for this release. Required publication gates still apply.
+      [owner experiment, verified locally, no deployment] Compared ordered
+      types with [number, type] on all 89 frozen Floor 06 b82b03f5 crops.
+      The 19 older trials preserved ID order but did not test removing IDs.
+      Evidence in benchmarks/detection/floor-06/b82b03f5/classification-format-trial.json.
+      Same numbered crops, single Haiku request, four trials per arm. Only
+      80 reference matches. Types alone returned 94/114/90/106 entries
+      (median 9.00 s), no usable batch. Numbered pairs gave exact coverage
+      four times (median 10.20 s). Accuracy 57/55/46/66 of 80, mean 56
+      vs provisional 54. One valid batch called all 13 stamps sheet_index.
+      [partial] Reliable attribution in the trial did not establish stable
+      classification quality. Review title_block and section on the owner run.
     - **P1, active, Detection 13.4.7, RapidOCR, island verification and Classification.**
-      [owner approved, 27 Dec 2026] Test and deploy to isolated staging.
+      [owner approved, deployed to staging, verified 27 Dec 2026 15:28 UTC]
+      c4a693aeaeabbba35af51bf24e84eea99af742e5 passed the candidate
+      Detection Gate and UI release gate (52129077355, 52129077396) and
+      staging checks (52130046499, 52130046504). Cloudflare wrapper,
+      manifest, Railway QA revision and health matched. Production unchanged.
+      [verified, partial, staging b82b03f5, 27 Dec 2026] Floor 06 owner run.
+      benchmarks/detection/floor-06/b82b03f5/island-types.json contains
+      a four-release comparison on the same 85 provisional targets.
+      [keep] All five sources on 15/15. Archive read-back verified. All
+      4,090 merged texts from 13.4.4 matched within 2 px, plus one entry.
+      49 reread windows, 93 receipts, 20 disputed dimensions.
+      [partial] 65/66 drawings, 15/19 information matches. Two sheet 13
+      headings are inside view boxes. All seven checks answered but sheet 4
+      lost its stamp before review. A note took its type. no_mistake left
+      117 of the 136 outside readings there. Sheet 9 dimension now covered.
+      [missed the goal] Duplicate ID in Classification discarded the whole
+      response. All 89 provisional types survived. End-to-end accepted
+      matches on 13.4.4 through .7 were 54, 59, 52, 54 of 85, and 50, 57,
+      48, 50 on the same 75 matches. Through rereads 144/192/206/150 s.
+      File Review app_ready at 330.746 s from selection, including later stages.
+      [proposal, P1, pending owner approval] Validate stamp coverage
+      independently of a no_mistake answer. Hold prompt tuning.
+      Classification correspondence is tracked in 13.4.8 above.
+      [open, P2, proposal] Of five outside readings, four are sheet codes.
+      The remaining dimension on 9 (303, e66) already fell outside on
+      13.4.6. The 29 px gap passes the box distance test, but no ink at
+      the prior boundary in the shared strip confirms the next step.
+      Check chain continuity across the full dimension line before proposing
+      any change to edge growth. No new partial or outside IDs.
       [verified locally, retest on staging] Time starts when a worker reads
       a page. Check progress every 12 s or sooner on completion. Stop waiting
       on that page after 45 s and bound additional collection at 90 s.

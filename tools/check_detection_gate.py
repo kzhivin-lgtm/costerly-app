@@ -112,8 +112,9 @@ LINKS = {
     "agents/island_checks.py#checked_patch": {"validate", "locate", "finish_split"},
     "agents/island_inventory.py#locate": {"graphic_refs", "inside", "intersection"},
     "agents/island_inventory.py#issue_ids": {"classify", "role"},
-    "agents/island_classification.py#classify_islands": {"plan", "crops", "send"},
-    "agents/island_classification.py#crops": {"stamp", "PixelMap"},
+    "agents/island_classification.py#classify_islands": {"plan", "crops", "numbered_crop", "send"},
+    "agents/island_classification.py#crops": {"encode_image", "PixelMap"},
+    "agents/island_classification.py#numbered_crop": {"stamp", "pack"},
     "agents/island_classification.py#send": {"decode", "summarize_detection_provider_call"},
     "agents/island_inventory.py#validate": {"graphic_refs", "contain"},
     "agents/ocr_comparison.py#OCRComparison": {
@@ -234,7 +235,7 @@ def verify(current, previous=None, read=component):
     errors = [*missing_links(read), *island_contract_errors(read)]
     blocks = current["blocks"]
     if (
-        current.get("detection") != "13.4.7"
+        current.get("detection") != "13.4.8"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

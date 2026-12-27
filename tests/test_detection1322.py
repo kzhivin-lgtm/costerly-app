@@ -414,8 +414,8 @@ def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
                 result["dimension_unit"] = "mm"
         elif "rows" in fields:
             meta = json.loads(req["messages"][0]["content"][0]["text"])
-            assert meta == {"id": "sheet-1-view-1", "crop_size": [220, 180], "core_in_crop": [0, 0, 220, 180]}
-            result = {"rows": [{"id": meta["id"], "t": "side_elevation"}]}
+            assert meta == {"n": 1, "sheet": 1, "crop_size": [220, 180], "core_in_crop": [0, 0, 220, 180]}
+            result = {"rows": [[meta["n"], "side_elevation"]]}
         else:
             assert "object_hypotheses" in fields
             result = {k: [] for k in fields}

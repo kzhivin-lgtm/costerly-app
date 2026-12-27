@@ -109,40 +109,50 @@ def crops(indexed, pages, images):
                 x, y, r, d = transform.box(view["bbox"], enclosing=True)
                 tile = pic.crop((x, y, r, d))
                 size = model_size(tile.size, high_resolution=False)
-                # Preserve the benchmark crop. Reserve the ID band on very tall islands.
+                # Reserve the number band on very tall islands.
                 if size[1] + STRIP > 1568:
                     size = max(1, round(size[0] * (1568 - STRIP) / size[1])), 1568 - STRIP
                 u, z, w, h = transform.box(view["core_bbox"], enclosing=True)
                 resize = PixelMap(tile.size, size)
                 core = resize.box([u-x, z-y, w-x, h-y], enclosing=True)
-                meta = dict(id=key, crop_size=size, core_in_crop=core)
+                meta = dict(sheet=p, crop_size=size, core_in_crop=core)
                 labels = margin_text(view, pages[p].get("ev", ()), transform, (x, y), resize)
                 if labels:
                     meta["margin_text"] = labels
-                data, actual = stamp(encode_image(tile, size), key)
-                yield dict(p=p, key=key, text=pack(meta), images=[data], sizes=[actual])
+                yield key, meta, encode_image(tile, size)
 
 
-def decode(raw, expected):
+def numbered_crop(source, number):
+    """Use one batch-local integer in the image and metadata. The key stays in Python."""
+    key, meta, photo = source
+    data, actual = stamp(photo, str(number))
+    return dict(p=meta["sheet"], key=key, text=pack(dict(n=number, **meta)), images=[data], sizes=[actual])
+
+
+def decode(raw, keys, audit):
+    """Only a unique, valid number may change the type of its corresponding crop."""
     payload = json.loads(raw, object_pairs_hook=unique_fields)
     if not isinstance(payload, dict) or set(payload) != {"rows"} or not isinstance(payload["rows"], list):
         raise ValueError("invalid_structure")
     types = contract()[1]["$defs"]["island"]["properties"]["t"]["enum"]
-    result = {}
+    slots = {}
+    duplicates = set()
+    invalid = set()
+    unbound = 0
     for row in payload["rows"]:
-        if not isinstance(row, dict) or set(row) != {"id", "t"}:
-            raise ValueError("invalid_row")
-        key = row["id"]
-        if not isinstance(key, str) or key not in expected:
-            raise ValueError("unexpected_id")
-        if key in result:
-            raise ValueError("duplicate_id")
-        if row["t"] not in types:
-            raise ValueError("invalid_type")
-        result[key] = row["t"]
-    if result.keys() != expected:
-        raise ValueError("missing_id")
-    return result
+        if not isinstance(row, list) or not row or type(row[0]) is not int or not 1 <= row[0] <= len(keys):
+            unbound += 1
+            continue
+        n = row[0]
+        if n in slots:
+            duplicates.add(n)
+        if len(row) != 2 or row[1] not in types:
+            invalid.add(n)
+        slots[n] = row[1] if len(row) == 2 else None
+    missing = set(range(1, len(keys) + 1)) - slots.keys()
+    audit.update(returned=len(payload["rows"]), duplicate_numbers=sorted(duplicates),
+                 invalid_numbers=sorted(invalid), missing_numbers=sorted(missing), unbound_rows=unbound)
+    return {keys[n-1]: t for n, t in slots.items() if n not in duplicates and n not in invalid}
 
 
 @model_calls.operation("island_classification")
@@ -150,6 +160,7 @@ def send(number, batch, prompt, schema, stream, audit):
     from agents import anthropic_adapter as adapter
 
     pages = sorted({row["p"] for row in batch})
+    prompt = prompt.replace("{count}", str(len(batch)))
     model_calls.bind(stage="island_classification", pages=pages, batch=number, attempt=1)
     content = []
     for row in batch:
@@ -170,11 +181,11 @@ def send(number, batch, prompt, schema, stream, audit):
     audit["finished"] = diag.get("request_finished_at")
     if response.stop_reason != "end_turn":
         raise ValueError("incomplete_response")
-    return decode(adapter.extract_text_from_claude_response(response), {row["key"] for row in batch})
+    return decode(adapter.extract_text_from_claude_response(response), [row["key"] for row in batch], audit)
 
 
 def classify_islands(indexed, pages, images, stream, report):
-    """One request when it fits. Commit all labels together or retain every provisional type."""
+    """Apply unambiguous answers and keep provisional types for the remaining islands."""
     started = perf_counter()
     info = report["classification"] = dict(
         status="fallback", original_types={k: v["t"] for k, v in indexed.items()}, batches=[],
@@ -183,7 +194,8 @@ def classify_islands(indexed, pages, images, stream, report):
     try:
         prompt = (ROOT / "prompts/detection_island_classification.md").read_text().strip()
         schema = json.loads((ROOT / "schemas/island_classification.json").read_text())
-        batches = list(plan(crops(indexed, pages, images), len(prompt) + len(pack(schema))))
+        batches = list(plan(crops(indexed, pages, images), len(prompt) + len(pack(schema)),
+                            prepare_row=numbered_crop))
         info["prepare_ms"] = round((perf_counter() - started) * 1000)
         audits = [dict(batch=i, count=len(batch)) for i, batch in enumerate(batches, 1)]
 
@@ -213,7 +225,8 @@ def classify_islands(indexed, pages, images, stream, report):
                 report["finished"] = max(end, report.get("finished") or end)
         info["batches"] = audits
         labels = {k: t for result in results for k, t in result.items()}
-        if labels.keys() == indexed.keys():
+        info["fallback_ids"] = [k for k in indexed if k not in labels]
+        if labels:
             kept = [
                 k for k, t in labels.items()
                 if t == "unknown" and supported_stamp(indexed[k], pages[indexed[k]["p"]].get("ev", ()))
@@ -221,8 +234,9 @@ def classify_islands(indexed, pages, images, stream, report):
             for key in kept:
                 labels[key] = "title_block"
             info["kept_title_blocks"] = kept
-            info.update(status="applied", changed=sum(indexed[k]["t"] != t for k, t in labels.items()))
-            return labels
+            info.update(status="partial" if info["fallback_ids"] else "applied",
+                        changed=sum(indexed[k]["t"] != t for k, t in labels.items()))
+            return {**info["original_types"], **labels}
     except Exception as exc:
         info.update(model_calls.failure(exc))
     finally:
