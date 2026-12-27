@@ -33,6 +33,12 @@ Separate views only with independent outlines and a
 clear gap supported by separate geometry, measurements
 or captions. Neighbouring projections can share a box
 when closely arranged. Preserve both drawings.
+zone.gutter marks an empty strip across a drawing.
+For a vertical strip check the views to its left and
+right. For a horizontal strip check above and below.
+A split needs distinct complete cores on opposite sides.
+Keep each caption and scale with its own view. Never
+duplicate a drawing by drawing a second box inside it.
 
 split
 Check whether multiple islands represent fragments
@@ -88,7 +94,18 @@ its location is actually covered on this sheet.
 correction
 
 Use when the evidence clearly establishes an error.
+For zone.annotation the listed input.ev IDs form one
+uncovered label or dimension group in zone.box. Follow
+the visible leaders, alignment and repeated placement.
+Set owner to the one-based position of its view in
+zone.before.islands. Python expands only that bbox.
+Omit patch and removed. If no owner is supported, use
+no_mistake and explain why, without guessing.
 
+For all other corrections omit owner. A patch must
+change the reported geometry or inventory and resolve
+the specific problem. Keep all existing dimensions,
+captions and drawing edges in their corresponding boxes.
 Return the complete corrected inventory within
 the supplied scope, including retained, modified
 and newly identified islands.

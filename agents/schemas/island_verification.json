@@ -33,6 +33,17 @@
           {
             "type": "object",
             "additionalProperties": false,
+            "required": ["z", "action", "why", "owner"],
+            "properties": {
+              "z": {"type": "string"},
+              "action": {"type": "string", "enum": ["correction"]},
+              "why": {"type": "string", "minLength": 1},
+              "owner": {"type": "integer", "minimum": 1}
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
             "required": [
               "z",
               "action",

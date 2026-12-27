@@ -686,9 +686,39 @@ The offline replay below used a different Discovery response.
       [hypothesis] Replaying recorded 13.4 verification durations in
       two slots with the retry barrier gives 77.8 vs 135.5 s for calls
       only. No provider contention or other stages modeled.
-    - **P1, active, Detection 13.4.2, local island verification.**
-      Owner approved implementation and tests. Deployment requires
-      separate approval. Base 7896f73 is the QA reference.
+    - **P1, active, Detection 13.4.3, island envelopes.**
+      [owner] Grow at 40 px of clear paper in the 200 dpi page frame.
+      Find captions by alignment, scale rows and repeated placements.
+      Check actual enclosure before and after targeted review. Keep the
+      original drawing cores during label growth. Staging only after
+      passing gates, fewer errors and no regressions. No production.
+      [verified] Compared the saved Discovery and OCR of 59828b45
+      (07e10d7, Floor 06) with the same inputs and fresh Haiku review.
+      Two deterministic replays reproduced the final result with the
+      same request digest as call 3. All 27 PDF dimensions and all 19
+      caption groups returned to the intended reference views, with
+      no other owner for these groups. No fully enclosed reading lost.
+      Of 4079 located readings, 3972 to 4073 fully enclosed. Outside
+      105 to five sheet codes. One oversized OCR box still partial.
+      Eleven readings have no position. This measures placement only.
+      Keep 14/14 stamps, N33 on 4 and both complete views on 8.
+      Core IoU >= 0.50, 64 to 65/66. The open view on 5 remains loose.
+      TV Unit unchanged at 13/13 with no review call. Use fresh RFQs to
+      retest other drawings, first-pass recall and end-to-end latency.
+      [verified] 18 to two zones. Four authorized Haiku checks used.
+      A nested split on 8 was wrong. Check the visible strip and keep
+      each half of the previous envelope when two cores are confirmed.
+      Final live trial before that last Python fix took 40.66 s with a
+      second request on 8. Final replay accepts the first reply (12.32 s
+      provider time) without repeating it. Estimated 27-28 s including
+      local processing, no fresh timing claim. No new OCR, Discovery,
+      Membership or File Review runs. Evidence in main workspace under
+      benchmarks/detection/floor-06/59828b45/verification-13.4.3.json.
+      [pending] Recheck on staging. Classification, Membership and
+      the File Review reopening issue remain outside this release.
+    - **Detection 13.4.2, previous QA baseline, Floor 06 reviewed.**
+      [verified] Owner approved staging only. QA served 07e10d7 with
+      Labor 14.3. The local release history follows.
       [verified] Keep the grouped review. Resolve identical duplicates
       and unambiguous labels locally. Preserve independent gaps, group
       related signals, show adjacent cores without edit rights, and
@@ -719,7 +749,7 @@ The offline replay below used a different Discovery response.
       rerendering the old baseline. [estimate] Including provider
       waits under the two-worker policy gives about 58 vs 46 s for
       verification alone. No new OCR, Discovery or downstream calls.
-      [pending] Retest on a full fresh run after deployment approval.
+      [verified] Floor 06 was retested on staging as run 59828b45.
       Review the retained layout warning on 8, edges on 3, 14 and 15,
       unclaimed captions and nested stamp fragments. Classification
       and Membership remain deferred. Repeatability of fresh model

@@ -23,7 +23,8 @@ from agents.island_checks import (
     apply_checks, inspect_sheet,
     linework, page_layers, text_scope, unresolved_labels, zones,
 )
-from agents.island_geometry import finish_additions, finish_dimensions, protect_edges, refine
+from agents.island_geometry import finish_additions, protect_edges, refine
+from agents.island_envelopes import covered
 from agents.island_layout import improved_sheet, layout_gaps, page_outlines
 from agents.island_inventory import (
     area,
@@ -467,33 +468,43 @@ def read_sheets(pages, images, frames, stream, report, units, stage):
     return [result[n] for n in sorted(result)]
 
 
+def envelope_coverage(cards, page):
+    """Record actual full containment separately from review decisions and OCR counts."""
+    result = {"outside": [], "partial": [], "unlocated": [], "full": 0}
+    for row in page["ev"]:
+        q = row["box"]
+        if not q:
+            result["unlocated"].append(row["id"])
+        elif covered(q, cards):
+            result["full"] += 1
+        elif any(intersection(q, v["bbox"]) for v in cards):
+            result["partial"].append(row["id"])
+        else:
+            result["outside"].append(row["id"])
+    return result
+
+
 def review(sheets, pages, images, frames, stream, report, stage):
     targets = []
     jobs = []
     maps = {}
     full_pages = {}
     report["initial"] = deepcopy(sheets)
+    report["envelope_coverage"] = {}
     for s in sheets:
         p = s["p"]
         page = pages[p]
-        notes = []
+        notes, annotations, separators = [], [], {}
         signals, fixes, missing = inspect_sheet(
             s, page, frames, images[p - 1],
             issues=report["candidate_issues"], input_size=report["pixel_frames"][p]["discovery"],
-            outlines=report.get("layout_checks", {}).get(p, {}).get("outlines", ()), note_frames=notes,
+            outlines=report.get("layout_checks", {}).get(p, {}).get("outlines", ()), note_frames=notes, annotations=annotations, separators=separators,
         )
         report["repairs"].extend(dict(p=p, **fix) for fix in fixes)
+        report["envelope_coverage"][p] = {"local": envelope_coverage(s["islands"], page)}
         report["missing_readings"].extend(missing)
         gaps = layout_gaps(s, report.get("layout_checks", {}).get(p, {}).get("outlines", ()))
-        local_zones = list(zones(s, page, signals))
-        windows = {i: z["box"] for z in local_zones if {"clipped", "association"}.intersection(z["reasons"])
-                   for i in z["indices"]}
-        edges = finish_dimensions(s["islands"], page, windows, (*gaps, *notes))
-        if edges:
-            report["repairs"].extend(dict(p=p, **fix) for fix in edges)
-            claimed = {key for v in s["islands"] for key in v["cr"]}
-            s["excluded"] = [row for row in s["excluded"] if row["region_id"] not in claimed]
-            local_zones = list(zones(s, page, signals))
+        local_zones = list(zones(s, page, signals, annotations))
         for z in local_zones:
             if text_scope(z, page, gaps):
                 z["text_only"] = True
@@ -513,6 +524,11 @@ def review(sheets, pages, images, frames, stream, report, stage):
                 before=project_sheet(reply_sheet(z["before"]), maps, to_page=False),
             )
             view.pop("indices")
+            if len(z["indices"])==1 and z["indices"][0] in separators:
+                k,strip=separators[z["indices"][0]]
+                z["outlines"]=[g for g in gaps if inside(center(g),s["islands"][z["indices"][0]]["bbox"])]
+                z["axis"],z["gutter"]=k,strip
+                view["gutter"]=transform.box(strip)
             # The crop can show an already detected neighbour with no shared candidate ID.
             # Its position is evidence, never permission to edit it.
             window = transform.inverse().box(rect, enclosing=True)
@@ -520,14 +536,14 @@ def review(sheets, pages, images, frames, stream, report, stage):
                 [v["t"], v["core_bbox"]]
                 for i, v in enumerate(s["islands"])
                 if i not in z["indices"]
-                and (intersection(v["bbox"], window) or set(v["cr"]).intersection(z["cr"]))
+                and ("gutter" in z or intersection(v["bbox"], window) or set(v["cr"]).intersection(z["cr"]))
             ]
             if neighbours:
                 z["read_only"] = neighbours
                 view["read_only"] = [[kind, transform.box(box)] for kind, box in neighbours]
             # Give the page for context. Only the declared scope can be modified.
             scope = dict(page, cr={r: page["cr"][r] for r in z["cr"]})
-            included = {r for v in z["before"]["islands"] for r in v["ev"]}
+            included = set(z.get("annotation", ())) or {r for v in z["before"]["islands"] for r in v["ev"]}
             scope["ev"] = [
                 r
                 for r in page["ev"]
@@ -632,7 +648,7 @@ def review(sheets, pages, images, frames, stream, report, stage):
                            for box in missing if inside(center(c["core_bbox"]), box)}
                 if windows:
                     gaps = layout_gaps(s, report.get("layout_checks", {}).get(p, {}).get("outlines", ()))
-                    fixes.extend(finish_additions(changed["islands"], pages[p], windows, gaps))
+                    fixes.extend(finish_additions(changed["islands"], pages[p], windows, gaps, gray < 230))
             fixes.extend(protect_edges(changed["islands"], gray, input_size))
             report["repairs"].extend(dict(p=p, **fix) for fix in fixes)
             report["missing_readings"] = [
@@ -643,7 +659,11 @@ def review(sheets, pages, images, frames, stream, report, stage):
             claimed = {key for v in changed["islands"] for key in v["cr"]}
             changed["excluded"] = [row for row in changed["excluded"] if row["region_id"] not in claimed]
             report["missing_readings"].extend(unresolved_labels(ink, pages[p], changed["islands"]))
+        for z in local:
+            if z.get("annotation") and not covered(z["box"], changed["islands"]) and z["z"] in answers:
+                report["verification_failures"].append(dict(p=p, z=z["z"], reason="annotation still uncovered"))
         report["unassigned_candidates"][p] = validate(changed, pages[p], frames)
+        report["envelope_coverage"][p]["final"] = envelope_coverage(changed["islands"], pages[p])
         layout = report.get("layout_checks", {}).get(p)
         if layout:
             layout["uncovered"] = layout_gaps(changed, layout["outlines"])

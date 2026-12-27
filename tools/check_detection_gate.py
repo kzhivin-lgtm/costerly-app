@@ -88,23 +88,25 @@ LINKS = {
     "agents/island_discovery.py#review": {
         "model_frames", "model_input", "model_image", "project_sheet", "review_crop",
         "inspect_sheet", "zones", "text_scope", "plan", "request_batches", "apply_checks", "refine",
-        "finish_additions", "finish_dimensions", "reply_sheet", "unresolved_labels", "protect_edges", "layout_gaps"
+        "finish_additions", "covered", "envelope_coverage", "reply_sheet", "unresolved_labels", "protect_edges", "layout_gaps"
     },
     "agents/detection_coverage.py#primary_inputs": {"select_working_evidence"},
     "agents/document_identity.py#run_document_identity_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
     "agents/naming_lab.py#run_naming_lab_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
     "agents/anthropic_adapter.py#build_detection_page_evidence_inventory": {"selected_rows"},
     "agents/island_checks.py#inspect_sheet": {
-        "refine", "_duplicate", "_covered_container", "protect_edges", "layout_gaps",
+        "refine", "grow_envelopes", "_text_copies", "_finish_leaders", "_visible_overrun", "_duplicate", "_covered_container", "protect_edges", "layout_gaps",
         "_distinct_cards", "_finish_label_edges", "_resolve_candidates", "_one_gap",
     },
     "agents/island_geometry.py#refine": {"locate", "_edge_labels", "_headings", "_drawing_core", "_recover_image", "_justified", "trace_edges"},
-    "agents/island_geometry.py#finish_additions": {"_paths", "_complete_paths", "finish_dimensions"},
+    "agents/island_geometry.py#finish_additions": {"_paths", "_complete_paths", "grow_envelopes"},
+    "agents/island_envelopes.py#grow_envelopes": {"finish_dimensions", "_captions", "_caption_choices", "locate"},
+    "agents/island_envelopes.py#finish_dimensions": {"_touches", "_crosses"},
     "agents/island_discovery.py#project_sheet": {"contain", "inverse", "box"},
     "agents/detection_item_review.py#view_facts": {"crop_center"},
     "use_cases/evidence_preview.py#crop_ocr_region_to_webp": {"PixelMap", "box"},
     "agents/island_checks.py#apply_checks": {"checked_patch"},
-    "agents/island_checks.py#checked_patch": {"validate", "locate"},
+    "agents/island_checks.py#checked_patch": {"validate", "locate", "finish_split"},
     "agents/island_inventory.py#locate": {"graphic_refs", "inside", "intersection"},
     "agents/island_inventory.py#validate": {"graphic_refs", "contain"},
     "agents/ocr_comparison.py#OCRComparison": {
@@ -220,7 +222,7 @@ def verify(current, previous=None, read=component):
     errors = [*missing_links(read), *island_contract_errors(read)]
     blocks = current["blocks"]
     if (
-        current.get("detection") != "13.4.2"
+        current.get("detection") != "13.4.3"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

@@ -31,6 +31,7 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         "detection_coordinates.py",
         "detection_selection.py",
         "island_geometry.py",
+        "island_envelopes.py",
         "island_layout.py",
     ):
 
@@ -64,6 +65,7 @@ def test_detection_13_offline():
             "tests/test_detection1331.py",
             "tests/test_detection1341.py",
             "tests/test_detection1342.py",
+            "tests/test_detection1343.py",
             "tests/test_detection_document_classifier.py",
             "tests/test_detection_vnext_schema.py::test_island_contract_contains_only_evidence_and_classification_facts",
             "tests/test_agent_timing.py::test_visual_registry_materializes_view_package_from_immutable_source_fact",
@@ -85,7 +87,7 @@ def test_detection_13_offline():
             "tests/test_detection_11_7.py",
             "tests/test_detection_11_9.py",
         ],
-        env={**os.environ, "COSTERLY_DETECTION_VERSION": "13.4.2"},
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "13.4.3"},
         check=True,
         cwd=Path(__file__).resolve().parents[1],
         timeout=120,

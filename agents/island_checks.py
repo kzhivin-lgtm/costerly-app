@@ -9,6 +9,7 @@ from statistics import median
 from agents.detection_page_fusion import center, inside, measurement, rectangle, union
 from agents.island_inventory import area, intersection, iou, locate, role, validate
 from agents.island_geometry import protect_edges, refine
+from agents.island_envelopes import clear_gutter, covered, finish_split, grow_envelopes, thickness, GAP
 from agents.island_layout import layout_gaps
 
 FIELD = re.compile(
@@ -286,12 +287,117 @@ def _one_gap(signals, gaps):
     return result
 
 
-def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, input_size=None, outlines=(), note_frames=None):
+def _text_copies(cards, page, gray, repairs):
+    """Remove a view copied from OCR padding only after proving its print is redundant."""
+    from agents.island_inventory import PRODUCT
+
+    for i in reversed(range(len(cards))):
+        v = cards[i]
+        core, b = v["core_bbox"], v["bbox"]
+        if v["t"] not in PRODUCT or "reference" in v.get("mods", ()):
+            continue
+        hints = [page["cr"][key] for key in v["cr"]]
+        if not any(_text_only(q) and iou(core, q["box"]) >= 0.95 for q in hints):
+            continue
+        if any(not _text_only(q) and inside(center(q["box"]), core) for q in hints):
+            continue
+        for j, c in enumerate(cards):
+            other = c["bbox"]
+            if i == j or not intersection(b, other) or area(core) >= area(c["core_bbox"]):
+                continue
+            graphics = [page["cr"][k]["box"] for k in c["cr"] if not _text_only(page["cr"][k])]
+            # A real detail is possible. Require a synthetic padding box
+            # spanning parts of two independent, already represented views.
+            if not any(
+                not intersection(q, r) and intersection(core, q) and intersection(core, r)
+                for q, r in combinations(graphics, 2)
+            ):
+                continue
+            # Require actual blank paper outside a larger depiction. Never
+            # suppress an inset drawing just because its rectangle is nested.
+            if intersection(b, other) == area(b):
+                continue
+            x, y, u, d = b
+            outside = gray[y:d, x:u] < 230
+            l, t, r, h = other
+            outside[max(0, t - y) : max(0, h - y), max(0, l - x) : max(0, r - x)] = False
+            if outside.any():
+                continue
+            labels = [r["box"] for r in page["ev"] if r["id"] in v["ev"]]
+            if not labels or any(not inside(center(q), other) for q in labels):
+                continue
+            new = list(union([other, *labels]))
+            if max(abs(a - z) for a, z in zip(new, other)) > min(thickness(q) for q in labels):
+                continue
+            if any(
+                intersection(new, k["core_bbox"]) > intersection(other, k["core_bbox"])
+                for k in cards
+                if k is not v
+            ):
+                continue
+            c["bbox"] = new
+            cards.pop(i)
+            repairs.append(dict(index=i, reason="redundant_ocr_cluster", before=b, after=new))
+            locate(cards, page)
+            break
+
+
+def _finish_leaders(cards, page, gaps, repairs):
+    """Follow a printed line from the core to its endpoint just outside the envelope."""
+    if not page["vectors"]:
+        return
+    changed = False
+    for i, v in enumerate(cards):
+        b, core = v["bbox"], v["core_bbox"]
+        # Same-page graphics corroborate the endpoint. They do not set the edge.
+        hints = [page["cr"][r]["box"] for r in v["cr"] if not _text_only(page["cr"][r])]
+        if not hints or all(intersection(q, b) == area(q) for q in hints):
+            continue
+        protected = [t["core_bbox"] for t in cards if t is not v] + list(gaps)
+        new = b
+        for seg in page["vectors"]:
+            a, tip = seg[:2], seg[2:]
+            if not inside(a, core):
+                a, tip = tip, a
+            if not inside(a, core) or inside(tip, b) or not any(inside(tip, q) for q in hints):
+                continue
+            if any(tip[k] < b[k] - GAP or tip[k] > b[k + 2] + GAP for k in (0, 1)):
+                continue
+            rect = list(union([new, [*tip, *tip]]))
+            if any(intersection(rect, q) > intersection(b, q) for q in protected):
+                continue
+            if any(
+                r["box"]
+                and intersection(rect, r["box"]) > intersection(b, r["box"])
+                and not inside(center(r["box"]), b)
+                for r in page["ev"]
+            ):
+                continue
+            new = rect
+        if new != b:
+            changed = True
+            v["bbox"] = new
+            repairs.append(dict(index=i, reason="leader_tip", before=b, after=new))
+    if changed:
+        locate(cards, page)
+
+
+def _visible_overrun(segment, b, q, step):
+    """Ignore subpixel endpoints of a graphic hint, never an outstanding OCR label."""
+    for a, tip in ((segment[:2],segment[2:]),(segment[2:],segment[:2])):
+        if inside(a,b) and inside(tip,q):
+            if any(tip[k] < b[k]-step[k] or tip[k] > b[k+2]+step[k] for k in (0,1)):
+                return True
+    return False
+
+
+def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, input_size=None, outlines=(), note_frames=None, annotations=None, separators=None):
     validate(sheet, page, frames, correction=check_only)
     cards = sheet["islands"]
     ev = {r["id"]: r for r in page["ev"]}
     candidates = {k: v["box"] for k, v in page["cr"].items()}
     gray, ink = page_layers(image, page["size"])
+    step = tuple(n / m for n,m in zip(page["size"], input_size)) if input_size else (0, 0)
     segments = page["vectors"] + linework(ink)
     signals = []
     merged, notes = set(), []
@@ -314,6 +420,19 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
     if edge_fixes:
         repairs.extend(edge_fixes)
         locate(cards, page)
+    # Otsu on a page with photos drops fine, pale dimensions. Use the
+    # grayscale image already in the page coordinate frame for growth.
+    fine = gray < 230
+    extensions, pending, suspect = grow_envelopes(cards, page, (*gaps, *notes), fine)
+    repairs.extend(extensions)
+    _text_copies(cards, page, gray, repairs)
+    _finish_leaders(cards, page, (*gaps,*notes), repairs)
+    ignore = {r["id"] for r in suspect}
+    if suspect:
+        repairs.append(dict(reason="unreliable_label_geometry", refs=sorted(ignore)))
+    if annotations is not None:
+        annotations.extend(pending)
+        ignore.update(r["id"] for _, _, group in pending for r in group)
     claimed = {k for v in cards for k in v["cr"]}
     disputed = set()
     kept = []
@@ -353,11 +472,15 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
             and not _covered_container(page["cr"][ref], cards, ink)
         ):
             issue("missing", b, refs=[ref])
-    fields = [r["box"] for r in ev.values() if r["box"] and FIELD.search(r["text"])]
-    outside = [
-        b for b in fields if not any(inside(center(b), v["bbox"]) for v in cards if v["t"] == "title_block")
-    ]
-    if len(outside) >= 3:
+    fields = [(r["box"], m[0].casefold()) for r in ev.values()
+              if r["box"] and (m := FIELD.search(r["text"]))]
+    unstamped = [(b, name) for b, name in fields if not any(
+        inside(center(b), v["bbox"]) for v in cards if v["t"] == "title_block")]
+    outside = [b for b, _ in unstamped]
+    # Repeated mentions of one field inside illustrated instructions
+    # are not independent evidence of another title panel.
+    if len(outside) >= 3 and (len({name for _,name in unstamped}) > 1
+                              or not all(covered(b, cards) for b in outside)):
         cluster = union(outside)
         if (
             sum(
@@ -403,30 +526,16 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
         for q in assigned:
             if not intersection(q, c) or area(q) > 2 * area(c):
                 continue
-            if any(
-                inside(s[:2], c)
-                and not inside(s[2:], b)
-                and inside(s[2:], q)
-                or inside(s[2:], c)
-                and not inside(s[:2], b)
-                and inside(s[:2], q)
-                for s in segments
-            ):
+            if any(_visible_overrun(s, b, q, step) for s in segments
+                   if inside(s[:2], c) or inside(s[2:], c)):
                 issue("clipped", union([b, q]), [i])
     for r in ev.values():
         q = r["box"]
-        if not q:
+        if not q or r["id"] in ignore or covered(q, cards):
             continue
         indices = linked[r["id"]]
-        if len(indices) > 1 and measurement(r["text"]) and not any(
-            intersection(cards[i]["bbox"], q) == area(q) for i in indices
-        ):
+        if len(indices) == 1 or (len(indices) > 1 and measurement(r["text"])):
             issue("association", q, indices)
-        if len(indices) == 1:
-            i = indices[0]
-            b = cards[i]["bbox"]
-            if intersection(b, q) < area(q):
-                issue("association", q, [i])
         if not indices and not measurement(r["text"]) and any(ch.isalpha() for ch in r["text"]):
             if r["id"] in page.get("titles", ()) or r["text"].startswith("# "):
                 if sample(ink, q).any():
@@ -434,7 +543,7 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
             continue
         if indices or not measurement(r["text"]) or any(inside(center(q), c["bbox"]) for c in cards):
             continue
-        margin = max(q[2] - q[0], q[3] - q[1])
+        margin = max(GAP, 2 * thickness(q))
         close = [
             i
             for i, v in enumerate(cards)
@@ -458,7 +567,10 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
             or any(cv2.clipLine((x, y, u - x + 1, v - y + 1), tuple(s[:2]), tuple(s[2:]))[0]
                    for s in segments)
         ):
-            issue("association" if len(close) > 1 else "clipped", q, close)
+            if annotations is not None and sample(gray, q).size and sample(gray, q).min() < 230:
+                annotations.append((q, close, [r]))
+            else:
+                issue("association" if len(close) > 1 else "clipped", q, close)
     for (i, u), (j, v) in combinations(enumerate(cards), 2):
         a, b = u["core_bbox"], v["core_bbox"]
         if _duplicate(u,v):
@@ -474,8 +586,8 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
     # A number already covered by a local conflict must not trigger a second
     # verification of the entire background image.
     for ref in sorted(claimed):
-        covered = _covered_container(page["cr"][ref], cards, ink, signals)
-        if covered is False or (ref in disputed and covered is None):
+        container = _covered_container(page["cr"][ref], cards, ink, signals)
+        if container is False or (ref in disputed and container is None):
             issue("missing", candidates[ref], refs=[ref])
     # A real view can have no provider ID. Reuse a pending zone when it
     # already covers the gap, otherwise restrict review to the local marks.
@@ -493,12 +605,25 @@ def inspect_sheet(sheet, page, frames, image, *, check_only=False, issues=None, 
             continue
         owners = [i for i, v in enumerate(cards) if inside(center(b), v["core_bbox"])]
         issue("merged" if owners else "missing", b, owners)
-    if not signals:
+    if separators is not None:
+        for reason, _, indices, _ in signals:
+            if reason != "merged" or len(indices)!=1:
+                continue
+            i=next(iter(indices))
+            b=cards[i]["bbox"]
+            marks=[q for q in gaps if inside(center(q),b)]
+            if len(marks)==2:
+                for k in (0,1):
+                    strip=clear_gutter(fine,b,*marks,k)
+                    if strip:
+                        separators[i]=(k,strip)
+                        break
+    if not signals and not annotations:
         repairs.extend(protect_edges(cards, gray, input_size))
     return signals, repairs, unresolved_labels(ink, page, cards)
 
 
-def zones(sheet, page, signals):
+def zones(sheet, page, signals, annotations=()):
     """Only an explicit signal authorizes editing an island. Candidate IDs are context."""
     groups = []
     for reason, b, indices, refs in signals:
@@ -532,6 +657,14 @@ def zones(sheet, page, signals):
             reasons=sorted(g["reasons"]),
             before=deepcopy(scope),
         )
+
+    for n, (box, indices, rows) in enumerate(annotations, len(groups)+1):
+        if covered(box, sheet["islands"]):
+            continue
+        yield dict(z=f"p{page['p']}z{n}", p=page["p"], indices=indices, box=box,
+                   reasons=["association"], cr=[], annotation=[r["id"] for r in rows],
+                   before=dict(p=page["p"], islands=[deepcopy(sheet["islands"][i]) for i in indices],
+                               excluded=[]))
 
 
 def unaccounted_drawing(page, ref, cards):
@@ -569,8 +702,29 @@ def checked_patch(answer, target, page, frames, outside):
     local = dict(page, cr={k: page["cr"][k] for k in target["cr"]}, ev=target["evidence"])
     validate(patch, local, frames, correction=True)
     after = patch["islands"]
-    locate(after, page)
     retained = [v for i, v in enumerate(before, 1) if i not in removed]
+    if "gutter" in target:
+        axis=target["axis"]
+        mid=center(target["gutter"])[axis]
+        cores=[c["core_bbox"] for c in after]
+        if not (any(c[axis+2] <= mid for c in cores) and any(c[axis]>=mid for c in cores)):
+            raise ValueError("split must put distinct drawing cores on opposite sides of the visible gutter")
+        if any(not any(inside(center(q),c) for c in cores) for q in target["outlines"]):
+            raise ValueError("split loses a marked drawing")
+        finish_split(after,before[0]["bbox"],target["gutter"],axis,target["evidence"])
+        validate(patch, local, frames, correction=True)
+    locate(after, page)
+    if target.get("framed_note") and not any(
+        v["t"]=="text_notes" and all(inside(center(r["box"]),v["bbox"])
+            for r in target["evidence"] if r["box"] and inside(center(r["box"]),target["box"]))
+        for v in after):
+        raise ValueError("standalone framed instruction is not represented by a text note")
+    if not removed and len(before) == len(after) and all(
+        a["t"] == b["t"] and a["bbox"] == b["bbox"] and a["core_bbox"] == b["core_bbox"]
+        and sorted(a.get("mods", ())) == sorted(b.get("mods", ()))
+        for a,b in zip(before, after)
+    ) and target["before"].get("excluded", []) == patch["excluded"]:
+        raise ValueError("unchanged correction, return no_mistake or address the reported conflict")
     if set(target["reasons"]) <= {"association", "clipped"}:
         if removed or len(after) != len(before):
             raise ValueError("boundary correction changes island count")
@@ -642,13 +796,34 @@ def apply_checks(sheet, page, frames, targets, answers, failures):
     kept = dict(enumerate(sheet["islands"]))
     extra = []
     excluded = {row["region_id"]: row for row in sheet["excluded"]}
-    for target in targets:
+    for target in sorted(targets, key=lambda z: bool(z.get("annotation"))):
         answer = by_zone.get(target["z"])
         if answer is None:  # Transport or schema failure was recorded by the caller.
             continue
         try:
             if not answer["why"].strip():
                 raise ValueError("no visual reason")
+            if target.get("annotation"):
+                if covered(target["box"], [*kept.values(), *extra]):
+                    continue
+                owner = answer.get("owner")
+                if type(owner) is not int or not 1 <= owner <= len(target["indices"]):
+                    raise ValueError("uncovered annotation needs the index of an existing view")
+                i = target["indices"][owner-1]
+                if i not in kept:
+                    raise ValueError("annotation candidate changed in structural review")
+                view = deepcopy(kept[i])
+                b = view["bbox"]
+                new = list(union([b, target["box"]]))
+                if any(intersection(new, c["core_bbox"]) > intersection(b, c["core_bbox"])
+                       for c in [*kept.values(), *extra]):
+                    raise ValueError("annotation crosses another drawing")
+                view["bbox"] = new
+                locate([view], page)
+                kept[i] = view
+                continue
+            if "owner" in answer:
+                raise ValueError("owner only allowed for an annotation zone")
             if answer["action"] == "no_mistake":
                 if target.get("framed_note") and not any(
                     intersection(v["bbox"], target["box"]) for v in sheet["islands"]

@@ -172,7 +172,7 @@ def test_new_island_follows_one_matching_contour_only():
 
 @pytest.mark.parametrize("rotate", [False, True])
 def test_reviewed_dimension_chain_stays_with_its_single_view(rotate):
-    from agents.island_geometry import finish_dimensions
+    from agents.island_envelopes import finish_dimensions
 
     def box(x, y, w, h):
         return [y, x, h, w] if rotate else [x, y, w, h]
@@ -196,7 +196,7 @@ def test_reviewed_dimension_chain_stays_with_its_single_view(rotate):
 
 
 def test_automatic_extension_cannot_cross_unrelated_evidence():
-    from agents.island_geometry import finish_dimensions
+    from agents.island_envelopes import finish_dimensions
 
     v = card()
     pending = dict(cr={}, ev=[dict(id="n", text="120", box=[40, 125, 66, 142]),
