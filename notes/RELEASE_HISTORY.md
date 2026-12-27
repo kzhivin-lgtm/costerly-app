@@ -5,6 +5,46 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 13.4.9 · 27 December 2026 · staging
+
+[Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json) · [Classification tree](detection_13_island_classification.md)
+
+[verified] Cloudflare and Railway QA served `a24e2fbb740f5f675457dbe2ca38fd7e55350fe3`. The application matches candidate `966196d`. Release approval updated the manifest only. Production was outside this release.
+
+### What survived the experiments
+
+- 13 through 13.1 established independent OCR sources, PDF extraction, a common page frame, numeric reconciliation and Google text in Discovery.
+- 13.2 through 13.3.1 consolidated Discovery, moved ID assignment and spatial references to Python, separated the two boxes and removed mandatory island descriptions and stamp field extraction from Discovery. The model works in pixels of its actual input image. Python maps the result back to source pixels.
+- On the common route, multi-page layout required sheet-scoped evidence, measured outlines and selective retries. A blanket one-request-per-page rule was not adopted.
+- Putting the whole type decision tree inside Discovery caused geometry losses on sheets 3 and 14. Island Classification now runs on verified crops. On 65 matched drawings, one batch with printed IDs scored 48, two batches scored 45. Both scored 4 of 12 sections. The default is one batch when it fits.
+- Returning types only by position produced 94, 114, 90 and 106 replies for 89 crops. Local number and type pairs covered all 89 on all four trials. A bad row now affects only its own result.
+- Nine controlled Haiku requests reused the same 89 numbered crops, 80 with a reference. The .5 criteria scored 47/60/59, .6 scored 61/60/60, .8 scored 62/66/45. The .6 rules were steadier but weaker on plans. The .8 runtime prompt remains active. No blanket improvement was established.
+
+### Floor 06 staging observations
+
+One saved run per release on the same provisional 85 locations. A match requires a one-to-one CoreBBox IoU of at least 50% within each scope. This scoring threshold is separate from the 95% duplicate threshold. A shared heading or a group of adjacent views can account for a formal miss. The third column counts correct types among the matched locations only. Verification counts accepted decisions including `no_mistake` and repairs. A dash denotes an unavailable timing.
+
+| Detection | Matched / 85 | Correct types / matched | Accepted / sent | Through rereads, s | Observation |
+|---|---:|---:|---:|---:|---|
+| 13.4 | 42/85 | 21/42 | 87/87 | – | Page-specific responses still mixed layouts. |
+| 13.4.1 | 78/85 | 45/78 | 31/31 | – | Page outlines and targeted Discovery recovery restored many views. |
+| 13.4.2 | 80/85 | 50/80 | 18/18 | – | Batched verification retained coverage with fewer targets. |
+| 13.4.3 | 74/85 | 47/74 | 0/20 | – | 40 px growth alone could not guarantee coverage. No valid review decisions. |
+| 13.4.4 | 81/85 | 54/81 | 2/2 | 144 | Local coverage checks cut the queue. Strong geometry on this run. |
+| 13.4.5 | 78/85 | 59/78 | 11/15 | 192 | Independent Classification improved types on the matched subset. |
+| 13.4.6 | 81/85 | 52/81 | 7/9 | 206 | Good geometry. Only 9 of 15 sheets had all five sources. |
+| 13.4.7 | 80/85 | 54/80 | 7/7 | 150 | Five sources on all pages. A duplicate model ID triggered fallback. |
+| 13.4.8 | 78/85 | 55/78 | 5/9 | 185 | Numbered crops restored Classification. Two left views were clipped on sheet 11. |
+| 13.4.9 | 74/85 | 57/74 | 7/12 | 172 | The left views returned. Losses on 3, 9 and 13 reduced overall coverage. |
+
+[verified] On the same 71 matched locations, 13.4.8 scored 53 and 13.4.9 scored 55. The 13.4.9 run preserved the page text of 4,090 merged readings. One coordinate changed by 4 px. The OCR package was restored. All five sources were present on 15 pages. Nineteen dimensions remained disputed.
+
+[verified] Local replay of the earlier 13.4.8 responses improved post-review coverage from 78 to 80 and reduced proposed zones from nine to five. Fresh 13.4.9 answers differed. Replaying those fresh Discovery inputs through both code revisions matched the same 71 locations before Verification, with 13 vs 12 zones. The fresh post-review replay was excluded because a saved correction did not project back losslessly. The actual staging run reached 74. Two corrections added two sections and a note. Five zones remained unresolved. Time from selection to first server render was 281 s. Browser-ready time was unconfirmed.
+
+[verified] Cleanup removed unused arguments and imports, repeated validation plumbing, a redundant duplicate path and 15 redundant file/symbol entries. The version map separates candidate revisions from releases. The unused vector helper and downstream compatibility work are recorded in [TODO](TODO.md).
+
+The owner workspace preserves the measurements under `benchmarks/detection/floor-06/` in `8391d493/series-13.4.json`, `local-13.4.9/` and `cbd6eec1/island-types.json`.
+
 ## Detection V10.5, опубликован 12 декабря 2026
 
 [verified] В 17:54 по Израилю Railway подтвердил работу `3e93dd86`. Заголовок `Detection 10.5: Stabilize discovery tasks and preserve referenced plans`. Для точного коммита пройден обязательный GitHub gate, включая 11 браузерных сценариев. В чистом Chrome вход на app.costerly.ai отобразился с версией `detection-v10.5-b20261212172651-stable-discovery-tasks` в оболочке и Core. Публичный version.json совпал, Core ответил на healthcheck. [GitHub gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/48993410010/job/150694985612) · [Railway](https://railway.com/project/c285a53b-498c-40d3-9805-91880443ec0d/service/75eec217-756a-4ee0-bd3e-0c6d53554778?id=4d80caa8-7cc9-47a4-827d-3dc4057facfb&environmentId=c24e8b5b-69a2-44f4-b71e-e5075145a4cb)

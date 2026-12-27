@@ -722,14 +722,122 @@ The offline replay below used a different Discovery response.
       [hypothesis] Replaying recorded 13.4 verification durations in
       two slots with the retry barrier gives 77.8 vs 135.5 s for calls
       only. No provider contention or other stages modeled.
-    - **P1, active, Detection 13.4.8, Island Classification correspondence.**
-      [owner approved, 27 Dec 2026] Stage the numbered format only.
+    - **P1, active release convention, Detection feature inventory.**
+      [owner requested, first edition 13.4.9] Keep [the feature catalog](detection_13_features.md)
+      aligned with [the block map](detection_13_blocks.json) in each release.
+      Add, edit or retire the individual bullet with its implementation.
+      Retain block IDs and actual revisions. Keep results in [release history](RELEASE_HISTORY.md).
+      The Russian owner snapshot is in the benchmark workspace as
+      `benchmarks/detection/Detection-13.4.9.md`. This is a manual release
+      step. Detection Gate does not verify the wording of these bullets.
+    - **P2, deferred, 1.5 PDF graphics cleanup.**
+      [review finding, 27 Dec 2026] `agents/pdf_page_inspection.py`
+      still defines `_vector_line_segments_for_page` with no callers in
+      the repository. The actual path uses `detection_vectors.read_vectors`.
+      Recheck and remove only when cleanup is resumed. No code changed.
+    - **P1, deferred by owner, Detection 13.4.9, Floor 06 geometry and verification.**
+      [owner stopped experiments] Resume only on request. The current
+      benchmark is a staging observation, not blanket product acceptance.
+      [owner approved staging, verified 27 Dec 2026 17:14 UTC]
+      Release a24e2fbb740f5f675457dbe2ca38fd7e55350fe3 promotes candidate
+      966196d unchanged except for the release manifest (22 revised blocks).
+      Candidate Detection 52141424508 and UI 52141424574 passed. The first
+      Profile attempt timed out awaiting app-ready for account after 10 s.
+      Local group and remote failed-job retry passed without changing code
+      or deadlines. Cause unknown. Staging checks 52143169041 and 52143169061
+      passed. Cloudflare shell and Railway QA served the same commit with
+      build labor-v14.3-detection-v13.4.9-b20261227163610-qa. Route and health
+      verified. No production deployment.
+      [owner requested audit, verified 27 Dec 2026] Re-scored nine saved
+      staging runs under one preliminary reference. See the measurements,
+      commit history and block map in benchmarks/detection/floor-06/8391d493/series-13.4.json.
+      On the same 74 matched targets, 13.4.4 through .8 scored 49, 56, 47,
+      49 (fallback) and 53. Single runs cannot establish a winning prompt.
+      [keep, local] Removed unused frame and check_only arguments, model and
+      page_image_diagnostics plumbing, obsolete imports, routing comment and
+      repeated 3.9 description. Kept transforms, patch validation, RFQ metrics,
+      compatibility flags and historical reporting keys.
+      [keep, local] Removed 15 redundant symbol entries covered by whole
+      modules in 3.3, 3.6, 4.2 and 5.4. Identify each draft revision by
+      its content and prevent staging a draft. Branch 680b5f0 reused
+      3.3@1.12 and 3.7@1.5 with different content from release 078a2b8.
+      No collisions within the released line. 3.8 joins by Python ID
+      after 3.9 resolves numbers.
+      [keep, saved inputs] Enforce the same 95% duplicate threshold on
+      both boxes with compatible evidence. Recover supported views on a
+      same-page retry without losing adjacent views or annotations.
+      Use 3% local tolerance per axis (1 to 6 px) for rounding and repair.
+      Final containment, competing content and duplicate thresholds stay
+      strict. A disputed caption on 6 still requires a reread. No change
+      to reconstructed reread zones on three saved OCR runs.
+      Floor 06 8391d493 local replay, 9 to 5 verification zones. Removed
+      the duplicate on 7, recovered both left views on 11, suppressed the
+      1 px false alarm on 12. Reusing compatible verification decisions,
+      78 to 80 of 85 matches, 62 to 64 of 66 depictions. Six readings
+      outside instead of twelve. The five unmatched reference targets
+      include shared views and headings. No lower matched scores on
+      saved 13.4.4 through .8 or TV Unit (13/13) before verification.
+      [retest, Classification] Nine live interleaved Haiku trials on
+      89 identical numbered b82b03f5 crops, 80 eligible references.
+      .5 scored 47/60/59, .6 scored 61/60/60, .8 scored 62/66/45.
+      .6 retained all 13 title_block labels each time but lost plans.
+      .8 lost all 13 to specification_table once. Keep the runtime
+      prompt unchanged. Proposed follow-up, test title_block protection
+      separately from plan criteria before changing Classification.
+      Evidence in benchmarks/detection/floor-06/local-13.4.9/{geometry,classification}.json.
+      [verified locally] Detection Gate 33 blocks, 732 offline tests.
+      4,104 unit tests and all 11 local browser suites passed over two
+      browser invocations after fixing the test interpreter environment.
+      [verified staging, 27 Dec 2026, Floor 06 cbd6eec1] Compare to
+      8391d493 on 13.4.8. Evidence in benchmarks/detection/floor-06/cbd6eec1/island-types.json.
+      [keep OCR] 15/15 pages, all 5 sources, archive read back. Same
+      4,090 texts per page in aggregate, one coordinate differs by 4 px.
+      Rereads confirmed 8 dimensions, 19 remain disputed as before.
+      [keep targeted fixes, missed overall geometry] 7 matched 9/9, both
+      left views restored on 11, no check on 12. Overall 74/85 vs 78/85,
+      drawings 59/66 vs 62/66. Readings outside increased from 12 to 27.
+      [verified] Same saved inputs on both code revisions before model
+      review scored 71/85 each with 13 vs 12 verification targets. The
+      live verification gained two sections on 3 and the note on 4.
+      7/12 decisions accepted, including 2 corrections. No additional
+      valid decisions on retry. Full post-review local comparison excluded
+      because the saved correction p3z3 did not round-trip losslessly.
+      [proposed, P1] Investigate merged views and tall side frames on 13,
+      missed closeup and circular detail on 3, and missing table on 9.
+      Check rejected and unsupported no_mistake decisions against pixels.
+      [retest Classification] 55 vs 53 on 71 common locations. 14/14
+      title blocks, one extra on 10. No prompt change in this release.
+      [verified timings] Through rereads 171.7 vs 185.0 s. Verification
+      21.4 vs 44.1 s, rereads 39.7 vs 28.3 s. First server File Review
+      render 281.1 vs 352.8 s after selection. Browser readiness unknown.
+    - **P1, prior staging evidence, Detection 13.4.8, Island Classification correspondence.**
+      [owner approved, verified on staging, 27 Dec 2026 16:01 UTC]
+      bb3448824b97cd1d5d73aee525eff47603c36582 passed candidate checks
+      (52133192059, 52133192188) and staging checks (52134086116, 52134086149).
+      Cloudflare and Railway QA both served that commit with build
+      labor-v14.3-detection-v13.4.8-b20261227155119-qa. Health and route matched.
+      Production unchanged. Owner review of the measured result pending.
       Keep permanent IDs in Python. Match each [number, type] within its
       request. Keep valid rows and retain provisional types for ambiguous
       or missing numbers. Preserve Discovery, OCR and the type criteria.
-      [retest] Owner will run the staged build. Check attribution and
-      per-type quality separately. No fresh local tests or model calls
-      requested for this release. Required publication gates still apply.
+      [verified, keep numbered format, 27 Dec 2026, Floor 06 8391d493]
+      benchmarks/detection/floor-06/8391d493/island-types.json. One call,
+      all 89 numbers usable, 36 labels changed, 7.41 s including prep.
+      Partial response handling was not exercised. On 78 matched locations,
+      accepted types rose from 51 to 55 (13 gains, 9 losses). On 77 common
+      locations, 54 vs 51 in 13.4.7. One run does not establish repeatability.
+      [keep OCR] 15/15 pages, all sources, archive read back, 4,090/4,090
+      merged readings match 13.4.4 within 2 px. 19 disputed dimensions.
+      [retest geometry] 62/66 vs 65/66 drawings. Full BBox coverage for
+      misses on 3 and 5. Two left views cut on 11. Verification accepted
+      5/9 decisions in 44.1 s. Through rereads 185 vs 150 s. Browser ready
+      402 vs 331 s from file selection, including 49 s after server render.
+      [owner approved, replayed in 13.4.9 above] Pages 11 and 12.
+      First answers identical. Solo retry found 4/4 on 11, but Python
+      rejected upper left as would_absorb_existing_view and filtered the
+      lower left as unrelated. Four numeric readings outside on 11.
+      Also review identical spatial duplicates with different initial types
+      on 7. This is separate from response number integrity.
       [owner experiment, verified locally, no deployment] Compared ordered
       types with [number, type] on all 89 frozen Floor 06 b82b03f5 crops.
       The 19 older trials preserved ID order but did not test removing IDs.
@@ -739,9 +847,11 @@ The offline replay below used a different Discovery response.
       (median 9.00 s), no usable batch. Numbered pairs gave exact coverage
       four times (median 10.20 s). Accuracy 57/55/46/66 of 80, mean 56
       vs provisional 54. One valid batch called all 13 stamps sheet_index.
-      [partial] Reliable attribution in the trial did not establish stable
-      classification quality. Review title_block and section on the owner run.
-    - **P1, active, Detection 13.4.7, RapidOCR, island verification and Classification.**
+      [partial, retest] 14/14 stamps, one false title_block on 12/plan.
+      9/10 matched sections correct, 11 false section predictions.
+      Only 1/6 side_elevation and 4/14 top or local plan matches correct.
+      Compare these groups on frozen crops before any new category change.
+    - **P1, prior staging evidence, Detection 13.4.7, RapidOCR, island verification and Classification.**
       [owner approved, deployed to staging, verified 27 Dec 2026 15:28 UTC]
       c4a693aeaeabbba35af51bf24e84eea99af742e5 passed the candidate
       Detection Gate and UI release gate (52129077355, 52129077396) and
@@ -929,7 +1039,7 @@ The offline replay below used a different Discovery response.
       to heading in all three trials, also missed in local controls. Check
       top_view versus architectural_plan and render versus material_sample.
       Retest with fresh geometry and other documents before acceptance.
-    - **P1, active, Detection 13.4.5, standalone Classification and selective OCR.**
+    - **P1, prior staging evidence, Detection 13.4.5, standalone Classification and selective OCR.**
       [verified, partial, Floor 06, staging 078a2b8, run 3bed68e2]
       See benchmarks/detection/floor-06/3bed68e2/island-types.json.
       All five sources reported complete on 15 sheets. The same 4,090 merged
@@ -1075,7 +1185,7 @@ The offline replay below used a different Discovery response.
       [owner approved] [3.9 Island classification](detection_13_island_classification.md)
       is the decision tree for all 23 types, including the five visual
       questions for technical drawings. Detection Gate protects the document.
-    - **P1, active, Detection 13.4.4, staging release and owner retest.**
+    - **P1, prior staging evidence, Detection 13.4.4, Floor 06 baseline.**
       [owner approved] Count evidence fully enclosed by an island BBox
       even when Discovery excluded the same graphic. Preserve the
       discrepancy in diagnostics. Permit a nested numeric subsequence
@@ -1086,11 +1196,10 @@ The offline replay below used a different Discovery response.
       require the complete replacement set to split a merged view.
       Keep real coverage gaps available for review. Log attempts across
       all Claude paths as described above. No prompt or schema change.
-      [pending] Compare actual OCR, island geometry, category, remaining
-      conflicts, review decisions and rereads plus elapsed time on fresh
-      staging input. Prior counts (2 and 20) are different Discovery
-      outputs, not targets. Preserve the agreed grouped-view exceptions.
-      Do not infer benchmark success from release gates.
+      [verified] Floor 06 ff568f95 matched 65/66 drawing cores and 16/19
+      information cores. 54 of 81 matched types accepted. Two decisions
+      on two zones. Rereads still took 84 windows for 85 tasks. 144.2 s
+      through rereads. Preserve the agreed grouped-view exceptions.
     - **P1, Detection 13.4.3, previous staging comparison.**
       [owner] Grow at 40 px of clear paper in the 200 dpi page frame.
       Find captions by alignment, scale rows and repeated placements.
@@ -1612,6 +1721,10 @@ The offline replay below used a different Discovery response.
   query and visible recovery. Verify same-session Reopen project,
   durable handoff and recovery after transient failures without
   repeating recognition. Keep authorization checks. No fixes shipped.
+  [13.4.9 staging retest, cbd6eec1] Still observed the 15 s transition
+  timeout at 17:20:34 UTC despite first File Review server render at
+  17:20:20. Browser ready was absent on this trace and cycle. No claim
+  of visible completion or failure. Check the handoff on a fresh trace.
   [verified] The 13.4 File Review transition observer stops after 15 s and
   releases the progress screen on timeout only for a matching review.
   app.py offers company_access_retry as a warning and a Reopen action,

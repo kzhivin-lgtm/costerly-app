@@ -1,0 +1,277 @@
+# Detection feature catalog · 13.4.9
+
+**Staging baseline** · 27 December 2026 · `a24e2fbb740f5f675457dbe2ca38fd7e55350fe3`
+
+The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. This catalog describes the behavior behind those revisions through the end of OCR rereading. The [release history](RELEASE_HISTORY.md) records outcomes. A feature can exist and still make mistakes.
+
+**Execution order**
+
+Preparation → primary OCR and reconciliation → Discovery → Island Verification → Python IDs → Island Classification → final inventory → OCR rereading → Membership.
+
+Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code first assigns IDs in 3.8, then 3.9 refines the types and 3.8 finishes the handoff.
+
+## How to maintain this catalog
+
+- Keep this file as the single current feature list. Use the Detection version for the document and the exact manifest revision for every heading. Preserve the revision of unchanged blocks.
+- When changing a feature, edit its bullet in the same change as the behavior. Give each new behavior its own bullet. Remove a retired behavior from this list and record its retirement in release history. Do not list experiments or proposed behavior as active.
+- When a revision changes for implementation reasons only, update its heading and leave the behavioral wording intact. Never bump a product revision just to edit prose.
+- Before publishing, compare the headings and revisions with the manifest and read the bullets against the code, prompts and schemas. This editorial review complements Detection Gate. The gate verifies its technical manifest and does not certify prose.
+- Git retains earlier editions and their line-level changes. The first edition documents the already published build. Publish the Russian owner snapshot from the same revision. See the [backlog](TODO.md) for unresolved issues.
+
+## 1. Preparation
+
+### 1.1 Intake · 1.16
+
+- Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
+- Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
+
+[rfq_processing.py](../use_cases/rfq_processing.py)
+
+### 1.2 Original · 1.0
+
+- Save the original bytes in private storage in parallel with processing.
+- Retry a failed write once at the same content path. Record success or failure separately from OCR.
+
+[rfq_processing.py](../use_cases/rfq_processing.py)
+
+### 1.3 Render · 1.3
+
+- Render PDF pages at 200 DPI. Preserve page numbers, displayed rotation, raster sizes and rendering timings.
+- Stream ready pages into OCR. For an uploaded image, apply EXIF orientation and use its own dimensions.
+
+[ocr_rendering.py](../agents/ocr_rendering.py)
+
+### 1.4 PDF text · 1.1
+
+- Extract native PDF text spans, their positions and writing direction independently of OCR.
+- Record the text layer status per sheet. A scan can continue with no native text.
+
+[pdf_page_inspection.py](../agents/pdf_page_inspection.py)
+
+### 1.5 PDF graphics · 1.1
+
+- Inspect placed images, page structure, vector paths and graphic groups. Retain page coordinates for image placements.
+- Extract horizontal and vertical line segments for geometric checks. The working line list contains a subset of all PDF primitives.
+- Above 8,000,000 bytes of decompressed page commands, count paths incrementally and still attempt detailed extraction. Record any fallback to an approximate count.
+
+[detection_vectors.py](../agents/detection_vectors.py)
+
+## 2. OCR and evidence
+
+### 2.1 Dispatch · 1.6
+
+- Dispatch each available page to Mistral, Google Vision and RapidOCR with overlapping execution. Native PDF inspection can run alongside them.
+- Track each provider and sheet independently. Retain usable results when another provider fails.
+
+[ocr_rendering.py](../agents/ocr_rendering.py)
+
+### 2.2 Mistral · 1.4
+
+- Request page text, headers, footers, HTML tables, graphic regions and block confidence. Ask for literal text and local pixel boxes inside extracted images, including an option for an unknown box.
+- Keep the annotation schema on delivery retries. Record missing, empty, malformed and populated annotations separately. Validate the positions of individual labels.
+- Screen generated counting sequences from working text. Preserve the raw text for review. Mistral assigns no island types.
+
+[ocr_contract.py](../agents/ocr_contract.py)
+
+### 2.3 Vision · 1.2
+
+- Read words, numbers, polygon vertices and confidence. Keep source word references on composed lines.
+- When the encoded request exceeds 10,000,000 bytes, split the raster into overlapping tiles, translate positions back to the sheet and reconcile duplicates at seams. Log partial failures.
+
+[google_vision_ocr.py](../agents/google_vision_ocr.py)
+
+### 2.4 RapidOCR · 1.4
+
+- Run RapidOCR locally. Preserve raw readings, confidence and polygons. Only located measurement candidates enter its working numeric channel.
+- Use two workers. Allow a second attempt on an exception, with 45 seconds of active time per page and up to 90 seconds of additional collection time. Track missing pages separately.
+
+[detection_coordinate_ocr.py](../agents/detection_coordinate_ocr.py)
+
+### 2.5 Line assembly · 1.3
+
+- Join words and numeric fragments by position, spacing and direction. Retain membership of the assembled string so the same printed occurrence cannot vote twice.
+- Compare case and spacing variants, digit grouping, decimals, mixed fractions, unit aliases and spacing around hyphens in codes. Preserve meaningful signs, radius, diameter, approximation and tolerances.
+
+[detection_page_fusion.py](../agents/detection_page_fusion.py)
+
+### 2.6 Page pixels · 1.4
+
+- Use page pixels with an upper-left origin. Transform PDF, image, provider, tile, crop and model coordinates to and from their own frames. Track raw geometry.
+- Allow 3% of the local extent per axis, bounded to 1–6 px, for specific rounding and edge repairs. Keep strict checks on valid area, page bounds and measured coverage.
+- Recover positions from matching observations when unambiguous. Locate table cells from a compatible PDF grid or corroborating text positions where available.
+
+[detection_coordinates.py](../agents/detection_coordinates.py)
+
+### 2.7 Working bounds · 1.0
+
+- Fit confirmed numeric marks to visible strokes. If they touch the search edge, try a larger search window once.
+- Pad the measured or fallback box once by 10% of glyph height, at least 1 px. Flag clipping at a real page edge.
+
+[detection_working_box.py](../agents/detection_working_box.py)
+
+### 2.8 Reconciliation · 1.6
+
+- Match observations at the same printed position. Separate a word from its containing line and distinguish identical values printed in different places.
+- Choose a supported working value, suppress rejected readings downstream and retain their provenance. Record disagreements separately.
+- For ambiguous orientations, inspect the affected crop locally using direction cues, including difficult 06/60 and 09/90 pairs.
+
+[detection_selection.py](../agents/detection_selection.py)
+
+### 2.9 Coverage and transfer · 1.9
+
+- Record the five source states on each page, comparison status, unresolved readings and storage outcome. A source can be absent or inapplicable. OCR completion requires successful storage.
+- Archive the full OCR package as gzip in private storage. Store the reference and checksum, support verified reads and older inline records.
+- Deliver merged evidence to Discovery. Preserve identity sources, including header and footer data, for the separate Document Identity stage.
+
+[detection_coverage.py](../agents/detection_coverage.py) · [ocr_archive.py](../use_cases/ocr_archive.py)
+
+## 3. Discovery and Island Classification
+
+### 3.1 Discovery entry · 1.9
+
+- Use a single Haiku route for Discovery, Island Verification and Island Classification. Preserve the verified inventory for reuse within the run.
+- Keep document grouping, order quantities and construction analysis outside Discovery.
+
+[detection_agent.py](../agents/detection_agent.py)
+
+### 3.2 Page inputs · 1.6
+
+- Send a full image of each supplied sheet, its number and size, merged readings with positions (`ev`), graphic and text candidates (`cr`) and quality cues. IDs are local to that page.
+- Merge unique PDF and Mistral region pairs when the overlap covers at least 95% of the larger box. A contained image with a thin border can qualify after checking its printed content. Retain both sources.
+- Use candidate regions as search hints. Python uses PDF line segments for geometric checks and keeps the full segment array out of the model request.
+
+[island_inventory.py](../agents/island_inventory.py)
+
+### 3.3 Request planning · 1.15
+
+- Plan batches by page workload, estimated context and reply size, image count and encoded bytes. A page remains whole. The planning targets of 20 regions and 800 readings split batches without deleting evidence.
+- Process up to two independent batches concurrently. Keep valid pages and retry a missing, ambiguous or invalid page individually. Incomplete delivery after retry is an error.
+
+[island_discovery.py](../agents/island_discovery.py)
+
+### 3.4 Discovery prompt · 1.8
+
+- Find each distinct depiction or self-contained information block, even without labels or a graphic candidate. Include small projections and the entire sheet identification panel.
+- Return two boundaries and a provisional type. Give a reason for each candidate excluded as empty or lacking independent content.
+- Keep unrelated views separate and continuous drawings together. Shared headings can stand alone. The model does not assign ownership links, permanent IDs or descriptions.
+
+[detection_discovery.md](../agents/prompts/detection_discovery.md)
+
+### 3.5 Island geometry · 1.12
+
+- `core_bbox` encloses the complete depiction or information block. `bbox` additionally includes its titles, notes, symbols, dimensions, leaders and extension lines.
+- Refine boundaries against pixels and PDF lines. Grow across supported gaps of up to 40 px at 200 DPI, with separate caption and dimension checks. Protect nearby views.
+- Permit overlapping cores and outer boxes. Preserve the page frame and enclose the core in the final outer box.
+
+[island_envelopes.py](../agents/island_envelopes.py)
+
+### 3.6 Type and role · 1.10
+
+- Map one of 23 types to a role in Python. `detail` and `reference` are optional modifiers. They keep the underlying type and make a product view supporting evidence.
+- Product View can represent a product. Supporting Evidence supplements a view. Document Context can apply to more than one view. Unknown islands remain in the inventory.
+
+- **Product View** · `front_elevation`, `rear_elevation`, `side_elevation`, `top_view`, `bottom_view`, `technical_3d`, `assembly_view`, `exploded_view`
+- **Supporting Evidence** · `section`, `diagram`, `render`, `photograph`, `material_sample`, `text_notes`, `specification_table`, `unknown`
+- **Document Context** · `architectural_plan`, `floor_plan`, `heading`, `legend`, `title_block`, `cover`, `sheet_index`
+
+[island_inventory.py](../agents/island_inventory.py)
+
+### 3.7 Discovery contract · 1.6
+
+- Bind one response to each requested `pN`. Store the page number and the `islands` and `excluded` lists. Each island requires `t`, `core_bbox` and `bbox`. Only `mods` is optional on the island.
+- An exclusion has `region_id` and `why`. Ask for `dimension_unit` only when needed, using `mm`, `cm`, `m` or `unknown`. Keep the prompt and schema under version control.
+
+[island_discovery.json](../agents/schemas/island_discovery.json)
+
+### 3.8 Island IDs and handoff · 1.5
+
+- After verification Python orders the islands on each page and assigns permanent run IDs such as `sheet-3-view-2`. Only Python binds them to model replies.
+- Include readings whose center lies in the outer box. Track partial intersections separately, retain shared evidence and index intersecting graphics and line segments.
+- Keep page and group heading scope when supported. Retain all three roles in the inventory. A compatibility projection translates types and roles for the current Membership input.
+
+[island_inventory.py](../agents/island_inventory.py)
+
+### 3.9 Island classification · 1.7
+
+- Classify the verified crops in one request when they fit. Print a Python-assigned number on each crop. Send short local `margin_text` cues within the outer box when justified.
+- Use the decision tree for visual type. A section needs evidence of a cut. Prefer `side_elevation` when only those two types remain plausible. A room plan requires visible spatial context.
+- Read `[number, type]` pairs. Apply unique valid rows and preserve provisional types for missing, duplicate or invalid numbers. An OCR-supported `title_block` is protected against replacement by `unknown`.
+- Update the type and recompute the role without moving the boxes or changing IDs.
+
+[detection_13_island_classification.md](detection_13_island_classification.md) · [detection_island_classification.md](../agents/prompts/detection_island_classification.md) · [island_classification.json](../agents/schemas/island_classification.json)
+
+## 4. Island Verification
+
+### 4.1 Validation · 1.14
+
+- Validate page identity, schema, candidate references and rectangles. Recheck coverage against the raster, OCR, graphic regions and page outlines. Separate fully covered, partial, outside and unlocated readings.
+- For a page from a multipage batch with uncovered outlines and no previous retry, request one standalone Discovery. Accept supported improvements while preserving existing views and local labels.
+
+[island_layout.py](../agents/island_layout.py) · [island_checks.py](../agents/island_checks.py)
+
+### 4.2 Visual conflicts · 1.11
+
+- Route six visual conflict reasons. `missing` is an unrepresented area, `merged` combines independent views, `split` fragments a single view, `duplicate` repeats a view, `clipped` loses an edge and `association` questions the placement of an annotation.
+- Consolidate compatible same-page duplicates. Near duplicates require at least 95% IoU on both boxes and matching evidence. Exact matching product projections with the same evidence may differ in provisional type.
+- Resolve supported edge adjustments locally and group related signals into verification zones. No separate type-only verification is triggered.
+
+[island_checks.py](../agents/island_checks.py)
+
+### 4.3 Conditional verification · 1.13
+
+- Call Haiku only for remaining zones. Send the full page once per batch and sheet, with local crops and evidence. Reserve input headroom and run at most two batches concurrently.
+- Preserve accepted decisions. Request a second attempt only for missing or rejected answers.
+
+[island_discovery.py](../agents/island_discovery.py)
+
+### 4.4 Verification prompt · 1.11
+
+- Review only the supplied area. Use the wider page context, visible gaps, geometry and annotation positions. Distinguish a standalone note from a drawing.
+- Require a visual reason for leaving the area unchanged or proposing a correction. Product grouping and OCR value disputes stay outside this call.
+
+[detection_island_verification.md](../agents/prompts/detection_island_verification.md)
+
+### 4.5 Verification contract · 1.11
+
+- Require one response per zone with `action` and `why`. `no_mistake` leaves the scope unchanged. `correction` returns the corrected local inventory in `patch`.
+- Require an explanation for a removed or absorbed view. Return boxes in the displayed page frame and use the supplied local positions to identify existing islands.
+
+[island_verification.json](../agents/schemas/island_verification.json)
+
+### 4.6 Local correction · 1.15
+
+- Validate patches against their original scope and neighbors. Accept supported local additions, splits, combinations and boundary changes. Recompute evidence and coverage.
+- Keep the previous valid geometry when a correction fails. Log rejections and pages still requiring review. An invalid final rectangle blocks delivery.
+
+[island_checks.py](../agents/island_checks.py)
+
+## 5. OCR rereading
+
+### 5.1 Reread reasons · 1.10
+
+- Select disputes about dimensions, orientation, technical identifiers and material information. Use field names, specifications, parameters, leaders and nearby text in the same island as context.
+- Consider suspicious counting sequences, regular repetitions, visible unreadable marks and Mistral labels that could not be located.
+
+[ocr_reread.py](../agents/ocr_reread.py)
+
+### 5.2 Reread exclusions · 1.3
+
+- Suppress resolved or equivalent forms, derivative fragments, redundant windows and ordinary text differences. Keep significant numeric distinctions.
+- Skip administrative readings inside `title_block` or `legend` when there is no drawing sharing that location.
+
+[ocr_conflicts.py](../agents/ocr_conflicts.py)
+
+### 5.3 Reread execution · 1.7
+
+- Check dimension-chain lines, endpoints and neighboring values locally. Reuse the original observations before requesting a crop.
+- Read unresolved crops with Google and Mistral. For a crop needed only to locate Mistral text, use Google alone. Reuse identical crops per provider, with up to four crop pairs in flight.
+- Project crop readings back to the page. Record provider times and storage receipts. There is no Claude OCR reread.
+
+[ocr_comparison.py](../agents/ocr_comparison.py) · [ocr_dimension_chain.py](../agents/ocr_dimension_chain.py)
+
+### 5.4 Reread results · 1.4
+
+- Compare local observations and record `confirmed`, `disputed` or `unlocated`. Keep the basis of each decision and the rejected variants for diagnostics.
+- Pass supported measurements onward, exclude rejected alternatives and keep unresolved cases visible in the audit. A successful request alone does not confirm a value.
+
+[ocr_reread.py](../agents/ocr_reread.py)
