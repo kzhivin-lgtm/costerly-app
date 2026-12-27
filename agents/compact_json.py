@@ -95,6 +95,11 @@ def _tables(value):
     return {k: _tables(v) for k, v in value.items()}
 
 
+def island_classification_schema(schema):
+    props = schema.get("properties", {})
+    return set(props) == {"rows"} and set(props["rows"].get("items", {}).get("properties", {})) == {"id", "t"}
+
+
 def prepare(request):
     """Return the exact request for both inference and token counting."""
     if not detection_version.DETECTION_1120:
@@ -104,6 +109,9 @@ def prepare(request):
     system = request.get("system") or ""
     if fmt.get("type") == "json_schema":
         schema = fmt["schema"]
+        # Classification already uses literal rows, id and t in both prompt and schema.
+        if island_classification_schema(schema):
+            return request, None
         # Island contracts already use compact, literal page and zone keys.
         # Pass the raw reply to their duplicate-aware parser without re-encoding.
         if {"sheet", "island"} <= schema.get("$defs", {}).keys() and (

@@ -390,9 +390,10 @@ def validate(sheet, page, frames, *, correction=False):
     return sorted(missing)
 
 
-def issue_ids(sheets, pages=None):
+def issue_ids(sheets, pages=None, *, classify=None):
     """Assign IDs after reconciliation. No model ID is ever an island identity."""
     indexed = {}
+    originals = {}
     for sheet in sorted(sheets, key=lambda s: s["p"]):
 
         def order(v):
@@ -400,7 +401,15 @@ def issue_ids(sheets, pages=None):
             return y, x, b, u, v["t"], v["bbox"], sorted(v.get("mods", []))
 
         for i, v in enumerate(sorted(sheet["islands"], key=order), 1):
-            indexed[f"sheet-{sheet['p']}-view-{i}"] = dict(v, p=sheet["p"], role=role(v))
+            key = f"sheet-{sheet['p']}-view-{i}"
+            originals[key] = v
+            indexed[key] = dict(v, p=sheet["p"], role=role(v))
+    if classify and indexed:
+        labels = classify(indexed)
+        if labels.keys() == indexed.keys():
+            for key, view in indexed.items():
+                originals[key]["t"] = view["t"] = labels[key]
+                view["role"] = role(view)
     for view in indexed.values():
         if view["t"] != "heading" or not pages:
             continue

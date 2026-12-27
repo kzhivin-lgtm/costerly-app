@@ -780,11 +780,13 @@ def run_detection_agent(
                 comparison.submit_page(number,image)
             comparison.prepare_primary(ocr_package)
         # Recompiling Membership must not invoke Discovery or OCR a second time.
+        from agents.island_classification import classify_islands
         run_registry = partial(
             run_anthropic_detection_visual_registry_agent,
             file_name=file_name, company_id=company_id,file_bytes=file_bytes,
             page_images=registry_images,regions=[],ocr_package=ocr_package,
             model=REVIEW_MODEL, verified_inventory={},
+            classifier=classify_islands,
             read_dimension_spans=(native_dimension_span_reader(file_bytes) if file_name.lower().endswith(".pdf") else None))
         _visual_map,registry,visual_registry_usage=run_ordinary_membership(
             run_registry,file_bytes=file_bytes,ocr_package=ocr_package,stage_callback=stage_callback)

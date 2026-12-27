@@ -1,5 +1,6 @@
 """Run Membership from the verified inventory of a single RFQ."""
 from observability import model_calls
+from agents.compact_json import island_classification_schema
 from agents.detection_version import DETECTION_1117
 from agents.detection_local_context import local_lines
 from agents.schemas.detection_registry_schema import requires_technical_attachment
@@ -107,7 +108,10 @@ def is_technical_request(request):
 
 
 def kind_of(request):
-    props = request.get("output_config", {}).get("format", {}).get("schema", {}).get("properties", {})
+    schema = request.get("output_config", {}).get("format", {}).get("schema", {})
+    if island_classification_schema(schema):
+        return "island_classification"
+    props = schema.get("properties", {})
     if "object_hypotheses" in props:
         return "membership"
     if "decisions" in props and "independent visual conflict resolver" in str(request.get("system")):
@@ -790,6 +794,9 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
         if stage == "membership" and not is_technical_request(request):
             prepared = primary_request(request, views=structured["views"], conflict_matrix=structured["matrix"])
         response, diagnostics = adapter.create_claude_message_streamed(client, **prepared)
+        if stage == "island_classification":
+            # Recompilation reuses the verified inventory. Never hash or replay its crop payload.
+            return response, diagnostics
         if stage == "membership" and response.stop_reason == "end_turn":
             local_renders = same_sheet_render_ids(prepared, views=structured["views"])
             if local_renders:

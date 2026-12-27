@@ -412,6 +412,10 @@ def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
             result = {"sheets": [sheet(card(b=(40, 60, 260, 240)))]}
             if "dimension_unit" in fields:
                 result["dimension_unit"] = "mm"
+        elif "rows" in fields:
+            meta = json.loads(req["messages"][0]["content"][0]["text"])
+            assert meta == {"id": "sheet-1-view-1", "crop_size": [220, 180], "core_in_crop": [0, 0, 220, 180]}
+            result = {"rows": [{"id": meta["id"], "t": "side_elevation"}]}
         else:
             assert "object_hypotheses" in fields
             result = {k: [] for k in fields}
@@ -443,7 +447,10 @@ def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
     snapshot = build_registry(
         company_id="local", run_id="pixels", source_sha256="0" * 64, audit=audit
     )
-    assert snapshot["views"][0]["bbox"] == expected and len(models) == 2
+    assert snapshot["views"][0]["bbox"] == expected
+    assert [fields[0] for fields in models] == ["sheets", "rows", "object_hypotheses"]
+    assert audit["island_verification"]["classification"]["status"] == "applied"
+    assert audit["island_verification"]["islands"]["sheet-1-view-1"]["t"] == "side_elevation"
     assert snapshot["coordinate_frames"][0]["fusion_dimensions"] == dims(1200, 900)
     gid = snapshot["views"][0]["visual_group_id"]
     assert indexed_crops(audit)[gid]["source_bbox"] == expected

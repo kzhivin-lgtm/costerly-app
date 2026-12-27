@@ -709,7 +709,7 @@ def review(sheets, pages, images, frames, stream, report, stage):
     return final
 
 
-def discover(package, facts, candidates, frames, images, stream, stage, units):
+def discover(package, facts, candidates, frames, images, stream, stage, units, *, classifier=None):
     if set(frames) != set(range(1, len(images) + 1)):
         raise ValueError("Every supplied sheet requires a page frame")
     pages = build_pages(package, facts, candidates, frames, images=images)
@@ -736,7 +736,12 @@ def discover(package, facts, candidates, frames, images, stream, stage, units):
         raise
     for sh in sheets:
         locate(sh["islands"], pages[sh["p"]], final=True)
-    ids = issue_ids(sheets, pages)
+    def assign_types(indexed):
+        if stage:
+            stage("Island Classification")
+        return classifier(indexed, pages, images, stream, report)
+
+    ids = issue_ids(sheets, pages, classify=assign_types if classifier else None)
     report["islands"] = ids
     report["sheets"] = [reply_sheet(s) for s in sheets]
     report["readings"] = {p: page["ev"] for p, page in pages.items()}

@@ -722,6 +722,102 @@ The offline replay below used a different Discovery response.
       [hypothesis] Replaying recorded 13.4 verification durations in
       two slots with the retry barrier gives 77.8 vs 135.5 s for calls
       only. No provider contention or other stages modeled.
+    - **P1, active, Detection 13.4.5, standalone Classification and selective OCR.**
+      [owner approved, 27 Dec 2026] Isolated staging only. Preserve the
+      13.4.4 Discovery, Verification, retries and island geometry. Python
+      issues final IDs and stamps each BBox crop. Classify once by default.
+      Split only for volume. Keep every provisional type if any batch is
+      invalid. Recompute roles after acceptance. No further paid tests.
+      [verified, experiment] Floor 06 ff568f95, 86 fixed crops, 65 matched
+      drawings. Baseline 38/65 and 16/16 matched information blocks.
+      With visible IDs one Haiku request gave 48/65 and 14/16 in 24.955 s
+      ($0.004096 at configured rates). Two parallel requests gave 45/65
+      and 15/16 in 22.471 s ($0.004234). Both correctly labeled 14/14
+      title blocks with extra predictions. Both dropped section from
+      8/12 to 4/12. Owner accepted the regression for staging only.
+      Without printed IDs, the array response scored 35/65 and 33/65.
+      Using 86 required schema keys failed in one batch. Evidence in
+      benchmarks/detection/floor-06/ff568f95/island-classification-visible-ids.json.
+      [retest] Compare fresh RFQs with the same benchmark, including
+      section versus elevations, information types, OCR conflict dispatch,
+      actual cost and time to File Review. The bundled font differs from
+      the local pilot. No fresh end-to-end claim from offline replay.
+      [missed the goal, superseded] The shared-prompt candidate 71f9ef2
+      regressed geometry on sheets 3 and 14. Keep the recovery, retry
+      selection and contour experiments out of the release. Historical
+      analysis is in commit 680b5f0, notes/TODO.md. Revisit oversized
+      core on sheet 7 only in a future geometry task.
+      [verified offline, retest] TV archive yields zero reread windows.
+      On Floor 06, full readings reconcile tags on 8 and 14. Sheet 9
+      remains disputed. Check the dimension chain on 13 and rule out
+      a lost drawing dimension where envelopes overlap. No claim on
+      provider latency from the 85 archived decisions.
+      [verified] On Floor 06 ff568f95 all eight duplicate crop inputs
+      across 84 windows were in stamps (76 distinct hashes). The 16
+      stamp targets were eight dates, seven contact fields and a floor
+      label. Omitting just this administrative work would leave 68
+      windows, including the savings from identical inputs. No elapsed
+      time improvement measured. Ten VEN disagreements involve a word
+      and its own composed line after rereading. They are not ten proven
+      avoidable calls.
+      [owner approved] Apply document-independent rules to tag variants,
+      resolve minor text variation in Python and preserve each location.
+      Skip additional OCR for title_block and legend. Retain primary
+      evidence for Document Identity and subsequent consumers.
+      [owner approved] Review substantive material and technical differences
+      in Python before scheduling a new OCR window.
+      [verified] 13.4.4 already normalizes spaces around a hyphen for
+      letter prefixes followed by digits. On 8 and 14 the whole tags
+      agree. A constituent word competes with its own line on the crop.
+      [owner approved] Group linked words before comparison. Keep minus
+      signs, digits, units and differing codes distinct. Reuse identical
+      pixels with the same provider and settings within one run and
+      decide each occurrence separately. Preserve drawing dimensions
+      when the drawing and context envelopes overlap.
+      [owner approved] Compare full alternatives for one
+      printed occurrence or cell after handling formatting and fragments.
+      Require a changed identifier, sign, unit, quantity, value, grade,
+      finish or material. For ordinary words require support from a
+      material field, specification row, swatch or explicit leader.
+      Never auto-merge different codes by edit distance. Resolve a unique
+      agreement of at least two independent sources after geometry checks.
+      One engine repeating itself is one source. Otherwise reread a
+      consequential conflict once. If still disputed, retain the variants
+      in diagnostics without marking either confirmed. Keep ordinary
+      prose observations when evidence cannot support a winner.
+      [verified offline, 13.4.4] Comparing only full crop readings
+      confirmed the tag on sheets 8 and 14. On sheet 9 the hyphen was
+      absent in one reading, so space normalization alone did not settle
+      it. A single nonnumeric crop could confirm a disputed technical
+      code in a synthetic replay. Guard both selection and confirmation.
+      [owner approved] Separate adjacent dimensions by endpoints,
+      extension lines and interval totals when available. Cover
+      slashes, dots, open/closed
+      and reversed arrows, origin marks, boxes, triangles, custom ends
+      and missing markers in raster and vector drawings. No splitting
+      by spacing or digit count alone. Preserve ambiguous evidence.
+      [verified, provisional benchmark] In the owner's workspace under
+      benchmarks/detection/floor-06 see reference-types-provisional.json
+      and {86488d2a,ff568f95}/island-types.json. Matched by core geometry
+      before scoring types. 13.4.4 accepted 38 of 65 matched depictions
+      (37 preferred, one alternative). 35 of 53 matched single-answer
+      depictions and 16 of 16 matched information blocks. The unmatched
+      open view, split cover and two included headings are separate.
+      Same 59 locations in both runs scored 32 then 35, eight gains and
+      five losses. The earlier run had 20 failed verification zones.
+      No proof of repeatability. Of 14 top and local plan views only
+      one received an acceptable type. Eight were called front elevations.
+      On sheet 4 text_notes is correct. Both sheet 8 replacements kept
+      assembly_view instead of section and front_elevation. Sheet 10
+      includes a spurious floor_plan over part of the title block.
+      [owner] Reclassify each split output from its own visible geometry.
+      [verified, 13.4.4] Haiku verification shares the Discovery type rules.
+      Boundary-only corrections keep the provisional type. The new pass
+      follows verification. The benchmark group "base" labels a location on sheet 7,
+      not a JSON type. Its top versus underside is provisional.
+      [owner approved] [3.9 Island classification](detection_13_island_classification.md)
+      is the decision tree for all 23 types, including the five visual
+      questions for technical drawings. Detection Gate protects the document.
     - **P1, active, Detection 13.4.4, staging release and owner retest.**
       [owner approved] Count evidence fully enclosed by an island BBox
       even when Discovery excluded the same graphic. Preserve the

@@ -685,6 +685,8 @@ def process_uploaded_rfq(
             return "discovery"
         if label == "Island verification":
             return "island_verification"
+        if label == "Island Classification":
+            return "island_classification"
         if label == "OCR rereading":
             return "ocr_rereading"
         if label == "Membership review started":

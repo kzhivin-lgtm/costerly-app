@@ -48,67 +48,101 @@ def repeated_regions(page):
     return candidates
 
 
-def reread_regions(page, evidence, views):
-    """One decision per printed occurrence, including gaps on a partial OCR page."""
-    from agents.detection_page_fusion import valid, same, center, inside, union, measurement, reading_key
-    from agents.detection_observations import comparable, suspicious
-
-    p = page["page_number"]
-    pc = next((x for x in evidence.get("page_comparison", ()) if x["page_number"] == p), {})
-    known = [valid(m.get("bbox")) for m in pc.get("marks", ())]
-    groups = {r["reading_id"]: r for r in pc.get("groups", ())}
-    confirmed = {
-        v for m in pc.get("marks", ()) for k in ("support", "drawing_support") for v in m.get(k, ())
-    }
-    for ref in tuple(confirmed):
-        confirmed.update(groups.get(ref, {}).get("members", ()))
-    refs = {
+def reading_index(p, evidence, pc):
+    return {
         r["reading_id"]: r
         for rows in (
             evidence.get("text_blocks", ()),
             evidence.get("literal_items", ()),
             evidence.get("numeric_labels", ()),
             pc.get("google", ()),
-            groups.values(),
+            pc.get("groups", ()),
         )
         for r in rows
         if r.get("page_number", p) == p and r.get("reading_id")
     }
-    result = []
 
-    def add(reason, box, ids=()):
+
+def reread_regions(page, evidence, views, *, vectors=()):
+    """One decision per printed occurrence, including gaps on a partial OCR page."""
+    from agents.detection_page_fusion import valid, same, center, inside, union, reading_key, measurement
+    from agents.ocr_conflicts import (
+        administrative, comparable_alternatives, complete_readings, conflict_kind,
+        containing, provider, support, value_key,
+    )
+
+    p = page["page_number"]
+    pc = next((x for x in evidence.get("page_comparison", ()) if x["page_number"] == p), {})
+    refs = reading_index(p, evidence, pc)
+    views = [v for v in views if v["page_number"] == p]
+    known = [valid(m.get("bbox")) for m in pc.get("marks", ())]
+    confirmed = {
+        v for m in pc.get("marks", ()) for k in ("support", "drawing_support") for v in m.get(k, ())
+    }
+    for ref in tuple(confirmed):
+        confirmed.update(refs.get(ref, {}).get("members", ()))
+    result = []
+    audit = pc["reread_screen"] = []
+
+    def add(reason, box, ids=(), category=None):
         if not box or any(same(box, mark) for mark in known if mark):
+            return
+        if administrative(box, views):
+            audit.append(dict(reason="administrative", bbox=box, refs=list(ids)))
             return
         existing = next((c for c in result if same(c["bbox"], box)), None)
         if existing:
             existing["refs"] = sorted(set(existing["refs"]).union(ids))
             existing["bbox"] = union([existing["bbox"], box])
             return
-        result.append(dict(reason=reason, bbox=box, refs=list(ids)))
+        region = dict(reason=reason, bbox=box, refs=list(ids))
+        if category:
+            region["conflict_kind"] = category
+        result.append(region)
 
     for group in pc.get("unresolved", ()):
         if confirmed.intersection(group):
             continue
-        rows = [refs[i] for i in group if i in refs and valid(refs[i].get("bbox"))]
+        rows = complete_readings([refs[i] for i in group if i in refs and valid(refs[i].get("bbox"))])
         if not rows or any(same(valid(rows[0]["bbox"]), k) for k in known if k):
             continue
         direction = group in pc.get("direction_conflicts", ())
-        if not direction and len({reading_key(r["text"]) for r in rows}) < 2:
-            continue
-        if not all(comparable(rows[0], r) for r in rows):
-            continue
-        if not (
-            any(measurement(r["text"]) for r in rows)
-            or any(suspicious(r["text"]) for r in rows)
-            or len({r.get("source", r.get("lane")) for r in rows}) > 1
-        ):
+        if not all(same(valid(rows[0]["bbox"]), valid(r["bbox"])) and
+                   comparable_alternatives(rows[0], r) for r in rows):
             continue
         b = union([valid(r["bbox"]) for r in rows])
-        if any(
-            v["page_number"] == p and valid(v.get("bbox")) and inside(center(b), valid(v["bbox"]))
-            for v in views
-        ):
-            add("direction" if direction else "conflicting_readings", b, group)
+        owners = containing(b, views)
+        if not owners:
+            continue
+        if administrative(b, owners):
+            audit.append(dict(reason="administrative", bbox=b, refs=list(group)))
+            continue
+        if direction:
+            add("direction", b, group, "dimension")
+            continue
+        if len(rows) < 2:
+            continue
+        match = support(rows)
+        if match in {"06", "09", "60", "90"} and not any(provider(r) == "native" for r in rows):
+            add("direction", b, group, "dimension")
+            continue
+        if match is not None and any(provider(r) == "native" and
+                measurement(r["text"]) and value_key(r["text"]) != match for r in rows):
+            # Keep native vs optical dimension conflicts for geometric review.
+            match = None
+        if match is not None or len({value_key(r["text"]) for r in rows}) < 2:
+            if match is None and measurement(rows[0]["text"]):
+                # Agreement between two synthetic joins is not an independent observation.
+                continue
+            audit.append(dict(reason="agreement" if match is not None else "equivalent",
+                              bbox=b, refs=list(group), winners=[r["reading_id"] for r in rows
+                              if match is None or value_key(r["text"]) == match]))
+            continue
+        category = conflict_kind(rows, owners, refs.values(), vectors)
+        if category:
+            add("conflicting_readings", b, group, category)
+        else:
+            audit.append(dict(reason="ordinary_text", bbox=b, refs=list(group)))
     for row in evidence.get("ocr_anomalies", ()):
         if row.get("page_number") == p and not row.get("confirmed"):
             add(row["reason"], valid(row.get("bbox")))
@@ -126,7 +160,7 @@ def reread_regions(page, evidence, views):
         if (row.get("page_number") != p or row.get("source") != "mistral_ocr"
                 or "source_bbox_px" not in row or valid(row.get("bbox")) or not row.get("reading_id")):
             continue
-        if parent := valid(row.get("source_image_bbox")):
+        if (parent := valid(row.get("source_image_bbox"))) and not administrative(parent, views):
             result.append(dict(reason="unlocated_label", bbox=parent, refs=[row["reading_id"]]))
     return result
 
@@ -182,29 +216,39 @@ def crop_window(region, page_dimensions, raster_size):
     return bounds if bounds[0] < bounds[2] and bounds[1] < bounds[3] else None
 
 
-def reconcile_crop(page, region, rows):
+def reconcile_crop(page, region, rows, *, primary=()):
     """The provider identity is invariant across page and crop requests."""
-    from agents.detection_page_fusion import valid, same, reading_key, measurement
+    from agents.detection_page_fusion import valid, same, measurement
+    from agents.ocr_conflicts import complete_readings, provider, support, technical, value_key
 
     eligible = []
-    for row in rows:
-        near = [r for r in rows if same(valid(row.get("bbox")), valid(r.get("bbox")))]
-        key = reading_key(row["text"])
-        if any(reading_key(r["text"]) != key for r in near):
+    complete = complete_readings(rows)
+    for row in complete:
+        b = valid(row.get("bbox"))
+        if not b:
             continue
-        if measurement(row["text"]):
-            if len({r["source"].split("_", 1)[0] for r in near}) < 2:
+        near = [r for r in complete if same(b, valid(r.get("bbox")))]
+        key = value_key(row["text"])
+        if region.get("conflict_kind") or measurement(row["text"]) or technical(row["text"]):
+            # A new crop replaces the earlier vote of its own provider.
+            providers = {provider(r) for r in near}
+            votes = near + [r for r in primary if provider(r) not in providers
+                            and same(b, valid(r.get("bbox")))]
+            if support(votes) != key:
                 continue
-            # Repeating an ambiguous half-turn without an orientation anchor adds no proof.
             if region.get("reason") == "direction" and key in {"06", "09", "60", "90"}:
                 continue
+        elif any(value_key(r["text"]) != key for r in near):
+            continue
         eligible.append(row)
+    won = bool(eligible) and all(any(same(valid(r["bbox"]), valid(w["bbox"]))
+                                    for w in eligible) for r in complete)
     return eligible, dict(
         page_number=page,
         region=region,
         observations=rows,
         accepted=[i for i, r in enumerate(rows) if r in eligible],
-        status="confirmed" if eligible and len(eligible) == len(rows) else "disputed",
+        status="confirmed" if won else "disputed",
     )
 
 
@@ -212,11 +256,37 @@ def resolved_measurements(facts, evidence):
     """Do not use a disputed measurement automatically. Preserve the raw evidence and stable IDs."""
     from agents.detection_page_fusion import same, valid, reading_key, measurement
 
+    from agents.ocr_conflicts import value_key
+
     blocked = defaultdict(list)
+    rejected = defaultdict(list)
+    technical = defaultdict(list)
+    for vote in evidence.get("reread_decisions", ()):
+        if vote.get("region", {}).get("conflict_kind") in {"technical", "material"}:
+            technical[vote["page_number"]].append(vote)
+        if vote.get("method") == "dimension_chain":
+            for i, row in enumerate(vote["observations"]):
+                if i not in vote["accepted"] and (b := valid(row.get("bbox"))):
+                    rejected[vote["page_number"], value_key(row["text"])].append(b)
     confirmed = defaultdict(list)
     for pc in evidence.get("page_comparison", ()):
         page = pc["page_number"]
         pending = {ref for group in pc.get("unresolved", ()) for ref in group}
+        refs = reading_index(page, evidence, pc)
+        for entry in pc.get("reread_screen", ()):
+            if entry["reason"] not in {"agreement", "equivalent"}:
+                continue
+            pending.difference_update(entry["winners"])
+            for ref in set(entry["refs"]) - set(entry["winners"]):
+                if ref in refs and (b := valid(refs[ref].get("bbox"))):
+                    rejected[page, value_key(refs[ref]["text"])].append(b)
+        for vote in technical[page]:
+            winners = {value_key(vote["observations"][i]["text"]) for i in vote["accepted"]}
+            for ref in vote["region"]["refs"]:
+                if ref in refs and (b := valid(refs[ref].get("bbox"))):
+                    key = value_key(refs[ref]["text"])
+                    if key not in winners:
+                        rejected[page, key].append(b)
         for mark in pc.get("marks", ()):
             pending.update(mark.get("alternatives", ()))
             # Older receipts list duplicate lines among the rejected IDs.
@@ -248,6 +318,11 @@ def resolved_measurements(facts, evidence):
             confirmed[(vote["page_number"], reading_key(row["text"]))].append(valid(row.get("bbox")))
     result = []
     for fact in facts:
+        if rejected and fact.get("text") and any(
+            same(valid(fact.get("bbox")), b)
+            for b in rejected.get((fact.get("page_number"), value_key(fact["text"])), ())
+        ):
+            continue
         if measurement(fact.get("text")):
             key = fact["page_number"], reading_key(fact["text"])
             box = valid(fact.get("bbox"))

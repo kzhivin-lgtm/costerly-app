@@ -195,7 +195,7 @@ def test_google_uses_detection_frames_when_mistral_misses_pages(monkeypatch, par
     monkeypatch.setattr(paired, "insert_agent_usage_event", lambda _, event: events.append(event))
     targets = []
     monkeypatch.setattr(
-        paired, "reread_regions", lambda page, *_: targets.append(page["page_number"]) or []
+        paired, "reread_regions", lambda page, *_, vectors=(): targets.append(page["page_number"]) or []
     )
     run = paired.OCRComparison.for_document(b"doc", "co", "frames.pdf", 4, None)
     package = {
@@ -260,7 +260,13 @@ def test_crop_handoff_all_locations_and_preserves_other_occurrences(monkeypatch)
     evidence = dict(literal_items=literals, page_comparison=[pc])
     future = Future()
     future.set_result((dict(raster_size=(400, 300), image_sha256="page"), []))
-    run.inputs[1] = (image(), future)
+    # Each mocked response below describes different ink at its own location.
+    with Image.open(BytesIO(image())) as sheet:
+        for i, b in enumerate(boxes):
+            sheet.putpixel((b[0] + i, b[1] + 2), (0, 0, 0))
+        rendered = BytesIO()
+        sheet.save(rendered, "PNG")
+    run.inputs[1] = (rendered.getvalue(), future)
     run.primary_rows = {1: []}
     run.primary_ready = True
     calls = []

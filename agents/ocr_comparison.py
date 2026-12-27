@@ -214,6 +214,7 @@ class OCRComparison:
         )
 
     def _finish(self, pages, evidence, delivery, views, rows=None, *, page_dimensions=None):
+        from collections import defaultdict, deque
         from agents.ocr_pair_fusion import project_readings
 
         summary = {
@@ -235,6 +236,12 @@ class OCRComparison:
                         }
                     )
             candidates = []
+            vectors = defaultdict(list)
+            for line in evidence.get("vector_line_segments", ()):
+                if line.get("start") and line.get("end"):
+                    vectors[line["page_number"]].append(tuple(
+                        line[k][axis] for k in ("start", "end") for axis in ("x", "y")
+                    ))
             for number, (data, future) in sorted(self.inputs.items()):
                 google, readings = future.result()
                 page = by_page.get(number)
@@ -260,7 +267,8 @@ class OCRComparison:
                     continue
                 if isinstance(dims, (tuple, list)):
                     dims = {"width": dims[0], "height": dims[1]}
-                for region in reread_regions(page or {"page_number": number}, evidence, views):
+                for region in reread_regions(page or {"page_number": number}, evidence, views,
+                                             vectors=vectors[number]):
                     window = crop_window(region["bbox"], dims, size)
                     if window:
                         region = {
@@ -274,8 +282,9 @@ class OCRComparison:
             evidence["reread_decisions"] = []
             # Each window is read once per provider, even for multiple conflicts.
             # Bound in-flight pairs and apply the decisions in source order.
-            from collections import deque
-            from agents.ocr_reread import reconcile_crop, recover_label
+            from agents.ocr_reread import reading_index, reconcile_crop, recover_label
+            from agents.ocr_conflicts import local_readings
+            from agents.ocr_dimension_chain import chain_decision
 
             labels = evidence.get("literal_items", ())
             by_id = {row["reading_id"]: row for row in labels if row.get("reading_id")}
@@ -284,12 +293,35 @@ class OCRComparison:
                 key = (number, tuple(region["page_pixels"]))
                 windows.setdefault(key, []).append((region, dims, size))
 
-            def collect(number, batch, futures):
+            # The cache belongs to this run and this fixed pair of OCR profiles.
+            # Share pixels, never decisions or coordinates, across page frames.
+            crops = {}
+            indexes = {}
+            summary["local_chains"] = []
+            summary["reused_windows"] = []
+            summary["screened"] = {
+                p: pc["reread_screen"] for p, pc in comparisons.items() if pc.get("reread_screen")
+            }
+
+            def resolve_chain(number, region, readings, dims, sheet, *, local):
+                decision = chain_decision(number, region, readings, sheet, dims,
+                                          comparisons.get(number, {}), vectors[number])
+                if not decision:
+                    return False
+                if rows is not None:
+                    rows.extend(decision["observations"][i] for i in decision["accepted"])
+                evidence["reread_decisions"].append(decision)
+                summary["local_chains"].append(dict(page_number=number, bbox=region["bbox"],
+                                                     before_crop=local))
+                return True
+
+            def collect(number, batch, futures, reused, sheet):
                 first, dims, size = batch[0]
                 observed = []
                 for future in futures:
                     receipt, readings = future.result()
-                    summary["rereads"].append(receipt)
+                    if not reused:
+                        summary["rereads"].append(receipt)
                     observed.extend(project_readings(
                         receipt["provider"], "crop", number, readings,
                         (dims["width"], dims["height"]), size, first["page_pixels"],
@@ -304,7 +336,10 @@ class OCRComparison:
                         if recovered:
                             decision["recovered_box"] = label["bbox"]
                     else:
-                        eligible, decision = reconcile_crop(number, region, local)
+                        if resolve_chain(number, region, local, dims, sheet, local=False):
+                            continue
+                        primary = local_readings(region, indexes[number])
+                        eligible, decision = reconcile_crop(number, region, local, primary=primary)
                         if rows is not None:
                             rows.extend(eligible)
                     evidence["reread_decisions"].append(decision)
@@ -312,28 +347,52 @@ class OCRComparison:
             pending = deque()
             image = None
             current = None
+            # Pending windows may span pages. Keep each decoded raster alive
+            # only until its last in-flight window has been reconciled.
+            images = {}
+
+            def consume():
+                item = pending.popleft()
+                collect(*item)
+                n = item[0]
+                if n != current and (not pending or pending[0][0] != n):
+                    images.pop(n).close()
+
             try:
                 for (number, window), batch in windows.items():
                     if len(pending) == MAX_CROP_PAIRS:
-                        collect(*pending.popleft())
+                        consume()
                     if current != number:
-                        if image is not None:
-                            image.close()
-                        image = Image.open(BytesIO(self.inputs[number][0]))
+                        if image is not None and (not pending or pending[-1][0] != current):
+                            images.pop(current).close()
+                        image = images[number] = Image.open(BytesIO(self.inputs[number][0]))
                         current = number
+                        indexes[number] = reading_index(number, evidence, comparisons.get(number, {}))
+                    batch = [(region, dims, size) for region, dims, size in batch
+                             if not resolve_chain(number, region, local_readings(region, indexes[number]),
+                                                  dims, image, local=True)]
+                    if not batch:
+                        continue
                     output = BytesIO()
                     image.crop(window).save(output, "PNG")
                     crop = output.getvalue()
-                    futures = [
-                        REREADS.submit(self._read, provider, "crop", number, crop, monotonic(), batch[0][0])
-                        for provider in ("google", "mistral")
-                    ]
-                    pending.append((number, batch, futures))
+                    key = sha256(crop).hexdigest()
+                    reused = key in crops
+                    if not reused:
+                        crops[key] = [
+                            REREADS.submit(self._read, provider, "crop", number, crop, monotonic(), batch[0][0])
+                            for provider in ("google", "mistral")
+                        ]
+                    else:
+                        summary["reused_windows"].append(dict(
+                            page_number=number, page_pixels=window, image_sha256=key,
+                        ))
+                    pending.append((number, batch, crops[key], reused, image))
+                while pending:
+                    consume()
             finally:
-                if image is not None:
+                for image in images.values():
                     image.close()
-            while pending:
-                collect(*pending.popleft())
             summary["deferred_reread_pages"] = []
             summary["missing_rendered_pages"] = sorted(
                 set(range(1, (self.page_count or len(pages)) + 1)) - self.inputs.keys()

@@ -1,0 +1,168 @@
+"""Classify a frozen island inventory. Only Python can issue IDs or update types."""
+import json
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from io import BytesIO
+from time import perf_counter
+
+from PIL import Image, ImageFont, ImageOps
+
+from agents.detection_coordinates import PixelMap, encode_image, model_size
+from agents.island_discovery import image_block, plan, unique_fields
+from agents.island_inventory import ROOT, contract, pack
+from config import CLAUDE_HAIKU_MODEL
+from observability import model_calls
+
+STRIP = 32
+FONT = ROOT.parent / "assets/fonts/proposal/SpaceGrotesk-600.ttf"
+
+
+@lru_cache
+def font_at(size):
+    return ImageFont.truetype(str(FONT), size)
+
+
+def stamp(photo, key):
+    """Append a label below the crop, keeping its origin and all its pixels."""
+    with Image.open(BytesIO(photo)) as image:
+        w, h = image.size
+        for pt in range(23, 10, -1):
+            font = font_at(pt)
+            if font.getlength(key) <= w - 6:
+                break
+        mask = font.getmask(key, mode="L")
+        dw, dh = mask.size
+        width = max(w, dw + 6)
+        result = Image.new("RGB", (width, h + STRIP), (247,) * 3)
+        result.paste(image, (0, 0))
+        ink = Image.frombytes("L", mask.size, bytes(mask)).point(lambda x: min(247, 255 - x))
+        result.paste(ink, ((width - dw) // 2, h + (STRIP - dh) // 2))
+    data = BytesIO()
+    result.save(data, "PNG", compress_level=4)
+    return data.getvalue(), result.size
+
+
+def crops(indexed, pages, images):
+    by_page = defaultdict(list)
+    for key, view in indexed.items():
+        by_page[view["p"]].append((key, view))
+    for p in sorted(by_page):
+        with Image.open(BytesIO(images[p - 1])) as src:
+            pic = ImageOps.exif_transpose(src)
+            transform = PixelMap(pages[p]["size"], pic.size)
+            for key, view in by_page[p]:
+                x, y, r, d = transform.box(view["bbox"], enclosing=True)
+                tile = pic.crop((x, y, r, d))
+                size = model_size(tile.size, high_resolution=False)
+                # Preserve the benchmark crop. Reserve the ID band on very tall islands.
+                if size[1] + STRIP > 1568:
+                    size = max(1, round(size[0] * (1568 - STRIP) / size[1])), 1568 - STRIP
+                u, z, w, h = transform.box(view["core_bbox"], enclosing=True)
+                core = PixelMap(tile.size, size).box([u-x, z-y, w-x, h-y], enclosing=True)
+                meta = pack(dict(id=key, crop_size=size, core_in_crop=core))
+                data, actual = stamp(encode_image(tile, size), key)
+                yield dict(p=p, key=key, text=meta, images=[data], sizes=[actual])
+
+
+def decode(raw, expected):
+    payload = json.loads(raw, object_pairs_hook=unique_fields)
+    if not isinstance(payload, dict) or set(payload) != {"rows"} or not isinstance(payload["rows"], list):
+        raise ValueError("invalid_structure")
+    types = contract()[1]["$defs"]["island"]["properties"]["t"]["enum"]
+    result = {}
+    for row in payload["rows"]:
+        if not isinstance(row, dict) or set(row) != {"id", "t"}:
+            raise ValueError("invalid_row")
+        key = row["id"]
+        if not isinstance(key, str) or key not in expected:
+            raise ValueError("unexpected_id")
+        if key in result:
+            raise ValueError("duplicate_id")
+        if row["t"] not in types:
+            raise ValueError("invalid_type")
+        result[key] = row["t"]
+    if result.keys() != expected:
+        raise ValueError("missing_id")
+    return result
+
+
+@model_calls.operation("island_classification")
+def send(number, batch, prompt, schema, stream, audit):
+    from agents import anthropic_adapter as adapter
+
+    pages = sorted({row["p"] for row in batch})
+    model_calls.bind(stage="island_classification", pages=pages, batch=number, attempt=1)
+    content = []
+    for row in batch:
+        content.extend([dict(type="text", text=row["text"]), image_block(row["images"][0])])
+    response, diag = stream(
+        adapter.get_anthropic_client(), model=CLAUDE_HAIKU_MODEL, max_tokens=4096,
+        thinking={"type": "disabled"}, system=[dict(type="text", text=prompt)],
+        messages=[{"role": "user", "content": content}],
+        output_config={"format": {"type": "json_schema", "schema": schema}},
+    )
+    receipt = adapter.summarize_detection_provider_call(
+        response=response, diagnostics=diag, requested_model=CLAUDE_HAIKU_MODEL,
+        prompt_characters=len(prompt), context_characters=sum(len(row["text"]) for row in batch),
+        image_count=len(batch), image_bytes=sum(len(row["images"][0]) for row in batch),
+    )
+    receipt.update(batch=number, page_numbers=pages, attempt=1)
+    audit["receipt"] = receipt
+    audit["finished"] = diag.get("request_finished_at")
+    if response.stop_reason != "end_turn":
+        raise ValueError("incomplete_response")
+    return decode(adapter.extract_text_from_claude_response(response), {row["key"] for row in batch})
+
+
+def classify_islands(indexed, pages, images, stream, report):
+    """One request when it fits. Commit all labels together or retain every provisional type."""
+    started = perf_counter()
+    info = report["classification"] = dict(
+        status="fallback", original_types={k: v["t"] for k, v in indexed.items()}, batches=[],
+    )
+    calls = report["classification_calls"] = []
+    try:
+        prompt = (ROOT / "prompts/detection_island_classification.md").read_text().strip()
+        schema = json.loads((ROOT / "schemas/island_classification.json").read_text())
+        batches = list(plan(crops(indexed, pages, images), len(prompt) + len(pack(schema))))
+        info["prepare_ms"] = round((perf_counter() - started) * 1000)
+        audits = [dict(batch=i, count=len(batch)) for i, batch in enumerate(batches, 1)]
+
+        def run(pair):
+            audit, batch = pair
+            begin = perf_counter()
+            try:
+                return send(audit["batch"], batch, prompt, schema, stream, audit)
+            except Exception as exc:
+                audit.update(model_calls.failure(exc))
+                if type(exc) is ValueError and str(exc).isidentifier():
+                    audit["reason"] = str(exc)
+                return {}
+            finally:
+                audit["duration_ms"] = round((perf_counter() - begin) * 1000)
+
+        jobs = list(zip(audits, batches, strict=True))
+        if len(jobs) > 1:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(model_calls.inherit(run), jobs))
+        else:
+            results = list(map(run, jobs))
+        for audit in audits:
+            if "receipt" in audit:
+                calls.append(audit.pop("receipt"))
+            if end := audit.pop("finished", None):
+                report["finished"] = max(end, report.get("finished") or end)
+        info["batches"] = audits
+        labels = {k: t for result in results for k, t in result.items()}
+        if labels.keys() == indexed.keys():
+            info.update(status="applied", changed=sum(indexed[k]["t"] != t for k, t in labels.items()))
+            return labels
+    except Exception as exc:
+        info.update(model_calls.failure(exc))
+    finally:
+        info["duration_ms"] = round((perf_counter() - started) * 1000)
+        model_calls.event("island_classification_outcome", error=info["status"] != "applied",
+                          islands=len(indexed), calls=len(calls), **{k: v for k, v in info.items()
+                                                                   if k != "original_types"})
+    return {}

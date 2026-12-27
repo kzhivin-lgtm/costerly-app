@@ -4671,6 +4671,7 @@ def run_anthropic_detection_visual_registry_agent(
     ocr_package: dict[str, Any] | None,
     model: str | None,
     verified_inventory: dict | None = None,
+    classifier: Callable | None = None,
     stage_callback: Callable[..., None] | None = None,
     review_hooks: DetectionRegistryHooks | None = None,
     read_dimension_spans: Callable[[int], PageDimensionSpans | None] | None = None,
@@ -4730,10 +4731,10 @@ def run_anthropic_detection_visual_registry_agent(
             cache["result"] = discover(
                 ocr_package,discovery_input_facts(ocr_package,source_facts),candidate_regions,
                 review_coordinate_frames,page_images,stream_message,stage_callback,
-                document_scale.request_scale(document_dimension_unit_profile))
+                document_scale.request_scale(document_dimension_unit_profile), classifier=classifier)
         except (ValueError,TimeoutError) as error:
             failed=getattr(error,"delivery_report",{})
-            attempts=failed.get("calls",[])+failed.get("verification_calls",[])
+            attempts=failed.get("calls",[])+failed.get("verification_calls",[])+failed.get("classification_calls",[])
             last=attempts[-1] if attempts else {}
             phase="island_verification" if failed.get("targets") else "discovery"
             event=build_agent_usage_event(agent_name="detection",operation="rfq_detection_visual_registry",
@@ -6090,7 +6091,8 @@ def run_anthropic_detection_visual_registry_agent(
             request_diagnostics=failure_diagnostics,
         )
         _add_inventory_call_usage(
-            failure_usage, [{"provider": r} for r in report["calls"] + report["verification_calls"]]
+            failure_usage, [{"provider": r} for r in report["calls"] + report["verification_calls"]
+                            + report.get("classification_calls", [])]
         )
         failure_usage["status"] = "failed"
         failure_usage["error_message"] = str(exc)
@@ -6272,6 +6274,7 @@ def run_anthropic_detection_visual_registry_agent(
         *diagnostics["v6_13_proposal_truncation_retry"]["attempts"],
         *diagnostics["v6_41_review_truncation_retry"]["attempts"],
         *report["verification_calls"],
+        *report.get("classification_calls", []),
     ]
     if followup_provider is not None:
         provider_call_usages.append(followup_provider)

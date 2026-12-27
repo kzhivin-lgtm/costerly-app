@@ -55,21 +55,24 @@ def component(spec):
 
 
 INVENTORY = {
-    f"{s}.{n}" for s, count in ((1, 5), (2, 9), (3, 8), (4, 6), (5, 4)) for n in range(1, count + 1)
+    f"{s}.{n}" for s, count in ((1, 5), (2, 9), (3, 9), (4, 6), (5, 4)) for n in range(1, count + 1)
 }
 LINKS = {
     "agents/detection_agent.py#run_detection_agent": {
         "prepare_primary",
         "run_anthropic_detection_visual_registry_agent",
         "run_ordinary_membership",
+        "classify_islands",
     },
     "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent": {
         "select_working_evidence",
         "discovery_input_facts",
         "discover",
+        "classifier",
         "enrich",
     },
     "agents/island_discovery.py#discover": {
+        "classifier", "assign_types",
         "build_pages",
         "read_sheets",
         "review",
@@ -108,11 +111,16 @@ LINKS = {
     "agents/island_checks.py#apply_checks": {"checked_patch"},
     "agents/island_checks.py#checked_patch": {"validate", "locate", "finish_split"},
     "agents/island_inventory.py#locate": {"graphic_refs", "inside", "intersection"},
+    "agents/island_inventory.py#issue_ids": {"classify", "role"},
+    "agents/island_classification.py#classify_islands": {"plan", "crops", "send"},
+    "agents/island_classification.py#crops": {"stamp", "PixelMap"},
+    "agents/island_classification.py#send": {"decode", "summarize_detection_provider_call"},
     "agents/island_inventory.py#validate": {"graphic_refs", "contain"},
     "agents/ocr_comparison.py#OCRComparison": {
         "selected_rows",
         "reread_regions",
         "filter_crop",
+        "chain_decision",
         "reconcile_crop",
         "merge_readings",
     },
@@ -167,6 +175,10 @@ def island_contract_errors(read):
     )}
     if set(sections) != set(ISLAND_RULES):
         yield "Unmapped Discovery prompt section"
+    doc = read("notes/detection_13_island_classification.md")
+    approved = doc.partition("## Classification prompt")[2].partition("```text")[2].partition("```")[0]
+    if approved.strip() != read("agents/prompts/detection_island_classification.md").strip():
+        yield "Standalone classification prompt differs from block 3.9"
     tests = read("tests/test_detection1331.py")
 
     def rules(section, rule, test):
@@ -222,7 +234,7 @@ def verify(current, previous=None, read=component):
     errors = [*missing_links(read), *island_contract_errors(read)]
     blocks = current["blocks"]
     if (
-        current.get("detection") != "13.4.4"
+        current.get("detection") != "13.4.5"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):
