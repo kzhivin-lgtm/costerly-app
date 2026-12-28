@@ -71,6 +71,21 @@ def text_key(text):
     return " ".join(text.split())
 
 
+def separate_word_and_punctuation(a, b):
+    """Two atomic tokens in the same provider paragraph can have overlapping boxes."""
+    if (not a.get("source") or a.get("paragraph") is None
+            or any(a.get(k) != b.get(k) for k in ("source", "page_number", "tile", "paragraph"))
+            or a.get("derived_line") or b.get("derived_line")
+            or a.get("word_number") is None or b.get("word_number") is None
+            or a["word_number"] == b["word_number"]):
+        return False
+    x, y = a["text"].strip(), b["text"].strip()
+    # Keep signs, units, operators, codes and standalone letter references comparable.
+    punctuation = "()[]{}.,:;!?«»。，：、（）"
+    return ((len(x) == 1 and x in punctuation and len(y) >= 2 and y.isalpha())
+            or (len(y) == 1 and y in punctuation and len(x) >= 2 and x.isalpha()))
+
+
 def comparable(a, b):
     """A token inside a phrase is not a competing transcription."""
     if a.get("cell_id") and b.get("cell_id") and a["cell_id"] != b["cell_id"]:
@@ -80,6 +95,8 @@ def comparable(a, b):
     from agents.detection_page_fusion import measurement
 
     x, y = a["text"], b["text"]
+    if separate_word_and_punctuation(a, b):
+        return False
     if measurement(x) and measurement(y):
         return True
     if measurement(x) != measurement(y):

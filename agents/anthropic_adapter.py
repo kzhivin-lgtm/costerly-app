@@ -1368,7 +1368,7 @@ def plan_membership_request(request, sizes, count_input_tokens, *, previous=None
     )
     wire, _ = compact_json.prepare(prepared)
     plan = measure_membership_input(wire, sizes)
-    estimate = plan["local_input_estimate"]
+    estimate = plan["routing_upper_bound"]
     model = prepared["model"]
     reserve = prepared["max_tokens"]
     count = None
@@ -2538,6 +2538,24 @@ def attach_detection_v711_presentation_render_components(
     return [sorted(component) for component in merged]
 
 
+def membership_image_inventory(crops, groups, view_ids):
+    """Send one labeled image per island without extending the solver's ID set."""
+    from agents.detection_shared_sources import is_context_plan
+
+    labels = {}
+    for group in groups:
+        key = group["group_id"]
+        if key in view_ids:
+            labels[key] = "Object View"
+        elif is_context_plan(group):
+            labels[key] = "Reference plan"
+        else:
+            labels[key] = group.get("role") or "Document Context"
+    if len(crops) != len(labels) or {c["group_id"] for c in crops} != labels.keys():
+        raise ValueError("Incomplete Membership image inventory")
+    return [dict(c, image_label=labels[c["group_id"]]) for c in crops]
+
+
 def build_detection_v5_membership_content_blocks(
     *,
     user_text: str,
@@ -2562,7 +2580,7 @@ def build_detection_v5_membership_content_blocks(
             },
         })
     for crop in view_crops:
-        label = "Reference plan" if crop.get("reference_plan") else "Object View"
+        label = crop.get("image_label", "Object View")
         blocks.append({
             "type": "text",
             "text": f"{label} {crop['group_id']}, PDF page {crop['page_number']}",
@@ -4802,8 +4820,7 @@ def run_anthropic_detection_visual_registry_agent(
         originals=originals, islands=report["islands"], source_facts=source_facts,
     )
     del originals
-    # Image preparation covers all roles. Only the current technical/attachment
-    # subset goes to the group solver. Reference plans are added separately below.
+    # Object eligibility is independent of the complete image inventory.
     object_views = [row for row in review_groups if is_membership_view(row)]
     view_ids = {row["group_id"] for row in object_views}
     membership_crops = [crop for crop in island_images if crop["group_id"] in view_ids]
@@ -4949,11 +4966,7 @@ def run_anthropic_detection_visual_registry_agent(
     annotation_ids = [item["annotation_id"] for item in sheet_annotations]
     if annotation_ids:
         review_prompt_with_membership_contract += "\n\n" + ANNOTATION_MEMBERSHIP_INSTRUCTION
-    review_crops = list(membership_crops)
-    reference_plans = [row for row in review_groups if is_context_plan(row)]
-    plan_ids = {row["group_id"] for row in reference_plans}
-    review_crops.extend({**crop, "reference_plan": True} for crop in island_images if crop["group_id"] in plan_ids)
-    # Retain every selected crop and overview, including cross-sheet plans.
+    review_crops = membership_image_inventory(island_images, review_groups, view_ids)
     check_membership_capacity(review_model, images=len(review_crops) + len(review_page_context_images))
     review_content = build_detection_v5_membership_content_blocks(
         user_text=review_handoff,
@@ -5328,6 +5341,7 @@ def run_anthropic_detection_visual_registry_agent(
             "v6_41_review_context_transport": {
                 "model": review_model,
                 "view_crop_count": len(review_crops),
+                "primary_crop_labels": {c["group_id"]: c["image_label"] for c in review_crops},
                 "page_context_count": len(review_page_context_images),
                 **review_plan,
             },

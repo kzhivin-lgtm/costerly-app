@@ -180,6 +180,7 @@ class CoordinateOCR:
         self.timings = {}
         self.queued = {}
         self.started = {}
+        self.finished = {}
         self.closed = threading.Event()
 
     def submit(self, page_number: int, page_bytes: bytes) -> None:
@@ -191,6 +192,7 @@ class CoordinateOCR:
         queued = self.queued[page_number] = time.perf_counter()
         attempts = self.timings[page_number] = []
         def read_with_retry():
+            from agents import detection_cpu
             if self.closed.is_set():
                 raise TimeoutError("collection ended before page start")
             self.started[page_number] = time.perf_counter()
@@ -199,6 +201,7 @@ class CoordinateOCR:
                 self.attempts[page_number] = attempt
                 item = {"attempt":attempt,"queue_seconds":round(started-queued,5) if attempt==1 else 0.0}
                 _WORKER.attempt = item
+                counters = detection_cpu.sample()
                 try:
                     result = read_page_labels(page_bytes, self.directory)
                     item["outcome"] = "complete"
@@ -209,7 +212,9 @@ class CoordinateOCR:
                             or time.perf_counter() - self.started[page_number] >= _PAGE_LIMIT):
                         raise
                 finally:
-                    item["elapsed_seconds"] = round(time.perf_counter()-started,5)
+                    item["cpu"] = detection_cpu.interval(counters)
+                    end = self.finished[page_number] = time.perf_counter()
+                    item["elapsed_seconds"] = round(end-started,5)
                     attempts.append(item)
                     _WORKER.attempt = None
         self.pending[_POOL.submit(read_with_retry)] = page_number
@@ -266,6 +271,7 @@ class CoordinateOCR:
         originals = []
         completed: list[int] = []
         collection_start = time.perf_counter()
+        last = max((self.finished.get(self.pending[job], 0) for job in done), default=0)
         for future in sorted(done, key=self.pending.__getitem__):
             page = self.pending[future]
             try:
@@ -296,6 +302,8 @@ class CoordinateOCR:
             "readings": originals,
             "attempts": dict(self.attempts),
             "page_timings": {k: list(v) for k, v in self.timings.items()},
+            "join_seconds": round(collection_start - start, 5),
+            "last_finish_vs_collect_seconds": round(last - start, 5) if last and not timeouts else None,
             "collection_seconds": round(time.perf_counter() - collection_start, 5),
             "engine": _ENGINE_NAME,
             "status": "partial" if missing else "complete",

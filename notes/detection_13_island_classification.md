@@ -1,6 +1,6 @@
 # Island classification
 
-Detection 14.3 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
+Detection 14.6 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
 
 Use one branch for each verified island. A decision ends at one value of
 [`t`](../agents/schemas/island_discovery.json). A missing cue does not establish
@@ -119,7 +119,21 @@ once to the corrected inventory, including any islands created by splitting.
    inside its BBox, even when the model proposes another specific type.
    Record retained IDs. Never promote a different island through this check.
    Use the detected BBox. Leave field values to Document Identity.
-5. Recompute role from type and existing modifiers. Preserve page, coordinates,
+5. Apply [local evidence](../agents/island_classification_evidence.py) only to valid responses.
+   Preserve reference modifiers. Never send provisional labels to the model.
+   - Restore an unmodified provisional flat projection from render only if
+     two measured axes are supported by unique native spans or external
+     raster lines with a number and two end marks. Numbers alone do not count.
+   - For flat views and plans, one measured axis plus a unique peripheral
+     paired cut caption supports section if the caption names a cut or
+     the provisional type agrees. Reject competing titles and interior references.
+   - For a section answer on an unmodified provisional elevation, require
+     a wider aligned elevation on the same sheet, no cut label and either
+     a direct side caption or an elevation caption with three distinct
+     dimensions matched across three projections before choosing side_elevation.
+   - Record each changed ID, the before and after Type, reason and local
+     duration. A failed evidence check preserves the decoded labels.
+6. Recompute role from type and existing modifiers. Preserve page, coordinates,
    evidence and IDs. Reuse the inventory on Membership replay. Record original
    types, batch diagnostics, elapsed time and all returned usage, even on fallback.
 

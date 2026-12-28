@@ -5,6 +5,17 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 14.6 · staging candidate
+
+[Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json) · [Classification application](detection_13_island_classification.md)
+
+- 1.3 and 2.4 add worker CPU, concurrency and collection diagnostics. Preserve raster settings and worker counts.
+- 2.5 and 2.8 distinguish separate punctuation from competing readings before clustering. On the stored Floor 06 input the new boundary separates all 26 parenthesis and word pairs, including ten requests for material rereading.
+- 3.9 keeps the 14.5 prompt and valid number mapping. Candidate E uses the earlier Type, dimensions and captions in Python. The alternative prompt hurt side views. Four stored responses per file reproduced 275/320 Type and 281/284 Role on Floor 06 and 13/13 and 12/12 per run on TV Unit. Verify fresh outputs and dimensioned perspectives.
+- 4.3 records residual evidence after no_mistake. A shared core on sheet 8 remains observable. No extra model check or forced split.
+- 6.2 delivers all 92 and 13 crops with unchanged grouping eligibility. 6.4 preserves 12 and 1 overviews on the same inventories. 6.7 separates the calibrated estimate from conservative routing.
+- The owner authorized only the isolated staging rollout. Keep the 14.3 checkpoint until live review of the first six blocks. Labor stays at 14.3.
+
 ## Detection 14.5 · 28 December 2026 · staging
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)

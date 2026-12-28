@@ -1,4 +1,4 @@
-# Detection feature catalog · 14.5
+# Detection feature catalog · 14.6
 
 The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. Membership input preparation includes 6.1 through 6.5 and 6.7. Keep all repeated context with its original sheet. See the [release history](RELEASE_HISTORY.md) for the decision on 6.6.
 
@@ -18,7 +18,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.22
+### 1.1 Intake · 1.23
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -32,9 +32,10 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [rfq_processing.py](../use_cases/rfq_processing.py)
 
-### 1.3 Render · 1.5
+### 1.3 Render · 1.6
 
 - Render multi-page PDFs with up to two independent PyMuPDF processes. Render a single page inline. Record elapsed and thread CPU time for rasterization and PNG encoding per page.
+- Sample CPU limits, throttling and host runnable counts at page boundaries where available. Report simultaneous Render and RapidOCR wall time once across parallel workers.
 - Read frame dimensions directly from PyMuPDF. Estimate visual coverage from the same pixels in the render worker. Encoded-only renderers retain the PNG path.
 - Render PDF pages at 200 DPI. Preserve page numbers, displayed rotation, raster sizes and rendering timings.
 - Stream ready pages into OCR. For an uploaded image, apply EXIF orientation and use its own dimensions.
@@ -62,7 +63,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 2. OCR and evidence
 
-### 2.1 Dispatch · 1.8
+### 2.1 Dispatch · 1.9
 
 - Dispatch each available page to Mistral, Google Vision and RapidOCR with overlapping execution. Native PDF inspection can run alongside them.
 - Track each provider and sheet independently. Retain usable results when another provider fails.
@@ -84,17 +85,19 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [google_vision_ocr.py](../agents/google_vision_ocr.py)
 
-### 2.4 RapidOCR · 1.5
+### 2.4 RapidOCR · 1.6
 
 - On server startup, preload both local engines in their existing worker threads using synthetic digits when enabled and installed. Serve requests without waiting for startup to finish. A failed warmup leaves normal loading available.
 - Record queue, input preparation, engine reuse, startup warmup and per-page inference separately.
+- Record per-attempt CPU counters, collection wait and signed last completion relative to collection start. Negative means already finished. Missing or timed-out results leave the last completion unknown.
 - Run RapidOCR locally. Preserve raw readings, confidence and polygons. Only located measurement candidates enter its working numeric channel.
 - Use two workers. Allow a second attempt on an exception, with 45 seconds of active time per page and up to 90 seconds of additional collection time. Track missing pages separately.
 
 [detection_coordinate_ocr.py](../agents/detection_coordinate_ocr.py) · [serve.py](../tools/serve.py)
 
-### 2.5 Line assembly · 1.4
+### 2.5 Line assembly · 1.5
 
+- Preserve a standalone punctuation mark and a separate alphabetic word in one source paragraph as distinct tokens even when their boxes overlap.
 - Keep adjacent dimensions separate when PDF runs and marked intervals support a unique partition of the same digits. Preserve the original observation and leave ambiguous strings intact.
 - Join words and numeric fragments by position, spacing and direction. Retain membership of the assembled string so the same printed occurrence cannot vote twice.
 - Compare case and spacing variants, digit grouping, decimals, mixed fractions, unit aliases and spacing around hyphens in codes. Preserve meaningful signs, radius, diameter, approximation and tolerances.
@@ -117,8 +120,9 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [detection_working_box.py](../agents/detection_working_box.py) · [detection_dimensions.py](../agents/detection_dimensions.py)
 
-### 2.8 Reconciliation · 1.7
+### 2.8 Reconciliation · 1.8
 
+- Use the same token boundary in clustering and conflict selection. Preserve signs, digits, codes, competing material words and observations from different sources.
 - Keep overlapping occurrences distinct when successive measured intervals identify them separately.
 - Confirm a rotated PDF number locally only when visible glyphs match a unique interval at a scale also supported by independent readings.
 - Reconcile complete technical codes at the same position across sources, requiring a visible dash. Keep unrelated neighboring digits.
@@ -140,7 +144,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 3. Discovery and Island Classification
 
-### 3.1 Discovery entry · 1.14
+### 3.1 Discovery entry · 1.15
 
 - Use a single Haiku route for Discovery, Island Verification and Island Classification. Preserve the verified inventory for reuse within the run.
 - Keep document grouping, order quantities and construction analysis outside Discovery.
@@ -155,7 +159,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.3 Request planning · 1.17
+### 3.3 Request planning · 1.18
 
 - Plan batches by page workload, estimated context and reply size, image count and encoded bytes. A page remains whole. The planning targets of 20 regions and 800 readings split batches without deleting evidence.
 - Process up to two independent batches concurrently. Keep valid pages and retry a missing, ambiguous or invalid page individually. Incomplete delivery after retry is an error.
@@ -207,18 +211,19 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.9 Island classification · 1.8
+### 3.9 Island classification · 1.9
 
 - Classify the verified crops in one request when they fit. Print a Python-assigned number on each crop. Send short local `margin_text` cues within the outer box when justified.
 - Use the decision tree for visual type. A section needs evidence of a cut. Prefer `side_elevation` when only those two types remain plausible. A room plan requires visible spatial context.
 - Read `[number, type]` pairs. Apply unique valid rows and preserve provisional types for missing, duplicate or invalid numbers. Protect a provisional `title_block` from a competing type when at least two distinct field labels lie fully inside its BBox. Keep an audit of retained IDs.
+- On valid rows use [local evidence](../agents/island_classification_evidence.py) for measured projections, cut captions and corroborated side views. Reuse the original PDF strokes, crop and local OCR. Record affected IDs and reasons.
 - Update the type and recompute the role without moving the boxes or changing IDs.
 
 [detection_13_island_classification.md](detection_13_island_classification.md) · [detection_island_classification.md](../agents/prompts/detection_island_classification.md) · [island_classification.json](../agents/schemas/island_classification.json)
 
 ## 4. Island Verification
 
-### 4.1 Validation · 1.17
+### 4.1 Validation · 1.18
 
 - Skip the second OpenCV line search only when every drawing has separated long PDF strokes on both axes. Keep OpenCV for scans, mixed drawings, unknown types and overview gaps. Always inspect raster content.
 - Record per-page timing for layout, attempted recovery, local repeat selection, inspection, preparation of review inputs and final validation. These intervals exclude model calls.
@@ -237,9 +242,10 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_checks.py](../agents/island_checks.py)
 
-### 4.3 Conditional verification · 1.14
+### 4.3 Conditional verification · 1.15
 
 - Call Haiku only for remaining zones. Send the full page once per batch and sheet, with local crops and evidence. Reserve input headroom and run at most two batches concurrently.
+- Record residual evidence after each accepted no_mistake, including uncovered zones, unassigned candidates and outlines still sharing a core across a gutter. This audit cannot change the verdict or trigger another request.
 - Preserve accepted decisions. Request a second attempt only for missing or rejected answers.
 
 [island_discovery.py](../agents/island_discovery.py)
@@ -258,7 +264,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_verification.json](../agents/schemas/island_verification.json)
 
-### 4.6 Local correction · 1.18
+### 4.6 Local correction · 1.19
 
 - Extend a blocked BBox edge along a single continuous PDF rail with three distinct scale-consistent dimensions. Ignore a blocker only when printed on top of a numeral. Respect other cores and open layout gaps.
 - Before a layout retry, the missing-view recovery step only adds islands. Discard the full proposal if any gap remains, a chain is reused across views, or a frame, duplicate or boundary check fails. Run ordinary Verification on the resulting sheet. Leave a recovered view as `unknown` for Classification and let Python assign IDs.
@@ -269,7 +275,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 5. OCR rereading
 
-### 5.1 Reread reasons · 1.11
+### 5.1 Reread reasons · 1.12
 
 - Select disputes about dimensions, orientation, technical identifiers and material information. Use field names, specifications, parameters, leaders and nearby text in the same island as context.
 - Consider suspicious counting sequences, regular repetitions, visible unreadable marks and Mistral labels that could not be located.
@@ -303,27 +309,27 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 6. Membership Input Preparation
 
-### 6.1 Island Inventory · 1.4
+### 6.1 Island Inventory · 1.5
 
 - Reuse the ID issued in 3.8 for every island. Keep it on image labels, OCR references, source and owner links, pair endpoints and replies. Retained Registry views keep their original IDs even when the sequence has gaps.
 - Check every ID, page, Type, Role, modifier and both source boxes against the verified inventory after OCR rereading. Reject missing or duplicated islands and inconsistent handoffs before requesting Membership.
 - Pass the complete inventory to Membership and to Ownership when requested. Keep `unknown`, `detail`, `reference` and heading scope. Include `detail_parent` only for a detail with an established, different island ID in the same inventory.
 - Keep BBox and CoreBBox in source pixels in Python. Supply BBox in the overview frame when available and give its dimensions. Keep full island labels within the page edges.
 - Keep Product View, Supporting Evidence and Document Context distinct. Only Product View can start a technical group. A non-reference render or photograph remains Supporting Evidence even when selected for attachment review.
-- Give 6.2 and 6.3 the complete inventory. Keep eligibility for primary image attachment separate from Role and OCR coverage.
+- Give 6.2 and 6.3 the complete inventory. Keep technical grouping eligibility separate from image delivery and OCR coverage.
 
 [membership_inventory.py](../agents/membership_inventory.py) · [detection_shared_sources.py](../agents/detection_shared_sources.py) · [handoff checks](../tests/test_membership_inventory.py)
 
-### 6.2 Island Images · 1.3
+### 6.2 Island Images · 1.4
 
 - Crop the entire BBox for each issued ID, across all three roles. Keep overlapping content in each crop. Leave CoreBBox and page coordinates intact. Do not add margins, draw labels over pixels or enlarge small crops.
 - Reuse the full oriented OCR page at the inventory dimensions. Keep references to its compressed bytes through reread cleanup. If unavailable, convert the BBox to the oriented review raster and round outward. Record which raster and pixel window were used.
 - Decode each source page once per inventory and reuse the images during Membership recompilation. Use Fixed 1536 with Lanczos for the long edge of larger crops.
-- Reuse prepared images for eligible views, attachments and reference plans. Count each attached image once. Keep the selection of island crops independent of page overview selection.
+- Attach every prepared crop exactly once in the main Membership request. Label solver views, reference plans, other Supporting Evidence and Document Context separately. Keep the selection of island crops independent of page overview selection.
 
 [membership_images.py](../agents/membership_images.py) · [image checks](../tests/test_membership_images.py)
 
-### 6.3 Island OCR & Dimensions · 1.2
+### 6.3 Island OCR & Dimensions · 1.3
 
 - Retain each selected 5.4 source ID, literal, page and location in Python. Pass the full text to Membership and Ownership without per-view, character or annotation cutoffs. Rejected OCR alternatives stay out.
 - Include each reading in the scope of every same-page BBox containing its center and at least half its area. Shared scopes remain ambiguous. Keep other readings at page level and flag unlocated text as context only. No object assignment follows from containment.
@@ -334,15 +340,15 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [membership_ocr.py](../agents/membership_ocr.py) · [drawing text](../agents/detection_view_text.py) · [handoff checks](../tests/test_membership_ocr.py)
 
-### 6.4 Page Context · 1.1
+### 6.4 Page Context · 1.2
 
-- Include one full-page overview for each sheet with at least one Product View or an eligible non-reference render or photograph. A reference plan can still supply its own crop without triggering a page overview.
+- Include one full-page overview for each sheet with at least one Product View or an eligible non-reference render or photograph. Every other island still supplies its own crop without triggering a page overview.
 - Render the oriented page at up to 1024 pixels on the long side. Overlay the original Python island IDs and their BBoxes once. Keep ordered page context next to its crops, and preserve the global inventory.
 - Express inventory BBoxes in the actual overview frame when available. Retain source pixel coordinates and page dimensions for sheets without an overview. Preserve the original boxes in Python.
 
 [Page rendering](../agents/anthropic_adapter.py) · [Eligibility](../agents/membership_inventory.py) · [Coordinate transforms](../agents/detection_coordinates.py) · [Checks](../tests/test_membership_images.py)
 
-### 6.5 Document Context · 1.0
+### 6.5 Document Context · 1.1
 
 - Index every sheet in source order, including sheets with no island or Product View. Preserve island IDs, Type and Role counts and the presence of a 6.4 overview. Reference covers, indexes, plans, schedules and other context by existing IDs. A sheet without a Product View keeps all its islands in the context index with their original Roles.
 - Decode native PDF PageLabels. Compare a sheet mark with complete OCR literals in the same sheet's title_block. Preserve unmatched labels internally and all matches when multiple stamp boxes overlap.
@@ -355,12 +361,12 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [Document Context](../agents/membership_context.py) · [Provenance](../agents/document_provenance.py) · [Context tests](../tests/test_membership_context.py) · [Signed test assets](../tests/test_document_provenance.py)
 
-### 6.7 Input Volume & Request Planning · 1.1
+### 6.7 Input Volume & Request Planning · 1.2
 
 - Keep all selected island crops, reference plans, page overviews and evidence in the same primary Membership request. Discovery batches do not partition the comparison. Separate Ownership and existing targeted reviews retain their own calls.
 - Finalize the technical or combined prompt, image sequence, Document Context and compact response schema before deciding on a count. Check the direct Haiku 5.5 limits of 600 images and 128 MB including the SDK stream flag. Reject a known overflow before the external count or generation. Preserve all evidence.
-- Use the UTF-8 size of the envelope excluding Base64 data, one visual token per rounded 28 × 28 pixel patch and the reserved answer as a local estimate. Reuse the crop and overview dimensions. A local estimate alone cannot reject a request.
-- Below 80% of the 1M context window, use the local estimate. At or above 80% or with missing dimensions, count the prepared input through the provider. Reject a known token overflow including the output reserve. If the count is unavailable record it as unknown and leave final enforcement to the API.
+- Report the local input estimate as 0.45 times UTF-8 envelope bytes excluding Base64, rounded up, plus one token per rounded 28 × 28 pixel patch. Reuse the crop and overview dimensions. A local estimate alone cannot reject a request.
+- For routing use the full non-image byte count plus patches and the response reserve. Below 80% of the 1M context window, stay local. At or above 80% or with missing dimensions, count the prepared input through the provider. Reject a known token overflow including the output reserve. If the count is unavailable record it as unknown and leave final enforcement to the API.
 - Size the reply from the eligible view count regardless of Discovery batches. Reserve 6,144 tokens for up to 64 views. Above that reserve the larger of 12,288 and 384 + 90 per view, capped at the provider output limit.
 - Retry malformed JSON once only on evidence of truncation and with a larger allowance. Reuse a previous count, reconsider the threshold when the reserve increases, and respect the known remaining context. Recompilation reuses the current run's provider results.
 - Record the local estimate, image count, request bytes, output allowance, count route, provider count when available and timing in the request audit. Keep the canonical request hash separate from the stream body size.

@@ -118,7 +118,14 @@ def test_membership_uses_original_pixels_after_reread_and_reuses_the_plan(monkey
     labels = [b["text"] for b in requests[0]["messages"][0]["content"][:-1] if b["type"] == "text"]
     ids = {item["t"]: uid for uid, item in cache["result"][2]["islands"].items()}
     assert sum("Reference plan " + ids["architectural_plan"] in s for s in labels) == 1
-    assert not any(ids["section"] in s for s in labels)
+    assert sum("Supporting Evidence " + ids["section"] in s for s in labels) == 1
+    assert sum("Object View " + ids["front_elevation"] in s for s in labels) == 1
+    assert not any("Object View " + ids["section"] in s for s in labels)
+    assert event["raw_usage"]["v6_41_review_context_transport"]["primary_crop_labels"] == {
+        ids["front_elevation"]: "Object View", ids["section"]: "Supporting Evidence",
+        ids["architectural_plan"]: "Reference plan",
+    }
+    assert {r["group_id"] for r in event["raw_usage"]["v5_9_review_crop_audit"]} == {ids["front_elevation"]}
 
 
 def test_page_context_is_selective_and_keeps_all_eligible_overlays_on_one_image():

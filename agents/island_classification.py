@@ -234,6 +234,16 @@ def classify_islands(indexed, pages, images, stream, report):
             for key in kept:
                 labels[key] = "title_block"
             info["kept_title_blocks"] = kept
+            evidence_start = perf_counter()
+            try:
+                from agents.island_classification_evidence import corrections
+                changes = corrections(indexed, labels, pages, batches)
+                labels.update({row["id"]: row["after"] for row in changes})
+                info["evidence_corrections"] = changes
+            except Exception as exc:
+                # Local evidence is optional. Keep valid Classification rows on failure.
+                info["evidence_error"] = model_calls.failure(exc)
+            info["evidence_ms"] = round((perf_counter() - evidence_start) * 1000)
             info.update(status="partial" if info["fallback_ids"] else "applied",
                         changed=sum(indexed[k]["t"] != t for k, t in labels.items()))
             return {**info["original_types"], **labels}

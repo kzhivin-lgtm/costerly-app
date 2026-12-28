@@ -62,9 +62,11 @@ def measure_membership_input(wire, sizes):
         and all(isinstance(axis, int) and axis > 0 for axis in size) for size in sizes
     )):
         patches = sum(((w + 27) // 28) * ((h + 27) // 28) for w, h in sizes)
-    # A deliberately high routing estimate. Only provider counts can reject on tokens.
+    # Calibrate reporting independently of the conservative byte-based count trigger.
     return dict(image_count=images, stream_body_bytes=body_bytes, metadata_bytes=metadata,
-                visual_patches=patches, local_input_estimate=metadata + patches if patches is not None else None)
+                visual_patches=patches,
+                local_input_estimate=(45 * metadata + 99) // 100 + patches if patches is not None else None,
+                routing_upper_bound=metadata + patches if patches is not None else None)
 
 
 def needs_membership_count(model, estimate, reserve):

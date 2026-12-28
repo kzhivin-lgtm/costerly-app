@@ -110,7 +110,9 @@ def test_local_estimate_includes_reserve_and_never_rejects_on_estimate_alone(mon
     plan = adapter.plan_membership_request(request, [(28, 29)], count)
     assert plan["visual_patches"] == 2 and not counted and plan["input_tokens"] is None
     assert plan["metadata_bytes"] + 4 == plan["stream_body_bytes"]
-    monkeypatch.setattr(wire, "COUNT_AT", plan["local_input_estimate"] + 6145)
+    assert plan["routing_upper_bound"] == plan["metadata_bytes"] + 2
+    assert plan["local_input_estimate"] == (45 * plan["metadata_bytes"] + 99) // 100 + 2
+    monkeypatch.setattr(wire, "COUNT_AT", plan["routing_upper_bound"] + 6145)
     assert adapter.plan_membership_request(request, [(28, 29)], count)["count_route"] == "local"
     retry = adapter.plan_membership_request(dict(request, max_tokens=12288), [(28, 29)], count, previous=plan)
     assert retry["input_tokens"] == 42 and len(counted) == 1
@@ -119,7 +121,9 @@ def test_local_estimate_includes_reserve_and_never_rejects_on_estimate_alone(mon
     assert bad["count_route"] == "unknown" and bad["local_input_estimate"] is None
     assert adapter.plan_membership_request(request, [], count)["count_route"] == "provider"
     huge = adapter.plan_membership_request(dict(request, system="X" * 1_000_000), [(28, 29)], count)
-    assert huge["local_input_estimate"] > 1_000_000 and huge["input_tokens"] == 42
+    assert huge["local_input_estimate"] < 500_000
+    assert huge["routing_upper_bound"] > 1_000_000
+    assert huge["input_tokens"] == 42
     assert request["messages"][0]["content"][0]["source"]["data"] == "YWJj"
 
 

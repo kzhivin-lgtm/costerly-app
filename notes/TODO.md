@@ -2102,9 +2102,24 @@ The local rendering and inspection paths processed TV Unit and Floor
   11.88 to 12.66 s. The audit itself took 4.73 to 2.05 s summed over
   workers. Last sheet dispatch moved from 11.52 to 12.48 s. No reliable
   Render speedup. Keep a separate warm-worker control on the same host.
+  [14.5 retest, P1 active] 1fe1613e vs 4956bceb, identical PDF and
+  render settings. Thread CPU for raster and PNG on sheets 1 to 6
+  rose from 5.37 to 36.04 s, then fell from 3.35 to 2.78 on 11 to 15.
+  Railway QA minute samples reached 2.86 of 8 cores during OCR. Host
+  contention remains unconfirmed. Owner approved Render and RapidOCR
+  timing diagnostics in 14.6. Retest on staging. Compare CPU
+  quota, throttling, run queue and overlapping work by stage on the
+  same deployment before changing workers. Keep the raster identical.
 - 2.4 RapidOCR, P1 active. The owner approved server preload and a
   concurrency trial. Two workers with two inference threads each
   had less tail wait than 2 x 1 or 1 x 2 on Floor 06. Keep 2 x 2.
+  [14.5 retest] Both engines were warm. Time attributed to detection
+  summed across parallel workers grew from 18.27 to 133.29 s. Recognition
+  fell from 14.52 to 6.91 s. Sheet 15 queued for 44.05 s. Compare the
+  finish of the final job with collection start. In 14.6 compare signed
+  last_finish_vs_collect_seconds, join_seconds and collection_seconds.
+  Timed out runs have no final finish delta. Do not sum cgroup counters
+  for overlapping stages.
   [Verified locally] Blocked outbound connections, warmed both workers
   with pinned assets and reused them for two successive numeric jobs.
   Reused the two prewarmed engines on first use, rerun, page reload and
@@ -2393,6 +2408,72 @@ The local rendering and inspection paths processed TV Unit and Floor
   1.93 to 7.26 s, total verification 19.16 to 20.73 s. Check repeated
   work on edited pages before changing the model or batching.
 - 3.9, P2 pending. 3.9 and 4.3 trials were excluded from 14.2.
+  [14.5 retest, 1fe1613e] The p1 revision label became a title_block
+  and entered the template comparison. All 14 actual stamps remain.
+  Recheck cover labels separately. Low layout similarity (0.1798 here)
+  is supporting evidence only. P8 has a plan above a section and
+  elevation. Discovery merged the lower drawings. The repeat labelled
+  the shared box front_elevation but still spanned both outlines.
+  Verification returned no_mistake on p8z1. Classification kept both
+  drawing boxes as section. Retest mixed views, including sheets where
+  only sections are valid. Keep image delivery independent under 6.2.
+  [P1 staging retest, 14.6] Inspect no_mistake_evidence after every
+  accepted no_mistake. Frozen p8z1 reports both outlines inside a
+  shared core across the gutter. Two p13 zones have no center owner.
+  Preserve model decisions. Reassess these signals against the pixels.
+  [Owner, P1 ongoing] Track role-changing Classification mistakes. Frozen
+  controls include TV 712779d3 front to render, 1fe1613e p13 two product
+  projections to floor_plan and p3 section to side_elevation. Evaluate
+  both lost and false Product Views. Track merged geometry, modifiers,
+  ambiguous plan types and same-role errors separately. No rule approved.
+  [P1 experiment completed, missed the goal] Purpose, visual form, then
+  Type versus the 14.5 prompt on identical reconstructed inputs, four
+  paired Haiku runs per file. Floor 06 Type 264/320 to 249/320, Role
+  270/284 to 260/284 on unambiguous controls. Lost Product Views rose
+  from 4 to 16, false ones fell from 9 to 7. Section hits rose from
+  35/44 to 39/44 while side_elevation fell from 16/24 to 4/24. TV Unit
+  stayed at 12/13 Type and 11/12 Role per run, front called render in
+  all eight calls. Median call seconds 10.70 to 10.42 and 2.89 to 2.00.
+  Retained the 14.5 prompt. Below, the subsequent tests isolate cut
+  evidence and dimensioned projections versus render.
+  [P1 analysis, proposal only] The trial also removed the ordered
+  first-match instruction and regrouped labels. It does not isolate
+  purpose ordering. On the same unambiguous Floor 06 controls, A fixed
+  42 provisional Role errors and introduced 8 over four repeats. B fixed
+  43 and introduced 19. Preserve reassignment and score both directions.
+  First isolate the render definition in A. Distinguish projection of
+  the whole item from local recesses in a shaded elevation. Protect true
+  perspectives. No new prompt, policy or call approved.
+  See benchmarks/detection/classification-14.5-sequence/ in the
+  Costerly workspace. No product changes.
+  [P1 experiment completed, prompt retained] Keep the 14.5
+  Classification prompt for now. On the same 105 islands, four
+  repeats each, a new render definition missed the TV facade in all
+  four. Giving the model the earlier Type and both measured axes and
+  paired marks reproduced all 92 provisional Floor labels unchanged
+  in every repeat. Do not adopt those prompt experiments.
+  [P1 approved for staging, 14.6] Candidate E uses the provisional Type
+  only in Python. Resolve conflicts using dimension lines on both axes,
+  a local section mark with corroboration, or an aligned elevation with
+  an explicit side title or three compatible measured projections.
+  On unchanged 14.5 answers Floor Type 264 to 275 of 320, Role 270
+  to 281 of 284, Product View errors 13 to 2. TV 13/13 and 12/12
+  each repeat. On the saved 14.5 Floor result the gain was one scored
+  Type and one Role. One change on sheet 5 is outside the benchmark.
+  Confirm against new files with dimensioned perspective views,
+  mixed cuts, remote references and repeated modules before checkpoint acceptance.
+  Reuse existing full OCR strokes without re-extracting the PDF.
+  See benchmarks/detection/classification-14.5-geometry/ for the
+  prototype, 17 controls and evidence. Production code in 14.6 replayed
+  all 11 saved label sets without changing the experimental result. No
+  new prompts, images or model calls. Fresh classification is pending.
+  [P2 owner deferred] Retain provisional Type and current role handling
+  in Discovery. Revisit simplification only after classification work.
+  With saved Discovery answers and frozen local inputs, collapsing
+  five flat projection labels left every geometry and review zone
+  unchanged on 16 sheets. Substituting unknown everywhere raised
+  review zones from 8 to 58 on Floor and from 0 to 1 on TV. This did
+  not test a changed Discovery prompt.
   Owner approved the stamp protection in local 14.3 after replay.
   Two distinct field labels in a provisional title_block protected
   72 true stamps across seven saved runs. One change on 82264129,
@@ -2419,6 +2500,18 @@ The local rendering and inspection paths processed TV Unit and Floor
   outside, four partial and eleven unlocated readings separately.
   Retest a scan, a second detail scale, true grouped digits
   and an independently labelled legend. No blanket exclusion by type.
+  [P1 pending, 14.5, 1fe1613e] Retest punctuation in a material field
+  overlapping a title_block and specification_table. On p11 to p15
+  ten disputed rereads compared adjacent words to parentheses. Removing
+  just these decisions in memory restored 20 Google tokens and changed
+  nothing else in the inventory. Google word boxes overlapped punctuation
+  from the same paragraph. The same 26 false pairs existed in both
+  runs. In 14.5 a specification_table activated ten material decisions.
+  [P1 14.6 staging retest] The same-paragraph atomic token check
+  separates the 26 parenthesis/word pairs in the stored inventory,
+  including the ten material decisions. Keep numerical, signed and
+  technical conflicts and competing materials. Check that selected text
+  remains available after a fresh run and reassess reread counts.
 
 [Verified local screen, Floor 06 `cbd6eec1`] Reproduced 48,715 retained
 segments page by page. The working index also omits 820,650 short and
@@ -2652,10 +2745,20 @@ Evidence in benchmarks/detection/floor-06/cbd6eec1/reconciliation-2-8.csv.
 **P1, active validation, 6. Membership Input Preparation.** Detection 14.3
 is the accepted checkpoint through OCR rereading. The owner approved the
 14.5 staging release with 6.1 through 6.5 and 6.7. Keep 6.6 off.
-Compare the handoff with 14.4 on fresh TV Unit and Floor 06 runs. Check
-inventory, OCR and dimension coverage, selected images, sheet index,
-count route, output reserve and latency. Evaluate the Membership decision
-separately when its redesign is ready.
+[Owner, P1, 14.6 closing candidate for blocks 1 through 6] Check the
+next TV Unit and Floor 06 runs against 14.5. Separate fresh OCR,
+island geometry, Type and Role from input completeness and timings.
+Require one primary crop for every issued ID, independent overview
+selection, all selected readings and recorded context. Defer product
+grouping to Membership work. Checkpoint requires owner acceptance.
+[Verified 14.5 staging, partial] Floor 06 1fe1613e vs 14.4 4956bceb
+and TV Unit 712779d3 preserved all issued IDs, types, roles, Fixed 1536
+crop windows and selected OCR positions. All 162 and 21 reference
+dimensions present. TV has only a frozen 14.4 control for these inputs.
+Rebuilding 14.4 on both new inventories kept identical OCR, island rows
+and image selections. Floor encoded sizes differed from staging on 44 of
+92 crops. See benchmarks/detection/membership-14.5-vs-14.4.json in the
+owner workspace. Evaluate grouping after the Membership redesign.
 Pass Product View, Supporting Evidence and Document Context through to
 Membership. Preserve the original type, including unknown. Keep detail_parent as an optional reference
 to the identified parent island and include its Python-issued ID when known.
@@ -2718,6 +2821,17 @@ from evidence lost at the boundary and later grouping mistakes.
   and three roles were preserved. Replay with synthetic replies matched
   the 6.1 primary image selections (51 and 4) and the prepared JPEG bytes.
   The full sets are ready for the separate 6.4 and 6.7 experiments.
+  - [Owner approved, P1 retest on staging 14.6] Reconcile complete image delivery
+    with the current solver. 14.5 delivered 48/92 and 4/13 individual
+    crops. The 6.4 experiment changed overviews only. Keep 6.4 selective. Use
+    the full inventory for image delivery, with separate Product View
+    eligibility and supporting links. Compare on the same inventory,
+    OCR and overviews, including p8. Estimated extra visual patches
+    29,553 and 2,301. Local 14.6 wire replay on these inventories
+    carried 92 and 13 crops, 12 and 1 overviews. Source and overview
+    windows, schema and text matched. Verify primary_crop_labels
+    independently of the restricted grouping audit. Owner workspace
+    evidence in benchmarks/detection/membership-14.5-image-audit.md.
   - Keep the original OCR raster until cropping. On Floor 06 a review-only
     raster gave 109/162 anchored digit matches with adaptive sizing. The
     original gave 162/162. No second render or new OCR request in the app.
@@ -2772,8 +2886,12 @@ from evidence lost at the boundary and later grouping mistakes.
   - [P1 active, owner scope clarified] Judge block 6 on the handoff of
     the supplied island inventory, crops, text, dimensions and page
     context. Grade grouping after the Membership redesign. The owner
-    runs uploads. TV Unit is pending and has no live 14.3 timing control.
+    runs uploads. TV Unit ran on 14.5 and has no live 14.3 or 14.4 timing control.
     Keep its local 14.3 evidence distinct from live 14.1.
+  - [Cancelled, owner direction] Do not use an extra page overview
+    to compensate for excluded technical crops. P8 retained 620 readings,
+    five reference dimensions and N31. Address the original grouping
+    and classification error and the 6.2 selection rule independently.
   - [Verified staging 14.4, d24488c, Floor 06 4956bceb vs 8ad241df]
     90 of 90 issued IDs and all three roles preserved. 90 Fixed 1536
     crops match source BBoxes. 38 eligible views and nine reference
@@ -2796,6 +2914,11 @@ from evidence lost at the boundary and later grouping mistakes.
     Check replay scope without relaxing checks on actual Membership calls.
     No runtime changes. Do not attribute this to the 6.4 page selection.
 - 6.5 Document Context, P1, included in 14.5 for staging validation.
+  - [Verified staging] All 15 Floor 06 pages indexed. Native sheet
+    marks matched the local stamp on all 13 item sheets. TV retained
+    its single page without inventing a native label. Both documents
+    had unknown origin. No inference call. Retest the p1 false stamp
+    under 3.9, and the p8 image selection under 6.4.
   Python prepares the document structure without assigning
   products. Semantic interpretation and Assembly Set remain future
   Membership decisions. No separate model call.
@@ -2885,6 +3008,16 @@ from evidence lost at the boundary and later grouping mistakes.
   pair data. Aim for one document-wide Membership decision. Preserve
   comparisons between islands on different sheets. Route overflow without
   silently removing islands, page context or cross-batch comparisons.
+  - [Verified staging, 14.5] Floor and TV used local routing in 1.60
+    and 0.84 ms, both with 6,144 tokens reserved. No count calls.
+    Floor 14.4 spent 0.737 s counting. Final assembly including planning
+    took 1.010 to 0.359 s. Retest near the threshold separately.
+  - [Owner approved, P2 staging retest 14.6] Compare local_input_estimate with actual input.
+    An offline proxy of visual patches plus 0.45 times the non-image
+    UTF-8 bytes overestimated seven saved inputs by 1.4 to 8.5 percent.
+    Only two source PDFs. Retest on unrelated languages and dense
+    numeric inputs. Keep the conservative count trigger separate
+    until validated. No change to routing approved.
   - [Verified offline, local 6.5 without 6.6] Compared the final primary
     SDK input on TV Unit (81b35109), Floor 06 (4956bceb), and 17, 22
     and dense 22-sheet simulations. Preserve the selected OCR at the

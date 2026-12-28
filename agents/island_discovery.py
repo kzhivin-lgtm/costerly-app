@@ -530,6 +530,22 @@ def envelope_coverage(cards, page):
     return result
 
 
+def no_mistake_evidence(zone, cards, unassigned):
+    """Describe the remaining physical evidence without changing the model verdict."""
+    evidence = dict(p=zone["p"], z=zone["z"], reasons=zone["reasons"],
+                    zone_covered=covered(zone["box"], cards),
+                    zone_center_owners=sum(inside(center(zone["box"]), c["bbox"]) for c in cards),
+                    unassigned_cr=sorted(set(zone["cr"]).intersection(unassigned)))
+    if zone.get("outlines"):
+        owners = [[i for i, card in enumerate(cards) if inside(center(box), card["core_bbox"])]
+                  for box in zone["outlines"]]
+        evidence["outline_core_indices"] = owners
+        evidence["uncovered_outlines"] = sum(not hits for hits in owners)
+        if zone.get("gutter") and len(owners) >= 2:
+            evidence["shared_core_across_gutter"] = bool(set.intersection(*map(set, owners)))
+    return evidence
+
+
 def review(sheets, pages, images, stream, report, stage):
     targets = []
     jobs = []
@@ -692,6 +708,7 @@ def review(sheets, pages, images, stream, report, stage):
         else:
             report["verification_failures"].extend(failures)
     report["checks"] = [answers[j["z"]] for j in jobs if j["z"] in answers]
+    report["no_mistake_evidence"] = []
     final = []
     for s in sheets:
         p = s["p"]
@@ -728,6 +745,11 @@ def review(sheets, pages, images, stream, report, stage):
             if z.get("annotation") and not covered(z["box"], changed["islands"]) and z["z"] in answers:
                 report["verification_failures"].append(dict(p=p, z=z["z"], reason="annotation still uncovered"))
         report["unassigned_candidates"][p] = validate(changed, pages[p])
+        for zone in local:
+            if answers.get(zone["z"], {}).get("action") == "no_mistake":
+                report["no_mistake_evidence"].append(no_mistake_evidence(
+                    zone, changed["islands"], report["unassigned_candidates"][p]
+                ))
         report["envelope_coverage"][p]["final"] = envelope_coverage(changed["islands"], pages[p])
         layout = report.get("layout_checks", {}).get(p)
         if layout:

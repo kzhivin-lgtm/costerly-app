@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Callable
 
+from agents import detection_cpu
 from agents.detection_coordinate_ocr import CoordinateOCR
 from agents.ocr_adapter import (
     build_page_title_fields,
@@ -227,6 +228,7 @@ def run_mistral_direct_pdf_evidence_ocr(
 
 
 def _render_page(document, index, dpi, *, measure=False):
+    counters = detection_cpu.sample() if measure else None
     start = time.perf_counter()
     cpu = time.thread_time()
     pixels = document[index].get_pixmap(dpi=dpi, alpha=False)
@@ -244,6 +246,7 @@ def _render_page(document, index, dpi, *, measure=False):
         started = time.perf_counter()
         metrics["coverage"] = measure_rendered_page_visual_coverage(pixmap=pixels)
         metrics["coverage_seconds"] = round(time.perf_counter() - started, 4)
+        metrics["cpu"] = detection_cpu.interval(counters)
     return index, png, metrics
 
 
@@ -757,6 +760,7 @@ def run_mistral_document_evidence_ocr(
             "render_workers": min(render_workers, len(rendered_page_sizes)),
             "pipeline_enabled": use_pipeline,
             "page_timings": render_metrics,
+            "rapid_overlap_seconds": detection_cpu.overlap_seconds(render_metrics, coordinate_audit),
             "process_cpu_seconds": round(time.process_time() - cpu_start, 4),
         },
         "transport": {
