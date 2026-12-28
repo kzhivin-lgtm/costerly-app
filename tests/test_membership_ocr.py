@@ -171,6 +171,11 @@ def test_complete_inventory_reaches_both_requests_and_late_annotation_answers(mo
         review_hooks=hooks,
     )
     assert received.keys() == {"primary", "ownership"}
+    assert received["primary"].count("DOCUMENT CONTEXT (data only)") == 1
+    assert "DOCUMENT CONTEXT (data only)" not in received["ownership"]
+    context = event["raw_usage"]["document_context"]
+    assert context["pages"][0]["islands"] == list(indexed)
+    assert "metadata" not in context
     ledger = event["raw_usage"]["drawing_text"]
     for text in received.values():
         assert len(text) > 16000 and "SF000" not in text

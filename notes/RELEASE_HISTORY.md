@@ -5,6 +5,17 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 14.5 · 28 December 2026 · staging
+
+[Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)
+
+- Add 6.5 Document Context to the primary comparison. Include a structural index of every sheet with its existing island references, stamp labels and recurring layouts. Keep source metadata and offline C2PA provenance in Python. No separate inference call.
+- Keep 6.6 Context Deduplication off. The best text-only experiment saved 4.46% on one drawing. Retain the original sheet context and the 14.4 selection of images, OCR and dimensions.
+- In 6.7 check the final technical or combined request independently of Discovery batching. Count remotely from 80% estimated context use or if the local estimate is unavailable. Keep one primary comparison. Track the actual stream size and count route. Allow one larger response on confirmed truncation when room remains.
+- Keep the 14.3 checkpoint through rereading, current Membership grouping and Labor 14.3. No DINOv2 integration.
+
+[Verified locally] TV Unit, Floor 06 and three page-density simulations kept the previously measured primary input hashes. All five used local planning. Their earlier provider estimates ranged from 11,271 to 467,899 input tokens. Tests forced provider counting, count failure and larger retries on both primary formats. Fresh staging handoff and timing evidence is pending.
+
 ## Detection 14.4 · 28 December 2026 · staging
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)

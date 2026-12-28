@@ -1,12 +1,12 @@
 {
-  "detection": "14.4",
+  "detection": "14.5",
   "status": "release",
-  "count": 38,
+  "count": 39,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.21",
+      "revision": "1.22",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Identify the 14.4 Detection release for the Membership handoff. Keep ingestion and the Labor 14.3 build separate.",
-      "approval": "Owner approved the Membership input work and selective Page Context for the 14.4 staging release. No production approval.",
-      "sha256": "5122caec24a6d8e97de24a977908dfe5a6eda48f1ab174b37df166756fc621f0"
+      "note": "Identify the 14.5 Detection release for Membership preparation. Labor stays at 14.3.",
+      "approval": "Owner approved block 6 for staging, including the 6.7 local estimator and conditional count. Keep 6.6 disabled. No production approval.",
+      "sha256": "51285a584c5a57a1ab310565b6dd9923e85a81023fec656dbc0091a65951788e"
     },
     "1.2": {
       "name": "Original",
@@ -288,7 +288,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.13",
+      "revision": "1.14",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -309,9 +309,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner approved the Membership input work and selective Page Context for the 14.4 staging release. No production approval.",
-      "note": "Shared registry entry passes scoped text and view citations into Membership. Discovery inputs and batching are unchanged.",
-      "sha256": "ce5a6ecfba204f19f9feb91ba59f966f8ff03e7c5ae6b5bfdc4e4af7395d4140"
+      "approval": "Owner approved block 6 for staging, including the 6.7 local estimator and conditional count. Keep 6.6 disabled. No production approval.",
+      "note": "The shared registry now prepares document facts and checks the final Membership request after rereading. Discovery, verification and classification retain their inputs.",
+      "sha256": "6d6fbe0c87a43cc5f03c985e7f51ec546ed310987dc380edb8752ff967e11e21"
     },
     "3.2": {
       "name": "Page inputs",
@@ -705,7 +705,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -758,15 +758,16 @@
         "6.2",
         "6.3",
         "6.4",
+        "6.5",
         "6.7"
       ],
-      "approval": "Owner approved the Membership input work and selective Page Context for the 14.4 staging release. No production approval.",
-      "note": "Limit Membership citations to the issued technical view IDs. Keep roles, page order and island identities, including context and attachments.",
-      "sha256": "e9ef8b2e333b2023571a6504b46cc25e0f1d20c13c2bd89f32f441079b8564bd"
+      "approval": "Owner approved block 6 for staging, including the 6.7 local estimator and conditional count. Keep 6.6 disabled. No production approval.",
+      "note": "Use the existing Python IDs, Types and Roles in Document Context. Finalize the combined primary prompt from this inventory before request sizing.",
+      "sha256": "da77cee8498bfcd65c73d59023c0865dbc48e96554c055b23736d24bc80d94b5"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -778,13 +779,13 @@
         "6.4",
         "6.7"
       ],
-      "approval": "Owner approved the Membership input work and selective Page Context for the 14.4 staging release. No production approval.",
-      "note": "Shared registry entry retains the same Fixed 1536 crops, page selection and positions while primary OCR becomes value-only.",
-      "sha256": "855308b09489763d561f66094da5c385e11a7e1b0c168a906db8b03a937673a1"
+      "approval": "Owner approved block 6 for staging, including the 6.7 local estimator and conditional count. Keep 6.6 disabled. No production approval.",
+      "note": "Reuse the actual image dimensions for planning. Preserve Fixed 1536, the crop set, the scoped images and recompilation.",
+      "sha256": "52292eea1130312f64d99b5da21569f72a32a26c9cffccd85dda8902b1cf5d9c"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -803,15 +804,16 @@
         "agents/detection_membership_coverage.py#add_contract"
       ],
       "consumers": [
+        "6.5",
         "6.7"
       ],
-      "approval": "Owner approved the Membership input work and selective Page Context for the 14.4 staging release. No production approval.",
-      "note": "Keep source IDs only in Python. Emit positions as ordered scoped values and chains, ask for view IDs and ground printed claims against two distinct, uniquely owned local captions. Preserve all literals, ambiguous scopes and controls.",
-      "sha256": "67dc0691f14e4a31586c5d1c313ebcfcce058c4b0979cf4cab9497b0c598589a"
+      "approval": "Owner approved block 6 for staging, including the 6.7 local estimator and conditional count. Keep 6.6 disabled. No production approval.",
+      "note": "Use selected readings for local label checks and repeated literal counts. Preserve the OCR delivery and private fact IDs.",
+      "sha256": "3cdb188ec9a4ab1087829305f98189ca038ca8677294ee3b33dc0615da8d1dd3"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -824,15 +826,33 @@
         "agents/detection_ordinary_membership.py#ordered_inventory"
       ],
       "consumers": [
+        "6.5",
         "6.7"
       ],
-      "note": "Keep one overview for each page with an eligible view or non-reference presentation image. Preserve reference plan crops independently and map inventory boxes to their actual frame.",
-      "approval": "Owner approved the Membership input work and selective Page Context for the 14.4 staging release. No production approval.",
-      "sha256": "19695b56c9d56e014a563099cf4be1d8641c9e87d69a45a7730038d5a2f40a44"
+      "note": "Index sheets with and without an overview in Document Context. Count all selected overviews and reference crops without decoding them again.",
+      "approval": "Owner approved block 6 for staging, including the 6.7 local estimator and conditional count. Keep 6.6 disabled. No production approval.",
+      "sha256": "499f6501ecdf30718a277aae932e5b6f2208631414f74fcdccb6e2e1a3fd93bb"
+    },
+    "6.5": {
+      "name": "Document Context",
+      "components": [
+        "agents/membership_context.py",
+        "agents/document_provenance.py",
+        "agents/c2pa-trust-list.pem",
+        "pyproject.toml",
+        "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent"
+      ],
+      "consumers": [
+        "6.7"
+      ],
+      "revision": "1.0",
+      "sha256": "2946cf810acaee2b6bad199d73873da4e46c7d01df19cdb0095afb320a03e583",
+      "note": "Index all sheets, stamp matches and repeated layout evidence. Retain publication metadata and offline C2PA evidence separately. Send only structural facts in the primary request.",
+      "approval": "Owner approved block 6 for staging, including the 6.7 local estimator and conditional count. Keep 6.6 disabled. No production approval."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -845,15 +865,28 @@
         "agents/anthropic_adapter.py#DETECTION_V645_MEMBERSHIP_OUTPUT_BASE_TOKENS",
         "agents/anthropic_adapter.py#DETECTION_V645_MEMBERSHIP_OUTPUT_TOKENS_PER_VIEW",
         "agents/anthropic_adapter.py#DETECTION_V5_MEMBERSHIP_MAX_TOKENS",
-        "agents/anthropic_adapter.py#DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS",
         "agents/island_discovery.py#REVIEW_MODEL",
         "config.py#CLAUDE_HAIKU_MODEL",
-        "agents/compact_json.py#prepare"
+        "agents/compact_json.py#prepare",
+        "agents/detection_membership_wire.py#CONTEXT_TOKENS",
+        "agents/detection_membership_wire.py#COUNT_AT",
+        "agents/detection_membership_wire.py#MAX_RESPONSE_TOKENS",
+        "agents/detection_membership_wire.py#STREAM_FLAG_BYTES",
+        "agents/detection_membership_wire.py#membership_image_sizes",
+        "agents/detection_membership_wire.py#measure_membership_input",
+        "agents/detection_membership_wire.py#needs_membership_count",
+        "agents/detection_membership_wire.py#membership_retry_budget",
+        "agents/anthropic_adapter.py#plan_membership_request",
+        "agents/anthropic_adapter.py#_is_retryable_visual_registry_json_truncation",
+        "agents/anthropic_adapter.py#_prepare_claude_request",
+        "agents/detection_ordinary_membership.py#primary_request",
+        "agents/detection_ordinary_membership.py#is_technical_request",
+        "agents/detection_ordinary_membership.py#run_ordinary_membership"
       ],
       "consumers": [],
-      "approval": "Owner approved the Membership input work and selective Page Context for the 14.4 staging release. No production approval.",
-      "note": "Count and stream the same value-only primary request with view-only citations. Retain the actual provider capacity guards. No extra OCR compaction or overview removal.",
-      "sha256": "3a5ef11ee4e272247c019b3f82e93db350ec65381ac761f05ed84c4cfbef199b"
+      "approval": "Owner approved block 6 for staging, including the 6.7 local estimator and conditional count. Keep 6.6 disabled. No production approval.",
+      "note": "Plan the final primary input once per attempt, independent of Discovery batching. Use the 80% trigger or uncertainty for provider counts. Check hard limits, record the route and increase the reserve on a verified truncation.",
+      "sha256": "381ac85789841a6cccdf6a9897e4b04d6a5454adc7ae79037d76f8a7fe9fba77"
     }
   },
   "removed": {}

@@ -2649,13 +2649,13 @@ five windows explain the other ten windows. Do not add these savings to
 earlier individual estimates. This is one development drawing.
 Evidence in benchmarks/detection/floor-06/cbd6eec1/reconciliation-2-8.csv.
 
-**P1, active plan, 6. Membership Input Preparation.** The owner approved
-the direction for 6.1 through 6.7 after accepting Detection 14.3 through
-OCR rereading. The 27 Dec experiments used 13.4.9. The block 6 design
-and experiments are approved. The owner accepted 6.1 and Fixed 1536 for
-6.2. Local 6.3 preparation and the capacity portion of 6.7 have been
-verified. 6.4 to 6.6, the remaining 6.7 work and live Membership results
-are pending. Staging remains on 14.3.
+**P1, active validation, 6. Membership Input Preparation.** Detection 14.3
+is the accepted checkpoint through OCR rereading. The owner approved the
+14.5 staging release with 6.1 through 6.5 and 6.7. Keep 6.6 off.
+Compare the handoff with 14.4 on fresh TV Unit and Floor 06 runs. Check
+inventory, OCR and dimension coverage, selected images, sheet index,
+count route, output reserve and latency. Evaluate the Membership decision
+separately when its redesign is ready.
 Pass Product View, Supporting Evidence and Document Context through to
 Membership. Preserve the original type, including unknown. Keep detail_parent as an optional reference
 to the identified parent island and include its Python-issued ID when known.
@@ -2769,23 +2769,152 @@ from evidence lost at the boundary and later grouping mistakes.
   - [Owner-approved] Keep current selection. Sample size and variability
     prevent a general accuracy claim. Retest shared plans, multiple products,
     separators and leaders after stabilizing the primary inventory coverage.
-  - [P1 active] Detection 14.4 staging comparison. Compare technical groups,
-    omissions, splits, attachment ownership and final Registry separately.
-    Compare time in primary Membership, follow-ups, total cycle and first
-    File Review. Floor 06 control 8ad241df had 42 standalone technical views
-    and no accepted merge. TV Unit had no matching 14.3 live run. Keep
-    the local 14.3 evidence distinct from live 14.1 metrics. Do not run
-    the owner's two uploads automatically. Production is outside scope.
-- 6.5 Document Context. Python prepares page order, common structure,
-  changing marks, plans, index and recurring fields. Membership will
-  interpret these observations and assess Assembly Set in its main call.
-  Do not preassign products during input preparation.
-- 6.6 Context Deduplication. Exact OCR spans tested below. No default change.
-- 6.7 Input Volume & Request Planning, P1 active. Measure images and actual input
+  - [P1 active, owner scope clarified] Judge block 6 on the handoff of
+    the supplied island inventory, crops, text, dimensions and page
+    context. Grade grouping after the Membership redesign. The owner
+    runs uploads. TV Unit is pending and has no live 14.3 timing control.
+    Keep its local 14.3 evidence distinct from live 14.1.
+  - [Verified staging 14.4, d24488c, Floor 06 4956bceb vs 8ad241df]
+    90 of 90 issued IDs and all three roles preserved. 90 Fixed 1536
+    crops match source BBoxes. 38 eligible views and nine reference
+    plans sent with 13 eligible overviews. All 9,775 readings explicitly
+    represented vs 964. All 162 control dimensions vs 29. One owner run
+    per version. Local reconstruction matched all text positions and
+    crop windows, not all encoded byte lengths. Owner evidence in
+    floor-06/4956bceb/membership-input-6.1-6.4.json.
+  - [P2 proposed] Measure 6.1 to 6.4 separately from OCR rereading.
+    Crop generation rose from 1.81 to 6.04 s with the larger inventory
+    and original OCR rasters. Primary input rose from 53,271 to 192,039
+    tokens. Retest optimizations without dropping text or control values.
+  - [P1 deferred until Membership review] Compare technical splits, merges,
+    attachments, Registry and end-to-end times separately. Both runs
+    logged RegistryReplayError. A local controlled reconstruction with
+    saved 14.4 inventory, simulated request markers and partial responses
+    reproduced rejection of an updated partition when eight Discovery
+    and two Verification replies remained in the replay queue despite
+    the cached inventory. Excluding only those markers let it return.
+    Check replay scope without relaxing checks on actual Membership calls.
+    No runtime changes. Do not attribute this to the 6.4 page selection.
+- 6.5 Document Context, P1, included in 14.5 for staging validation.
+  Python prepares the document structure without assigning
+  products. Semantic interpretation and Assembly Set remain future
+  Membership decisions. No separate model call.
+  - [Owner direction] No new inference. Cover the whole document, including
+    cover, index, shared plans, legends and any page without Product View.
+    Separate document scope from an island's Role. Preserve original IDs,
+    every page and ambiguous relationships. Reuse 6.2 plan crops and
+    6.4 overviews. Test a missing cover/index preview before changing
+    the approved image policy. Keep structural evidence for Understanding.
+  - [Verified offline, initial study] Floor 06 4956bceb had 15 native PageLabels. All
+    13 item-sheet suffixes matched distinct OCR literals in their own
+    title blocks. The cover's three islands had no cover type. Sheet 2
+    had an architectural_plan crop. The 14 reference stamps scored
+    0.875 or higher on median cross-page stroke-profile similarity.
+    Two additional crops scored 0.135 and 0.547. One file cannot set a
+    threshold. TV Unit has no PageLabels. Keep the full evidence on both.
+    Local benchmark membership-document-context-6.5.json uses those PDF
+    sources and the saved TV Unit 81b35109 inventory. Treat sheet labels
+    as untrusted references.
+  - [Implemented locally] Keep all sheets, reference the original IDs,
+    report Type and Role counts, match PageLabels to same-sheet stamp
+    literals, and compare title_block and legend profiles by Type.
+    Add the compact map only to the primary comparison. Preserve 6.4
+    image selection and scoped Ownership. No block 6.6 filtering.
+  - [Verified offline, candidate] membership-document-context-6.5-replay.json
+    records all 90 islands and 9,775 readings on 15 Floor 06 sheets and
+    all 13 islands and 179 readings on TV Unit. The previous primary
+    text on Floor 06 matched exactly before appending the map. Median
+    time across five warm builds was 138 ms and 3.4 ms respectively.
+    Image counts remained 60 and 5. Simulated replies only. The 39-block
+    Detection Gate and the unit suite passed. Fresh grouping, staging
+    persistence and end-to-end timing remain untested.
+  - [Owner, 14.5] Check C2PA declarations independent of
+    provider. Only a trusted active creation claim with the explicit
+    trained media source type qualifies as generated_by_model. Separate
+    model_assisted edits, unknown origin and per-image credentials.
+    No visual attribution, vendor whitelist or remote manifest lookup.
+    [Verified offline] Locally signed test PDF and JPEG with a temporary
+    trust root, untrusted and modified credentials, repeated embedding in
+    an unsigned PDF and misleading Creator fields. Real inputs had no
+    embedded document credentials. Retest with an authentic provider
+    export. Keep the offline signer list current on SDK updates.
+  - [Pending] Compare the prepared index with source evidence on a
+    multi-page assembly. In the future Membership review, test whether
+    shared text incorrectly joins items. Floor 06 sheets 2 and 15 each
+    have a smaller overlapping title_block in addition to the main strip.
+    Counting 16 candidates as 16 independent sheets would be incorrect.
+- 6.6 Context Deduplication, P1, experiment completed. Owner declined
+  activation. Keep the full 6.5 input. DINOv2 integration and caching
+  are deferred. Do not load or prefetch DINOv2 in the application.
+  - [Owner scope] Compare title_block and legend only. Use visual
+    similarity for nomination only. Keep every island ID, placement,
+    local mark, change, original image and ambiguous reading. No other
+    Type is eligible. The selective 6.4 request already omits dedicated
+    stamp and legend images. No image removal is available there.
+  - [Verified] The original 6.3 baseline had 6,180 exclusively scoped
+    stamp readings. On the current 6.5 primary, run 4956bceb has 5,287.
+    Its 14 full stamps scored above the two fragments by both the PDF
+    profile and DINOv2. In run 8ad241df the same held for the five
+    additional boxes with PDF profiles. DINOv2 could score all six.
+    OCR layout alone had gaps on the partial boxes. No threshold fitted.
+    Both runs are the same PDF. No new embedding dependency recommended.
+  - [Verified in the offline experiment] Separate words with private
+    positions can separate adjacent text in the model input. Prefer
+    complete plain-text bands with identical values and compatible
+    relative OCR boxes. Keep mixed, changing, numerical, technical
+    and ambiguous lines local. Position maps contain only integer
+    offsets. The three approved Anthropic counts included the prompt,
+    text, labels and schema without images. The original 106,298
+    tokens fell to 102,849 at 2% and 101,559 at 3% on 4956bceb.
+    At 3%, the map avoided 956 duplicate placements in 13 stamps,
+    adding about 30 ms locally. Both runs restored all 9,775 references
+    and their original text and order, including all 32 dimension
+    chains. No additional predictions were compressed. TV Unit
+    81b35109 retained identical text and all 179 readings.
+  - [Decision] Retain the complete input. No fresh model answers
+    or timing comparison. Private reconstruction does not prove the
+    model can use separated context. If 6.7 shows a capacity issue,
+    retest whole lines with a real repeated legend and another project
+    before adoption. Five synthetic controls passed, including changed
+    fields, mixed scopes and repeated unambiguous and ambiguous values.
+    See membership-context-dedup-6.6.json, membership_context_dedup.py
+    and test_membership_context_dedup.py in the local Detection benchmark.
+    Prior exact spans and table arrays remain experimental under 6.7.
+- 6.7 Input Volume & Request Planning, P1, approved for 14.5 staging. Measure images and actual input
   volume. Include prompt, schema, output reserve and eventually block 7
   pair data. Aim for one document-wide Membership decision. Preserve
   comparisons between islands on different sheets. Route overflow without
   silently removing islands, page context or cross-batch comparisons.
+  - [Verified offline, local 6.5 without 6.6] Compared the final primary
+    SDK input on TV Unit (81b35109), Floor 06 (4956bceb), and 17, 22
+    and dense 22-sheet simulations. Preserve the selected OCR at the
+    post-5.4 boundary when remapping sheets. Recompiling earlier changed
+    one reading and invalidated the initial fixture. All five frozen
+    fixtures preserve the expected island inventory and each selected
+    reading by text, source, kind and box. Both 22-sheet fixtures fit
+    image and body limits (93 images, 18.42 MB vs 181 images, 43.89 MB).
+    See membership-request-planning-6.7.json in the Detection benchmarks.
+  - [Verified, 5/5 Anthropic count_tokens calls, one per full input]
+    TV Unit, Floor 06, 17, 22 and dense 22 measured 11,271 / 194,090 /
+    231,836 / 295,104 / 467,899 input tokens respectively. All fit one
+    primary request. The densest retains 519,813 tokens after reserving
+    12,288 for the answer. Count calls took 1.57 / 23.41 / 18.86 / 30.76 /
+    69.11 s locally. No answers generated or staging latency measured.
+    An exploratory proxy (UTF-8 bytes excluding image data, plus visual
+    patches and response reserve) overestimated all five, peaking at
+    731,529. Retest the approved 80% count trigger on unrelated files
+    near capacity. It is a routing threshold, not a context limit.
+  - [Verified offline, 14.5] The five primary inputs matched the provider
+    count fixtures by hash, with no count calls on replay. The local
+    decision took 0.27 to 1.77 ms on this workstation, excluding input
+    assembly and generation. The dense case reserved 14,784 tokens
+    instead of 12,288. The SDK stream flag contributes another 14 bytes.
+    Count actual images and bytes after final prompt selection. Use
+    provider counts at the threshold or on uncertainty. Keep count
+    failures unknown. Never drop evidence on a local estimate. Both
+    technical and combined controls delivered the same input they
+    counted. Retry a truncated answer once with verified extra room
+    when the provider count is available. No grouping claim.
   [Verified 6.3 baseline] Anthropic count_tokens measured 242,653 tokens for the
   primary Floor 06 packet with 63 images, including 154,079 tokens for text,
   system and schema. The unchanged 160,000 guard rejected the identical
@@ -2861,8 +2990,8 @@ from evidence lost at the boundary and later grouping mistakes.
       was rejected. Synthetic checks passed one positive and 13 negatives
       after requiring unique caption ownership. Keep the direct-proof rule.
   - [Pending] Measure actual 17/22-sheet files, account-specific limits,
-    latency and output headroom. Evaluate 6.4 overviews and 6.6 stamp reuse
-    separately. Investigate duplicated context in Ownership without removing
+    latency and output headroom. Keep 6.4 overviews and exclude 6.6
+    from the baseline. Investigate duplicated context in Ownership without removing
     information necessary for attribution. Plan responses to true overflow
     without losing cross-sheet links.
 
@@ -2877,23 +3006,12 @@ primary stream carried 63 images. The review summary counted 62 by
 omitting the reference plan. The ownership request was logged as
 Discovery despite its ownership receipt. Reconcile stage and image
 counts against the actual requests before comparing call budgets.
+The 14.4 Floor 06 receipt (4956bceb) and review both show 60 images
+(47 crops and 13 overviews). The local 6.7 control still labels Ownership
+as Discovery. Verify and correct stage attribution before comparing costs.
 
-**P1, deferred pending more stable grouping, 6.6 Context Deduplication.** Owner
-limits template reuse to `title_block` and `legend`. Use visual similarity
-to locate potential repetitions. Verify matching content and keep every
-placement, changed field, local mark, image difference and original ID.
-Keep the complete individual input when equivalence is unclear. No other
-island type is eligible for this optimization. Compare PDF structure,
-relative OCR layout and DINOv2 similarity for nomination only. Check the
-14 true stamps and six other predicted stamps. Test both template types
-against full input before adopting any reduction. Floor 06 has no labelled
-legend examples. Synthetic legend, mixed-scope, changed-field and table
-controls passed. Include another drawing with a real legend on retest.
-In the full 6.3 input, 6,180 of 9,775 Floor 06 readings fall exclusively
-in predicted title blocks. Measure tokens saved and restore every source
-ID and field from the reduced input before treating a template as safe.
-
-Pending experiments include selective transmission of OCR and BBox
+**P2, pending, Membership coordinate selection.** Compare selective
+transmission of OCR and BBox
 coordinates to the model. Retain every source coordinate in Python.
 Test both complete and flawed inventories.
 
@@ -2903,6 +3021,12 @@ precision, rarity, independent matching positions, short-view coverage,
 chains and complementary projections. Compare all islands on the same
 sheet using applicable evidence. Rank across sheets with distance as a
 soft signal. Keep explicit distant links and shared plan references.
+In the offline 6.7 probe, both sheets 1 and 22 reached the same request.
+Matching dimensions (2415, 897, 607) alone yielded no cross-sheet pair.
+A shared unique item mark yielded one. The current size search restricts
+distance to one or two sheets and caps nominations at six. In block 7,
+test distant dimension matches independently of captions. This measures
+candidate nomination only, not the model's grouping decision.
 Review each existing rule before replacement. A score is not a calibrated
 probability. [Owner idea, deferred] Revisit DINOv2 only as a separate
 visual comparison experiment if needed. Before `1923454` it ranked native
@@ -2958,6 +3082,28 @@ wants to reuse the document structure and item-specific evidence already
 established in Detection. Preserve page and island references. Check which
 observations can be reused before repeating model work. Depends on the
 Membership output contract.
+
+**P1, deferred to Document Identity, authorship and file provenance.**
+Owner asks the existing model to distinguish a credited individual
+designer or architect from a credited design practice. Preserve both
+roles when supported and leave missing or conflicting evidence explicit.
+Use the full stamp, cover, project credits and source references.
+Keep human authorship, company credit, publishing software, and AI
+processing independent. A personal name alone cannot prove freelance
+status. Do not infer a generator or author from visual style alone.
+Reuse the 6.5 evidence package for PDF Info, selected XMP, PageLabels
+and file or image C2PA evidence. Check further publisher fields,
+annotations and embedded asset metadata when reviewing identity.
+Preserve unknown origin and the distinction between generation and edits.
+No automatic external file upload. Keep private fields local unless
+needed for a specific approved consumer. Share relevant sheet names,
+revisions and source evidence with Naming and Understanding.
+
+**P2, deferred owner proposal, Document Identity and Naming.** Consider
+sharing the prepared evidence first. Compare joint vs separate calls
+after the Membership contract is stable. Preserve document-level roles,
+per-object names, language, failure isolation and elapsed time to File
+Review. No approval to combine these calls yet.
 
 **P1, deferred by owner until Document Identity work begins.** At the
 start of that review, remind the owner of the TV unit stamp crop on

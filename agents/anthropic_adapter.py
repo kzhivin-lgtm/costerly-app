@@ -4,6 +4,7 @@ from observability import model_calls
 from agents import compact_json, document_scale
 from agents.membership_inventory import ROLES, inventory_line, is_membership_view, validate_inventory
 from agents.membership_images import build_island_images
+from agents.membership_context import build_document_context, format_document_context
 import base64
 import copy
 from collections import Counter
@@ -39,7 +40,11 @@ from agents.detection_pixel_outlines import measure_view_outlines, same_page_out
 from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.ocr_contract import is_unlocated_image_reading
 from agents.detection_version import DETECTION_1117, VERSION as DETECTION_VERSION
-from agents.detection_membership_wire import check_membership_capacity
+from agents.detection_membership_wire import (
+    MAX_RESPONSE_TOKENS, STREAM_FLAG_BYTES, check_membership_capacity,
+    measure_membership_input, membership_image_sizes, membership_retry_budget,
+    needs_membership_count,
+)
 from agents.membership_ocr import prepare_island_ocr
 from agents.detection_view_text import (
     ANNOTATION_MEMBERSHIP_INSTRUCTION,
@@ -93,10 +98,6 @@ DETECTION_MEMBERSHIP_PAIR_FIELDS = ("group_id_a", "group_id_b")
 # V5.0 keeps one Haiku call. Registry returns Islands, classifications, and
 # sparse positive semantic facts. Runtime owns every graph and package decision.
 DETECTION_VISUAL_REGISTRY_TEMPERATURE = 0.0
-# A proposal retry is allowed only for a provider response proven to be cut off
-# at the normal budget while still inside a JSON string.  It keeps the same
-# discovery contract and is intentionally not a general validation retry.
-DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS = 12_288
 DETECTION_V645_MEMBERSHIP_OUTPUT_BASE_TOKENS = 384
 DETECTION_V645_MEMBERSHIP_OUTPUT_TOKENS_PER_VIEW = 90
 DETECTION_V642_MULTILINGUAL_EVIDENCE_PROMPT_VERSION = (
@@ -386,11 +387,13 @@ def create_claude_message_streamed(
     if membership_stage is not None:
         schema = prepared["output_config"]["format"]["schema"]
         body = _canonical_json(wire_request).encode("utf-8")
-        check_membership_capacity(prepared["model"], body_bytes=len(body))
+        stream_bytes = len(body) + STREAM_FLAG_BYTES
+        check_membership_capacity(prepared["model"], body_bytes=stream_bytes)
         receipt = {
             "stage": membership_stage,
             "model": prepared["model"],
             "request_bytes": len(body),
+            "stream_body_bytes": stream_bytes,
             "request_sha256": _sha256_bytes(body),
             "schema_sha256": _sha256_text(_canonical_json(wire_request["output_config"]["format"]["schema"])),
         }
@@ -1283,11 +1286,9 @@ def select_detection_v645_membership_output_max_tokens(
         DETECTION_V645_MEMBERSHIP_OUTPUT_BASE_TOKENS
         + DETECTION_V645_MEMBERSHIP_OUTPUT_TOKENS_PER_VIEW * count
     )
-    return (
-        DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS
-        if estimated > DETECTION_V5_MEMBERSHIP_MAX_TOKENS
-        else DETECTION_V5_MEMBERSHIP_MAX_TOKENS
-    )
+    if estimated <= DETECTION_V5_MEMBERSHIP_MAX_TOKENS:
+        return DETECTION_V5_MEMBERSHIP_MAX_TOKENS
+    return min(MAX_RESPONSE_TOKENS, max(2 * DETECTION_V5_MEMBERSHIP_MAX_TOKENS, estimated))
 
 
 def _notify_detection_stage(
@@ -1341,7 +1342,7 @@ def _v641_count_input_tokens(
     *, client: anthropic.Anthropic, model: str, system: str,
     messages: list[dict[str, Any]], output_config: dict[str, Any],
 ) -> int | None:
-    """Ask the provider for an exact input count without producing a response."""
+    """Ask the provider for an input estimate without producing a response."""
     try:
         request, _ = compact_json.prepare(dict(
             model=_claude_runtime_model(model), system=system, messages=messages,
@@ -1356,6 +1357,42 @@ def _v641_count_input_tokens(
         model_calls.rejected(exc, "local_estimate")
         # Preserve unknown as None. The provider still enforces its context window.
         return None
+
+
+def plan_membership_request(request, sizes, count_input_tokens, *, previous=None):
+    """Measure the chosen primary contract after all prompt and schema transformations."""
+    started = time.perf_counter()
+    prepared, _ = _prepare_stream_request(
+        {k: v for k, v in request.items() if k not in ("membership_stage", "max_stream_seconds")},
+        membership_stage=request["membership_stage"],
+    )
+    wire, _ = compact_json.prepare(prepared)
+    plan = measure_membership_input(wire, sizes)
+    estimate = plan["local_input_estimate"]
+    model = prepared["model"]
+    reserve = prepared["max_tokens"]
+    count = None
+    route = "local"
+    count_seconds = 0.0
+    if previous and previous["count_route"] != "local":
+        # Only the output allowance changes. Never resend the same count during retry.
+        count = previous["input_tokens"]
+        route = previous["count_route"]
+        count_seconds = previous["count_seconds"]
+    elif needs_membership_count(model, estimate, reserve):
+        count_start = time.perf_counter()
+        count = count_input_tokens(
+            client=get_anthropic_client(), model=model, system=prepared["system"],
+            messages=prepared["messages"], output_config=prepared["output_config"],
+        )
+        count_seconds = round(time.perf_counter() - count_start, 6)
+        route = "provider" if count is not None else "unknown"
+    check_membership_capacity(model, input_tokens=count, output_tokens=reserve)
+    elapsed = time.perf_counter() - started
+    if previous:
+        elapsed += previous["planning_seconds"]
+    return dict(plan, count_route=route, input_tokens=count, output_reserve=reserve,
+                count_seconds=count_seconds, planning_seconds=round(elapsed, 6))
 
 
 def _detection_bbox(value: object) -> dict[str, int] | None:
@@ -4534,7 +4571,9 @@ def _is_retryable_visual_registry_json_truncation(
     *,
     max_tokens: int,
 ) -> bool:
-    """Return true only for a response demonstrably cut off mid-string."""
+    """A parse failure alone cannot justify resending the whole document."""
+    if getattr(response, "stop_reason", None) == "max_tokens":
+        return True
     usage = getattr(response, "usage", None)
     output_tokens = int(getattr(usage, "output_tokens", 0) or 0)
     _, open_string_start = _scan_json_object_properties(raw_text)
@@ -4753,7 +4792,6 @@ def run_anthropic_detection_visual_registry_agent(
     validate_inventory(proposal_for_review["visual_groups"], report["islands"])
     caption_source_facts = source_facts
     proposal_diagnostics = {"request_started_at": report["started"]}
-    v641_budgeted_discovery_active = len(report["calls"]) > 1
     scale_votes = report["votes"]
     crop_builder = hooks.view_crop_builder or build_island_images
     review_groups = proposal_for_review["visual_groups"]
@@ -4905,15 +4943,8 @@ def run_anthropic_detection_visual_registry_agent(
     if required_same_page_pairs:
         review_prompt_with_membership_contract += "\n\nV6.67 SAME-PAGE FULL-CRITERIA CONTRACT:\nEvaluate every Q line in the REQUIRED SAME-PAGE MEMBERSHIP QUEUE before deciding membership. For each Q pair, inspect all five criteria: identifier, topology, geometry, dimensions and construction. The queue is exhaustive for retained Object Evidence Views on its page. It does not imply that the Views belong together. Return only schema-valid supported positive hypotheses or pair decisions. Do not manufacture negative rows merely to echo Q.\n"
     if hooks.membership_inventory is not None:
-        hooks.membership_inventory(
-            {
-                g["group_id"]: (g["page_number"], g["representation_kind"])
-                for g in review_groups
-                if is_membership_view(g)
-            },
-            {frozenset(pair) for pair in required_same_page_pairs},
-            "",
-        )
+        inventory_views = {g["group_id"]: (g["page_number"], g["representation_kind"]) for g in object_views}
+        hooks.membership_inventory(inventory_views, {frozenset(pair) for pair in required_same_page_pairs}, "")
     review_prompt_with_membership_contract += "\n\nV7.11 PRESENTATION RENDER DECISIONS:\nFor every `K=render`, `K=photograph`, `K=presentation_render` or `K=isometric_technical` View, return exactly one row in `presentation_render_decisions`, even when the candidate technical View is on another page. Use render_group_id for that attachment-only View without changing its ID or class. Use `attach` only for a Product View, with exactly `matching_topology` or `unique_geometry` and a concrete configuration visible in both images. Use `no_match` when no such proof exists and `unresolved` only when pixels prevent comparison. For `no_match` or `unresolved`, set technical_group_id to an empty string and evidence_type to `none`. Do not include attachment-only Views in object_hypotheses: this decision list is their only membership authority. Colour, finish, room context, proximity, material and approximate proportions are never proof.\n"
     annotation_ids = [item["annotation_id"] for item in sheet_annotations]
     if annotation_ids:
@@ -4929,11 +4960,7 @@ def run_anthropic_detection_visual_registry_agent(
         view_crops=review_crops,
         page_context_images=review_page_context_images,
     )
-    review_initial_max_tokens = (
-        select_detection_v645_membership_output_max_tokens(len(membership_crops))
-        if v641_budgeted_discovery_active
-        else DETECTION_V5_MEMBERSHIP_MAX_TOKENS
-    )
+    review_initial_max_tokens = select_detection_v645_membership_output_max_tokens(len(membership_crops))
     membership_review_schema = copy.deepcopy(DETECTION_V5_MEMBERSHIP_JSON_SCHEMA)
     fixed_view_ids = sorted(
         (row["group_id"] for row in review_groups if is_membership_view(row))
@@ -4973,7 +5000,6 @@ def run_anthropic_detection_visual_registry_agent(
     if not fixed_render_ids:
         membership_review_schema["required"].remove("presentation_render_decisions")
         del membership_review_schema["properties"]["presentation_render_decisions"]
-    review_input_tokens: int | None = None
     _notify_detection_stage(
         stage_callback,
         "Membership review started",
@@ -5020,20 +5046,23 @@ def run_anthropic_detection_visual_registry_agent(
                     proposal_for_review["visual_groups"], caption_source_facts, required_same_page_pairs
                 ),
             )
-    if v641_budgeted_discovery_active:
-        wire_review, _ = _prepare_stream_request(
-            review_call, membership_stage=review_call.get("membership_stage")
+    # The frozen inventory and its source bytes are shared across in-run recompiles.
+    # Keep the global map in the primary comparison, outside scoped Ownership.
+    if "document_context" not in cache:
+        cache["document_context"] = build_document_context(
+            content=file_bytes, page_numbers=review_coordinate_frames, islands=report["islands"],
+            readings=page_readings, lines=evidence.get("vector_line_segments") or (),
+            overviews={row["page_number"] for row in review_page_context_audit if row.get("overview_size")},
         )
-        review_input_tokens = count_input_tokens(
-            client=get_anthropic_client(),
-            model=wire_review["model"],
-            system=wire_review["system"],
-            messages=wire_review["messages"],
-            output_config=wire_review["output_config"],
-        )
-        check_membership_capacity(
-            review_model, input_tokens=review_input_tokens, output_tokens=review_initial_max_tokens,
-        )
+    document_context = cache["document_context"]
+    evidence["document_context"] = document_context
+    review_call["messages"][0]["content"][-1]["text"] += format_document_context(document_context)
+    if hooks.membership_inventory is not None and not pair_mode:
+        from agents.detection_ordinary_membership import is_technical_request, primary_request
+        if not is_technical_request(review_call):
+            review_call = primary_request(review_call, views=inventory_views)
+    image_sizes = membership_image_sizes(review_crops, island_image_audit, review_page_context_audit)
+    review_plan = plan_membership_request(review_call, image_sizes, count_input_tokens)
     review_response, review_diagnostics = stream_message(get_anthropic_client(), **review_call)
     review_attempts = [(review_response, review_diagnostics, review_initial_max_tokens)]
     review_retry_reason: str | None = None
@@ -5042,23 +5071,17 @@ def run_anthropic_detection_visual_registry_agent(
         review_raw_payload = json.loads(review_raw_text)
     except json.JSONDecodeError as initial_error:
         review_json_error: json.JSONDecodeError | None = initial_error
-        if v641_budgeted_discovery_active and _is_retryable_visual_registry_json_truncation(
+        retry_budget = membership_retry_budget(review_initial_max_tokens, review_plan["input_tokens"])
+        if retry_budget and _is_retryable_visual_registry_json_truncation(
             review_raw_text, review_response, max_tokens=review_initial_max_tokens
         ):
-            check_membership_capacity(
-                review_model, input_tokens=review_input_tokens,
-                output_tokens=DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS,
-            )
-            review_retry_reason = "initial_response_hit_budget_inside_json_string"
+            retry_call = {**review_call, "max_tokens": retry_budget}
+            review_plan = plan_membership_request(retry_call, image_sizes, count_input_tokens, previous=review_plan)
+            review_retry_reason = "initial_response_hit_output_budget"
             if stage_callback:
                 stage_callback("Membership review retry 1")
-            review_response, review_diagnostics = stream_message(
-                get_anthropic_client(),
-                **{**review_call, "max_tokens": DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS},
-            )
-            review_attempts.append(
-                (review_response, review_diagnostics, DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS)
-            )
+            review_response, review_diagnostics = stream_message(get_anthropic_client(), **retry_call)
+            review_attempts.append((review_response, review_diagnostics, retry_budget))
             review_raw_text = extract_text_from_claude_response(review_response)
             try:
                 review_raw_payload = json.loads(review_raw_text)
@@ -5306,8 +5329,7 @@ def run_anthropic_detection_visual_registry_agent(
                 "model": review_model,
                 "view_crop_count": len(review_crops),
                 "page_context_count": len(review_page_context_images),
-                "input_tokens": review_input_tokens,
-                "output_reserve": review_attempts[-1][2],
+                **review_plan,
             },
             "v5_9_proposal_decision_audit": proposal_model_payload,
             "v5_9_review_decision_audit": copy.deepcopy(review_raw_payload),
@@ -6042,6 +6064,7 @@ def run_anthropic_detection_visual_registry_agent(
     if zone_contract:
         diagnostics["source_zones"] = zone_contract
     diagnostics["projection_comparisons"] = projection_sets
+    diagnostics["document_context"] = {k: v for k, v in document_context.items() if k != "metadata"}
     diagnostics["drawing_text"] = {
         "exterior_captions": bound_captions,
         "view_ocr": [],

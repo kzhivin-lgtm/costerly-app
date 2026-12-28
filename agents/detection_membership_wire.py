@@ -1,6 +1,13 @@
-"""Compact the provider grammar while preserving exact document-scoped references."""
+"""Plan the complete Membership input and preserve document-scoped references."""
 
 from copy import deepcopy
+import json
+
+
+CONTEXT_TOKENS = 1_000_000
+COUNT_AT = CONTEXT_TOKENS * 80 // 100
+MAX_RESPONSE_TOKENS = 128_000
+STREAM_FLAG_BYTES = len(b',"stream":true')
 
 
 # Direct Claude API only. Do not apply one model's limits to a different model.
@@ -12,13 +19,64 @@ def check_membership_capacity(model, *, images=0, input_tokens=None, output_toke
         return
     if images > 600:
         raise ValueError(f"Membership has {images} images. {model} accepts up to 600 per request.")
-    if input_tokens is not None and input_tokens + output_tokens > 1_000_000:
+    if input_tokens is not None and input_tokens + output_tokens > CONTEXT_TOKENS:
         raise ValueError(
             f"Membership needs {input_tokens} input and {output_tokens} reserved output tokens. "
             f"The {model} context window is 1000000 tokens."
         )
     if body_bytes is not None and body_bytes > 128 * 1024 * 1024:
         raise ValueError(f"Membership request is {body_bytes} bytes. The Claude API limit is 128 MB.")
+
+
+def membership_image_sizes(crops, crop_audit, page_audit):
+    """Reuse the encoded raster sizes, including reference plans. Never decode images for counting."""
+    sizes = [row["overview_size"] for row in page_audit if row.get("overview_size")]
+    dimensions = {row["group_id"]: row.get("crop_dimensions") or {} for row in crop_audit}
+    for crop in crops:
+        size = dimensions.get(crop["group_id"], {})
+        sizes.append((size.get("width"), size.get("height")))
+    return sizes
+
+
+def measure_membership_input(wire, sizes):
+    """Measure the final SDK request. Base64 from our encoder needs no JSON escaping."""
+    messages = []
+    images = encoded = 0
+    for message in wire["messages"]:
+        content = []
+        for block in message["content"]:
+            if block["type"] == "image":
+                images += 1
+                source = block["source"]
+                encoded += len(source["data"])
+                block = {**block, "source": {**source, "data": ""}}
+            content.append(block)
+        messages.append({**message, "content": content})
+    envelope = {**wire, "messages": messages, "stream": True}
+    metadata = len(json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode())
+    body_bytes = metadata + encoded
+    check_membership_capacity(wire["model"], images=images, body_bytes=body_bytes)
+    patches = None
+    if (len(sizes) == images and all(
+        isinstance(size, (tuple, list)) and len(size) == 2
+        and all(isinstance(axis, int) and axis > 0 for axis in size) for size in sizes
+    )):
+        patches = sum(((w + 27) // 28) * ((h + 27) // 28) for w, h in sizes)
+    # A deliberately high routing estimate. Only provider counts can reject on tokens.
+    return dict(image_count=images, stream_body_bytes=body_bytes, metadata_bytes=metadata,
+                visual_patches=patches, local_input_estimate=metadata + patches if patches is not None else None)
+
+
+def needs_membership_count(model, estimate, reserve):
+    return model != "claude-haiku-5-5" or estimate is None or estimate + reserve >= COUNT_AT
+
+
+def membership_retry_budget(initial, count):
+    """Retry once only if a larger reply can fit the remaining context."""
+    budget = min(initial * 2, MAX_RESPONSE_TOKENS)
+    if count is not None:
+        budget = min(budget, CONTEXT_TOKENS - count)
+    return budget if budget > initial else None
 
 
 def compact_membership_reference_enums(schema):

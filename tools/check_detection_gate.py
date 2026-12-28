@@ -56,8 +56,8 @@ def component(spec):
 
 
 INVENTORY = {
-    f"{s}.{n}" for s, count in ((1, 5), (2, 9), (3, 9), (4, 6), (5, 4), (6, 4)) for n in range(1, count + 1)
-} | {"6.7"}  # Document Context and Context Deduplication remain experimental.
+    f"{s}.{n}" for s, count in ((1, 5), (2, 9), (3, 9), (4, 6), (5, 4), (6, 5)) for n in range(1, count + 1)
+} | {"6.7"}  # 6.6 Context Deduplication was declined.
 LINKS = {
     "agents/detection_agent.py#run_detection_agent": {
         "prepare_primary",
@@ -75,14 +75,28 @@ LINKS = {
         "build_island_images",
         "classify_page_readings",
         "prepare_island_ocr",
+        "build_document_context",
+        "format_document_context",
         "format_detection_v5_review_handoff",
         "check_membership_capacity",
+        "plan_membership_request",
+        "membership_image_sizes",
+        "membership_retry_budget",
+        "primary_request",
+        "select_detection_v645_membership_output_max_tokens",
         "build_detection_v5_membership_content_blocks",
         "build_detection_v5_review_page_context_images",
         "overview_maps",
         "inventory_line",
         "source_catalog",
     },
+    "agents/membership_context.py#build_document_context": {"_source", "_sheet_marks", "_repetitions"},
+    "agents/anthropic_adapter.py#plan_membership_request": {
+        "_prepare_stream_request", "prepare", "measure_membership_input",
+        "needs_membership_count", "count_input_tokens", "check_membership_capacity",
+    },
+    "agents/detection_membership_wire.py#measure_membership_input": {"check_membership_capacity"},
+    "agents/membership_context.py#_source": {"document_provenance"},
     "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images": {
         "is_membership_view", "PixelMap", "thumbnail", "rectangle", "text",
     },
@@ -279,7 +293,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "14.4"
+        current.get("detection") != "14.5"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

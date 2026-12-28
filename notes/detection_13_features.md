@@ -1,10 +1,10 @@
-# Detection feature catalog · 14.4
+# Detection feature catalog · 14.5
 
-The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. Membership coverage includes 6.1 to 6.4 and the capacity check in 6.7. The [release history](RELEASE_HISTORY.md) records published outcomes.
+The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. Membership input preparation includes 6.1 through 6.5 and 6.7. Keep all repeated context with its original sheet. See the [release history](RELEASE_HISTORY.md) for the decision on 6.6.
 
 **Execution order**
 
-Preparation → primary OCR and reconciliation → Discovery → Island Verification → Python IDs → Island Classification → final inventory → OCR rereading → Membership Island Inventory → Island Images → Island OCR & Dimensions → Page Context → Membership request capacity.
+Preparation → primary OCR and reconciliation → Discovery → Island Verification → Python IDs → Island Classification → final inventory → OCR rereading → Island Inventory → Island Images → Island OCR & Dimensions → Page Context → Document Context → Input Volume & Request Planning.
 
 Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code first assigns IDs in 3.8, then 3.9 refines the types and 3.8 finishes the handoff.
 
@@ -18,7 +18,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.21
+### 1.1 Intake · 1.22
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -140,7 +140,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 3. Discovery and Island Classification
 
-### 3.1 Discovery entry · 1.13
+### 3.1 Discovery entry · 1.14
 
 - Use a single Haiku route for Discovery, Island Verification and Island Classification. Preserve the verified inventory for reuse within the run.
 - Keep document grouping, order quantities and construction analysis outside Discovery.
@@ -303,7 +303,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 6. Membership Input Preparation
 
-### 6.1 Island Inventory · 1.3
+### 6.1 Island Inventory · 1.4
 
 - Reuse the ID issued in 3.8 for every island. Keep it on image labels, OCR references, source and owner links, pair endpoints and replies. Retained Registry views keep their original IDs even when the sequence has gaps.
 - Check every ID, page, Type, Role, modifier and both source boxes against the verified inventory after OCR rereading. Reject missing or duplicated islands and inconsistent handoffs before requesting Membership.
@@ -314,7 +314,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [membership_inventory.py](../agents/membership_inventory.py) · [detection_shared_sources.py](../agents/detection_shared_sources.py) · [handoff checks](../tests/test_membership_inventory.py)
 
-### 6.2 Island Images · 1.2
+### 6.2 Island Images · 1.3
 
 - Crop the entire BBox for each issued ID, across all three roles. Keep overlapping content in each crop. Leave CoreBBox and page coordinates intact. Do not add margins, draw labels over pixels or enlarge small crops.
 - Reuse the full oriented OCR page at the inventory dimensions. Keep references to its compressed bytes through reread cleanup. If unavailable, convert the BBox to the oriented review raster and round outward. Record which raster and pixel window were used.
@@ -323,7 +323,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [membership_images.py](../agents/membership_images.py) · [image checks](../tests/test_membership_images.py)
 
-### 6.3 Island OCR & Dimensions · 1.1
+### 6.3 Island OCR & Dimensions · 1.2
 
 - Retain each selected 5.4 source ID, literal, page and location in Python. Pass the full text to Membership and Ownership without per-view, character or annotation cutoffs. Rejected OCR alternatives stay out.
 - Include each reading in the scope of every same-page BBox containing its center and at least half its area. Shared scopes remain ambiguous. Keep other readings at page level and flag unlocated text as context only. No object assignment follows from containment.
@@ -334,7 +334,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [membership_ocr.py](../agents/membership_ocr.py) · [drawing text](../agents/detection_view_text.py) · [handoff checks](../tests/test_membership_ocr.py)
 
-### 6.4 Page Context · 1.0
+### 6.4 Page Context · 1.1
 
 - Include one full-page overview for each sheet with at least one Product View or an eligible non-reference render or photograph. A reference plan can still supply its own crop without triggering a page overview.
 - Render the oriented page at up to 1024 pixels on the long side. Overlay the original Python island IDs and their BBoxes once. Keep ordered page context next to its crops, and preserve the global inventory.
@@ -342,11 +342,27 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [Page rendering](../agents/anthropic_adapter.py) · [Eligibility](../agents/membership_inventory.py) · [Coordinate transforms](../agents/detection_coordinates.py) · [Checks](../tests/test_membership_images.py)
 
-### 6.7 Input Volume & Request Planning · 1.0
+### 6.5 Document Context · 1.0
+
+- Index every sheet in source order, including sheets with no island or Product View. Preserve island IDs, Type and Role counts and the presence of a 6.4 overview. Reference covers, indexes, plans, schedules and other context by existing IDs. A sheet without a Product View keeps all its islands in the context index with their original Roles.
+- Decode native PDF PageLabels. Compare a sheet mark with complete OCR literals in the same sheet's title_block. Preserve unmatched labels internally and all matches when multiple stamp boxes overlap.
+- Compare title_block and legend separately across pages. Count repeated and page-specific OCR literals. When vector references exist, compare horizontal and vertical stroke profiles within each BBox. Report the median of the best similarity per other sheet. No threshold removes a candidate, joins products or changes an island.
+- Append one compact index to the primary Membership request before capacity checks. Keep the existing images, OCR, output contract and scoped Ownership input. Reuse the index on in-run recompilation. No new model call.
+- Retain selected PDF Info, XMP, layer and bookmark counts and provenance in the OCR evidence for future consumers. Keep raw publication metadata and credentials out of the model input. The registry audit carries structure and provenance without the PDF Info or XMP fields.
+- Check embedded [C2PA](https://spec.c2pa.org/specifications/specifications/2.5/specs/ContentCredentials.html) credentials offline on original PDF, JPEG and PNG files and on intact JPEG streams in a PDF. Check each resource once and retain its page references. Mark pixel planes without their original container as unavailable. An asset's claim never labels its parent PDF.
+- Record `generated_by_model` only for a trusted active manifest declaring `c2pa.created` with IPTC `trainedAlgorithmicMedia`. Keep explicit model-assisted edits or composites separate. Record declared software and signer evidence when present. An application name, image style, missing signature or failed validation leaves generation unknown. This records a signed assertion, with no attribution by visual style.
+- Use the bundled [C2PA signer trust list](https://github.com/c2pa-org/conformance-public/tree/main/trust-list) under the block fingerprint. Update the snapshot through review and rerun trusted, untrusted and modified examples. Remote manifests and online revocation lookups are disabled.
+
+[Document Context](../agents/membership_context.py) · [Provenance](../agents/document_provenance.py) · [Context tests](../tests/test_membership_context.py) · [Signed test assets](../tests/test_document_provenance.py)
+
+### 6.7 Input Volume & Request Planning · 1.1
 
 - Keep all selected island crops, reference plans, page overviews and evidence in the same primary Membership request. Discovery batches do not partition the comparison. Separate Ownership and existing targeted reviews retain their own calls.
-- Check the selected image count against the direct Haiku 5.5 limit of 600. Report an overflow before generation without stripping the overview layer.
-- After multi-call Discovery, use the existing token count for the prepared primary request. Reserve the actual output allowance within the 1M context window, including a larger allowance on a truncation retry. An unavailable count stays unknown. The API enforces the final limits.
-- Measure the serialized Membership request size when computing its existing hash. Reject known overflows of the direct API body limit before streaming. Record the size and the selected input counts for diagnostics.
+- Finalize the technical or combined prompt, image sequence, Document Context and compact response schema before deciding on a count. Check the direct Haiku 5.5 limits of 600 images and 128 MB including the SDK stream flag. Reject a known overflow before the external count or generation. Preserve all evidence.
+- Use the UTF-8 size of the envelope excluding Base64 data, one visual token per rounded 28 × 28 pixel patch and the reserved answer as a local estimate. Reuse the crop and overview dimensions. A local estimate alone cannot reject a request.
+- Below 80% of the 1M context window, use the local estimate. At or above 80% or with missing dimensions, count the prepared input through the provider. Reject a known token overflow including the output reserve. If the count is unavailable record it as unknown and leave final enforcement to the API.
+- Size the reply from the eligible view count regardless of Discovery batches. Reserve 6,144 tokens for up to 64 views. Above that reserve the larger of 12,288 and 384 + 90 per view, capped at the provider output limit.
+- Retry malformed JSON once only on evidence of truncation and with a larger allowance. Reuse a previous count, reconsider the threshold when the reserve increases, and respect the known remaining context. Recompilation reuses the current run's provider results.
+- Record the local estimate, image count, request bytes, output allowance, count route, provider count when available and timing in the request audit. Keep the canonical request hash separate from the stream body size.
 
 [Membership wire format](../agents/detection_membership_wire.py) · [request construction](../agents/anthropic_adapter.py) · [capacity checks](../tests/test_membership_capacity.py)

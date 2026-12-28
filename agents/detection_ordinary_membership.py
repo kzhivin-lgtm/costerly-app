@@ -792,15 +792,13 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
         stage = kind_of(request)
         fields = request.get("output_config", {}).get("format", {}).get("schema", {}).get("properties", {})
         model_calls.bind(stage="island_verification" if "checks" in fields else stage)
-        prepared = request
-        if stage == "membership" and not is_technical_request(request):
-            prepared = primary_request(request, views=structured["views"], conflict_matrix=structured["matrix"])
-        response, diagnostics = adapter.create_claude_message_streamed(client, **prepared)
+        # The registry now plans the final primary request before this delivery.
+        response, diagnostics = adapter.create_claude_message_streamed(client, **request)
         if stage == "island_classification":
             # Recompilation reuses the verified inventory. Never hash or replay its crop payload.
             return response, diagnostics
         if stage == "membership" and response.stop_reason == "end_turn":
-            local_renders = same_sheet_render_ids(prepared, views=structured["views"])
+            local_renders = same_sheet_render_ids(request, views=structured["views"])
             if local_renders:
                 text = next((block for block in response.content if block.type == "text"), None)
                 try:
@@ -823,7 +821,7 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
             record_index = len(records[key])
             records[key].append((response, diagnostics))
             if stage == "membership":
-                memberships.append((key, record_index, prepared, response))
+                memberships.append((key, record_index, request, response))
         return response, diagnostics
 
     def count_input_tokens(*, client, **request):
