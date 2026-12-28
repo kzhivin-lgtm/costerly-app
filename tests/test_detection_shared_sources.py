@@ -204,7 +204,7 @@ def test_whole_plan_links_survive_order_and_share_no_object_dimensions():
         assert [o["estimation_evidence_pages"] for o in registry["objects"]] == [[1,2],[1,2]]
         assert len(contract["zones"]) == 2
         packages = zone_packages(contract, [], {2: {"fusion_dimensions":{"width":1000,"height":1000}}})
-        assert {r["source_id"] for r in packages.values()} == {"context-S1"}
+        assert {r["source_id"] for r in packages.values()} == {catalog["S1"]["group_id"]}
         assert all(r["bbox"] == catalog["S1"]["bbox"] and not r["source_facts"] for r in packages.values())
 
 

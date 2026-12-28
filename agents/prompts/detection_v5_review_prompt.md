@@ -25,6 +25,6 @@ for this route.
 For a visual observation list the exact View IDs for both endpoints and
 for any third structural witness. The runtime forms the visual source
 reference from the View ID and assigns its standard evidence strength.
-Use printed OCR IDs only when the cited text itself supports the connection.
+When printed text supports the connection, quote it in the observation.
 Copy the exact ID without display brackets or following text. Never guess or substitute an ID.
 Use at most three source IDs per evidence row.

@@ -30,8 +30,8 @@ PRIMARY_RULE = """Compare every queued pair using identifiers, topology,
 geometry, dimensions and construction. Check supported cross-page relations.
 For matching_topology, unique_geometry and direct_shared_structure use
 strength standard. A distinctive visual fact can be corroborated by
-independent runtime measurements. For source_fact_ids copy only issued technical view IDs,
-their registry_view:<ID> references or localized fact IDs in the inventory. S rectangles,
+independent runtime measurements. For view_ids copy only issued technical view IDs.
+When printed text supports the connection, quote it in the observation. Coordinates,
 X/Q pairs, item numbers, context-only readings and dimension values cannot be cited as proof IDs.
 Record the strongest facts you can see.
 
@@ -50,7 +50,7 @@ PAIR_RULE = (
     "Use an empty string for any unavailable witness. At least one concrete witness is required to emit a pair. "
     "Choose the strongest witnesses and keep checking every page after the first match. "
     "Independent products may share a sheet, dimensions or material. Preserve them separately. "
-    "Cite only bare source tokens before the equals sign or exact registry_view:<ID> tokens. "
+    "Cite only issued technical island IDs. "
     "Q labels enumerate comparisons and never serve as evidence. Keep all View IDs, roles and boxes fixed. "
     "Review only same-page evidence. Leave cross_page_hypotheses and presentation_render_decisions empty. "
     "Compare features across elevations, plans and sections with allowance for the difference in viewpoint. "
@@ -218,9 +218,11 @@ def pair_answers(data, slots, issued, visible, decisions):
             receipt.update(status="invalid_slot", verdict="unresolved")
             continue
         witness = row["topology"].strip() or row["geometry"].strip()
+        # The request carries island IDs. Only the internal evidence ledger uses fact keys.
         refs = ["registry_view:" + v for v in pair]
+        issued_pair = set(pair) <= issued or set(refs) <= issued
         if row["verdict"] != "unresolved" and (
-            not row["both_visible"] or not witness or not set(pair) <= visible or not set(refs) <= issued
+            not row["both_visible"] or not witness or not set(pair) <= visible or not issued_pair
             or (row["verdict"] == "same" and ABSENT_PROOF.search(witness))
         ):
             receipt.update(status="incomplete", verdict="unresolved")
@@ -264,7 +266,7 @@ def focused_page_questions(usage, views, canonical, queue, components):
         page, kind = views[left]
         other_page, other_kind = views[right]
         if DETECTION_1117:
-            if page != other_page or "presentation_render" in (kind, other_kind):
+            if page != other_page or any(map(requires_technical_attachment, (kind, other_kind))):
                 continue
         else:
             if page != other_page or any(map(requires_technical_attachment, (kind, other_kind))):
@@ -309,11 +311,11 @@ def same_sheet_render_ids(request, *, views=None):
     }
     technical_pages = {
         page for view_id, (page, role) in views.items()
-        if view_id in crop_ids and role != "presentation_render"
+        if view_id in crop_ids and not requires_technical_attachment(role)
     }
     return {
         view_id for view_id, (page, role) in views.items()
-        if view_id in crop_ids and role == "presentation_render" and page in technical_pages
+        if view_id in crop_ids and requires_technical_attachment(role) and page in technical_pages
     }
 
 
@@ -379,7 +381,7 @@ def candidate_hypotheses(payload, pages, views, queue):
                 for group in row["view_ids"]]
         if len(pair) != 2 or frozenset(pair) not in queue:
             continue
-        if any(views[group][0] not in pages or views[group][1] == "presentation_render" for group in pair):
+        if any(views[group][0] not in pages or requires_technical_attachment(views[group][1]) for group in pair):
             continue
         if views[pair[0]][0] != views[pair[1]][0]:
             continue
@@ -403,7 +405,7 @@ def normalize_local_membership_hypotheses(hypotheses, marked, aliases):
     for hypothesis in hypotheses:
         if not marked.intersection(hypothesis["group_ids"]):
             continue
-        restored = adapter.restore_detection_membership_view_ids(hypothesis, aliases)
+        restored = adapter.restore_detection_membership_view_ids(hypothesis, aliases) if aliases else deepcopy(hypothesis)
         required_sources = {f"registry_view:{group}" for group in restored["group_ids"]}
         for row in restored["evidence"]:
             row["source_fact_ids"] = [resolve_reference(ref, required_sources) or ref
@@ -705,7 +707,7 @@ def partial_group_questions(hypotheses, usage, views, canonical, questions, defe
         group = frozenset(h.get("group_ids", ()))
         if (not 3 <= len(group) <= FOCUSED_LIMIT or not group <= views.keys()
                 or not group <= canonical.keys() or len({views[v][0] for v in group}) != 1
-                or any(views[v][1] == "presentation_render" for v in group)):
+                or any(requires_technical_attachment(views[v][1]) for v in group)):
             continue
         cited = {ref.removeprefix("registry_view:") for row in h.get("evidence", ())
                  if row.get("observation", "").strip() for ref in row.get("source_fact_ids", ())}
@@ -835,12 +837,13 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
     # File and rendered pages are immutable for this invocation. Discard
     # the cache with the record/replay log at the end of this single run.
     crop_cache = {}
-    def frozen_crops(*, page_images, visual_groups, coordinate_frames):
+    def frozen_crops(*, page_images, visual_groups, coordinate_frames, originals, islands, source_facts):
         key = adapter._canonical_json([visual_groups, coordinate_frames])
         if key not in crop_cache:
             started = time.perf_counter()
-            crop_cache[key] = adapter.build_detection_v5_membership_view_crops(
+            crop_cache[key] = adapter.build_island_images(
                 page_images=page_images, visual_groups=visual_groups, coordinate_frames=coordinate_frames,
+                originals=originals, islands=islands, source_facts=source_facts,
             )
             timings["crop_seconds"] += round(time.perf_counter() - started, 4)
         return deepcopy(crop_cache[key])
@@ -863,12 +866,10 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
     if multilingual.get("language_signal", {}).get("eligible"):
         return primary
     views, queue = structured["views"], structured["queue"]
-    review_aliases = audit(primary).get("membership_view_labels", {})
-    canonical_ids.update({
-        label: canonical_ids[raw_id]
-        for raw_id, label in review_aliases.items()
-        if raw_id in canonical_ids
-    })
+    # Only previously recorded inventories can have different image labels.
+    saved_labels = audit(primary).get("membership_view_labels", {})
+    canonical_ids.update({label: canonical_ids[key] for key, label in saved_labels.items()
+                          if key in canonical_ids})
     original_text = next(block for block in membership.content if block.type == "text")
     payload = json.loads(original_text.text)
 
@@ -1000,7 +1001,7 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
             data = json.loads(adapter.extract_text_from_claude_response(response))
             positive = pair_answers(data, slots, issued, visible, decisions)
             hypotheses = candidate_hypotheses({"same_page_witnesses": positive}, pages, views, requested)
-            return normalize_local_membership_hypotheses(hypotheses, marked, review_aliases)
+            return normalize_local_membership_hypotheses(hypotheses, marked, saved_labels)
         except (RuntimeError, ValueError, KeyError, OSError, adapter.anthropic.APIError) as exc:
             model_calls.event("membership_rejected", error=True, step=step, **model_calls.failure(exc))
             failure = {"stage": "focused_pair_review", "step": step, "pages": [page],
@@ -1020,7 +1021,7 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
     final_recipe = (deepcopy(payload), original_semantics, original_merge)
     technical_ids = {
         canonical_ids[group] for group, (_, role) in views.items()
-        if group in canonical_ids and role != "presentation_render"
+        if group in canonical_ids and not requires_technical_attachment(role)
     }
 
     def technical_components(usage):
@@ -1445,8 +1446,10 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
     raw["ordinary_haiku_membership_recovery"] = {
         "timings": timings,
         "primary_group_count": len(prior_components),
-        "primary_view_inventory": [{"id": view, "page": page, "role": role, "canonical_id": canonical_ids.get(view)}
-                                   for view, (page, role) in sorted(views.items())],
+        "primary_view_inventory": [
+            {"id": key, "page": island["p"], "type": island["t"], "role": island["role"]}
+            for key, island in raw.get("island_verification", {}).get("islands", {}).items()
+        ],
         "primary_components": sorted(sorted(component) for component in prior_components),
         "primary_object_hypotheses": json.loads(original_text.text).get("object_hypotheses", []),
         "revisited_pages": [],

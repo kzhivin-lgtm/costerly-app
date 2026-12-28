@@ -3394,9 +3394,9 @@ def partition_detection_presentation_render_components(
     add a second Island class or invent a relationship.
     """
     representation_kind_by_group_id = {
-        str(group.get("group_id") or ""): str(
-            group.get("representation_kind") or ""
-        ).strip().lower()
+        str(group.get("group_id") or ""): normalize_detection_view_kind(
+            str(group.get("representation_kind") or "")
+        )
         for group in visual_groups
         if isinstance(group, dict)
     }

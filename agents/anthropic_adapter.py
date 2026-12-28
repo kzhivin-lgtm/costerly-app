@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from observability import model_calls
 from agents import compact_json, document_scale
+from agents.membership_inventory import ROLES, inventory_line, is_membership_view, validate_inventory
+from agents.membership_images import build_island_images
 import base64
 import copy
 from collections import Counter
@@ -37,7 +39,8 @@ from agents.detection_pixel_outlines import measure_view_outlines, same_page_out
 from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.ocr_contract import is_unlocated_image_reading
 from agents.detection_version import DETECTION_1117, VERSION as DETECTION_VERSION
-from agents.detection_view_text import ANNOTATION_REVIEW_LIMIT
+from agents.detection_membership_wire import check_membership_capacity
+from agents.membership_ocr import prepare_island_ocr
 from agents.detection_view_text import (
     ANNOTATION_MEMBERSHIP_INSTRUCTION,
     annotation_regions,
@@ -78,6 +81,7 @@ from agents.schemas.detection_registry_schema import (
 )
 from agents.schemas.detection_visual_map_schema import (
     normalize_detection_visual_map_group_ids,
+    normalize_detection_view_kind,
     validate_detection_visual_map,
 )
 
@@ -93,8 +97,6 @@ DETECTION_VISUAL_REGISTRY_TEMPERATURE = 0.0
 # at the normal budget while still inside a JSON string.  It keeps the same
 # discovery contract and is intentionally not a general validation retry.
 DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS = 12_288
-DETECTION_V641_DISCOVERY_MAX_EXACT_INPUT_TOKENS = 160_000
-DETECTION_V641_REVIEW_MAX_IMAGES = 100
 DETECTION_V645_MEMBERSHIP_OUTPUT_BASE_TOKENS = 384
 DETECTION_V645_MEMBERSHIP_OUTPUT_TOKENS_PER_VIEW = 90
 DETECTION_V642_MULTILINGUAL_EVIDENCE_PROMPT_VERSION = (
@@ -383,12 +385,16 @@ def create_claude_message_streamed(
 
     if membership_stage is not None:
         schema = prepared["output_config"]["format"]["schema"]
+        body = _canonical_json(wire_request).encode("utf-8")
+        check_membership_capacity(prepared["model"], body_bytes=len(body))
         receipt = {
             "stage": membership_stage,
             "model": prepared["model"],
-            "request_sha256": _sha256_text(_canonical_json(wire_request)),
+            "request_bytes": len(body),
+            "request_sha256": _sha256_bytes(body),
             "schema_sha256": _sha256_text(_canonical_json(wire_request["output_config"]["format"]["schema"])),
         }
+        del body
 
     try:
         if cancel_requested is not None and cancel_requested():
@@ -1316,38 +1322,6 @@ def _notify_detection_stage(
         stage_callback(label)
 
 
-def select_detection_v641_review_page_context_images(
-    *, view_crops: list[dict[str, Any]], page_context_images: list[dict[str, Any]],
-) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Keep object Views complete before retaining duplicated full-page context.
-
-    Discovery already inspected every full page.  Review's irreplaceable input
-    is the complete set of post-Discovery View crops.  If its extra page
-    contexts would breach the provider's 100-image transport limit, omit that
-    redundant layer rather than silently dropping an Island.
-    """
-    total_images = len(view_crops) + len(page_context_images)
-    if total_images <= DETECTION_V641_REVIEW_MAX_IMAGES:
-        return page_context_images, {
-            "contexts_suppressed": False,
-            "provider_image_limit": DETECTION_V641_REVIEW_MAX_IMAGES,
-            "view_crop_count": len(view_crops),
-            "page_context_count": len(page_context_images),
-        }
-    if len(view_crops) > DETECTION_V641_REVIEW_MAX_IMAGES:
-        raise RuntimeError(
-            "V6.41 Membership Review has more than 100 View crops. "
-            "This file needs bounded Review batching before it can run safely."
-        )
-    return [], {
-        "contexts_suppressed": True,
-        "reason": "complete_view_crops_take_priority_over_redundant_page_contexts",
-        "provider_image_limit": DETECTION_V641_REVIEW_MAX_IMAGES,
-        "view_crop_count": len(view_crops),
-        "page_context_count": len(page_context_images),
-    }
-
-
 def _add_inventory_call_usage(usage, provider_calls):
     """Charge only the new corrective calls in failure events and route audits."""
     calls = [r["provider"] for r in provider_calls if "provider" in r]
@@ -1380,8 +1354,7 @@ def _v641_count_input_tokens(
         return int(value) if isinstance(value, int) and value >= 0 else None
     except Exception as exc:
         model_calls.rejected(exc, "local_estimate")
-        # Local estimate remains the safety gate if the optional count endpoint
-        # is unavailable.  It must never restore the failing all-pages request.
+        # Preserve unknown as None. The provider still enforces its context window.
         return None
 
 
@@ -1546,7 +1519,7 @@ def build_detection_v5_membership_view_crops(
     coordinate_frames: dict[int, dict[str, Any]] | None = None,
     max_side: int = DETECTION_V5_MEMBERSHIP_CROP_MAX_SIDE,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Crop fixed Object Views for the membership-only Registry input."""
+    """Padded technical previews for the separate registry display path."""
     return _build_detection_view_crops(
         page_images=page_images, visual_groups=visual_groups,
         coordinate_frames=coordinate_frames, max_side=max_side,
@@ -1568,7 +1541,7 @@ def _build_detection_view_crops(
     crops: list[dict[str, Any]] = []
     audit: list[dict[str, Any]] = []
     for group in visual_groups:
-        if group.get("evidence_class") != "object_evidence":
+        if not is_membership_view(group):
             continue
         group_id = str(group.get("group_id") or "")
         try:
@@ -1655,7 +1628,7 @@ def build_detection_v5_review_page_context_images(
 
     groups_by_page: dict[int, list[dict[str, Any]]] = {}
     for group in visual_groups:
-        if group.get("evidence_class") != "object_evidence":
+        if not is_membership_view(group):
             continue
         try:
             page_number = int(group.get("page_number"))
@@ -1706,12 +1679,18 @@ def build_detection_v5_review_page_context_images(
                     box = to_overlay.box([bbox[k] for k in BOX_KEYS])
                     draw.rectangle((box[0], box[1], box[2] - 1, box[3] - 1), outline=colour, width=3)
                     label = (overlay_labels_by_group_id or {}).get(group_id, group_id)
-                    label_box = (box[0], max(0, box[1] - 13), box[0] + max(46, len(label) * 6), box[1])
+                    # Keep the complete Python ID legible at the top and right page edges.
+                    _, _, right, bottom = draw.textbbox((0, 0), label)
+                    width, height = max(46, right + 4), max(13, bottom + 2)
+                    left = max(0, min(box[0], page.width - width))
+                    top = max(0, box[1] - height)
+                    label_box = (left, top, left + width - 1, top + height - 1)
                     draw.rectangle(label_box, fill=colour)
-                    draw.text((box[0] + 2, max(0, box[1] - 12)), label, fill="white")
+                    draw.text((left + 2, top + 1), label, fill="white")
                     overlay_audit.append({
                         "group_id": group_id,
                         "label": label,
+                        "label_bbox": list(label_box),
                         "colour": colour,
                         "source_bbox": bbox,
                         "review_bbox": review_bbox,
@@ -1739,8 +1718,6 @@ def format_detection_v5_membership_handoff(
     *,
     visual_groups: list[dict[str, Any]],
     source_facts: list[dict[str, Any]],
-    max_facts_per_view: int = 6,
-    max_fact_characters: int = 120,
     shown_fact_ids: set[str] | None = None,
 ) -> str:
     """Make a compact, View-local membership handoff with a visibility receipt."""
@@ -1757,7 +1734,7 @@ def format_detection_v5_membership_handoff(
             continue
         description = " ".join(str(group.get("visual_description") or "").split())[:240]
         kind = str(group.get("representation_kind") or "")[:80]
-        if group.get("evidence_class") == "document_context":
+        if not is_membership_view(group):
             context_by_page.setdefault(page_number, []).append(
                 f"{group_id}|{kind}" + (f"|{description}" if description else "")
             )
@@ -1781,32 +1758,27 @@ def format_detection_v5_membership_handoff(
             ):
                 continue
             fact_id = str(fact.get("fact_id") or "")
-            if DETECTION_1117:
-                text = " ".join(str(fact.get("text") or "").split())[:max_fact_characters]
-            else:
-                text = " ".join(str(fact.get("text") or "").split())
+            text = str(fact.get("text") or "").strip()
             if fact_id and text:
                 local_facts.append(
                     f"[{fact_id}] {json.dumps(text, ensure_ascii=False)}"
                 )
                 if shown_fact_ids is not None:
                     shown_fact_ids.add(fact_id)
-            if DETECTION_1117:
-                if len(local_facts) >= max_facts_per_view:
-                    break
         detail = f"D={description}|" if description else ""
+        ref = group_id if "role" in group else f"registry_view:{group_id}"
         object_lines.append(
             f"{group_id}|P{page_number}|K={kind}|{detail}"
-            f"SRC=registry_view:{group_id}{';' + ';'.join(local_facts) if local_facts else ''}"
+            f"SRC={ref}{';' + ';'.join(local_facts) if local_facts else ''}"
         )
     context_lines = [
         f"P{page_number}|{' || '.join(entries)}"
         for page_number, entries in sorted(context_by_page.items())
     ]
     return "\n".join([
-        "FIXED OBJECT VIEW INVENTORY (IDs are immutable):",
+        "FIXED VIEW INVENTORY (immutable IDs, includes attachment-only images):",
         *object_lines,
-        "DOCUMENT CONTEXT MAP (orientation only, never identity evidence):",
+        "SUPPORTING EVIDENCE AND DOCUMENT CONTEXT (cannot start an item):",
         *(context_lines or ["none"]),
     ])
 
@@ -1817,7 +1789,7 @@ def detection_paired_view_caption_facts(visual_groups, source_facts, required_pa
 
     technical_by_page: dict[int, list[dict[str, Any]]] = {}
     for group in visual_groups:
-        if group.get("evidence_class") == "object_evidence" and not requires_technical_attachment(
+        if is_membership_view(group) and not requires_technical_attachment(
             group.get("representation_kind")
         ):
             technical_by_page.setdefault(group["page_number"], []).append(group)
@@ -1883,13 +1855,24 @@ def format_detection_v5_review_handoff(
     include_same_page_queue: bool = True,
     include_hebrew_reference: bool = True,
     shown_fact_ids: set[str] | None = None,
+    page_readings: list[dict[str, Any]] | None = None,
+    sheet_annotations: list[dict[str, Any]] | None = None,
 ) -> str:
     """Give Review locked Views, drafts and its mandatory same-page queue."""
     from use_cases.manufacturing_lexicon import relevant_context
 
+    # 6.3 emits the complete OCR inventory once, including non-technical
+    # islands. The technical header only identifies eligible views.
     lines = [format_detection_v5_membership_handoff(
-        visual_groups=visual_groups, source_facts=source_facts, shown_fact_ids=shown_fact_ids,
+        visual_groups=visual_groups, source_facts=source_facts if page_readings is None else [],
+        shown_fact_ids=shown_fact_ids,
     )]
+    if page_readings is not None:
+        text = format_supplemental_membership(
+            page_readings, sheet_annotations or [], shown_fact_ids=shown_fact_ids, compact=True
+        )
+        if text:
+            lines.append(text)
     hebrew_reference = relevant_context(
         "\n".join(str(fact.get("text") or "") for fact in source_facts),
         categories={"document", "assembly", "part"},
@@ -2071,7 +2054,7 @@ def normalize_detection_v711_presentation_render_decisions(
     object_groups = {
         str(group.get("group_id") or ""): group
         for group in visual_groups
-        if isinstance(group, dict) and group.get("evidence_class") == "object_evidence"
+        if isinstance(group, dict) and is_membership_view(group)
     }
     render_ids = {
         group_id for group_id, group in object_groups.items()
@@ -2299,7 +2282,7 @@ def review_detection_unattached_renders_on_same_sheet(
     recovery_ids = {
         group_id_mapping.get(str(group.get("group_id") or ""), str(group.get("group_id") or ""))
         for group in visual_groups
-        if str(group.get("representation_kind") or "").strip().lower() == "presentation_render"
+        if normalize_detection_view_kind(str(group.get("representation_kind") or "")) == "presentation_render"
     }
     pending = {
         row["render_group_id"] for row in primary_decisions
@@ -2312,7 +2295,7 @@ def review_detection_unattached_renders_on_same_sheet(
 
     groups = {
         group["group_id"]: group for group in visual_groups
-        if group["evidence_class"] == "object_evidence"
+        if is_membership_view(group)
     }
     groups_by_page: dict[int, list[dict[str, Any]]] = {}
     for crop in view_crops:
@@ -2565,7 +2548,7 @@ def build_detection_v5_registry_visual_sources(
     """Expose each fixed Object View as a traceable semantic source."""
     sources: list[dict[str, Any]] = []
     for group in visual_groups:
-        if group.get("evidence_class") != "object_evidence":
+        if not is_membership_view(group):
             continue
         group_id = str(group.get("group_id") or "")
         bbox = _detection_bbox(group.get("bbox"))
@@ -3092,15 +3075,18 @@ def _validate_and_apply_visual_registry_classifications(
     if len(raw_group_ids) != len(groups) or len(raw_group_ids) != len(set(raw_group_ids)):
         raise ValueError("visual registry classifications are invalid")
     expected = set(raw_group_ids)
+    has_roles = any("role" in group for group in groups)
+    field = "role" if has_roles else "evidence_class"
+    allowed = ROLES if has_roles else {"object_evidence", "document_context"}
     by_group_id: dict[str, dict[str, Any]] = {}
     for item in classifications:
         if (
             not isinstance(item, dict)
-            or set(item) != {"group_id", "evidence_class", "classification_reason"}
+            or set(item) != {"group_id", field, "classification_reason"}
             or not isinstance(item.get("group_id"), str)
             or item["group_id"] not in expected
             or item["group_id"] in by_group_id
-            or item.get("evidence_class") not in {"object_evidence", "document_context"}
+            or item.get(field) not in allowed
             or not str(item.get("classification_reason") or "").strip()
         ):
             raise ValueError("visual registry classifications are invalid")
@@ -3110,12 +3096,14 @@ def _validate_and_apply_visual_registry_classifications(
     enriched = copy.deepcopy(payload)
     for group in enriched["visual_groups"]:
         decision = by_group_id[group["group_id"]]
-        group["evidence_class"] = decision["evidence_class"]
+        if has_roles and group.get("role") != decision["role"]:
+            raise ValueError("Membership island role differs from classification")
+        group[field] = decision[field]
         group["classification_reason"] = decision["classification_reason"]
     audit = [
         {"group_id": group["group_id"], "page_number": group["page_number"],
          "representation_kind": group["representation_kind"],
-         "evidence_class": group["evidence_class"],
+         field: group[field],
          "classification_reason": group["classification_reason"]}
         for group in enriched["visual_groups"]
     ]
@@ -3303,7 +3291,7 @@ def finalize_detection_same_page_membership_queue(
     """Compare all retained same-page views in Membership, after verification."""
     page_by_group_id: dict[str, int] = {}
     for group in visual_groups:
-        if not isinstance(group, dict) or group.get("evidence_class") != "object_evidence":
+        if not isinstance(group, dict) or not is_membership_view(group):
             continue
         group_id = str(group.get("group_id") or "")
         try:
@@ -4331,7 +4319,7 @@ def _discard_non_object_visual_registry_groups(
     discarded_groups = [
         group for group in groups
         if isinstance(group, dict)
-        and group.get("evidence_class") == "document_context"
+        and not is_membership_view(group)
     ]
     if not discarded_groups:
         return payload, []
@@ -4754,20 +4742,34 @@ def run_anthropic_detection_visual_registry_agent(
     evidence["missing_readings"] = report["missing_readings"]
     evidence["island_inventory"] = report["islands"]
     comparison = ACTIVE_COMPARISON.get()
+    originals = {}
     if comparison is not None:
+        # Rereading releases its input queue. Retain only references to the compressed
+        # rasters until 6.2, never the futures or a second copy of the pages.
+        originals = {p: value[0] for p, value in comparison.inputs.items()}
         _notify_detection_stage(stage_callback, "OCR rereading")
         comparison.enrich(ocr_package, proposal_for_review["visual_groups"], source_facts)
     source_facts = build_detection_page_evidence_inventory(ocr_package)
+    validate_inventory(proposal_for_review["visual_groups"], report["islands"])
     caption_source_facts = source_facts
     proposal_diagnostics = {"request_started_at": report["started"]}
     v641_budgeted_discovery_active = len(report["calls"]) > 1
     scale_votes = report["votes"]
-    crop_builder = hooks.view_crop_builder or build_detection_v5_membership_view_crops
-    membership_crops, membership_crop_audit = crop_builder(
+    crop_builder = hooks.view_crop_builder or build_island_images
+    review_groups = proposal_for_review["visual_groups"]
+    island_images, island_image_audit = crop_builder(
         page_images=page_images,
-        visual_groups=proposal_for_review["visual_groups"],
+        visual_groups=review_groups,
         coordinate_frames=review_coordinate_frames,
+        originals=originals, islands=report["islands"], source_facts=source_facts,
     )
+    del originals
+    # Image preparation covers all roles. Only the current technical/attachment
+    # subset goes to the group solver. Reference plans are added separately below.
+    object_views = [row for row in review_groups if is_membership_view(row)]
+    view_ids = {row["group_id"] for row in object_views}
+    membership_crops = [crop for crop in island_images if crop["group_id"] in view_ids]
+    membership_crop_audit = [row for row in island_image_audit if row["group_id"] in view_ids]
     sheet_annotations = annotation_regions(proposal_for_review["visual_groups"], source_facts)
     page_readings = classify_page_readings(
         proposal_for_review["visual_groups"], sheet_annotations, source_facts
@@ -4781,49 +4783,16 @@ def run_anthropic_detection_visual_registry_agent(
     document_dimension_unit_profile = document_scale.finish_profile(
         document_dimension_unit_profile, scale_votes
     )
-    review_groups = proposal_for_review["visual_groups"]
     required_same_page_pairs, review_same_page_queue_audit = finalize_detection_same_page_membership_queue(
         visual_groups=review_groups
     )
-    object_views = [row for row in review_groups if row.get("evidence_class") == "object_evidence"]
-    review_aliases: dict[str, str] = {}
-    raw_ids = {row["group_id"] for row in review_groups}
-    prefix = "V7-"
-    while any((view_id.startswith(prefix) for view_id in raw_ids)):
-        prefix += "V-"
-    for index, row in enumerate(object_views, start=1):
-        review_aliases[row["group_id"]] = f"{prefix}{index:03d}"
     review_page_context_images, review_page_context_audit = build_detection_v5_review_page_context_images(
         page_images=page_images,
         visual_groups=proposal_for_review["visual_groups"],
         coordinate_frames=review_coordinate_frames,
-        overlay_labels_by_group_id=review_aliases,
     )
-    v641_review_context_audit: dict[str, Any] | None = None
-    effective_review_page_context_images = review_page_context_images
-    if v641_budgeted_discovery_active:
-        effective_review_page_context_images, v641_review_context_audit = (
-            select_detection_v641_review_page_context_images(
-                view_crops=membership_crops, page_context_images=review_page_context_images
-            )
-        )
     pixel_outlines, pixel_horizontal_spans = measure_view_outlines(
         review_groups, required_same_page_pairs, membership_crops, membership_crop_audit
-    )
-    if review_aliases:
-        review_groups = [
-            dict(row, group_id=review_aliases.get(row["group_id"], row["group_id"]))
-            for row in review_groups
-        ]
-    review_source_facts = (
-        [
-            dict(row, visual_group_id=review_aliases[row["visual_group_id"]])
-            if row.get("visual_group_id") in review_aliases
-            else row
-            for row in source_facts
-        ]
-        if review_aliases
-        else source_facts
     )
     from agents.detection_shared_sources import (
         add_link_schema,
@@ -4838,16 +4807,13 @@ def run_anthropic_detection_visual_registry_agent(
     cross, fully_scored = ({}, 0)
     projection_sets = []
     multiple_pages = len({row["page_number"] for row in object_views}) > 1
+    technical = [row for row in review_groups if is_membership_view(row)
+                 and not requires_technical_attachment(row.get("representation_kind"))]
+    technical_ids = [row["group_id"] for row in technical]
     if multiple_pages or len(object_views) >= 3:
-        technical = [
-            row
-            for row in review_groups
-            if row["evidence_class"] == "object_evidence"
-            and (not requires_technical_attachment(row.get("representation_kind")))
-        ]
         packages = build_detection_view_evidence_packages(
             visual_groups=technical,
-            source_facts=review_source_facts,
+            source_facts=source_facts,
             group_bboxes={row["group_id"]: row["bbox"] for row in technical},
         )
         unit = document_dimension_unit_profile["unit"]
@@ -4859,27 +4825,27 @@ def run_anthropic_detection_visual_registry_agent(
         projection_sets = comparison_sets(inventory, technical, page_readings)
         if multiple_pages:
             pairs, fully_scored = cross_sheet_pairs(inventory, technical)
-            pairs = add_authored_pairs(pairs, page_readings, technical, review_aliases)
+            pairs = add_authored_pairs(pairs, page_readings, technical, {})
             cross = {f"X{i}": row for i, row in enumerate(pairs, 1)}
-    review_pairs = [
-        (review_aliases.get(left, left), review_aliases.get(right, right))
-        for left, right in required_same_page_pairs
-    ]
+    item_marks = printed_item_marks(page_readings)
+    prepare_island_ocr(page_readings, review_groups, evidence, item_marks)
     shown_fact_ids: set[str] = set()
     review_handoff = format_detection_v5_review_handoff(
         visual_groups=review_groups,
-        source_facts=review_source_facts,
+        source_facts=source_facts,
         shown_fact_ids=shown_fact_ids,
+        page_readings=page_readings,
+        sheet_annotations=sheet_annotations,
         draft_hypotheses=[],
-        required_same_page_pairs=review_pairs,
+        required_same_page_pairs=required_same_page_pairs,
         include_same_page_queue=True,
         include_hebrew_reference=True,
     )
     outline_context = same_page_outline_context(
         review_groups,
-        review_pairs,
-        {review_aliases.get(gid, gid): size for gid, size in pixel_outlines.items()},
-        {review_aliases.get(gid, gid): width for gid, width in pixel_horizontal_spans.items()},
+        required_same_page_pairs,
+        pixel_outlines,
+        pixel_horizontal_spans,
     )
     if outline_context:
         review_handoff += "\n" + "\n".join(
@@ -4888,11 +4854,6 @@ def run_anthropic_detection_visual_registry_agent(
                 *outline_context,
             ]
         )
-    supplemental_handoff = format_supplemental_membership(
-        page_readings, sheet_annotations, aliases=review_aliases, shown_fact_ids=shown_fact_ids
-    )
-    if supplemental_handoff:
-        review_handoff += "\n" + supplemental_handoff
     adjacent = {}
     from agents.detection_item_review import inherited_captions
 
@@ -4900,27 +4861,28 @@ def run_anthropic_detection_visual_registry_agent(
     if adjacent:
         review_handoff += "\nAdjacent projection captions (verify against the drawing):"
         for gid, cap in sorted(adjacent.items()):
-            review_handoff += f"\n{review_aliases.get(gid, gid)} [{cap['fact_id']}] {json.dumps(cap['text'], ensure_ascii=False)}"
+            review_handoff += f"\n{gid} {json.dumps(cap['text'])}"
             shown_fact_ids.add(cap["fact_id"])
-    item_marks = printed_item_marks(page_readings)
     projection_sets = [hint for hint in projection_sets if len(item_marks.get(hint["page"], [])) <= 1]
     if projection_sets:
         review_handoff += "\nComplementary projections to compare together (mm, candidates only):"
         for hint in projection_sets:
-            review_handoff += "\n" + json.dumps(hint, separators=(",", ":"))
+            # The caption and plan callout fact IDs remain in the local proof graph.
+            labels = {uid: call[0] for uid, call in hint["calls"].items()}
+            review_handoff += "\n" + json.dumps({**hint, "calls": labels}, separators=(",", ":"))
     if item_marks:
         review_handoff += "\nAUTHOR ITEM-NUMBER FIELDS (candidate values, verify against page and crops):\n"
         for page, marks in sorted(item_marks.items()):
             review_handoff += (
                 f"P{page}: "
-                + ", ".join((f"{m['mark']} [{m['label_ref']} {m['value_ref']}]" for m in marks))
+                + ", ".join(json.dumps(m["mark"]) for m in marks)
                 + "\n"
             )
         review_handoff += "Where the same item number recurs on two sheets, inspect the corresponding item depictions. On a sheet with multiple item numbers identify each product and its source views. If the products share all depictions use their distinct item marks with blank anchors. Omit links without a physical witness. Do not invent an extra item from a view letter."
     if zone_sources:
         maps = overview_maps(review_coordinate_frame_audit, review_page_context_audit)
-        review_handoff += "\nSOURCE RECTANGLES (full-page overview pixels; S IDs identify sources only):"
-        for token, row in zone_sources.items():
+        review_handoff += "\nISLAND INVENTORY (one ID per island; BBox in overview pixels or original page pixels if no overview):"
+        for row in zone_sources.values():
             page = row["page_number"]
             bounds = [row["bbox"][k] for k in BOX_KEYS]
             if page in maps:
@@ -4929,10 +4891,7 @@ def run_anthropic_detection_visual_registry_agent(
             else:
                 size = review_coordinate_frames[page]["fusion_dimensions"]
                 size = (size["width"], size["height"])
-            review_handoff += (
-                f"\n{token} {row['group_id']} P{page} {row['representation_kind']} {row['class']} "
-                f"{bounds} in {size[0]}x{size[1]}"
-            )
+            review_handoff += "\n" + inventory_line(row, bounds, size)
     if cross:
         review_handoff += "\nREQUIRED CROSS-SHEET PAIRS:\n" + "\n".join(
             (
@@ -4950,42 +4909,25 @@ def run_anthropic_detection_visual_registry_agent(
             {
                 g["group_id"]: (g["page_number"], g["representation_kind"])
                 for g in review_groups
-                if g["evidence_class"] == "object_evidence"
+                if is_membership_view(g)
             },
-            {frozenset(pair) for pair in review_pairs},
+            {frozenset(pair) for pair in required_same_page_pairs},
             "",
         )
-    review_prompt_with_membership_contract += "\n\nV7.11 PRESENTATION RENDER DECISIONS:\nFor every `K=presentation_render` or `K=isometric_technical` View, return exactly one row in `presentation_render_decisions`, even when the candidate technical View is on another page. Use render_group_id for that attachment-only View without changing its ID or class. Use `attach` only for a View whose class is neither presentation_render nor isometric_technical, with exactly `matching_topology` or `unique_geometry` and a concrete configuration visible in both images. Use `no_match` when no such proof exists and `unresolved` only when pixels prevent comparison. For `no_match` or `unresolved`, set technical_group_id to an empty string and evidence_type to `none`. Do not include attachment-only Views in object_hypotheses: this decision list is their only membership authority. Colour, finish, room context, proximity, material and approximate proportions are never proof.\n"
-    annotation_ids = [item["annotation_id"] for item in sheet_annotations[:ANNOTATION_REVIEW_LIMIT]]
+    review_prompt_with_membership_contract += "\n\nV7.11 PRESENTATION RENDER DECISIONS:\nFor every `K=render`, `K=photograph`, `K=presentation_render` or `K=isometric_technical` View, return exactly one row in `presentation_render_decisions`, even when the candidate technical View is on another page. Use render_group_id for that attachment-only View without changing its ID or class. Use `attach` only for a Product View, with exactly `matching_topology` or `unique_geometry` and a concrete configuration visible in both images. Use `no_match` when no such proof exists and `unresolved` only when pixels prevent comparison. For `no_match` or `unresolved`, set technical_group_id to an empty string and evidence_type to `none`. Do not include attachment-only Views in object_hypotheses: this decision list is their only membership authority. Colour, finish, room context, proximity, material and approximate proportions are never proof.\n"
+    annotation_ids = [item["annotation_id"] for item in sheet_annotations]
     if annotation_ids:
         review_prompt_with_membership_contract += "\n\n" + ANNOTATION_MEMBERSHIP_INSTRUCTION
-    review_crops = (
-        [dict(row, group_id=review_aliases[row["group_id"]]) for row in membership_crops]
-        if review_aliases
-        else list(membership_crops)
-    )
-    if zone_sources:
-        reference_plans = [
-            dict(row, evidence_class="object_evidence")
-            for row in review_groups
-            if row["evidence_class"] == "document_context" and is_context_plan(row)
-        ]
-        if reference_plans:
-            plan_crops, _ = build_detection_v5_membership_view_crops(
-                page_images=page_images,
-                visual_groups=reference_plans,
-                coordinate_frames=review_coordinate_frames,
-            )
-            review_crops.extend(({**crop, "reference_plan": True} for crop in plan_crops))
-            effective_review_page_context_images, v641_review_context_audit = (
-                select_detection_v641_review_page_context_images(
-                    view_crops=review_crops, page_context_images=review_page_context_images
-                )
-            )
+    review_crops = list(membership_crops)
+    reference_plans = [row for row in review_groups if is_context_plan(row)]
+    plan_ids = {row["group_id"] for row in reference_plans}
+    review_crops.extend({**crop, "reference_plan": True} for crop in island_images if crop["group_id"] in plan_ids)
+    # Retain every selected crop and overview, including cross-sheet plans.
+    check_membership_capacity(review_model, images=len(review_crops) + len(review_page_context_images))
     review_content = build_detection_v5_membership_content_blocks(
         user_text=review_handoff,
         view_crops=review_crops,
-        page_context_images=effective_review_page_context_images,
+        page_context_images=review_page_context_images,
     )
     review_initial_max_tokens = (
         select_detection_v645_membership_output_max_tokens(len(membership_crops))
@@ -4994,13 +4936,13 @@ def run_anthropic_detection_visual_registry_agent(
     )
     membership_review_schema = copy.deepcopy(DETECTION_V5_MEMBERSHIP_JSON_SCHEMA)
     fixed_view_ids = sorted(
-        (row["group_id"] for row in review_groups if row["evidence_class"] == "object_evidence")
+        (row["group_id"] for row in review_groups if is_membership_view(row))
     )
     fixed_render_ids = sorted(
         (
             row["group_id"]
             for row in review_groups
-            if row["evidence_class"] == "object_evidence"
+            if is_membership_view(row)
             and requires_technical_attachment(row.get("representation_kind"))
         )
     )
@@ -5019,14 +4961,10 @@ def run_anthropic_detection_visual_registry_agent(
             *[view_id for view_id in fixed_view_ids if view_id not in fixed_render_ids],
         ]
         proof_refs = hypothesis_properties["evidence"]["items"]["properties"]["source_fact_ids"]
-        context_only_ids = {
-            row["fact_id"] for row in source_facts if row.get("coordinate_basis") == "unlocalized"
-        }
-        proof_refs["items"]["enum"] = sorted(
-            set(fixed_view_ids)
-            | shown_fact_ids - context_only_ids
-            | {f"registry_view:{view_id}" for view_id in fixed_view_ids}
-        )
+        # The internal ledger accepts source facts. The primary model may only name views.
+        proof_refs["description"] = "view_ids"
+        if technical_ids:
+            proof_refs["items"]["enum"] = technical_ids
     if annotation_ids:
         membership_review_schema["properties"]["annotation_assignments"] = annotation_review_schema(
             annotation_ids
@@ -5035,13 +4973,13 @@ def run_anthropic_detection_visual_registry_agent(
     if not fixed_render_ids:
         membership_review_schema["required"].remove("presentation_render_decisions")
         del membership_review_schema["properties"]["presentation_render_decisions"]
-    v641_review_exact_input_tokens: int | None = None
+    review_input_tokens: int | None = None
     _notify_detection_stage(
         stage_callback,
         "Membership review started",
         {
-            "review_image_count": len(membership_crops),
-            "page_context_image_count": len(effective_review_page_context_images),
+            "review_image_count": len(review_crops),
+            "page_context_image_count": len(review_page_context_images),
         },
     )
     review_call = dict(
@@ -5071,20 +5009,12 @@ def run_anthropic_detection_visual_registry_agent(
             if ordinary_groups:
                 from agents.detection_membership_coverage import add_contract
 
-                add_contract(
-                    review_call,
-                    [
-                        g["group_id"]
-                        for g in review_groups
-                        if g["evidence_class"] == "object_evidence"
-                        and g["representation_kind"] != "presentation_render"
-                    ],
-                )
+                add_contract(review_call, technical_ids)
             ownership_call = ownership_request(
                 original,
                 sources=zone_sources,
                 marks=item_marks,
-                annotations=sheet_annotations[:ANNOTATION_REVIEW_LIMIT],
+                annotations=sheet_annotations,
                 views=proposal_for_review["visual_groups"],
                 caption_pairs=detection_paired_view_caption_facts(
                     proposal_for_review["visual_groups"], caption_source_facts, required_same_page_pairs
@@ -5094,20 +5024,16 @@ def run_anthropic_detection_visual_registry_agent(
         wire_review, _ = _prepare_stream_request(
             review_call, membership_stage=review_call.get("membership_stage")
         )
-        v641_review_exact_input_tokens = count_input_tokens(
+        review_input_tokens = count_input_tokens(
             client=get_anthropic_client(),
             model=wire_review["model"],
             system=wire_review["system"],
             messages=wire_review["messages"],
             output_config=wire_review["output_config"],
         )
-        if (
-            v641_review_exact_input_tokens is not None
-            and v641_review_exact_input_tokens > DETECTION_V641_DISCOVERY_MAX_EXACT_INPUT_TOKENS
-        ):
-            raise RuntimeError(
-                "V6.41 Membership Review exceeds its safe input budget. Discovery completed, but this file needs bounded Review batching."
-            )
+        check_membership_capacity(
+            review_model, input_tokens=review_input_tokens, output_tokens=review_initial_max_tokens,
+        )
     review_response, review_diagnostics = stream_message(get_anthropic_client(), **review_call)
     review_attempts = [(review_response, review_diagnostics, review_initial_max_tokens)]
     review_retry_reason: str | None = None
@@ -5119,6 +5045,10 @@ def run_anthropic_detection_visual_registry_agent(
         if v641_budgeted_discovery_active and _is_retryable_visual_registry_json_truncation(
             review_raw_text, review_response, max_tokens=review_initial_max_tokens
         ):
+            check_membership_capacity(
+                review_model, input_tokens=review_input_tokens,
+                output_tokens=DETECTION_V613_PROPOSAL_TRUNCATION_RETRY_MAX_TOKENS,
+            )
             review_retry_reason = "initial_response_hit_budget_inside_json_string"
             if stage_callback:
                 stage_callback("Membership review retry 1")
@@ -5193,9 +5123,9 @@ def run_anthropic_detection_visual_registry_agent(
                 requested_model=review_model,
                 prompt_characters=review_prompt_size,
                 context_characters=len(review_call["messages"][0]["content"][-1]["text"]),
-                image_count=len(effective_review_page_context_images) + len(membership_crops),
-                image_bytes=sum((len(page["bytes"]) for page in effective_review_page_context_images))
-                + sum((len(crop["bytes"]) for crop in membership_crops)),
+                image_count=len(review_page_context_images) + len(review_crops),
+                image_bytes=sum((len(page["bytes"]) for page in review_page_context_images))
+                + sum((len(crop["bytes"]) for crop in review_crops)),
             ),
         }
         for attempt_number, (attempt_response, attempt_diagnostics, max_tokens) in enumerate(
@@ -5240,9 +5170,6 @@ def run_anthropic_detection_visual_registry_agent(
     )
     if not isinstance(annotation_proposals, list):
         annotation_proposals = []
-    annotation_proposals = annotation_proposals[:ANNOTATION_REVIEW_LIMIT]
-    if review_aliases:
-        annotation_proposals = restore_detection_membership_view_ids(annotation_proposals, review_aliases)
     valid_technical_payload = True
     if not fixed_render_ids and isinstance(review_raw_payload, dict):
         review_raw_payload.setdefault("presentation_render_decisions", [])
@@ -5287,14 +5214,11 @@ def run_anthropic_detection_visual_registry_agent(
             "Detection review response failed the membership review contract",
             usage_event=failure_usage,
         )
-    if review_aliases:
-        review_raw_payload = restore_detection_membership_view_ids(review_raw_payload, review_aliases)
     scoped_reference_issues = []
     if pair_mode:
         from agents.detection_membership_v11 import localize
 
-        raw_ids = [g["group_id"] for g in proposal_for_review["visual_groups"]]
-        canonical = {f"view-{n:03d}": gid for n, gid in enumerate(raw_ids, 1)}
+        canonical = {g["group_id"]: g["group_id"] for g in object_views}
         from agents.detection_group_evidence import grounded_captions, verified_fields, separate_extensions
 
         original_groups = copy.deepcopy(review_raw_payload["object_hypotheses"])
@@ -5302,12 +5226,12 @@ def run_anthropic_detection_visual_registry_agent(
         issued_pages = {
             g["group_id"]: g["page_number"]
             for g in proposal_for_review["visual_groups"]
-            if g["evidence_class"] == "object_evidence"
+            if is_membership_view(g)
         }
         verified_labels = grounded_captions(adjacent, page_readings, fields, issued_pages)
         separate_extensions(
             review_raw_payload["object_hypotheses"],
-            review_aliases,
+            {},
             adjacent,
             issued_pages,
             zone_sources,
@@ -5326,7 +5250,7 @@ def run_anthropic_detection_visual_registry_agent(
             from agents.detection_membership_v11 import validate_document_claims
 
             scoped_reference_issues.extend(
-                validate_document_claims(review_raw_payload, verified_labels, adjacent)
+                validate_document_claims(review_raw_payload, verified_labels, adjacent, readings=page_readings)
             )
     else:
         from agents.detection_membership_wire import isolate_invalid_hypothesis_evidence
@@ -5375,13 +5299,19 @@ def run_anthropic_detection_visual_registry_agent(
                 "reason": review_retry_reason,
                 "attempts": review_attempt_summaries,
             },
+            "island_images": island_image_audit,
             "v5_9_review_crop_audit": membership_crop_audit,
             "v5_9_review_page_context_audit": review_page_context_audit,
-            "v6_41_review_context_transport": v641_review_context_audit,
+            "v6_41_review_context_transport": {
+                "model": review_model,
+                "view_crop_count": len(review_crops),
+                "page_context_count": len(review_page_context_images),
+                "input_tokens": review_input_tokens,
+                "output_reserve": review_attempts[-1][2],
+            },
             "v5_9_proposal_decision_audit": proposal_model_payload,
             "v5_9_review_decision_audit": copy.deepcopy(review_raw_payload),
             "reread_decisions": evidence.get("reread_decisions", []),
-            "membership_view_labels": dict(review_aliases),
             "scoped_reference_issues": scoped_reference_issues,
             "membership_contract": "technical_groups" if pair_mode else "combined_review",
             "ownership_review": [],
@@ -5443,6 +5373,10 @@ def run_anthropic_detection_visual_registry_agent(
                 },
             )
             payload, discarded_non_object_groups = _discard_non_object_visual_registry_groups(payload)
+            # The existing Registry compiler consumes only retained technical and attachment views.
+            # Keep roles on the full inventory and never turn the other islands into product roots.
+            for retained in payload["visual_groups"]:
+                retained["evidence_class"] = "object_evidence"
         if not isinstance(payload, dict) or set(payload) != {
             "visual_groups",
             "classifications",
@@ -5458,24 +5392,11 @@ def run_anthropic_detection_visual_registry_agent(
         visual_map = validate_detection_visual_map(
             normalize_visual_map(_visual_map_from_registry_groups(raw_groups)), require_evidence_class=False
         )
-        group_id_mapping = {
-            raw_group_id: normalized["group_id"]
-            for raw_group_id, normalized in zip(raw_group_ids, visual_map["visual_groups"], strict=True)
-        }
+        if [g["group_id"] for g in visual_map["visual_groups"]] != raw_group_ids:
+            raise ValueError("Registry changed an issued island ID")
+        group_id_mapping = {gid: gid for gid in raw_group_ids}
         diagnostics["issued_view_ids"] = group_id_mapping
-        normalized_registry_visual_sources = []
-        for source in registry_visual_sources:
-            normalized_source = copy.deepcopy(source)
-            source_id = str(normalized_source.get("fact_id"))
-            if source_id.startswith("registry_view:"):
-                raw_view_id = source_id.removeprefix("registry_view:")
-                normalized_source["fact_id"] = (
-                    f"registry_view:{group_id_mapping.get(raw_view_id, raw_view_id)}"
-                )
-            normalized_registry_visual_sources.append(normalized_source)
         semantic_source_facts = [*source_facts, *registry_visual_sources]
-        if pair_mode:
-            semantic_source_facts.extend(normalized_registry_visual_sources)
         presentation_render_facts, presentation_render_decision_audit = (
             normalize_detection_v711_presentation_render_decisions(
                 review_presentation_render_decisions,
@@ -5485,8 +5406,6 @@ def run_anthropic_detection_visual_registry_agent(
                 recover_invalid_attachments=_claude_runtime_model(review_model) == CLAUDE_HAIKU_MODEL,
             )
         )
-        if presentation_render_facts and (not pair_mode):
-            semantic_source_facts.extend(normalized_registry_visual_sources)
         semantic_validation_groups = [
             {
                 "group_id": group_id_mapping[str(group.get("group_id"))],
@@ -5759,7 +5678,7 @@ def run_anthropic_detection_visual_registry_agent(
             positive_relation_edges, semantic_ledger_audit["group_support"] = resolve_groups(
                 hypotheses=original_groups,
                 mapping=group_id_mapping,
-                aliases=review_aliases,
+                aliases={},
                 groups=visual_map["visual_groups"],
                 edges=positive_relation_edges,
                 accepted=accepted_semantic_facts,
@@ -5824,7 +5743,7 @@ def run_anthropic_detection_visual_registry_agent(
                 visual_groups=raw_groups,
                 group_id_mapping=group_id_mapping,
                 view_crops=membership_crops,
-                page_context_images=effective_review_page_context_images,
+                page_context_images=review_page_context_images,
                 model=review_model,
                 stream_message=hooks.render_review_stream,
                 stage_callback=stage_callback,
@@ -5844,8 +5763,6 @@ def run_anthropic_detection_visual_registry_agent(
                 ]
             )
             recovered_edges = build_detection_presentation_render_edges(recovered_facts, page_by_group_id)
-            if recovered_facts and (not presentation_render_facts) and (not pair_mode):
-                semantic_source_facts.extend(normalized_registry_visual_sources)
             positive_relation_edges.extend(recovered_edges)
             accepted_merge_edges.extend(recovered_edges)
             render_ledger = semantic_ledger_audit["v7_11_presentation_render"]
@@ -5862,16 +5779,8 @@ def run_anthropic_detection_visual_registry_agent(
             render_ledger["accepted_edge_count"] += len(recovered_edges)
         zone_contract = None
         if zone_proposals or any((is_context_plan(source) for source in zone_sources.values())):
-            canonical = {
-                **group_id_mapping,
-                **{
-                    alias: group_id_mapping[raw]
-                    for raw, alias in review_aliases.items()
-                    if raw in group_id_mapping
-                },
-            }
             zone_contract = freeze_source_links(
-                zone_sources, zone_proposals, review_aliases, canonical, item_marks
+                zone_sources, zone_proposals, {}, group_id_mapping, item_marks
             )
             by_source = {}
             for z in zone_contract["proposals"]:
@@ -6108,11 +6017,7 @@ def run_anthropic_detection_visual_registry_agent(
                 group_id_mapping.get(view, view) if isinstance(view, str) else view
                 for view in proposal["view_ids"]
             ]
-    inverse_alias = {alias: raw for raw, alias in review_aliases.items()}
-    canonical = dict(group_id_mapping)
-    canonical.update(
-        {alias: group_id_mapping[raw] for alias, raw in inverse_alias.items() if raw in group_id_mapping}
-    )
+    canonical = group_id_mapping
     diagnostics["shared_source_review"] = local_zone_audit
     diagnostics["cross_sheet_review"] = {
         "printed_item_marks": item_marks,
@@ -6242,7 +6147,7 @@ def run_anthropic_detection_visual_registry_agent(
                 str(page_number): sum(
                     (
                         group.get("page_number") == page_number
-                        and group.get("evidence_class") == "object_evidence"
+                        and is_membership_view(group)
                         for group in classified_visual_groups
                     )
                 )

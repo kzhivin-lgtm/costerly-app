@@ -2,25 +2,18 @@
 
 from __future__ import annotations
 
-from agents.detection_version import DETECTION_1117
 import json
 import re
 from collections import Counter, defaultdict
 
-if DETECTION_1117:
-    MEMBERSHIP_TEXT_LIMIT = 16_000
-else:
-    from use_cases.manufacturing_lexicon import manufacturing_signal
+from agents.membership_ocr import MARKED_VIEW, format_island_ocr
+from agents.membership_inventory import is_membership_view
 
-ANNOTATION_REVIEW_LIMIT = 24 if DETECTION_1117 else None
+from use_cases.manufacturing_lexicon import manufacturing_signal
+
 _KEYS = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
 _ANNOTATION = re.compile(r"\b(?:annotations?|notes?|specifications?|text(?:[ _-]+(?:blocks?|boxes?|notes?))?)\b", re.I)
 _ADMINISTRATIVE = re.compile(r"\b(?:title[ _-]+block|legend|schedule|revision[ _-]+table|cover[ _-]+sheet|sheet[ _-]+index)\b", re.I)
-# Short authored view captions carrying an explicit item reference, including RTL drawings.
-_MARKED_VIEW = re.compile(
-    r"(?=.*(?:\[\s*\d+[A-Za-z]?\s*\]|(?:item|unit|פריט)\s*[-#:]?\s*\d+))"
-    r"(?=.*(?:elevation|section|detail|plan|view|חזית|חתך|מבט|תכנית|תוכנית|פרט))", re.I,
-)
 _DOCUMENT_WIDE = re.compile(
     r"\b(?:all (?:items|units|objects|cabinets|furniture)|each (?:item|unit|object|cabinet))\b"
     r"|(?:לכל|כל)\s+(?:הפריטים|הארונות|הרהיטים)", re.I,
@@ -52,12 +45,12 @@ def annotation_regions(groups, page_facts):
     """Keep a region and its original OCR rows, including regions without OCR."""
     rows = []
     for group in groups:
-        if group.get("evidence_class") != "document_context":
+        if is_membership_view(group):
             continue
         kind = str(group.get("representation_kind") or "")
         description = str(group.get("visual_description") or "")
         box = _box(group.get("bbox"))
-        administrative = bool(_ADMINISTRATIVE.search(kind) or (
+        administrative = bool(kind == "specification_table" or _ADMINISTRATIVE.search(kind) or (
             not _ANNOTATION.search(kind) and _ADMINISTRATIVE.search(description)
         ))
         if not box or not (administrative or _ANNOTATION.search(kind + " " + description)):
@@ -70,9 +63,8 @@ def annotation_regions(groups, page_facts):
             and _centre_inside(fact_box, box)
             and _overlap_fraction(fact_box, box) >= 0.5
         ]
-        if not DETECTION_1117:
-            if administrative and any(manufacturing_signal(f["text"]) for f in facts):
-                administrative = False
+        if kind in {"schedule", "specification_table"} and any(manufacturing_signal(f["text"]) for f in facts):
+            administrative = False
         rows.append({
             "annotation_id": group["group_id"],
             "page_number": group["page_number"],
@@ -96,7 +88,7 @@ def _uncovered_text_regions(groups, annotations, page_facts):
     """Recover stand-alone OCR notes when Discovery did not give them a box."""
     covered = defaultdict(list)
     for group in groups:
-        if group["evidence_class"] == "object_evidence" and (box := _box(group.get("bbox"))):
+        if ("role" in group or is_membership_view(group)) and (box := _box(group.get("bbox"))):
             covered[group["page_number"]].append(box)
     for annotation in annotations:
         covered[annotation["page_number"]].append(_box(annotation["bbox"]))
@@ -142,25 +134,30 @@ def _uncovered_text_regions(groups, annotations, page_facts):
 def classify_page_readings(groups, annotations, page_facts):
     """Preserve each source; classify location separately from source identity."""
     by_page = defaultdict(list)
+    eligible = {g["group_id"] for g in groups if is_membership_view(g)}
     annotation_by_fact = defaultdict(list)
     for group in groups:
-        if group.get("evidence_class") == "object_evidence" and (bbox := _box(group.get("bbox"))):
+        if bbox := _box(group.get("bbox")):
             by_page[group["page_number"]].append((group["group_id"], bbox))
     for annotation in annotations:
         for fact in annotation["source_facts"]:
             annotation_by_fact[fact["fact_id"]].append(annotation["annotation_id"])
     readings = []
     for fact in page_facts:
-        bbox = _box(fact.get("bbox"))
+        bbox = None if fact.get("coordinate_basis") == "unlocalized" else _box(fact.get("bbox"))
         candidates = [
-            gid for gid, view_bbox in by_page[fact["page_number"]]
-            if bbox and _centre_inside(bbox, view_bbox)
+            gid for gid, bounds in by_page[fact["page_number"]]
+            if bbox and _centre_inside(bbox, bounds) and _overlap_fraction(bbox, bounds) >= 0.5
         ]
         annotation_ids = annotation_by_fact[fact["fact_id"]]
-        owner = candidates[0] if len(candidates) == 1 and not annotation_ids else None
+        # Inventory membership is spatial. A supporting island or shared reading
+        # must never become a technical object owner through this field.
+        single = candidates[0] if len(candidates) == 1 else None
+        owner = single if single in eligible and not annotation_ids else None
         scope = (
             "sheet_annotation" if annotation_ids else "inside_view" if owner
-            else "overlaps_views" if candidates else "outside_views" if bbox else "unlocalized"
+            else "inside_island" if single else "overlaps_views" if candidates
+            else "outside_views" if bbox else "unlocalized"
         )
         if fact.get("coordinate_basis") == "unlocalized":
             # Associate the source image only if it is contained in one view and
@@ -173,11 +170,12 @@ def classify_page_readings(groups, annotations, page_facts):
                     (gid, fraction) for gid, view_box in by_page[fact["page_number"]]
                     if (fraction := _overlap_fraction(image_box, view_box)) > 0
                 ]
-                if len(overlaps) == 1 and overlaps[0][1] == 1:
+                if len(overlaps) == 1 and overlaps[0][1] == 1 and overlaps[0][0] in eligible:
                     owner = overlaps[0][0]
         readings.append({
             **fact,
             "visual_group_id": owner,
+            "island_ids": candidates,
             "location": scope,
             "annotation_ids": annotation_ids,
         })
@@ -218,116 +216,45 @@ def summarize_page_annotation_receipts(package):
 def format_supplemental_membership(page_readings, annotations, *, aliases=None, shown_fact_ids=None, compact=False):
     aliases = aliases or {}
     shown = shown_fact_ids if shown_fact_ids is not None else set()
-    if DETECTION_1117:
-        remaining = MEMBERSHIP_TEXT_LIMIT
-    else:
-        lookup = {r["fact_id"]: r for r in page_readings}
+    if compact:
+        return format_island_ocr(page_readings, annotations, shown)
+    lookup = {r["fact_id"]: r for r in page_readings}
     result = []
 
-    if DETECTION_1117:
-        def append(line, fact_id=None):
-            nonlocal remaining
-            width = len(line) + 1
-            if width > remaining:
-                return False
-            result.append(line)
-            remaining -= width
-            if fact_id is not None:
-                shown.add(fact_id)
-            return True
+    def quote(fact):
+        if fact.get("repeated_from"):
+            return "same text as [" + fact["repeated_from"] + "]"
+        return json.dumps(fact["text"].strip(), ensure_ascii=False)
 
-        # Reserve a small part of the existing budget for marked captions across the document.
-        # Keep their actual positions even if another handoff already showed the text.
-        caption_budget = 2400
-    else:
-        def quote(fact):
-            if fact.get("repeated_from"):
-                if compact:
-                    return "@" + fact["repeated_from"]
-                return "same text as [" + fact["repeated_from"] + "]"
-            return json.dumps(" ".join(fact["text"].split()), ensure_ascii=False)
-
-        if compact and any(row.get("repeated_from") for row in page_readings):
-            result.append("Repeated annotations use @SF links to identical text on another page. Never cite the link as independent evidence.")
-        marked_header = False
     for fact in page_readings:
-        text = " ".join(fact["text"].split())
         box = _box(fact.get("bbox"))
-        if DETECTION_1117:
-            if not box or len(text) > 100 or not _MARKED_VIEW.search(text):
-                continue
-            if caption_budget == 2400:
-                append("MARKED VIEW CAPTIONS (page pixels). Trace a plan mark or section arrow to the caption "
-                       "and depicted part before grouping. Account for captions outside a crop and shared plans.")
-            line = f'P{fact["page_number"]} [{fact["fact_id"]}] {box} {json.dumps(text, ensure_ascii=False)}'
-            if len(line) > caption_budget:
-                break
-            append(line, fact["fact_id"])
-            caption_budget -= len(line)
-        else:
-            if not box or not _MARKED_VIEW.search(text):
-                continue
-            if not marked_header:
-                marked_header = True
-                result.append("MARKED VIEW CAPTIONS (page pixels). Trace a plan mark or section arrow to the caption "
-                              "and depicted part before grouping. Account for captions outside a crop and shared plans.")
-            result.append(f'P{fact["page_number"]} [{fact["fact_id"]}] {box} {quote(fact)}')
-            shown.add(fact["fact_id"])
+        if not box or not MARKED_VIEW.match(fact["text"]):
+            continue
+        if not result:
+            result.append("MARKED VIEW CAPTIONS (page pixels). Trace a plan mark or section arrow to the caption "
+                          "and depicted part before grouping. Account for captions outside a crop and shared plans.")
+        result.append(f'P{fact["page_number"]} [{fact["fact_id"]}] {box} {quote(fact)}')
+        shown.add(fact["fact_id"])
     if annotations:
-        if DETECTION_1117:
-            append("SHEET ANNOTATIONS (context and ownership only):")
-        else:
-            result.append("SHEET ANNOTATIONS (context and ownership only):")
-    if DETECTION_1117:
-        for annotation in annotations[:ANNOTATION_REVIEW_LIMIT]:
-            if not append(f'{annotation["annotation_id"]} P{annotation["page_number"]} {_box(annotation["bbox"])}'):
-                break
-            for item in annotation["source_facts"]:
-                source_id = item["fact_id"]
-                if source_id in shown:
-                    continue
-                quoted = json.dumps(" ".join(item["text"].split())[:160], ensure_ascii=False)
-                if not append(f'  [{source_id}] {quoted}', source_id):
-                    break
-        pending = [fact for fact in page_readings if not fact["annotation_ids"] and fact["fact_id"] not in shown]
-    else:
-        for annotation in annotations:
-            result.append(f'{annotation["annotation_id"]} P{annotation["page_number"]} {_box(annotation["bbox"])}')
-            for item in annotation["source_facts"]:
-                key = item["fact_id"]
-                if key in lookup and key not in shown:
-                    result.append(f'  [{key}] {quote(lookup[key])}')
-                    shown.add(key)
-        pending = [fact for fact in page_readings if fact["fact_id"] not in shown]
+        result.append("SHEET ANNOTATIONS (context and ownership only):")
+    for annotation in annotations:
+        result.append(f'{annotation["annotation_id"]} P{annotation["page_number"]} {_box(annotation["bbox"])}')
+        for item in annotation["source_facts"]:
+            key = item["fact_id"]
+            if key in lookup and key not in shown:
+                result.append(f'  [{key}] {quote(lookup[key])}')
+                shown.add(key)
+    pending = [fact for fact in page_readings if fact["fact_id"] not in shown]
     if pending:
-        if DETECTION_1117:
-            append("PAGE OCR (literal readings inside and outside Views):")
-        else:
-            result.append("PAGE OCR (literal readings inside and outside Views):")
-    if not DETECTION_1117:
-        previous = None
+        result.append("PAGE OCR (literal readings inside and outside Views):")
     for fact in pending:
-        if DETECTION_1117:
-            text = json.dumps(" ".join(fact["text"].split())[:160], ensure_ascii=False)
         view_id = fact["visual_group_id"]
         scope = aliases.get(view_id, view_id) if view_id else f'P{fact["page_number"]}'
         source_id = fact["fact_id"]
         if fact.get("coordinate_basis") == "unlocalized":
             scope += f' image={fact.get("source_image_id") or "?"} (context only; text position unknown)'
-        if DETECTION_1117:
-            if not append(f'{scope} [{source_id}] {fact["kind"]} {text}', source_id):
-                result.append("Additional readings are retained in the source record.")
-                break
-        else:
-            if compact:
-                header = (scope, fact["kind"])
-                if header != previous:
-                    result.append(f'{scope} {fact["kind"]}')
-                result[-1] += f' {source_id}={quote(fact)}'
-                previous = header
-            else:
-                result.append(f'{scope} [{source_id}] {fact["kind"]} {quote(fact)}')
-            shown.add(source_id)
+        result.append(f'{scope} [{source_id}] {fact["kind"]} {quote(fact)}')
+        shown.add(source_id)
     return "\n".join(result)
 
 

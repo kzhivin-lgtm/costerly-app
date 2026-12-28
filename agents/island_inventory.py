@@ -433,17 +433,9 @@ def issue_ids(sheets, pages=None, *, classify=None):
 
 
 def registry_projection(sheets, pages, indexed):
-    """Translate at the existing Membership boundary. The complete three-role inventory is retained."""
-    kinds = {
-        "technical_3d": "technical_3d_line_drawing",
-        "exploded_view": "assembly_view",
-        "photograph": "presentation_render",
-        "render": "presentation_render",
-        "heading": "text_notes",
-        "cover": "title_page",
-        "specification_table": "schedule",
-        "unknown": "text_notes",
-    }
+    """Carry the issued inventory across the OCR and Membership boundary."""
+    from agents.membership_inventory import island_metadata
+
     groups, classes, coverage, excluded = [], [], [], []
     for p in sorted(pages):
         ids = []
@@ -451,9 +443,6 @@ def registry_projection(sheets, pages, indexed):
             if v["p"] != p:
                 continue
             ids.append(gid)
-            kind = kinds.get(v["t"], v["t"])
-            primary = v["role"] == "Product View"
-            attach = v["t"] in {"render", "photograph"} and "reference" not in v.get("mods", [])
             x, y, r, b = v["core_bbox"]
             w, h = pages[p]["size"]
             hint = (
@@ -466,7 +455,8 @@ def registry_projection(sheets, pages, indexed):
                     group_id=gid,
                     page_number=p,
                     location_hint=hint,
-                    representation_kind=kind,
+                    representation_kind=v["t"],
+                    **island_metadata(gid, v, indexed),
                     bbox=rectangle(v["bbox"]),
                     core_bbox=rectangle(v["core_bbox"]),
                 )
@@ -474,7 +464,7 @@ def registry_projection(sheets, pages, indexed):
             classes.append(
                 dict(
                     group_id=gid,
-                    evidence_class="object_evidence" if primary or attach else "document_context",
+                    role=v["role"],
                     classification_reason=v["role"] + " / " + v["t"],
                 )
             )

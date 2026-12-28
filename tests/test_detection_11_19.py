@@ -35,7 +35,9 @@ def test_bounded_same_page_questions_keep_every_issued_pair(monkeypatch, count, 
             steps.append("group")
             answer = {k: [] for k in fields}
             if "standalone_view_ids" in fields:
-                answer["standalone_view_ids"] = [f"V7-{i + 1:03d}" for i in range(count)]
+                views, _ = membership.inventory_of(kwargs)
+                assert set(views) == {f"sheet-1-view-{i + 1}" for i in range(count)}
+                answer["standalone_view_ids"] = list(views)
         else:
             assert all(k.startswith("P") for k in fields)
             assert set(fields) == set(schema["required"])
@@ -79,7 +81,12 @@ def test_bounded_same_page_questions_keep_every_issued_pair(monkeypatch, count, 
     _, registry, event = membership.run_ordinary_membership(
         run, file_bytes=data, ocr_package=package, stage_callback=None
     )
-    results = event["raw_usage"]["ordinary_haiku_membership_recovery"]["focused_decisions"]
+    audit = event["raw_usage"]["ordinary_haiku_membership_recovery"]
+    results = audit["focused_decisions"]
+    assert audit["primary_view_inventory"] == [
+        dict(id=f"sheet-1-view-{i}", page=1, type="front_elevation", role="Product View")
+        for i in range(1, count + 1)
+    ]
     assert steps.count("discovery") == 1
     assert len(registry["objects"]) == count
     assert sorted(calls) == expected

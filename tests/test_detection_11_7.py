@@ -62,7 +62,8 @@ def test_ordinary_membership_request_independent_of_local_admission():
     plain, before = primary_request(False)
     conflict, after = primary_request(True)
     assert request_hash(plain) == request_hash(conflict)
-    assert before["membership_view_labels"] == after["membership_view_labels"]
+    assert before["issued_view_ids"] == after["issued_view_ids"]
+    assert all(key == value for key, value in after["issued_view_ids"].items())
     assert set(conflict["output_config"]["format"]["schema"]["properties"]) == {
         "object_hypotheses",
         "standalone_view_ids",

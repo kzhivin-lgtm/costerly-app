@@ -44,8 +44,8 @@ def _array(properties):
 
 LINK_INSTRUCTION = """Compare every listed X pair and return its verdict with evidence.
 Use source_links for a whole plan that locates one or more manufactured items, or a shared
-drawing that depicts multiple distinct products. Give one link per supported owner. Identify
-the source by S token and the owner by its independent view alias, citing the product mark,
+drawing that depicts multiple distinct products. Give one link per supported owner. Use
+the island ID of the drawing in source and a Product View island ID in anchor. Cite a product mark,
 section arrow, matching geometry or other visible physical correspondence. Keep owners
 independent. A reference does not create a merge or change quantity. When distinct items
 are visible only in a shared drawing use distinct printed product marks and empty anchors.
@@ -71,7 +71,7 @@ def add_link_schema(schema, sources, anchors, cross):
 
 
 def freeze_source_links(catalog, proposals, aliases, group_ids, printed_marks=None):
-    """Resolve model handles to code-issued source and owner IDs; geometry stays on the source."""
+    """Check the supplied source and owner against the issued inventory."""
     inverse = {alias: raw for raw, alias in aliases.items()}
     marks = {page: {str(m["mark"]).lstrip("0") for m in entries}
              for page, entries in (printed_marks or {}).items()}
@@ -81,12 +81,14 @@ def freeze_source_links(catalog, proposals, aliases, group_ids, printed_marks=No
             continue
         token = row.get("source")
         source = catalog.get(token) if isinstance(token, str) else None
-        alias, mark, witness = (str(row.get(key) or "").strip() for key in ("anchor", "mark", "witness"))
-        anchor = group_ids.get(inverse.get(alias, alias))
-        if not source or not witness or (alias and not anchor):
+        owner, mark, witness = (str(row.get(key) or "").strip() for key in ("anchor", "mark", "witness"))
+        owner = inverse.get(owner, owner)
+        anchor = group_ids.get(owner)
+        if (not source or not witness or (owner and not anchor)
+                or catalog.get(owner, {}).get("role") not in (None, "Product View")):
             issues.append({"source": token, "reason": "invalid_source_link"})
             continue
-        sid = group_ids.get(source["group_id"], "context-" + token)
+        sid = group_ids.get(source["group_id"], source["group_id"])
         if anchor == sid:
             continue
         if not anchor and (not mark or mark.lstrip("0") not in marks.get(source["page_number"], set())):
@@ -156,12 +158,23 @@ def inside(box, frame):
     return bool(a and b and b[0] <= a[0] < a[2] <= b[2] and b[1] <= a[1] < a[3] <= b[3])
 
 def source_catalog(groups):
-    return {f"S{i}":{"group_id":g["group_id"], "page_number":g["page_number"],"bbox":dict(g["bbox"]),
-                     "representation_kind":g["representation_kind"], "class":g["evidence_class"]}
-            for i,g in enumerate(groups,1) if rectangle(g.get("bbox"))}
+    catalog = {}
+    for group in groups:
+        key = group["group_id"]
+        if key in catalog or not rectangle(group.get("bbox")):
+            raise ValueError("Invalid or repeated Membership source")
+        row = {k: group[k] for k in ("group_id", "page_number", "representation_kind",
+                                     "role", "mods", "heading_scope", "detail_parent") if k in group}
+        row["bbox"] = dict(group["bbox"])
+        if group.get("core_bbox"):
+            row["core_bbox"] = dict(group["core_bbox"])
+        if "role" not in row:
+            row["class"] = group["evidence_class"]
+        catalog[key] = row
+    return catalog
 
 def is_context_plan(row):
-    return (row.get("class", row.get("evidence_class")) == "document_context"
+    return ((row.get("role") == "Document Context" or row.get("class", row.get("evidence_class")) == "document_context")
             and row.get("representation_kind") in PLAN_KINDS)
 
 
@@ -171,7 +184,7 @@ def freeze_zones(catalog, proposals, aliases, group_ids, printed_marks=None):
     sources, zones, issues = {}, [], []
     for token, source in catalog.items():
         if is_context_plan(source):
-            sid = group_ids.get(source["group_id"], f"context-{token}")
+            sid = group_ids.get(source["group_id"], source["group_id"])
             sources[sid] = {**source, "group_id": sid}
     reviewed_plans = set()
     verified = {page:{str(m["mark"]).lstrip("0") for m in marks} for page,marks in (printed_marks or {}).items()}
@@ -183,7 +196,7 @@ def freeze_zones(catalog, proposals, aliases, group_ids, printed_marks=None):
         if not source:
             issues.append({"reason":"unknown_source","source":token})
             continue
-        source_id = group_ids.get(source["group_id"], f"context-{token}")
+        source_id = group_ids.get(source["group_id"], source["group_id"])
         sources[source_id] = {**source, "group_id":source_id}
         anchor = proposal.get("anchor","")
         anchor_id = group_ids.get(inverse.get(anchor, anchor))
@@ -216,7 +229,7 @@ def freeze_zones(catalog, proposals, aliases, group_ids, printed_marks=None):
         self_anchor = anchor_id == source_id and mark_key in verified.get(source["page_number"],set())
         # A confirmed callout on a context plan may reach the later unique-owner
         # resolver. It can never introduce a physical product by itself.
-        deferred_reference = (role == "reference" and source.get("class") == "document_context"
+        deferred_reference = (role == "reference" and is_context_plan(source)
                               and mark_key in verified.get(source["page_number"], set()))
         zone = dict(source_id=source_id, mark=mark, role=role, witness=witness)
         if whole_plan_reference:

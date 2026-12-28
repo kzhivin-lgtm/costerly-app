@@ -7,7 +7,7 @@ import re
 from agents.detection_shared_sources import PLAN_KINDS, is_context_plan, rectangle
 from agents.detection_projections import near
 from agents.detection_view_coverage import overlap, area
-from agents.schemas.detection_registry_schema import derive_detection_proof_components
+from agents.schemas.detection_registry_schema import derive_detection_proof_components, requires_technical_attachment
 
 
 def number(value):
@@ -146,10 +146,7 @@ def structural_member(members, anchor, row, accepted, roles, dimensions, package
         len(same) < 2
         or same == members
         or any(
-            roles[v]
-            in {
-                "presentation_render",
-                "isometric_technical",
+            requires_technical_attachment(roles[v]) or roles[v] in {
                 "location_plan",
                 "architectural_plan",
                 "floor_plan",
@@ -492,7 +489,7 @@ def resolve_groups(
             or len(members) < 3
             or len({pages[v] for v in members}) != 1
             or any(g & members and g - members for g in members_by_group)
-            or any(roles[t] != "presentation_render" for v in members for t in owners[v] - members)
+            or any(not requires_technical_attachment(roles[t]) for v in members for t in owners[v] - members)
         ):
             continue
         page = pages[min(members)]
@@ -623,8 +620,7 @@ def resolve_groups(
     # A whole plan is a source, not a bridge. Identify all its owners before
     # proposing any links, even when the reader never grouped it with a facade.
     for page in sorted({c["page"] for c in captions.values()}):
-        local = {v for v in pages if pages[v] == page and roles[v] not in
-                 {"presentation_render", "isometric_technical"}}
+        local = {v for v in pages if pages[v] == page and not requires_technical_attachment(roles[v])}
         facades = local & captions.keys()
         numbered = conflict(facades, labels)
         # A context-only plan has no physical View ID. Only already

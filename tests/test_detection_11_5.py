@@ -127,7 +127,7 @@ def test_context_directions_are_local_and_unambiguous():
         return context_callouts(1, catalog, caps, readings, fields)
     assert hints()["calls"] == {"b": ["b"], "c": ["c"]}
     assert not context_callouts(1, catalog, caps, readings, {})
-    assert not context_callouts(1, dict(catalog, S2=catalog["S1"]), caps, readings, fields)
+    assert not context_callouts(1, dict(catalog, other={**catalog["ctx"], "group_id": "other"}), caps, readings, fields)
     for change in [dict(coordinate_basis="unlocalized"), dict(page_number=2), dict(bbox=box(50))]:
         readings[-1] = dict(fact("c", "C"), **change)
         assert not hints()

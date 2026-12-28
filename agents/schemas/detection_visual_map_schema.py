@@ -4,6 +4,8 @@ import re
 import unicodedata
 from typing import Any
 
+from agents.membership_inventory import island_order
+
 VISUAL_EVIDENCE_CLASSES = {
     "object_evidence",
     "document_context",
@@ -169,6 +171,9 @@ def normalize_detection_visual_map_group_ids(result: dict[str, Any]) -> dict[str
         if not raw_id:
             return result
         raw_ids.append(raw_id)
+    # Never reissue a Python ID, even in an invalid mixed list. Validation rejects the latter.
+    if any(key.startswith("sheet-") for key in raw_ids):
+        return result
     if len(raw_ids) != len(set(raw_ids)):
         return result
 
@@ -193,7 +198,7 @@ def validate_detection_visual_map(
     if not isinstance(groups, list):
         raise DetectionVisualMapSchemaError("visual_groups must be a list")
 
-    group_ids: set[str] = set()
+    last_island = None
     for index, group in enumerate(groups, start=1):
         required = {
             "group_id", "page_number", "location_hint", "visual_description",
@@ -205,8 +210,12 @@ def validate_detection_visual_map(
             required.add("owner_object_ids")
         if not isinstance(group, dict) or set(group) != required:
             raise DetectionVisualMapSchemaError("visual group fields do not match contract")
-        expected_id = f"view-{index:03d}"
-        if str(group["group_id"]) != expected_id:
+        island = island_order(group["group_id"], group["page_number"])
+        if island:
+            if (index > 1 and last_island is None) or (last_island and island <= last_island):
+                raise DetectionVisualMapSchemaError("island IDs must be unique and ordered")
+            last_island = island
+        elif last_island or group["group_id"] != f"view-{index:03d}":
             raise DetectionVisualMapSchemaError("visual group IDs must be ordered")
         if (
             not isinstance(group["page_number"], int)
@@ -233,5 +242,4 @@ def validate_detection_visual_map(
             )
         ):
             raise DetectionVisualMapSchemaError("visual group is invalid")
-        group_ids.add(expected_id)
     return result

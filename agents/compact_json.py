@@ -55,7 +55,9 @@ def layout(schema, *, nested=False):
         section = not nested and field.get("type") in ("array", "object")
         key = name if section or len(name) <= 1 else next(letters, name)
         aliases[name] = key
-        props[key] = _describe(child, name) if key != name else child
+        # A view-only model citation is expanded into the existing internal evidence ledger.
+        view_only = name == "source_fact_ids" and child.get("description") == "view_ids"
+        props[key] = _describe(child, name) if key != name and not view_only else child
         inverse[key] = (name, decode)
     result = {**schema, "properties": props}
     if "required" in schema:

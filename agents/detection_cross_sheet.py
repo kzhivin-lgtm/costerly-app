@@ -64,7 +64,7 @@ def cross_sheet_pairs(inventory, groups):
 def add_authored_pairs(pairs, readings, groups, aliases):
     """A unique pair of explicitly item-marked view captions can bridge any page distance."""
     import re
-    from agents.detection_view_text import _MARKED_VIEW
+    from agents.membership_ocr import MARKED_VIEW
 
     marks = defaultdict(set)
     pages = {group["group_id"]:group["page_number"] for group in groups}
@@ -74,7 +74,7 @@ def add_authored_pairs(pairs, readings, groups, aliases):
         if view not in pages or fact.get("coordinate_basis") == "unlocalized":
             continue
         text = fact["text"].strip()
-        if len(text)>100 or not _MARKED_VIEW.search(text):
+        if len(text)>100 or not MARKED_VIEW.match(text):
             continue
         tokens = re.findall(r"\[\s*(\d+[A-Za-z]?)\s*\]|(?:item|unit|פריט)\s*[-#:]?\s*(\d+[A-Za-z]?)\b", text, re.I)
         if len(tokens)==1:

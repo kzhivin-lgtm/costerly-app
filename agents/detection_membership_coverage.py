@@ -7,6 +7,7 @@ from copy import deepcopy
 import json
 
 from agents.detection_local_context import local_lines
+from agents.schemas.detection_registry_schema import requires_technical_attachment
 
 FIELDS = ("standalone_view_ids", "uncertain_view_ids")
 PENDING = {"missing", "uncertain", "conflict", "unsupported"}
@@ -30,7 +31,7 @@ def add_contract(request, ids):
 def classify(views, canonical, components, payload):
     """Actual ownership takes precedence. A rejected proposal cannot close a gap."""
     owned = {v for group in components if len(group) > 1 for v in group}
-    ids = {v for v, (_, role) in views.items() if role != "presentation_render"}
+    ids = {v for v, (_, role) in views.items() if not requires_technical_attachment(role)}
     counts = []
     invalid = 0
     for field in FIELDS:

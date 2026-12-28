@@ -128,16 +128,14 @@ def _visual_registry_response_sequence(payload,*,pages=1,scale=True):
         grouped.setdefault(v["page_number"],[]).append(card(kind,b=valid(v["core_bbox"]),bbox=list(valid(v["bbox"]))))
     sheets=[sheet(*grouped.get(i,[]),p=i) for i in range(1,max(pages,max(grouped,default=1))+1)]
     ids=issue_ids(sheets)
-    aliases={}
-    i=0
+    issued={}
     for key,u in ids.items():
         if u["role"]=="Product View" or u["t"]=="render":
-            i+=1
             match=next(v for v in views if list(valid(v["core_bbox"]))==u["core_bbox"] and v["page_number"]==u["p"])
-            aliases[match["group_id"]]=f"V7-{i:03d}"
+            issued[match["group_id"]]=key
     reply=json.dumps({"object_hypotheses":proposal["object_hypotheses"],"presentation_render_decisions":[]})
-    for k,val in aliases.items():
-        reply=reply.replace(json.dumps(k),json.dumps(val)).replace("registry_view:"+k,"registry_view:"+val)
+    for k,val in issued.items():
+        reply=reply.replace(json.dumps(k),json.dumps(val)).replace("registry_view:"+k,val)
     return [json.dumps(dict(sheets={f"p{s['p']}":{k:v for k,v in s.items() if k!='p'} for s in sheets},**({"dimension_unit":"unknown"} if scale else {}))),reply]
 
 
@@ -968,7 +966,8 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     reference = props["object_hypotheses"]["items"]["properties"]["evidence"]["items"]["properties"]["source_fact_ids"]["items"]
     assert issued <= set(reference["enum"])
     view_ids = props['object_hypotheses']['items']['properties']['group_ids']['items']['enum']
-    assert {f'registry_view:{view_id}' for view_id in view_ids} <= set(reference['enum'])
+    assert set(view_ids) <= set(reference["enum"])
+    assert not any(ref.startswith("registry_view:") for ref in reference["enum"])
     assert len([value for value in reference["enum"] if value.startswith("SF")]) == source_count
     validate("SF00086", reference)
     validate(f"SF{source_count:05d}", reference)
@@ -1125,7 +1124,7 @@ def test_visual_registry_materializes_view_package_from_immutable_source_fact():
         "top_left_x": 0, "top_left_y": 0,
         "bottom_right_x": 50, "bottom_right_y": 50,
     }
-    assert registry["objects"][0]["visual_group_ids"] == ["view-001"]
+    assert registry["objects"][0]["visual_group_ids"] == ["sheet-1-view-1"]
 
 
 def test_visual_registry_retains_visual_island_without_source_text():
@@ -1172,9 +1171,9 @@ def test_visual_registry_retains_visual_island_without_source_text():
         )
 
     raw_usage = usage["raw_usage"]
-    assert [item["visual_group_id"] for item in raw_usage["view_evidence_packages"]] == ["view-001", "view-002"]
+    assert [item["visual_group_id"] for item in raw_usage["view_evidence_packages"]] == ["sheet-1-view-1", "sheet-1-view-2"]
     assert raw_usage["discarded_empty_evidence_visual_groups"] == []
-    assert registry["objects"][0]["visual_group_ids"] == ["view-001"]
+    assert registry["objects"][0]["visual_group_ids"] == ["sheet-1-view-1"]
 
 
 def test_integrated_visual_registry_uses_two_literal_overall_dimensions_to_merge():
@@ -1231,18 +1230,18 @@ def test_integrated_visual_registry_uses_two_literal_overall_dimensions_to_merge
         )
 
     assert [group["group_id"] for group in visual_map["visual_groups"]] == [
-        "view-001", "view-002",
+        "sheet-1-view-1", "sheet-1-view-2",
     ]
     # V4.54 dimensions are supporting facts only. They cannot merge packages.
     assert [item["visual_group_ids"] for item in registry["objects"]] == [
-        ["view-001"], ["view-002"],
+        ["sheet-1-view-1"], ["sheet-1-view-2"],
     ]
     assert usage["raw_usage"]["accepted_merge_edges"] == []
     assert usage["raw_usage"]["dimension_inventory_valid"] is True
     assert usage["raw_usage"]["dimension_inventory_group_count"] == 2
     assert usage["raw_usage"]["proof_graph_components"] == [
-        {"canonical_anchor_group_id": "view-001", "visual_group_ids": ["view-001"]},
-        {"canonical_anchor_group_id": "view-002", "visual_group_ids": ["view-002"]},
+        {"canonical_anchor_group_id": "sheet-1-view-1", "visual_group_ids": ["sheet-1-view-1"]},
+        {"canonical_anchor_group_id": "sheet-1-view-2", "visual_group_ids": ["sheet-1-view-2"]},
     ]
 
 
@@ -1289,7 +1288,7 @@ def test_integrated_visual_registry_keeps_upload_actionable_when_dimension_index
         )
 
     assert [item["visual_group_ids"] for item in registry["objects"]] == [
-        ["view-001"], ["view-002"],
+        ["sheet-1-view-1"], ["sheet-1-view-2"],
     ]
     assert usage["raw_usage"]["dimension_inventory_valid"] is True
     assert usage["raw_usage"]["dimension_inventory_error"] is None
@@ -1340,7 +1339,7 @@ def test_integrated_visual_registry_keeps_title_code_as_label_but_not_graph_edge
         "N57", "N57", "N57", "N57",
     ]
     assert [item["visual_group_ids"] for item in registry["objects"]] == [
-        ["view-001"], ["view-002"], ["view-003"], ["view-004"],
+        ["sheet-1-view-1"], ["sheet-1-view-2"], ["sheet-1-view-3"], ["sheet-1-view-4"],
     ]
     assert usage["raw_usage"]["reference_link_count"] == 0
     assert usage["raw_usage"]["dimension_graph_audit"]["page_drawing_codes"] == {"1": "N57"}
@@ -1417,7 +1416,7 @@ def test_integrated_visual_registry_keeps_unproved_group_as_review_fallback():
             page_images=[image()], regions=[], ocr_package=None,
         )
     assert [item["visual_group_ids"] for item in registry["objects"]] == [
-        ["view-001"], ["view-002"],
+        ["sheet-1-view-1"], ["sheet-1-view-2"],
     ]
     assert [item["transport_label"] for item in registry["objects"]] == [
         "Unlabelled", "Unlabelled",
@@ -1426,7 +1425,7 @@ def test_integrated_visual_registry_keeps_unproved_group_as_review_fallback():
         "object-001", "object-002",
     ]
     assert usage["raw_usage"]["registry_metadata_audit"]["fallback_component_anchor_group_ids"] == [
-        "view-001", "view-002",
+        "sheet-1-view-1", "sheet-1-view-2",
     ]
 
 
@@ -1510,7 +1509,7 @@ def test_integrated_visual_registry_excludes_non_object_pages_from_estimation_ev
             page_images=[image((2400,1800)), image((2400,1800))], regions=[], ocr_package=None,
         )
 
-    assert registry["objects"][0]["visual_group_ids"] == ["view-001"]
+    assert registry["objects"][0]["visual_group_ids"] == ["sheet-2-view-1"]
     assert registry["objects"][0]["estimation_evidence_pages"] == [2]
 
 
@@ -1571,11 +1570,11 @@ def test_integrated_visual_registry_discards_document_context_before_pair_ledger
         )
 
     assert [group["page_number"] for group in visual_map["visual_groups"]] == [2]
-    assert registry["objects"][0]["visual_group_ids"] == ["view-001"]
+    assert registry["objects"][0]["visual_group_ids"] == ["sheet-2-view-1"]
     assert usage["raw_usage"]["classification_decisions"][0] == {
         "group_id": "sheet-1-view-1",
         "page_number": 1,
-        "evidence_class": "document_context",
+        "role": "Document Context",
         "representation_kind": "floor_plan",
         "classification_reason": "Document Context / floor_plan",
     }
@@ -1614,7 +1613,7 @@ def test_integrated_visual_registry_accepts_document_only_upload_without_object_
 
     assert visual_map == {"visual_groups": []}
     assert registry == {"objects": []}
-    assert usage["raw_usage"]["classification_decisions"][0]["evidence_class"] == "document_context"
+    assert usage["raw_usage"]["classification_decisions"][0]["role"] == "Document Context"
 
 
 def test_integrated_visual_registry_reconciles_missing_object_on_only_page():
@@ -1670,12 +1669,12 @@ def test_integrated_visual_registry_reconciles_missing_object_on_only_page():
     assert usage["raw_usage"]["graph_page_coverage_supplements"] == [{
         "page_number": 1,
         "object_id": "object-001",
-        "visual_group_id": "view-001",
+        "visual_group_id": "sheet-1-view-1",
         "source": "component_group",
     }, {
         "page_number": 1,
         "object_id": "object-002",
-        "visual_group_id": "view-002",
+        "visual_group_id": "sheet-1-view-2",
         "source": "component_group",
     }]
 
@@ -1808,7 +1807,7 @@ def test_integrated_visual_registry_allows_one_physical_page_for_multiple_compon
     audit = usage["raw_usage"]["registry_decision_audit"]
     ids = {group["group_id"] for group in audit["visual_groups"]}
     assert ids == {"sheet-1-view-1","sheet-1-view-2"}
-    assert {c["group_id"] for c in audit["classifications"] if c["evidence_class"]=="object_evidence"} == ids
+    assert {c["group_id"] for c in audit["classifications"] if c["role"]=="Product View"} == ids
     assert [r["core_bbox"] for r in audit["visual_groups"]] == [r["core_bbox"] for r in _visual_registry_payload(payload)["visual_groups"]]
 
 
@@ -2452,13 +2451,13 @@ def test_membership_compares_every_same_sheet_pair_independently_of_grouping():
     queue=report["dimension_graph_audit"]["v6_67_review_same_page_queue"]
     pairs=[(r["group_id_a"],r["group_id_b"]) for r in queue["required_same_page_pairs"]]
     assert len(pairs)==queue["required_same_page_pair_count"]==3
-    assert set(pairs)==set(combinations(sorted(report["membership_view_labels"]),2))
+    assert set(pairs)==set(combinations(sorted(report["issued_view_ids"]),2))
 
 
 def test_isometric_membership_uses_primary_attachment_without_extra_requests():
     calls,registry,report=_run_island_membership(["front_elevation","technical_3d"])
     assert len(calls)==2
-    assert len(report["membership_view_labels"])==2
+    assert len(report["issued_view_ids"])==2
     assert "presentation_render_decisions" not in calls[-1]
     assert len(registry["objects"])==2
     assert report["excluded_presentation_render_group_ids"]==[]
@@ -2469,5 +2468,5 @@ def test_presentation_render_without_technical_match_never_creates_registry_obje
     calls,registry,report=_run_island_membership([kind])
     assert len(calls)==2
     assert registry["objects"]==[]
-    assert report["excluded_presentation_render_group_ids"]==["view-001"]
+    assert report["excluded_presentation_render_group_ids"]==["sheet-1-view-1"]
     assert report["island_verification"]["islands"]["sheet-1-view-1"]["role"]=="Supporting Evidence"

@@ -3,6 +3,8 @@ from agents.detection_version import DETECTION_1117
 from copy import deepcopy
 import re
 
+from agents.membership_inventory import is_membership_view
+from agents.schemas.detection_registry_schema import requires_technical_attachment
 from agents.detection_view_text import ANNOTATION_MEMBERSHIP_INSTRUCTION
 
 # Only the technical decision belongs here. Annotation and render ownership follow separately.
@@ -31,7 +33,7 @@ continuous depiction wrongly split into boxes is a boundary issue.
 For a visual observation list the exact View IDs for both endpoints and
 for any third structural witness. The runtime forms the visual source
 reference from the View ID and assigns its standard evidence strength.
-Use printed OCR IDs only when the cited text itself supports the connection.
+When printed text supports the connection, quote it in the observation.
 Copy the exact ID without display brackets or following text. Never guess or substitute an ID.
 Cite every view supported by a group observation. If a separate view only
 explains the connection, keep it out of group_ids. Include the witness in
@@ -51,10 +53,9 @@ geometry, dimensions and construction. Check supported cross-page relations.
 For a proposed group, check each new view against every member and the
 whole construction. A missing dimension is neutral. Different axes can
 explain different lengths. Cite explicit_document_relation only with
-two distinct localized caption fact IDs showing the same printed product number,
-one per view. A distinctive visual fact can be corroborated by
-independent runtime measurements. For source_fact_ids copy only issued technical view IDs,
-their registry_view:<ID> references or localized fact IDs in the inventory. S rectangles,
+two distinct localized captions showing the same printed product number,
+one per view. Cite both view IDs and quote the shared number in the observation. A distinctive visual fact can be corroborated by
+independent runtime measurements. For view_ids copy only the exact technical view IDs in the inventory. Coordinates,
 X/Q pairs, item numbers, context-only readings and dimension values cannot be cited as proof IDs.
 Record the strongest facts you can see."""
 else:
@@ -80,7 +81,7 @@ continuous depiction wrongly split into boxes is a boundary issue.
 For a visual observation list the exact View IDs for both endpoints and
 for any third structural witness. The runtime forms the visual source
 reference from the View ID and assigns its standard evidence strength.
-Use printed OCR IDs only when the cited text itself supports the connection.
+When printed text supports the connection, quote it in the observation.
 Copy the exact ID without display brackets or following text. Never guess or substitute an ID.
 Cite every view supported by a group observation. If a separate view only
 explains the connection, keep it out of group_ids. Include the witness in
@@ -100,15 +101,14 @@ geometry, dimensions and construction. Check supported cross-page relations.
 For a proposed group, check each new view against every member and the
 whole construction. A missing dimension is neutral. Different axes can
 explain different lengths. Cite explicit_document_relation only with
-two distinct localized caption fact IDs showing the same printed product number,
-one per view. A distinctive visual fact can be corroborated by
-independent runtime measurements. For source_fact_ids copy only issued technical view IDs,
-their registry_view:<ID> references or localized fact IDs in the inventory. S rectangles,
+two distinct localized captions showing the same printed product number,
+one per view. Cite both view IDs and quote the shared number in the observation. A distinctive visual fact can be corroborated by
+independent runtime measurements. For view_ids copy only the exact technical view IDs in the inventory. Coordinates,
 X/Q pairs, item numbers, context-only readings and dimension values cannot be cited as proof IDs.
 Record the strongest facts you can see."""
 
 TASK = """Your only output task is technical item membership across the entire inventory.
-Compare technical projections on each page first, then check supported links across pages. A page can contain several items. Account for every technical view in your analysis. Report only supported groups, including groups that span pages. A shared plan can locate multiple items without making them one. Annotations and source rectangles remain context. They do not require assignments in this pass."""
+Compare technical projections on each page first, then check supported links across pages. A page can contain several items. Account for every technical view in your analysis. Report only supported groups, including groups that span pages. A shared plan can locate multiple items without making them one. Use the exact island ID on each image and inventory row. Only Product View islands can start items. Supporting Evidence and Document Context cannot start items."""
 
 
 def local_conflicts(rows, expected, mapping):
@@ -280,8 +280,30 @@ def localize(payload, *, view_pages, facts, canonical=None, labels=None, caption
     return issues
 
 
-def validate_document_claims(payload, labels, captions):
+def _caption_refs(a, b, labels, captions, sources, observation):
+    """Recover only an unambiguous pair of printed captions for a quoted mark."""
+    if a == b or a not in labels or labels[a] != labels.get(b):
+        return []
+    mark = labels[a][-1]
+    if not mark or not re.search(r"(?<!\d)0*" + re.escape(mark) + r"(?!\d)", observation):
+        return []
+    refs = []
+    for uid in (a, b):
+        cap = captions.get(uid, {})
+        ref = cap.get("fact_id")
+        fact = sources.get(ref)
+        if (not fact or not fact.get("bbox") or fact.get("coordinate_basis") == "unlocalized"
+                or fact.get("page_number") != cap.get("page") or fact.get("text") != cap.get("text")
+                or set(fact.get("island_ids", ())) != {uid}
+                or fact.get("visual_group_id") not in (None, "", uid)):
+            return []
+        refs.append(ref)
+    return refs
+
+
+def validate_document_claims(payload, labels, captions, *, readings=None):
     """Only give direct strength to two grounded, distinct captions for the same item."""
+    sources = {r["fact_id"]: r for r in readings or ()}
     issues = []
     kept = []
     for group in payload["object_hypotheses"]:
@@ -290,6 +312,9 @@ def validate_document_claims(payload, labels, captions):
             if row.get("evidence_type") == "explicit_document_relation":
                 a, b = row["group_id_a"], row["group_id_b"]
                 caps = [captions.get(v, {}) for v in (a, b)]
+                if readings is not None:
+                    refs = _caption_refs(a, b, labels, captions, sources, row.get("observation", ""))
+                    row = dict(row, source_fact_ids=refs)
                 if (a not in labels or labels[a] != labels.get(b)
                         or len({c.get("label") for c in caps}) != 2
                         or len({c.get("fact_id") for c in caps}) != 2
@@ -326,8 +351,8 @@ def corroborating_marks(accepted, groups, marks):
                 kinds & {"plan_view", "section", "technical_drawing"}):
             continue
         # A sheet-wide mark cannot disambiguate several independent elevations.
-        if sum(g["page_number"] == page and g["representation_kind"] not in
-               {"presentation_render", "isometric_technical"} for g in by_id.values()) != 2:
+        if sum(g["page_number"] == page and not requires_technical_attachment(g["representation_kind"])
+               for g in by_id.values()) != 2:
             continue
         refs = [labels[0].get(k) for k in ("label_ref", "value_ref")]
         if not all(refs) or len(set(refs)) != 2 or set(refs).intersection(fact["source_fact_ids"]):
@@ -347,7 +372,7 @@ def targeted_questions(questions, usage, views, canonical):
     marks = usage.get("cross_sheet_review", {}).get("printed_item_marks", {})
     scores = {frozenset((r["group_id_a"], r["group_id_b"])): r.get("dimension_similarity_score", 0)
               for r in usage["dimension_graph_audit"]["dimension_similarity_candidates"]}
-    counts = Counter(p for p, role in views.values() if role not in {"presentation_render", "isometric_technical"})
+    counts = Counter(p for p, role in views.values() if not requires_technical_attachment(role))
     from agents.detection_group_evidence import caption_questions
     missed = caption_questions(usage)
     selected, deferred = {}, []
@@ -391,7 +416,7 @@ def ownership_request(request, *, sources, marks, annotations, views, caption_pa
     from agents.detection_view_text import annotation_review_schema
 
     fields = request["output_config"]["format"]["schema"]["properties"]
-    counts = Counter(v["page_number"] for v in views if v["evidence_class"] == "object_evidence")
+    counts = Counter(v["page_number"] for v in views if is_membership_view(v))
     pages = {row["page_number"] for row in sources.values()
              if is_context_plan(row) or (row["representation_kind"] in {"plan_view", "floor_plan"}
                                          and counts[row["page_number"]] > 1)}

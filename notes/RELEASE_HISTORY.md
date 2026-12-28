@@ -5,6 +5,16 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 14.4 · 28 December 2026 · staging
+
+[Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)
+
+- Carry the issued island ID, Type, Role and full BBox crops into Membership preparation. Keep each selected OCR literal, its position and source mapping. Send values and cite technical island IDs. Ground printed product relationships in Python.
+- Keep selective Page Context. Include one overview per eligible sheet and retain reference plan crops. Keep the global primary comparison within the actual provider limits.
+- Keep the original OCR tables and repeated text. Neither experimental compression nor changing the overview selection demonstrated stable grouping gains. Labor stays at 14.3.
+
+[Verified locally] The integrated no-SF requests matched the measured Membership inputs for Floor 06 and TV Unit. Six saved replies reproduced the same groups. The previous live 14.3 reference is Floor 06 8ad241df. TV Unit only has a local 14.3 replay and an earlier 14.1 live control. Fresh end-to-end Membership and timing comparisons remain pending.
+
 ## Detection 14.3 · 28 December 2026 · staging
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)

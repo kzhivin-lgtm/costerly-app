@@ -1,6 +1,7 @@
 """One bounded group question for a technical split left after ordinary Membership."""
 from observability import model_calls
 from agents.detection_version import DETECTION_1117
+from agents.schemas.detection_registry_schema import requires_technical_attachment
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
@@ -63,7 +64,7 @@ def schema(ids, views=None):
 def select(usage, views, canonical):
     shared = {z["source_id"] for z in (usage.get("source_zones") or {}).get("zones", [])}
     pages = {canonical[v]: p for v, (p, role) in views.items()
-             if role != "presentation_render" and v in canonical and canonical[v] not in shared}
+             if not requires_technical_attachment(role) and v in canonical and canonical[v] not in shared}
     owners = {}
     for row in usage["proof_graph_components"]:
         group = frozenset(pages.keys() & row["visual_group_ids"])

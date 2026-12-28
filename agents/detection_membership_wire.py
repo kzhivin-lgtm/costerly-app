@@ -3,6 +3,24 @@
 from copy import deepcopy
 
 
+# Direct Claude API only. Do not apply one model's limits to a different model.
+# https://platform.claude.com/docs/en/models/haiku-5-5/overview
+# https://platform.claude.com/docs/en/build-with-claude/vision
+def check_membership_capacity(model, *, images=0, input_tokens=None, output_tokens=0, body_bytes=None):
+    """Retain all evidence. Report a known provider overflow before generation."""
+    if model != "claude-haiku-5-5":
+        return
+    if images > 600:
+        raise ValueError(f"Membership has {images} images. {model} accepts up to 600 per request.")
+    if input_tokens is not None and input_tokens + output_tokens > 1_000_000:
+        raise ValueError(
+            f"Membership needs {input_tokens} input and {output_tokens} reserved output tokens. "
+            f"The {model} context window is 1000000 tokens."
+        )
+    if body_bytes is not None and body_bytes > 128 * 1024 * 1024:
+        raise ValueError(f"Membership request is {body_bytes} bytes. The Claude API limit is 128 MB.")
+
+
 def compact_membership_reference_enums(schema):
     """Return a wire schema and the exact allowed IDs for each relaxed field."""
     wire = deepcopy(schema)

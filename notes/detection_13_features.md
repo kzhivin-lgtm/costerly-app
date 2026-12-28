@@ -1,12 +1,10 @@
-# Detection feature catalog · 14.3
+# Detection feature catalog · 14.4
 
-**Staging release** · 28 December 2026 · based on Detection 14.2
-
-The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. This catalog describes the behavior behind those revisions through the end of OCR rereading. The [release history](RELEASE_HISTORY.md) records outcomes. A feature can exist and still make mistakes.
+The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. Membership coverage includes 6.1 to 6.4 and the capacity check in 6.7. The [release history](RELEASE_HISTORY.md) records published outcomes.
 
 **Execution order**
 
-Preparation → primary OCR and reconciliation → Discovery → Island Verification → Python IDs → Island Classification → final inventory → OCR rereading → Membership.
+Preparation → primary OCR and reconciliation → Discovery → Island Verification → Python IDs → Island Classification → final inventory → OCR rereading → Membership Island Inventory → Island Images → Island OCR & Dimensions → Page Context → Membership request capacity.
 
 Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code first assigns IDs in 3.8, then 3.9 refines the types and 3.8 finishes the handoff.
 
@@ -20,7 +18,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.20
+### 1.1 Intake · 1.21
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -71,7 +69,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [ocr_rendering.py](../agents/ocr_rendering.py)
 
-### 2.2 Mistral · 1.4
+### 2.2 Mistral · 1.5
 
 - Request page text, headers, footers, HTML tables, graphic regions and block confidence. Ask for literal text and local pixel boxes inside extracted images, including an option for an unknown box.
 - Keep the annotation schema on delivery retries. Record missing, empty, malformed and populated annotations separately. Validate the positions of individual labels.
@@ -142,7 +140,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 3. Discovery and Island Classification
 
-### 3.1 Discovery entry · 1.9
+### 3.1 Discovery entry · 1.13
 
 - Use a single Haiku route for Discovery, Island Verification and Island Classification. Preserve the verified inventory for reuse within the run.
 - Keep document grouping, order quantities and construction analysis outside Discovery.
@@ -184,7 +182,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_envelopes.py](../agents/island_envelopes.py)
 
-### 3.6 Type and role · 1.10
+### 3.6 Type and role · 1.11
 
 - Map one of 23 types to a role in Python. `detail` and `reference` are optional modifiers. They keep the underlying type and make a product view supporting evidence.
 - Product View can represent a product. Supporting Evidence supplements a view. Document Context can apply to more than one view. Unknown islands remain in the inventory.
@@ -194,18 +192,18 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.7 Discovery contract · 1.6
+### 3.7 Discovery contract · 1.7
 
 - Bind one response to each requested `pN`. Store the page number and the `islands` and `excluded` lists. Each island requires `t`, `core_bbox` and `bbox`. Only `mods` is optional on the island.
 - An exclusion has `region_id` and `why`. Ask for `dimension_unit` only when needed, using `mm`, `cm`, `m` or `unknown`. Keep the prompt and schema under version control.
 
 [island_discovery.json](../agents/schemas/island_discovery.json)
 
-### 3.8 Island IDs and handoff · 1.5
+### 3.8 Island IDs and handoff · 1.8
 
 - After verification Python orders the islands on each page and assigns permanent run IDs such as `sheet-3-view-2`. Only Python binds them to model replies.
 - Include readings whose center lies in the outer box. Track partial intersections separately, retain shared evidence and index intersecting graphics and line segments.
-- Keep page and group heading scope when supported. Retain all three roles in the inventory. A compatibility projection translates types and roles for the current Membership input.
+- Keep page and group heading scope when supported. Pass each island's original Type, Role and modifiers to Membership with the issued ID.
 
 [island_inventory.py](../agents/island_inventory.py)
 
@@ -295,10 +293,60 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [ocr_comparison.py](../agents/ocr_comparison.py) · [ocr_dimension_chain.py](../agents/ocr_dimension_chain.py)
 
-### 5.4 Reread results · 1.6
+### 5.4 Reread results · 1.8
 
 - Keep coincident source observations in the audit. Rejecting one reading by PDF intervals must preserve a confirmed reading with the same value and position.
 - Compare local observations and record `confirmed`, `disputed` or `unlocated`. Keep the basis of each decision and the rejected variants for diagnostics.
 - Pass supported measurements onward, exclude rejected alternatives and keep unresolved cases visible in the audit. A successful request alone does not confirm a value.
 
 [ocr_reread.py](../agents/ocr_reread.py)
+
+## 6. Membership Input Preparation
+
+### 6.1 Island Inventory · 1.3
+
+- Reuse the ID issued in 3.8 for every island. Keep it on image labels, OCR references, source and owner links, pair endpoints and replies. Retained Registry views keep their original IDs even when the sequence has gaps.
+- Check every ID, page, Type, Role, modifier and both source boxes against the verified inventory after OCR rereading. Reject missing or duplicated islands and inconsistent handoffs before requesting Membership.
+- Pass the complete inventory to Membership and to Ownership when requested. Keep `unknown`, `detail`, `reference` and heading scope. Include `detail_parent` only for a detail with an established, different island ID in the same inventory.
+- Keep BBox and CoreBBox in source pixels in Python. Supply BBox in the overview frame when available and give its dimensions. Keep full island labels within the page edges.
+- Keep Product View, Supporting Evidence and Document Context distinct. Only Product View can start a technical group. A non-reference render or photograph remains Supporting Evidence even when selected for attachment review.
+- Give 6.2 and 6.3 the complete inventory. Keep eligibility for primary image attachment separate from Role and OCR coverage.
+
+[membership_inventory.py](../agents/membership_inventory.py) · [detection_shared_sources.py](../agents/detection_shared_sources.py) · [handoff checks](../tests/test_membership_inventory.py)
+
+### 6.2 Island Images · 1.2
+
+- Crop the entire BBox for each issued ID, across all three roles. Keep overlapping content in each crop. Leave CoreBBox and page coordinates intact. Do not add margins, draw labels over pixels or enlarge small crops.
+- Reuse the full oriented OCR page at the inventory dimensions. Keep references to its compressed bytes through reread cleanup. If unavailable, convert the BBox to the oriented review raster and round outward. Record which raster and pixel window were used.
+- Decode each source page once per inventory and reuse the images during Membership recompilation. Use Fixed 1536 with Lanczos for the long edge of larger crops.
+- Reuse prepared images for eligible views, attachments and reference plans. Count each attached image once. Keep the selection of island crops independent of page overview selection.
+
+[membership_images.py](../agents/membership_images.py) · [image checks](../tests/test_membership_images.py)
+
+### 6.3 Island OCR & Dimensions · 1.1
+
+- Retain each selected 5.4 source ID, literal, page and location in Python. Pass the full text to Membership and Ownership without per-view, character or annotation cutoffs. Rejected OCR alternatives stay out.
+- Include each reading in the scope of every same-page BBox containing its center and at least half its area. Shared scopes remain ambiguous. Keep other readings at page level and flag unlocated text as context only. No object assignment follows from containment.
+- Separate candidate dimensions, labels and marks, material and technical information, and other text. Treat schedules and specification tables with manufacturing instructions as useful notes.
+- Share a literal only for an exact match on page, scope, category, position and text. Keep each source ID and its position in Python. Send ordered arrays of values to Membership and Ownership. Preserve repeated values at distinct locations.
+- Ask primary Membership for technical island IDs in the evidence field. For printed relationships, check the quoted mark and restore two separate local caption references only when the matching item mark and both caption owners are unambiguous.
+- Report ordered dimension chains as values with scope and axis only when their selected members can be located uniquely. Show the literal and pixel region for captions and unambiguous leader hints. Leave ambiguous hints out without dropping the underlying readings.
+
+[membership_ocr.py](../agents/membership_ocr.py) · [drawing text](../agents/detection_view_text.py) · [handoff checks](../tests/test_membership_ocr.py)
+
+### 6.4 Page Context · 1.0
+
+- Include one full-page overview for each sheet with at least one Product View or an eligible non-reference render or photograph. A reference plan can still supply its own crop without triggering a page overview.
+- Render the oriented page at up to 1024 pixels on the long side. Overlay the original Python island IDs and their BBoxes once. Keep ordered page context next to its crops, and preserve the global inventory.
+- Express inventory BBoxes in the actual overview frame when available. Retain source pixel coordinates and page dimensions for sheets without an overview. Preserve the original boxes in Python.
+
+[Page rendering](../agents/anthropic_adapter.py) · [Eligibility](../agents/membership_inventory.py) · [Coordinate transforms](../agents/detection_coordinates.py) · [Checks](../tests/test_membership_images.py)
+
+### 6.7 Input Volume & Request Planning · 1.0
+
+- Keep all selected island crops, reference plans, page overviews and evidence in the same primary Membership request. Discovery batches do not partition the comparison. Separate Ownership and existing targeted reviews retain their own calls.
+- Check the selected image count against the direct Haiku 5.5 limit of 600. Report an overflow before generation without stripping the overview layer.
+- After multi-call Discovery, use the existing token count for the prepared primary request. Reserve the actual output allowance within the 1M context window, including a larger allowance on a truncation retry. An unavailable count stays unknown. The API enforces the final limits.
+- Measure the serialized Membership request size when computing its existing hash. Reject known overflows of the direct API body limit before streaming. Record the size and the selected input counts for diagnostics.
+
+[Membership wire format](../agents/detection_membership_wire.py) · [request construction](../agents/anthropic_adapter.py) · [capacity checks](../tests/test_membership_capacity.py)

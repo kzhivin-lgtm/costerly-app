@@ -2649,9 +2649,13 @@ five windows explain the other ten windows. Do not add these savings to
 earlier individual estimates. This is one development drawing.
 Evidence in benchmarks/detection/floor-06/cbd6eec1/reconciliation-2-8.csv.
 
-**P1, active design, Membership input and document structure.** The owner
-resumed discussion on 28 Dec 2026 after accepting Detection 14.3 through
-rereading. The 27 Dec experiments used 13.4.9. No runtime change approved.
+**P1, active plan, 6. Membership Input Preparation.** The owner approved
+the direction for 6.1 through 6.7 after accepting Detection 14.3 through
+OCR rereading. The 27 Dec experiments used 13.4.9. The block 6 design
+and experiments are approved. The owner accepted 6.1 and Fixed 1536 for
+6.2. Local 6.3 preparation and the capacity portion of 6.7 have been
+verified. 6.4 to 6.6, the remaining 6.7 work and live Membership results
+are pending. Staging remains on 14.3.
 Pass Product View, Supporting Evidence and Document Context through to
 Membership. Preserve the original type, including unknown. Keep detail_parent as an optional reference
 to the identified parent island and include its Python-issued ID when known.
@@ -2675,22 +2679,223 @@ Package against item ownership, not just item counts. On Floor 06 `cbd6eec1` all
 attached presentation images. The multilingual early return skipped the
 technical follow-ups. Check that text language cannot bypass validation.
 
-**P1, pending, repeated Document Context in the Membership input.** Owner
+[Verified 14.3 input audit, 8ad241df] The owner requested the current
+Membership input and a proposed downstream map. The 14.3 manifest ends
+at 5.4. The approved block 6 plan below describes future behavior.
+Of 92 islands, the primary call used 42 technical crops, eight
+presentation crops excluded from technical grouping, one reference plan
+and 12 page overviews. All 12 sections were projected to document_context.
+Sheet 15 had source rows only, including two sections and a detail.
+Local reconstruction matched prompt and schema hashes, 38,450 inventory
+characters and crop geometry. JPEG totals differed by 83 bytes.
+The six-fact cutoff omitted the printed 405 on sheet 5 from the local
+view line despite its presence in the dimension inventory. The 16,000
+character supplement ran out inside the sheet 3 stamp. Check per-island
+coverage and local dimensions, including late sheets, before optimizing
+the transport. See the private 92-row export under
+benchmarks/detection/floor-06/8ad241df/membership-input-92.txt.
+
+[Owner-approved scope, proposed execution order] Freeze the Floor 06
+8ad241df inventory and post-reread evidence. Use TV Unit as a small
+control, distinguishing local 14.3 replay from the live 14.1 run.
+Prepare a complete local reference first. Separate upstream errors
+from evidence lost at the boundary and later grouping mistakes.
+
+- 6.1 Island Inventory, completed and accepted locally. Replaced
+  image and source aliases and the two-class handoff with the original
+  Python-issued ID, Type and Role. Checked every island in primary and
+  Ownership requests. Floor 06 `8ad241df` (14.3) kept 92 unique IDs
+  and 42 / 29 / 21 roles. TV Unit `81b35109` (14.1 input) kept 13
+  and 3 / 7 / 3. Both boxes, modifiers and all 12 sections survived.
+  No parent was inferred for the three details. Of the 92 and 13 islands,
+  51 and 4 had individual images including the floor plan. Retained
+  Registry views and the shared plan link kept the same IDs on synthetic
+  replies. See `membership-inventory-6.1.json` in the respective local
+  benchmark folders. No provider or grouping quality result, no deployment.
+- 6.2 Island Images, completed and accepted locally. All 92
+  Floor 06 and 13 TV Unit IDs have a complete BBox crop, including the
+  12 Floor sections and all six sheet 15 islands. Both boxes, orientations
+  and three roles were preserved. Replay with synthetic replies matched
+  the 6.1 primary image selections (51 and 4) and the prepared JPEG bytes.
+  The full sets are ready for the separate 6.4 and 6.7 experiments.
+  - Keep the original OCR raster until cropping. On Floor 06 a review-only
+    raster gave 109/162 anchored digit matches with adaptive sizing. The
+    original gave 162/162. No second render or new OCR request in the app.
+  - Compare fixed 768, adaptive 768 to 1536 and fixed 1536. Median of six
+    local crop runs including decode and JPEG, excluding render and network.
+    Floor 06, 2.130 / 2.814 / 2.279 s, 155 / 162 / 162 of 162 local
+    RapidOCR digit matches and 85.5 / 99.6 / 99.6 percent dark stroke hits.
+    TV Unit, 0.111 / 0.113 / 0.094 s, 20/21 in all modes including
+    the original raster. The missed value was 4000 in a text line.
+  - Owner selected Fixed 1536. Adaptive saved
+    15 percent of Floor JPEG bytes (9.71 vs 11.41 MB) with more resizing
+    time. Faster bilinear adaptive resizing lost a control. Area filtering
+    also lost one. Keep Lanczos. Retest the volume trade-off at 6.7.
+    No live Membership accuracy or latency claim. See
+    `island-images-6.2/index.html`, `summary.json` and `controls.json` under
+    the existing `floor-06/8ad241df` and `tv-unit/81b35109` benchmark runs.
+- 6.3 Island OCR & Dimensions, P1, completed locally with the approved
+  Python-only SF map. See 6.7 for the subsequent admission decision and
+  real model tests. Removed the per-view, character and annotation caps. Retained exact
+  text, position, repeated measurements and ambiguous scopes. Separated
+  dimension candidates, labels and marks, material and technical references
+  and other text. Reused saved recognition.
+  - Compared selected 5.4 records to both serialized Membership and Ownership
+    inputs. Floor 06 retained 9,775/9,775 source references, including 41/41
+    accepted reread observations and 570 rows on sheet 15. Control dimensions
+    present as explicit local literals rose from 29/162 to 162/162, including
+    405 on sheet 5. TV Unit kept 179/179 references and 21/21 controls.
+    Its 443-character stamp entry was previously clipped to 160 characters.
+  - Floor 06 retained 32 ordered chain hints. No real leader hints were
+    issued on these files. Unique and ambiguous leader cases were tested
+    synthetically. Late annotations and long text passed the 14.3 profile.
+    Median of five warm local OCR formatting and association runs was
+    0.465 s on Floor 06 and 0.007 s on TV Unit. Image and network time
+    excluded. All 105 Fixed 1536 crops and the three Roles were preserved.
+  - See `membership-ocr-6.3.json` and `membership-ocr-6.3.csv` under the
+    existing benchmark runs. The complete Floor 06 request exceeded the
+    former threshold. The 6.7 replay below supersedes that admission result.
+- 6.4 Page Context, P1, owner accepted selective overviews for 14.4.
+  [Verified live experiment] Compared the
+  same no-SF request and Fixed 1536 crops with the existing selection
+  (12 overviews), all 15 and no overviews. Inventory coordinates were
+  mapped to the corresponding page frames. No crop or plan was removed.
+  - Floor 06, tokens / median seconds / exact groups per trial out of 11.
+    Existing selection 195,790 / 13.61 / 6,1,4. All pages 198,720 / 9.63 /
+    1,1,7. No overviews 184,884 / 8.35 / 0,1,1. One valid end_turn omitted
+    38 of 42 technical views. Short incomplete replies cannot prove a speedup.
+  - TV Unit, all and selected are identical. No overview used 10,022
+    tokens and 6.19 seconds vs 10,959 and 7.03. All six graphs correct.
+  - [Owner-approved] Keep current selection. Sample size and variability
+    prevent a general accuracy claim. Retest shared plans, multiple products,
+    separators and leaders after stabilizing the primary inventory coverage.
+  - [P1 active] Detection 14.4 staging comparison. Compare technical groups,
+    omissions, splits, attachment ownership and final Registry separately.
+    Compare time in primary Membership, follow-ups, total cycle and first
+    File Review. Floor 06 control 8ad241df had 42 standalone technical views
+    and no accepted merge. TV Unit had no matching 14.3 live run. Keep
+    the local 14.3 evidence distinct from live 14.1 metrics. Do not run
+    the owner's two uploads automatically. Production is outside scope.
+- 6.5 Document Context. Python prepares page order, common structure,
+  changing marks, plans, index and recurring fields. Membership will
+  interpret these observations and assess Assembly Set in its main call.
+  Do not preassign products during input preparation.
+- 6.6 Context Deduplication. Exact OCR spans tested below. No default change.
+- 6.7 Input Volume & Request Planning, P1 active. Measure images and actual input
+  volume. Include prompt, schema, output reserve and eventually block 7
+  pair data. Aim for one document-wide Membership decision. Preserve
+  comparisons between islands on different sheets. Route overflow without
+  silently removing islands, page context or cross-batch comparisons.
+  [Verified 6.3 baseline] Anthropic count_tokens measured 242,653 tokens for the
+  primary Floor 06 packet with 63 images, including 154,079 tokens for text,
+  system and schema. The unchanged 160,000 guard rejected the identical
+  request on replay before generation. TV Unit measured 11,711 tokens.
+  [Owner, P1 pending] Optimize for large documents of varying density.
+  The 82,653-token overage is specific to this example. Compare one,
+  15, 17 and 22 pages, dense sheets and scans, including a positive link
+  between distant sheets. Compare grouping, omissions, source coverage,
+  runtime and actual request size. Keep one global comparison when possible.
+  - [Owner-approved, completed locally] Retired the 160k and 100-image
+    rules for Membership. V6.41 added them for the 200k context after a
+    271,060-token Discovery request on the 22-page Morbergs file (49ca6115,
+    19cc63a1). For direct [Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/overview)
+    check the 1M context with output reserve when counted, up to 600 images
+    and [128 MB per request](https://platform.claude.com/docs/en/build-with-claude/vision).
+    No change to Discovery batching or selection of crops and overviews.
+    TV Unit and Floor 06 each reached one primary call with byte-identical
+    inputs in offline replay. Both Ownership inputs were unchanged.
+    Synthetic 17 and 22-sheet controls retained 102 and 132 images, including
+    all overviews. Their token counts were simulated. No live grouping result.
+  - [Experiment, retest before adoption] Six new text-only count_tokens
+    calls on previously approved inputs. Floor 06 baseline 154,079 tokens.
+    Keeping every cell and span in arrays saved 9,302. Shorter OCR source
+    references saved 11,510. Exact stamp sequences as reusable templates
+    saved 10,870. Back-references to earlier sequences saved 26,625.
+    Tables plus shorter source references and templates saved 35,674.
+    Do not add these overlapping savings. The original OCR text and keys
+    round-tripped exactly. No change to island IDs or the active text format.
+    See `membership-volume-6.7.json` in both local benchmark folders.
+    The following live trial supersedes the original savings estimates.
+  - [Verified, do not enable] No-SF control compared with lossless table
+    arrays, exact stamp templates and both. Three real primary replies per
+    distinct packet. Floor 06, input tokens / median seconds / complete
+    groups out of 11 per trial. Arrays 186,490 / 10.60 / 0,1,4. Templates
+    183,145 / 11.60 / 6,1,3 with two technical omissions and one duplicate.
+    Both 173,841 / 10.18 / 2,0,3. TV Unit has one stamp. Arrays saved 68
+    tokens, 5.93 seconds and all three graphs correct. No cross-item
+    technical merges measured. Exact text recovery alone did not preserve
+    reliable grouping. All 9,954 sources, 183 controls and 32 chains retained.
+    Together with 6.4 this used 21 new responses and six text counts. The
+    previous no-SF responses were reused. See membership-optimization-6.4.json
+    in both local benchmark folders. No paid follow-up or deployment.
+  - [Owner-approved, integrated locally] Keep SF identifiers
+    exclusively in Python. Primary Membership receives scoped OCR values
+    and cites island IDs only. Preserve local source traceability. Use
+    the measured no-SF request (195,790 Floor 06, 10,959 TV Unit) as
+    the reference for further token experiments. Local primary requests
+    matched the six live inputs byte-for-byte. Replaying all six responses
+    reproduced the original components. No deployment.
+    [Verified isolated experiment] Three live Haiku responses
+    per file and arm (12 total), identical images, inventory and queues.
+    The candidate changed both the presentation of OCR and the proof field.
+    All 9,775 + 179 source readings and 162 + 21 control dimensions retained.
+    Python replay included the first proof graph only. No downstream model
+    calls, product default change or deployment. See membership_no_sf.py and
+    both membership-no-sf.json files under the local Detection benchmarks.
+    - TV Unit, 11,711 to 10,959 input tokens, median 7.27 to 7.03 seconds.
+      All six proposals grouped the three views. The graph kept 1/3 vs 3/3.
+      In two controls the evidence cited only SF references. cited_pairs
+      could not identify view endpoints in a three-view group.
+    - Floor 06, 242,653 to 195,790 tokens, median 9.77 to 13.61 seconds.
+      Median first text 7.16 seconds in both. Project the historical
+      one-item-per-sheet reference onto 42 Product Views. P12 is a singleton
+      and P15 has no eligible view. Of 11 multiview items per attempt,
+      Python kept 6/0/1 vs 6/1/4 complete groups. No cross-item joins.
+      Grouping varies substantially. No general accuracy or speed claim.
+    - [Pending] Isolate view-only output from input compression. Check
+      coverage of technical IDs and prevent Supporting Evidence from being
+      reported as standalone. All six floor replies listed six renders and
+      two photographs that way. One control also duplicated a technical ID.
+      Retest actual printed mark pairs and distant links. No positive
+      grounded caption pair in these fixtures. An uncorroborated P09 claim
+      was rejected. Synthetic checks passed one positive and 13 negatives
+      after requiring unique caption ownership. Keep the direct-proof rule.
+  - [Pending] Measure actual 17/22-sheet files, account-specific limits,
+    latency and output headroom. Evaluate 6.4 overviews and 6.6 stamp reuse
+    separately. Investigate duplicated context in Ownership without removing
+    information necessary for attribution. Plan responses to true overflow
+    without losing cross-sheet links.
+
+[Acceptance plan] Measure preparation time and evidence coverage for
+each step. Compare one optimization at a time against the full input.
+Verify grouping, splits, false merges, shared sources and latency when
+the Membership consumer is available. Before releasing behavior changes
+update the manifest and feature catalog and run Detection Gate.
+
+**P2, pending, Membership measurement accuracy.** On 8ad241df the
+primary stream carried 63 images. The review summary counted 62 by
+omitting the reference plan. The ownership request was logged as
+Discovery despite its ownership receipt. Reconcile stage and image
+counts against the actual requests before comparing call budgets.
+
+**P1, deferred pending more stable grouping, 6.6 Context Deduplication.** Owner
 limits template reuse to `title_block` and `legend`. Use visual similarity
 to locate potential repetitions. Verify matching content and keep every
 placement, changed field, local mark, image difference and original ID.
 Keep the complete individual input when equivalence is unclear. No other
-island type is eligible for this optimization. Test both template types
-against the full input before adopting any reduction. Floor 06 has no
-labelled legend examples.
+island type is eligible for this optimization. Compare PDF structure,
+relative OCR layout and DINOv2 similarity for nomination only. Check the
+14 true stamps and six other predicted stamps. Test both template types
+against full input before adopting any reduction. Floor 06 has no labelled
+legend examples. Synthetic legend, mixed-scope, changed-field and table
+controls passed. Include another drawing with a real legend on retest.
+In the full 6.3 input, 6,180 of 9,775 Floor 06 readings fall exclusively
+in predicted title blocks. Measure tokens saved and restore every source
+ID and field from the reduced input before treating a template as safe.
 
-Other input choices remain open. Compare each change separately. Test OCR
-text and dimensions with selective spatial references, and omit explicit
-box coordinates on the model side when redundant. Retain both boxes and
-all source geometry in Python. Compare all page overviews, selective
-overviews and crops only on identical islands. Separate missed upstream
-views from ownership mistakes. Test both complete and flawed inventories.
-Measure grouping, shared context, omissions, input tokens and elapsed time.
+Pending experiments include selective transmission of OCR and BBox
+coordinates to the model. Retain every source coordinate in Python.
+Test both complete and flawed inventories.
 
 **P1, pending, Dimensional Fingerprint and Candidate Pair Queue.**
 Owner wants one computation before Membership. Preserve and benchmark size,
@@ -2837,6 +3042,11 @@ The same V12 file passes under its default profile.
 **P3, deferred to UI review.** The extra Last Estimate callback source check
 in test_agent_timing fails on both the base and the local revision. Validate
 actual callback behavior before revising the source assertion.
+
+**P3, pending, streaming test fixtures.** During 6.1 the first-token and
+optional wall-clock limit tests in `test_agent_timing.py` raised StopIteration
+on both `2919ef9` and the candidate. Check the mocked timing sequence
+against instrumentation before the next streaming change.
 
 ### Detection V10. План следующего деплоя
 
@@ -4620,6 +4830,8 @@ V0/допущениями, не принятыми нормами. Подгот�
 
 ### Повторная проверка навигации и сбор отчётов GitHub
 
+**P2, pending, related CI observation, 28 Dec 2026.** In [job 161670222650](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52277738311/job/161670222650), the price button was initially disabled after a controlled save failure at objects_v2.mjs:539. Navigation passed unchanged on its next attempt. Objects V2 passed twice locally. Cause unknown. Inspect button readiness after a failed save if this recurs. No UI or contract changes approved.
+
 **pending, P2, наблюдения по 11.17, изменения не согласованы.** [verified] На `c6627461` после переименования и Save Prices при активном этапе 3 кнопка Save Project ещё была недоступна (`objects_v2.mjs:775`). Два повтора навигации прошли без изменения кода. Причина первого сбоя неизвестна. Проверить согласованность момента подтверждения цен и готовности кнопки.
 **pending, P2, предложение агента.** Проверить выбор отчёта актуальной попытки при повторе отдельных задач. [Повтор](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/49388502288/job/152014458856) загрузил успешный отчёт 16807244243, но [сборщик](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/49388502288/job/152017824074) получил предыдущий 16807992168. [Отдельный полный запуск](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/49392117292/job/152023513578) прошёл, однако GitHub отклонил продвижение SHA с двумя разными результатами обязательной проверки (GH013). Защита main сохраняется.
 
@@ -4630,6 +4842,13 @@ V0/допущениями, не принятыми нормами. Подгот�
 ### Разобрать отдельную legacy Workers Builds интеграцию
 
 **deferred, P2.** Причина unknown, отдельная интеграция вне утверждённого scope.
+[Verified, Detection 14.1] Workers Builds check 161726353654 failed on
+45766b6. GitHub reported zero annotations and a link to build
+6cb72909-6da8-455e-947e-ca50e002b192. The separate Cloudflare Pages check
+161726475986 passed. The staging push repeated the legacy failure in
+161732328534. The Pages QA check and actual deployment succeeded.
+Legacy integration remains deferred.
+[Verified, Detection 14] Workers Builds: costerly-app check 161676627829 failed on 11d90d8. No GitHub annotations, just a provider link. Cloudflare Pages QA, Railway QA, both release gates and the staging route succeeded. Keep separate from the QA delivery. Cause unknown.
 V5.18 check145011185914 completed/failure; output снова только external build link. UI gate и фактическая доставка V5.18 проверены отдельно; underlying cause unknown.
 V5.17 candidate check144926852817 completed/failure; output только ссылается на внешний build. UI gate1932/11, Pages, Railway и actual Core/wrapper parity verified. Причина unknown, отложенная интеграция не исправлялась.
 V4.11: latest check142548329875 completed/failure (build133793b9-e2d0-4671-9460-a3a6e3b1bf64).
@@ -4669,6 +4888,10 @@ annotations0; причина из GitHub не доступна. Pages14140203386
 check failed on e25437d (160556125377) and its parent (160522359088).
 GitHub supplied a build link and no diagnostic annotations. The cause is
 unknown. QA Pages, Railway QA and both release checks passed. Still deferred.
+[verified] Detection 14.2 staging `bafa817`, 28 Dec 2026. Separate
+Workers check 161815222204 failed, build d74dfb19-c568-44a5-a138-a7fd10d07fa8.
+No diagnostic text or annotations. Same symptom as 14.1. Both Pages
+checks, Railway QA and both required gates passed. Repair remains deferred.
 [verified] On Detection 13.3 `cc01d79`, the separate costerly-app
 Workers checks 160587284865 and 160591719577 also failed without
 annotations. QA Pages, Railway QA and both release gates succeeded.

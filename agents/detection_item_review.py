@@ -7,6 +7,7 @@ from itertools import combinations
 import json
 import re
 
+from agents.membership_inventory import is_membership_view
 from agents.detection_cross_sheet import printed_item_marks
 from agents.detection_coordinates import crop_center, indexed_crops
 from agents.schemas.detection_registry_schema import requires_technical_attachment
@@ -53,14 +54,14 @@ CAPTION = re.compile(r"^(?:plan|section|elevation|detail|view|план|разр�
 
 
 
-def exterior_captions(readings, views):
+def exterior_captions(readings, views, *, include_context=False):
     """Bind a projection caption wholly along one edge, at most one text height away."""
     from agents.detection_shared_sources import rectangle
 
     frames = defaultdict(list)
     for view in views:
         box = rectangle(view.get("bbox"))
-        if box and view.get("evidence_class") == "object_evidence":
+        if box and (include_context or is_membership_view(view)):
             frames[view["page_number"]].append((view["group_id"], box))
     by_view = defaultdict(dict)
     for row in readings:
@@ -101,14 +102,14 @@ def inherited_captions(readings, views):
     from agents.detection_shared_sources import inside
     direct = exterior_captions(readings, views)
     frames = {v["group_id"]: v for v in views}
-    original = exterior_captions(readings, [dict(v, evidence_class="object_evidence") for v in views])
+    original = exterior_captions(readings, views, include_context=True)
     options = defaultdict(dict)
     for parent, caption in original.items():
         outer = frames[parent]
-        if outer.get("evidence_class") == "object_evidence":
+        if is_membership_view(outer):
             continue
         children = [v["group_id"] for v in views if v["page_number"] == outer["page_number"]
-                    and v.get("evidence_class") == "object_evidence" and inside(v["bbox"], outer["bbox"])]
+                    and is_membership_view(v) and inside(v["bbox"], outer["bbox"])]
         if len(children) == 1 and children[0] not in direct:
             options[children[0]][caption["fact_id"]] = caption
     used = {c["fact_id"] for c in direct.values()}
@@ -424,7 +425,7 @@ def review_split_items(*, usage, request, views, canonical, call, directions=Non
     from agents.detection_group_evidence import context_callouts, verified_fields
     from agents.detection_shared_sources import source_catalog
     audit = usage.get("registry_decision_audit") or {}
-    classes = {g["group_id"]: g["evidence_class"] for g in audit.get("classifications", ())}
+    classes = {g["group_id"]: g.get("evidence_class") for g in audit.get("classifications", ())}
     catalog = source_catalog([dict(g, evidence_class=classes.get(g["group_id"], g.get("evidence_class")))
                               for g in audit.get("visual_groups", ())])
     readings = usage["drawing_text"]["page_readings"]
