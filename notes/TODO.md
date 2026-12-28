@@ -1987,19 +1987,89 @@ is in `/private/tmp/costerly-1321-local/`. Retest before deployment.
 **P1, active, Detection 14 staging evaluation before Membership.**
 Owner approved the release scope through 2.8 and the associated OCR
 rereading changes on 28 Dec 2026. The implementation and local replay
-are complete. Pending owner's TV Unit and Floor 06 runs on staging.
-Compare against 13.4.9 for OCR completeness, island boundaries, types
-and timings separately. Record page dispatch, local model calls, actual
-crop requests, any misses and the outcomes of disputed measurements.
+are complete. The owner ran TV Unit and Floor 06. Owner assessment remains
+open. The live comparison is recorded below. Keep this evaluation separate
+from any future changes to Discovery, Verification or Classification.
 Check new drawings and scans before wider adoption. Membership input
 experiments remain separate. No production approval.
+
+[Verified staging, 28 Dec 2026] `11d90d8fbf8e3373b2c7d602dd4c2d9bdd682b5c`. Candidate checks
+52277738330 and 52277738311 passed. The latter required an unmodified
+Navigation retry. Staging checks 52279677215 and 52279677227 passed.
+The staging branch did not require checks remotely, so both were confirmed
+before the fast-forward. The wrapper, manifest, frame target, health and
+Railway QA revision matched. Deployment 8901107633 succeeded. The full
+offline comparison through crop scheduling reproduced 13 Google and
+8 Mistral requests with dispatch intercepted.
+
+[Verified staging comparison, 28 Dec 2026] Floor 06 069ebbcb against
+cbd6eec1 at 13.4.9. Primary marks supported 162/162 native controls
+by PDF source position, previously 152. Dimension cases still disputed
+fell from 19 to 3. Keep the local evidence for this drawing and retest
+on other inputs. Reread candidates 50 to 20, windows 48 to 13, receipts
+91 to 21. All 6 confirmations in 14 were local. Of the other 14 cases,
+5 had partial readings, 3 were unresolved dimensions and 6 stayed
+unlocated. Crop time including writes fell from 19.11 to 5.75 s. The
+stage ledger also covers Membership preparation. Time through that
+stage fell from 171.68 to 112.60 s. Both OCR archives read back.
+
+[Verified attribution, 28 Dec 2026] Reapplying 14 to the recorded 13.4.9
+primary sources produced the same 1,476 mark texts per page as fresh 14.
+1,474 boxes matched exactly. Two text boxes on page 12 varied by up to
+2 px. All 22 previously combined marks in line-assembly-2-5.csv disappeared
+as joined values. Each old region intersects the expected separate marks.
+These are overlapping checks on one drawing. Keep 1.4, 1.5, 2.5, 2.7 and
+2.8 here. Retest independent files. Of 28 accepted fragments across five
+partial sequence decisions, zero passed the measurement predicate. All
+21 receipts succeeded. Compare external rereads with a local-only control
+on fresh files by additional correct dimensions and labels, false
+confirmations and wall time before changing routing. No change approved.
+
+[Verified timing] Keep Render on this sample. All 15 primary PNG hashes
+matched between staging runs. Render went from 28.35 to 10.62 s. First
+and last page submission went from 9.50 and 27.77 to 3.00 and 10.13 s.
+External crop call span went from 17.25 to 2.86 s. Final write wait went
+from 1.67 to 2.79 s. The earlier run included an 8.87 s Google request.
+Fewer calls and writes are repeatable on replay. Exact latency is not.
+
+[Verified, retest geometry and classification] Strict reference matches
+74 to 76 of 85, accepted types on common locations 54 to 57 of 70.
+Outside readings increased from 27 to 57, including 32 on sheet 5.
+The proposed repair mixed the missing view with an existing plan and
+was rejected. On 8 the narrow section was dismissed as already covered.
+Review those two misses, the merged cuts on 3 and the short CoreBBox
+on 9. TV Unit 4a97558e matched 13/13 regions, 12/13 types. The 30 mm
+shelf label extends outside its BBox. Classification replaced a correct
+front_elevation with render. No live TV Unit 13.4.9 run was found by
+hash. On identical stored inputs 13.4.9 and 14 produced 33 identical
+primary marks and zero reread requests. Staging measurements in
+benchmarks/detection/{floor-06/069ebbcb,tv-unit/4a97558e}/island-types.json.
+
+[Verified, 28 Dec 2026, fixed Discovery replies] Replayed both sets of
+initial sheets with each stored page inventory. All 30 original local
+coverage, gap and target records reproduced. Swapping inputs changed
+zero local BBox or CoreBBox coordinates, gap lists or review targets.
+The same repeat proposals were accepted or rejected. With fixed final
+13.4.9 boxes the two reading sets left 27 and 27 entries outside. With
+14 boxes they left 56 and 57. The extra entry is the split of 101 into
+10 and 1 on page 5. Page 8 already missed the narrow section in the
+first answer in 13.4.8 (8391d493). Verification added it then. In 14
+it accepted no_mistake. Fresh responses may depend on the changed OCR
+context. Suggested next comparison, repeat batches 4–6 and 7–8 with
+identical images and only OCR context varied. Keep Verification separate.
+
+[P1, pending, existing File Review timing investigation] Both transitions
+timed out before the browser readiness event. It arrived 119.6 s and
+75.4 s after the first server render started on Floor 06 and TV Unit.
+Verify time to first visible frame before inferring a user-facing delay.
+No Membership, UI or deployment changes in this comparison.
 
 [Verified local build] Floor 06 replay with recorded primary OCR and
 islands produced 20 triggers, 6 interval resolutions, 13 windows and
 21 planned provider requests versus 50, 1, 48 and 91 on 13.4.9. There
 were 112 local model calls versus 114 in the trial below. The sets of
 confirmed values and their contributing readings matched the trial
-on all 15 sheets. Timing and fresh model outcomes are still open.
+on all 15 sheets. See the subsequent staging measurements above.
 The local rendering and inspection paths processed TV Unit and Floor
 06. All 15 Floor 06 PNGs matched the old local hashes.
 
@@ -2025,6 +2095,8 @@ The local rendering and inspection paths processed TV Unit and Floor
 - 2.4 RapidOCR, P1 pending separate timing experiment. Check queue and
   collection waits with the new Render schedule before selecting any
   further concurrency changes. Preserve numeric coverage on all pages.
+  The first comparison reduced final collection wait from 20.36 to 0.60 s.
+  Google join grew from 0.001 to 12.29 s. Measure overlap on repeat runs.
 - 1.5 PDF graphics, proposed only. Select lines using source geometry at
   200 DPI rounded to 0.001 px before display rotation. Verify the additional
   borderline segments on other documents before any runtime change.
@@ -2056,16 +2128,90 @@ The local rendering and inspection paths processed TV Unit and Floor
   run and one marked interval verified at an independent scale. Preserve
   source observations and the fallback when evidence is incomplete.
   Retest scans, multiple scales, overprints, code variants and TV Unit.
-- 3.2 and 3.5. Test PDF outlines and blank gaps for missing and grouped
-  views. Check that BBox includes attached labels and CoreBBox excludes
-  external annotations. Test repeated layout hints for stamps and keys.
-- 4.1–4.6. Test grounded missing, nested, clipped, merged and split
-  cases before calling verification. Treat distinct placements as distinct.
-  Visual similarity alone must neither change geometry nor trigger a call.
-- 3.6, 3.8 and 3.9 after verification. Compare structural cues with the
-  same Classification baseline. Test complementary axis assignments as
-  hints only, with available OCR, keeping original types and IDs. Avoid
-  premature product grouping and a second Membership fingerprint.
+- 3.2, 3.3, 3.5, 4.1 and 4.6. P1, active. Owner approved Detection 14.1
+  experiments, build and isolated staging deployment on 28 Dec 2026.
+  Keep the page input and initial batching. Test recovery before a layout
+  retry. The owner checkpoint depends on fresh runs and acceptance.
+  Test PDF outlines and blank gaps for missing and grouped views.
+  Check that BBox includes attached labels and CoreBBox excludes external
+  annotations. Test repeated layout hints for stamps and keys.
+  [Verified offline, 069ebbcb] Both omissions were flagged after the first
+  Discovery. Starting from one overlapping graphic candidate per gap, a
+  trial used overlapping vector path bounds on 5 and aligned strokes on 8.
+  Provisional CoreBBox IoU against the reference was 0.851 and 0.982.
+  Using the candidate as the core scored 0.492 and 0.970. On 8 a separate
+  chain of 25, 45 and 70 extended BBox through the caption with the existing
+  geometry check. Only N31 stayed outside. On 5 the recovered BBox masked a
+  separate framed instruction. Retaining the existing framed_note as a
+  separate text_notes proposal reproduced its saved final box. This used
+  the first-pass note signal. The recovered drawing type was unknown in
+  both trials. No fresh Classification or model calls. The 162 OCR controls
+  refer to selected intact native numbers. 1,288 primary marks passed the
+  measurement predicate, which also admits dates and codes.
+  [Verified offline, all 15 sheets of 069ebbcb] The first proposal cropped
+  the circular detail on 3 (IoU 0.123) and repeated a box on 11. Revised
+  trial after first Discovery, before a retry. Require a unique uncovered
+  graphic candidate per gap, no competing core or explicit exclusion,
+  vector paths or repeated aligned strokes covering the gap, and an
+  independent labelled chain with matching sum and geometric scale.
+  Use the closest unambiguous interval for each numeric label. Retain
+  standalone framed notes. Add only, otherwise defer the entire sheet.
+  No page IDs, expected values, reference boxes or saved verification
+  patches in selection. The first chain check assigned 120 to two possible
+  intervals on 5. Nearest assignment confirmed 35 + 50 + 35 = 120.
+  On 8 the chain was 25 + 45 = 70. In both cases type remains unknown
+  until Classification. The note on 5 reproduced its original box.
+  All six original gaps reproduced. 3 and 11 retained the existing path.
+  The circular detail on 3 is still missing. Sheet 11 retained 5/5.
+  Three runs per variant retained the same final local geometry. Matched
+  76 to 78 of 85, unmatched predictions 13 to 13, readings outside 57 to
+  18, unlocated 11 to 11. No prior CoreBBox lost. Only the neighboring
+  envelope on 8 retracted from the newly recovered caption. The control
+  matched staging coverage and scope counts. Four one-pixel differences
+  and a 61 px core edge difference on 6 were shared by both replay arms.
+  Verification zones 8 to 3 with two batches still required. Reused saved
+  accepted patches only for unchanged scopes. No fresh model responses.
+  Median incremental rule time 0.199 s over 11 runs. Two paired local
+  checks including the rule and excluding model time measured 16.06 vs
+  14.40 s. Avoided repeat time at recorded durations 5.211 s. Live
+  latency and response quality remain unknown.
+  [Retest] 28/28 perturbations deferred, no additions on 13.4.6–13.4.9.
+  On 11 other sheets, 33 masked matched depictions yielded 14 without
+  gap signals and 19 deferrals. Zero recoveries on this extra challenge.
+  [Verified 14.1 replay] The integrated planner kept all eight batches.
+  The sheet with the most PDF segments (21,971) had no gap. Raw line
+  count alone is a poor reason to split batches. Local recovery removed
+  retries on 5 and 8 and retained the one on 11. The final inventory,
+  verification scopes, checks and coverage matched the experiment.
+  TV Unit replay matched the same 14 control end to end through review.
+  Both runs shared a 7 px heading edge and a 1 px render edge difference
+  against archived staging. No change in reading coverage. Check live
+  behavior and other drawings before declaring a stable checkpoint.
+  Evidence in
+  benchmarks/detection/floor-06/069ebbcb/vector-recovery-offline.csv.
+- 4.2, completed experiment. Keep existing visual conflict rules. On
+  Floor 06, crossing lines indicated 182/264 synthetic clipped views but
+  also fired on 8/66 intact references. Continuing lines caught 94/132
+  synthetic splits with 0/175 signals on separate pairs. A shifted exact
+  vector signature missed all 66 one-pixel shifts while geometry kept all.
+  The independent-axes test resolved none of four archived merged zones,
+  and no independent chain settled the six archived association cases.
+  Similarity alone cannot decide a conflict or trigger a model call.
+- 3.6 and 3.9, completed experiment. Keep the current labels, roles and
+  prompt. Two paired Haiku runs per file on the same numbered crops,
+  reversed order. Structural hints were available on 37/91 Floor 06
+  islands. Exact types 66/78 twice without them, 61 and 62 with them.
+  Roles 72 and 73 vs 71 and 70. The recovered cut on 8 was correct.
+  The one on 5 was called top_view instead of section in every run.
+  No hints eligible on TV Unit. The changed prompt alone returned 13/13
+  vs 12/13 twice, insufficient evidence for a vector effect. No changes
+  to 3.8, initial OCR, Membership or cross-view links.
+  Treating three elevations as interchangeable left both baselines at
+  66/78. It raised both vector trials to 63/78. Keep exact scoring.
+- P1, pending owner evaluation after 14.1 staging. Check fresh Floor 06
+  and TV Unit OCR coverage, island geometry, type and elapsed time.
+  Review the circular detail on 3 and section on 5. Repeat on a new
+  drawing before generalizing. Retain 14 as the last staging baseline.
 - 5.1–5.4. Check local chain evidence against unresolved dimensions and
   already correct controls. Count correct recoveries, false confirmations,
   remaining disputes, requests and elapsed time. Check OCR completeness,

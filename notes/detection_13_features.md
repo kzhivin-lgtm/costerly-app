@@ -1,6 +1,6 @@
-# Detection feature catalog · 14
+# Detection feature catalog · 14.1
 
-**Staging release** · 28 December 2026 · based on Detection 13.4.9
+**Staging release** · 28 December 2026 · based on Detection 14
 
 The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. This catalog describes the behavior behind those revisions through the end of OCR rereading. The [release history](RELEASE_HISTORY.md) records outcomes. A feature can exist and still make mistakes.
 
@@ -20,7 +20,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.17
+### 1.1 Intake · 1.18
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -152,12 +152,13 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.3 Request planning · 1.15
+### 3.3 Request planning · 1.16
 
 - Plan batches by page workload, estimated context and reply size, image count and encoded bytes. A page remains whole. The planning targets of 20 regions and 800 readings split batches without deleting evidence.
 - Process up to two independent batches concurrently. Keep valid pages and retry a missing, ambiguous or invalid page individually. Incomplete delivery after retry is an error.
+- On a valid sheet with uncovered outlines, try a local repair before a standalone layout retry. A complete repair skips that request. Preserve the initial reply, source evidence and decision in `layout_checks`. Do not change delivery retries.
 
-[island_discovery.py](../agents/island_discovery.py)
+[island_recovery.py](../agents/island_recovery.py) · [island_discovery.py](../agents/island_discovery.py)
 
 ### 3.4 Discovery prompt · 1.8
 
@@ -167,10 +168,12 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [detection_discovery.md](../agents/prompts/detection_discovery.md)
 
-### 3.5 Island geometry · 1.12
+### 3.5 Island geometry · 1.13
 
 - `core_bbox` encloses the complete depiction or information block. `bbox` additionally includes its titles, notes, symbols, dimensions, leaders and extension lines.
 - Refine boundaries against pixels and PDF lines. Grow across supported gaps of up to 40 px at 200 DPI, with separate caption and dimension checks. Protect nearby views.
+- For a missing view, build the core from overlapping PDF paths or a unique set of aligned parallel strokes covering the gap. Require a separate dimension chain whose intervals, numbers, total and drawn scale agree. A suspect or ambiguous reading cannot confirm a span.
+- Enclose the supporting dimensions and graphic region without extending into a neighboring core. Preserve independent framed instructions as `text_notes`.
 - Permit overlapping cores and outer boxes. Preserve the page frame and enclose the core in the final outer box.
 
 [island_envelopes.py](../agents/island_envelopes.py)
@@ -211,10 +214,11 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 4. Island Verification
 
-### 4.1 Validation · 1.14
+### 4.1 Validation · 1.15
 
 - Validate page identity, schema, candidate references and rectangles. Recheck coverage against the raster, OCR, graphic regions and page outlines. Separate fully covered, partial, outside and unlocated readings.
-- For a page from a multipage batch with uncovered outlines and no previous retry, request one standalone Discovery. Accept supported improvements while preserving existing views and local labels.
+- Only a page from a multipage batch with uncovered outlines and no previous retry is eligible for layout recovery. Each gap needs a unique, unoccupied graphic region. Excluded, embedded, marginal, text-only and dimension-only candidates cannot qualify.
+- If local recovery cannot cover the entire sheet safely, request one standalone Discovery. Accept supported improvements while preserving existing views and local labels.
 
 [island_layout.py](../agents/island_layout.py) · [island_checks.py](../agents/island_checks.py)
 
@@ -247,8 +251,9 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_verification.json](../agents/schemas/island_verification.json)
 
-### 4.6 Local correction · 1.15
+### 4.6 Local correction · 1.16
 
+- Local recovery only adds islands. Discard the full proposal if any gap remains, a chain is reused across views, or a frame, duplicate or boundary check fails. Run ordinary Verification on the resulting sheet. Leave a recovered view as `unknown` for Classification and let Python assign IDs.
 - Validate patches against their original scope and neighbors. Accept supported local additions, splits, combinations and boundary changes. Recompute evidence and coverage.
 - Keep the previous valid geometry when a correction fails. Log rejections and pages still requiring review. An invalid final rectangle blocks delivery.
 

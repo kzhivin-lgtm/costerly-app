@@ -24,6 +24,7 @@ from agents.island_checks import (
     apply_checks, inspect_sheet, merge_duplicates,
     linework, page_layers, text_scope, unresolved_labels, zones,
 )
+from agents.island_recovery import recover_sheet
 from agents.island_geometry import finish_additions, protect_edges, refine
 from agents.island_envelopes import covered
 from agents.island_layout import improved_sheet, layout_gaps, page_outlines
@@ -476,10 +477,15 @@ def read_sheets(pages, images, stream, report, units, stage):
             audit = layout[p] = dict(outlines=outlines, initial_gaps=missing, uncovered=missing)
             if not missing or len(batch) == 1 or p in retried:
                 continue
+            audit["first"] = reply_sheet(result[p])
+            local = recover_sheet(pages[p], result[p], audit, images[p - 1])
+            if local is not None:
+                result[p] = local
+                audit["uncovered"] = []
+                continue
             if stage:
                 stage(f"Discovery layout recovery page {p}")
             audit["accepted"] = False
-            audit["first"] = reply_sheet(result[p])
             try:
                 candidate, issues = request([row], 2, recovery=True)
             except (anthropic.APIError, OSError, ValueError, RuntimeError) as exc:

@@ -1,12 +1,12 @@
 {
-  "detection": "14",
+  "detection": "14.1",
   "status": "release",
   "count": 33,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.17",
+      "revision": "1.18",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Identify Detection 14 on QA. Keep the Labor release and downstream compatibility settings.",
-      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
-      "sha256": "704811bb3902d2e13b5b5bfbe1287f330c2c45e3562cd4878663a8c851293112"
+      "note": "Identify Detection 14.1 on isolated QA. Keep Labor and downstream compatibility settings.",
+      "approval": "Owner, 2026-12-28. Detection 14.1 experiments, build and isolated staging deployment.",
+      "sha256": "0390d303539aed906a2ec64cf97662053573f97d270c5202e70c4abe77614ffc"
     },
     "1.2": {
       "name": "Original",
@@ -333,10 +333,11 @@
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.15",
+      "revision": "1.16",
       "components": [
         "agents/island_discovery.py",
-        "agents/island_layout.py#page_outlines"
+        "agents/island_layout.py#page_outlines",
+        "agents/island_recovery.py#recover_sheet"
       ],
       "consumers": [
         "3.4",
@@ -344,9 +345,9 @@
         "3.8",
         "3.9"
       ],
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "note": "Track the complete Discovery module once and pass page geometry through the page record. Batch planning is unchanged.",
-      "sha256": "161e90673c011ee371a348bf80f50534f54b89401c001a3374322ef03bb545b5"
+      "approval": "Owner, 2026-12-28. Detection 14.1 experiments, build and isolated staging deployment.",
+      "note": "Before an eligible layout retry, try additive vector recovery. Preserve batch planning, delivery retries and the previous fallback.",
+      "sha256": "bb55a6468ce1cdc076e63371f98b8f8c6309365ee422a3b3adce81c816bfbdcf"
     },
     "3.4": {
       "name": "Discovery prompt",
@@ -367,7 +368,7 @@
     },
     "3.5": {
       "name": "Island geometry",
-      "revision": "1.12",
+      "revision": "1.13",
       "components": [
         "agents/island_inventory.py#dimensions",
         "agents/island_inventory.py#contain",
@@ -382,15 +383,22 @@
         "agents/island_layout.py#_dimensioned",
         "agents/island_layout.py#_tight_core",
         "agents/island_layout.py#_separate_panels",
-        "agents/island_layout.py#_paths"
+        "agents/island_layout.py#_paths",
+        "agents/island_recovery.py#_orient",
+        "agents/island_recovery.py#_seed",
+        "agents/island_recovery.py#_Span",
+        "agents/island_recovery.py#_named_spans",
+        "agents/island_recovery.py#_consistent",
+        "agents/island_recovery.py#_chains",
+        "agents/island_recovery.py#_notes"
       ],
       "consumers": [
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "note": "Keep exact page and core validation, account for rounding at shared stroke edges and never trim a drawing to fit.",
-      "sha256": "ec3c9f130ded098bdd060b77c1099df8b266063e0be585dcb418efc421ad0621"
+      "approval": "Owner, 2026-12-28. Detection 14.1 experiments, build and isolated staging deployment.",
+      "note": "Require independent strokes for the core and a labelled dimension chain for the envelope. Retain framed instructions independently.",
+      "sha256": "24a158f21a3667c21fb8ce1cb17e80309f614682f761d6a8e8e5e1f150517786"
     },
     "3.6": {
       "name": "Type and role",
@@ -487,7 +495,7 @@
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.14",
+      "revision": "1.15",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
@@ -496,14 +504,16 @@
         "agents/island_inventory.py#graphic_refs",
         "agents/island_inventory.py#reply_sheet",
         "agents/island_geometry.py#protect_edges",
-        "agents/island_layout.py"
+        "agents/island_layout.py",
+        "agents/island_recovery.py#_occupied",
+        "agents/island_recovery.py#recover_sheet"
       ],
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "note": "Accept corroborated retry geometry and preserve existing readings. Distinguish partial coverage from rounding-tolerant review routing.",
-      "sha256": "f6e37ce6913d52947f5c7710dd6f46b22db07eb449e4557f67b2c7b810539727"
+      "approval": "Owner, 2026-12-28. Detection 14.1 experiments, build and isolated staging deployment.",
+      "note": "Require unique unoccupied regions and complete page coverage before accepting a local proposal.",
+      "sha256": "4d1c62874f710ec21389a944193d51b9423c6fd4d05293838e35ec16fb804e83"
     },
     "4.2": {
       "name": "Visual conflicts",
@@ -576,7 +586,7 @@
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.15",
+      "revision": "1.16",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -589,15 +599,16 @@
         "agents/island_envelopes.py#finish_dimensions",
         "agents/island_geometry.py#finish_additions",
         "agents/island_layout.py#_restore_clipped",
-        "agents/island_layout.py#enclose_core"
+        "agents/island_layout.py#enclose_core",
+        "agents/island_recovery.py"
       ],
       "consumers": [
         "5.1",
         "3.9"
       ],
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "note": "Accept a unique drawing supported by page graphics and OCR. Preserve edge readings in the outer box, relevant neighbors and independent views.",
-      "sha256": "e340f63a027e3aaa1b6911ec4651a00e45d12d13c6f80008522decf7ef6b9861"
+      "approval": "Owner, 2026-12-28. Detection 14.1 experiments, build and isolated staging deployment.",
+      "note": "Add views atomically in page coordinates and retain the original sheet when support is incomplete. Keep the usual Verification pass.",
+      "sha256": "8067e7d634e528bc120d237bb217d90124ef2dff86171c4acceea7cc8a581aab"
     },
     "5.1": {
       "name": "Reread reasons",

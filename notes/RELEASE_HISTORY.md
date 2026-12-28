@@ -5,6 +5,18 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 14.1 · 28 December 2026 · staging
+
+[Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)
+
+- Start from Detection 14. Before a standalone layout retry, use independent PDF paths and a corroborated, labelled dimension chain to add a missing view. Preserve separate framed instructions. If any gap remains ambiguous, keep the original sheet and the existing retry. Store the decision under `layout_checks`.
+- Keep the initial batch plan and ordinary Verification. Vector prompts and additional automatic visual corrections missed the quality target. OCR, Membership and Labor 14.3 keep their contracts.
+- Updated 1.1, 3.3, 3.5, 4.1 and 4.6. No prompt, schema, type or role changes.
+
+[verified] On the 15 stored Floor 06 sheets from `069ebbcb`, 14.1 recovered the missing views on 5 and 8. Provisional matches rose from 76 to 78 of 85, including 62 of 66 depictions. All earlier matches survived. Unmatched predictions remained at 13. Outside OCR readings fell from 57 to 18. The 11 unlocated readings stayed unlocated. Discovery requests fell from 11 to 9. Verification zones fell from 8 to 3 with two requests in both arms. The circular detail on 3 is still missing. TV Unit replay produced identical geometry, scopes and coverage in both versions.
+
+[retest] These are paired replays using saved responses for unchanged scopes. The two avoided calls previously took 5.21 seconds together. Fresh staging quality, end-to-end timing and owner acceptance remain open. No production approval.
+
 ## Detection 14 · 28 December 2026 · staging
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)
