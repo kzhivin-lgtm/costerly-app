@@ -267,6 +267,11 @@ def resolved_measurements(facts, evidence):
         if vote.get("method") == "dimension_chain":
             for i, row in enumerate(vote["observations"]):
                 if i not in vote["accepted"] and (b := valid(row.get("bbox"))):
+                    if vote.get("basis") == "pdf_intervals" and any(
+                        value_key(vote["observations"][j]["text"]) == value_key(row["text"])
+                        and same(b, valid(vote["observations"][j].get("bbox"))) for j in vote["accepted"]
+                    ):
+                        continue
                     rejected[vote["page_number"], value_key(row["text"])].append(b)
     confirmed = defaultdict(list)
     for pc in evidence.get("page_comparison", ()):

@@ -1984,6 +1984,323 @@ tokens, estimated USD 0.091085 using project rates. No budget remains.
 No complete live verification or File Review acceptance. Local evidence
 is in `/private/tmp/costerly-1321-local/`. Retest before deployment.
 
+**P1, active, Detection 14 staging evaluation before Membership.**
+Owner approved the release scope through 2.8 and the associated OCR
+rereading changes on 28 Dec 2026. The implementation and local replay
+are complete. Pending owner's TV Unit and Floor 06 runs on staging.
+Compare against 13.4.9 for OCR completeness, island boundaries, types
+and timings separately. Record page dispatch, local model calls, actual
+crop requests, any misses and the outcomes of disputed measurements.
+Check new drawings and scans before wider adoption. Membership input
+experiments remain separate. No production approval.
+
+[Verified local build] Floor 06 replay with recorded primary OCR and
+islands produced 20 triggers, 6 interval resolutions, 13 windows and
+21 planned provider requests versus 50, 1, 48 and 91 on 13.4.9. There
+were 112 local model calls versus 114 in the trial below. The sets of
+confirmed values and their contributing readings matched the trial
+on all 15 sheets. Timing and fresh model outcomes are still open.
+The local rendering and inspection paths processed TV Unit and Floor
+06. All 15 Floor 06 PNGs matched the old local hashes.
+
+- 1.5 PDF graphics and 5.3 Reread execution. Owner accepted local access
+  to short segments for disputed dimensions. Python checks printed
+  values against marked intervals before crop OCR. Leave ambiguous cases
+  on the usual path. Retest beyond the Floor 06 replay below.
+- 1.4 PDF text. Owner accepted for Detection 14. Refine native text boxes
+  with glyph positions and retain writing direction and source observations.
+  For ambiguous joins, use the original text runs alongside the dimension
+  intervals in the existing local check. Preserve distinct overlaid labels
+  and the raster path for scans. Retest independent drawings before wider adoption.
+- 1.3 Render, implemented for staging. Owner approved the two-process
+  experiment for the next Detection 14 staging build. Keep PyMuPDF, 200 DPI,
+  PNG, rotation handling and visual coverage. Dispatch each ready page to
+  OCR without waiting for the full PDF. Keep the current coverage method
+  for the first comparison to isolate the worker change. Compare against
+  13.4.9's four threads on the same staging resources with native extraction
+  and OCR running. Measure first and last page handoff, CPU, peak memory,
+  dispatch, queue delays and time to complete primary OCR. Protect single-page
+  latency, concurrent uploads and the three quality criteria. Retest scans
+  and physical content rotation. Deployment requires separate approval.
+- 2.4 RapidOCR, P1 pending separate timing experiment. Check queue and
+  collection waits with the new Render schedule before selecting any
+  further concurrency changes. Preserve numeric coverage on all pages.
+- 1.5 PDF graphics, proposed only. Select lines using source geometry at
+  200 DPI rounded to 0.001 px before display rotation. Verify the additional
+  borderline segments on other documents before any runtime change.
+- 2.5 Line assembly, implemented for staging. Owner accepted for
+  Detection 14 after the offline experiment below. Block a false thousands
+  join or split an incoming string only when printed runs and marked spans
+  support one partition of the same digits. Keep the original evidence,
+  units, signs, real thousands and decimals. Pass ambiguous cases through.
+  Retest on other documents, including true grouped thousands and scans.
+  Compare actual mark selection and crop requests through 2.8 and 5.3.
+- 2.6 Page pixels, owner accepted the unchanged implementation for
+  Detection 14 after the offline comparison on Floor 06. Keep existing
+  transforms and use the approved 1.4 glyph coordinates. Defer the extra
+  optical box adjustment unless a new document shows missing values it
+  could recover. At 2.8 check direction
+  conflicts including the inverted 56 and 61 on p9 before a local reread.
+- 2.7 Working bounds, implemented for staging. Owner accepted for
+  Detection 14 after the local test below. Keep contour fitting, retry and the
+  usual 10 percent padding. If another number enters the box and native
+  glyphs are uniquely mapped, trim only the affected side up to the actual
+  outlines, rounded outward. Never shave a digit to enforce separation.
+  Preserve original bounds and the fallback for scans, ambiguous glyphs
+  and unsupported fonts. Retest independent PDFs before wider adoption.
+- 2.8 Reconciliation, owner approved and implemented for Detection 14. Keep physical identities from
+  2.5 when two printed runs and successive marked intervals overlap.
+  Match full codes across providers at one location with a visible dash.
+  Reuse exact local crops on the same page at the same angle. Accept a
+  single rotated native number only with a visible, uniquely matched glyph
+  run and one marked interval verified at an independent scale. Preserve
+  source observations and the fallback when evidence is incomplete.
+  Retest scans, multiple scales, overprints, code variants and TV Unit.
+- 3.2 and 3.5. Test PDF outlines and blank gaps for missing and grouped
+  views. Check that BBox includes attached labels and CoreBBox excludes
+  external annotations. Test repeated layout hints for stamps and keys.
+- 4.1–4.6. Test grounded missing, nested, clipped, merged and split
+  cases before calling verification. Treat distinct placements as distinct.
+  Visual similarity alone must neither change geometry nor trigger a call.
+- 3.6, 3.8 and 3.9 after verification. Compare structural cues with the
+  same Classification baseline. Test complementary axis assignments as
+  hints only, with available OCR, keeping original types and IDs. Avoid
+  premature product grouping and a second Membership fingerprint.
+- 5.1–5.4. Check local chain evidence against unresolved dimensions and
+  already correct controls. Count correct recoveries, false confirmations,
+  remaining disputes, requests and elapsed time. Check OCR completeness,
+  island recall/extra boxes, both boundaries and type separately. Protect
+  TV Unit and Floor 06. Add a scan and an independently labelled legend.
+
+[Verified local screen, Floor 06 `cbd6eec1`] Reproduced 48,715 retained
+segments page by page. The working index also omits 820,650 short and
+72,077 other off-axis straight segments. In 18/19 disputed dimension
+regions there was an omitted segment with midpoint inside the reading box
+expanded by one shorter side on each edge (908 unique segments). Doubling
+that margin still gave 18/19. These include possible glyphs and noise.
+No corrected OCR values or measured runtime gain from this screen.
+
+[Verified offline, 1.5, Floor 06 `cbd6eec1`, 13.4.9, 28 Dec 2026]
+Local experiment only. The 48,715 original segments matched the saved
+index exactly. Simply passing all omitted lines to the existing chain
+check solved 0/19 disputed regions and lost one local control match.
+Local PNG hashes differed from staging. The separate vector experiment
+used the exact PDF and saved primary readings without crop responses or
+pixels. Estimate scale from other agreed labels, test ordered printed
+values against intervals, require end marks on short spans, and hold
+ambiguous or overprinted labels. Against visual inspection, 15/19 regions
+were fully accounted for. Three used retained segments directly. Nine
+more could be inferred from gaps in the retained lines, with short
+strokes giving direct confirmation. In three regions (p3 twice, p15 once)
+short strokes supplied the otherwise missing middle tick. Other long
+oblique lines added no wins. Held two overlapping annotations on p2,
+a non-dimension caption on p9 and an overlapping zero on p10. In eight
+other controls, seven outputs matched the drawing and one abstained.
+These are exploratory results on the same drawing used to develop the
+rule. Retest independent drawings, multiple local scales and scans before
+considering runtime changes. No deployment or measured time savings.
+Evidence in benchmarks/detection/floor-06/cbd6eec1/vector-dimensions-1-5.csv.
+
+[Verified offline, 1.4, same Floor 06 replay, 28 Dec 2026]
+Changing span positions and grouping to glyph runs alone preserved 15/19
+disputes and 7/8 controls, with no new resolutions. Compared 44 native
+labels with visible strokes in the Poppler render. For 16 labels at 90
+or 180 degrees the median absolute cross-axis centre error at 200 DPI
+fell from 13.35 to 1.20 px. Six equal-value PDF/OCR pairs then passed
+the existing same-position predicate. Some later working boxes had
+already corrected the shift. No measured end-to-end OCR or call savings.
+Separately, matching distinct PDF text operations to pairs of drawn
+ticks supported one extra dispute and one control. On p10, 0 and 2 were
+overprinted. Both ticks of the 0 coincide. Preserve that observation,
+while 2 is the positive interval corroborated by Google and RapidOCR.
+On p9 two 2 labels have distinct intervals. Both cases abstained when
+a required marker was removed. Still hold both p2 overlays and a p9
+non-dimension caption. This order-based association is exploratory.
+Retest across PDF exporters and genuine leading zeros before adoption.
+Evidence in benchmarks/detection/floor-06/cbd6eec1/vector-pdf-text-1-4.csv.
+
+[Verified offline, 1.3, Floor 06, 28 Dec 2026]
+13.4.9 Render at 200 DPI, four workers. Applied 0/90/180/270 degrees
+relative to the existing PDF /Rotate values. 60/60 displayed pages
+rendered. Each 15-page pass took 11.86 to 12.89 s locally for rendering
+and PNG encoding. All 1,347 spans, 3,698 glyphs, 46 image placements
+and text directions matched after inversion (box delta below 0.89 px).
+Antialiasing differed. In both directions every dark sample (gray <= 200)
+had a sample of gray <= 245 within a 2 px square radius. This checks
+visible strokes, not pixel identity or fresh OCR accuracy.
+
+All 941,442 straight segments were present. In 1.5, 35 distinct segments
+on pp 2, 3 and 9 crossed 2 or 8 px selection thresholds due to subpixel
+rounding. A source-only comparison without rounding changed the original
+set. Rounding the projected lengths to 0.001 px before rotation retained
+48,860 identical segments across angles, including all 48,715 originally
+indexed plus 145. Replaying 19 disputed and eight control regions with
+the same OCR readings and freshly rotated geometry preserved all decisions
+with either filter. No provider calls, runtime changes or deployment.
+Evidence in benchmarks/detection/floor-06/cbd6eec1/render-1-3-rotations.csv.
+
+[Verified local timing investigation, Floor 06, 13.4.9, 28 Dec 2026]
+The staging render timer (28.349 s) includes dispatch (4.639 s) and
+synchronous visual occupancy measurement (18.707 s), concurrent with
+four render threads. Only 0.043 s elapsed between the end of a check
+and the next delivery across 14 transitions. This does not measure
+isolated raster cost. RapidOCR collection later waited another 20.356 s.
+Locally with no OCR, the first inline check took 8.30 s wall time and
+0.18 s on its own thread. Same coverage and PNG bytes across ten trials.
+Four threads with current checks took 13.75–14.05 s, two threads 14.70 s
+once, two processes 6.57–6.63 s. Adding asynchronous optimized coverage
+to the process experiment yielded only a small further difference.
+Live speedup and memory costs are unknown. No runtime change or deploy.
+Evidence in benchmarks/detection/floor-06/cbd6eec1/render-1-3-timing.json.
+
+[Verified offline, 2.5, Floor 06 `cbd6eec1`, 13.4.9, 28 Dec 2026]
+Recovered the four input counts on all 15 pages (11,687 rows). Replayed
+all 70 composites with matching IDs, text and original boxes. Used glyphs
+and marked intervals from the PDF with calibration on other native labels.
+No crop outputs or accepted marks were used as evidence for splitting.
+Count distinct calibration values to avoid duplicate parallel contours
+outvoting the actual scale. Multiple scales still need independent tests.
+
+Of the 70 composites, 19 resembled grouped thousands at 13 locations.
+All 19 joined distinct dimensions on visual inspection. The trial vetoed
+18 at 12 locations. A shifted parallel pair on p4 remained ambiguous.
+Kept the conservative window. With 15 percent more search room the other
+pair passed, but the upstream split set also changed. One saved disputed
+crop referenced a generated join. In the separate 19 disputed regions,
+one join was vetoed, five compact input strings were split and three
+already spaced strings mapped to distinct intervals. Two of eight control
+regions had compact strings split. These overlap earlier 1.4 and 1.5
+results. No additional resolved regions or avoided OCR calls claimed.
+
+Compared to stored marks, 22 distinct accepted entries combine dimensions
+on the drawing (14 agreement, eight local_reread). Split proposals matched
+the visible intervals. Zero false splits on 162 other held-out single-run
+numbers and their 317 matching optical observations. A synthetic grouped
+2415 stayed intact. Missing strokes or glyphs yielded no changes.
+Median paired overhead over seven local replays on all 15 pages was
+0.090 s for the join veto and 0.185 s total including incoming strings.
+Includes building the local indexes from in-memory strokes and glyphs.
+Excludes extraction, later reconciliation and OCR. No runtime change.
+Evidence in benchmarks/detection/floor-06/cbd6eec1/line-assembly-2-5.csv.
+Samples overlap. Do not sum them as separate wins.
+
+[Verified offline, 2.6, Floor 06 `cbd6eec1`, 13.4.9, 28 Dec 2026]
+Checked the 11,687 primary inputs on all 15 pages. Replayed native PDF
+projection (1,347), Vision polygons (8,384), numeric RapidOCR (523),
+Mistral image labels (1,243) and checked the 190 nonempty Mistral page
+block boxes as a multiset per sheet. The saved placements were reproduced
+after the existing edge dispute and recovery steps. Five image labels
+recovered and six stayed unlocated. On p6 the Hebrew heading that extended
+3 px outside its image initially fit the tolerance. A conflicting Google
+reading triggered the intended deferral. On p5 two instances of 35 inside
+the same image make a value-only assignment unsafe. Also reproduced 147
+Google crop projections. The 96 archived Mistral crop observations have
+no original local polygons for an equivalent independent round trip.
+
+The baseline reproduced all 1,188 first-pass agreements including support
+IDs. Holding line candidates fixed, 1.4 glyph positions for single numeric
+runs gave 1,224 agreements, with 36 additions and no lost agreements.
+This is earlier agreement, not 36 additional correct dimensions. On p9
+shifted native boxes left 56 and 61 apart from the corresponding optical
+groups. The local reread at zero degrees supported 99 and 19. The 1.4
+replay grouped native and Mistral correctly before local rereading.
+
+The additional 2.6 trial required a unique physically supported interval
+and separate optical corroboration for a moved label. It identified 24
+orientation disagreements with Google. The trial kept the original text
+and directions. It improved the estimated centers of 18 Mistral labels
+from 17.75 to 2.00 px median largest-axis error against the independently
+rendered Poppler strokes. All 18 were already correctly accounted for
+elsewhere. The extra shift added and lost zero agreed values, including
+with 2.5 joins and splits simulated separately. It did not change results
+on the 19 disputed and eight control regions after 1.4. No regression
+among 162 held-out labels (317 optical peers). The shifted set changed
+from 14 to 30 when varying the search distance by 15 percent.
+Seven local repetitions added 0.114 s median with 2.5 indexes available
+or 0.261 s rebuilding from pre-extracted geometry. No fresh OCR, final
+reconciliation, live timing or deployment. Proposal for 2.8, retest on
+independent drawings before introducing new direction rules.
+Evidence in benchmarks/detection/floor-06/cbd6eec1/page-pixels-2-6.csv.
+
+[Verified offline, 2.7, Floor 06 `cbd6eec1`, 28 Dec 2026]
+Used the 200 DPI frame, 1.4 glyph positions, 1.5 marked spans, simulated
+2.5 joins and splits and unchanged 2.6 projection. Held values, sources,
+direction and agreement logic fixed. The 1.3 worker schedule is outside
+this measurement. Matched working_box to _confirmed on all 1,067 plain
+numeric first-pass agreements. Of those, 1,052 mapped to distinct PDF
+text runs. Left 15 unscorable labels untouched.
+
+Scored visible pixels by comparing the original render with in-memory
+copies that hid spatially disjoint text operations. Verified all glyph
+IDs and the unchanged render before hiding labels. Counted differences
+of at least 16 gray levels at 200 DPI. The trial used embedded font
+outlines without these scoring masks. Using the native box alone cut
+44 mixed boxes to 43. Trimming only edges facing another printed number
+reduced 44 to 31 and foreign pixels from 1,181 to 479 (59.4 percent).
+Boxes enclosing the center of a second printed value fell from nine to
+one. All 44 improved. Thirty cannot be separated with an axis-aligned
+rectangle retaining all their own visible pixels. No island inclusion
+changed against the saved inventory. Thresholds 1, 8, 16, 32 and 48
+all gave fewer mixed boxes and zero own-digit clipping in either arm.
+
+Separately held 84 saved local-read decisions fixed where one printed
+run remained identifiable. No clipping, one unavoidable overlap before
+and after. All 162 intact controls across the two sets stayed unchanged.
+First-pass inputs covered references from 12 of the 19 disputes and
+five of eight control regions, without claiming new dispute resolutions.
+Seven local passes on the 15-sheet input gave 0.116 s median for the
+1,067 working boxes vs 0.145 s with the trial (+0.029 s). Reused primary
+rasters, 1.4 glyph data and 2.5 spatial indexes. Included outline retrieval
+and fitting. No fresh OCR, full-cycle timing or deployment.
+Evidence in benchmarks/detection/floor-06/cbd6eec1/working-bounds-2-7.csv.
+
+[Verified offline, 2.8 and downstream crop routing, Floor 06 `cbd6eec1`, 28 Dec 2026]
+Held 11,687 primary observations and 83 islands fixed on 15 sheets.
+Rendered locally at 200 DPI. PNG hashes differ from staging. With the
+existing 13.4.9 code and local RapidOCR the marks and local read logs
+matched on all pages. Reproduced all 50 triggers, the local chain match,
+48 sent windows and 91 request keys. New counts are offline routing
+results. No new provider OCR, Discovery, runtime edits or deployment.
+
+| Trial | Local model calls | Compare median | Triggers | Chains before crop | Unique crops | Google | Mistral |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 13.4.9 | 350 | 3.75 s | 50 | 1 | 48 | 48 | 43 |
+| Approved 1.4, 1.5, 2.5 and 2.7, unchanged 2.6 | 236 | 3.20 s | 33 | 6 | 26 | 26 | 21 |
+| Same inputs plus experimental 2.8 | 114 | 2.39 s | 20 | 6 | 13 | 13 | 8 |
+
+Three paired warm runs in rotating order produced identical decisions.
+Compare includes image decode and local recognition with earlier glyphs,
+indexes, splits and 2.7 fits available. Excludes 1.3 scheduling, provider
+time and subsequent chain checks. Replaying the latter for nine remaining
+dimension flags took 1.13 s with cold diagnostic caches, about 0.02 s warm.
+The original provider span was 17.25 s including a single 8.87 s Google
+call on p13 removed by the approved changes. Simulating four FIFO pairs
+with saved provider durations gave 15.34 to 2.63 s. Replacing durations by
+provider medians gave 5.64 to 1.73 s. Neither predicts File Review latency.
+
+Of 122 local reads saved by 2.8, 87 had independent interval support,
+23 involved code fragments and 12 repeated an identical crop and turn.
+The first trial allowed 95 interval matches. Eight were unstable when
+calibrating only with independent agreements, so retain those local reads.
+24 full codes were corroborated, including all 12 old technical disputes.
+On p12 the new 78 vs 01 conflict was a dimension crossing a code. Preserved
+both 78 and VEN-01. All 24 additional code matches abstained on each of
+seven negative perturbations. Keeping separate intervals recovered three
+pairs of 2 on p12 that the initial simulation regrouped and skipped. All
+100 distinct printed runs from 87 split observations reached distinct
+marks within each partition. The six overlapping digits still share ink
+inside their boxes. No own-digit clipping in the six or 87 interval checks.
+162/162 held-out labels agreed in both new trials, 152 in the baseline.
+
+Of 19 original disputed dimension regions, 12 matched before the final
+chain check and four more passed it. All eight controls were accounted
+for. Preserve the overprinted zero on p10 even though only 2 spans a
+positive interval. Three flags remain open, two overlapping labels on p2
+and a caption on p9. Five sequence alerts and six unlocated labels over
+five windows explain the other ten windows. Do not add these savings to
+earlier individual estimates. This is one development drawing.
+Evidence in benchmarks/detection/floor-06/cbd6eec1/reconciliation-2-8.csv.
+
 **P1, deferred to Membership, owner decision 26 Dec.** Pass Product View,
 Supporting Evidence and Document Context through to Membership. Preserve the
 original type, including unknown. Keep detail_parent as an optional reference

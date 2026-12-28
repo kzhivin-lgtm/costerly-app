@@ -78,7 +78,7 @@ def group_count(boxes):
     return len(groups)
 
 
-def read_vectors(page, number, dpi):
+def read_vectors(page, number, dpi, *, strokes=None):
     """Keep the original page as the lossless path source and index every path."""
     scale = dpi / 72
     a,b,c,d,e,f = page.rotation_matrix
@@ -122,6 +122,10 @@ def read_vectors(page, number, dpi):
                 x1,y1 = c_float(a*x+c*y+e).value*scale, c_float(b*x+d*y+f).value*scale
                 x2,y2 = c_float(a*u+c*v+e).value*scale, c_float(b*u+d*v+f).value*scale
             dx,dy = abs(x1-x2), abs(y1-y2)
+            # The private OCR index also needs short rails, dash strokes and
+            # end marks. Never add them to Discovery's public vector inventory.
+            if strokes is not None and (max(dx, dy) < 30 or min(dx, dy) <= 2):
+                strokes.extend((x1, y1, x2, y2))
             if max(dx,dy)<8 or min(dx,dy)>2:
                 continue
             segments.append(dict(segment_id=f'vector:p{number}:l{len(segments)+1:05d}',

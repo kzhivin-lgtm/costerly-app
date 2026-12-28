@@ -1,6 +1,6 @@
-# Detection feature catalog · 13.4.9
+# Detection feature catalog · 14
 
-**Staging baseline** · 27 December 2026 · `a24e2fbb740f5f675457dbe2ca38fd7e55350fe3`
+**Staging release** · 28 December 2026 · based on Detection 13.4.9
 
 The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. This catalog describes the behavior behind those revisions through the end of OCR rereading. The [release history](RELEASE_HISTORY.md) records outcomes. A feature can exist and still make mistakes.
 
@@ -20,7 +20,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.16
+### 1.1 Intake · 1.17
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -34,22 +34,25 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [rfq_processing.py](../use_cases/rfq_processing.py)
 
-### 1.3 Render · 1.3
+### 1.3 Render · 1.4
 
+- Render multi-page PDFs with up to two independent PyMuPDF processes. Render a single page inline. Record raster and PNG times per page.
 - Render PDF pages at 200 DPI. Preserve page numbers, displayed rotation, raster sizes and rendering timings.
 - Stream ready pages into OCR. For an uploaded image, apply EXIF orientation and use its own dimensions.
 
 [ocr_rendering.py](../agents/ocr_rendering.py)
 
-### 1.4 PDF text · 1.1
+### 1.4 PDF text · 1.2
 
+- Locate printed numbers from individual PDF glyphs and their writing direction. Retain the original spans and preserve the raster path when glyphs are unavailable.
 - Extract native PDF text spans, their positions and writing direction independently of OCR.
 - Record the text layer status per sheet. A scan can continue with no native text.
 
-[pdf_page_inspection.py](../agents/pdf_page_inspection.py)
+[pdf_page_inspection.py](../agents/pdf_page_inspection.py) · [detection_pdf_marks.py](../agents/detection_pdf_marks.py)
 
-### 1.5 PDF graphics · 1.1
+### 1.5 PDF graphics · 1.2
 
+- Read short strokes, ticks and line endpoints into a temporary page index for OCR. Keep these extra primitives out of the Discovery input.
 - Inspect placed images, page structure, vector paths and graphic groups. Retain page coordinates for image placements.
 - Extract horizontal and vertical line segments for geometric checks. The working line list contains a subset of all PDF primitives.
 - Above 8,000,000 bytes of decompressed page commands, count paths incrementally and still attempt detailed extraction. Record any fallback to an approximate count.
@@ -58,7 +61,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 2. OCR and evidence
 
-### 2.1 Dispatch · 1.6
+### 2.1 Dispatch · 1.7
 
 - Dispatch each available page to Mistral, Google Vision and RapidOCR with overlapping execution. Native PDF inspection can run alongside them.
 - Track each provider and sheet independently. Retain usable results when another provider fails.
@@ -87,8 +90,9 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [detection_coordinate_ocr.py](../agents/detection_coordinate_ocr.py)
 
-### 2.5 Line assembly · 1.3
+### 2.5 Line assembly · 1.4
 
+- Keep adjacent dimensions separate when PDF runs and marked intervals support a unique partition of the same digits. Preserve the original observation and leave ambiguous strings intact.
 - Join words and numeric fragments by position, spacing and direction. Retain membership of the assembled string so the same printed occurrence cannot vote twice.
 - Compare case and spacing variants, digit grouping, decimals, mixed fractions, unit aliases and spacing around hyphens in codes. Preserve meaningful signs, radius, diameter, approximation and tolerances.
 
@@ -102,23 +106,29 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [detection_coordinates.py](../agents/detection_coordinates.py)
 
-### 2.7 Working bounds · 1.0
+### 2.7 Working bounds · 1.1
 
+- When padding picks up a neighboring number, trim the affected side only if the measured glyph outlines allow it. Preserve all of the target ink. Keep the padded box when uncertain.
 - Fit confirmed numeric marks to visible strokes. If they touch the search edge, try a larger search window once.
 - Pad the measured or fallback box once by 10% of glyph height, at least 1 px. Flag clipping at a real page edge.
 
-[detection_working_box.py](../agents/detection_working_box.py)
+[detection_working_box.py](../agents/detection_working_box.py) · [detection_dimensions.py](../agents/detection_dimensions.py)
 
-### 2.8 Reconciliation · 1.6
+### 2.8 Reconciliation · 1.7
 
+- Keep overlapping occurrences distinct when successive measured intervals identify them separately.
+- Confirm a rotated PDF number locally only when visible glyphs match a unique interval at a scale also supported by independent readings.
+- Reconcile complete technical codes at the same position across sources, requiring a visible dash. Keep unrelated neighboring digits.
+- Reuse identical local reads on the same page, crop and rotation.
 - Match observations at the same printed position. Separate a word from its containing line and distinguish identical values printed in different places.
 - Choose a supported working value, suppress rejected readings downstream and retain their provenance. Record disagreements separately.
 - For ambiguous orientations, inspect the affected crop locally using direction cues, including difficult 06/60 and 09/90 pairs.
 
-[detection_selection.py](../agents/detection_selection.py)
+[detection_selection.py](../agents/detection_selection.py) · [detection_dimensions.py](../agents/detection_dimensions.py)
 
-### 2.9 Coverage and transfer · 1.9
+### 2.9 Coverage and transfer · 1.10
 
+- Record the geometry decisions and local read reuse per sheet. Release the temporary page index after rereading.
 - Record the five source states on each page, comparison status, unresolved readings and storage outcome. A source can be absent or inapplicable. OCR completion requires successful storage.
 - Archive the full OCR package as gzip in private storage. Store the reference and checksum, support verified reads and older inline records.
 - Deliver merged evidence to Discovery. Preserve identity sources, including header and footer data, for the separate Document Identity stage.
@@ -169,7 +179,6 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 - Map one of 23 types to a role in Python. `detail` and `reference` are optional modifiers. They keep the underlying type and make a product view supporting evidence.
 - Product View can represent a product. Supporting Evidence supplements a view. Document Context can apply to more than one view. Unknown islands remain in the inventory.
-
 - **Product View** · `front_elevation`, `rear_elevation`, `side_elevation`, `top_view`, `bottom_view`, `technical_3d`, `assembly_view`, `exploded_view`
 - **Supporting Evidence** · `section`, `diagram`, `render`, `photograph`, `material_sample`, `text_notes`, `specification_table`, `unknown`
 - **Document Context** · `architectural_plan`, `floor_plan`, `heading`, `legend`, `title_block`, `cover`, `sheet_index`
@@ -261,16 +270,18 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [ocr_conflicts.py](../agents/ocr_conflicts.py)
 
-### 5.3 Reread execution · 1.7
+### 5.3 Reread execution · 1.8
 
+- Before sending a disputed crop, use the extra PDF strokes and marked intervals to test dimension sequences. Leave unsupported or ambiguous cases on the usual reread path.
 - Check dimension-chain lines, endpoints and neighboring values locally. Reuse the original observations before requesting a crop.
 - Read unresolved crops with Google and Mistral. For a crop needed only to locate Mistral text, use Google alone. Reuse identical crops per provider, with up to four crop pairs in flight.
 - Project crop readings back to the page. Record provider times and storage receipts. There is no Claude OCR reread.
 
 [ocr_comparison.py](../agents/ocr_comparison.py) · [ocr_dimension_chain.py](../agents/ocr_dimension_chain.py)
 
-### 5.4 Reread results · 1.4
+### 5.4 Reread results · 1.5
 
+- Keep coincident source observations in the audit. Rejecting one reading by PDF intervals must preserve a confirmed reading with the same value and position.
 - Compare local observations and record `confirmed`, `disputed` or `unlocated`. Keep the basis of each decision and the rejected variants for diagnostics.
 - Pass supported measurements onward, exclude rejected alternatives and keep unresolved cases visible in the audit. A successful request alone does not confirm a value.
 

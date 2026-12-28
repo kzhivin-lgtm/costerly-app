@@ -192,7 +192,7 @@ def test_pipeline_starts_ocr_before_all_pages_finish_rendering():
     def page_streamer(file_bytes, *, dpi, render_workers):
         assert file_bytes == b"source pdf"
         assert dpi == 200
-        assert render_workers == 4
+        assert render_workers == 2
         events.append("render-1")
         yield 0, b"page one"
         assert first_ocr_started.wait(timeout=1)

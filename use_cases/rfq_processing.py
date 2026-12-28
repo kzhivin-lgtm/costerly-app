@@ -302,7 +302,8 @@ def _run_optional_ocr(
             file_bytes=file_bytes,
             bounded_delivery=True,
             expected_page_count=expected_page_count,
-            **({"on_rendered_page": comparison.submit_page} if comparison else {}),
+            **({"on_rendered_page": comparison.submit_page,
+                "vector_pages": getattr(comparison, "vector_pages", None)} if comparison else {}),
         )
     except Exception as exc:
         finished_at = datetime.now(UTC).isoformat()

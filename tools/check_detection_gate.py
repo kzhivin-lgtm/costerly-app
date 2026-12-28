@@ -94,7 +94,13 @@ LINKS = {
         "inspect_sheet", "zones", "text_scope", "plan", "request_batches", "apply_checks", "refine",
         "finish_additions", "merge_duplicates", "covered", "envelope_coverage", "reply_sheet", "unresolved_labels", "protect_edges", "layout_gaps"
     },
-    "agents/detection_coverage.py#primary_inputs": {"select_working_evidence", "_defer_disputed_edges"},
+    "agents/detection_coverage.py#primary_inputs": {"select_working_evidence", "_defer_disputed_edges", "DimensionPage", "compare_page"},
+    "agents/detection_page_fusion.py#compare_page": {
+        "bind", "expand", "codes", "preserve_partitions", "corroborate", "_confirmed", "_read_crop",
+    },
+    "agents/detection_page_fusion.py#_confirmed": {"working_box", "trim"},
+    "agents/pdf_page_inspection.py#inspect_native_pdf_pages": {"read_vectors", "page_marks"},
+    "agents/ocr_rendering.py#iter_rendered_pdf_pages": {"ProcessPoolExecutor", "as_completed"},
     "agents/detection_coverage.py#annotation_state": {"_literal_bounds"},
     "agents/ocr_adapter.py#_pixel_bbox": {"_literal_bounds"},
     "agents/ocr_adapter.py#_literal_bounds": {"fit_reading"},
@@ -130,6 +136,7 @@ LINKS = {
         "reread_regions",
         "filter_crop",
         "chain_decision",
+        "vector_decision",
         "reconcile_crop",
         "merge_readings",
     },
@@ -251,7 +258,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "13.4.9"
+        current.get("detection") != "14"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

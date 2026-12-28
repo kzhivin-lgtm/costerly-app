@@ -1,12 +1,12 @@
 {
-  "detection": "13.4.9",
+  "detection": "14",
   "status": "release",
   "count": 33,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.16",
+      "revision": "1.17",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Identify Detection 13.4.9. Keep render metrics at RFQ intake and remove unused model and diagnostics arguments.",
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "sha256": "e637244acc79f0505a8e85075f59b940c8c5ee176abeee1ef9404709b7eee1c8"
+      "note": "Identify Detection 14 on QA. Keep the Labor release and downstream compatibility settings.",
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "sha256": "704811bb3902d2e13b5b5bfbe1287f330c2c45e3562cd4878663a8c851293112"
     },
     "1.2": {
       "name": "Original",
@@ -44,7 +44,7 @@
     },
     "1.3": {
       "name": "Render",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/ocr_rendering.py",
         "use_cases/rfq_processing.py#_run_optional_ocr"
@@ -54,46 +54,54 @@
         "1.5",
         "2.1"
       ],
-      "note": "Remove obsolete rendering imports. The 200 DPI render settings stay unchanged.",
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "sha256": "7925c8bb2e1b353536988d670ab8b042107f8ef089f726d3963df94314518cf5"
+      "note": "Render multiple PDF pages with two isolated processes. Stream ready pages and render a single sheet inline.",
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "sha256": "a990e15e46258a2a9986af3c9cda01f54821419f49caeb5a56c45e2c53cd56e0"
     },
     "1.4": {
       "name": "PDF text",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/pdf_page_inspection.py#_native_text_blocks_for_page",
-        "agents/ocr_adapter.py#build_ocr_evidence"
+        "agents/ocr_adapter.py#build_ocr_evidence",
+        "agents/detection_pdf_marks.py",
+        "agents/detection_dimensions.py#Run",
+        "agents/detection_dimensions.py#DimensionPage"
       ],
       "consumers": [
         "2.5",
         "2.6",
         "2.8",
-        "2.9"
+        "2.9",
+        "2.7"
       ],
-      "note": "Keep the PDF text layer intact when screening provider observations.",
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "sha256": "815e89d7ca066906d56e994b8aadebec35ec679d29a985e31621a9adb51ed2cd"
+      "note": "Keep directed painted digit runs and font outlines. Align only unique native observations and retain original spans.",
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "sha256": "ab882dc79411c08b858ee19f12d3506f1fa5684f9c241c6731d8150703c0cd0c"
     },
     "1.5": {
       "name": "PDF graphics",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/pdf_page_inspection.py",
-        "agents/detection_vectors.py"
+        "agents/detection_vectors.py",
+        "agents/detection_pdf_marks.py"
       ],
       "consumers": [
         "2.6",
         "2.8",
-        "2.9"
+        "2.9",
+        "2.5",
+        "2.7",
+        "5.3"
       ],
-      "note": "Keep all native placements and page graphics in a common pixel frame.",
-      "approval": "Owner, Detection 13.2 through selective rereading, 2026-12-25",
-      "sha256": "95b253a0269ce185e361451d1c55b455c0e16ab2ea29bd8db4273160763bf060"
+      "note": "Capture private short strokes and end marks during native PDF inspection without altering the public line inventory.",
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "sha256": "fe4e6d9882907f4f941fc34510b97c0d3c70a18994feaabe042476482c9f1ec4"
     },
     "2.1": {
       "name": "Dispatch",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/ocr_rendering.py#run_mistral_document_evidence_ocr",
         "agents/ocr_comparison.py#OCRComparison"
@@ -103,9 +111,9 @@
         "2.3",
         "2.4"
       ],
-      "note": "Keep the primary read path synchronous. Only reread responses use the bounded storage queue.",
-      "approval": "Owner, 2026-12-27, Detection 13.4.6 local experiment for archived OCR, repeat Discovery selection and reread routing. Deployment pending.",
-      "sha256": "c1a73e0e0b8cbc016ed708e9543f496c1e99d0cc46221522e8df4e95f4d1e574"
+      "note": "Carry transient geometry between parallel PDF inspection and OCR in this run only.",
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "sha256": "57146570a93ec54baaf05fccd942dffdad87d52dc2d0734a4198df4c964a6462"
     },
     "2.2": {
       "name": "Mistral",
@@ -162,7 +170,7 @@
     },
     "2.5": {
       "name": "Line assembly",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/detection_page_fusion.py#numeric",
         "agents/detection_page_fusion.py#number",
@@ -176,15 +184,16 @@
         "agents/detection_observations.py#comparable",
         "agents/detection_observations.py#text_key",
         "agents/detection_page_fusion.py#link_words",
-        "agents/detection_page_fusion.py#_whole_codes"
+        "agents/detection_page_fusion.py#_whole_codes",
+        "agents/detection_dimensions.py#DimensionPage"
       ],
       "consumers": [
         "2.8",
         "2.9"
       ],
-      "note": "Resolve code spacing, terminal label punctuation and parenthesis spacing without collapsing separate measurements. Keep source word references on lines.",
-      "approval": "Owner, Detection 13.4 local build through selective rereading, 2026-12-26",
-      "sha256": "d5e9c7dff9741ec5af62ac106ed62e682896ba6006fd658542b99d0cab955ce4"
+      "note": "Veto joins and partition digit strings only against unique marked intervals. Keep the original observation and child links.",
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "sha256": "d05d23f26f2619013a6cf6201cbad72fb0fd8580a612826b08c64eaf628a35e3"
     },
     "2.6": {
       "name": "Page pixels",
@@ -213,39 +222,43 @@
     },
     "2.7": {
       "name": "Working bounds",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/detection_working_box.py",
-        "agents/detection_page_fusion.py#_confirmed"
+        "agents/detection_page_fusion.py#_confirmed",
+        "agents/detection_dimensions.py#DimensionPage"
       ],
       "consumers": [
         "2.8",
         "2.9"
       ],
-      "note": "Apply one ten percent glyph margin, search further on contact and pad the fallback.",
-      "approval": "Owner decision, Detection 13 preparation and primary OCR, 2026-12-25",
-      "sha256": "3cbdd002568fafe5ff444d1e9a2edafe6db0860135b3a50098d1d18b0e2facec"
+      "note": "Trim only edges facing another number without removing the originating glyph outline.",
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "sha256": "98058a7aff93cadf77b7b7652f763669f50c29544400407a4299d240951f85d8"
     },
     "2.8": {
       "name": "Reconciliation",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/detection_page_fusion.py",
         "agents/ocr_pair_fusion.py",
         "agents/anthropic_adapter.py#build_detection_page_evidence_inventory",
         "agents/detection_observations.py",
-        "agents/detection_selection.py"
+        "agents/detection_selection.py",
+        "agents/detection_dimensions.py"
       ],
       "consumers": [
-        "2.9"
+        "2.9",
+        "5.1",
+        "5.3"
       ],
-      "note": "Project bounded Google and crop OCR coordinates before reconciliation. Keep raw vertices separate.",
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "sha256": "cb5640dc6d826ff70c42c7744f64ea267eb383fa9600da6b575258f3a848c08a"
+      "note": "Preserve separate intervals, corroborate rotated native labels at a separately calibrated scale, check full tags and reuse exact local reads.",
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "sha256": "d3c139936f9ce8188ad9e8549b92c840801427a7181bc1052e07de92bba6aa39"
     },
     "2.9": {
       "name": "Coverage and transfer",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/detection_coverage.py",
         "agents/ocr_comparison.py",
@@ -265,9 +278,9 @@
         "3.1",
         "3.2"
       ],
-      "note": "Align Mistral coverage with localization. A source disagreement keeps the prior corroboration and reread path even for a small edge overrun.",
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "sha256": "2f3b9700898fbfd69feb4adf39da8077b97daa952b16be179e82e8e31a5648b1"
+      "note": "Wire page-specific geometry into primary comparison. Record its decisions and actual local read count.",
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "sha256": "5809b0b03cc4de2041e184500f90379323c251c4b571b16f76864e8d26fc881d"
     },
     "3.1": {
       "name": "Discovery entry",
@@ -623,7 +636,7 @@
     },
     "5.3": {
       "name": "Reread execution",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/ocr_comparison.py#OCRComparison",
         "agents/ocr_reread.py#crop_window",
@@ -632,18 +645,23 @@
         "agents/ocr_comparison.py#REREADS",
         "agents/ocr_dimension_chain.py#chain_decision",
         "agents/ocr_comparison.py#CROP_WRITES",
-        "agents/ocr_comparison.py#WRITE_SLOTS"
+        "agents/ocr_comparison.py#WRITE_SLOTS",
+        "agents/ocr_dimension_chain.py#vector_decision",
+        "agents/ocr_dimension_chain.py#_ordered_span",
+        "agents/ocr_dimension_chain.py#_ordered_path",
+        "agents/ocr_dimension_chain.py#_crossed_label",
+        "agents/detection_dimensions.py"
       ],
       "consumers": [
         "5.4"
       ],
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "note": "Project OCR rereads through the same bounded local window as primary OCR.",
-      "sha256": "546ca3b682fe0a71714a7a294947862c08eaf86114a621979268cb99e6251506"
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "note": "Before requesting crops test the remaining conflicts against marked intervals on the original PDF.",
+      "sha256": "faff8457c92cea51358f74cbe95f7ae89148cd99cd1a44cd823fd6dae2ac782a"
     },
     "5.4": {
       "name": "Reread results",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/ocr_reread.py",
         "agents/ocr_pair_fusion.py#merge_readings",
@@ -653,9 +671,9 @@
         "tests/test_detection1345.py"
       ],
       "consumers": [],
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "note": "Track the complete reread module once. Apply the administrative boundary rule without changing value selection.",
-      "sha256": "5f35cfc4517d22023ddb826d3b496367a351bced71c6257e5b5fe30041bfdcc8"
+      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
+      "note": "Keep supported interval observations even if a rejected reading shares their value and location.",
+      "sha256": "e819beb99adc0f199e4c24d1815543aa344bc19e5592677b974fd6dcc2ceb210"
     }
   },
   "removed": {}

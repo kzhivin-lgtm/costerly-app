@@ -58,6 +58,7 @@ class OCRComparison:
         self.run_id = f"run_{uuid4().hex}"
         self.key = get_secret("GOOGLE_VISION_API_KEY")
         self.inputs = {}
+        self.vector_pages = {}
         self.fusion = None
         self.primary_rows = None
         self.primary_ready = False
@@ -70,7 +71,7 @@ class OCRComparison:
             "agent_name": "ocr_comparison",
             "operation": operation,
             "model": model,
-            "prompt_version": ("detection_13_primary_ocr"),
+            "prompt_version": ("detection_14_primary_ocr"),
             "status": status,
             "input_tokens": 0,
             "output_tokens": 0,
@@ -304,7 +305,7 @@ class OCRComparison:
             # Bound in-flight pairs and apply the decisions in source order.
             from agents.ocr_reread import reading_index, reconcile_crop, recover_label
             from agents.ocr_conflicts import local_readings
-            from agents.ocr_dimension_chain import chain_decision
+            from agents.ocr_dimension_chain import chain_decision, vector_decision
 
             labels = evidence.get("literal_items", ())
             by_id = {row["reading_id"]: row for row in labels if row.get("reading_id")}
@@ -326,6 +327,9 @@ class OCRComparison:
             def resolve_chain(number, region, readings, dims, sheet, *, local):
                 decision = chain_decision(number, region, readings, sheet, dims,
                                           comparisons.get(number, {}), vectors[number])
+                geometry = self.vector_pages.get(number)
+                if not decision and local and geometry is not None and not isinstance(geometry, dict):
+                    decision = vector_decision(number, region, readings, geometry, comparisons[number])
                 if not decision:
                     return False
                 if rows is not None:
@@ -462,3 +466,4 @@ class OCRComparison:
                 raise
         finally:
             self.inputs.clear()
+            self.vector_pages.clear()

@@ -327,6 +327,7 @@ def inspect_native_pdf_pages(
     *,
     dpi: int,
     progress: Callable[..., None] | None = None,
+    ocr_marks: bool = False,
 ) -> dict[str, Any]:
     """Inspect every PDF page once and return only compact structural facts."""
 
@@ -350,6 +351,7 @@ def inspect_native_pdf_pages(
     text_blocks: list[dict[str, Any]] = []
     graphic_regions: list[dict[str, Any]] = []
     vector_line_segments: list[dict[str, Any]] = []
+    vector_pages = {}
     profiles: list[dict[str, Any]] = []
     mark("launch", "opening_pdf")
     try:
@@ -467,15 +469,27 @@ def inspect_native_pdf_pages(
                 from agents.detection_vectors import read_vectors
             else:
                 from detection_vectors import read_vectors
+            from array import array
+            strokes = array("f") if ocr_marks and dpi == 200 else None
             try:
                 (vector_path_count,vector_item_count,lines,area,
-                 cluster_count,cluster_status) = read_vectors(page,page_index,dpi)
+                 cluster_count,cluster_status) = read_vectors(page, page_index, dpi, strokes=strokes)
                 vector_line_segments.extend(lines)
                 vector_status = "exact"
             except Exception as exc:
                 vector_stream_error = f"{type(exc).__name__}: {exc}"
                 vector_status = "approximate_after_detail_failure"
                 cluster_status = "failed_detail"
+            if strokes is not None and vector_status == "exact":
+                try:
+                    if __package__:
+                        from agents.detection_pdf_marks import page_marks
+                    else:
+                        from detection_pdf_marks import page_marks
+                    vector_pages[page_index] = page_marks(page, dpi, strokes)
+                except Exception as exc:
+                    # A malformed font or trace cannot invalidate the original transcript.
+                    vector_pages[page_index] = {"error": type(exc).__name__}
             vector_seconds = time.perf_counter() - started_source
             source_seconds["vector_summary"] += vector_seconds
             page_sources["vector_summary"] = {
@@ -544,6 +558,7 @@ def inspect_native_pdf_pages(
         "text_blocks": text_blocks,
         "graphic_regions": graphic_regions,
         "vector_line_segments": vector_line_segments,
+        **({"_vector_pages": vector_pages} if vector_pages else {}),
         "page_profiles": profiles,
         "sources": {
             "status": "succeeded",
@@ -627,7 +642,7 @@ def compact_page_profile_audit(ocr_package: dict[str, Any] | None) -> list[dict[
 
 
 def _isolated_native_page_inspection_worker(
-    source: BinaryIO, dpi: int, connection: Connection,
+    source: BinaryIO, dpi: int, connection: Connection, *, ocr_marks=False,
 ) -> None:
     started = time.perf_counter()
     cpu_started = time.process_time()
@@ -642,7 +657,7 @@ def _isolated_native_page_inspection_worker(
 
     try:
         progress("launch", "worker_ready")
-        result = inspect_native_pdf_pages(source.read(), dpi=dpi, progress=progress)
+        result = inspect_native_pdf_pages(source.read(), dpi=dpi, progress=progress, ocr_marks=ocr_marks)
         progress("transfer", "sending_result")
         connection.send(("ok", result))
     except BrokenPipeError:
@@ -731,7 +746,7 @@ class NativePdfPageInspectionJob:
 
 
 def start_native_pdf_pages_isolated(
-    file_bytes: bytes, *, dpi: int,
+    file_bytes: bytes, *, dpi: int, ocr_marks: bool = False,
 ) -> NativePdfPageInspectionJob:
     """Start a fresh interpreter without copying the application's threads and locks."""
     receive, send = Pipe(duplex=False)
@@ -742,7 +757,7 @@ def start_native_pdf_pages_isolated(
             source.seek(0)
             result_fd = send.fileno()
             process = subprocess.Popen(
-                [sys.executable, str(Path(__file__).resolve()), str(dpi), str(result_fd)],
+                [sys.executable, str(Path(__file__).resolve()), str(dpi), str(result_fd), str(int(ocr_marks))],
                 stdin=source,
                 stdout=subprocess.DEVNULL,
                 pass_fds=(result_fd,),
@@ -766,7 +781,7 @@ def inspect_native_pdf_pages_isolated(
 
 
 if __name__ == "__main__":
-    dpi_arg, result_fd_arg = sys.argv[1:]
+    dpi_arg, result_fd_arg, marks_arg = sys.argv[1:]
     _isolated_native_page_inspection_worker(
-        sys.stdin.buffer, int(dpi_arg), Connection(int(result_fd_arg), readable=False),
+        sys.stdin.buffer, int(dpi_arg), Connection(int(result_fd_arg), readable=False), ocr_marks=marks_arg == "1",
     )

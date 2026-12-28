@@ -5,6 +5,16 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 14 · 28 December 2026 · staging
+
+[Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)
+
+- Start from Detection 13.4.9. Render multi-page PDFs in two independent processes and stream ready pages. A single sheet stays inline.
+- Use directed PDF glyphs, printed outlines and short strokes in local OCR. Separate neighboring dimensions, protect digit edges, reconcile full codes and reuse identical local reads. Try marked intervals before a crop request. Keep source evidence and fall back when ambiguous.
+- Page pixels, the Discovery input contract, Island Verification, Island Classification, Membership and Labor 14.3 retain their previous behavior. Detection Gate tracks 33 blocks with 11 updated revisions.
+
+[verified] Local Floor 06 replay with fixed observations and islands reduced proposed crop windows from 48 to 13 and provider requests from 91 to 21. Local render and inspection processed both documents. All 15 Floor 06 PNGs matched the previous local output. Fresh staging recognition, timing and owner acceptance remain open.
+
 ## Detection 13.4.9 · 27 December 2026 · staging
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json) · [Classification tree](detection_13_island_classification.md)

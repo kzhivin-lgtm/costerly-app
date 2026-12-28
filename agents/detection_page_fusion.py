@@ -471,7 +471,7 @@ def _choose(group):
     return approved[0] if len(approved) == 1 else None
 
 
-def _confirmed(group, chosen, turn, method, gray):
+def _confirmed(group, chosen, turn, method, gray, geometry=None):
     supporters = [r for r in group if r["key"] == chosen]
     # A generated Mistral image annotation is a weak positional observation.
     guides = [r for r in supporters if r["lane"] != "mistral"] or supporters
@@ -480,6 +480,8 @@ def _confirmed(group, chosen, turn, method, gray):
     digits = number(supporters[0]["text"])
     fitted = working_box(gray,b,len(digits) if digits else 0,turn)
     b,pad = fitted["box"],fitted["pad"]
+    if geometry is not None and digits:
+        b = geometry.trim(supporters, turn, b)
     return {"text": supporters[0]["text"], "bbox": rectangle(b) if b else None, "method": method,
             "box_method":fitted.get("method","unlocated"),"page_limited":fitted.get("page_limited",False),
             "direction_degrees": turn, "padding_px": pad,
@@ -487,7 +489,7 @@ def _confirmed(group, chosen, turn, method, gray):
             "alternatives": [r["reading_id"] for r in group if r["key"] != chosen]}
 
 
-def _resolve_direction(accepted, disputed, literals, image, gray):
+def _resolve_direction(accepted, disputed, literals, read, gray):
     """A drawing inventory can break a final tie only with a direction witness."""
     parents = {r["source_image_id"]:valid(r.get("source_image_bbox")) for r in literals if r.get("source_image_id")}
     for name, region in parents.items():
@@ -516,13 +518,13 @@ def _resolve_direction(accepted, disputed, literals, image, gray):
         if not b or len(turns) != 1 or b[3]-b[1] <= b[2]-b[0]:
             continue
         turn = next(iter(turns))
-        if _read_crop(image,b,[turn]).get(turn) == value:
+        if read(b, [turn]).get(turn) == value:
             mark = _confirmed(group,value,turn,"drawing_and_direction",gray)
             mark["source_image_id"] = name
             accepted.append(mark)
 
 
-def compare_page(page, image_bytes, size, evidence, google, rapid):
+def compare_page(page, image_bytes, size, evidence, google, rapid, *, geometry=None):
     """Merge one page. Keep raw readings linked to the working boxes; never double-vote."""
     import numpy as np
     with Image.open(BytesIO(image_bytes)) as source:
@@ -554,16 +556,46 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
     link_words(g)
     located = list(_locate_labels(mistral, native + g + r, gray))
     codes = list(_whole_codes(g, native + mistral, r))
+    splits, tags = {}, {}
+    if geometry is not None:
+        tags = {c["reading_id"]: c for c in geometry.codes(
+            g, native + mistral, r, {c["reading_id"] for c in codes})}
+        codes.extend(tags.values())
     code_parts = {ref for c in codes for ref in c["members"]}
-    tokens = [row for row in g if row["reading_id"] not in code_parts]
     composites = [row for source in (native,g,r,mistral) for row in _groups(source)
                   if not code_parts.intersection(row["members"])]
+    if geometry is not None:
+        geometry.bind(native)
+        vetted = []
+        for row in composites:
+            if geometry.split(row):
+                geometry.audit["vetoed"].append(row["reading_id"])
+            else:
+                vetted.append(row)
+        native, g, r, mistral = (geometry.expand(rows, original, splits) for rows in (native,g,r,mistral))
+        composites = vetted
+        for row in composites:
+            row["members"] = [k for ref in row["members"] for k in splits.get(ref,(ref,))]
+        for line in g:
+            if line.get("word_refs"):
+                line["word_refs"] = [k for ref in line["word_refs"] for k in splits.get(ref,(ref,))]
+    tokens = [row for row in g if row["reading_id"] not in code_parts]
     for row in composites:
         original[row["reading_id"]] = row
     combined = g + [row for row in composites if row["lane"]=="google"]
     groups = _clusters(native + codes + [a for a in tokens if not a.get("derived_line")]
                        + r + mistral + [a for a in composites if a["lane"]!="rapid" or measurement(a["text"])])
     groups = _qualifiers(groups)
+    if geometry is not None:
+        groups = geometry.preserve_partitions(groups)
+    cache = {}
+    def read(box, turns):
+        key = tuple(box), tuple(turns)
+        if key not in cache:
+            cache[key] = _read_crop(image, box, turns)
+        elif geometry is not None:
+            geometry.audit["local_reused"] += 1
+        return cache[key]
     notes = _note_support(composites, native + [m for m in mistral if not m.get("source_image_id")])
     # A crop containing only the tail will confirm that tail, even when it is
     # not a separate measurement. It cannot settle the grouping question.
@@ -572,6 +604,12 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
     accepted, disputed, rereads = [], [], []
     for group in groups:
         value = _choose(group)
+        if not value and geometry is not None and len(group) == 1:
+            row = group[0]
+            method = geometry.corroborate(row)
+            if method:
+                accepted.append(_confirmed(group, row["key"], _turn(row), method, gray, geometry))
+                continue
         anchors = [a for a in group if a["lane"] == "native"]
         voters = [a for a in group if a["lane"] in {"native","google","rapid"}]
         if len(anchors) > 1:
@@ -588,12 +626,12 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
         if value:
             supporters = [a for a in group if a["key"] == value]
             direction = next((_turn(a) for a in supporters if _turn(a) is not None),None)
-            accepted.append(_confirmed(group,value,direction,"agreement",gray))
+            accepted.append(_confirmed(group,value,direction,"agreement",gray,geometry))
             continue
         corroborated = [a for a in group if notes.get(a["reading_id"])]
         if len(corroborated) == 1 and not anchors and len({a["lane"] for a in group}) == 1:
             row = corroborated[0]
-            mark = _confirmed(group, row["key"], _turn(row), "note_agreement", gray)
+            mark = _confirmed(group, row["key"], _turn(row), "note_agreement", gray, geometry)
             mark["drawing_support"] = notes[row["reading_id"]]
             accepted.append(mark)
             continue
@@ -614,13 +652,13 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
                 x,y,u,v = seed["box"]
                 vertical = (turn % 180 == 90)
                 if vertical == (v-y > u-x):
-                    reads = _read_crop(image, seed["box"], [turn])
+                    reads = read(seed["box"], [turn])
                     rereads.append({"id":seed["reading_id"], "values":reads})
                     key = reads.get(turn)
                     if (key and any(a["lane"] != "rapid" and a["key"] == key for a in group)
                             and all(a["key"] == key for a in anchors)
                             and all(a["key"] == key for a in strong if a["lane"] == "rapid")):
-                        accepted.append(_confirmed(group,key,turn,"local_reread",gray))
+                        accepted.append(_confirmed(group,key,turn,"local_reread",gray,geometry))
                         continue
                     disputed.append(group)
                     continue
@@ -636,13 +674,13 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
         if not direction and len({a["key"] for a in strong})<=1:
             continue
         directions = [direction]
-        reads = _read_crop(image,seed["box"],directions)
+        reads = read(seed["box"], directions)
         rereads.append({"id":seed["reading_id"], "values":reads})
         matching = [angle for angle,val in reads.items() if val == seed["key"]]
         if len(matching)==1:
-            accepted.append(_confirmed(group,seed["key"],matching[0],"local_reread",gray))
+            accepted.append(_confirmed(group,seed["key"],matching[0],"local_reread",gray,geometry))
         elif _fraction_space(gray,seed,direction,reads.get(direction)):
-            accepted.append(_confirmed(group,seed["key"],direction,"local_spacing",gray))
+            accepted.append(_confirmed(group,seed["key"],direction,"local_spacing",gray,geometry))
     # Second pass uses only independently corroborated parallel neighbors in this drawing.
     regions = {r.get("source_image_id"):valid(r.get("source_image_bbox")) for r in mistral}
     for group in list(disputed):
@@ -657,13 +695,13 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
         if len(turns)!=1:
             continue
         turn = next(iter(turns))
-        reads = _read_crop(image,b,[turn])
+        reads = read(b, [turn])
         rereads.append({"id":group[0]["reading_id"],"values":reads})
         key = reads.get(turn)
         if key and key in {row["key"] for row in group}:
-            accepted.append(_confirmed(group,key,turn,"local_direction",gray))
+            accepted.append(_confirmed(group,key,turn,"local_direction",gray,geometry))
             disputed.remove(group)
-    _resolve_direction(accepted, disputed, mistral, image, gray)
+    _resolve_direction(accepted, disputed, mistral, read, gray)
 
     # Retire only constituent IDs of an independently confirmed measurement.
     # Keep the original OCR and group membership for inspection.
@@ -699,10 +737,22 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
             by_ref[ref] = matches[0]
 
     # Commit to the working index only after the whole comparison succeeded.
+    for row in native:
+        if row.get("span_bbox"):
+            original[row["reading_id"]].update(span_bbox=row["span_bbox"],bbox=row["bbox"])
     for repaired in located:
         row = original[repaired["reading_id"]]
         row.update(bbox=repaired["bbox"], position_refs=repaired["position_refs"],
                    coordinate_basis=repaired["coordinate_basis"])
+    for ref, row in original.items():
+        row["reading_id"] = ref
+    if splits:
+        for collection in ("text_blocks", "literal_items", "numeric_labels"):
+            entries = evidence.get(collection)
+            if entries:
+                entries[:] = [piece for row in entries for piece in (
+                    [original[k] for k in splits[row["reading_id"]]]
+                    if row.get("reading_id") in splits else [row])]
     raw_google = [dict(row) for row in g]
     rapid_labels = {a["reading_id"]:a for a in evidence.get("numeric_labels",()) if a.get("reading_id")}
     for index,mark in enumerate(accepted,1):
@@ -718,9 +768,6 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
         row["occurrence_id"] = mark["id"]
         if row.get("coordinate_basis") == "unlocalized":
             row["coordinate_basis"] = "corroborated_page_pixels"
-    # Link the unchanged evidence rows by ID even if a location is unknown.
-    for ref, row in original.items():
-        row["reading_id"] = ref
     alternatives = {ref for mark in accepted for ref in mark["alternatives"]}
     unsettled = [group for group in groups if (len({r["key"] for r in group})>1 or group in disputed)
                  and not any(r["reading_id"] in by_ref for r in group)
@@ -738,6 +785,8 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
     full = {(original[ref]["text"],valid(original[ref]["bbox"])) for ref in confirmed if original[ref].get("members")}
     for word in combined:
         ref = word["reading_id"]
+        if ref in tags and ref in confirmed:
+            word = tags[ref]
         if word.get("derived_line") and (word["text"],valid(word.get("bbox"))) in full:
             continue
         if ref in alternatives or ref in parts or ref in hidden_lines:
@@ -759,4 +808,7 @@ def compare_page(page, image_bytes, size, evidence, google, rapid):
               "direction_conflicts":[[r["reading_id"] for r in g] for g in unsettled
                                      if g in disputed and len({r["key"] for r in g})==1],
               "unresolved":[[r["reading_id"] for r in g] for g in unsettled]}
+    result["local_model_calls"] = len(cache)
+    if geometry is not None:
+        result["vector_ocr"] = geometry.audit
     return projected, result

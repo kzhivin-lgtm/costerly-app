@@ -5,7 +5,8 @@ import shutil
 import subprocess
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from multiprocessing import get_context
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,9 +33,9 @@ from agents.pdf_page_inspection import (
 
 
 DEFAULT_RENDER_DPI = 200
-DEFAULT_RENDER_WORKERS = 4
+DEFAULT_RENDER_WORKERS = 2
 DEFAULT_PAGE_WORKERS = 4
-DETECTION_OCR_CONTRACT_VERSION = ('detection_13_primary_ocr')
+DETECTION_OCR_CONTRACT_VERSION = ('detection_14_primary_ocr')
 
 
 def extract_native_pdf_text_blocks(
@@ -225,91 +226,28 @@ def run_mistral_direct_pdf_evidence_ocr(
     return result
 
 
-def _render_with_pymupdf(
-    file_bytes: bytes,
-    dpi: int,
-    *,
-    render_workers: int = DEFAULT_RENDER_WORKERS,
-) -> list[bytes]:
-    import fitz  # PyMuPDF
-
-    document = fitz.open(stream=file_bytes, filetype="pdf")
-    try:
-        page_count = len(document)
-    finally:
-        document.close()
-
-    def render_page(page_index: int) -> bytes:
-        # PyMuPDF documents are not thread-safe, so every worker owns its
-        # document handle while pages are rendered concurrently.
-        worker_document = fitz.open(stream=file_bytes, filetype="pdf")
-        try:
-            page = worker_document.load_page(page_index)
-            return page.get_pixmap(dpi=dpi, alpha=False).tobytes("png")
-        finally:
-            worker_document.close()
-
-    worker_count = max(1, min(render_workers, page_count))
-    with ThreadPoolExecutor(max_workers=worker_count) as executor:
-        return list(executor.map(render_page, range(page_count)))
+def _render_page(document, index, dpi):
+    start = time.perf_counter()
+    pixels = document[index].get_pixmap(dpi=dpi, alpha=False)
+    encoded_at = time.perf_counter()
+    png = pixels.tobytes("png")
+    return index, png, {
+        "raster_seconds": round(encoded_at - start, 4),
+        "png_seconds": round(time.perf_counter() - encoded_at, 4),
+        "pixels": [pixels.width, pixels.height],
+    }
 
 
-def _render_with_pdftoppm(
-    file_bytes: bytes,
-    dpi: int,
-    *,
-    render_workers: int = DEFAULT_RENDER_WORKERS,
-) -> list[bytes]:
-    executable = shutil.which("pdftoppm")
-    pdfinfo = shutil.which("pdfinfo")
-    if not executable or not pdfinfo:
-        raise RuntimeError("PDF rendering requires PyMuPDF or pdftoppm")
-    with tempfile.TemporaryDirectory(prefix="costerly-ocr-") as directory:
-        temp_dir = Path(directory)
-        source_path = temp_dir / "source.pdf"
-        source_path.write_bytes(file_bytes)
+def _open_render_worker(data, dpi):
+    # Per-process state. A pool serves exactly one document and closes at EOF.
+    import fitz
+    global _worker_document, _worker_dpi
+    _worker_document = fitz.open(stream=data, filetype="pdf")
+    _worker_dpi = dpi
 
-        info = subprocess.run(
-            [
-                pdfinfo,
-                str(source_path),
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        page_count = 0
-        for line in info.stdout.splitlines():
-            if line.startswith("Pages:"):
-                page_count = int(line.split(":", 1)[1].strip())
-                break
-        if page_count < 1:
-            raise RuntimeError("Unable to determine PDF page count")
 
-        def render_page(page_number: int) -> bytes:
-            output_prefix = temp_dir / f"page-{page_number:06d}"
-            subprocess.run(
-                [
-                    executable,
-                    "-f",
-                    str(page_number),
-                    "-l",
-                    str(page_number),
-                    "-singlefile",
-                    "-r",
-                    str(dpi),
-                    "-png",
-                    str(source_path),
-                    str(output_prefix),
-                ],
-                check=True,
-                capture_output=True,
-            )
-            return output_prefix.with_suffix(".png").read_bytes()
-
-        worker_count = max(1, min(render_workers, page_count))
-        with ThreadPoolExecutor(max_workers=worker_count) as executor:
-            return list(executor.map(render_page, range(1, page_count + 1)))
+def _render_in_worker(index):
+    return _render_page(_worker_document, index, _worker_dpi)
 
 
 def _iter_rendered_with_pdftoppm(
@@ -379,21 +317,8 @@ def render_pdf_pages(
     render_workers: int = DEFAULT_RENDER_WORKERS,
 ) -> list[bytes]:
     """Render PDF pages for OCR; PyMuPDF is production, pdftoppm is local fallback."""
-    try:
-        pages = _render_with_pymupdf(
-            file_bytes,
-            dpi,
-            render_workers=render_workers,
-        )
-    except (ImportError, ModuleNotFoundError):
-        pages = _render_with_pdftoppm(
-            file_bytes,
-            dpi,
-            render_workers=render_workers,
-        )
-    if not pages:
-        raise RuntimeError("PDF contains no renderable pages")
-    return pages
+    stream = iter_rendered_pdf_pages(file_bytes, dpi=dpi, render_workers=render_workers)
+    return [png for _, png in sorted(stream)]
 
 
 def iter_rendered_pdf_pages(
@@ -414,37 +339,35 @@ def iter_rendered_pdf_pages(
         )
         return
 
-    document = fitz.open(stream=file_bytes, filetype="pdf")
-    try:
-        page_count = len(document)
-    finally:
-        document.close()
-    if page_count < 1:
-        raise RuntimeError("PDF contains no renderable pages")
+    def deliver(result):
+        index, png, metrics = result
+        if render_metrics is not None:
+            render_metrics[index + 1] = metrics
+        return index, png
 
-    def render_page(page_index: int) -> tuple[int, bytes]:
-        worker_document = fitz.open(stream=file_bytes, filetype="pdf")
+    with fitz.open(stream=file_bytes, filetype="pdf") as document:
+        count = len(document)
+        if not count:
+            raise RuntimeError("PDF contains no renderable pages")
+        workers = max(1, min(render_workers, DEFAULT_RENDER_WORKERS, count))
+        if workers == 1:
+            for index in range(count):
+                yield deliver(_render_page(document, index, dpi))
+            return
+
+    # Do not fork the Streamlit thread or inherit open PDF and HTTP handles.
+    with ProcessPoolExecutor(
+        max_workers=workers, mp_context=get_context("spawn"),
+        initializer=_open_render_worker, initargs=(file_bytes, dpi),
+    ) as pool:
+        jobs = {pool.submit(_render_in_worker, i) for i in range(count)}
         try:
-            page = worker_document.load_page(page_index)
-            start = time.perf_counter()
-            pixels = page.get_pixmap(dpi=dpi, alpha=False)
-            raster_end = time.perf_counter()
-            encoded = pixels.tobytes("png")
-            if render_metrics is not None:
-                render_metrics[page_index + 1] = {
-                    "raster_seconds": round(raster_end - start, 4),
-                    "png_seconds": round(time.perf_counter() - raster_end, 4),
-                    "pixels": [pixels.width, pixels.height],
-                }
-            return page_index, encoded
+            for job in as_completed(jobs):
+                jobs.remove(job)
+                yield deliver(job.result())
         finally:
-            worker_document.close()
-
-    worker_count = max(1, min(render_workers, page_count))
-    with ThreadPoolExecutor(max_workers=worker_count) as executor:
-        futures = [executor.submit(render_page, index) for index in range(page_count)]
-        for future in as_completed(futures):
-            yield future.result()
+            for job in jobs:
+                job.cancel()
 
 
 def run_mistral_document_evidence_ocr(
@@ -462,6 +385,7 @@ def run_mistral_document_evidence_ocr(
     native_page_inspector: Callable[..., dict[str, Any]] = inspect_native_pdf_pages_isolated,
     bounded_delivery: bool = False,
     expected_page_count: int | None = None,
+    vector_pages: dict | None = None,
     on_rendered_page: Callable[[int, bytes], None] | None = None,
 ) -> dict[str, Any]:
     """Render and OCR PDF pages concurrently with an overlapping pipeline."""
@@ -541,7 +465,9 @@ def run_mistral_document_evidence_ocr(
         # sends pages to OCR, so passive profiling stays off the critical path.
         try:
             if native_page_inspector is inspect_native_pdf_pages_isolated:
-                inspection_job = start_native_pdf_pages_isolated(file_bytes, dpi=dpi)
+                inspection_job = start_native_pdf_pages_isolated(
+                    file_bytes, dpi=dpi, **({"ocr_marks": True} if vector_pages is not None else {})
+                )
 
                 native_inspection_executor = ThreadPoolExecutor(max_workers=1)
                 native_inspection_future = native_inspection_executor.submit(
@@ -744,6 +670,8 @@ def run_mistral_document_evidence_ocr(
                     "text_blocks": [], "graphic_regions": [], "page_profiles": [],
                     "sources": {"status": "failed", "error": str(exc)},
                 }
+            if vector_pages is not None:
+                vector_pages.update(native_inspection.pop("_vector_pages", {}))
             native_text_blocks = list(native_inspection.get("text_blocks") or [])
             native_graphic_regions = list(native_inspection.get("graphic_regions") or [])
             source_status = native_inspection.get("sources") or {}

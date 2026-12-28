@@ -163,7 +163,16 @@ def primary_inputs(comparison, package):
                 projected = project_readings('google','page',number,readings,size,google["raster_size"])
                 if number in by_page:
                     _defer_disputed_edges(by_page[number], evidence, projected, rapid)
-                projected, result = compare_page(number,data,size,evidence,projected,rapid)
+                options = {}
+                page_data = getattr(comparison, "vector_pages", {}).get(number)
+                if page_data and "strokes" in page_data:
+                    from agents.detection_dimensions import DimensionPage
+                    options["geometry"] = DimensionPage(page_data)
+                projected, result = compare_page(number,data,size,evidence,projected,rapid,**options)
+                if page_data and "error" in page_data:
+                    result["vector_ocr"] = {"error":page_data["error"]}
+                if options:
+                    comparison.vector_pages[number] = options["geometry"]
                 result["discovery_google"] = discovery_google(projected)
                 result["table_cells"] = table_cells(by_page.get(number,{}),result,evidence,rapid)
                 result["status"] = "complete"

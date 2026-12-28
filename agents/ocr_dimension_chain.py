@@ -256,3 +256,118 @@ def chain_decision(page, region, readings, image, dims, comparison, vectors):
         method="dimension_chain",
         total=total,
     )
+
+
+def _crossed_label(geometry, run, rail):
+    """Short strokes crossing a number off its rail can be another overprinted label."""
+    x, y, u, v = geometry.lines.T
+    short = np.maximum(abs(x-u), abs(y-v)) < 8
+    cx, cy = (x+u)*.5, (y+v)*.5
+    px, py = center(run.box)
+    l, t, r, b = run.box
+    inside = (abs(cx-px) < (r-l)/3) & (abs(cy-py) < (b-t)/3)
+    return np.any(short & inside & (abs((cx if run.vertical else cy)-rail) > 4))
+
+
+def _ordered_span(geometry, run, side):
+    """Use the PDF paint order only with two actual ticks on the same rail."""
+    from agents.detection_dimensions import orient
+    pairs = geometry.ends.get(run.seq)
+    if not pairs or len(pairs[side]) != 2 or not geometry.scale:
+        return None
+    h = run.size
+    x, y = center(orient(run.box,run.vertical))
+    endpoints = []
+    for index, box in pairs[side]:
+        a,t,b,d = orient(box,run.vertical)
+        if not (.08*h < b-a < .7*h and .08*h < d-t < .7*h and .6 < (b-a)/(d-t) < 1.67):
+            return None
+        endpoints.append(((a+b)*.5,(t+d)*.5,index))
+    (a,u,i),(b,v,j) = sorted(endpoints)
+    mid = (u+v)/2
+    if abs(u-v) > .5 or abs(mid-y) > h or abs((a+b)/2-x) > .75*h:
+        return None
+    if int(run.text) == 0:
+        if run.text != "0" or b-a > .2:
+            return None
+    elif not any(max(abs(a-l),abs(mid-t),abs(b-r)) < .5 for l,t,r in geometry.spans(run)):
+        return None
+    lines = geometry.lines
+    x0,y0,x1,y1 = lines.T if not run.vertical else lines[:,[1,0,3,2]].T
+    same_y = (abs(y0-mid) < .5) & (abs(y1-mid) < .5)
+    for point in (a,b):
+        if not geometry.tick(run.vertical, point, mid, h) or not np.any(
+            same_y & ((abs(x0-point)<.5) | (abs(x1-point)<.5))
+        ):
+            return None
+    return (round(a,3),round(mid,3),round(b,3)),(i,j)
+
+
+def _ordered_path(geometry, runs, readings, region):
+    import re
+    if len(runs) < 2:
+        return None
+    sequences = {r.seq for r in runs}
+    if not any(ref in region["refs"] and {r.seq for r in bundle} == sequences
+               for ref,bundle in geometry.native):
+        return None
+    positive = "".join(r.text for r in runs if r.text != "0")
+    if not positive or not any(
+        row.get("source") != "native_pdf_text" and re.sub(r"\s+", "", row["text"]) == positive
+        for row in readings
+    ):
+        return None
+    results = set()
+    for side in (0,1):
+        pairs = [_ordered_span(geometry,r,side) for r in runs]
+        if not all(pairs) or len({i for _,indices in pairs for i in indices}) != 2*len(runs):
+            continue
+        spans = tuple(span for span,_ in pairs)
+        if any(a[2] > b[0]+.25 or abs(a[1]-b[1]) > .5 for a,b in pairwise(spans)):
+            continue
+        if any(r.text == "0" and not any(
+            other.text != "0" and min(abs(span[0]-pos[0]),abs(span[0]-pos[2])) < .2
+            for other,pos in zip(runs,spans)) for r,span in zip(runs,spans)):
+            continue
+        results.add(spans)
+    return next(iter(results)) if len(results) == 1 else None
+
+
+def vector_decision(page, region, readings, geometry, comparison):
+    """After primary reconciliation, attempt a physical proof before paying for a crop."""
+    from itertools import product
+    from math import prod
+    from agents.detection_dimensions import orient
+    if (region.get("reason") != "conflicting_readings" or region.get("conflict_kind") != "dimension"
+            or not geometry.scale or len(readings) < 2):
+        return None
+    runs = []
+    for run in geometry.nearby(region["bbox"]):
+        l,t,r,b = orient(region["bbox"],run.vertical)
+        x,y = center(orient(run.box,run.vertical))
+        if l-1 <= x <= r+1 and t-.55*run.size <= y <= b+.55*run.size:
+            runs.append(run)
+    if not runs or len({g.turn for g in runs}) != 1 or not all(g.ink for g in runs):
+        return None
+    runs.sort(key=lambda z:center(orient(z.box,z.vertical))[0])
+    choices = [geometry.spans(g) for g in runs]
+    path = None
+    if all(choices) and prod(map(len,choices)) <= 200:
+        paths = [points for points in product(*choices) if all(
+            abs(a[2]-b[0]) <= .45 and abs(a[1]-b[1]) <= .45 for a,b in pairwise(points)
+        )]
+        if len(paths) == 1 and not any(_crossed_label(geometry,g,q[1]) for g,q in zip(runs,paths[0])):
+            path = paths[0]
+    if not path:
+        path = _ordered_path(geometry,runs,readings,region)
+    if not path:
+        return None
+    pieces = [dict(text=g.text,bbox=rectangle(g.pixels),source="dimension_chain",
+                   page_number=page,coordinate_basis="page_pixels",pdf_run=g.seq)
+              for g in runs if g.text != "0"]
+    if not pieces:
+        return None
+    return dict(page_number=page,region=region, observations=[*readings,*pieces],
+                accepted=list(range(len(readings),len(readings)+len(pieces))),
+                method="dimension_chain",basis="pdf_intervals",status="confirmed",
+                intervals=[dict(pdf_run=r.seq, text=r.text, span=list(s)) for r,s in zip(runs,path)])
