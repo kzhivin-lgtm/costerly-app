@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import sys
 import threading
@@ -32,6 +33,9 @@ _POOL = ThreadPoolExecutor(max_workers=_WORKERS, thread_name_prefix="detection-c
 _WORKER = threading.local()
 _ENGINE_SETUP_LOCK = threading.Lock()
 _engine_setup_complete = False
+_WARMUP_LOCK = threading.Lock()
+_warmup_jobs: tuple[Future, ...] = ()
+_LOG = logging.getLogger(__name__)
 
 
 def _model_name(task: str) -> str:
@@ -77,23 +81,64 @@ def _engine(directory: Path) -> Any:
     return _WORKER.engine
 
 
+def _warm_worker(directory: Path, ready: threading.Barrier) -> None:
+    """Occupy distinct pool threads, using only local assets and synthetic pixels."""
+    from PIL import ImageDraw
+
+    started = time.perf_counter()
+    try:
+        ready.wait(timeout=5)
+        image = Image.new("RGB", (180, 60), "white")
+        ImageDraw.Draw(image).text((16, 8), "12345", font_size=36, fill="black")
+        _engine(directory)(image, text_score=0.0)
+    except Exception as exc:
+        # Leave the ordinary per-page load and retry path available.
+        _WORKER.model_dir = None
+        _WORKER.engine = None
+        _LOG.warning("RapidOCR warmup failed on %s (%s)", threading.current_thread().name, type(exc).__name__)
+        raise
+    _WORKER.warmed_directory = directory
+    _WORKER.warmup_seconds = round(time.perf_counter() - started, 5)
+    _LOG.info("RapidOCR ready on %s in %.3fs", threading.current_thread().name, _WORKER.warmup_seconds)
+
+
+def start_warmup() -> tuple[Future, ...]:
+    """Once per server process. Never wait for models on the request or UI thread."""
+    global _warmup_jobs
+    with _WARMUP_LOCK:
+        if not _warmup_jobs:
+            source = CoordinateOCR()
+            if source.enabled and source.available:
+                ready = threading.Barrier(_WORKERS)
+                _warmup_jobs = tuple(_POOL.submit(_warm_worker, source.directory, ready) for _ in range(_WORKERS))
+        return _warmup_jobs
+
+
 def read_page_labels(page_bytes: bytes, directory: Path) -> tuple[tuple[int, int], list[dict[str, Any]]]:
     """Return standalone numeric readings and tight boxes in original raster pixels."""
     from agents.detection_coordinates import PixelMap, fit_reading
+    prepared_at = time.perf_counter()
     with Image.open(BytesIO(page_bytes)) as source:
         ImageOps.exif_transpose(source, in_place=True)
         width, height = source.size
         source.thumbnail((_MAX_SIDE, _MAX_SIDE), Image.Resampling.LANCZOS)
         image = source.convert("RGB")
     to_page = PixelMap(image.size, (width, height))
-    oriented = (image)
     started = time.perf_counter()
-    engine = _engine(directory)
     times = getattr(_WORKER, "attempt", None)
     if times is not None:
-        times["initialization_seconds"] = round(time.perf_counter()-started, 5)
-    result = engine(oriented, **(({'text_score': 0.0})))
+        times["prepare_seconds"] = round(started - prepared_at, 5)
+        times["engine_cached"] = getattr(_WORKER, "model_dir", None) == directory
+        times["prewarmed"] = times["engine_cached"] and getattr(_WORKER, "warmed_directory", None) == directory
+        if times["prewarmed"]:
+            times["warmup_seconds"] = _WORKER.warmup_seconds
+    engine = _engine(directory)
+    inference = time.perf_counter()
     if times is not None:
+        times["initialization_seconds"] = round(inference - started, 5)
+    result = engine(image, text_score=0.0)
+    if times is not None:
+        times["inference_seconds"] = round(time.perf_counter() - inference, 5)
         for key, elapsed in zip(("detection", "classification", "recognition"), getattr(result,"elapse_list",None) or ()):
             if isinstance(elapsed, (float,int)):
                 times[key+"_seconds"] = round(float(elapsed), 5)

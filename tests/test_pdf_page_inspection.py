@@ -178,9 +178,9 @@ import time
 
 from agents import pdf_page_inspection
 """ + setup + """
-dpi, result_fd = map(int, sys.argv[1:])
+dpi, result_fd, ocr_marks = map(int, sys.argv[1:])
 pdf_page_inspection._isolated_native_page_inspection_worker(
-    sys.stdin.buffer, dpi, Connection(result_fd, readable=False),
+    sys.stdin.buffer, dpi, Connection(result_fd, readable=False), ocr_marks=bool(ocr_marks),
 )
 """
     popen = subprocess.Popen

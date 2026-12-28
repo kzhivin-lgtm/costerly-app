@@ -37,6 +37,9 @@ def test_process_render_preserves_page_identity_and_one_page_path():
         metrics = {}
         stream = list(iter_rendered_pdf_pages(data,render_metrics=metrics))
         assert len(stream)==len(expected) and dict(stream) == expected
+        from agents.pdf_page_inspection import measure_rendered_page_visual_coverage
+        for i, png in stream:
+            assert metrics[i + 1]["coverage"] == measure_rendered_page_visual_coverage(png)
         assert set(metrics)==set(range(1,len(turns)+1))
         result = start_native_pdf_pages_isolated(data, dpi=200, ocr_marks=True).collect()
         assert result["sources"]["status"] == "succeeded"

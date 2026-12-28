@@ -226,16 +226,25 @@ def run_mistral_direct_pdf_evidence_ocr(
     return result
 
 
-def _render_page(document, index, dpi):
+def _render_page(document, index, dpi, *, measure=False):
     start = time.perf_counter()
+    cpu = time.thread_time()
     pixels = document[index].get_pixmap(dpi=dpi, alpha=False)
     encoded_at = time.perf_counter()
+    png_cpu = time.thread_time()
     png = pixels.tobytes("png")
-    return index, png, {
+    metrics = {
         "raster_seconds": round(encoded_at - start, 4),
+        "raster_cpu_seconds": round(png_cpu - cpu, 4),
         "png_seconds": round(time.perf_counter() - encoded_at, 4),
+        "png_cpu_seconds": round(time.thread_time() - png_cpu, 4),
         "pixels": [pixels.width, pixels.height],
     }
+    if measure:
+        started = time.perf_counter()
+        metrics["coverage"] = measure_rendered_page_visual_coverage(pixmap=pixels)
+        metrics["coverage_seconds"] = round(time.perf_counter() - started, 4)
+    return index, png, metrics
 
 
 def _open_render_worker(data, dpi):
@@ -246,8 +255,8 @@ def _open_render_worker(data, dpi):
     _worker_dpi = dpi
 
 
-def _render_in_worker(index):
-    return _render_page(_worker_document, index, _worker_dpi)
+def _render_in_worker(index, measure):
+    return _render_page(_worker_document, index, _worker_dpi, measure=measure)
 
 
 def _iter_rendered_with_pdftoppm(
@@ -352,7 +361,7 @@ def iter_rendered_pdf_pages(
         workers = max(1, min(render_workers, DEFAULT_RENDER_WORKERS, count))
         if workers == 1:
             for index in range(count):
-                yield deliver(_render_page(document, index, dpi))
+                yield deliver(_render_page(document, index, dpi, measure=render_metrics is not None))
             return
 
     # Do not fork the Streamlit thread or inherit open PDF and HTTP handles.
@@ -360,7 +369,7 @@ def iter_rendered_pdf_pages(
         max_workers=workers, mp_context=get_context("spawn"),
         initializer=_open_render_worker, initargs=(file_bytes, dpi),
     ) as pool:
-        jobs = {pool.submit(_render_in_worker, i) for i in range(count)}
+        jobs = {pool.submit(_render_in_worker, i, render_metrics is not None) for i in range(count)}
         try:
             for job in as_completed(jobs):
                 jobs.remove(job)
@@ -587,9 +596,15 @@ def run_mistral_document_evidence_ocr(
                 else:
                     ocr_futures.append(executor.submit(recognize, (page_index, page_bytes)))
                 metric["submitted_at_seconds"] = round(time.perf_counter() - render_started, 4)
-                coverage_started = time.perf_counter()
-                rendered_page_measurements[number] = measure_rendered_page_visual_coverage(page_bytes)
-                metric["coverage_seconds"] = round(time.perf_counter() - coverage_started, 4)
+                coverage = metric.pop("coverage", None)
+                if coverage is None:
+                    # Injected renderers and pdftoppm provide only the encoded page.
+                    coverage_started = time.perf_counter()
+                    coverage = measure_rendered_page_visual_coverage(page_bytes)
+                    metric["coverage_seconds"] = round(time.perf_counter() - coverage_started, 4)
+                    if coverage["status"] == "succeeded":
+                        metric["pixels"] = [coverage["raster_width"], coverage["raster_height"]]
+                rendered_page_measurements[number] = coverage
             if use_pipeline:
                 render_seconds = time.perf_counter() - render_started
                 start_native_extraction_after_render()
@@ -704,10 +719,10 @@ def run_mistral_document_evidence_ocr(
 
     rendered_frames = [
         {"page_number": page_number, "dimensions": {
-            "width": measurements["raster_width"], "height": measurements["raster_height"],
+            "width": metric["pixels"][0], "height": metric["pixels"][1],
         }}
-        for page_number, measurements in sorted(rendered_page_measurements.items())
-        if measurements["status"] == "succeeded"
+        for page_number, metric in sorted(render_metrics.items())
+        if metric.get("pixels")
     ]
     from agents.detection_page_fusion import align_mistral_pages
     align_mistral_pages(pages, ocr_page_dimensions({"rendered_page_frames": rendered_frames}))

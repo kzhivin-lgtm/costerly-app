@@ -1,12 +1,12 @@
 {
-  "detection": "14.1",
-  "status": "release",
+  "detection": "14.2",
+  "status": "candidate",
   "count": 33,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.18",
+      "revision": "1.19-rc.90d7ae92301e",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Identify Detection 14.1 on isolated QA. Keep Labor and downstream compatibility settings.",
-      "approval": "Owner, 2026-12-28. Detection 14.1 experiments, build and isolated staging deployment.",
-      "sha256": "0390d303539aed906a2ec64cf97662053573f97d270c5202e70c4abe77614ffc"
+      "note": "Run Detection 14.2 under the existing server settings. Leave the Labor version and downstream profile intact.",
+      "approval": "Owner, 2026-12-28. Local Detection 14.2 candidate for Render, RapidOCR and validation timings only. Review batching and type trials remain separate.",
+      "sha256": "90d7ae92301ed450154cdaed215c141464e777b975d3fcea504c210bddae0026"
     },
     "1.2": {
       "name": "Original",
@@ -44,19 +44,20 @@
     },
     "1.3": {
       "name": "Render",
-      "revision": "1.4",
+      "revision": "1.5-rc.5ef9ce4702c9",
       "components": [
         "agents/ocr_rendering.py",
-        "use_cases/rfq_processing.py#_run_optional_ocr"
+        "use_cases/rfq_processing.py#_run_optional_ocr",
+        "agents/pdf_page_inspection.py#measure_rendered_page_visual_coverage"
       ],
       "consumers": [
         "1.4",
         "1.5",
         "2.1"
       ],
-      "note": "Render multiple PDF pages with two isolated processes. Stream ready pages and render a single sheet inline.",
-      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
-      "sha256": "a990e15e46258a2a9986af3c9cda01f54821419f49caeb5a56c45e2c53cd56e0"
+      "note": "Capture dimensions in PyMuPDF and calculate the same page profile from RGB in the render worker. Split elapsed and CPU costs.",
+      "approval": "Owner, 2026-12-28. Local Detection 14.2 candidate for Render, RapidOCR and validation timings only. Review batching and type trials remain separate.",
+      "sha256": "5ef9ce4702c9410b729a965a456c403fea00acf87cb7b482d880756ec9b4ba11"
     },
     "1.4": {
       "name": "PDF text",
@@ -81,7 +82,7 @@
     },
     "1.5": {
       "name": "PDF graphics",
-      "revision": "1.2",
+      "revision": "1.3-rc.d304ee5ea1ab",
       "components": [
         "agents/pdf_page_inspection.py",
         "agents/detection_vectors.py",
@@ -95,13 +96,13 @@
         "2.7",
         "5.3"
       ],
-      "note": "Capture private short strokes and end marks during native PDF inspection without altering the public line inventory.",
-      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
-      "sha256": "fe4e6d9882907f4f941fc34510b97c0d3c70a18994feaabe042476482c9f1ec4"
+      "note": "The shared inspection module computes the existing colour histogram from raster or PNG. No change to native PDF or vector extraction.",
+      "approval": "Owner, 2026-12-28. Local Detection 14.2 candidate for Render, RapidOCR and validation timings only. Review batching and type trials remain separate.",
+      "sha256": "d304ee5ea1abbdf3a9c032e6dea735e75f50e46c33a153e88181c93ae4013518"
     },
     "2.1": {
       "name": "Dispatch",
-      "revision": "1.7",
+      "revision": "1.8-rc.49db539d9fea",
       "components": [
         "agents/ocr_rendering.py#run_mistral_document_evidence_ocr",
         "agents/ocr_comparison.py#OCRComparison"
@@ -111,9 +112,9 @@
         "2.3",
         "2.4"
       ],
-      "note": "Carry transient geometry between parallel PDF inspection and OCR in this run only.",
-      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
-      "sha256": "57146570a93ec54baaf05fccd942dffdad87d52dc2d0734a4198df4c964a6462"
+      "note": "Read the render receipt without reopening PNG on the main dispatch loop. Frame dimensions survive an unavailable visual audit.",
+      "approval": "Owner, 2026-12-28. Local Detection 14.2 candidate for Render, RapidOCR and validation timings only. Review batching and type trials remain separate.",
+      "sha256": "49db539d9fea27e9f233299a8dba8c06116451ceda36067de5b6ddcdc1a2c589"
     },
     "2.2": {
       "name": "Mistral",
@@ -154,9 +155,12 @@
     },
     "2.4": {
       "name": "RapidOCR",
-      "revision": "1.4",
+      "revision": "1.5-rc.1960c50d9f0a",
       "components": [
-        "agents/detection_coordinate_ocr.py"
+        "agents/detection_coordinate_ocr.py",
+        "tools/serve.py",
+        "tools/staging.py#main",
+        "Dockerfile"
       ],
       "consumers": [
         "2.5",
@@ -164,9 +168,9 @@
         "2.8",
         "2.9"
       ],
-      "note": "Bound minor RapidOCR polygon overruns in source pixels. Preserve the provider vertices and reject displaced geometry.",
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "sha256": "d2ce6a1fd3f1f090f79caa38812a5fc41d820732dca48a10eaefe6bd91cc5b24"
+      "note": "Warm both RapidOCR workers on synthetic pixels on server startup. Measure cold and cached loads separately from input preparation and inference.",
+      "approval": "Owner, 2026-12-28. Local Detection 14.2 candidate for Render, RapidOCR and validation timings only. Review batching and type trials remain separate.",
+      "sha256": "1960c50d9f0a7bf45eacf36dadcb00c20f5e084976339a4267eb4a67ee364e0f"
     },
     "2.5": {
       "name": "Line assembly",
@@ -333,7 +337,7 @@
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.16",
+      "revision": "1.17-rc.bd99baf675c7",
       "components": [
         "agents/island_discovery.py",
         "agents/island_layout.py#page_outlines",
@@ -345,9 +349,9 @@
         "3.8",
         "3.9"
       ],
-      "approval": "Owner, 2026-12-28. Detection 14.1 experiments, build and isolated staging deployment.",
-      "note": "Before an eligible layout retry, try additive vector recovery. Preserve batch planning, delivery retries and the previous fallback.",
-      "sha256": "bb55a6468ce1cdc076e63371f98b8f8c6309365ee422a3b3adce81c816bfbdcf"
+      "approval": "Owner, 2026-12-28. Local Detection 14.2 candidate for Render, RapidOCR and validation timings only. Review batching and type trials remain separate.",
+      "note": "Measure page layout, local recovery and local retry selection separately. Request planning is unchanged.",
+      "sha256": "bd99baf675c7e5b1aae0205b263f6d3b28955988ff5f0aa4f6d8a2b43cf52b76"
     },
     "3.4": {
       "name": "Discovery prompt",
@@ -495,7 +499,7 @@
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.15",
+      "revision": "1.16-rc.0bc647c4596d",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
@@ -506,14 +510,16 @@
         "agents/island_geometry.py#protect_edges",
         "agents/island_layout.py",
         "agents/island_recovery.py#_occupied",
-        "agents/island_recovery.py#recover_sheet"
+        "agents/island_recovery.py#recover_sheet",
+        "agents/island_discovery.py#read_sheets",
+        "agents/island_discovery.py#review"
       ],
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, 2026-12-28. Detection 14.1 experiments, build and isolated staging deployment.",
-      "note": "Require unique unoccupied regions and complete page coverage before accepting a local proposal.",
-      "sha256": "4d1c62874f710ec21389a944193d51b9423c6fd4d05293838e35ec16fb804e83"
+      "approval": "Owner, 2026-12-28. Local Detection 14.2 candidate for Render, RapidOCR and validation timings only. Review batching and type trials remain separate.",
+      "note": "Record local validation timings per page, including a zero input cost on sheets without review zones.",
+      "sha256": "0bc647c4596d84b41e41609f640008366bf130f942d0674e34cbe029cc4d58de"
     },
     "4.2": {
       "name": "Visual conflicts",
@@ -532,7 +538,7 @@
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.13",
+      "revision": "1.14-rc.114e8e9a26c6",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
@@ -545,9 +551,9 @@
         "4.5",
         "4.6"
       ],
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "note": "Read verification dimensions from the page itself and retain the actual projection maps.",
-      "sha256": "338b8ccbc0b6183a4841dcea3eb6be1d7d2ecae3827194ef306b7910a363757d"
+      "approval": "Owner, 2026-12-28. Local Detection 14.2 candidate for Render, RapidOCR and validation timings only. Review batching and type trials remain separate.",
+      "note": "Shared review code records time spent preparing inputs. No change to zone selection, batching, model or retry policy.",
+      "sha256": "114e8e9a26c66bb65a2c90948b88c993d425c036f6f874786069e97165f618ab"
     },
     "4.4": {
       "name": "Verification prompt",
@@ -586,7 +592,7 @@
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.16",
+      "revision": "1.17-rc.0487c3558d6e",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -606,13 +612,13 @@
         "5.1",
         "3.9"
       ],
-      "approval": "Owner, 2026-12-28. Detection 14.1 experiments, build and isolated staging deployment.",
-      "note": "Add views atomically in page coordinates and retain the original sheet when support is incomplete. Keep the usual Verification pass.",
-      "sha256": "8067e7d634e528bc120d237bb217d90124ef2dff86171c4acceea7cc8a581aab"
+      "approval": "Owner, 2026-12-28. Local Detection 14.2 candidate for Render, RapidOCR and validation timings only. Review batching and type trials remain separate.",
+      "note": "Measure final per-page validation after review in the shared routine. No change to patch decisions.",
+      "sha256": "0487c3558d6e869df9b833bec754be69529f56cc13e7c9e5232677310c0c4404"
     },
     "5.1": {
       "name": "Reread reasons",
-      "revision": "1.10",
+      "revision": "1.11-rc.f26f2ef19a16",
       "components": [
         "agents/ocr_reread.py#reread_regions",
         "agents/ocr_reread.py#repeated_regions",
@@ -624,9 +630,9 @@
       "consumers": [
         "5.2"
       ],
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "note": "Propagate revised geometry and administrative edge handling through review. Keep reread triggers.",
-      "sha256": "11335436525c44133d3ef7f39a998e2612aeef64abe9f845839982728b22dc9d"
+      "approval": "Owner, 2026-12-28. Local Detection 14.2 candidate for Render, RapidOCR and validation timings only. Review batching and type trials remain separate.",
+      "note": "Timing-only change to shared review. Keep unresolved readings and reread triggers unchanged.",
+      "sha256": "f26f2ef19a1663f7421de51c05f65b6c7c30cb69e4fd8be6dfd579d9938f81c8"
     },
     "5.2": {
       "name": "Reread exclusions",

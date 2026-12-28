@@ -568,28 +568,29 @@ def inspect_native_pdf_pages(
     }
 
 
-def measure_rendered_page_visual_coverage(page_bytes: bytes) -> dict[str, Any]:
-    """Measure raw non-background coverage from an already rendered page.
-
-    This never renders a second PDF page.  A dominant quantized colour is only
-    an estimate of the page background and is reported as such.
-    """
+def measure_rendered_page_visual_coverage(page_bytes: bytes | None = None, *, pixmap=None) -> dict[str, Any]:
+    """Measure the existing raster, using encoded bytes only for external renderers."""
     try:
         from PIL import Image
+        import numpy as np
 
-        image = Image.open(BytesIO(page_bytes)).convert("RGB")
+        if pixmap is None:
+            with Image.open(BytesIO(page_bytes)) as source:
+                image = source.convert("RGB")
+        else:
+            image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples_mv)
         raster_width, raster_height = image.size
         image.thumbnail((512, 512))
-        pixels = list(image.get_flattened_data())
-        if not pixels:
+        pixels = np.asarray(image, dtype=np.int16).reshape(-1, 3)
+        if not len(pixels):
             raise ValueError("empty rendered image")
-        buckets = Counter((red // 16, green // 16, blue // 16) for red, green, blue in pixels)
-        dominant = buckets.most_common(1)[0][0]
-        background = tuple(channel * 16 + 8 for channel in dominant)
-        occupied = sum(
-            abs(red - background[0]) + abs(green - background[1]) + abs(blue - background[2]) > 48
-            for red, green, blue in pixels
-        )
+        red, green, blue = (pixels >> 4).T
+        buckets = (red << 8) | (green << 4) | blue
+        counts = np.bincount(buckets)
+        # As with Counter.most_common, the first pixel wins a tie.
+        first = (counts[buckets] == counts.max()).argmax()
+        background = ((pixels[first] & 240) + 8).tolist()
+        occupied = int(np.count_nonzero(np.abs(pixels - background).sum(axis=1) > 48))
         return {
             "status": "succeeded",
             "width": image.width,

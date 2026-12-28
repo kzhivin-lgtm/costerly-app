@@ -30,4 +30,4 @@ RUN /app/.venv/bin/python /model-build/detection_coordinate_ocr.py "$DETECTION_C
 # Application changes happen after the model asset layer.
 COPY . /app
 
-CMD ["sh", "-c", "exec streamlit run app.py --server.address 0.0.0.0 --server.port ${PORT:-8080} --server.headless true"]
+CMD ["sh", "-c", "exec python -m tools.serve run app.py --server.address 0.0.0.0 --server.port ${PORT:-8080} --server.headless true"]

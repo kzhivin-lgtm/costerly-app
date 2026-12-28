@@ -54,6 +54,9 @@ def test_many_zones_share_one_sheet_and_only_failed_key_retries(monkeypatch):
     assert one["image_count"] == 11
     assert two["zones"] == ["p1z6"] and two["image_count"] == 2
     assert len(report["checks"]) == 10 and not report["verification_failures"]
+    local = report["validation_timings"][1]
+    assert local["zones"] == 10
+    assert all(local[k] >= 0 for k in ("layout_seconds", "inspection_seconds", "input_seconds", "finalize_seconds"))
 
 
 def test_planner_recounts_the_full_sheet_on_a_new_batch(monkeypatch):
@@ -85,6 +88,8 @@ def test_unambiguous_label_finishes_locally_without_changing_core(monkeypatch):
                        facts=[text("Sheet", [14, 38, 55, 56])])
     v = report["sheets"][0]["islands"][0]
     assert not report["targets"] and v["bbox"] == [14, 20, 120, 120]
+    assert report["validation_timings"][1]["input_seconds"] == 0
+    assert report["validation_timings"][1]["zones"] == 0
     assert v["core_bbox"] == [20, 20, 120, 120]
 
 

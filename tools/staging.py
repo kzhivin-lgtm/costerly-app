@@ -94,7 +94,7 @@ def server_environment(env):
             raise ValueError("Incorrect staging Supabase URL")
     prefix = "SHARED_" if shared else "QA_"
     result = dict(env, COMPANY_AUTH_ENABLED="true", COSTERLY_PUBLIC_URL=PUBLIC + "/",
-                  COSTERLY_DETECTION_VERSION="14.1")
+                  COSTERLY_DETECTION_VERSION="14.2")
     for key in keys:
         value = env.get(prefix + key, "").strip()
         if not value:
@@ -129,7 +129,7 @@ def main():
     if static.is_symlink() or any(p.name != "revision.txt" or p.is_symlink() for p in static.iterdir()):
         raise ValueError("Staging static folder must contain only the revision")
     (static / "revision.txt").write_text(sha + "\n")
-    os.execve(sys.executable, [sys.executable, "-m", "streamlit", "run", "app.py",
+    os.execve(sys.executable, [sys.executable, "-m", "tools.serve", "run", "app.py",
               "--server.address=0.0.0.0", "--server.port=" + env.get("PORT", "8080"),
               "--server.headless=true", "--server.enableStaticServing=true"], env)
 

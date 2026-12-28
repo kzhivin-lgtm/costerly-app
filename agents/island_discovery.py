@@ -6,6 +6,7 @@ import json
 from collections import defaultdict
 from copy import deepcopy
 from io import BytesIO
+from time import perf_counter
 
 import anthropic
 from jsonschema.exceptions import ValidationError
@@ -349,6 +350,7 @@ def read_sheets(pages, images, stream, report, units, stage):
     batches = list(plan(rows, len(prompt) + len(pack(schema))))
     result = {}
     layout = report.setdefault("layout_checks", {})
+    timings = report.setdefault("validation_timings", {})
 
     def request(batch, attempt=1, received=None, *, recovery=False):
         requested = [row["p"] for row in batch]
@@ -472,13 +474,18 @@ def read_sheets(pages, images, stream, report, units, stage):
     for batch in batches:
         for row in batch:
             p = row["p"]
+            clock = timings.setdefault(p, {})
+            started = perf_counter()
             outlines = page_outlines(pages[p], row["images"][0])
             missing = layout_gaps(result[p], outlines)
+            clock["layout_seconds"] = round(perf_counter() - started, 6)
             audit = layout[p] = dict(outlines=outlines, initial_gaps=missing, uncovered=missing)
             if not missing or len(batch) == 1 or p in retried:
                 continue
             audit["first"] = reply_sheet(result[p])
+            started = perf_counter()
             local = recover_sheet(pages[p], result[p], audit, images[p - 1])
+            clock["recovery_seconds"] = round(perf_counter() - started, 6)
             if local is not None:
                 result[p] = local
                 audit["uncovered"] = []
@@ -491,6 +498,7 @@ def read_sheets(pages, images, stream, report, units, stage):
             except (anthropic.APIError, OSError, ValueError, RuntimeError) as exc:
                 audit["error"] = type(exc).__name__
                 continue
+            started = perf_counter()
             audit["repeat_gaps"] = layout_gaps(candidate, outlines)
             audit["repeat"] = reply_sheet(candidate)
             audit["decisions"] = []
@@ -500,6 +508,7 @@ def read_sheets(pages, images, stream, report, units, stage):
                 report["candidate_issues"].extend(issues)
                 audit["accepted"] = True
                 audit["uncovered"] = layout_gaps(replacement, outlines)
+            clock["selection_seconds"] = round(perf_counter() - started, 6)
     if set(result) != set(pages):
         raise ValueError("Incomplete Discovery coverage")
     return [result[n] for n in sorted(result)]
@@ -528,9 +537,12 @@ def review(sheets, pages, images, stream, report, stage):
     full_pages = {}
     report["initial"] = deepcopy(sheets)
     report["envelope_coverage"] = {}
+    timings = report.setdefault("validation_timings", {})
     for s in sheets:
         p = s["p"]
         page = pages[p]
+        clock = timings.setdefault(p, {})
+        started = perf_counter()
         notes, annotations, separators = [], [], {}
         signals, fixes, missing = inspect_sheet(
             s, page, images[p - 1],
@@ -542,6 +554,9 @@ def review(sheets, pages, images, stream, report, stage):
         report["missing_readings"].extend(missing)
         gaps = layout_gaps(s, report.get("layout_checks", {}).get(p, {}).get("outlines", ()))
         local_zones = list(zones(s, page, signals, annotations))
+        prepared = perf_counter()
+        clock["inspection_seconds"] = round(prepared - started, 6)
+        clock["zones"] = len(local_zones)
         for z in local_zones:
             if text_scope(z, page, gaps):
                 z["text_only"] = True
@@ -605,6 +620,7 @@ def review(sheets, pages, images, stream, report, stage):
                 )
             )
             targets.append(dict(z, evidence=scope["ev"], raster=images[p-1]))
+        clock["input_seconds"] = round(perf_counter() - prepared, 6) if local_zones else 0.0
     report["targets"] = [
         {k: v for k, v in target.items() if k not in ("evidence", "raster")} for target in targets
     ]
@@ -679,6 +695,7 @@ def review(sheets, pages, images, stream, report, stage):
     final = []
     for s in sheets:
         p = s["p"]
+        started = perf_counter()
         local = [z for z in targets if z["p"] == p]
         changed = changed_pages.get(p, s)
         if local:
@@ -719,6 +736,7 @@ def review(sheets, pages, images, stream, report, stage):
             if intersection(v["bbox"], v["core_bbox"]) != area(v["core_bbox"]):
                 raise ValueError("Verification left an invalid island rectangle")
         final.append(changed)
+        timings[p]["finalize_seconds"] = round(perf_counter() - started, 6)
     report["review_pages"] = sorted(
         {f["p"] for f in report["verification_failures"]}
         | {p for p, refs in report["unassigned_candidates"].items() if refs}
