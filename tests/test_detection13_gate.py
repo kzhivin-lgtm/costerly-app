@@ -104,6 +104,7 @@ def test_detection_13_offline():
             "tests/test_membership_images.py",
             "tests/test_membership_ocr.py",
             "tests/test_membership_capacity.py",
+            "tests/test_agent_timing.py::test_membership_provider_schema_keeps_all_issued_references_without_size_cutoff",
             "tests/test_detection_11_20.py::test_sync_and_stream_replies_use_the_same_format_and_original_budget",
             "tests/test_detection_view_text.py",
             "tests/test_detection_membership_text_v12.py",

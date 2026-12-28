@@ -915,10 +915,12 @@ def test_discovery_receipt_includes_every_call(monkeypatch,count):
 @pytest.mark.parametrize("source_count", [95, 96, 102, 1000])
 def test_membership_provider_schema_keeps_all_issued_references_without_size_cutoff(
     monkeypatch, source_count,
-
 ):
     from jsonschema import ValidationError, validate
     from agents.anthropic_adapter import _prepare_claude_request
+    from agents.detection_membership_wire import (
+        compact_membership_reference_enums, validate_compact_membership_references,
+    )
 
     from island_fixture import card, image
     proposal = dict(sheets={"p1": dict(islands=[card(b=(10, 10, 15, 20))], excluded=[])}, dimension_unit="mm")
@@ -931,15 +933,7 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     } for index in range(1, source_count + 1)]
     issued = {fact["fact_id"] for fact in facts}
 
-    def compact_inventory(page_readings, annotations, *, aliases=None, shown_fact_ids=None, compact=False):
-        # Exercise the complete issued inventory independently of its text encoding.
-        assert isinstance(compact, bool)
-        assert {row["fact_id"] for row in page_readings} == issued
-        shown_fact_ids.update(issued)
-        return "SOURCE REFERENCES: " + " ".join(sorted(issued))
-
     monkeypatch.setattr("agents.anthropic_adapter.build_detection_page_evidence_inventory", lambda _: facts)
-    monkeypatch.setattr("agents.anthropic_adapter.format_supplemental_membership", compact_inventory)
     with (
         patch("agents.anthropic_adapter.get_secret", return_value="model"),
         patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
@@ -952,7 +946,7 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
             json.dumps({"object_hypotheses": []}),
         ]),
     ):
-        _, registry, _ = run_anthropic_detection_visual_registry_agent(
+        _, registry, event = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
             page_images=[image()], regions=[], ocr_package=None,
         )
@@ -964,16 +958,49 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     props = request["output_config"]["format"]["schema"]["properties"]
     assert 'presentation_render_decisions' not in props  # No render Views were issued.
     reference = props["object_hypotheses"]["items"]["properties"]["evidence"]["items"]["properties"]["source_fact_ids"]["items"]
-    assert issued <= set(reference["enum"])
     view_ids = props['object_hypotheses']['items']['properties']['group_ids']['items']['enum']
-    assert set(view_ids) <= set(reference["enum"])
-    assert not any(ref.startswith("registry_view:") for ref in reference["enum"])
-    assert len([value for value in reference["enum"] if value.startswith("SF")]) == source_count
-    validate("SF00086", reference)
-    validate(f"SF{source_count:05d}", reference)
-    for invalid in ("V7-001 SF00086", "SF 00086", "SF00086:V7-001", "SF99999"):
+    assert reference["enum"] == view_ids == ["sheet-1-view-1"]
+    validate(view_ids[0], reference)
+    for invalid in ("SF00086", f"SF{source_count:05d}", "V7-001 SF00086",
+                    "SF 00086", "SF00086:V7-001", "SF99999", "registry_view:sheet-1-view-1"):
         with pytest.raises(ValidationError):
             validate(invalid, reference)
+
+    # 6.3 preserves every fact in Python, including the last value at each
+    # historical grammar boundary. Check the actual transmitted values too.
+    ledger = event["raw_usage"]["drawing_text"]["page_readings"]
+    assert {row["fact_id"] for row in ledger} == issued
+    assert all(row["membership"] == "text_shown" for row in ledger)
+    assert "SF0" not in json.dumps(request)
+    text = request["messages"][0]["content"][-1]["text"]
+    rows = {line.split(" ", 1)[0]: json.loads(line.split(" ", 1)[1])
+            for line in text.splitlines() if line.startswith("P1|sheet-1-view-1|")}
+    decoded = {row["fact_id"]: rows[f'P1|{row["ocr_position"]["scope"]}|{row["ocr_kind"]}'][
+        row["ocr_position"]["index"]] for row in ledger}
+    assert decoded == {row["fact_id"]: row["text"] for row in facts}
+    assert sum(map(len, rows.values())) == source_count
+
+    # Stress the enum boundary with actual allowed proof types. Above 95
+    # references Python still validates every entry, including the last one.
+    many = [f"sheet-1-view-{i}" for i in range(1, source_count + 1)]
+    reference["enum"] = many
+    wire, allowed = compact_membership_reference_enums(request["output_config"]["format"]["schema"])
+    item = wire["properties"]["object_hypotheses"]["items"]["properties"]["evidence"]["items"][
+        "properties"]["source_fact_ids"]["items"]
+    assert ("enum" in item) == (source_count < 96)
+    if source_count < 96:
+        assert item["enum"] == many
+        validate(many[-1], item)
+        with pytest.raises(ValidationError):
+            validate("SF00086", item)
+    else:
+        assert set(allowed.values()) == {frozenset(many)}
+        answer = {"object_hypotheses": [{"evidence": [{"source_fact_ids": many}]}]}
+        validate_compact_membership_references(answer, allowed)
+        for invalid in ("SF00086", f"sheet-1-view-{source_count+1}"):
+            answer["object_hypotheses"][0]["evidence"][0]["source_fact_ids"] = [invalid]
+            with pytest.raises(ValueError):
+                validate_compact_membership_references(answer, allowed)
 
 
 @pytest.mark.parametrize("batched",[False,True])
