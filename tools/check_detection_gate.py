@@ -112,13 +112,13 @@ LINKS = {
     "agents/anthropic_adapter.py#build_detection_page_evidence_inventory": {"selected_rows"},
     "agents/island_checks.py#inspect_sheet": {
         "refine", "grow_envelopes", "_text_copies", "_finish_leaders", "_visible_overrun", "_duplicate", "_covered_container", "protect_edges", "layout_gaps",
-        "merge_duplicates", "_finish_label_edges", "_resolve_candidates", "_one_gap",
+        "merge_duplicates", "_finish_label_edges", "_resolve_candidates", "_one_gap", "native_linework", "complete_views",
     },
     "agents/island_checks.py#merge_duplicates": {"_duplicate", "locate"},
-    "agents/island_geometry.py#refine": {"locate", "_edge_labels", "_headings", "_drawing_core", "_recover_image", "_justified", "trace_edges"},
+    "agents/island_geometry.py#refine": {"locate", "_edge_labels", "_headings", "_drawing_core", "_recover_image", "_justified", "trace_edges", "_endpoint_lookup"},
     "agents/island_geometry.py#finish_additions": {"_paths", "_complete_paths", "grow_envelopes"},
     "agents/island_envelopes.py#grow_envelopes": {"finish_dimensions", "_captions", "_caption_choices", "locate"},
-    "agents/island_envelopes.py#finish_dimensions": {"_touches", "_crosses"},
+    "agents/island_envelopes.py#finish_dimensions": {"_touches", "_crosses", "rail_box"},
     "agents/island_discovery.py#project_sheet": {"contain", "inverse", "box"},
     "agents/detection_item_review.py#view_facts": {"crop_center"},
     "use_cases/evidence_preview.py#crop_ocr_region_to_webp": {"PixelMap", "box"},
@@ -258,7 +258,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "14.2"
+        current.get("detection") != "14.3"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

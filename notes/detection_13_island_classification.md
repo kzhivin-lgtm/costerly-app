@@ -1,6 +1,6 @@
 # Island classification
 
-Detection 13.4.9 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
+Detection 14.3 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
 
 Use one branch for each verified island. A decision ends at one value of
 [`t`](../agents/schemas/island_discovery.json). A missing cue does not establish
@@ -115,10 +115,10 @@ once to the corrected inventory, including any islands created by splitting.
    the provisional type of the affected island. Apply other valid pairs
    even when reordered. A failed request, invalid envelope or truncated
    response retains the provisional labels of that batch only.
-4. When the new type is unknown, preserve a provisional title_block only
-   with independent confirmation from two distinct field labels inside its BBox.
-   Record retained IDs. A cover fragment without fields gets no protection.
-   A specific competing type still applies. No fixed corner or KV extraction.
+4. Keep a provisional title_block if two distinct OCR field labels lie fully
+   inside its BBox, even when the model proposes another specific type.
+   Record retained IDs. Never promote a different island through this check.
+   Use the detected BBox. Leave field values to Document Identity.
 5. Recompute role from type and existing modifiers. Preserve page, coordinates,
    evidence and IDs. Reuse the inventory on Membership replay. Record original
    types, batch diagnostics, elapsed time and all returned usage, even on fallback.

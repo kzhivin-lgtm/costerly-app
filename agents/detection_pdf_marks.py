@@ -48,13 +48,16 @@ def _ink(trace, origins, size, turn, font, paths):
     return min(xx), min(yy), max(xx), max(yy)
 
 
-def page_marks(page, dpi, strokes):
+def page_marks(page, dpi, strokes, *, fills=None):
     scale = dpi / 72
     matrix = page.rotation_matrix
     font_ids = _fonts(page)
     fonts, paths, runs = {}, {}, {}
     ambiguous = set()
+    text_steps = set()
     for trace in page.get_texttrace():
+        # Even nonnumeric and invisible text breaks an ordered pair of ticks.
+        text_steps.add(trace["seqno"])
         chars = trace["chars"]
         if not chars or trace["type"] not in (0, 1) or trace["opacity"] <= 0:
             continue
@@ -95,17 +98,20 @@ def page_marks(page, dpi, strokes):
     # Keep just the two nearest marks on each side, stopping at any other text.
     ends = {}
     if strokes and runs:
-        log = page.get_bboxlog()
+        if fills is None or None in fills or not text_steps.isdisjoint(fills):
+            log = page.get_bboxlog()
+            text_steps = {i for i, row in enumerate(log) if row[0].endswith("text")}
+            fills = {i: row[1] for i, row in enumerate(log) if row[0] == "fill-path"}
         for seq in runs:
             neighbors = []
             for step in (-1, 1):
                 pair = []
                 for distance in range(1, 13):
                     j = seq + step * distance
-                    if j < 0 or j >= len(log) or log[j][0].endswith("text"):
+                    if j < 0 or j in text_steps:
                         break
-                    if log[j][0] == "fill-path":
-                        pair.append((j, tuple(v * scale for v in fitz.Rect(log[j][1]) * matrix)))
+                    if j in fills:
+                        pair.append((j, tuple(v * scale for v in fitz.Rect(fills[j]) * matrix)))
                         if len(pair) == 2:
                             break
                 neighbors.append(pair)

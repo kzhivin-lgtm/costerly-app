@@ -1,12 +1,12 @@
 {
-  "detection": "14.2",
-  "status": "release",
+  "detection": "14.3",
+  "status": "candidate",
   "count": 33,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.19",
+      "revision": "1.20-rc.8499dffcd6e2",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Run Detection 14.2 under the existing server settings. Leave the Labor version and downstream profile intact.",
-      "approval": "Owner, 2026-12-28. Deploy Detection 14.2 to isolated staging with Render, RapidOCR and validation timers. No change to 4.3 batching or 3.9 classification.",
-      "sha256": "90d7ae92301ed450154cdaed215c141464e777b975d3fcea504c210bddae0026"
+      "note": "Select Detection 14.3 for the local candidate. Keep Labor and downstream profile settings.",
+      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "sha256": "8499dffcd6e266d5c4d0d5aec0894eed4ad1dc88d8ea7e67a4692880b101be00"
     },
     "1.2": {
       "name": "Original",
@@ -61,7 +61,7 @@
     },
     "1.4": {
       "name": "PDF text",
-      "revision": "1.2",
+      "revision": "1.3-rc.7a5467b9aee7",
       "components": [
         "agents/pdf_page_inspection.py#_native_text_blocks_for_page",
         "agents/ocr_adapter.py#build_ocr_evidence",
@@ -76,13 +76,13 @@
         "2.9",
         "2.7"
       ],
-      "note": "Keep directed painted digit runs and font outlines. Align only unique native observations and retain original spans.",
-      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
-      "sha256": "ab882dc79411c08b858ee19f12d3506f1fa5684f9c241c6731d8150703c0cd0c"
+      "note": "Respect every PDF text step when locating adjacent marks. Preserve glyphs, rotations and native text.",
+      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "sha256": "7a5467b9aee7682a2975d7d6010816e883c86853e4600b17e79db40ccff9ebfc"
     },
     "1.5": {
       "name": "PDF graphics",
-      "revision": "1.3",
+      "revision": "1.4-rc.ae9f1eb534c1",
       "components": [
         "agents/pdf_page_inspection.py",
         "agents/detection_vectors.py",
@@ -96,9 +96,9 @@
         "2.7",
         "5.3"
       ],
-      "note": "The shared inspection module computes the existing colour histogram from raster or PNG. No change to native PDF or vector extraction.",
-      "approval": "Owner, 2026-12-28. Deploy Detection 14.2 to isolated staging with Render, RapidOCR and validation timers. No change to 4.3 batching or 3.9 classification.",
-      "sha256": "d304ee5ea1abbdf3a9c032e6dea735e75f50e46c33a153e88181c93ae4013518"
+      "note": "Collect fill positions during the existing PDF drawing pass. Read the complete paint log if sequence data is ambiguous.",
+      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "sha256": "ae9f1eb534c1f3127422655d45900c67f0e00deac758ce5fe86359c5a115e03c"
     },
     "2.1": {
       "name": "Dispatch",
@@ -372,7 +372,7 @@
     },
     "3.5": {
       "name": "Island geometry",
-      "revision": "1.13",
+      "revision": "1.14-rc.b500b512e02f",
       "components": [
         "agents/island_inventory.py#dimensions",
         "agents/island_inventory.py#contain",
@@ -394,15 +394,16 @@
         "agents/island_recovery.py#_named_spans",
         "agents/island_recovery.py#_consistent",
         "agents/island_recovery.py#_chains",
-        "agents/island_recovery.py#_notes"
+        "agents/island_recovery.py#_notes",
+        "agents/island_vector_edges.py"
       ],
       "consumers": [
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, 2026-12-28. Detection 14.1 experiments, build and isolated staging deployment.",
-      "note": "Require independent strokes for the core and a labelled dimension chain for the envelope. Retain framed instructions independently.",
-      "sha256": "24a158f21a3667c21fb8ce1cb17e80309f614682f761d6a8e8e5e1f150517786"
+      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "note": "Index stroke endpoints for edge checks. Use connected parallel borders to recover an isolated fragment and a scaled rail to finish a blocked dimension edge.",
+      "sha256": "b500b512e02fb7e5345d73826e432a719e801a781acca5b3ae8828690fa6a5c4"
     },
     "3.6": {
       "name": "Type and role",
@@ -478,7 +479,7 @@
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.7",
+      "revision": "1.8-rc.e1ccc06ffebf",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -493,13 +494,13 @@
         "3.8",
         "5.1"
       ],
-      "note": "Remove the duplicate sentence from the decision tree. Keep the numbered protocol and 13.4.8 runtime prompt in 13.4.9.",
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "sha256": "64c61853ee10619096526cff0eec341722cf55d6a678d45d9369d3cf5cfaf576"
+      "note": "Retain a provisional title_block with at least two distinct in-box field labels on a competing type. Never promote a different provisional type.",
+      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "sha256": "e1ccc06ffebf858a8b9348cc5a70ea49f4bf7bd4a8263366eb2575989a697fc2"
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.16",
+      "revision": "1.17-rc.7fcd062e3084",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
@@ -512,29 +513,32 @@
         "agents/island_recovery.py#_occupied",
         "agents/island_recovery.py#recover_sheet",
         "agents/island_discovery.py#read_sheets",
-        "agents/island_discovery.py#review"
+        "agents/island_discovery.py#review",
+        "agents/island_vector_edges.py",
+        "tests/test_detection143.py"
       ],
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, 2026-12-28. Deploy Detection 14.2 to isolated staging with Render, RapidOCR and validation timers. No change to 4.3 batching or 3.9 classification.",
-      "note": "Record local validation timings per page, including a zero input cost on sheets without review zones.",
-      "sha256": "0bc647c4596d84b41e41609f640008366bf130f942d0674e34cbe029cc4d58de"
+      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "note": "Use native lines alone only with two separated axes in every drawing, no layout gap or mixed drawing content. Keep the raster checks.",
+      "sha256": "7fcd062e3084e1a833762e6b75f735bef13aa2488b4a2f374ffe371ff399547f"
     },
     "4.2": {
       "name": "Visual conflicts",
-      "revision": "1.11",
+      "revision": "1.12-rc.e20255c897c7",
       "components": [
         "agents/island_checks.py",
-        "agents/island_geometry.py#_edge_labels"
+        "agents/island_geometry.py#_edge_labels",
+        "agents/island_vector_edges.py"
       ],
       "consumers": [
         "4.3",
         "5.1"
       ],
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "note": "Use one duplicate decision, including identical projection copies with conflicting provisional types. Resolve edge labels after separating adjacent margins. Count the entire checks module once.",
-      "sha256": "62a4ac0aeb42ef946247400aaf2d3c2df6bcf74065dd7efc5255b497e36fe250"
+      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "note": "Combine labels inside the same partially supported view into its clipped scope. Keep genuinely isolated notes separate.",
+      "sha256": "e20255c897c7faa624845f48bab99367b968d7c78bc6725e35aff890da8ab1ee"
     },
     "4.3": {
       "name": "Conditional verification",
@@ -592,7 +596,7 @@
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.17",
+      "revision": "1.18-rc.0e23643053f0",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -606,15 +610,16 @@
         "agents/island_geometry.py#finish_additions",
         "agents/island_layout.py#_restore_clipped",
         "agents/island_layout.py#enclose_core",
-        "agents/island_recovery.py"
+        "agents/island_recovery.py",
+        "agents/island_vector_edges.py"
       ],
       "consumers": [
         "5.1",
         "3.9"
       ],
-      "approval": "Owner, 2026-12-28. Deploy Detection 14.2 to isolated staging with Render, RapidOCR and validation timers. No change to 4.3 batching or 3.9 classification.",
-      "note": "Measure final per-page validation after review in the shared routine. No change to patch decisions.",
-      "sha256": "0487c3558d6e869df9b833bec754be69529f56cc13e7c9e5232677310c0c4404"
+      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "note": "Require measured rails, blocker checks and protected neighbors for a local extension. Leave the model patch contract intact.",
+      "sha256": "0e23643053f06deeda9cd0b3d30aa069b6703085d6272b2175aa592570f473bf"
     },
     "5.1": {
       "name": "Reread reasons",
@@ -653,7 +658,7 @@
     },
     "5.3": {
       "name": "Reread execution",
-      "revision": "1.8",
+      "revision": "1.9-rc.91d1922c40aa",
       "components": [
         "agents/ocr_comparison.py#OCRComparison",
         "agents/ocr_reread.py#crop_window",
@@ -667,18 +672,20 @@
         "agents/ocr_dimension_chain.py#_ordered_span",
         "agents/ocr_dimension_chain.py#_ordered_path",
         "agents/ocr_dimension_chain.py#_crossed_label",
-        "agents/detection_dimensions.py"
+        "agents/detection_dimensions.py",
+        "agents/ocr_dimension_chain.py#_marked_chains",
+        "agents/ocr_dimension_chain.py#_detail_path"
       ],
       "consumers": [
         "5.4"
       ],
-      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
-      "note": "Before requesting crops test the remaining conflicts against marked intervals on the original PDF.",
-      "sha256": "faff8457c92cea51358f74cbe95f7ae89148cd99cd1a44cd823fd6dae2ac782a"
+      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "note": "Before a crop, confirm a different drawing scale only on one continuous, independently read, fully marked chain. Keep the page scale unchanged.",
+      "sha256": "91d1922c40aaaa4472ab94c68cb7b0ea0042751658f073c130cf758a3a3e7f8f"
     },
     "5.4": {
       "name": "Reread results",
-      "revision": "1.5",
+      "revision": "1.6-rc.bcd87e37d1ff",
       "components": [
         "agents/ocr_reread.py",
         "agents/ocr_pair_fusion.py#merge_readings",
@@ -688,9 +695,9 @@
         "tests/test_detection1345.py"
       ],
       "consumers": [],
-      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
-      "note": "Keep supported interval observations even if a rejected reading shares their value and location.",
-      "sha256": "e819beb99adc0f199e4c24d1815543aa344bc19e5592677b974fd6dcc2ceb210"
+      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "note": "Version the shared dimension code. Preserve separate source positions, chosen intervals and the existing receipt format.",
+      "sha256": "bcd87e37d1ff515d70d125a4f349b692757a59ff2f529c90245e9bbe3d62db41"
     }
   },
   "removed": {}

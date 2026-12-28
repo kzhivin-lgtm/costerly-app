@@ -12,6 +12,7 @@ from agents.island_inventory import PRODUCT, area, graphic_refs, intersection, i
 from agents.island_geometry import protect_edges, refine
 from agents.island_envelopes import clear_gutter, covered, finish_split, grow_envelopes, thickness, GAP
 from agents.island_layout import enclose_core, layout_gaps
+from agents.island_vector_edges import complete_views, native_linework
 
 FIELD = re.compile(
     r"(?i)\b(?:client|project|architect|designer|revision|sheet|scale|date|заказчик|дизайнер|лист|проект|масштаб|дата|подпись|לקוח|תאריך|פרויקט|גיליון|אדריכל)\b"
@@ -436,7 +437,9 @@ def inspect_sheet(sheet, page, image, *, issues=None, input_size=None, outlines=
     candidates = {k: v["box"] for k, v in page["cr"].items()}
     gray, ink = page_layers(image, page["size"])
     step = tuple(n / m for n,m in zip(page["size"], input_size)) if input_size else (0, 0)
-    segments = page["vectors"] + linework(ink)
+    segments = page["vectors"]
+    if not native_linework(sheet, page, outlines):
+        segments = segments + linework(ink)
     signals = []
     merged, notes = set(), []
     repairs = merge_duplicates(cards, page, exact_only=True)
@@ -455,6 +458,7 @@ def inspect_sheet(sheet, page, image, *, issues=None, input_size=None, outlines=
                 repairs.append(dict(index=i, reason="empty_core", before=cards[i]["core_bbox"]))
                 cards.pop(i)
     gaps = layout_gaps(sheet, outlines)
+    repairs.extend(complete_views(cards, page, gaps, issue))
     # Otsu on a page with photos drops fine, pale dimensions. Use the
     # grayscale image already in the page coordinate frame for growth.
     fine = gray < 230
@@ -649,6 +653,10 @@ def inspect_sheet(sheet, page, image, *, issues=None, input_size=None, outlines=
     signals = _one_gap(signals, gaps)
     for b in notes:
         if covered(b, cards):
+            continue
+        # A partial elevation is reviewed with its framed labels in one scope.
+        if any(reason == "clipped" and indices and refs and near_contains(box, b)
+               for reason, box, indices, refs in signals):
             continue
         # A heading and its surrounding frame can be reported independently.
         # Keep the tighter conflict only when it accounts for every reading.

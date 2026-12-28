@@ -1,6 +1,7 @@
 """Resolve page-pixel envelopes from the drawing and local page geometry."""
 
 import re
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 from agents.detection_coordinates import edge_slack
@@ -203,6 +204,20 @@ def _headings(cards, page, ev, linked, repairs):
     cards.extend(new)
 
 
+def _endpoint_lookup(segments):
+    """Both label tests require at least one endpoint inside the OCR box."""
+    endpoints = sorted((s[i], s[i + 1], index)
+                       for index, s in enumerate(segments) for i in (0, 2))
+
+    def touching(box):
+        x, y, u, v = box
+        start = bisect_left(endpoints, (x,))
+        stop = bisect_right(endpoints, (u, float("inf")))
+        return [segments[j] for _, py, j in endpoints[start:stop] if y <= py <= v]
+
+    return touching
+
+
 def _justified(q, b, core, others, segments):
     if any(inside(center(q), v) and not inside(center(q), core) for v in others):
         return False
@@ -287,7 +302,7 @@ def _trim_foreign_margin(ink, card, own, foreign):
     return b
 
 
-def _edge_labels(cards, page, ev, segments):
+def _edge_labels(cards, page, ev, touching):
     """Repair only a local clipped label, an aligned title or a traced callout."""
     linked = defaultdict(list)
     for i, card in enumerate(cards):
@@ -313,6 +328,7 @@ def _edge_labels(cards, page, ev, segments):
                     cards[i]["ev"].append(k)
                 continue
         choices = []
+        segments = touching(q)
         for i, v in enumerate(cards):
             b, core = v["bbox"], v["core_bbox"]
             if v["t"] in {"heading", "title_block", "text_notes", "specification_table"}:
@@ -466,7 +482,8 @@ def refine(cards, page, ink, segments, gray, *, merged=None, note_frames=None):
     """Derive working references on this page and rebuild them after every repair."""
     locate(cards, page)
     ev = {r["id"]: r for r in page["ev"]}
-    linked = _edge_labels(cards, page, ev, segments)
+    touching = _endpoint_lookup(segments)
+    linked = _edge_labels(cards, page, ev, touching)
     repairs = []
     _headings(cards, page, ev, linked, repairs)
     linked.clear()
@@ -520,7 +537,7 @@ def refine(cards, page, ink, segments, gray, *, merged=None, note_frames=None):
                 continue
             b = card["bbox"]
             if intersection(b, q) < area(q) and not _justified(
-                q, b, card["core_bbox"], others, segments
+                q, b, card["core_bbox"], others, touching(q)
             ):
                 continue
             q = _label_extent(ev[ref], gray, others)

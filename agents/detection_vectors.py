@@ -78,7 +78,7 @@ def group_count(boxes):
     return len(groups)
 
 
-def read_vectors(page, number, dpi, *, strokes=None):
+def read_vectors(page, number, dpi, *, strokes=None, fills=None):
     """Keep the original page as the lossless path source and index every path."""
     scale = dpi / 72
     a,b,c,d,e,f = page.rotation_matrix
@@ -100,6 +100,14 @@ def read_vectors(page, number, dpi, *, strokes=None):
         count += 1
         primitives += len(items)
         box = path.get('rect')
+        # Keep only the paint order of filled paths. A merged operation
+        # or missing sequence number requires the full log on this sheet.
+        if fills is not None and path['type'] in ('f', 'fs'):
+            seq = path.get('seqno')
+            if path['type'] == 'fs' or box is None or not isinstance(seq, int) or seq in fills:
+                fills[None] = None
+            else:
+                fills[seq] = tuple(box)
         if box is not None:
             x,y,u,v = box
             if x >= clip.x0 and y >= clip.y0 and u <= clip.x1 and v <= clip.y1:

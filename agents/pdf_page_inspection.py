@@ -471,9 +471,10 @@ def inspect_native_pdf_pages(
                 from detection_vectors import read_vectors
             from array import array
             strokes = array("f") if ocr_marks and dpi == 200 else None
+            fills = {} if strokes is not None else None
             try:
                 (vector_path_count,vector_item_count,lines,area,
-                 cluster_count,cluster_status) = read_vectors(page, page_index, dpi, strokes=strokes)
+                 cluster_count,cluster_status) = read_vectors(page, page_index, dpi, strokes=strokes, fills=fills)
                 vector_line_segments.extend(lines)
                 vector_status = "exact"
             except Exception as exc:
@@ -486,7 +487,7 @@ def inspect_native_pdf_pages(
                         from agents.detection_pdf_marks import page_marks
                     else:
                         from detection_pdf_marks import page_marks
-                    vector_pages[page_index] = page_marks(page, dpi, strokes)
+                    vector_pages[page_index] = page_marks(page, dpi, strokes, fills=fills)
                 except Exception as exc:
                     # A malformed font or trace cannot invalidate the original transcript.
                     vector_pages[page_index] = {"error": type(exc).__name__}

@@ -269,7 +269,7 @@ def _crossed_label(geometry, run, rail):
     return np.any(short & inside & (abs((cx if run.vertical else cy)-rail) > 4))
 
 
-def _ordered_span(geometry, run, side):
+def _ordered_span(geometry, run, side, *, local_scale=False):
     """Use the PDF paint order only with two actual ticks on the same rail."""
     from agents.detection_dimensions import orient
     pairs = geometry.ends.get(run.seq)
@@ -287,7 +287,11 @@ def _ordered_span(geometry, run, side):
     mid = (u+v)/2
     if abs(u-v) > .5 or abs(mid-y) > h or abs((a+b)/2-x) > .75*h:
         return None
-    if int(run.text) == 0:
+    if local_scale:
+        # A scaled detail can have dimension lines extending beyond both ticks.
+        if b-a < h or abs((a+b)/2-x) > .1*h or _crossed_label(geometry, run, mid):
+            return None
+    elif int(run.text) == 0:
         if run.text != "0" or b-a > .2:
             return None
     elif not any(max(abs(a-l),abs(mid-t),abs(b-r)) < .5 for l,t,r in geometry.spans(run)):
@@ -295,12 +299,51 @@ def _ordered_span(geometry, run, side):
     lines = geometry.lines
     x0,y0,x1,y1 = lines.T if not run.vertical else lines[:,[1,0,3,2]].T
     same_y = (abs(y0-mid) < .5) & (abs(y1-mid) < .5)
+    if local_scale and not np.any(same_y & (np.minimum(x0, x1) <= a+.5) & (np.maximum(x0, x1) >= b-.5)):
+        return None
     for point in (a,b):
-        if not geometry.tick(run.vertical, point, mid, h) or not np.any(
-            same_y & ((abs(x0-point)<.5) | (abs(x1-point)<.5))
-        ):
+        if not geometry.tick(run.vertical, point, mid, h):
+            return None
+        if local_scale:
+            witness = (abs(x0-point) < .5) & (abs(x1-point) < .5)
+            if not np.any(witness & (np.minimum(y0, y1) < mid-h*.25) & (np.maximum(y0, y1) > mid+h*.25)):
+                return None
+        elif not np.any(same_y & ((abs(x0-point)<.5) | (abs(x1-point)<.5))):
             return None
     return (round(a,3),round(mid,3),round(b,3)),(i,j)
+
+
+def _marked_chains(geometry, runs, *, local_scale=False):
+    """Each end needs its own paint operation, including at a shared position."""
+    for side in (0, 1):
+        pairs = [_ordered_span(geometry, run, side, local_scale=local_scale) for run in runs]
+        if all(pairs) and len({i for _, indices in pairs for i in indices}) == 2*len(runs):
+            yield tuple(span for span, _ in pairs)
+
+
+def _detail_path(geometry, runs, readings):
+    """Confirm printed numbers at a different scale without changing the page scale."""
+    from agents.detection_page_fusion import inside
+    from agents.ocr_conflicts import provider
+
+    if len(runs) < 2 or any(r.text.startswith("0") or len(r.text) > 6 for r in runs):
+        return None
+    digits = "".join(r.text for r in runs)
+    if not any(
+        provider(row) in {"google", "mistral", "rapid"}
+        and "".join(row["text"].split()) == digits
+        and (box := valid(row.get("bbox"))) and all(inside(center(r.box), box) for r in runs)
+        for row in readings
+    ):
+        return None
+    results = set()
+    for spans in _marked_chains(geometry, runs, local_scale=True):
+        if any(abs(a[2]-b[0]) > .45 or abs(a[1]-b[1]) > .45 for a, b in pairwise(spans)):
+            continue
+        scales = [(b-a)/int(r.text) for (a, _, b), r in zip(spans, runs, strict=True)]
+        if max(scales) <= 1.018*min(scales) and all(abs(s-geometry.scale) > .018*geometry.scale for s in scales):
+            results.add(spans)
+    return next(iter(results)) if len(results) == 1 else None
 
 
 def _ordered_path(geometry, runs, readings, region):
@@ -318,11 +361,7 @@ def _ordered_path(geometry, runs, readings, region):
     ):
         return None
     results = set()
-    for side in (0,1):
-        pairs = [_ordered_span(geometry,r,side) for r in runs]
-        if not all(pairs) or len({i for _,indices in pairs for i in indices}) != 2*len(runs):
-            continue
-        spans = tuple(span for span,_ in pairs)
+    for spans in _marked_chains(geometry, runs):
         if any(a[2] > b[0]+.25 or abs(a[1]-b[1]) > .5 for a,b in pairwise(spans)):
             continue
         if any(r.text == "0" and not any(
@@ -360,6 +399,8 @@ def vector_decision(page, region, readings, geometry, comparison):
             path = paths[0]
     if not path:
         path = _ordered_path(geometry,runs,readings,region)
+    if not path and not any(choices):
+        path = _detail_path(geometry, runs, readings)
     if not path:
         return None
     pieces = [dict(text=g.text,bbox=rectangle(g.pixels),source="dimension_chain",

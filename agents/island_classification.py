@@ -229,7 +229,7 @@ def classify_islands(indexed, pages, images, stream, report):
         if labels:
             kept = [
                 k for k, t in labels.items()
-                if t == "unknown" and supported_stamp(indexed[k], pages[indexed[k]["p"]].get("ev", ()))
+                if t != "title_block" and supported_stamp(indexed[k], pages[indexed[k]["p"]].get("ev", ()))
             ]
             for key in kept:
                 labels[key] = "title_block"

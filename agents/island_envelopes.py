@@ -5,6 +5,7 @@ from statistics import median
 
 from agents.detection_page_fusion import center, inside, measurement, union
 from agents.island_inventory import PRODUCT, area, intersection, locate
+from agents.island_vector_edges import rail_box
 
 GAP = 40  # pixels in the 200 dpi page frame, not the model image
 _SCALE = re.compile(r"\s*(?:1\s*:\s*\d+|\d+\s*:\s*1)\s*")
@@ -387,6 +388,9 @@ def finish_dimensions(cards, page, windows, gaps, *, ink=None, labels=None, rese
                     continue
                 b = new
             if prior == b:
+                rail = rail_box(b, adjacent, blockers, page.get("vectors", ()))
+                if rail and not _crosses(b, rail, protected):
+                    b = rail
                 break
             pending = [r for r in pending if intersection(b, r["box"]) < area(r["box"])]
         if b != original[i]:
