@@ -5,6 +5,18 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 14.3 · 28 December 2026 · staging
+
+[Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)
+
+- Reuse native PDF fill order during extraction and index line endpoints for label checks. Keep the full paint log fallback and raster coverage. Skip the second line search only on verified native drawings.
+- Repair an isolated clipped projection when parallel strokes, connectors and dimensions agree. Group ambiguous fragments for review. Accept an external rail only with consistent measurements and protected neighbors.
+- Preserve provisional title blocks supported by two distinct field labels. Verify local scale on a marked dimension chain only when the sheet scale fails and a second OCR source confirms the digits. Keep model prompts, Verification scheduling, Membership and Labor 14.3 unchanged.
+
+[verified locally] Paired replay of Floor 06 4f31c409 changed core matches from 80 to 81 of 85 and full containment from 160 to 162 of 162 control dimensions. Five other saved inventories were unchanged. TV Unit remained at 13 of 13 in both replays. Local median native extraction was 9.43 s vs 13.29 s, inspection 6.53 s vs 11.67 s.
+
+[retest] Measure fresh OCR, island geometry, exact types, crop requests and time through rereading on both documents. The owner will decide on a checkpoint after comparison with 14.2.
+
 ## Detection 14.2 · 28 December 2026 · staging
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)

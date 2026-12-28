@@ -2300,7 +2300,16 @@ The local rendering and inspection paths processed TV Unit and Floor
   [Local candidate 8df97c9] Detection Gate verified 33 blocks, 768
   staging-profile tests and 75 top-level checks passed. The local UI
   unit contract passed 4,104 tests. The local startup and cache probe
-  passed. The full browser publication gate and fresh QA remain open.
+  passed. Fresh owner runs and server warmup timings remain open.
+  [Verified staging 2026-12-28, 15:03 UTC] Detection 14.2 bafa817,
+  Labor 14.3. No runtime differences from 8df97c9. Candidate gates
+  52319541728 and 52319541936 passed before promotion. The staging
+  branch was unprotected. Both staging checks 52320887481 and
+  52320887766 passed. Cloudflare Pages QA 161816694199 and Railway QA
+  deployment 8906239052 succeeded. There was a transient HTTP 502
+  during cutover. Full revision, wrapper, target, health and the guest
+  sign-in form verified after cutover. No production push.
+  All 11 local browser suites passed on the release (857.54 s).
   Paired local primary processing without remote providers went from
   27.91 to 27.16 s on Floor 06, RapidOCR tail from 1.50 to 0.91 s.
   Exact raster, coverage, frame, RapidOCR and numeric outputs matched
@@ -2309,7 +2318,43 @@ The local rendering and inspection paths processed TV Unit and Floor
   benchmarks/detection/Detection-14.2.md.
   [4.1, verified locally] On the same 12 zones of 82264129 inspection
   took 16.77 to 19.77 s for 15 pages, preparing inputs 0.76 to 1.06 s.
-  Measure these stages on QA before proposing a change.
+  [Verified owner run 4f31c409, 28 Dec 2026] Floor 06. Keep 1.3 and
+  2.4 for retest. Same 3,988 merged text entries, 162/162 controls,
+  48,715 PDF lines, 107 candidates and 1,641 RapidOCR text/box pairs
+  as both 14.1 runs. Render 16.98 s, all 15 pages prewarmed, no
+  timeout. RapidOCR collect 0.072 s, native PDF join 16.64 s. OCR
+  44.53 s. Block 4.1 inspection cost 22.03 s in Discovery. Through
+  rereading 146.44 s. First File Review server marker 325.74 s from
+  selection. Browser transition timed out without a ready event in
+  the observed trace. Server timing does not establish visible latency.
+  [P1 pending, missed boundary goal] 80/85 cores, 59/77 common types
+  vs 62 and 52. Of 63 outside readings, 45 on sheet 9 and 14 on 10,
+  including controls 303 and 86. Replay suggested before rule changes.
+  On 9 the partial left elevation triggered no layout retry. Both
+  reviews addressed four isolated text labels, no accepted decision.
+  On 10 the right-hand dimension chain triggered no zone. Check for
+  incomplete graphics and uncovered dimension chains without extra
+  calls on covered controls. Retest both PDFs, TV Unit still pending.
+  Evidence in benchmarks/detection/Detection-14.2.md and
+  benchmarks/detection/floor-06/4f31c409/island-types.json.
+- Detection 14.3, P1 active. Owner authorized isolated staging
+  on 28 Dec 2026. Checkpoint pending fresh comparison against 14.2.
+  [verified locally] Reusing the fill sequence kept the full native
+  evidence identical on both PDFs. Endpoint indexing and a conditional
+  OpenCV line search reduced inspection time. Forced OpenCV and the
+  candidate produced identical inspection results on 60 archived sheets.
+  Skipping the line search on every page remains rejected for mixed input.
+  On 4f31c409, recover the measured projection on p9 and the outer rail
+  on p10. With fixed inputs, 80 to 81 of 85 cores, control containment
+  160 to 162 of 162, outside records 63 to 5. No lost matches in six
+  replays. The other five inventories were unchanged on paired local
+  images. This does not establish fresh Discovery repeatability.
+  [P1 retest] Compare fresh Floor 06 and TV Unit with
+  14.2, then another layout and a mixed scan. Track the p5 cut, cover
+  fragmentation, two p13 headings and extra regions separately.
+  Compare OCR, BBox and core coverage, exact types, verification
+  decisions, render, RapidOCR, PDF join and elapsed through reread.
+  Keep Membership out of scope. See benchmarks/detection/Detection-14.3.md.
 - 4.3, P1 completed experiment, missed the quality goal. Owner kept
   runtime batching unchanged. Three Haiku requests with identical
   scopes. A single call took 23.81 s and matched 81/85. Concurrent
@@ -2317,17 +2362,24 @@ The local rendering and inspection paths processed TV Unit and Floor
   but matched 80/85 and missed the page 8 stamp. No retries in either
   arm. The 31.26 s first text delay on QA was part of the 35.40 s
   request, with the first event at 7.02 s. Provider-side split unknown.
-- 3.9, P2 deferred for a separate classification trial. Simulating
-  preservation of a provisional title_block with two OCR field names
-  across five saved runs fixed the stamp on sheet 9 in 82264129
-  (56 to 57 correct of 81, roles 72 to 73). No other changes observed.
-  Retest false stamps on independent layouts before adoption.
-  Both 3.9 and 4.3 experiments stay out of 14.2 by owner decision.
-- 5.1–5.4. Check local chain evidence against unresolved dimensions and
-  already correct controls. Count correct recoveries, false confirmations,
-  remaining disputes, requests and elapsed time. Check OCR completeness,
-  island recall/extra boxes, both boundaries and type separately. Protect
-  TV Unit and Floor 06. Add a scan and an independently labelled legend.
+  [14.3, retest] Reduce work before the call. Preserve the current
+  batching. Four zones remain on 4f31c409 vs eight on staging and nine
+  in paired 14.2 replay. Measure the new request on fresh data.
+- 3.9, P2 active. 3.9 and 4.3 trials were excluded from 14.2.
+  Owner approved the stamp protection in local 14.3 after replay.
+  Two distinct field labels in a provisional title_block protected
+  72 true stamps across seven saved runs. One change on 82264129,
+  p9 (56 to 57 of 81, roles 72 to 73). No new false protection.
+  Check independent stamp and legend layouts and fresh crops. Global
+  structural hints remain rejected. Keep exact Type and Role.
+- 5.1–5.4, P1 active. [verified locally] 14.3 preserves all 17
+  previously confirmed dimension decisions across three saved runs.
+  A continuous, independently read chain at another scale recovered
+  two separate printed numbers on p3 in each run. This is one physical
+  case. The expanded p9 scope also restored an eligible conflict settled
+  by the existing sheet-scale proof. Retest actual provider requests
+  and elapsed time, a scan, a second detail scale, true grouped digits
+  and an independently labelled legend. No blanket exclusion by type.
 
 [Verified local screen, Floor 06 `cbd6eec1`] Reproduced 48,715 retained
 segments page by page. The working index also omits 820,650 short and

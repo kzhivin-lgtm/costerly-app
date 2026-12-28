@@ -1,6 +1,6 @@
 # Detection feature catalog · 14.3
 
-**Local candidate** · 28 December 2026 · based on Detection 14.2
+**Staging release** · 28 December 2026 · based on Detection 14.2
 
 The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. This catalog describes the behavior behind those revisions through the end of OCR rereading. The [release history](RELEASE_HISTORY.md) records outcomes. A feature can exist and still make mistakes.
 
@@ -20,7 +20,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.20-rc.8499dffcd6e2
+### 1.1 Intake · 1.20
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -43,7 +43,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [ocr_rendering.py](../agents/ocr_rendering.py)
 
-### 1.4 PDF text · 1.3-rc.7a5467b9aee7
+### 1.4 PDF text · 1.3
 
 - Use all text positions in the PDF paint order to stop a search for dimension ticks at intervening text.
 - Locate printed numbers from individual PDF glyphs and their writing direction. Retain the original spans and preserve the raster path when glyphs are unavailable.
@@ -52,7 +52,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [pdf_page_inspection.py](../agents/pdf_page_inspection.py) · [detection_pdf_marks.py](../agents/detection_pdf_marks.py)
 
-### 1.5 PDF graphics · 1.4-rc.ae9f1eb534c1
+### 1.5 PDF graphics · 1.4
 
 - Collect filled paths and their drawing order in the existing vector pass. Fall back to the full paint log if the order is unavailable or ambiguous.
 - Read short strokes, ticks and line endpoints into a temporary page index for OCR. Keep these extra primitives out of the Discovery input.
@@ -173,7 +173,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [detection_discovery.md](../agents/prompts/detection_discovery.md)
 
-### 3.5 Island geometry · 1.14-rc.b500b512e02f
+### 3.5 Island geometry · 1.14
 
 - Index endpoints once per sheet for label checks. Recover a clipped projection only with a unique measured region, parallel edges, connecting lines and labels outside the fragment. Preserve adjacent cores and layout gaps.
 - `core_bbox` encloses the complete depiction or information block. `bbox` additionally includes its titles, notes, symbols, dimensions, leaders and extension lines.
@@ -209,7 +209,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.9 Island classification · 1.8-rc.e1ccc06ffebf
+### 3.9 Island classification · 1.8
 
 - Classify the verified crops in one request when they fit. Print a Python-assigned number on each crop. Send short local `margin_text` cues within the outer box when justified.
 - Use the decision tree for visual type. A section needs evidence of a cut. Prefer `side_elevation` when only those two types remain plausible. A room plan requires visible spatial context.
@@ -220,7 +220,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 4. Island Verification
 
-### 4.1 Validation · 1.17-rc.7fcd062e3084
+### 4.1 Validation · 1.17
 
 - Skip the second OpenCV line search only when every drawing has separated long PDF strokes on both axes. Keep OpenCV for scans, mixed drawings, unknown types and overview gaps. Always inspect raster content.
 - Record per-page timing for layout, attempted recovery, local repeat selection, inspection, preparation of review inputs and final validation. These intervals exclude model calls.
@@ -230,7 +230,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_layout.py](../agents/island_layout.py) · [island_checks.py](../agents/island_checks.py) · [island_vector_edges.py](../agents/island_vector_edges.py)
 
-### 4.2 Visual conflicts · 1.12-rc.e20255c897c7
+### 4.2 Visual conflicts · 1.12
 
 - Use one `clipped` zone for an incomplete measured projection with insufficient connecting strokes and its enclosed framed labels.
 - Route six visual conflict reasons. `missing` is an unrepresented area, `merged` combines independent views, `split` fragments a single view, `duplicate` repeats a view, `clipped` loses an edge and `association` questions the placement of an annotation.
@@ -260,7 +260,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_verification.json](../agents/schemas/island_verification.json)
 
-### 4.6 Local correction · 1.18-rc.0e23643053f0
+### 4.6 Local correction · 1.18
 
 - Extend a blocked BBox edge along a single continuous PDF rail with three distinct scale-consistent dimensions. Ignore a blocker only when printed on top of a numeral. Respect other cores and open layout gaps.
 - Before a layout retry, the missing-view recovery step only adds islands. Discard the full proposal if any gap remains, a chain is reused across views, or a frame, duplicate or boundary check fails. Run ordinary Verification on the resulting sheet. Leave a recovered view as `unknown` for Classification and let Python assign IDs.
@@ -285,7 +285,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [ocr_conflicts.py](../agents/ocr_conflicts.py)
 
-### 5.3 Reread execution · 1.9-rc.91d1922c40aa
+### 5.3 Reread execution · 1.9
 
 - If the sheet scale gives no match, check a local scale only for adjacent printed values. Require distinct painted end marks, ticks, extension lines, an intact rail, matching ratios and the same digits from another OCR source at that location. Keep the original text and page scale.
 - Before sending a disputed crop, use the extra PDF strokes and marked intervals to test dimension sequences. Leave unsupported or ambiguous cases on the usual reread path.
@@ -295,7 +295,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [ocr_comparison.py](../agents/ocr_comparison.py) · [ocr_dimension_chain.py](../agents/ocr_dimension_chain.py)
 
-### 5.4 Reread results · 1.6-rc.bcd87e37d1ff
+### 5.4 Reread results · 1.6
 
 - Keep coincident source observations in the audit. Rejecting one reading by PDF intervals must preserve a confirmed reading with the same value and position.
 - Compare local observations and record `confirmed`, `disputed` or `unlocated`. Keep the basis of each decision and the rejected variants for diagnostics.

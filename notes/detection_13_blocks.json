@@ -1,12 +1,12 @@
 {
   "detection": "14.3",
-  "status": "candidate",
+  "status": "release",
   "count": 33,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.20-rc.8499dffcd6e2",
+      "revision": "1.20",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -24,7 +24,7 @@
         "1.3"
       ],
       "note": "Select Detection 14.3 for the local candidate. Keep Labor and downstream profile settings.",
-      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
       "sha256": "8499dffcd6e266d5c4d0d5aec0894eed4ad1dc88d8ea7e67a4692880b101be00"
     },
     "1.2": {
@@ -61,7 +61,7 @@
     },
     "1.4": {
       "name": "PDF text",
-      "revision": "1.3-rc.7a5467b9aee7",
+      "revision": "1.3",
       "components": [
         "agents/pdf_page_inspection.py#_native_text_blocks_for_page",
         "agents/ocr_adapter.py#build_ocr_evidence",
@@ -77,12 +77,12 @@
         "2.7"
       ],
       "note": "Respect every PDF text step when locating adjacent marks. Preserve glyphs, rotations and native text.",
-      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
       "sha256": "7a5467b9aee7682a2975d7d6010816e883c86853e4600b17e79db40ccff9ebfc"
     },
     "1.5": {
       "name": "PDF graphics",
-      "revision": "1.4-rc.ae9f1eb534c1",
+      "revision": "1.4",
       "components": [
         "agents/pdf_page_inspection.py",
         "agents/detection_vectors.py",
@@ -97,7 +97,7 @@
         "5.3"
       ],
       "note": "Collect fill positions during the existing PDF drawing pass. Read the complete paint log if sequence data is ambiguous.",
-      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
       "sha256": "ae9f1eb534c1f3127422655d45900c67f0e00deac758ce5fe86359c5a115e03c"
     },
     "2.1": {
@@ -372,7 +372,7 @@
     },
     "3.5": {
       "name": "Island geometry",
-      "revision": "1.14-rc.b500b512e02f",
+      "revision": "1.14",
       "components": [
         "agents/island_inventory.py#dimensions",
         "agents/island_inventory.py#contain",
@@ -401,7 +401,7 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
       "note": "Index stroke endpoints for edge checks. Use connected parallel borders to recover an isolated fragment and a scaled rail to finish a blocked dimension edge.",
       "sha256": "b500b512e02fb7e5345d73826e432a719e801a781acca5b3ae8828690fa6a5c4"
     },
@@ -479,7 +479,7 @@
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.8-rc.e1ccc06ffebf",
+      "revision": "1.8",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -495,12 +495,12 @@
         "5.1"
       ],
       "note": "Retain a provisional title_block with at least two distinct in-box field labels on a competing type. Never promote a different provisional type.",
-      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
       "sha256": "e1ccc06ffebf858a8b9348cc5a70ea49f4bf7bd4a8263366eb2575989a697fc2"
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.17-rc.7fcd062e3084",
+      "revision": "1.17",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
@@ -520,13 +520,13 @@
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
       "note": "Use native lines alone only with two separated axes in every drawing, no layout gap or mixed drawing content. Keep the raster checks.",
       "sha256": "7fcd062e3084e1a833762e6b75f735bef13aa2488b4a2f374ffe371ff399547f"
     },
     "4.2": {
       "name": "Visual conflicts",
-      "revision": "1.12-rc.e20255c897c7",
+      "revision": "1.12",
       "components": [
         "agents/island_checks.py",
         "agents/island_geometry.py#_edge_labels",
@@ -536,7 +536,7 @@
         "4.3",
         "5.1"
       ],
-      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
       "note": "Combine labels inside the same partially supported view into its clipped scope. Keep genuinely isolated notes separate.",
       "sha256": "e20255c897c7faa624845f48bab99367b968d7c78bc6725e35aff890da8ab1ee"
     },
@@ -596,7 +596,7 @@
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.18-rc.0e23643053f0",
+      "revision": "1.18",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -617,7 +617,7 @@
         "5.1",
         "3.9"
       ],
-      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
       "note": "Require measured rails, blocker checks and protected neighbors for a local extension. Leave the model patch contract intact.",
       "sha256": "0e23643053f06deeda9cd0b3d30aa069b6703085d6272b2175aa592570f473bf"
     },
@@ -658,7 +658,7 @@
     },
     "5.3": {
       "name": "Reread execution",
-      "revision": "1.9-rc.91d1922c40aa",
+      "revision": "1.9",
       "components": [
         "agents/ocr_comparison.py#OCRComparison",
         "agents/ocr_reread.py#crop_window",
@@ -679,13 +679,13 @@
       "consumers": [
         "5.4"
       ],
-      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
       "note": "Before a crop, confirm a different drawing scale only on one continuous, independently read, fully marked chain. Keep the page scale unchanged.",
       "sha256": "91d1922c40aaaa4472ab94c68cb7b0ea0042751658f073c130cf758a3a3e7f8f"
     },
     "5.4": {
       "name": "Reread results",
-      "revision": "1.6-rc.bcd87e37d1ff",
+      "revision": "1.6",
       "components": [
         "agents/ocr_reread.py",
         "agents/ocr_pair_fusion.py#merge_readings",
@@ -695,7 +695,7 @@
         "tests/test_detection1345.py"
       ],
       "consumers": [],
-      "approval": "Owner, 28 December 2026. Local Detection 14.3 only, subject to replay and negative controls. Deployment and checkpoint pending.",
+      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
       "note": "Version the shared dimension code. Preserve separate source positions, chosen intervals and the existing receipt format.",
       "sha256": "bcd87e37d1ff515d70d125a4f349b692757a59ff2f529c90245e9bbe3d62db41"
     }
