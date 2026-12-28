@@ -1984,11 +1984,12 @@ tokens, estimated USD 0.091085 using project rates. No budget remains.
 No complete live verification or File Review acceptance. Local evidence
 is in `/private/tmp/costerly-1321-local/`. Retest before deployment.
 
-**P1, active, Detection 14 staging evaluation before Membership.**
+**P1, completed, Detection 14 staging evaluation before Membership.**
 Owner approved the release scope through 2.8 and the associated OCR
 rereading changes on 28 Dec 2026. The implementation and local replay
-are complete. The owner ran TV Unit and Floor 06. Owner assessment remains
-open. The live comparison is recorded below. Keep this evaluation separate
+are complete. The owner ran TV Unit and Floor 06 and subsequently accepted
+the [14.3 checkpoint](DETECTION_V14_3_STAGING_CHECKPOINT_2026_12_28.md).
+The live comparison is recorded below. Keep this evaluation separate
 from any future changes to Discovery, Verification or Classification.
 Check new drawings and scans before wider adoption. Membership input
 experiments remain separate. No production approval.
@@ -2153,10 +2154,10 @@ The local rendering and inspection paths processed TV Unit and Floor
   run and one marked interval verified at an independent scale. Preserve
   source observations and the fallback when evidence is incomplete.
   Retest scans, multiple scales, overprints, code variants and TV Unit.
-- 3.2, 3.3, 3.5, 4.1 and 4.6. P1, active. Owner approved Detection 14.1
+- 3.2, 3.3, 3.5, 4.1 and 4.6. P1, completed 14.1 evaluation. Owner approved Detection 14.1
   experiments, build and isolated staging deployment on 28 Dec 2026.
   Keep the page input and initial batching. Test recovery before a layout
-  retry. The owner checkpoint depends on fresh runs and acceptance.
+  retry. Follow-up cases are tracked under the 14.3 checkpoint.
   Test PDF outlines and blank gaps for missing and grouped views.
   Check that BBox includes attached labels and CoreBBox excludes external
   annotations. Test repeated layout hints for stamps and keys.
@@ -2257,8 +2258,8 @@ The local rendering and inspection paths processed TV Unit and Floor
   an already-correct cut (.970). Require evidence for the second view
   and protect existing geometry before proposing a split. Keep this out
   of the missing-view rule. Test other drawings and untouched controls.
-- P1, pending owner decision on Detection 14.1 after three staging runs.
-  Retain 14 as the comparison baseline. No checkpoint accepted.
+- P1, completed 14.1 comparison after three staging runs.
+  The owner selected 14.3 as the subsequent checkpoint.
   Repeat on a new drawing before generalizing.
   [Verified deployment, 28 Dec 2026] Detection 14.1 commit
   45766b65b86146c7355599281f4989a0a2bd88bc. Local Detection Gate 33
@@ -2291,7 +2292,7 @@ The local rendering and inspection paths processed TV Unit and Floor
   comparison of blocks 3.1-3.9 and 4.1-4.6 and the evidence links are
   in benchmarks/detection/Detection-14.1.md. Review the page 11 retry
   decision separately from duplicate merging.
-- Detection 14.2, P1 active. The owner approved isolated staging only.
+- Detection 14.2, P1 completed Floor 06 comparison. Isolated staging only.
   Compare fresh TV Unit and Floor 06 with 14.1 (81b35109 and both
   e4b2610c and 82264129). Score OCR completeness and rereading,
   island coverage and boundaries, then strict Type on common matches.
@@ -2327,7 +2328,7 @@ The local rendering and inspection paths processed TV Unit and Floor
   rereading 146.44 s. First File Review server marker 325.74 s from
   selection. Browser transition timed out without a ready event in
   the observed trace. Server timing does not establish visible latency.
-  [P1 pending, missed boundary goal] 80/85 cores, 59/77 common types
+  [14.2 missed boundary goal, revisited in 14.3] 80/85 cores, 59/77 common types
   vs 62 and 52. Of 63 outside readings, 45 on sheet 9 and 14 on 10,
   including controls 303 and 86. Replay suggested before rule changes.
   On 9 the partial left elevation triggered no layout retry. Both
@@ -2337,8 +2338,22 @@ The local rendering and inspection paths processed TV Unit and Floor
   calls on covered controls. Retest both PDFs, TV Unit still pending.
   Evidence in benchmarks/detection/Detection-14.2.md and
   benchmarks/detection/floor-06/4f31c409/island-types.json.
-- Detection 14.3, P1 active. Owner authorized isolated staging
-  on 28 Dec 2026. Checkpoint pending fresh comparison against 14.2.
+- Detection 14.3, P1 completed. [verified staging] Owner-approved isolated
+  deployment 2919ef9 on 28 Dec 2026, verified at 16:03 UTC.
+  Both release gates passed for the candidate and staging. Shell,
+  Railway QA, iframe, health and clean guest sign-in form verified.
+  Owner accepted the [staging checkpoint](DETECTION_V14_3_STAGING_CHECKPOINT_2026_12_28.md)
+  on 28 Dec 2026 through the end of OCR rereading. No production promotion.
+  [verified] Floor 06 staging 8ad241df vs 14.2 4f31c409. Same PDF,
+  all 162 controls read. Full containment 160 to 162, matched cores
+  80 to 82 of 85, accepted types on common regions 61 to 64 of 79.
+  PDF extraction 33.65 to 20.38 s with identical 48,715 lines.
+  Start through reread 146.44 to 135.18 s. Upload to first server
+  File Review render 325.74 to 338.09 s. One live run per version.
+  No matching 14.2 TV Unit run
+  in the release window. Keep the 14.1 TV Unit run 81b35109 and
+  the paired offline 14.2 replay separate. See the versioned catalog
+  for links to gates, baselines and the three quality criteria.
   [verified locally] Reusing the fill sequence kept the full native
   evidence identical on both PDFs. Endpoint indexing and a conditional
   OpenCV line search reduced inspection time. Forced OpenCV and the
@@ -2349,9 +2364,16 @@ The local rendering and inspection paths processed TV Unit and Floor
   160 to 162 of 162, outside records 63 to 5. No lost matches in six
   replays. The other five inventories were unchanged on paired local
   images. This does not establish fresh Discovery repeatability.
-  [P1 retest] Compare fresh Floor 06 and TV Unit with
-  14.2, then another layout and a mixed scan. Track the p5 cut, cover
-  fragmentation, two p13 headings and extra regions separately.
+- P1, pending, island boundaries after 14.3. On 8ad241df both versions produced identical local
+  inspections and seven zones using the same archived Discovery input.
+  Retest the p9 schedule and nested duplicate. The schedule was absent
+  from Discovery and linked_label expanded the right elevation over
+  the whole OCR table. The p5 cut has an oversized core. The cover is
+  fragmented. Both p13 headings were added and retyped as text_notes.
+  Check tables for independent structure before expanding adjacent views.
+  Compare unmatched predictions (7 to 10) with the original references.
+  Preserve the p9 and p10 dimensions and all 162 enclosed controls.
+  Check repeatability, TV Unit, another layout and a mixed scan.
   Compare OCR, BBox and core coverage, exact types, verification
   decisions, render, RapidOCR, PDF join and elapsed through reread.
   Keep Membership out of scope. See benchmarks/detection/Detection-14.3.md.
@@ -2362,23 +2384,40 @@ The local rendering and inspection paths processed TV Unit and Floor
   but matched 80/85 and missed the page 8 stamp. No retries in either
   arm. The 31.26 s first text delay on QA was part of the 35.40 s
   request, with the first event at 7.02 s. Provider-side split unknown.
-  [14.3, retest] Reduce work before the call. Preserve the current
-  batching. Four zones remain on 4f31c409 vs eight on staging and nine
-  in paired 14.2 replay. Measure the new request on fresh data.
-- 3.9, P2 active. 3.9 and 4.3 trials were excluded from 14.2.
+- 4.1–4.6, P1 pending, review quality and latency. Reduce repeated work
+  on the same annotation and avoid reprocessing unchanged geometry. Keep
+  batching unchanged. Four zones remain on 4f31c409 vs eight on staging and nine
+  in paired 14.2 replay. On fresh 8ad241df, four of seven zones
+  resolved in two calls. All three rejected decisions concern one
+  caption under the p9 schedule. Haiku 16.53 to 12.33 s, finalization
+  1.93 to 7.26 s, total verification 19.16 to 20.73 s. Check repeated
+  work on edited pages before changing the model or batching.
+- 3.9, P2 pending. 3.9 and 4.3 trials were excluded from 14.2.
   Owner approved the stamp protection in local 14.3 after replay.
   Two distinct field labels in a provisional title_block protected
   72 true stamps across seven saved runs. One change on 82264129,
   p9 (56 to 57 of 81, roles 72 to 73). No new false protection.
-  Check independent stamp and legend layouts and fresh crops. Global
+  [verified] 8ad241df protected the true p9 stamp. All 14 matched,
+  six additional title_block predictions vs one previously. The guard
+  was not applied to these six. Check independent stamp and legend
+  layouts and fresh crops. Review the six excess assignments on cover,
+  samples and information blocks. Track section (11/13 to 10/13), plan
+  confusion on p4, p8 and p14 and the p13 headings on fixed inputs.
+  Keep flexible elevation scoring as a separate deferred experiment. Global
   structural hints remain rejected. Keep exact Type and Role.
-- 5.1–5.4, P1 active. [verified locally] 14.3 preserves all 17
+- 5.1–5.4, P1 pending, value of external rereading. [verified locally] 14.3 preserves all 17
   previously confirmed dimension decisions across three saved runs.
   A continuous, independently read chain at another scale recovered
   two separate printed numbers on p3 in each run. This is one physical
   case. The expanded p9 scope also restored an eligible conflict settled
-  by the existing sheet-scale proof. Retest actual provider requests
-  and elapsed time, a scan, a second detail scale, true grouped digits
+  by the existing sheet-scale proof. [verified] On 8ad241df seven
+  local confirmations including the p3 split, 13 windows and 21 calls
+  vs 14 and 23. Neither run fully confirmed another case externally.
+  Reread 25.08 to 26.11 s. Audit three remaining dimension disputes
+  and separate crop work from preparation. Compare external calls with
+  local-only results before proposing any removal. Track the seven
+  outside, four partial and eleven unlocated readings separately.
+  Retest a scan, a second detail scale, true grouped digits
   and an independently labelled legend. No blanket exclusion by type.
 
 [Verified local screen, Floor 06 `cbd6eec1`] Reproduced 48,715 retained
@@ -2610,13 +2649,110 @@ five windows explain the other ten windows. Do not add these savings to
 earlier individual estimates. This is one development drawing.
 Evidence in benchmarks/detection/floor-06/cbd6eec1/reconciliation-2-8.csv.
 
-**P1, deferred to Membership, owner decision 26 Dec.** Pass Product View,
-Supporting Evidence and Document Context through to Membership. Preserve the
-original type, including unknown. Keep detail_parent as an optional reference
+**P1, active design, Membership input and document structure.** The owner
+resumed discussion on 28 Dec 2026 after accepting Detection 14.3 through
+rereading. The 27 Dec experiments used 13.4.9. No runtime change approved.
+Pass Product View, Supporting Evidence and Document Context through to
+Membership. Preserve the original type, including unknown. Keep detail_parent as an optional reference
 to the identified parent island and include its Python-issued ID when known.
 On `3fdfdeb` the handoff collapses the roles to two classes, projects unknown
 and heading to text notes and omits the resolved parent. Verify the actual
 Membership request on redesign. A linked OCR reading can extend an island box.
+The two-class handoff still applies on `2919ef9` in
+`agents/island_inventory.py::registry_projection`. Keep the per-island
+evidence and a document-wide view. Distinguish overall plans, an index,
+recurring sheet layouts, stable stamp fields and changing item marks.
+Distinguish multiple products from one orderable assembly with detailed
+modules. Shared context may apply to several items without merging them.
+Owner wants to compare identification in context, geometry, construction
+and projections across the document. The proposed design uses one main
+Membership decision when the input fits, Python validation and targeted
+Verification only for material conflicts. Test a multi-item
+plan and a single assembly. Align the prompt, JSON schema and consumers
+before changing the handoff. Audit limits on notes and coverage when
+batching. Preserve Python IDs. Compare Object Registry and Evidence
+Package against item ownership, not just item counts. On Floor 06 `cbd6eec1` all seven accepted links
+attached presentation images. The multilingual early return skipped the
+technical follow-ups. Check that text language cannot bypass validation.
+
+**P1, pending, repeated Document Context in the Membership input.** Owner
+limits template reuse to `title_block` and `legend`. Use visual similarity
+to locate potential repetitions. Verify matching content and keep every
+placement, changed field, local mark, image difference and original ID.
+Keep the complete individual input when equivalence is unclear. No other
+island type is eligible for this optimization. Test both template types
+against the full input before adopting any reduction. Floor 06 has no
+labelled legend examples.
+
+Other input choices remain open. Compare each change separately. Test OCR
+text and dimensions with selective spatial references, and omit explicit
+box coordinates on the model side when redundant. Retain both boxes and
+all source geometry in Python. Compare all page overviews, selective
+overviews and crops only on identical islands. Separate missed upstream
+views from ownership mistakes. Test both complete and flawed inventories.
+Measure grouping, shared context, omissions, input tokens and elapsed time.
+
+**P1, pending, Dimensional Fingerprint and Candidate Pair Queue.**
+Owner wants one computation before Membership. Preserve and benchmark size,
+precision, rarity, independent matching positions, short-view coverage,
+chains and complementary projections. Compare all islands on the same
+sheet using applicable evidence. Rank across sheets with distance as a
+soft signal. Keep explicit distant links and shared plan references.
+Review each existing rule before replacement. A score is not a calibrated
+probability. [Owner idea, deferred] Revisit DINOv2 only as a separate
+visual comparison experiment if needed. Before `1923454` it ranked native
+PDF image pairs within a page. It could not establish ownership alone.
+
+[Verified offline, Floor 06 `cbd6eec1`, 13.4.9, integration deferred]
+The 61 primary request images included no separate stamp crops. The
+proposed 98-image input is a different baseline. On 83 page-aligned
+200 dpi BBox crops, cached DINOv2-small `ed25f3a` with its default center
+crop and normalized CLS scored sheet 4 views 4/5 at 0.947 despite printed
+spans 324/394. Sheet 13 views 2/3 scored 0.993 across different options.
+Do not use similarity alone to suppress a view. All 83 pixel crops were
+distinct. Across the 14 full stamps, grouping the ordered PDF words and
+integer boxes relative to each first word gave five templates. The compact
+UTF-8 JSON round trip preserved all 365 word boxes and texts in 3,799 vs
+9,728 bytes. This excludes optical OCR, graphics and all other inputs.
+No Haiku comparison of quality or whole-request savings. See the earlier
+[Page23 trial](DETECTION_V5_37_NATIVE_XOBJECT_EMBEDDING_WITNESS_CHECKPOINT_2026_10_24.md).
+
+[Offline follow-up, same run and encoder] On sheet 6 the provisional
+reference crops for top and front scored 0.428, best 0.462 rotating the
+front by quarter turns. Printed dimensions support complementary views
+497 x 60, 497 x 110 and 60 x 110. The run classified the top as front.
+Owner accepts spatial compatibility across projections and wants to prevent
+false negatives. Test consistent width, depth and height assignments even
+with uncertain types. Rotating a flat image cannot reconstruct a different
+projection. Keep candidates from geometry and author references
+regardless of visual rank or budget
+competition. Consider Page23-like embedded image pairs only as additional
+visual clues. No special routing or new Classification call approved.
+
+**P2, deferred by owner until the next Island Classification review.**
+Keep only Type and Role. Compare the existing exact labels with scoring
+`front_elevation`, `side_elevation` and `rear_elevation` as interchangeable
+for Membership, or try a coarser Type. Preserve the original benchmark
+for comparison. Test ambiguous views and effects on product counts and
+ownership. Score role-changing mistakes such as `section` separately.
+No new field, type merge or benchmark change has been approved.
+[Offline scoring only, 28 Dec 2026] On 70 common reference locations,
+allowing the three elevations would change 54 to 57 accepted types in
+13.4.9 and 57 to 58 in 14. Membership effects remain unknown.
+[Offline replay, 14.2 study] On three Floor 06 runs, scoring elevations
+interchangeably gave 63/76, 68/82, 59/81 vs 62/76, 67/82, 56/81.
+No role gain and no TV Unit change. Retain strict scoring.
+[Diagnostic, Floor 06 `cbd6eec1`] For each of 74 matched 13.4.9 BBoxes,
+copying the preferred provisional type from its nearest DINOv2-small
+crop on a different sheet matched 51/74 allowed types vs 57/74 in the run.
+It fixed five and broke eleven. It matched 14/14 full stamps but called
+two other crops stamps. These are within-document retrieval results only.
+
+**P2, deferred to the next Understanding review in Calculation.** Owner
+wants to reuse the document structure and item-specific evidence already
+established in Detection. Preserve page and island references. Check which
+observations can be reused before repeating model work. Depends on the
+Membership output contract.
 
 **P1, deferred by owner until Document Identity work begins.** At the
 start of that review, remind the owner of the TV unit stamp crop on

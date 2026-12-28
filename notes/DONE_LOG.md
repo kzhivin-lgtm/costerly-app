@@ -13,6 +13,10 @@
 
 ## Принято владельцем
 
+### Detection 14.3, 28 December 2026
+
+The owner accepted the [staging checkpoint](DETECTION_V14_3_STAGING_CHECKPOINT_2026_12_28.md) at `2919ef9` through OCR rereading. Membership design resumes from this baseline.
+
 ### Detection 12.5 для Calculation, 17 декабря 2026
 
 Владелец выбрал 920c95be как базу на staging. [Сравнение 12.4, 12.5 и 12.6](DETECTION_V12_5_STAGING_CHECKPOINT_2026_12_17.md). Ветка эксперимента 12.6 сохранена, направление закрыто. Точность на квартире частичная. Прод не менялся.

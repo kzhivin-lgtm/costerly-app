@@ -15,7 +15,7 @@
 
 [verified locally] Paired replay of Floor 06 4f31c409 changed core matches from 80 to 81 of 85 and full containment from 160 to 162 of 162 control dimensions. Five other saved inventories were unchanged. TV Unit remained at 13 of 13 in both replays. Local median native extraction was 9.43 s vs 13.29 s, inspection 6.53 s vs 11.67 s.
 
-[retest] Measure fresh OCR, island geometry, exact types, crop requests and time through rereading on both documents. The owner will decide on a checkpoint after comparison with 14.2.
+[verified] Owner accepted the [14.3 staging checkpoint](DETECTION_V14_3_STAGING_CHECKPOINT_2026_12_28.md) through OCR rereading after the fresh Floor 06 comparison with 14.2. TV Unit has paired offline evidence only for this comparison.
 
 ## Detection 14.2 · 28 December 2026 · staging
 
