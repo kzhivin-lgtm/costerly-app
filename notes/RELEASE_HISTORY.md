@@ -5,6 +5,18 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 14.2 · 28 December 2026 · staging
+
+[Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)
+
+- 1.3 Render obtains frame dimensions from PyMuPDF and measures visual coverage from the existing raster in the render worker. Keep PNG at 200 DPI, the encoded input fallback and page identity.
+- 2.4 RapidOCR warms both workers in the server process using local assets. Keep two inference threads per worker, numeric evidence and the ordinary startup fallback.
+- 4.1 records local inspection and preparation times per sheet. Other revisions cover shared code and version metadata. Keep the 14.1 Verification batches, Classification, prompts, schemas and Labor 14.3.
+
+[verified] In three alternating Floor 06 pairs, median RapidOCR collection wait fell from 1.50 to 0.91 s. Median Render went from 11.88 to 12.66 s. PNGs, frame dimensions, coverage and local readings matched on both PDFs.
+
+[retest] Measure Render and complete OCR on staging, including cold and warm requests. Compare OCR coverage, island boundaries, types and elapsed time with 14.1 runs 81b35109, e4b2610c and 82264129. No production approval.
+
 ## Detection 14.1 · 28 December 2026 · staging
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)

@@ -2092,11 +2092,36 @@ The local rendering and inspection paths processed TV Unit and Floor
   dispatch, queue delays and time to complete primary OCR. Protect single-page
   latency, concurrent uploads and the three quality criteria. Retest scans
   and physical content rotation. Deployment requires separate approval.
-- 2.4 RapidOCR, P1 pending separate timing experiment. Check queue and
-  collection waits with the new Render schedule before selecting any
-  further concurrency changes. Preserve numeric coverage on all pages.
-  The first comparison reduced final collection wait from 20.36 to 0.60 s.
-  Google join grew from 0.001 to 12.29 s. Measure overlap on repeat runs.
+  [14.2, P1 active] Staging release preserves PNG and visual coverage,
+  takes frame dimensions directly from PyMuPDF and moves the audit to
+  the render worker. Measure raster and PNG thread CPU and elapsed
+  time separately. Confirm dispatch and primary OCR latency on QA.
+  [Retest] Five separate local runs per version suggested faster Render,
+  13.42 to 12.81 s. Three alternating pairs gave the opposite result,
+  11.88 to 12.66 s. The audit itself took 4.73 to 2.05 s summed over
+  workers. Last sheet dispatch moved from 11.52 to 12.48 s. No reliable
+  Render speedup. Keep a separate warm-worker control on the same host.
+- 2.4 RapidOCR, P1 active. The owner approved server preload and a
+  concurrency trial. Two workers with two inference threads each
+  had less tail wait than 2 x 1 or 1 x 2 on Floor 06. Keep 2 x 2.
+  [Verified locally] Blocked outbound connections, warmed both workers
+  with pinned assets and reused them for two successive numeric jobs.
+  Reused the two prewarmed engines on first use, rerun, page reload and
+  a second browser context on one server. The 2.8 local crop path loads
+  its own engine once per calling thread. With networking blocked, first
+  two independent loads took 44 to 46 ms, then 7 ms on reuse. Leave that
+  path unchanged unless it materially affects measured latency.
+  The 6,319,431 bytes are in the image. Rebuilding a missing or changed
+  model layer still fetches both files. A process restart reloads RAM.
+  [Saved evidence] On 82264129 removing RapidOCR from page and local
+  reads changed 1,476 marks to 1,378, 22 reread candidates to 47 and
+  preserved 162 control dimensions. On 81b35109 marks went from 33 to
+  18 and reread candidates from 0 to 9. The enabled replay reproduced
+  all marks, support and boxes on all 16 sheets. Keep RapidOCR.
+  [P2 deferred, proposal] When the owner wants to freeze model assets,
+  separate the asset manifest from application code in the build cache.
+  A cold builder still needs a pinned source or a prebuilt image.
+  No persistent customer-result cache requested or enabled.
 - 1.5 PDF graphics, proposed only. Select lines using source geometry at
   200 DPI rounded to 0.001 px before display rotation. Verify the additional
   borderline segments on other documents before any runtime change.
@@ -2208,10 +2233,96 @@ The local rendering and inspection paths processed TV Unit and Floor
   to 3.8, initial OCR, Membership or cross-view links.
   Treating three elevations as interchangeable left both baselines at
   66/78. It raised both vector trials to 63/78. Keep exact scoring.
-- P1, pending owner evaluation after 14.1 staging. Check fresh Floor 06
-  and TV Unit OCR coverage, island geometry, type and elapsed time.
-  Review the circular detail on 3 and section on 5. Repeat on a new
-  drawing before generalizing. Retain 14 as the last staging baseline.
+- [Verified, 14.1 candidate 45766b6] Fresh local Haiku with existing
+  OCR took 78.52 s for Floor 06 (Discovery 24.04, Verification 39.33,
+  Classification 14.93). Matched 78/85, including 62/66 depictions.
+  Ten unmatched predictions, 61/78 types. Twelve readings outside, three
+  partly covered, eleven unlocated. Two of eleven zones still failed.
+  TV Unit 15.24 s, 13/13 regions, 11/13 types. No new local addition in
+  either run. Running 14 on the exact same recorded requests reproduced
+  all islands, types, targets, failures and coverage on both files.
+  These timings exclude primary OCR, rereading and Membership. Two Floor
+  batches differed in encoded byte length from the staging archive.
+  [Retest, 3.3] Splitting sheets 4 to 8 from two to four batches raised
+  first-pass matches from 18 to 23. Unmatched predictions rose from nine
+  to ten. The narrow view on 8 remained merged. No new packing rule.
+  Evidence in benchmarks/detection/{floor-06,tv-unit}/local-14.1/experiments.json.
+- P1, proposed follow-up to 4.2, pending owner decision. Differentiate
+  an oversized occupied core from two adjacent views inside one core.
+  Diagnostic only, no automatic edits. A single independently supported
+  inner outline identified exactly two candidates on the fresh inputs.
+  On 5, CoreBBox IoU for open rose from .493 to .851 with the proposed
+  geometry. On 8, the proposed cut matched .982 but simply replacing the
+  existing box would lose the front. The same signal on 13.4.9 included
+  an already-correct cut (.970). Require evidence for the second view
+  and protect existing geometry before proposing a split. Keep this out
+  of the missing-view rule. Test other drawings and untouched controls.
+- P1, pending owner decision on Detection 14.1 after three staging runs.
+  Retain 14 as the comparison baseline. No checkpoint accepted.
+  Repeat on a new drawing before generalizing.
+  [Verified deployment, 28 Dec 2026] Detection 14.1 commit
+  45766b65b86146c7355599281f4989a0a2bd88bc. Local Detection Gate 33
+  blocks and 763 staging-profile cases, including 17 recovery controls.
+  Local UI contract 4,104 tests and 11 browser suites. Candidate Detection
+  52294611674 and UI 52294611499 passed before staging. Branch protection
+  was absent. Staging Detection 52296403247 and UI 52296403483 passed,
+  the latter using the tested candidate reports. Cloudflare Pages QA
+  161733479625 and Railway QA deployment 8903184253 succeeded. Shell,
+  iframe target, build, both revisions and health matched at 12:39 UTC.
+  The browser showed the secondary-tab notice without an accessible
+  original tab during deployment verification. No production push.
+  [Verified owner runs, 28 Dec 2026] 4a97558e to 81b35109 (TV Unit)
+  and 069ebbcb to e4b2610c (Floor 06) reached File Review. OCR text
+  preserved throughout. TV matched 13/13 with 13 correct types.
+  Floor matched 76 to 82 of 85, including the circular detail on 3.
+  Keep local recovery on 8 for evaluation (section, core IoU 98.2%).
+  No local recovery on 5, final core IoU 49.2%. Missed goal on 11,
+  a good retry core failed the existing BBox coverage check. On 75
+  common targets, correct types went from 61 to 60. Floor elapsed
+  through rereading rose from 113 to 224 s despite fewer Discovery calls.
+  [Verified repeat, 28 Dec 2026] Floor 06 run 82264129 reached File
+  Review, 162/162 control dimensions, 81/85 core matches, 56/81
+  accepted types. The 75 shared locations scored 61/60/50 for 14,
+  14.1 first and repeat. All 12 zones received valid decisions. Page 8
+  had its section on the first pass. Page 11 was restored on retry.
+  Page 5 retained all content in a wide core (49.3% IoU). Both page 3
+  cuts were grouped. Elapsed to reread end fell to 177 s, OCR to 42 s.
+  Lasting changes require retest. No checkpoint approved. The owner
+  comparison of blocks 3.1-3.9 and 4.1-4.6 and the evidence links are
+  in benchmarks/detection/Detection-14.1.md. Review the page 11 retry
+  decision separately from duplicate merging.
+- Detection 14.2, P1 active. The owner approved isolated staging only.
+  Compare fresh TV Unit and Floor 06 with 14.1 (81b35109 and both
+  e4b2610c and 82264129). Score OCR completeness and rereading,
+  island coverage and boundaries, then strict Type on common matches.
+  Time Render, RapidOCR preload, queue, recognition and residual wait
+  separately from end-to-end time. No checkpoint or production approval.
+  [Local candidate 8df97c9] Detection Gate verified 33 blocks, 768
+  staging-profile tests and 75 top-level checks passed. The local UI
+  unit contract passed 4,104 tests. The local startup and cache probe
+  passed. The full browser publication gate and fresh QA remain open.
+  Paired local primary processing without remote providers went from
+  27.91 to 27.16 s on Floor 06, RapidOCR tail from 1.50 to 0.91 s.
+  Exact raster, coverage, frame, RapidOCR and numeric outputs matched
+  for both PDFs. Do not infer a File Review latency from these times.
+  The candidate catalog and local evidence are under
+  benchmarks/detection/Detection-14.2.md.
+  [4.1, verified locally] On the same 12 zones of 82264129 inspection
+  took 16.77 to 19.77 s for 15 pages, preparing inputs 0.76 to 1.06 s.
+  Measure these stages on QA before proposing a change.
+- 4.3, P1 completed experiment, missed the quality goal. Owner kept
+  runtime batching unchanged. Three Haiku requests with identical
+  scopes. A single call took 23.81 s and matched 81/85. Concurrent
+  groups of six took 17.72 s, accepted one more decision on first pass
+  but matched 80/85 and missed the page 8 stamp. No retries in either
+  arm. The 31.26 s first text delay on QA was part of the 35.40 s
+  request, with the first event at 7.02 s. Provider-side split unknown.
+- 3.9, P2 deferred for a separate classification trial. Simulating
+  preservation of a provisional title_block with two OCR field names
+  across five saved runs fixed the stamp on sheet 9 in 82264129
+  (56 to 57 correct of 81, roles 72 to 73). No other changes observed.
+  Retest false stamps on independent layouts before adoption.
+  Both 3.9 and 4.3 experiments stay out of 14.2 by owner decision.
 - 5.1–5.4. Check local chain evidence against unresolved dimensions and
   already correct controls. Count correct recoveries, false confirmations,
   remaining disputes, requests and elapsed time. Check OCR completeness,

@@ -1,6 +1,6 @@
 # Detection feature catalog · 14.2
 
-**Local candidate** · 28 December 2026 · based on Detection 14.1
+**Staging release** · 28 December 2026 · based on Detection 14.1
 
 The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. This catalog describes the behavior behind those revisions through the end of OCR rereading. The [release history](RELEASE_HISTORY.md) records outcomes. A feature can exist and still make mistakes.
 
@@ -20,7 +20,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.19-rc.90d7ae92301e
+### 1.1 Intake · 1.19
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -34,7 +34,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [rfq_processing.py](../use_cases/rfq_processing.py)
 
-### 1.3 Render · 1.5-rc.5ef9ce4702c9
+### 1.3 Render · 1.5
 
 - Render multi-page PDFs with up to two independent PyMuPDF processes. Render a single page inline. Record elapsed and thread CPU time for rasterization and PNG encoding per page.
 - Read frame dimensions directly from PyMuPDF. Estimate visual coverage from the same pixels in the render worker. Encoded-only renderers retain the PNG path.
@@ -51,7 +51,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [pdf_page_inspection.py](../agents/pdf_page_inspection.py) · [detection_pdf_marks.py](../agents/detection_pdf_marks.py)
 
-### 1.5 PDF graphics · 1.3-rc.d304ee5ea1ab
+### 1.5 PDF graphics · 1.3
 
 - Read short strokes, ticks and line endpoints into a temporary page index for OCR. Keep these extra primitives out of the Discovery input.
 - Inspect placed images, page structure, vector paths and graphic groups. Retain page coordinates for image placements.
@@ -62,7 +62,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 2. OCR and evidence
 
-### 2.1 Dispatch · 1.8-rc.49db539d9fea
+### 2.1 Dispatch · 1.8
 
 - Dispatch each available page to Mistral, Google Vision and RapidOCR with overlapping execution. Native PDF inspection can run alongside them.
 - Track each provider and sheet independently. Retain usable results when another provider fails.
@@ -84,7 +84,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [google_vision_ocr.py](../agents/google_vision_ocr.py)
 
-### 2.4 RapidOCR · 1.5-rc.1960c50d9f0a
+### 2.4 RapidOCR · 1.5
 
 - On server startup, preload both local engines in their existing worker threads using synthetic digits when enabled and installed. Serve requests without waiting for startup to finish. A failed warmup leaves normal loading available.
 - Record queue, input preparation, engine reuse, startup warmup and per-page inference separately.
@@ -155,7 +155,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.3 Request planning · 1.17-rc.bd99baf675c7
+### 3.3 Request planning · 1.17
 
 - Plan batches by page workload, estimated context and reply size, image count and encoded bytes. A page remains whole. The planning targets of 20 regions and 800 readings split batches without deleting evidence.
 - Process up to two independent batches concurrently. Keep valid pages and retry a missing, ambiguous or invalid page individually. Incomplete delivery after retry is an error.
@@ -217,7 +217,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 4. Island Verification
 
-### 4.1 Validation · 1.16-rc.0bc647c4596d
+### 4.1 Validation · 1.16
 
 - Record per-page timing for layout, attempted recovery, local repeat selection, inspection, preparation of review inputs and final validation. These intervals exclude model calls.
 - Validate page identity, schema, candidate references and rectangles. Recheck coverage against the raster, OCR, graphic regions and page outlines. Separate fully covered, partial, outside and unlocated readings.
@@ -234,7 +234,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_checks.py](../agents/island_checks.py)
 
-### 4.3 Conditional verification · 1.14-rc.114e8e9a26c6
+### 4.3 Conditional verification · 1.14
 
 - Call Haiku only for remaining zones. Send the full page once per batch and sheet, with local crops and evidence. Reserve input headroom and run at most two batches concurrently.
 - Preserve accepted decisions. Request a second attempt only for missing or rejected answers.
@@ -255,7 +255,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_verification.json](../agents/schemas/island_verification.json)
 
-### 4.6 Local correction · 1.17-rc.0487c3558d6e
+### 4.6 Local correction · 1.17
 
 - Local recovery only adds islands. Discard the full proposal if any gap remains, a chain is reused across views, or a frame, duplicate or boundary check fails. Run ordinary Verification on the resulting sheet. Leave a recovered view as `unknown` for Classification and let Python assign IDs.
 - Validate patches against their original scope and neighbors. Accept supported local additions, splits, combinations and boundary changes. Recompute evidence and coverage.
@@ -265,7 +265,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 5. OCR rereading
 
-### 5.1 Reread reasons · 1.11-rc.f26f2ef19a16
+### 5.1 Reread reasons · 1.11
 
 - Select disputes about dimensions, orientation, technical identifiers and material information. Use field names, specifications, parameters, leaders and nearby text in the same island as context.
 - Consider suspicious counting sequences, regular repetitions, visible unreadable marks and Mistral labels that could not be located.
