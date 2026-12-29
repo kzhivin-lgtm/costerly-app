@@ -1,4 +1,4 @@
-# Detection feature catalog · 14.8
+# Detection feature catalog · 14.9
 
 The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. Membership input preparation includes 6.1 through 6.5 and 6.7. Keep all repeated context with its original sheet. See the [release history](RELEASE_HISTORY.md) for the decision on 6.6.
 
@@ -18,7 +18,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.25
+### 1.1 Intake · 1.26
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -190,9 +190,10 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_envelopes.py](../agents/island_envelopes.py)
 
-### 3.6 Type and role · 1.11
+### 3.6 Type and role · 1.12
 
 - Map one of 23 types to a role in Python. `detail` and `reference` are optional modifiers. They keep the underlying type and make a product view supporting evidence.
+- Derive the final role after the whole-view check. Preserve an explicit detail or reference even when its underlying Type is a projection.
 - Product View can represent a product. Supporting Evidence supplements a view. Document Context can apply to more than one view. Unknown islands remain in the inventory.
 - **Product View** · `front_elevation`, `rear_elevation`, `side_elevation`, `top_view`, `bottom_view`, `technical_3d`, `assembly_view`, `exploded_view`
 - **Supporting Evidence** · `section`, `diagram`, `render`, `photograph`, `material_sample`, `text_notes`, `specification_table`, `unknown`
@@ -207,22 +208,24 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_discovery.json](../agents/schemas/island_discovery.json)
 
-### 3.8 Island IDs and handoff · 1.8
+### 3.8 Island IDs and handoff · 1.9
 
 - After verification Python orders the islands on each page and assigns permanent run IDs such as `sheet-3-view-2`. Only Python binds them to model replies.
 - Include readings whose center lies in the outer box. Track partial intersections separately, retain shared evidence and index intersecting graphics and line segments.
-- Keep page and group heading scope when supported. Pass each island's original Type, Role and modifiers to Membership with the issued ID.
+- Keep page and group heading scope when supported. Pass the final Type, Role and modifiers to Membership with the issued ID. Remove an obsolete detail parent when clearing a modifier.
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.9 Island classification · 1.10
+### 3.9 Island classification · 1.11
 
 - Classify the verified crops in one request when they fit. Print a Python-assigned number on each crop. Send short local `margin_text` cues within the outer box when justified.
 - Keep the provisional Type in Python. Classification compares visible faces and dimensions on the same sheet. Each crop has its own scale. A room plan requires spatial context. A marked item on an overall layout does not make it a local plan.
 - Require evidence that the product itself is cut, including for horizontal sections. Otherwise continue through the projection axes. A narrow profile alone does not establish an end view.
 - Read `[number, type]` pairs. Apply unique valid rows and preserve provisional types for missing, duplicate or invalid numbers. Protect a provisional `title_block` from a competing type when at least two distinct field labels lie fully inside its BBox. Keep an audit of retained IDs.
 - On valid rows use [local evidence](../agents/island_classification_evidence.py) for measured projections, cut captions and corroborated side views. A direct local cut can override even two matching predictions.
-- For a proposed section, compare all five provisional flat projections with local titles, measurements and aligned views in page coordinates. Do not reject an unlabelled cut merely for lacking a title.
+- Compare flat projections, sections and plans with measured projections and local titles on the same sheet, including when both Type decisions agree. For a titled horizontal view require the largest measured width to match an aligned face. Preserve an unlabelled cut without positive evidence for another projection.
+- Clear a lone `detail` only for a demonstrably complete projection. Use a plan title with an aligned overall width, a named face measured on two axes with a corroborated extent, or three projections with matching width, height and depth. Log the reason and retain the flag when uncertain.
+- Keep the two-axis test for a flat projection labelled `render`. With one axis require a complete exterior dimension with both endpoints, four straight sides and a through divider. Reject perspective and isolated picture borders.
 - When a horizontal projection is disputed, check for its measured width on an aligned face and its depth on the corresponding end. Reuse existing PDF strokes, OCR and crop pixels. Record each corrected ID and reason without another model call.
 - Update the type and recompute the role without moving the boxes or changing IDs.
 
@@ -272,12 +275,13 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_verification.json](../agents/schemas/island_verification.json)
 
-### 4.6 Local correction · 1.19
+### 4.6 Local correction · 1.20
 
 - Extend a blocked BBox edge along a single continuous PDF rail with three distinct scale-consistent dimensions. Ignore a blocker only when printed on top of a numeral. Respect other cores and open layout gaps.
 - Before a layout retry, the missing-view recovery step only adds islands. Discard the full proposal if any gap remains, a chain is reused across views, or a frame, duplicate or boundary check fails. Run ordinary Verification on the resulting sheet. Leave a recovered view as `unknown` for Classification and let Python assign IDs.
 - Validate patches against their original scope and neighbors. Accept supported local additions, splits, combinations and boundary changes. Recompute evidence and coverage.
 - Keep the previous valid geometry when a correction fails. Log rejections and pages still requiring review. An invalid final rectangle blocks delivery.
+- After Classification, synchronize any cleared `detail` with the verified sheet without reopening geometry or issuing another ID.
 
 [island_checks.py](../agents/island_checks.py)
 

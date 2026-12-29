@@ -410,6 +410,10 @@ def issue_ids(sheets, pages=None, *, classify=None):
         if labels.keys() == indexed.keys():
             for key, view in indexed.items():
                 originals[key]["t"] = view["t"] = labels[key]
+                # The sheet and Membership inventory must agree on a cleared detail.
+                if originals[key].get("mods") == ["detail"] and not view.get("mods"):
+                    originals[key].pop("mods")
+                    originals[key].pop("detail_parent", None)
                 view["role"] = role(view)
     for view in indexed.values():
         if view["t"] != "heading" or not pages:

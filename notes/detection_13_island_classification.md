@@ -1,6 +1,6 @@
 # Island classification
 
-Detection 14.8 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
+Detection 14.9 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
 
 Use one branch for each verified island. A decision ends at one value of
 [`t`](../agents/schemas/island_discovery.json). A missing cue does not establish
@@ -119,29 +119,47 @@ once to the corrected inventory, including any islands created by splitting.
    Use the detected BBox. Leave field values to Document Identity.
 5. Apply [local evidence](../agents/island_classification_evidence.py) only to valid responses.
    Preserve reference modifiers. Never send provisional labels to the model.
-   - Restore an unmodified provisional flat projection from render only if
+   - Restore an unmodified provisional flat projection from render when
      two measured axes are supported by unique native spans or external
-     raster lines with a number and two end marks. Numbers alone do not count.
+     raster lines with a number and two end marks.
+   - With only one axis, require a numeric label inside this BBox, outside
+     the core, on a dimension line whose two confirmed endpoints match
+     the core limits within 4% of the span. The core needs four straight
+     edges and an internal divider, each reaching both opposite sides
+     within 6%. Reject long receding lines, a cut mark or a detail title.
+     A picture border or a number alone is insufficient.
    - For flat views and plans, one measured axis plus a unique peripheral
      paired cut caption supports section if the caption names a cut or
      the provisional type agrees. Reject competing titles and interior references.
-   - For an unmodified flat view called a section, retain cut designations.
+   - Check supported flat views, sections and plans even when the first
+     two Type decisions agree. Preserve cut designations, explicit detail
+     titles and references. An inconclusive comparison leaves Type intact.
      A side title and wider aligned face can corroborate an end, as can a
      generic elevation title and three consistent axes. If the original
      end already has a direct side title, a wider face sharing its baseline
      suffices. An elevation title can preserve a measured face alongside
      a narrower vertically aligned projection.
-   - A local plan or bottom title and a measured width shared with a
-     vertically separated, aligned face can identify a horizontal view.
+   - A local plan or bottom title and an equal largest measured width
+     on a vertically separated, aligned face can identify a horizontal
+     view. A common smaller dimension is insufficient.
      When a provisional top or bottom view is called a face or a section,
      also check for two distinct dimensions. The width must match a face
      and the depth must match that face's aligned end on the same page.
      Use exact measured values. A missing title alone cannot veto a cut.
      Skip that comparison for modified views. Preserve the earlier direct
      local cut rule even when the two predicted labels agree.
-   - Record each changed ID, the before and after Type, reason and local
-     duration. A failed evidence check preserves the decoded labels.
-6. Recompute role from type and existing modifiers. Preserve page, coordinates,
+   - Clear a lone `detail` only on affirmative whole-view evidence. Accept
+     the horizontal title and aligned width above, a named face measured
+     on both axes sharing its overall height or width with an aligned
+     projection, or a footprint or end corroborated by three views with
+     distinct overall width, depth and height. Keep explicit detail and
+     cut labels. Check the page on a fixed snapshot across batches.
+   - Record each changed ID, before and after Type, reason, any
+     `removed_detail` proof and local duration. A failed evidence check
+     preserves decoded labels and original modifiers.
+6. Recompute role from the final type and remaining modifiers. Keep
+   the sheet and inventory consistent, clearing any obsolete detail parent.
+   Preserve page, coordinates,
    evidence and IDs. Reuse the inventory on Membership replay. Record original
    types, batch diagnostics, elapsed time and all returned usage, even on fallback.
 

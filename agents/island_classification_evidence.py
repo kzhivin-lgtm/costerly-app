@@ -17,6 +17,9 @@ FACES = {"front_elevation", "rear_elevation"}
 UPRIGHT = FACES | {"side_elevation"}
 HORIZONTAL = {"top_view", "bottom_view"}
 FLAT = UPRIGHT | HORIZONTAL
+PROJECTIONS = FLAT | {"section", "floor_plan", "architectural_plan"}
+DETAIL = re.compile(r"(?:detail|узел|фрагмент|деталь|פרט)(?:\s|$|[0-9.\-])", re.I)
+NUMBER = re.compile(r"[~≈]?\s*(?:[0-9]+|[0-9]{1,3}(?:[ \u00a0\u202f\u2009][0-9]{3})+)(?:[.,][0-9]+)?")
 DASH = r"[-‐‑–\u2014]"
 CUT = r"(?:section|разрез|сечение|חתך)"
 MARK = re.compile(r"^(?:" + CUT + r"\s+)?([^\W\d_])\s*" + DASH + r"\s*\1$", re.I)
@@ -77,8 +80,8 @@ def native_spans(strokes, readings, views):
     return found
 
 
-def raster_axes(gray, bbox, core, readings):
-    """Map measured axes to exact integers when readable. Keep other axes as evidence only."""
+def raster_axes(gray, bbox, core, readings, *, full_axes=None):
+    """Read measured axes. Optionally record which dimensions span the complete core."""
     h, w = gray.shape
     items = []
     for row in readings:
@@ -120,13 +123,41 @@ def raster_axes(gray, bbox, core, readings):
                     if abs(mid - (s + e) / 2) > max(0.09 * (e - s), 0.75 * height):
                         continue
                     points = _stations(ink, (u, v), height)
-                    if all(
-                        any(abs(m - w) <= max(0.3 * height, 0.023 * side) for m in points) for w in (s, e)
-                    ):
-                        result[axis] = int(text) if re.fullmatch(r"[1-9][0-9]{0,9}", text) else None
-            if axis in result:
+                    tolerance = max(0.3 * height, 0.023 * side)
+                    if all(any(abs(m - end) <= tolerance for m in points) for end in (s, e)):
+                        result.setdefault(axis, int(text) if re.fullmatch(r"[1-9][0-9]{0,9}", text) else None)
+                        if (full_axes is not None and NUMBER.fullmatch(text.strip())
+                                and max(abs(s - l), abs(e - r)) <= 0.04 * side
+                                and e - s > 2 * tolerance):
+                            full_axes.add(axis)
+            if axis in result and (full_axes is None or axis in full_axes):
                 break
     return result
+
+
+def flat_outline(lines, width, height):
+    """Four opposed edges and a through divider. A frame alone is insufficient."""
+    sides = set()
+    divider = False
+    for a, b, c, d in lines:
+        dx, dy = abs(c - a), abs(d - b)
+        horizontal = dx >= dy
+        if horizontal:
+            run, rise, span, depth, offset = dx, dy, width, height, (b + d) / 2
+        else:
+            run, rise, span, depth, offset = dy, dx, height, width, (a + c) / 2
+        if run >= 0.33 * span and rise > 0.05 * run:
+            return False
+        if not run or rise > 0.03 * run:
+            continue
+        lo, hi = sorted((a, c) if horizontal else (b, d))
+        if lo > 0.06 * span or hi < 0.94 * span:
+            continue
+        if offset <= 0.06 * depth or offset >= 0.94 * depth:
+            sides.add((horizontal, offset < 0.5 * depth))
+        elif 0.12 * depth < offset < 0.88 * depth:
+            divider = True
+    return len(sides) == 4 and divider
 
 
 def paired_caption(meta):
@@ -229,23 +260,39 @@ def cut_label(meta):
                for s, _ in meta.get("margin_text", ()))
 
 
-def projection_evidence(key, views, meta, spans):
-    """Require positive evidence against a proposed cut. Unlabelled cuts are valid."""
-    before = views[key]["t"]
+def titles(meta):
     _, top, _, bottom = meta["core_in_crop"]
-    labels = meta.get("margin_text", ())
+    return [s.strip() for s, (_, y, _, z) in meta.get("margin_text", ()) if z <= top or y >= bottom]
+
+
+def protected_projection(meta):
+    return cut_label(meta) or any(DETAIL.match(s) for s in titles(meta))
+
+
+def largest(spans, key, axis):
+    return max(spans.get(key, {}).get(axis, ()), default=None)
+
+
+def paired(key, other, axis, views, spans):
+    value = largest(spans, key, axis)
+    return bool(value and value == largest(spans, other, axis)
+                and aligned(views[key]["core_bbox"], views[other]["core_bbox"], axis))
+
+
+def projection_evidence(key, views, meta, spans, protected=()):
+    """Return a projection only with affirmative evidence. An empty reason is abstention."""
+    before = views[key]["t"]
     if cut_label(meta):
         return "section", ""
-    titles = [s.strip() for s, (_, y, _, z) in labels if z <= top or y >= bottom]
     if before in UPRIGHT:
-        reason = side_evidence(key, views, [s.strip() for s, _ in labels], spans)
+        reason = side_evidence(key, views, [s.strip() for s, _ in meta.get("margin_text", ())], spans)
         if reason:
             return "side_elevation", reason
     local = spans.get(key, {})
     if not local.get("x"):
         return "section", ""
     patterns = (("top_view", PLAN), ("bottom_view", BOTTOM), ("elevation", ELEVATION))
-    directions = {kind for s in titles for kind, pattern in patterns if pattern.fullmatch(s)}
+    directions = {kind for s in titles(meta) for kind, pattern in patterns if pattern.fullmatch(s)}
     if len(directions) != 1:
         return "section", ""
     direction = directions.pop()
@@ -259,13 +306,74 @@ def projection_evidence(key, views, meta, spans):
             # A generic elevation label alone cannot distinguish an end from a face.
             if before in FACES and core[2] - core[0] > 1.5 * (box[2] - box[0]) and aligned(core, box, "y"):
                 return before, "measured_elevation_title"
-        elif (other["t"] in FACES and aligned(core, box, "x")
-                and local["x"] & spans.get(i, {}).get("x", set())):
+        elif other["t"] in FACES and i not in protected and paired(key, i, "x", views, spans):
             return direction, "plan_title_and_aligned_width"
     return "section", ""
 
 
-def resolve(key, views, predicted, meta, spans, raster=()):
+def measured_triple(key, views, spans, types, protected):
+    """A face, footprint and end must reproduce three different overall dimensions."""
+    def eligible(i, kinds):
+        return (i not in protected and types.get(i) in kinds
+                and (i == key or not views[i].get("mods")))
+
+    for face in views:
+        if face == key or not eligible(face, FACES):
+            continue
+        for plan in views:
+            if not eligible(plan, HORIZONTAL) or not paired(face, plan, "x", views, spans):
+                continue
+            width = largest(spans, plan, "x")
+            depth = largest(spans, plan, "y")
+            height = largest(spans, face, "y")
+            if not depth or not height or len({width, depth, height}) != 3:
+                continue
+            for end in (views if plan == key else (key,)):
+                if end in (face, plan) or not eligible(end, UPRIGHT):
+                    continue
+                if paired(face, end, "y", views, spans) and depth == largest(spans, end, "x"):
+                    return "three_measured_projections"
+    return ""
+
+
+def whole_view(key, views, spans, meta, types, protected, projection_reason):
+    """Only a complete projection can disprove a lone detail modifier."""
+    if projection_reason == "plan_title_and_aligned_width":
+        return projection_reason
+    if (types[key] in FACES and any(ELEVATION.match(s) for s in titles(meta))
+            and largest(spans, key, "x") and largest(spans, key, "y")):
+        for i, other in views.items():
+            if i == key or "reference" in other.get("mods", ()):
+                continue
+            if types.get(i) in UPRIGHT | {"section"} and paired(key, i, "y", views, spans):
+                return "elevation_caption_two_axes_shared_height"
+            if types.get(i) in HORIZONTAL and paired(key, i, "x", views, spans):
+                return "elevation_caption_two_axes_shared_width"
+    if types[key] in FLAT:
+        return measured_triple(key, views, spans, types, protected)
+    return ""
+
+
+def review_projection(key, views, spans, metadata, types, protected):
+    """Check a whole-page snapshot. Never promote a reference or an unproven detail."""
+    view = views[key]
+    mods = view.get("mods")
+    if (key in protected or types[key] not in PROJECTIONS
+            or (mods and mods != ["detail"]) or (not mods and view["t"] not in PROJECTIONS)):
+        return types[key], "", ""
+    meta = metadata[key]
+    proposed, reason = projection_evidence(key, views, meta, spans, protected)
+    whole = ""
+    if mods:
+        whole = whole_view(key, views, spans, meta, types, protected, reason)
+        if not whole:
+            return types[key], "", ""
+    if reason and proposed != types[key] and view["t"] in PROJECTIONS:
+        return proposed, reason, whole
+    return types[key], "", whole
+
+
+def resolve(key, views, predicted, meta, spans, raster=(), protected=()):
     """Return Type and internal reason. Views and spans are restricted to this page."""
     v = views[key]
     before, mods = v["t"], v.get("mods", ())
@@ -278,8 +386,8 @@ def resolve(key, views, predicted, meta, spans, raster=()):
         mark, named = paired_caption(meta)
         if mark and (before == "section" or named):
             return "section", "local_cut"
-    if predicted == "section" and before in FLAT and not mods:
-        return projection_evidence(key, views, meta, spans)
+    if predicted == "section" and before in FLAT and not mods and key not in protected:
+        return projection_evidence(key, views, meta, spans, protected)
     return predicted, ""
 
 
@@ -288,11 +396,13 @@ def corrections(indexed, labels, pages, batches):
     import cv2
     import json
     import numpy as np
+    from agents.island_checks import linework
     from agents.ocr_comparison import ACTIVE_COMPARISON
 
     vectors = getattr(ACTIVE_COMPARISON.get(), "vector_pages", {})
     grouped = defaultdict(dict)
     rows = {}
+    metadata = {}
     pending = defaultdict(list)
     for batch in batches:
         for row in batch:
@@ -304,13 +414,13 @@ def corrections(indexed, labels, pages, batches):
             t = labels.get(key)
             if not t or "reference" in view.get("mods", ()):
                 continue
-            meta = json.loads(row["text"])
+            meta = metadata[key] = json.loads(row["text"])
             if (
-                (t in {"render", "section"} and view["t"] in FLAT and not view.get("mods"))
-                or (t in FACES and view["t"] in HORIZONTAL and not view.get("mods"))
+                (t == "render" and view["t"] in FLAT and not view.get("mods"))
+                or (t in PROJECTIONS and (view["t"] in PROJECTIONS or view.get("mods") == ["detail"]))
                 or (t in FLAT | {"architectural_plan", "floor_plan"} and paired_caption(meta)[0])
             ):
-                pending[sheet].append((key, t, meta))
+                pending[sheet].append(key)
 
     changes = []
     for sheet, candidates in pending.items():
@@ -320,27 +430,56 @@ def corrections(indexed, labels, pages, batches):
         readings = pages[sheet].get("ev", ())
         spans = native_spans(strokes, readings, views) if strokes is not None else {}
         raster = {}
+        protected = {i for i in views if i in metadata and protected_projection(metadata[i])}
+        single_axis = set()
 
         def measurements(key, required=2):
             native = spans.get(key, {})
             if key not in raster and sum(map(bool, native.values())) < required:
                 row = rows[key]
-                info = json.loads(row["text"])
+                info = metadata.get(key) or json.loads(row["text"])
                 w, h = info["crop_size"]
                 gray = cv2.imdecode(np.frombuffer(row["images"][0], np.uint8), cv2.IMREAD_GRAYSCALE)
-                raster[key] = raster_axes(gray[:h, :w], views[key]["bbox"], info["core_in_crop"], readings)
+                core = info["core_in_crop"]
+                full = set() if labels.get(key) == "render" else None
+                raster[key] = raster_axes(gray[:h, :w], views[key]["bbox"], core, readings, full_axes=full)
+                if full and len(full) == 1 and full == (set(raster[key]) | {a for a in native if native[a]}):
+                    l, t, r, b = core
+                    if r - l >= 18 and b - t >= 18:
+                        lines = linework(np.ascontiguousarray(gray[t:b, l:r]))
+                        if flat_outline(lines, r - l, b - t):
+                            single_axis.add(key)
             values = raster.get(key, {})
             return {axis: native.get(axis) or ({values[axis]} if values.get(axis) else set()) for axis in "xy"}
 
-        for key, predicted, meta in candidates:
+        types = {i: labels[i] for i in views if i in labels}
+        reasons = {}
+        for key in candidates:
+            predicted, meta = labels[key], metadata[key]
             if predicted == "render" or (predicted != "section" and paired_caption(meta)[0]):
                 measurements(key, 2 if predicted == "render" else 1)
-            t, reason = resolve(key, views, predicted, meta, spans, raster.get(key, ()))
+            t, reason = resolve(key, views, predicted, meta, spans, raster.get(key, ()), protected)
             before = views[key]["t"]
             if (not reason and before in HORIZONTAL and predicted in FACES | {"section"}
-                    and not views[key].get("mods") and not cut_label(meta)
+                    and not views[key].get("mods") and key not in protected
                     and footprint_evidence(key, views, measurements)):
                 t, reason = before, "shared_width_and_depth"
-            if reason:
-                changes.append(dict(id=key, before=predicted, after=t, why=reason))
+            types[key], reasons[key] = t, reason
+
+        # All modifier and Type checks see the same page, regardless of iteration order.
+        for key in candidates:
+            v = views[key]
+            t, reason = types[key], reasons[key]
+            whole = ""
+            if key in single_axis and key not in protected:
+                t, reason = v["t"], "single_axis_flat_projection"
+            elif not (labels[key] == "section" and v["t"] in FLAT and not v.get("mods")):
+                # Unmodified flat views labelled section were checked in resolve.
+                t, signal, whole = review_projection(key, views, spans, metadata, types, protected)
+                reason = signal or reason
+            if reason or whole:
+                change = dict(id=key, before=labels[key], after=t, why=reason or whole)
+                if whole:
+                    change["removed_detail"] = whole
+                changes.append(change)
     return changes

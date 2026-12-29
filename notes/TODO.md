@@ -2826,7 +2826,8 @@ Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
   89/89 and 13/13 crops, 13 and 1 overviews. Both standalone Ownership
   calls returned successfully on technical_groups. This verifies the
   call path, not the semantic accuracy of the assignments.
-  [P1 pending, Verification and Classification] Matched 62/66 views.
+  [P1 pending, Verification and Classification] The two 14.7 runs
+  matched 62/66 and 63/66 depictions under the same CoreBBox rule.
   Review p7 duplicate, p8 merged section and false no_mistake, p13
   three rejected zones and five preliminary Product Views changed to
   section. The 78 matched sites shared with 14.5 scored 61 correct
@@ -2843,7 +2844,7 @@ Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
   On benchmark-matched views the two Floor runs had six correct and
   seven incorrect Product View to section changes. See the owner
   benchmark benchmarks/detection/classification-14.7/prompts.md.
-  [14.8 approved for staging, P1 pending live runs] Both Type decisions
+  [14.8 on staging, P1 partial, retest] Both Type decisions
   remain. Classification receives no provisional label. Use the existing
   Python check on the same post-Verification ID. Preserve positive cut
   evidence even on agreement and require affirmative evidence to recover
@@ -2855,15 +2856,93 @@ Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
   to any of 193 IDs, boxes or evidence links at Membership Input.
   On the saved Floor 06 outputs Python alone recovered five of seven
   false sections. The 14-run replay covers only these two documents.
-  Local Detection Gate and unit suite passed. Compare owner runs of TV
-  Unit and Floor 06 against 14.7 on OCR, boundaries, Type, Role and
-  stage timings. Separate changed geometry from Classification errors.
+  Local and GitHub gates passed on the staging release 2429fef3.
+  [Verified, owner runs] TV Unit bda63860 and Floor 06 c977e1fb reached
+  the first File Review server render in 41.63 s and 239.52 s. Both
+  had complete OCR sources. Read 21/21 and 162/162 control dimensions.
+  Floor 06 matched 65/66 depictions and 16/19 information blocks. The
+  p8 cut is now separate. On 77 shared sites Type was 61 and 63 in
+  14.7 vs 60 in 14.8. Role on 65 shared sites was 60 and 63 vs 64.
+  [Keep] Python recovered both p13 top views on a frozen model answer
+  vs the 14.7 check. On 81 matched sites Classification and Python
+  corrected 14 Types and broke four, raising Type from 52 to 62.
+  [Verified, partial] Two more owner runs on the same Floor 06 source,
+  6f3de9ff and e1e8d57a, reached File Review in 238.04 and 251.71 s.
+  All three 14.8 runs linked 162/162 controls and matched 81/85 sites.
+  Run 3 gained both p13 headings but lost separate matches for 7/A_end
+  and 11/lower_left. Both repeats had zero false sections on matched
+  sites, with 12 and 11 of 12 cuts correct. Type on 75 common sites was
+  60 and 62 in 14.7 vs 59, 57 and 62 in 14.8. No repeatable Type gain.
+  Membership Input Role on 68 shared single-role sites including
+  modifiers was 61 and 64 vs 67, 67 and 65. No new TV Unit run.
+  See benchmarks/detection/classification-14.8/repeats.md.
+  [P1 retest] Compare the prompts on the same verified crops for
+  whole-floor vs local plans, horizontal views and paired end views.
+  Separate model output from the Python check. Review p6 side as
+  section, p7 end views as front and the duplicate p13 end after split.
+  [P1 retest on 14.9] TV Unit 63d799aa vs bda63860. Matching
+  Discovery prompt and schema hashes, candidates and OCR. Discovery
+  returned front_elevation both times but separated the floor shelf
+  only in bda63860. Both parts had OCR evidence, so the current split
+  guard excluded the pair. Classification returned render on both.
+  Both Python versions detected X and Y on the first crop but only Y
+  on the second. The horizontal dimension chain is in view 8. See
+  output/pdf/tv-front-14-7-vs-14-8.pdf in the owner workspace.
+  [Verified offline, approved for 14.9] The one-axis trial changed only
+  bda63860 view 4 of 478 islands. Its own 1 600 dimension spans 97% of
+  the height with both endpoints. Require four full edges, an interior
+  divider reaching both sides and no strong perspective. Kept 34/34
+  previously correct render labels including 6f3de9ff p5. No measured
+  render among 47 references. A simulated dimension and flat prior
+  exposed 5 false overrides with loose edges and 0 with strict edges.
+  Retest on an independent dimensioned render and a new measured view.
+  See the owner workspace under benchmarks/detection/
+  classification-14.8/one-axis-trial/report.md.
+  The 30 mm reading survived without a link. Verification rejected the
+  extension twice for crossing 14 pixels into a neighbouring core.
+  Evaluate the boundary and ownership before changing any guard.
+  See benchmarks/detection/classification-14.8/staging-comparison.md.
   [Missed the goal, discarded] Two shared Discovery and Verification
   prompt changes, including the isolated detail clarification, failed
   to protect geometry. Keep the 14.7 prompts and modifier behavior.
-  [P1 pending] Protect full elevations from detail without losing local
-  features. Six of seven detail occurrences affected Role, four with
-  identical Types. Compare p4 paired elevations and p3 local detail
+  [P1 retest on 14.9] Protect whole views from detail without losing local
+  features. In e1e8d57a the 71/71 modifier-free score omitted 9/left
+  and both p13 top views. All three arrived as Supporting Evidence
+  with detail present since Discovery. [Verified offline] Both models
+  returned front_elevation for all three. Removing detail in memory
+  restored three Product View roles but left both p13 Types wrong.
+  The existing plan_title_and_aligned_width predicate recovered both
+  top views when evaluated directly. The live branch requires an
+  unmodified projection called section. See the owner overlay in
+  output/pdf/detail-14-8-e1e8d57a.pdf.
+  [Verified offline, P1 retest] The owner approved a local trial of
+  whole-view evidence and broader projection checks. Use 14.8 Python
+  on all five frozen Floor 06 answers to isolate the two rules.
+  Type 321 to 334 of 402, single-role sites 353 to 361 of 367 with
+  modifiers included. Twelve of fourteen false detail flags cleared.
+  Two genuine flags survived, both on the same p3 edge section.
+  Three runs lacked its flag at Classification input, and e1e8d57a
+  still has diagram there. Two false flags remain on 192bfedf p4 and
+  p7 with missing axes. Neither TV Unit result changed. Checked all
+  478 inventory entries. A shared partial width caused a false edit
+  on a negative control. Requiring matching largest measured widths
+  passed 36 controls with the same real-data scores. See owner report
+  benchmarks/detection/classification-14.8/detail-trial/report.md.
+  [14.9 approved for isolated staging, P1 retest] Integrated the
+  whole-view modifier check, projection Type checks with the overall
+  width safeguard and the strict one-axis render rule. No change to
+  the model contract. The actual Classification and Membership Input
+  handoff reproduced the combined trial edits on 478/478 saved islands,
+  including both true detail flags and 34 previously correct render
+  labels. No ID, geometry or evidence changes. Compare fresh TV Unit
+  and Floor 06 runs to 14.8, separating geometry from Type and Role.
+  See benchmarks/detection/classification-14.9/report.md in the owner
+  workspace. [Proposed] Retest independent enlarged details with two
+  measured axes and a labelled face.
+  Compare actual Membership Input roles on single-role sites with
+  and without modifiers. In the initial comparison six of seven
+  detail occurrences affected Role, four with identical Types.
+  Compare p4 paired elevations and p3 local detail
   separately from unambiguous Role metrics. Retest uncaptioned cuts
   on new documents, top_view vs plans on pp2/9 and false sections on
   pp13-15. Two Verification attempts on 29 conflicts returned HTTP 400.

@@ -239,6 +239,11 @@ def classify_islands(indexed, pages, images, stream, report):
                 from agents.island_classification_evidence import corrections
                 changes = corrections(indexed, labels, pages, batches)
                 labels.update({row["id"]: row["after"] for row in changes})
+                for row in changes:
+                    if row.get("removed_detail"):
+                        view = indexed[row["id"]]
+                        view.pop("mods", None)
+                        view.pop("detail_parent", None)
                 info["evidence_corrections"] = changes
             except Exception as exc:
                 # Local evidence is optional. Keep valid Classification rows on failure.

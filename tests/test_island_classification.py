@@ -66,6 +66,46 @@ def test_reordered_reply_changes_only_type_and_role(monkeypatch):
             assert tile.height == 132 and tile.crop((0, 100, tile.width, 132)).getextrema()[0][0] < 100
 
 
+def test_confirmed_whole_view_updates_sheet_and_membership(monkeypatch):
+    from agents import island_classification_evidence as evidence
+    from agents.island_inventory import issue_ids, registry_projection
+    from agents.membership_inventory import validate_inventory
+
+    face, plan = "sheet-1-view-1", "sheet-1-view-2"
+    sheets = [dict(p=1, excluded=[], islands=[
+        dict(t="front_elevation", bbox=[40, 20, 260, 132], core_bbox=[42, 25, 258, 127], ev=[]),
+        dict(t="front_elevation", bbox=[40, 150, 260, 263], core_bbox=[42, 155, 258, 212],
+             ev=[], mods=["detail"], detail_parent=face),
+    ])]
+    pages = {1: dict(size=(400, 300), ev=[dict(text="Plan", box=[117, 217, 148, 225])])}
+    report = {}
+    monkeypatch.setattr(adapter, "get_anthropic_client", lambda: None)
+    monkeypatch.setattr(evidence, "native_spans", lambda *args: {
+        face: dict(x={1750}, y={800}), plan: dict(x={1750}, y={390}),
+    })
+
+    def stream(client, **request):
+        return mock_response({"rows": [[1, "front_elevation"], [2, "front_elevation"]]}, request["model"])
+
+    from agents.ocr_comparison import ACTIVE_COMPARISON
+    from types import SimpleNamespace
+    token = ACTIVE_COMPARISON.set(SimpleNamespace(vector_pages={1: {"strokes": b""}}))
+    try:
+        indexed = issue_ids(sheets, pages, classify=lambda idx: classify_islands(idx, pages, [image()], stream, report))
+    finally:
+        ACTIVE_COMPARISON.reset(token)
+    assert report["classification"]["evidence_corrections"] == [
+        dict(id=plan, before="front_elevation", after="top_view", why="plan_title_and_aligned_width",
+             removed_detail="plan_title_and_aligned_width")
+    ]
+    assert indexed[plan]["role"] == "Product View"
+    payload, _ = registry_projection(sheets, pages, indexed)
+    validate_inventory(payload["visual_groups"], indexed)
+    for view in (sheets[0]["islands"][1], indexed[plan], payload["visual_groups"][1]):
+        assert "mods" not in view and "detail_parent" not in view
+        assert view.get("t", view.get("representation_kind")) == "top_view"
+
+
 def test_margin_captions_follow_the_same_pixel_maps_as_the_core():
     view = card(b=(45, 35, 90, 70), bbox=[30, 20, 110, 90], p=1)
     readings = [

@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 from agents.ocr_comparison import ACTIVE_COMPARISON
-from agents.island_classification_evidence import corrections, resolve, raster_axes
+from agents.island_classification_evidence import corrections, resolve, raster_axes, flat_outline
 
 
 class Controls(unittest.TestCase):
@@ -184,7 +184,7 @@ class ProjectionChecks(unittest.TestCase):
             "c": dict(x={330}, y={1100}),
         }
 
-    def changes(self, label="front_elevation", caption=""):
+    def changes(self, label="front_elevation", caption="", *, companions=False):
         rows = []
         for k, v in self.views.items():
             meta = dict(core_in_crop=[0, 0, 100, 100])
@@ -194,7 +194,8 @@ class ProjectionChecks(unittest.TestCase):
         ctx = ACTIVE_COMPARISON.set(SimpleNamespace(vector_pages={1: {"strokes": b""}}))
         try:
             with patch("agents.island_classification_evidence.native_spans", return_value=self.spans):
-                return corrections(self.views, {"a": label}, {1: {}, 2: {}}, [rows[:1], rows[1:]])
+                labels = {k: v["t"] for k, v in self.views.items()} if companions else {}
+                return corrections(self.views, {**labels, "a": label}, {1: {}, 2: {}}, [rows[:1], rows[1:]])
         finally:
             ACTIVE_COMPARISON.reset(ctx)
 
@@ -218,6 +219,85 @@ class ProjectionChecks(unittest.TestCase):
         self.assertFalse(self.changes())
         self.spans["c"]["x"] = self.spans["a"]["y"] = {1800}
         self.assertFalse(self.changes())
+
+    def test_plan_with_agreeing_face_predictions_needs_full_width(self):
+        self.views["a"].update(t="front_elevation")
+        self.spans["a"]["x"].add(80)
+        self.spans["b"]["x"] = {80, 1510}
+        self.assertFalse(self.changes(caption="Plan"))
+        self.spans["b"]["x"].add(1800)
+        self.assertEqual(self.changes(caption="Plan")[0]["after"], "top_view")
+        self.views["a"]["mods"] = ["detail"]
+        result = self.changes("floor_plan", "Plan")[0]
+        self.assertEqual((result["removed_detail"], result["after"]),
+                         ("plan_title_and_aligned_width", "top_view"))
+        self.views["b"]["p"] = 2
+        self.assertFalse(self.changes("floor_plan", "Plan"))
+
+    def test_no_promotion_without_independent_confirmation(self):
+        self.views["a"]["mods"] = ["detail"]
+        self.assertFalse(self.changes("top_view"))
+        self.assertEqual(self.changes("top_view", companions=True)[0]["removed_detail"],
+                         "three_measured_projections")
+        for caption in ("Узел 2", "Detail 1", "פרט 4", "A-A"):
+            self.assertFalse(self.changes("top_view", caption, companions=True))
+        self.assertEqual(self.changes("top_view", "Section A-A", companions=True), [
+            dict(id="a", before="top_view", after="section", why="local_cut")
+        ])
+        self.spans["c"]["x"].add(420)
+        self.assertFalse(self.changes("top_view", companions=True))
+        self.views["a"]["mods"] = ["detail", "reference"]
+        self.assertFalse(self.changes("floor_plan", "Plan", companions=True))
+
+    def test_named_face_needs_two_local_axes_and_one_aligned_companion(self):
+        self.views["b"]["mods"] = ["detail"]
+        self.views["a"], self.views["b"] = self.views["b"], self.views["a"]
+        self.spans["a"], self.spans["b"] = self.spans["b"], self.spans["a"]
+        self.assertFalse(self.changes(companions=True))
+        self.assertIn("removed_detail", self.changes(caption="Elevation", companions=True)[0])
+        self.spans["a"]["y"].clear()
+        self.assertFalse(self.changes(caption="Elevation", companions=True))
+
+
+class SingleAxisChecks(unittest.TestCase):
+    frame = [(0, 0, 160, 0), (0, 80, 160, 80), (0, 0, 0, 80), (160, 0, 160, 80)]
+    divider = (80, 0, 80, 80)
+
+    def test_perspective_or_frame_without_a_through_divider_is_insufficient(self):
+        self.assertTrue(flat_outline([*self.frame, self.divider], 160, 80))
+        for lines in (self.frame, self.frame[1:] + [self.divider], self.frame + [(80, 10, 80, 70)],
+                      self.frame + [self.divider, (0, 0, 95, 40)]):
+            self.assertFalse(flat_outline(lines, 160, 80))
+
+    def check_view(self, *, transposed=False, text="1 750", end=180, ticks=True, caption="", perspective=False):
+        import cv2
+        gray = np.full((120, 200), 255, np.uint8)
+        gray[107, 20:end] = 0
+        gray[100:114, 20] = 0
+        if ticks:
+            gray[100:114, end - 1] = 0
+        core, box = [20, 10, 180, 90], [80, 94, 120, 104]
+        if transposed:
+            gray = gray.T.copy()
+            core, box = [[y, x, b, r] for x, y, r, b in (core, box)]
+        h, w = gray.shape
+        meta = dict(core_in_crop=core, crop_size=[w, h], margin_text=[[caption, [1, 1, 17, 8]]])
+        views = {"v": dict(p=1, t="front_elevation", bbox=[0, 0, w, h], core_bbox=core)}
+        row = dict(key="v", text=json.dumps(meta), images=[cv2.imencode(".png", gray)[1].tobytes()])
+        lines = self.frame + [self.divider] + ([(0, 0, 160, 35)] if perspective else [])
+        if transposed:
+            lines = [(y, x, b, r) for x, y, r, b in lines]
+        with patch("agents.island_checks.linework", return_value=lines):
+            return corrections(views, {"v": "render"}, {1: {"ev": [dict(text=text, box=box)]}}, [[row]])
+
+    def test_both_orientations_require_own_dimension_and_flat_geometry(self):
+        for transposed in (False, True):
+            self.assertEqual(self.check_view(transposed=transposed), [
+                dict(id="v", before="render", after="front_elevation", why="single_axis_flat_projection")
+            ])
+        for options in (dict(text=""), dict(text="1 75"), dict(ticks=False), dict(end=162),
+                        dict(caption="A-A"), dict(perspective=True)):
+            self.assertFalse(self.check_view(**options), options)
 
 
 if __name__ == "__main__":
