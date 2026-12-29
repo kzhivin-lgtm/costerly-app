@@ -25,8 +25,11 @@ def interrupt(page, *, page_number, **kw):
         os._exit(20)
     return original(page, page_number=page_number, **kw)
 pdf_page_inspection._native_text_blocks_for_page = interrupt
-""")
-    result = job.collect()
+""", ocr_marks=True)
+    packets = {}
+    result = job.collect(dimension_pages=packets)
+    assert set(packets) == {1, 2} and all(packets.values())
+    assert "dimension_paths" not in result
     expected = pdf.inspect_native_pdf_pages(_sample_pdf(), dpi=200)
     assert result["sources"]["status"] == "succeeded"
     for key in ("text_blocks", "graphic_regions", "vector_line_segments"):

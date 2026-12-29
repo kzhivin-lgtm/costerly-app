@@ -17,7 +17,7 @@ from agents.anthropic_adapter import (
     apply_benchmark_run_suffix,
     build_agent_usage_event,
     build_detection_ocr_context,
-    build_detection_v5_membership_page_context_images,
+    build_detection_v5_review_page_context_images,
     build_detection_v5_registry_visual_sources,
     create_claude_message,
     create_claude_message_streamed,
@@ -112,7 +112,7 @@ def _visual_registry_payload(payload):
     }
 
 
-def _visual_registry_response_sequence(payload,*,pages=1,scale=True):
+def _visual_registry_response_sequence(payload,*,pages=1):
     from island_fixture import card,sheet
     from agents.detection_page_fusion import valid
     from agents.island_inventory import contract,issue_ids
@@ -136,7 +136,7 @@ def _visual_registry_response_sequence(payload,*,pages=1,scale=True):
     reply=json.dumps({"object_hypotheses":proposal["object_hypotheses"],"presentation_render_decisions":[]})
     for k,val in issued.items():
         reply=reply.replace(json.dumps(k),json.dumps(val)).replace("registry_view:"+k,val)
-    return [json.dumps(dict(sheets={f"p{s['p']}":{k:v for k,v in s.items() if k!='p'} for s in sheets},**({"dimension_unit":"unknown"} if scale else {}))),reply]
+    return [json.dumps(dict(sheets={f"p{s['p']}":{k:v for k,v in s.items() if k!='p'} for s in sheets})),reply]
 
 
 def test_document_dimension_unit_profile_requires_one_explicit_unit_across_document():
@@ -145,7 +145,7 @@ def test_document_dimension_unit_profile_requires_one_explicit_unit_across_docum
             {"page_number": 1, "blocks": [{"content": "H=260 ס\"מ; panel thickness 18 mm"}]},
             {"page_number": 2, "images": [{"image_annotation": {"text": "W=331 cm"}}]},
         ],
-    })
+    }, source_facts=[])
 
     assert profile == {
         "unit": "cm",
@@ -158,7 +158,7 @@ def test_document_dimension_unit_profile_requires_one_explicit_unit_across_docum
             {"page_number": 1, "blocks": [{"content": "H=260 cm"}]},
             {"page_number": 2, "blocks": [{"content": "W=331 mm"}]},
         ],
-    })
+    }, source_facts=[])
 
     assert conflicting_profile["unit"] == "unknown"
     assert conflicting_profile["status"] == "conflicting_explicit_document_units"
@@ -200,11 +200,17 @@ def test_v5_8_membership_page_context_is_low_resolution_and_page_bounded():
     encoded = BytesIO()
     image.save(encoded, format="JPEG")
 
-    contexts, audit = build_detection_v5_membership_page_context_images(
-        page_images=[encoded.getvalue()], page_numbers={1, 2},
+    contexts, audit = build_detection_v5_review_page_context_images(
+        page_images=[encoded.getvalue()],
+        visual_groups=[
+            dict(group_id=f"g{p}", page_number=p, representation_kind="front_elevation",
+                 role="Product View", evidence_class="object_evidence",
+                 bbox=dict(top_left_x=10,top_left_y=20,bottom_right_x=110,bottom_right_y=130))
+            for p in (1, 2)
+        ],
     )
 
-    assert audit == [{"page_number": 2, "reason": "page unavailable"}]
+    assert audit[-1] == {"page_number": 2, "reason": "page unavailable"}
     assert [context["page_number"] for context in contexts] == [1]
     with Image.open(BytesIO(contexts[0]["bytes"])) as rendered:
         assert max(rendered.size) == 1024
@@ -923,7 +929,7 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     )
 
     from island_fixture import card, image
-    proposal = dict(sheets={"p1": dict(islands=[card(b=(10, 10, 15, 20))], excluded=[])}, dimension_unit="mm")
+    proposal = dict(sheets={"p1": dict(islands=[card(b=(10, 10, 15, 20))], excluded=[])})
 
 
     facts = [{
@@ -933,7 +939,6 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     } for index in range(1, source_count + 1)]
     issued = {fact["fact_id"] for fact in facts}
 
-    monkeypatch.setattr("agents.anthropic_adapter.build_detection_page_evidence_inventory", lambda _: facts)
     with (
         patch("agents.anthropic_adapter.get_secret", return_value="model"),
         patch("agents.anthropic_adapter.get_anthropic_client", return_value=object()),
@@ -948,7 +953,7 @@ def test_membership_provider_schema_keeps_all_issued_references_without_size_cut
     ):
         _, registry, event = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
-            page_images=[image()], regions=[], ocr_package=None,
+            page_images=[image()], regions=[], ocr_package={"evidence": {"text_blocks": facts}},
         )
     assert create.call_count == 2
     assert len(registry["objects"]) == 1
@@ -1133,7 +1138,7 @@ def test_visual_registry_materializes_view_package_from_immutable_source_fact():
                 "request_finished_at": "2026-10-16T00:00:01+00:00",
             }),
         ),
-        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload,scale=False)),
+        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload)),
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
@@ -1190,7 +1195,7 @@ def test_visual_registry_retains_visual_island_without_source_text():
                 "request_finished_at": "2026-10-16T00:00:01+00:00",
             }),
         ),
-        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload,scale=False)),
+        patch("agents.anthropic_adapter.extract_text_from_claude_response", side_effect=_visual_registry_response_sequence(payload)),
     ):
         _, registry, usage = run_anthropic_detection_visual_registry_agent(
             file_name="drawing.pdf", company_id="001", file_bytes=b"pdf",
@@ -2458,8 +2463,6 @@ def _run_island_membership(types):
         value={k:[] for k in fields}
         if "sheets" in fields:
             value["sheets"]=[sheet(*(card(t,b=(10+100*i,10,100+100*i,80)) for i,t in enumerate(types)))]
-            if "dimension_unit" in fields:
-                value["dimension_unit"]="mm"
         return mock_response(value, request["model"])
     hooks=aa.DetectionRegistryHooks(stream,aa.normalize_detection_visual_map_group_ids,
         aa.compile_detection_v5_semantic_facts,aa.compile_detection_v5_merge_edges,

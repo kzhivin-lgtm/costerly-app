@@ -11,11 +11,12 @@ from functools import cache
 from math import hypot
 from typing import Any
 
+from agents.dimension_paths import MAX_PAGE_CONTENT_BYTES, PACKET_ERRORS, axial_rail, parse_bytes
+
 
 # PDF points. These tolerances apply to drawn marks and text placement, not
 # to the numerical equality of a chain sum and the printed total.
 _TICK_TOLERANCE = 0.45
-_MAX_PAGE_CONTENT_BYTES = 8_000_000
 Point = tuple[float, float]
 
 
@@ -73,7 +74,7 @@ def _native_dimension_spans(drawings: list[dict[str, Any]], transform: Callable)
                 centre = transform(((x0 + x1) / 2, (y0 + y1) / 2))
                 ticks.add(tuple(round(value, 1) for value in centre))
                 break
-            if stroked and max(dx, dy) >= 4 and min(dx, dy) <= 0.15:
+            if stroked and axial_rail(dx, dy):
                 first, last = transform(first), transform(last)
                 axis = 0 if abs(last[0] - first[0]) > abs(last[1] - first[1]) else 1
                 start, end = sorted((first, last), key=lambda point: point[axis])
@@ -115,10 +116,33 @@ def _native_dimension_spans(drawings: list[dict[str, Any]], transform: Callable)
     return tuple(sorted(spans, key=lambda span: (span.axis, span.start, span.end)))
 
 
-def native_dimension_span_reader(file_bytes: bytes) -> Callable[[int], PageDimensionSpans | None]:
+def _page_spans(width, height, matrix, drawings):
+    from agents.dimension_geometry import auxiliary_geometry
+
+    a, b, c, d, e, f = matrix
+
+    def transform(point: Point) -> Point:
+        x, y = point
+        return a * x + c * y + e, b * x + d * y + f
+
+    spans = _native_dimension_spans(drawings, transform)
+    endpoints, levels = auxiliary_geometry(drawings, transform, spans)
+    return PageDimensionSpans(width, height, spans, endpoints, levels)
+
+
+def native_dimension_span_reader(file_bytes: bytes, *, packets=None) -> Callable[[int], PageDimensionSpans | None]:
     """Cache compact, tick-bounded spans per page for the current RFQ only."""
     @cache
     def read(page_number: int) -> PageDimensionSpans | None:
+        if packets is not None and page_number in packets:
+            packet = packets.pop(page_number)
+            if packet is None:  # Known oversize sheet, same guard as the direct reader.
+                return None
+            try:
+                width, height, matrix, data = packet
+                return _page_spans(width, height, matrix, list(parse_bytes(data)))
+            except PACKET_ERRORS:
+                pass  # Re-read just this page from the original PDF.
         try:
             import pymupdf
 
@@ -127,20 +151,9 @@ def native_dimension_span_reader(file_bytes: bytes) -> Callable[[int], PageDimen
                 size = 0
                 for xref in page.get_contents():
                     size += len(document.xref_stream(xref))
-                    if size > _MAX_PAGE_CONTENT_BYTES:
+                    if size > MAX_PAGE_CONTENT_BYTES:
                         return None
-                a, b, c, d, e, f = page.rotation_matrix
-
-                def transform(point: Point) -> Point:
-                    x, y = point
-                    return a * x + c * y + e, b * x + d * y + f
-
-                from agents.dimension_geometry import auxiliary_geometry
-
-                drawings = page.get_cdrawings()
-                spans = _native_dimension_spans(drawings, transform)
-                endpoints, levels = auxiliary_geometry(drawings, transform, spans)
-                return PageDimensionSpans(page.rect.width, page.rect.height, spans, endpoints, levels)
+                return _page_spans(page.rect.width, page.rect.height, page.rotation_matrix, page.get_cdrawings())
         except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return None
 

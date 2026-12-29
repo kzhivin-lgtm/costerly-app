@@ -1,5 +1,6 @@
 import pytest
 
+from dimension_fixture import score_fixture
 from agents.detection_membership_wire import compact_membership_reference_enums, validate_compact_membership_references
 from agents.detection_membership_followup import review_split_candidates, select_split_candidates
 from agents.document_identity import validate_document_identity, unknown_document_identity
@@ -126,8 +127,12 @@ def test_conflict_retry_reassembles_required_sections_and_keeps_the_original_all
     assert audit["membership_grammar_retry"]["conflict_call"]["input_tokens"] == 20
 
 
-def test_fifty_point_short_fingerprint_does_not_join_a_confirmed_group_by_score_alone():
-    from agents.schemas.detection_registry_schema import compile_detection_v5_dimension_graph, compile_detection_v5_merge_edges
+@pytest.mark.parametrize(("left", "review", "batch"), [
+    ((410, 6000, 7100), 36.729, 26.235),
+    ((410,), 50, 35),
+])
+def test_short_fingerprint_does_not_join_a_confirmed_group_by_score_alone(left, review, batch):
+    from agents.schemas.detection_registry_schema import compile_detection_v5_merge_edges
 
     groups = [{"group_id": view, "page_number": 1} for view in ("a", "b", "c")]
     fingerprints = [
@@ -135,12 +140,12 @@ def test_fifty_point_short_fingerprint_does_not_join_a_confirmed_group_by_score_
             {"occurrence_id": f"{view}{i}", "value_mm": value, "source_fact_ids": [f"{view}{i}"]}
             for i, value in enumerate(values)
         ]}
-        for view, values in (("a", (410, 6000, 7100)), ("b", (410, 25000, 28000)))
+        for view, values in (("a", left), ("b", (410, 25000, 28000)))
     ]
-    distances, _ = compile_detection_v5_dimension_graph(fingerprints, visual_groups=groups,
+    distances, _ = score_fixture(fingerprints, visual_groups=groups,
                                                        allowed_pairs={("a", "b")})
-    assert distances[0]["dimension_similarity_score"] == 50
-    assert distances[0]["dimension_batch_score"] == 35
+    assert distances[0]["dimension_similarity_score"] == review
+    assert distances[0]["dimension_batch_score"] == batch
     confirmed = [{"group_id_a": "a", "group_id_b": "c", "evidence_type": "explicit_document_relation",
                   "strength": "direct", "observation": "Explicit author reference", "source_fact_ids": ["a0"]}]
     edges, _ = compile_detection_v5_merge_edges(distances, confirmed, visual_groups=groups)

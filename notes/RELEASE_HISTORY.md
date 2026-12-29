@@ -5,13 +5,24 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
-## Detection 14.10 · 29 December 2026 · isolated staging candidate
+## Detection 14.11 · 29 December 2026 · isolated staging candidate
+
+[Feature catalog](detection_13_features.md) · [Dimension contract](detection_14_dimensions.md) · [Frozen replay](DETECTION_BENCHMARK.md)
+
+- Use one selected OCR inventory and refresh corrected sheets only. Retire the Discovery unit question, response field, unused votes and the 600 heuristic.
+- Reuse compact native path packets for dimension spans. Remove the dormant line reader, obsolete thumbnail renderer and unused evidence cache.
+- Fold 7.4 into 7.3. Use the same document rarity in ranking, matched values and printed totals. Retire the uncalled V4 census, envelope schemas, independent fingerprint and graph with their scoring bands. Keep 42 active IDs.
+- Preserve approved pair thresholds, other stages and Labor 14.3. No live recognition or production release included.
+
+## Detection 14.10 · 29 December 2026 · isolated staging
 
 [Feature catalog](detection_13_features.md) · [Dimension contract](detection_14_dimensions.md)
 
 - Carry the accepted selection, document normalization and source fingerprint through Membership. Keep independent printed positions, source boxes, local units and section evidence.
 - Protect nested stamp fields, retain the 3.7 request format and keep existing pair weights. No additional model calls, prompt revisions or changes to Labor 14.3.
-- The three verified fixtures reproduce 2,056 positions and 3,625 source IDs. Fresh QA evidence and owner acceptance are separate.
+- The three verified fixtures reproduce 2,056 positions and 3,625 source IDs. See the [benchmark](DETECTION_BENCHMARK.md) for live status.
+- [165cf7d7](https://github.com/kzhivin-lgtm/costerly-app/commit/165cf7d7066a7fdea23246676601904530456249) passed the [candidate Detection Gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52615552320) and [candidate UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52615552247). The initial run used an older failed Calculation artifact on retry. Both checks passed again on staging, [Detection](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52616827910) and [UI](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52616828040).
+- Verified build `labor-v14.3-detection-v14.10-b20261229210010-qa`, Pages and healthy Railway QA deployment 8942644723 on the same SHA after a brief 502. The staging branch had no enforced checks. The unrelated Workers Builds check failed. The owner accepted 7.1 through 7.3 on staging after both fresh evaluations. No production release.
 
 ## Detection 14.9 · 29 December 2026 · staging
 

@@ -1,8 +1,242 @@
 # Detection Agent benchmark
 
+## Detection 14.11, integrated offline replay against 165cf7d7
+
+[verified] Private native packets matched the 14.10 public and OCR arrays and geometric spans on the 16 unique source pages. Opening drawings again was disabled for the 7.1 check. Run-local packets travel separately from the serializable inspection result. The original page reader remains available for a missing or corrupt sheet.
+
+Five frozen runs from the two PDFs matched the original selected OCR records, explicit unit profile, Discovery input facts, region inventory, ordered 6.3 rows and delivery, normalized dimensions, source records, corrected Type and Role. In 6b9a0e02 only sheet 9 was refreshed. The merged inventory counts context positions without assigning a view. The first integration replay caught a shadowed document unit in contextual readings. After correction the frequency table matched calibration on all five inputs. The same fixed comparisons and selected cross-sheet scores matched the second calibration exactly.
+
+| Input | OCR rows | Occurrences | Source IDs | Confirmed document positions | Comparisons | At 100 |
+|---|---:|---:|---:|---:|---:|---:|
+| a1d50e5b | 9789 | 990 | 1744 | 1188 | 254 | 13 |
+| f709ab2e | 179 | 16 | 16 | 21 | 6 | 0 |
+| 6b9a0e02 | 9790 | 1046 | 1830 | 1188 | 309 | 13 |
+| 4a7b1025 | 9790 | 1010 | 1780 | 1188 | 264 | 14 |
+| bda63860 | 179 | 15 | 15 | 21 | 15 | 0 |
+
+The 528 archived position controls across repeats remain confirmed in the matching inventory. Saturation on the comparison pool moved from 80 to 40 of 848. One unassisted match or printed total no longer reaches 25. Review bonuses still apply to short views. Keep these observations separate from actual link accuracy, live model behavior and end-to-end latency. Check Floor 06 and TV Unit after rollout. Measure a new document before generalizing.
+
+Separate diagnostic runs reproduced three existing timing or UI assertions in test_agent_timing and one older test_detection_v121 recovery assertion on both 14.10 and the candidate with the staging profile. The latter passes in the default profile. They are outside the release selection. No unrelated fix or gate bypass.
+
+## Detection 14.10, one vector extraction for 1.5 and 7.1
+
+[verified] Local experiment at 165cf7d7 with PyMuPDF 1.28.2. A used
+the production isolated native reader and lazy per-sheet span reader.
+B used the filtered Discovery lines and lost 1,340 of 1,381 bindings
+on each Floor 6 run, including all native tick intervals. Reject B.
+C forwarded path geometry from the existing callback to 7.1. D used
+the same transport and retained only single lines that can be a mark
+or an axial rail under existing 7.1 rules. Both preserved compound paths
+and matched every span, endpoint and level. D reduced Floor 6 private
+transfer from 8.57 MiB with C to 2.55 MiB.
+
+All 47 requested pages of five inputs from two PDFs used a single
+get_cdrawings call each instead of two, without fallback. The public
+arrays, private OCR marks, 4,143 geometric bindings, 3,077 occurrences,
+5,385 source links, 69 levels and 80 chain matches matched. 14 synthetic
+controls passed, including rotated and dense sheets, raster, oversized
+commands, symbols, absent and damaged packets. 29 baseline tests passed.
+
+| Median of local samples | A | D |
+|---|---:|---:|
+| Floor 6, native inspection incl. worker and pipe | 9.78 s | 10.83 s |
+| Floor 6, geometry lookup and interval extraction | 7.01 s | 1.78 s |
+| Floor 6, sum per trial | 16.91 s | 12.60 s |
+| Floor 6, peak RSS of main process | 417 MiB | 176 MiB |
+| Floor 6, peak RSS of isolated reader | 184 MiB | 181 MiB |
+| TV Unit, sum per trial | 250.86 ms | 260.17 ms |
+| TV Unit, additional matched-launch control | 262.48 ms | 258.06 ms |
+
+Fresh processes, three paired Floor 6 runs and eight paired TV Unit
+trials. Eight further TV pairs launched both arms with the experimental
+loader. The prototype adds cold startup overhead. Inspection overlaps
+rendering and OCR in the app. The local sums do not measure full cycle
+latency. Fixed archived OCR and islands, no live or runtime change.
+[Proposal] Integrate D with the per-page fallback and a shared definition
+of the single-line predicate. Verify concurrent memory and join times.
+Local evidence under benchmarks/detection/pdf-vectors-1.5-7.1/
+report.md, metrics.json, verification.json and controls.json.
+
+## Detection 14.10, Discovery unit question, 3.7 and 7.2
+
+[verified] Offline comparison against 165cf7d7 with the approved OCR C
+input in both variants. The candidate omits the old bare-value test,
+[H] question, response field and vote collection. Explicit markers and
+7.2 resolve() remain intact. No 14.10 runtime consumer of Discovery
+unit votes was found. The legacy finish_profile helper has test callers.
+
+All five saved inputs (47 pages, two PDFs) skipped the question. All
+26 initial and nine repeated requests matched across local variants.
+Archived page and prompt lengths and batch scopes matched. Locally
+rendered image sizes differed by 3 or 9 bytes on eight historical
+receipts. Both paths used the same images and fixed responses. Replayed
+302 islands with matching IDs, geometry, Type and Role. Confirmed
+29,727 rows, 3,077 occurrences and 5,385 links to sources through 7.3.
+
+The question fired on 12 of 20 synthetic scenarios. Even contradictory
+stub votes left final units and sizes unchanged. In a separate synthetic
+case with 402 readings, dropping 264 prompt characters and 85 schema
+characters changed the planner from two batches to one. Both Discovery
+implementations produced identical results under controlled responses.
+Retest live island stability on an input that actually used the question.
+
+Median of per-run medians for the primary inventory, explicit profile,
+optional hint and initial planning/schema work fell from 119.89 to
+83.79 ms on Floor 6 and moved from 2.47 to 2.48 ms on TV Unit. Paired
+alternating orders, 16 or 50 samples per input respectively. Excludes
+image preparation, OCR, live calls, 7.2 and full Detection elapsed time.
+18 existing focused tests also passed on the unchanged checkout.
+[Owner decision] Remove the Discovery unit branch in the next deployment.
+Keep both subblocks. Integration and live verification are pending.
+Owner workspace evidence in benchmarks/detection/discovery-unit-3.7/
+report.md, verification.json, synthetic.json and timings.json.
+
+## Detection 14.10, sheet-local 6.3 refresh after 7.1
+
+[verified] Five offline inputs at 165cf7d7 with the same approved OCR C
+source on both sides. Reproduced the primary inventory order and 6.3
+rows. Only 6b9a0e02 triggered the existing 7.1 correction. It switched
+sheet-9-view-5 from front_elevation to title_block. Both refresh paths
+changed the same 352 annotation lists and 18 OCR kinds. Ordered rows,
+annotations, marks and formatted OCR matched byte for byte across paths.
+Totals across the five inputs were 29,727 rows, 33,116 island links,
+3,497 multi-island rows, 74 annotations and 96 chains. All 3,077 dimension
+occurrences and 5,385 source references verified before refresh. Earlier
+lab views were checked by ID because stored map order differs from the
+application projection. The two 14.10 runs also matched persisted
+dimension order and normalized boxes in final frames.
+
+Only sheet 9 required 6.3 work again. Reprocessed 1,002 instead of 9,790
+rows, reusing printed item marks. The local refresh won 12/12 paired
+trials after warm-up, with alternating order. Median repeat time fell
+from 366.78 to 34.71 ms. Including the shared first pass, 6.3 fell
+from 734.83 to 403.15 ms. No second pass on four runs. Timers exclude
+OCR, model calls, 7.1 through 7.3, common validation and final text
+formatting. These are local measurements on two PDFs. Five synthetic
+checks included multiple and unchanged sheets, mark and leader handling,
+overlaps, chains and standalone notes. No live run or runtime change.
+[Owner decision] Accept the local refresh for stamp Type and Role
+corrections in the next deployment. Integration is pending.
+Evidence in benchmarks/detection/ocr-stamp-pages/report.md,
+verification.json, controls.json and timings.json in the owner workspace.
+
+## Detection 14.10, OCR inventory reuse, experiment 1
+
+[verified] Offline first-pass replay at 165cf7d7. Compare A (current),
+B (one shared primary inventory and one full rebuild), C (one shared
+primary inventory, append new paired readings, reapply reread decisions).
+Five archived inputs from two PDFs, including both 14.10 runs. Full
+builds across these inputs were 23, 10 and 5. All variants matched on
+source IDs, order, text, positions, unit profiles, optional hint, input
+to pairing, Discovery input and 6.3. Saved Discovery readings, candidate
+regions and 29,727 island OCR rows reproduced exactly. C also reproduced
+the archived 7.3 views, 3,077 occurrences, 5,385 source links, ledger,
+exclusions and units. Four synthetic controls passed, including refreshing
+the primary inventory after a recovered box and preserving ID gaps.
+
+| Median of per-input medians, ms | A | B | C |
+|---|---:|---:|---:|
+| Floor 6, OCR inventory and profile | 484.95 | 368.46 | 338.95 |
+| Floor 6, measured local steps | 1125.13 | 1015.10 | 980.87 |
+| TV Unit, OCR inventory and profile | 8.13 | 5.97 | 5.35 |
+| TV Unit, measured local steps | 18.66 | 16.47 | 15.84 |
+
+All six orders, after warm-up. Six trials per variant per Floor 6 run
+and 18 per TV Unit run. The wider timer includes local Discovery input
+and initial 6.3 assembly. Saved responses, pairing output and islands
+were held fixed. Rendering, provider calls, pairing and the downstream
+dimension check were outside the timer. End-to-end impact is unknown.
+[Owner decision] C accepted for the next deployment. Integration and
+source revision checks are pending.
+Retest retries and existing paired inputs. No runtime or manifest edit.
+Local evidence in benchmarks/detection/ocr-inventory-reuse/report.md,
+results.json and validation.json in the owner's project workspace.
+
+## Detection 14.10, merged 7.3 and 7.4, offline calibration 2
+
+[verified] The owner accepted the merger. The score conversion remains
+a candidate. Fit one multiplier from 1,236 direct matched contributions
+in 6b9a0e02, 4a7b1025 and bda63860. The within-run median ratios of
+baseline points to unit-scale points were 7.7681, 8.8382 and 12.9164.
+Freeze the median 8.838187493290917 before evaluating a1d50e5b and
+f709ab2e. The same two source PDFs occur in both sets. The TV control
+contributed just eight direct terms. No threshold or queue count entered
+the fit. Keep normalized rarity for nomination. Apply the multiplier only
+when converting matching evidence including printed totals to points.
+
+| Fixed comparison pool | 14.10 | Trial 1 with 35 | Trial 2 with 8.8382 |
+|---|---:|---:|---:|
+| At 100 out of 848 | 80 | 300 | 40 |
+| At 100 on the two later inputs out of 260 | 28 | 95 | 13 |
+| One common value, no chain, score at least 25 out of 257 | 53 | 240 | 38 |
+| Same subset with batch score at least 40 | 22 | 146 | 0 |
+| Same-page short views with evidence at 25 out of 69 | 69 | 69 | 69 |
+| At 25 across all inputs | 339 | 609 | 356 |
+| Batch score at least 40 | 226 | 515 | 186 |
+
+[verified] 96/96 baseline scores, 528/528 control checks, 5,385
+unchanged source links, 1,817 direct terms and two printed chains.
+No rarity inversions out of 32,315 within-run comparisons. All 32
+synthetic checks passed. The 18 mm twice vs 6300 mm 48 times case scored
+18.309 vs 4.011 before any short-view bonus. Floor 06 single-value
+comparisons at 25 dropped from 78 to 11 on the later input. TV Unit
+stayed at three due to the short-view bonus. The ceiling improved on
+both files. Use the scale as a candidate. Link accuracy is untested.
+The previously identified negative symbols in 7.1 remain in the counts.
+
+[verified] With the new scale fixed the separate 7.9 ablation omitted
+152 unused same-page comparisons and preserved all 156 cross-sheet
+results and 90 selections. Local helper median savings ranged from 16 to
+33 ms on three Floor 06 inputs. No cycle time estimate. Two-state fact
+reuse preserved unit profiles on all five inputs. On the single corrected
+sheet, a local 6.3 reclassification reproduced all 9,790 rows after
+processing 1,002 rows. No live request, release or production change.
+Private replay and receipts are under the owner workspace at
+benchmarks/detection/dimensional-fingerprint-7.4/calibration.
+
+## Detection 14.10, 7.3 and 7.4 experiment 1, offline only
+
+[verified] The owner approved the three-way experiment and a duplication review of blocks 1 through 14. Code 165cf7d7. Five frozen inputs, two distinct documents. A reproduced all 86 and 10 saved QA graph scores. All modes preserved 5,385 source links, the 7.3 values, owners and position identifiers. Covered 162/162 Floor 06 labels on three runs and 21/21 TV Unit labels on two. Both approximate 350s count. The unlinked 30 mm label contributes once without acquiring an owner. All 18 synthetic checks passed.
+
+| Variant | Rarer length scored lower / 32,315 | Different weights at equal frequency / 4,931 | At score ceiling / 848 |
+|---|---:|---:|---:|
+| A, 14.10 view frequency and existing weights | 5,528 | 3,747 | 80 |
+| B, document frequency with existing bands and list | 5,351 | 3,629 | 74 |
+| C, continuous document rarity with experimental 35 multiplier | 0 | 0 | 300 |
+
+[verified] For each document the full distribution was repeatable. Floor 06 had 1,188 unambiguous positions across 188 lengths, plus eight disputed positions. TV Unit had 21 across eight lengths. The initial residual pass differed on 50, 60 and 600 mm. Reusing local vector consistency and excluding bare digits in unsupported text contexts restored agreement. The two previous 7.1 false symbol readings are still included, one of them rare. Do not equate repeatability with ground truth. Weights changed on 13/155 common Floor 06 lengths in A and zero in B or C. On the synthetic 18 mm twice vs 6300 mm 48 times, A and B scored 8.75 vs 40, C 72.507 vs 15.884. Keep the shared frequency approach for further testing. Retest the score conversion before integration. Pair quality is unassessed.
+
+[verified] An independent baseline ablation preserved 156 cross-sheet rows and 76 selections without 152 unused same-page comparisons. The structured render selector and the parsed-label route agreed on all five label fixtures. The separate COCR inventory overlaps 7.3 on view, value and position for 162/191 readings in the fresh runs. Review the remaining 29 and all downstream references. Three and one Registry recompilations were observed, including render review. Their time is not a savings estimate. See the private workspace under benchmarks/detection/dimensional-fingerprint-7.4 for report.md, architecture.md, frozen inputs, scripts and verification.json. No new provider calls or deployment.
+
 ## 29 December 2026, Detection 14.10 frozen regression
 
-[verified] Reconstructed page evidence and source geometry from the two 14.9 Floor 06 inputs and the 14.8 TV Unit control. The integrated path reproduced 1,038 / 1,003 / 15 positions, 1,046 / 1,010 / 15 readings and 1,830 / 1,780 / 15 source links with the same owners, mm, occurrence and ambiguity IDs as the accepted experiments. Units were cm, cm and mm. All 2,479 anchored sources retained their binding. One nested stamp was corrected in the first floor input. A preliminary replay had three extra readings because it used the labels before 6.3 enrichment. The released path consumes the enriched rows. Live acceptance is pending.
+[verified] Owner accepted 7.1 through 7.3 on staging at 165cf7d7 after both fresh runs below. These inputs are the baseline for 7.4. Existing dimension weights remain active.
+
+[verified] Reconstructed page evidence and source geometry from the two 14.9 Floor 06 inputs and the 14.8 TV Unit control. The integrated path reproduced 1,038 / 1,003 / 15 positions, 1,046 / 1,010 / 15 readings and 1,830 / 1,780 / 15 source links with the same owners, mm, occurrence and ambiguity IDs as the accepted experiments. Units were cm, cm and mm. All 2,479 anchored sources retained their binding. One nested stamp was corrected in the first floor input. A preliminary replay had three extra readings because it used the labels before 6.3 enrichment. The released path consumes the enriched rows. Live results are evaluated separately below.
+
+## Detection 14.10 staging, Floor 06 (a1d50e5b)
+
+[verified] The 15-page source hash, QA build, prompt version, completed RFQ, OCR readback and File Review event agree. All 95 islands have crops and consistent ID, Type and Role. The live run had 9,789 readings. The 14.9 runs had one extra N on page 15. The 162 position controls were read and linked.
+
+| Floor 06 | 14.9 6b9a0e02 | 14.9 4a7b1025 | 14.10 a1d50e5b |
+|---|---:|---:|---:|
+| Matched regions out of 85 | 78 | 78 | 83 |
+| Issued islands without a one-to-one match | 14 | 9 | 12 |
+| Type correct at the same 75 locations | 65 | 63 | 67 |
+| Cycle time in seconds | 243.0 | 248.7 | 254.3 |
+| Detection time in seconds | 170.7 | 170.3 | 187.6 |
+
+[verified] Same-input ablation. Run the pre-Membership and Registry paths from d47f3fcc on the new OCR and final islands. Both represented 116 of 162 control positions. Only 111 were on their linked views. 14.10 represents 148 with their own links. All 111 eligible Product View controls were preserved. 37 are carried by sections. Keep the other 14 in the evidence package. Eleven are linked to plan types, three to detail-modified top views on pages 7 and 12. All 15 sections remain Supporting Evidence. The rerun retained cm, 50 views, 983 independent positions, 990 observations, 1,744 unique source references and 1,212 vector bindings on those sources. Three separate 125 labels above page 7 A_face have two sources each, consistent adjacent PDF spans and a single documented dimension envelope. They have no 6.3 link and no conflicting owner.
+
+Keep the integrated handoff on this case. The improvement to 83/85 is a single upstream result. Recheck repeatability, page 1 cover fragmentation, oversized page 5 open view, detail modifiers and elapsed time separately. No claim about pairs or item grouping. Local artifacts live under benchmarks/detection/checkpoint-14.10, including the verifier and the frozen input for 7.4.
+
+## Detection 14.10 staging, TV Unit (f709ab2e) and isolation of island effects
+
+[verified] Fresh QA, File Review reached in the recorded cycle. The 13 crops, IDs, Types and Roles match the final inventory. The 14.8 control bda63860 had 15 predictions for 13 matched regions. The 14.10 run has 13 for 13. The 179 readings agree on text and page. Both runs scored 12/13 on Type, with different errors. The front is now front_elevation, Product View before 7.1. The one-axis override did not fire. Discovery found the shelf section, then Classification returned photograph before block 7. The 30 mm reading lacks a link in both runs. Its center is outside the shelf envelope. Do not infer ownership from a class change alone.
+
+[verified] All 21 control dimensions were read. Twenty were linked. Four belong to text_notes. There was no live 14.9 TV control. On this exact OCR and set of views, 14.9 code represented 13 control positions at both stages. 14.10 kept all 13 and added two independent approximate 350 mm lengths and one 200 mm section measurement. All 15 Product View controls are present. Exact replay matched all 16 source references and the mm unit. The private combined index and verifier cover both fresh runs.
+
+[verified] In both fresh traces the visual groups captured before prepare_dimensions (v5_9_proposal_decision_audit) and the final island records match across all 108 IDs, pages, BBox, CoreBBox, Type and Role. The Membership handoff also preserves all IDs, Types and Roles. The only path that can revise Type and Role in 7.1 is a nested stamp correction. It never fired in either run. The optional Discovery prompt switch is unchanged. These records do not support attributing any improvement in region matching to block 7. A single run per file cannot establish repeatability or statistical correlation. Keep the dimension changes, assess upstream variation separately.
 
 ## 29 December 2026, accepted staging baseline through Membership Input
 

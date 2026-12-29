@@ -1,5 +1,7 @@
+from math import log1p
+
+from dimension_fixture import score_fixture
 from agents.schemas.detection_registry_schema import (
-    compile_detection_v5_dimension_graph,
     compile_detection_v5_hypothesis_membership_edges,
     compile_detection_v637_hypothesis_coverage_components,
     compile_detection_v5_merge_edges,
@@ -15,7 +17,6 @@ from agents import detection_ordinary_membership
 from agents.anthropic_adapter import (
     _grounded_same_page_hypothesis_facts,
     build_detection_v5_dimension_fingerprints,
-    infer_detection_v5_bare_dimension_unit,
 )
 
 
@@ -65,14 +66,15 @@ def _occurrence(identifier, value, source):
     return {"occurrence_id": identifier, "value_mm": str(value), "source_fact_ids": [source]}
 
 
-def test_v5_rare_exact_large_dimension_is_very_strong_but_not_a_merge_alone():
-    edges, _ = compile_detection_v5_dimension_graph(
-        _fingerprints([_occurrence("a", 3310, "SF1")], [_occurrence("b", 3310, "SF2")]),
-        visual_groups=VIEWS,
-    )
-    assert edges[0]["dimension_similarity_score"] == 87.5
-    merged, _ = compile_detection_v5_merge_edges(edges, [])
-    assert merged[0]["relationship"] == "supporting_relation"
+def test_one_shared_value_cannot_cross_the_threshold_by_magnitude_alone():
+    for size in (18, 600, 3310):
+        edges, audit = score_fixture(
+            _fingerprints([_occurrence("a", size, "SF1")], [_occurrence("b", size, "SF2")]),
+            visual_groups=VIEWS,
+        )
+        assert not edges
+        row, = audit["dimension_similarity_candidates"]
+        assert row["dimension_similarity_score"] == 13.941
 
 
 def test_v5_dimension_anchor_requires_a_preverified_pair_on_the_same_page():
@@ -196,7 +198,7 @@ def test_short_view_requires_a_unique_confirmed_group_with_complementary_dimensi
             "short": [600, 1100],
         }.items()
     ]
-    edges, _ = compile_detection_v5_dimension_graph(inventory, visual_groups=views, allowed_pairs=set())
+    edges, _ = score_fixture(inventory, visual_groups=views, allowed_pairs=set())
     def direct(left, right):
         return {
             "group_id_a": left, "group_id_b": right, "evidence_type": "explicit_document_relation",
@@ -238,7 +240,7 @@ def test_a_single_position_gets_the_strongest_short_fingerprint_weight():
                 for i, value in enumerate([600, 1000, 1200, 1400, 1600])
             ]},
         ]
-        _, audit = compile_detection_v5_dimension_graph(
+        _, audit = score_fixture(
             inventory + controls, visual_groups=views, allowed_pairs=set(),
         )
         candidate, = audit["dimension_similarity_candidates"]
@@ -247,13 +249,15 @@ def test_a_single_position_gets_the_strongest_short_fingerprint_weight():
             assert bonus is None
         else:
             assert bonus["shorter_position_count"] == position_count
-            expected = 37.2 if position_count == 1 else round(51.2 / position_count, 3)
+            n = 9 + position_count
+            base = 8.838187493290917 * 2.5 * log1p(n / 6) / log1p(n)
+            expected = round(min(50 - base, base * (3 if position_count == 1 else 4 / position_count)), 3)
             assert bonus["added_points"] == expected
 
 
 def test_one_large_near_match_needs_two_independent_peers_in_one_confirmed_group():
-    def verify(*, confirmed=True, duplicate=False, competitor=False, blocked=False, outside_tolerance=False):
-        values = {"a": [3450, 900], "b": [3450, 1300], "plan": [3490 if not outside_tolerance else 3600]}
+    def verify(*, confirmed=True, duplicate=False, competitor=False, blocked=False, outside_tolerance=False, sparse=False):
+        values = {"a": [3450, 900] if sparse else [3450, 900, 700], "b": [3450, 1300], "plan": [3490 if not outside_tolerance else 3600]}
         if competitor:
             values["other"] = [3450, 1800]
         views = [{"group_id": group, "page_number": 1} for group in values]
@@ -267,7 +271,7 @@ def test_one_large_near_match_needs_two_independent_peers_in_one_confirmed_group
             ]}
             for group, dimensions in values.items()
         ]
-        dim_edges, _ = compile_detection_v5_dimension_graph(inventory, visual_groups=views, allowed_pairs=set())
+        dim_edges, _ = score_fixture(inventory, visual_groups=views, allowed_pairs=set())
         facts = [{
             "group_id_a": "a", "group_id_b": "b", "evidence_type": "explicit_document_relation",
             "strength": "direct", "observation": "Authored view reference", "source_fact_ids": ["reference"],
@@ -281,11 +285,12 @@ def test_one_large_near_match_needs_two_independent_peers_in_one_confirmed_group
             for row in audit["edges"] if "short_fingerprint_attachment" in row
         ]
 
+    assert verify(sparse=True) == []  # 24.718, below the independent 25-point threshold.
     (edge, witness), = verify()
-    assert edge["dimension_similarity_score"] == 50
+    assert edge["dimension_similarity_score"] == 40
     assert witness["short_position_count"] == 1
-    assert witness["base_score"] == 50
-    assert witness["added_points"] == 0
+    assert witness["base_score"] == 25.186
+    assert witness["added_points"] == 14.814
     assert witness["supporting_pairs"] == [["a", "plan"], ["b", "plan"]]
     assert [match["peer_source_fact_ids"] for match in witness["single_position_matches"]] == [
         ["a-source-0"], ["b-source-0"],
@@ -328,15 +333,17 @@ def test_v5_strong_cited_pair_in_a_hypothesis_keeps_its_witness():
 
 
 def test_v5_repeated_typical_dimension_is_counted_one_to_one():
-    edges, _ = compile_detection_v5_dimension_graph(
+    edges, audit = score_fixture(
         _fingerprints(
             [_occurrence("a1", 600, "SF1"), _occurrence("a2", 600, "SF2"), _occurrence("a3", 600, "SF3")],
             [_occurrence("b1", 600, "SF4"), _occurrence("b2", 600, "SF5")],
         ),
         visual_groups=VIEWS,
     )
-    assert edges[0]["dimension_similarity_score"] == 35.0
-    assert "2 paired occurrence(s)" in edges[0]["evidence_facts"][0]["observation"]
+    assert edges == []
+    candidate, = audit["dimension_similarity_candidates"]
+    assert candidate["dimension_similarity_score"] == 10.685
+    assert candidate["features"][0]["matched_occurrences"] == 2
 
 
 def test_short_fingerprint_promotes_same_page_exact_match_to_support_only():
@@ -354,15 +361,15 @@ def test_short_fingerprint_promotes_same_page_exact_match_to_support_only():
         })
     pair = ("view-001", "view-002")
 
-    edges, audit = compile_detection_v5_dimension_graph(
+    edges, audit = score_fixture(
         inventory, visual_groups=views, allowed_pairs={pair},
     )
     assert len(edges) == 1
-    assert edges[0]["dimension_similarity_score"] == 38.4
-    assert edges[0]["dimension_batch_score"] == 25.6
+    assert edges[0]["dimension_similarity_score"] == 25.561
+    assert edges[0]["dimension_batch_score"] == 17.041
     assert audit["dimension_similarity_candidates"][0]["short_fingerprint_bonus"] == {
         "shorter_position_count": 2, "exact_matched_positions": 1,
-        "base_score": 12.8, "added_points": 25.6, "review_only_points": 12.8,
+        "base_score": 8.52, "added_points": 17.041, "review_only_points": 8.52,
     }
     # Even an existing identity edge at one endpoint must not turn this
     # single shared dimension into a batch merge.
@@ -377,7 +384,7 @@ def test_short_fingerprint_promotes_same_page_exact_match_to_support_only():
     ]
 
     cross_page_views = [views[0], dict(views[1], page_number=2), *views[2:]]
-    cross_edges, _ = compile_detection_v5_dimension_graph(
+    cross_edges, _ = score_fixture(
         inventory, visual_groups=cross_page_views, allowed_pairs={pair},
     )
     assert cross_edges == []
@@ -387,11 +394,11 @@ def test_short_fingerprint_promotes_same_page_exact_match_to_support_only():
             _occurrence(f"{row['group_id']}-{i}", start + i * 140, f"extra-{start}-{i}")
             for i in range(13)
         )
-    dense_edges, dense_audit = compile_detection_v5_dimension_graph(
+    dense_edges, dense_audit = score_fixture(
         inventory, visual_groups=views, allowed_pairs={pair},
     )
     assert dense_edges == []
-    assert dense_audit["dimension_similarity_candidates"][0]["dimension_similarity_score"] == 12.8
+    assert dense_audit["dimension_similarity_candidates"][0]["dimension_similarity_score"] == 11.79
 
 
 def test_v5_dimension_queue_scores_every_same_page_pair_before_cross_page():
@@ -400,10 +407,10 @@ def test_v5_dimension_queue_scores_every_same_page_pair_before_cross_page():
         {"group_id": "view-002", "evidence_class": "object_evidence", "page_number": 1},
         {"group_id": "view-003", "evidence_class": "object_evidence", "page_number": 1},
     ]
-    edges, audit = compile_detection_v5_dimension_graph([
-        {"group_id": "view-001", "occurrences": [_occurrence("a", 3310, "SF1")]},
-        {"group_id": "view-002", "occurrences": [_occurrence("b", 3310, "SF2")]},
-        {"group_id": "view-003", "occurrences": [_occurrence("c", 3310, "SF3")]},
+    edges, audit = score_fixture([
+        {"group_id": v["group_id"], "occurrences": [
+            _occurrence(f"{i}-{x}", x, f"SF{i}-{x}") for x in (3310, 1800, 320)
+        ]} for i, v in enumerate(views)
     ], visual_groups=views)
     assert [(edge["group_id_a"], edge["group_id_b"], edge["cycle"]) for edge in edges] == [
         ("view-001", "view-002", "same_page_all_to_all"),
@@ -426,7 +433,7 @@ def test_v5_final_dimension_scores_all_same_page_pairs_despite_candidate_q():
         {"group_id": "view-002", "occurrences": [_occurrence("b", 3310, "SF2")]},
         {"group_id": "view-003", "occurrences": [_occurrence("c", 3310, "SF3")]},
     ]
-    edges, audit = compile_detection_v5_dimension_graph(
+    edges, audit = score_fixture(
         inventory, visual_groups=views,
         allowed_pairs={("view-001", "view-002")},
     )
@@ -867,16 +874,20 @@ def test_v5_concrete_topology_is_not_rejected_for_saying_both_elevations():
     assert len(accepted) == 1
 
 
-def test_v5_large_dimension_plus_topology_is_merge_grade():
-    dimension_edges, _ = compile_detection_v5_dimension_graph(
-        _fingerprints([_occurrence("a", 3310, "SF1")], [_occurrence("b", 3310, "SF2")]),
-        visual_groups=VIEWS,
-    )
+def test_v5_topology_needs_independent_dimension_support():
     semantic, _ = compile_detection_v5_semantic_facts([
         {"group_id_a": "view-001", "group_id_b": "view-002", "evidence_type": "matching_topology", "strength": "standard", "observation": "The same two-bay carcass and door order recur.", "source_fact_ids": []},
     ], visual_groups=VIEWS, source_facts=[])
-    edges, _ = compile_detection_v5_merge_edges(dimension_edges, semantic)
-    assert edges[0]["relationship"] == "same_object_view"
+    for values, expected in [
+        ([3310], "supporting_relation"),
+        ([3310, 1900, 810, 430, 290], "same_object_view"),
+    ]:
+        dimension_edges, _ = score_fixture(
+            _fingerprints(*[[_occurrence(f"{g}-{n}", n, f"SF{g}-{n}") for n in values] for g in "ab"]),
+            visual_groups=VIEWS,
+        )
+        edges, _ = compile_detection_v5_merge_edges(dimension_edges, semantic)
+        assert edges[0]["relationship"] == expected
 
 
 def test_v5_standard_document_relation_is_identity_support_not_an_extra_weight():
@@ -917,14 +928,7 @@ def test_v5_progressive_merge_queue_skips_redundant_internal_pair():
     assert any(row.get("skipped") == "internal_package_pair" for row in audit["edges"])
 
 
-def test_v5_infers_centimetres_from_nonstandard_bare_object_dimension():
-    unit, reason = infer_detection_v5_bare_dimension_unit([
-        {"source_facts": [{"text": "331"}, {"text": "60"}]},
-    ], document_unit="unknown")
-    assert (unit, reason) == ("cm", "nonstandard_100_to_600_value")
-
-
-def test_v5_impossible_numeric_reading_cannot_determine_the_document_unit():
+def test_v5_impossible_numeric_reading_excluded_from_fingerprint():
     box = {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 100, "bottom_right_y": 50}
     packages = [{
         "visual_group_id": "view-001",
@@ -934,15 +938,12 @@ def test_v5_impossible_numeric_reading_cannot_determine_the_document_unit():
             {"text": "999999999999", "fact_id": "SF002", "bbox": box},
         ],
     }]
-    assert infer_detection_v5_bare_dimension_unit(packages, document_unit="unknown") == (
-        "cm", "nonstandard_100_to_600_value",
-    )
     fingerprint, = build_detection_v5_dimension_fingerprints(packages, document_unit="cm", inventory_namespace="source")
     assert [row["value_mm"] for row in fingerprint["occurrences"]] == ["2750"]
     assert fingerprint["excluded"] == [{"fact_id": "SF002", "reason": "implausible_object_span"}]
 
 
-def test_v5_dimension_halo_reading_cannot_change_the_document_unit():
+def test_v5_dimension_halo_reading_uses_document_unit():
     box = {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 100, "bottom_right_y": 50}
     package = {
         "visual_group_id": "view-001", "bbox": box,
@@ -952,58 +953,8 @@ def test_v5_dimension_halo_reading_cannot_change_the_document_unit():
             {"text": "709", "fact_id": "halo", "bbox": box},
         ],
     }
-    assert infer_detection_v5_bare_dimension_unit([package], document_unit="unknown") == (
-        "cm", "nonstandard_100_to_600_value",
-    )
     fingerprint, = build_detection_v5_dimension_fingerprints([package], document_unit="cm", inventory_namespace="source")
     assert [row["value_mm"] for row in fingerprint["occurrences"]] == ["2750", "7090"]
-
-
-def test_v5_requires_more_than_ten_percent_large_bare_readings_for_mm():
-    facts = [{"text": "275"}] * 18 + [{"text": "1250"}, {"text": "11000"}]
-    assert infer_detection_v5_bare_dimension_unit([{"source_facts": facts}], document_unit="unknown") == (
-        "cm", "nonstandard_100_to_600_value",
-    )
-    packages = [{"source_facts": facts[1:]}]
-    assert infer_detection_v5_bare_dimension_unit(packages, document_unit="unknown") == (
-        "mm", "bare_values_over_600_exceed_ten_percent",
-    )
-    assert infer_detection_v5_bare_dimension_unit(packages, document_unit="cm") == (
-        "cm", "explicit_document_unit",
-    )
-    assert infer_detection_v5_bare_dimension_unit(
-        [{"source_facts": [{"text": "275"}]}], document_unit="mm",
-    ) == ("mm", "explicit_document_unit")
-
-
-def test_v5_single_large_span_and_duplicate_ocr_do_not_choose_mm():
-    view_box = {"top_left_x": 0, "top_left_y": 0, "bottom_right_x": 200, "bottom_right_y": 100}
-    span = {"text": "1100", "fact_id": "native", "bbox": {
-        "top_left_x": 10, "top_left_y": 10, "bottom_right_x": 40, "bottom_right_y": 20,
-    }}
-    duplicate = {**span, "fact_id": "ocr", "bbox": {**span["bbox"], "top_left_x": 12}}
-    packages = [{"visual_group_id": "view", "page_number": 1, "bbox": view_box,
-                 "source_facts": [span, duplicate, {"text": "275", "fact_id": "small", "bbox": view_box}]}]
-    assert infer_detection_v5_bare_dimension_unit(packages, document_unit="unknown") == (
-        "cm", "nonstandard_100_to_600_value",
-    )
-    fingerprint, = build_detection_v5_dimension_fingerprints(packages, document_unit="cm", inventory_namespace="source")
-    assert [row["value_mm"] for row in fingerprint["occurrences"]] == ["11000", "2750"]
-
-    another_label = {**span, "fact_id": "second", "bbox": {
-        "top_left_x": 80, "top_left_y": 10, "bottom_right_x": 110, "bottom_right_y": 20,
-    }}
-    packages[0]["source_facts"].append(another_label)
-    assert infer_detection_v5_bare_dimension_unit(packages, document_unit="unknown") == (
-        "mm", "bare_values_over_600_exceed_ten_percent",
-    )
-
-
-def test_v5_leaves_common_only_bare_values_unresolved():
-    unit, reason = infer_detection_v5_bare_dimension_unit([
-        {"source_facts": [{"text": "600"}, {"text": "60"}]},
-    ], document_unit="unknown")
-    assert (unit, reason) == ("unknown", "insufficient_bare_dimension_context")
 
 
 def test_v5_final_validation_accepts_singleton_packages_and_supporting_edge():

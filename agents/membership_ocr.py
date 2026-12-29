@@ -177,3 +177,37 @@ def format_island_ocr(rows, annotations, shown):
         if MARKED_VIEW.match(r["text"]):
             lines.append(f'P{p}|caption {_json(r["text"])} {box} page pixels')
     return "\n".join(lines)
+
+
+def refresh_stamp_pages(rows, annotations, marks, changes, groups, facts, evidence):
+    """Type and Role only. Keep the first-pass order even when providers interleave pages."""
+    from agents.detection_view_text import annotation_regions, classify_page_readings
+
+    if not changes:
+        return rows, annotations
+    indexed = evidence["island_inventory"]
+    pages = {indexed[gid]["p"] for gid in changes}
+    part = {
+        **evidence,
+        "island_inventory": {k: v for k, v in indexed.items() if v["p"] in pages},
+    }
+    # Vector indices always refer to the original document-wide sequence.
+    for field in ("page_comparison", "reread_decisions"):
+        part[field] = [p for p in evidence.get(field, ()) if p["page_number"] in pages]
+    subgroups = [g for g in groups if g["page_number"] in pages]
+    slots = [i for i, r in enumerate(facts) if r["page_number"] in pages]
+    # printed_item_marks reads text/ID, sheet and bbox only. None changed.
+    local_facts = [facts[i] for i in slots]
+    new_notes = annotation_regions(subgroups, local_facts)
+    readings = classify_page_readings(subgroups, new_notes, local_facts)
+    prepare_island_ocr(readings, subgroups, part, marks)
+    rows = rows.copy()
+    for i, row in zip(slots, readings, strict=True):
+        rows[i] = row
+    # Native annotations in original group order, standalone notes in stable page order.
+    order = {g["group_id"]: i for i, g in enumerate(groups)}
+    notes = [n for n in annotations if n["page_number"] not in pages] + new_notes
+    notes.sort(
+        key=lambda n: order.get(n["annotation_id"], len(groups) + n["page_number"])
+    )
+    return rows, notes

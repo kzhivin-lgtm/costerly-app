@@ -3,6 +3,7 @@ from io import BytesIO
 import pytest
 from PIL import Image, ImageDraw
 
+from dimension_fixture import score_fixture
 from agents.anthropic_adapter import (
     build_detection_v5_dimension_fingerprints,
     detection_paired_view_caption_facts,
@@ -16,7 +17,6 @@ from agents.detection_pixel_outlines import (
     same_page_outline_context,
 )
 from agents.schemas.detection_registry_schema import (
-    compile_detection_v5_dimension_graph,
     compile_detection_v5_merge_edges,
     compile_detection_v5_semantic_facts,
 )
@@ -148,7 +148,7 @@ def test_pixel_outline_is_fingerprint_evidence_with_independent_topology():
         packages, document_unit="unknown", inventory_namespace="source",
         pixel_outlines={"A": (377, 559), "B": (381, 560)},
     )
-    printed_edges, graph = compile_detection_v5_dimension_graph(fingerprints, visual_groups=groups)
+    printed_edges, graph = score_fixture(fingerprints, visual_groups=groups)
     candidate, = graph["dimension_similarity_candidates"]
     assert candidate["dimension_similarity_score"] == 0
     assert candidate["pixel_outline"] == {"left_px": [377, 559], "right_px": [381, 560], "match": True}
@@ -169,7 +169,7 @@ def test_pixel_outline_is_fingerprint_evidence_with_independent_topology():
         visual_groups=[*groups, {**groups[1], "group_id": "C"}],
     )
     assert [edge["relationship"] for edge in edges] == ["supporting_relation"]
-    _, graph = compile_detection_v5_dimension_graph(
+    _, graph = score_fixture(
         fingerprints, visual_groups=[groups[0], {**groups[1], "page_number": 2}],
     )
     assert all("pixel_outline" not in candidate for candidate in graph["dimension_similarity_candidates"])
@@ -220,7 +220,7 @@ def test_elevation_and_plan_share_a_horizontal_span_without_a_two_axis_match(pla
     fingerprints = build_detection_v5_dimension_fingerprints(
         packages, document_unit="unknown", inventory_namespace="source", pixel_horizontal_spans=spans,
     )
-    edges, audit = compile_detection_v5_dimension_graph(fingerprints, visual_groups=groups)
+    edges, audit = score_fixture(fingerprints, visual_groups=groups)
     candidate, = audit["dimension_similarity_candidates"]
     assert candidate["pixel_horizontal_span"] == {"left_px": 215, "right_px": 215, "match": True}
     assert "pixel_outline" not in candidate

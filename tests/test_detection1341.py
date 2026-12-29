@@ -72,13 +72,13 @@ def test_workload_splits_batches_without_trimming_any_page(field):
     assert [r for group in batches for r in group] == rows
 
 
-@pytest.mark.parametrize("verify, units", [(True, False), (False, True), (False, False)])
-def test_stream_schema_preserves_page_zone_and_unit_keys_and_raw_duplicates(verify, units):
+@pytest.mark.parametrize("verify", [True, False])
+def test_stream_schema_preserves_page_zone_keys_and_raw_duplicates(verify):
     jobs = [dict(p=10,z="p10z1"), dict(p=11,z="p11z2")]
-    schema = inv.response_schema(jobs, verify=verify, units=units)
+    schema = inv.response_schema(jobs, verify=verify)
     options = dict(format=dict(type="json_schema", schema=adapter.strip_schema_for_claude(schema)))
     request, _ = adapter._prepare_stream_request(
-        dict(model=di.REVIEW_MODEL, system=inv.contract(verify, units)[0], output_config=options),
+        dict(model=di.REVIEW_MODEL, system=inv.contract(verify)[0], output_config=options),
         membership_stage=None,
     )
     wire, inverse = compact_json.prepare(request)
@@ -87,7 +87,7 @@ def test_stream_schema_preserves_page_zone_and_unit_keys_and_raw_duplicates(veri
     names = ["p10z1", "p11z2"] if verify else ["p10", "p11"]
     outgoing = wire["output_config"]["format"]["schema"]
     assert outgoing["properties"][key]["required"] == names
-    assert ("dimension_unit" in outgoing["required"]) == units
+    assert "dimension_unit" not in outgoing["properties"]
     raw = '{"%s":{"%s":{},"%s":{}}}' % (key, names[0], names[0])
     msg = SimpleNamespace(content=[SimpleNamespace(type="text",text=raw)], stop_reason="end_turn")
     received = compact_json.restore(msg, inverse)
@@ -95,7 +95,7 @@ def test_stream_schema_preserves_page_zone_and_unit_keys_and_raw_duplicates(veri
     assert result[key][names[0]] is None
     # Only the duplicate is invalidated. The caller retries missing/bad entries.
     bound = inv.bind_response(result, jobs, verify=verify)
-    assert not inv.contract(verify, units)[2].is_valid(bound)
+    assert not inv.contract(verify)[2].is_valid(bound)
 
 
 def test_parallel_replies_have_ordered_page_receipts(monkeypatch):
@@ -139,8 +139,8 @@ def test_only_failed_sheet_can_be_recovered_once(monkeypatch, outcome):
         else:
             reply = {"better":[correct], "same":[wrong], "missing":[]}[outcome]
         return mock_response(dict(sheets=reply), request["model"])
-    report = dict(calls=[], delivery_errors=[], candidate_issues=[], votes=[])
-    result = di.read_sheets(pages,[drawing(*boxes), drawing((20, 20, 120, 120))],response,report,False,None)
+    report = dict(calls=[], delivery_errors=[], candidate_issues=[])
+    result = di.read_sheets(pages,[drawing(*boxes), drawing((20, 20, 120, 120))],response,report,None)
     assert calls == [["p1","p2"], ["p1"]]
     assert result == [correct if outcome == "better" else wrong, sheet(card(),p=2)]
     assert report["layout_checks"][1]["accepted"] == (outcome == "better")
@@ -317,7 +317,7 @@ def test_concurrent_verification_keeps_zone_and_receipt_order(monkeypatch):
 
     batches = [[dict(z=f"p{p}z1", p=p, text="verify", images=[drawing()])] for p in (1, 2)]
     report = {"verification_calls": []}
-    results = list(di.request_batches(batches, answer, False, report, verify=True))
+    results = list(di.request_batches(batches, answer, report, verify=True))
     assert [row["checks"][0]["z"] for _, row in results] == ["p1z1", "p2z1"]
     assert [c["zones"] for c in report["verification_calls"]] == [["p1z1"], ["p2z1"]]
 
@@ -334,8 +334,8 @@ def test_plan_is_published_before_discovery(monkeypatch):
         return mock_response(dict(sheets=[sheet(card())]), request["model"])
 
     pages = inv.build_pages({}, [], [], {1:dict(width=400, height=300)})
-    report = dict(calls=[], delivery_errors=[], candidate_issues=[], votes=[])
-    di.read_sheets(pages, [drawing()], answer, report, False, stage)
+    report = dict(calls=[], delivery_errors=[], candidate_issues=[])
+    di.read_sheets(pages, [drawing()], answer, report, stage)
     plan = events[0][1]
     assert plan["page_count"] == 1 and plan["discovery_workers"] == 2
     assert len(plan["discovery_batches_estimated_tokens"]) == 1

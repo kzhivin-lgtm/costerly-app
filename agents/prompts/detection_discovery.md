@@ -266,17 +266,3 @@ Do not assign parent islands.
 Do not group islands into products.
 Do not count products.
 Do not infer construction or estimate prices.
-
-
-[H] DOCUMENT UNIT
-
-Set dimension_unit once for the document.
-
-Use mm, cm or m only when the printed evidence
-supports a common measurement unit.
-
-Use unknown if the evidence is unclear
-or conflicting.
-
-A drawing scale ratio does not establish
-a measurement unit.

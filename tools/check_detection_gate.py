@@ -61,6 +61,8 @@ INVENTORY = {
 LINKS = {
     "agents/detection_agent.py#run_detection_agent": {
         "prepare_primary",
+        "native_dimension_span_reader",
+        "dimension_pages",
         "run_anthropic_detection_visual_registry_agent",
         "run_ordinary_membership",
         "classify_islands",
@@ -73,9 +75,15 @@ LINKS = {
         "enrich",
         "validate_inventory",
         "build_island_images",
+        "_primary_page_inventory",
+        "complete",
+        "refresh_stamp_pages",
         "classify_page_readings",
         "prepare_island_ocr",
         "prepare_dimensions",
+        "cross_sheet_pairs",
+        "compile_detection_v5_dimension_graph",
+        "weights",
         "apply_stamp_corrections",
         "project",
         "build_document_context",
@@ -94,8 +102,11 @@ LINKS = {
         "source_catalog",
     },
     "agents/dimension_fingerprint.py#prepare_dimensions": {
-        "select_labels", "stamp_corrections", "bind_labels", "resolve_unit", "read_positions"
+        "select_labels", "stamp_corrections", "bind_labels", "resolve_unit", "read_positions", "document_weights"
     },
+    "agents/dimension_fingerprint.py#document_weights": {"compatible_anchors", "read_positions", "box_link", "from_positions"},
+    "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph": {"points", "precision"},
+    "agents/detection_cross_sheet.py#cross_sheet_pairs": {"pair", "compile_detection_v5_dimension_graph"},
     "agents/dimension_fingerprint.py#read_positions": {"millimetres", "resolve", "suspects", "dimension_token"},
     "agents/dimension_selection.py#select_labels": {"levels", "service", "compatible_anchors", "package_builder"},
     "agents/dimension_normalization.py#select": {"calibrated", "document", "traced_to_lengths"},
@@ -143,7 +154,10 @@ LINKS = {
         "bind", "expand", "codes", "preserve_partitions", "corroborate", "_confirmed", "_read_crop",
     },
     "agents/detection_page_fusion.py#_confirmed": {"working_box", "trim"},
-    "agents/pdf_page_inspection.py#inspect_native_pdf_pages": {"read_vectors", "page_marks"},
+    "agents/pdf_page_inspection.py#inspect_native_pdf_pages": {"read_vectors", "page_marks", "Capture", "finish"},
+    "agents/detection_vectors.py#read_vectors": {"get_cdrawings", "record"},
+    "agents/detection_dimension_chains.py#native_dimension_span_reader": {"parse_bytes", "_page_spans", "get_cdrawings"},
+    "agents/dimension_paths.py#Capture": {"axial_rail", "compact_mark", "compress"},
     "agents/ocr_rendering.py#iter_rendered_pdf_pages": {"ProcessPoolExecutor", "as_completed"},
     "agents/detection_coverage.py#annotation_state": {"_literal_bounds"},
     "agents/ocr_adapter.py#_pixel_bbox": {"_literal_bounds"},
@@ -153,7 +167,10 @@ LINKS = {
     "agents/island_layout.py#improved_sheet": {"enclose_core", "_restore_clipped", "near_contains"},
     "agents/document_identity.py#run_document_identity_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
     "agents/naming_lab.py#run_naming_lab_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
-    "agents/anthropic_adapter.py#build_detection_page_evidence_inventory": {"selected_rows"},
+    "agents/anthropic_adapter.py#build_detection_page_evidence_inventory": {"_primary_page_inventory", "complete"},
+    "agents/anthropic_adapter.py#_primary_page_inventory": {"selected_rows", "_add_source_fact"},
+    "agents/anthropic_adapter.py#_PageInventory": {"selected_rows", "_add_source_fact", "resolved_measurements"},
+    "agents/membership_ocr.py#refresh_stamp_pages": {"classify_page_readings", "prepare_island_ocr", "annotation_regions"},
     "agents/island_checks.py#inspect_sheet": {
         "refine", "grow_envelopes", "_text_copies", "_finish_leaders", "_visible_overrun", "_duplicate", "_covered_container", "protect_edges", "layout_gaps",
         "merge_duplicates", "_finish_label_edges", "_resolve_candidates", "_one_gap", "native_linework", "complete_views",
@@ -210,7 +227,6 @@ ISLAND_FIELDS = {
     "sheets[].excluded": ("F", "In excluded, list a candidate once", "reconcile_candidates", "exclusions"),
     "sheets[].excluded[].region_id": ("F", "current page's cr into region_id", "validate", "exclusions"),
     "sheets[].excluded[].why": ("F", "specific visible reason in why", "registry_projection", "exclusions"),
-    "dimension_unit": ("H", "Set dimension_unit once for the document", "read_sheets", "unit"),
 }
 
 # Instructions that constrain behavior without adding an output field.
@@ -222,7 +238,6 @@ ISLAND_RULES = {
     "E": ("Preserve the original island type", "types"),
     "F": ("Never exclude a candidate represented by an island", "exclusions"),
     "G": ("Do not group islands into products", "closed_replies"),
-    "H": ("A drawing scale ratio does not establish", "unit"),
 }
 
 
@@ -264,7 +279,7 @@ def island_contract_errors(read):
                 yield from paths(field, path)
 
     actual = dict(paths(schema))
-    expected = {p: not p.endswith(".mods") for p in ISLAND_FIELDS if p != "dimension_unit"}
+    expected = {p: not p.endswith(".mods") for p in ISLAND_FIELDS}
     if actual != expected:
         yield "Unmapped or incorrectly required Discovery field"
     for path, (section, rule, reader, test) in ISLAND_FIELDS.items():
@@ -302,7 +317,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "14.10"
+        current.get("detection") != "14.11"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

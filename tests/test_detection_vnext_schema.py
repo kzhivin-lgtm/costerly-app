@@ -2,22 +2,18 @@ import pytest
 
 from agents.anthropic_adapter import (
     assign_detection_page_local_view_labels,
-    build_detection_dimension_fingerprints,
     discard_degenerate_evidence_regions,
 )
 from agents.schemas.detection_registry_schema import (
     DETECTION_REGISTRY_JSON_SCHEMA,
     DetectionRegistrySchemaError,
-    compile_detection_dimension_graph,
     compile_detection_semantic_pairwise_ledger,
     derive_detection_pairwise_merge_proofs_from_parent_links,
     derive_detection_package_decision_audit,
     derive_detection_dimension_package_candidates,
     derive_detection_proof_components,
     derive_detection_standalone_package_group_ids,
-    normalize_empty_detection_envelope_chains,
     partition_detection_relation_edges,
-    validate_detection_dimension_inventory,
     validate_detection_pairwise_merge_proofs,
     validate_detection_registry,
     validate_detection_shared_reference_group_ids,
@@ -278,177 +274,6 @@ def test_proof_graph_derives_one_component_from_two_evidence_backed_edges():
     ]
 
 
-def test_v4_54_dimension_compiler_retains_all_equalities_as_supporting_only():
-    groups = [
-        {"group_id": "view-001", "page_number": 1, "representation_kind": "elevation"},
-        {"group_id": "view-002", "page_number": 1, "representation_kind": "section"},
-        {"group_id": "view-003", "page_number": 2, "representation_kind": "elevation"},
-    ]
-    inventory = validate_detection_dimension_inventory([
-        {"group_id": "view-001", "envelope_chains": [
-            {"chain_id": "G1-h", "axis": "horizontal", "segments": [], "direct_total": "358"},
-            {"chain_id": "G1-v", "axis": "vertical", "segments": [], "direct_total": "245"},
-        ]},
-        {"group_id": "view-002", "envelope_chains": [
-            {"chain_id": "G2-h", "axis": "horizontal", "segments": [], "direct_total": "358"},
-        ]},
-        {"group_id": "view-003", "envelope_chains": [
-            {"chain_id": "G3-h", "axis": "horizontal", "segments": [], "direct_total": "358"},
-            {"chain_id": "G3-v", "axis": "vertical", "segments": [], "direct_total": "245"},
-        ]},
-    ], visual_group_ids={group["group_id"] for group in groups})
-
-    compiled_edges, conflicts, audit = compile_detection_dimension_graph(
-        inventory, visual_groups=groups, page_drawing_codes={},
-    )
-
-    edges, accepted_merges, reference_links, rejected = (
-        partition_detection_relation_edges(
-            compiled_edges,
-            visual_group_ids={group["group_id"] for group in groups},
-            page_count=2,
-        )
-    )
-
-    assert [row["group_id"] for row in inventory] == [
-        "view-001", "view-002", "view-003",
-    ]
-    assert len(edges) == 3
-    assert edges[0]["relationship"] == "supporting_relation"
-    assert (edges[0]["group_id_a"], edges[0]["group_id_b"]) == (
-        "view-001", "view-002",
-    )
-    assert accepted_merges == []
-    assert reference_links == []
-    assert rejected == []
-    assert conflicts == []
-    assert audit["pairs_checked"] == 3
-    assert derive_detection_proof_components(
-        accepted_merges, visual_group_ids={group["group_id"] for group in groups}
-    ) == [["view-001"], ["view-002"], ["view-003"]]
-
-
-def test_v4_56_dimension_fingerprints_preserve_occurrence_count_and_edge_pattern():
-    def fact(fact_id, value, left, top=100):
-        return {
-            "fact_id": fact_id,
-            "text": str(value),
-            "bbox": {
-                "top_left_x": left, "top_left_y": top,
-                "bottom_right_x": left + 20, "bottom_right_y": top + 20,
-            },
-        }
-
-    bbox = {
-        "top_left_x": 0, "top_left_y": 0,
-        "bottom_right_x": 1000, "bottom_right_y": 1000,
-    }
-    packages = [
-        {"visual_group_id": "view-001", "page_number": 1, "bbox": bbox,
-         "source_facts": [
-             fact("a-358", 358, 490), fact("a-64-left", 64, 20),
-             fact("a-64-left-ocr", 64, 22), fact("a-64-right", 64, 960),
-             fact("a-72", 72, 500, 900),
-         ]},
-        {"visual_group_id": "view-002", "page_number": 1, "bbox": bbox,
-         "source_facts": [
-             fact("b-358", 358, 490), fact("b-64", 64, 20),
-             fact("b-72", 72, 500, 900), fact("b-46", 46, 400),
-             fact("b-61", 61, 600),
-         ]},
-        {"visual_group_id": "view-003", "page_number": 1, "bbox": bbox,
-         "source_facts": [
-             fact("c-358", 358, 490), fact("c-64-left", 64, 20),
-             fact("c-64-right", 64, 960), fact("c-46-left", 46, 20),
-             fact("c-46-right", 46, 960), fact("c-61", 61, 600),
-         ]},
-    ]
-    inventory = build_detection_dimension_fingerprints(packages)
-    first_64s = [
-        chain for chain in inventory[0]["envelope_chains"]
-        if chain["direct_total"] == "64"
-    ]
-
-    # The two sources reading the left 64 collapse into one occurrence, while
-    # the physical 64 at the right edge remains a separate occurrence.
-    assert len(first_64s) == 2
-    assert any(set(chain["source_fact_ids"]) == {"a-64-left", "a-64-left-ocr"}
-               for chain in first_64s)
-
-    groups = [
-        {"group_id": item["visual_group_id"], "page_number": 1,
-         "representation_kind": "elevation"}
-        for item in packages
-    ]
-    _, _, audit = compile_detection_dimension_graph(
-        inventory, visual_groups=groups, page_drawing_codes={},
-    )
-    first_to_third = next(
-        item for item in audit["dimension_similarity_candidates"]
-        if (item["group_id_a"], item["group_id_b"]) == ("view-001", "view-003")
-    )
-    repeated_64 = next(
-        feature for feature in first_to_third["features"]
-        if feature["value_pair"] == ["64", "64"]
-    )
-
-    assert repeated_64["matched_occurrence_count"] == 2
-    assert repeated_64["left_occurrence_count"] == 2
-    assert repeated_64["right_occurrence_count"] == 2
-    assert repeated_64["edge_pattern"] is True
-
-
-def test_v4_57_three_common_dimensions_on_one_page_form_supporting_relation():
-    groups = [
-        {"group_id": "view-001", "page_number": 1, "representation_kind": "elevation"},
-        {"group_id": "view-002", "page_number": 1, "representation_kind": "section"},
-    ]
-    inventory = validate_detection_dimension_inventory([
-        {"group_id": "view-001", "envelope_chains": [
-            {"chain_id": "a-60", "axis": "horizontal", "segments": [], "direct_total": "60"},
-            {"chain_id": "a-61", "axis": "horizontal", "segments": [], "direct_total": "61"},
-            {"chain_id": "a-64", "axis": "horizontal", "segments": [], "direct_total": "64"},
-        ]},
-        {"group_id": "view-002", "envelope_chains": [
-            {"chain_id": "b-60", "axis": "horizontal", "segments": [], "direct_total": "60"},
-            {"chain_id": "b-61", "axis": "horizontal", "segments": [], "direct_total": "61"},
-            {"chain_id": "b-64", "axis": "horizontal", "segments": [], "direct_total": "64"},
-        ]},
-    ], visual_group_ids={group["group_id"] for group in groups})
-
-    edges, _, audit = compile_detection_dimension_graph(
-        inventory, visual_groups=groups, page_drawing_codes={1: "N57"},
-    )
-
-    assert len(edges) == 1
-    candidate = audit["dimension_similarity_candidates"][0]
-    assert candidate["same_page_dimension_convergence"] is True
-    assert candidate["distinct_convergent_dimension_values"] == ["60", "61", "64"]
-    assert candidate["passes_graph_threshold"] is True
-
-
-def test_v4_57_two_percent_dimension_tolerance_accepts_91_and_92():
-    groups = [
-        {"group_id": "view-001", "page_number": 1, "representation_kind": "elevation"},
-        {"group_id": "view-002", "page_number": 1, "representation_kind": "section"},
-    ]
-    inventory = validate_detection_dimension_inventory([
-        {"group_id": "view-001", "envelope_chains": [{
-            "chain_id": "a-91", "axis": "horizontal", "segments": [], "direct_total": "91",
-        }]},
-        {"group_id": "view-002", "envelope_chains": [{
-            "chain_id": "b-92", "axis": "horizontal", "segments": [], "direct_total": "92",
-        }]},
-    ], visual_group_ids={group["group_id"] for group in groups})
-
-    _, _, audit = compile_detection_dimension_graph(
-        inventory, visual_groups=groups, page_drawing_codes={1: "N57"},
-    )
-
-    feature = audit["dimension_similarity_candidates"][0]["features"][0]
-    assert feature["value_pair"] == ["91", "92"]
-
-
 def test_v4_58_dimension_candidates_include_connected_and_standalone_views():
     candidates = derive_detection_dimension_package_candidates(
         [{
@@ -485,101 +310,6 @@ def test_page_local_view_labels_restart_per_page_without_renaming_internal_keys(
     assert labels["view-005"] == {
         "page_number": 4, "page_view_ref": "P04.V1", "view_label": "P04.V1",
     }
-
-
-def test_v4_49_dimension_inventory_allows_multiple_chains_on_one_axis():
-    inventory = validate_detection_dimension_inventory([
-        {"group_id": "view-001", "envelope_chains": [
-            {"chain_id": "G1-horizontal-top", "axis": "horizontal", "segments": [], "direct_total": "331"},
-            {"chain_id": "G1-horizontal-bottom", "axis": "horizontal", "segments": ["63", "61", "46", "47", "77", "64"], "direct_total": "358"},
-        ]},
-    ], visual_group_ids={"view-001"})
-
-    assert [chain["chain_id"] for chain in inventory[0]["envelope_chains"]] == [
-        "G1-horizontal-top", "G1-horizontal-bottom",
-    ]
-
-
-def test_v4_44_envelope_compiler_never_uses_source_code_as_a_graph_edge():
-    groups = [
-        {"group_id": "view-001", "page_number": 1, "representation_kind": "elevation"},
-        {"group_id": "view-002", "page_number": 1, "representation_kind": "elevation"},
-    ]
-    inventory = validate_detection_dimension_inventory([
-        {"group_id": "view-001", "envelope_chains": [{
-            "chain_id": "G1-h", "axis": "horizontal", "segments": [], "direct_total": "358",
-        }]},
-        {"group_id": "view-002", "envelope_chains": [{
-            "chain_id": "G2-h", "axis": "horizontal", "segments": [], "direct_total": "349",
-        }]},
-    ], visual_group_ids={group["group_id"] for group in groups})
-
-    edges, conflicts, audit = compile_detection_dimension_graph(
-        inventory, visual_groups=groups, page_drawing_codes={1: "N57"},
-    )
-
-    assert edges == []
-    assert conflicts == []
-    assert audit["source_root_merge_edge_count"] == 0
-    assert audit["source_codes_used_for_graph"] is False
-
-
-def test_v4_54_dimension_compiler_records_cross_axis_matches_as_supporting_only():
-    groups = [
-        {"group_id": "view-001", "page_number": 1, "representation_kind": "elevation"},
-        {"group_id": "view-002", "page_number": 2, "representation_kind": "plan"},
-    ]
-    inventory = validate_detection_dimension_inventory([
-        {"group_id": "view-001", "envelope_chains": [
-            {"chain_id": "G1-h", "axis": "horizontal", "segments": [], "direct_total": "358"},
-            {"chain_id": "G1-v", "axis": "vertical", "segments": [], "direct_total": "245"},
-        ]},
-        {"group_id": "view-002", "envelope_chains": [
-            {"chain_id": "G2-h", "axis": "horizontal", "segments": [], "direct_total": "245"},
-            {"chain_id": "G2-v", "axis": "vertical", "segments": [], "direct_total": "358"},
-        ]},
-    ], visual_group_ids={group["group_id"] for group in groups})
-
-    edges, conflicts, audit = compile_detection_dimension_graph(
-        inventory, visual_groups=groups, page_drawing_codes={},
-    )
-    _, accepted_merges, _, rejected = partition_detection_relation_edges(
-        edges, visual_group_ids={group["group_id"] for group in groups}, page_count=2,
-    )
-
-    assert conflicts == []
-    assert [fact["evidence_type"] for fact in edges[0]["evidence_facts"]] == [
-        "dimension_equality", "dimension_equality",
-    ]
-    assert accepted_merges == []
-    assert rejected == []
-    assert audit["dimension_transform_fact_count"] == 0
-
-
-def test_v4_55_dimension_fingerprint_does_not_infer_segment_sums():
-    groups = [
-        {"group_id": "view-001", "page_number": 1, "representation_kind": "elevation"},
-        {"group_id": "view-002", "page_number": 2, "representation_kind": "elevation"},
-    ]
-    inventory = validate_detection_dimension_inventory([
-        {"group_id": "view-001", "envelope_chains": [{
-            "chain_id": "G1-h", "axis": "horizontal",
-            "direct_total": "338", "segments": ["64", "203", "81"],
-        }]},
-        {"group_id": "view-002", "envelope_chains": [{
-            "chain_id": "G2-h", "axis": "horizontal",
-            "direct_total": "347", "segments": [],
-        }]},
-    ], visual_group_ids={group["group_id"] for group in groups})
-
-    edges, conflicts, audit = compile_detection_dimension_graph(
-        inventory, visual_groups=groups, page_drawing_codes={}, document_dimension_unit="cm",
-    )
-
-    assert conflicts == []
-    assert edges == []
-    assert audit["near_envelope_equality_fact_count"] == 0
-    assert audit["document_dimension_unit"] == "cm"
 
 
 def test_v4_40_relation_graph_preserves_positive_dimension_facts_and_isolates_weak_merge():
@@ -1015,25 +745,6 @@ def test_island_contract_contains_only_evidence_and_classification_facts():
     assert set(island["required"]) == {"t", "bbox", "core_bbox"}
     assert island["additionalProperties"] is False
     assert {"p","islands","excluded"}==set(schema["$defs"]["sheet"]["required"])
-
-
-def test_empty_envelope_chain_is_canonicalized_without_losing_other_measurements():
-    normalized, empty_group_ids = normalize_empty_detection_envelope_chains([
-        {"group_id": "view-001", "envelope_chains": [{
-            "chain_id": "G1-horizontal", "axis": "horizontal",
-            "segments": [], "direct_total": "", "source_fact_ids": [],
-        }]},
-        {"group_id": "view-002", "envelope_chains": [{
-            "chain_id": "G2-horizontal", "axis": "horizontal",
-            "segments": ["64", "203", "64"], "direct_total": "358",
-        }]},
-    ])
-
-    assert empty_group_ids == ["view-001"]
-    assert normalized[0]["envelope_chains"] == []
-    assert validate_detection_dimension_inventory(
-        normalized, visual_group_ids={"view-001", "view-002"},
-    )[1]["envelope_chains"][0]["direct_total"] == "358"
 
 
 def test_final_registry_requires_every_object_evidence_group_once():

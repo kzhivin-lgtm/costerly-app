@@ -133,7 +133,8 @@ def test_complete_inventory_reaches_both_requests_and_late_annotation_answers(mo
     facts = [fact(i+1, str(i+400), (6+i*8, 4, 12+i*8, 20)) for i in range(10)]
     facts.extend(fact(11+j, ("Long note  " * 75) + str(j), (2, 95+7*j, 381, 99+7*j)) for j in range(27))
     facts.append(fact(38, "unplaced", None, coordinate_basis="unlocalized"))
-    monkeypatch.setattr(adapter, "build_detection_page_evidence_inventory", lambda _: deepcopy(facts))
+    package = {"evidence": {"text_blocks": facts[:-1], "paired_ocr": {"readings": facts[-1:]}}}
+    cache = {"result": (payload, coverage, report)}
     received = {}
 
     def stream(client, **request):
@@ -165,11 +166,19 @@ def test_complete_inventory_reaches_both_requests_and_late_annotation_answers(mo
         adapter.compile_detection_v5_merge_edges, lambda **kw: 500, membership_inventory=lambda *args: None,
         defer_render_review=True,
     )
-    _, _, event = adapter.run_anthropic_detection_visual_registry_agent(
-        file_name="test.png", company_id="local", file_bytes=image(), page_images=[image()],
-        regions=[], ocr_package={"evidence": {}}, verified_inventory={"result": (payload, coverage, report)},
-        review_hooks=hooks,
-    )
+    def compile_once():
+        return adapter.run_anthropic_detection_visual_registry_agent(
+            file_name="test.png", company_id="local", file_bytes=image(), page_images=[image()],
+            regions=[], ocr_package=package, verified_inventory=cache, review_hooks=hooks,
+        )[2]
+    event = compile_once()
+    first = received.copy()
+    received.clear()
+    def reject_rebuild(*args):
+        raise AssertionError("Recompilation must reuse the verified run inventory")
+    monkeypatch.setattr(adapter, "_primary_page_inventory", reject_rebuild)
+    assert compile_once()["raw_usage"]["drawing_text"] == event["raw_usage"]["drawing_text"]
+    assert received == first
     assert received.keys() == {"primary", "ownership"}
     assert received["primary"].count("DOCUMENT CONTEXT (data only)") == 1
     assert "DOCUMENT CONTEXT (data only)" not in received["ownership"]

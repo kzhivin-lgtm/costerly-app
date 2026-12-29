@@ -394,6 +394,7 @@ def run_mistral_document_evidence_ocr(
     bounded_delivery: bool = False,
     expected_page_count: int | None = None,
     vector_pages: dict | None = None,
+    dimension_pages: dict | None = None,
     on_rendered_page: Callable[[int, bytes], None] | None = None,
 ) -> dict[str, Any]:
     """Render and OCR PDF pages concurrently with an overlapping pipeline."""
@@ -474,12 +475,12 @@ def run_mistral_document_evidence_ocr(
         try:
             if native_page_inspector is inspect_native_pdf_pages_isolated:
                 inspection_job = start_native_pdf_pages_isolated(
-                    file_bytes, dpi=dpi, **({"ocr_marks": True} if vector_pages is not None else {})
+                    file_bytes, dpi=dpi, **({"ocr_marks": True} if vector_pages is not None or dimension_pages is not None else {})
                 )
 
                 native_inspection_executor = ThreadPoolExecutor(max_workers=1)
                 native_inspection_future = native_inspection_executor.submit(
-                    inspection_job.collect,
+                    inspection_job.collect, **({"dimension_pages": dimension_pages} if dimension_pages is not None else {}),
                 )
             else:
                 # An injected test or experimental inspector keeps its simple,
@@ -680,8 +681,10 @@ def run_mistral_document_evidence_ocr(
                     "text_blocks": [], "graphic_regions": [], "page_profiles": [],
                     "sources": {"status": "failed", "error": str(exc)},
                 }
+            marks = native_inspection.pop("_vector_pages", {})
             if vector_pages is not None:
-                vector_pages.update(native_inspection.pop("_vector_pages", {}))
+                vector_pages.update(marks)
+            del marks
             native_text_blocks = list(native_inspection.get("text_blocks") or [])
             native_graphic_regions = list(native_inspection.get("graphic_regions") or [])
             source_status = native_inspection.get("sources") or {}

@@ -302,7 +302,7 @@ def test_membership_uses_code_issued_view_ids_and_derives_visual_strength():
 @pytest.mark.parametrize("legacy", [False, True], ids=["current", "saved_legacy_package"])
 def test_unlocated_ocr_keeps_parent_context_without_dimension_or_identity_proof(legacy):
     from agents.anthropic_adapter import (
-        build_detection_dimension_candidates, build_detection_page_evidence_inventory,
+        build_detection_page_evidence_inventory,
         build_detection_view_evidence_packages,
     )
     from use_cases.cycle_facts.registry import build_registry
@@ -334,8 +334,8 @@ def test_unlocated_ocr_keeps_parent_context_without_dimension_or_identity_proof(
     assert coarse["sheet"]["location"] == "page_context" and coarse["sheet"]["visual_group_id"] is None
     assert all(not r["bbox"] for r in coarse.values())
     assert "A image=facade (context only" in format_supplemental_membership(readings, [])
-    candidates = build_detection_dimension_candidates(package)
-    assert next(c for c in candidates if c["value"] == "99")["bbox"] == box(137, 40, 142, 45)
+    located = [f for f in facts if f["text"] == "99" and f["bbox"]]
+    assert [r["bbox"] for r in located] == [box(137, 40, 142, 45)]
     packages = build_detection_view_evidence_packages(
         visual_groups=[first, second], group_bboxes={"A": first["bbox"], "B": second["bbox"]}, source_facts=facts,
     )

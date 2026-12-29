@@ -10,6 +10,7 @@ from agents.detection_dimension_chains import (
     _bind_readings,
 )
 from agents.detection_page_fusion import center, rectangle, valid
+from agents.dimension_paths import axial_rail, compact_mark
 
 
 def near(a, b):
@@ -29,7 +30,7 @@ def segments(paths, convert, native):
     for d in paths:
         rect = d["rect"]
         w, h = rect[2] - rect[0], rect[3] - rect[1]
-        compact = 0.3 <= min(w, h) and max(w, h) <= 10
+        compact = compact_mark(w, h)
         if compact:
             mid = convert(((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2))
             items = d["items"]
@@ -56,7 +57,7 @@ def segments(paths, convert, native):
                 continue
             a, b = convert(it[1]), convert(it[2])
             dx, dy = abs(a[0] - b[0]), abs(a[1] - b[1])
-            if min(dx, dy) > 0.15 or max(dx, dy) < 4:
+            if not axial_rail(dx, dy):
                 continue
             axis = int(dy > dx)
             a, b = sorted((a, b), key=lambda p: p[axis])

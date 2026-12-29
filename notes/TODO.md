@@ -730,11 +730,6 @@ The offline replay below used a different Discovery response.
       The Russian owner snapshot is in the benchmark workspace as
       `benchmarks/detection/Detection-13.4.9.md`. This is a manual release
       step. Detection Gate does not verify the wording of these bullets.
-    - **P2, deferred, 1.5 PDF graphics cleanup.**
-      [review finding, 27 Dec 2026] `agents/pdf_page_inspection.py`
-      still defines `_vector_line_segments_for_page` with no callers in
-      the repository. The actual path uses `detection_vectors.read_vectors`.
-      Recheck and remove only when cleanup is resumed. No code changed.
     - **P1, deferred by owner, Detection 13.4.9, Floor 06 geometry and verification.**
       [owner stopped experiments] Resume only on request. The current
       benchmark is a staging observation, not blanket product acceptance.
@@ -2890,7 +2885,7 @@ stage began. No File Review, full registry or document_ocr receipt.
   whole-floor vs local plans, horizontal views and paired end views.
   Separate model output from the Python check. Review p6 side as
   section, p7 end views as front and the duplicate p13 end after split.
-  [P1 retest on 14.9] TV Unit 63d799aa vs bda63860. Matching
+  [Historical 14.9 retest target] TV Unit 63d799aa vs bda63860. Matching
   Discovery prompt and schema hashes, candidates and OCR. Discovery
   returned front_elevation both times but separated the floor shelf
   only in bda63860. Both parts had OCR evidence, so the current split
@@ -2959,9 +2954,16 @@ stage began. No File Review, full registry or document_ocr receipt.
   p13 tops and p15 top. Both runs restored Product View on p9 left and
   both p13 tops. P7 top and p11 lower left still had false detail in
   the first run. Both fresh Discovery runs missed the p3 detail flag.
-  [P1 pending] Retest TV Unit. Neither Floor run exercised the single
-  axis correction. See benchmarks/detection/classification-14.9/
-  staging-comparison.md in the owner workspace.
+  [verified, live retest complete] TV Unit f709ab2e on 14.10 matched
+  13/13 regions. The front was front_elevation and Product View before
+  7.1. This satisfies the front outcome. The one-axis fallback itself
+  did not fire. The front had already been classified correctly.
+  [P1 pending, Classification and spatial links] The shelf section
+  became photograph during Classification. Its 30 mm label already
+  lacked a 6.3 link in bda63860 and f709ab2e. Check the two causes
+  separately on frozen data. Preserve the neighbouring view and
+  positive photo controls. See the 14.10 benchmark and the earlier
+  classification-14.9/staging-comparison.md in the owner workspace.
   [P1 proposed, Verification] Re-evaluate unused retry cores when
   independent gaps are later confirmed. The first p11 retry had a
   0.898 IoU lower-right elevation filtered as unrelated. The accepted
@@ -3380,14 +3382,12 @@ transmission of OCR and BBox
 coordinates to the model. Retain every source coordinate in Python.
 Test both complete and flawed inventories.
 
-**P1, active staging validation of 7.1 through 7.3, block 7. Dimensional Fingerprint & Similarity.**
+**P1, active 7.3 Dimensional Fingerprint including 7.4 Dimension Weight & Rarity. Block 7. Dimensional Fingerprint & Similarity.**
 Owner requested a proposal and sequential review of 7.1 through 7.10
 (Candidate Pair Queue), starting with 7.1 Dimension Selection. These are
-functional labels only. The owner accepted 7.1, the main 7.2 variant
-and the unified 7.3 fingerprint offline for the next deployment.
-[Verified locally] Integrated in Detection 14.10. The owner authorized
-isolated staging and fresh Floor 06 and TV Unit runs. Preserve 14.9 weights.
-The 42-entry Detection Gate and 977 offline checks passed locally.
+functional labels only. The owner closed 7.1 through 7.3 on staging after the two fresh runs.
+The baseline is the accepted 14.10 release at 165cf7d7. The owner authorized integration and isolated staging of the four simplifications, merged 7.3 and 7.4, and cleanup of the processed Detection blocks only.
+[verified] Integrated for Detection 14.11. Five offline inputs reproduced 29,727 OCR rows, 3,077 occurrences and 5,385 source links. All 848 comparisons matched calibration. Staging deployment and live evaluation remain separate.
 See the current [handoff](detection_14_dimensions.md) and benchmark.
 Earlier experiment status lines below describe their original scope.
 [Owner decision, Detection evaluation] Assess the current subblock and
@@ -3555,6 +3555,11 @@ gave 1045/1009/15 with unchanged controls. Both failures are from one
 drawing used to develop the check. Retest on independent PDFs including
 outlined text, symbols near real labels and raster content. Reuse geometry
 and measure cost before enabling. Avoid a separate full PDF pass at runtime.
+[verified, 7.4 experiment 1] Both negative controls recur at the exact
+same page, box and literal in a1d50e5b. They contribute one of 226
+positions for 20 mm and one of two for 190 mm. Recheck rare false
+coincidences when widening cross-sheet search. No 190 mm match in the
+frozen two-sheet-distance diagnostic pool.
 
 [7.2, P1, first experiment completed offline, exact normalization retained]
 The current builder converts with Decimal, using an explicit local unit
@@ -3784,40 +3789,67 @@ section nomination budgets while preserving justified product pairs.
 On TV, 10 of 12 extra Q rows lack dimension support. These changes
 alone establish neither a regression nor an improvement.
 
-[7.4, P1, pending staging validation, owner confirmed scope] Use continuous document
-frequency of normalized dimensions instead of magnitude bands in the
-matching weight. Count independent printed dimensions in the entire
-document regardless of technical-view eligibility. Exclude unrelated
-numbers, extra OCR sources and multiple island links to one position. Keep the
-old score as a comparison. On a synthetic single exact match across
-sheets the current scorer awarded 40 points to 6300 mm present in 48
-views and 8.75 to 18 mm present in two. Expect higher weight for the
-rarer measurement under otherwise equal conditions. A unique value has
-no independent exact match by itself.
+[7.3 and 7.4, P1, experiment 1 completed, owner accepted the merger]
+Use one existing DimensionInventory. Extend it with normalized physical
+position counts for the whole document, including supported readings
+outside technical views. Do not infer ownership. Multiple OCR readings
+or island links to one position do not create extra votes. Preserve
+approximation and disputed evidence. Count only printed totals. Use one
+lookup for graph, printed chains and cross-sheet nomination. Keep the
+accepted 7.3 views, match precision, local repetition and coverage rules.
+The separate 2200 mm single-position support rule was held fixed.
 
-[7.4, proposed first experiment, pending owner approval] The current
-graph counts views per value with three rarity bands, five size bands
-and a fixed list of nine common values. Cross-sheet nomination uses a
-separate reciprocal view count. Test one document coefficient for both
-and for printed chain totals, w = log(1 + N/n) / log(1 + N), where N
-counts independent printed dimension positions and n counts those
-showing this canonical length. Keep conflicts separate from confirmed
-lengths and preserve approximate labels. Do not count derived totals
-as additional physical labels. Freeze 7.3. Compare the legacy baseline,
-document counts alone and continuous rarity without magnitude or list
-discounts on three snapshots and synthetic frequency, duplicate OCR,
-overlap and ambiguous cases. Check monotonicity, equal weight at equal
-counts, source stability and independence of view eligibility. Hold
-precision, repeated matches and coverage fixed. Diagnose effects on score
-thresholds and short-view support separately. No queue verdict.
+[verified] All five replays and 18 synthetic cases completed. See
+[benchmark](DETECTION_BENCHMARK.md) and the private owner folder
+benchmarks/detection/dimensional-fingerprint-7.4. The counts were
+stable across three Floor 06 and two TV Unit runs. A and B still rank
+many frequent values above rarer ones. C satisfies the ordering rule.
+Two documented symbol readings from 7.1 are still counted. Preserve
+these negative controls and do not suppress values by size or ID.
 
-[P1, owner authorized staging before 7.4] Integrate accepted
-7.1 through 7.3 and run the Detection Gate before staging. Keep active
-weighting unchanged for this checkpoint. Verify fresh Floor 06 and TV
-Unit against 14.9 and the offline invariants. Reuse saved page evidence
-and fingerprints to evaluate 7.4 without another OCR pass. New weights
+[P1, 7.3 including former 7.4, integrated for staging, live evaluation pending]
+Preserve all 42 feature IDs, including the separate 3.6 and 3.9 passes. 6.6 stays declined. The approved integration uses the second calibration at 8.838187493290917 points per unit rarity before precision and repetition. Retain 7.4 as a historical reference. See [benchmark](DETECTION_BENCHMARK.md) and the owner workspace calibration/report.md for trial evidence.
+
+- P1. Retest Floor 06 and TV Unit on fresh authorized runs. Compare the 6.3 handoff, geometry, Type, Role, position IDs, 162 and 21 control readings, approximate labels, frequency and source links. Time the native join and memory under concurrent OCR. No live runs included in deployment.
+- P2. Retest a different document that used to receive the Discovery unit question. Check batch boundaries and the document convention. Two false symbol controls from 7.1 remain counted. Review singleton links and short-view support only at the pair stage.
+- P2, agent finding, deferred. Separate non-gating tests in test_agent_timing (two mocked timers, one header assertion) and test_detection_v121 (isolated uncertain view in staging mode) also fail on 165cf7d7. Revisit with their owning workstreams. Keep gate selections and runtime behavior unchanged.
+
+[P1, owner-deferred until work reaches 7.5 through 7.10]
+- 7.5 through 7.10. Reuse measured outlines and a common page, value
+  and view index. Keep local projection uniqueness separate from document
+  rarity. Preserve multiple reasons for one pair, recheck changed frames.
+- 7.8 and 7.9. Only score nominated pairs inside cross-sheet nomination.
+  Keep all same-page evaluations in their own graph. At the calibrated
+  scale 152 of 308 evaluations were redundant, preserving 156 scores
+  and 90 selections. In the earlier A-only ablation 76 were selected.
+  Do not confuse weight changes with elimination of redundant work.
+
+[Deferred by owner beyond block 7, no implementation in scope] Retain
+the full cross-block findings in architecture.md in the parent folder.
+- P1, 6.1, 6.7 and 8.1–8.2. Use existing structured views instead of
+  reading the prepared request text back into the render selector.
+  Validate complete requests, annotation scope and fallback routing.
+- P1, 8 through 10. Profile repeated Registry work alongside the existing
+  replay issue. Reuse invariant facts, images and candidates only with
+  matching inputs. Keep separate decisions and validation.
+- P1, 7.3, 10 and 11. Reconcile COCR references with the canonical
+  fingerprint before retiring the coordinate builder. Preserve aliases
+  and conflicts in Cycle Facts, Calculation and saved estimates.
+- P2, 6.2, 11, 12 and 14. Reuse compatible crops, OCR lookups, source codes
+  and immutable evidence. Preserve manual edits and provenance.
+- P1, 3, 6.2–6.3 and 13.1–13.2. See the existing deferred full title-block
+  task below. Keep the overview and a fallback for missing stamps.
+
+[verified, owner-requested deployment and evaluation completed]
+Floor 06 a1d50e5b and TV Unit f709ab2e on 165cf7d7 were frozen and
+independently replayed for 7.4. See the [benchmark](DETECTION_BENCHMARK.md).
+Zero changes to 108 island IDs, geometries, Types or Roles across
+7.1 through 7.3. Keep these results separate from upstream run variation.
+On future runs track the page 7 and 12 detail modifiers and Floor 06
+cycle time. The remaining TV Unit issues are tracked under Classification.
+New weights
 can affect nomination, 25-point edges and 40-point batch support, so
-measure them separately. Freeze verified staging inputs for 7.4. No production release.
+measure them separately. No production release.
 
 Review each existing rule before replacement. A score is not a calibrated
 probability. [Owner idea, deferred] Revisit DINOv2 only as a separate
@@ -3917,6 +3949,10 @@ remain available. Test the actual handoff before claiming improvement.
 Run `6423134d` retained correct native names but both identity table
 sources repeated the same two Mistral name errors. The accepted title
 block had no kv pairs. No downstream naming assessment.
+[verified, 14.10 geometry only] The best single fixed corner covers
+69.6% of the TV Unit stamp area and about 36% of the three main stamps
+on sampled Floor 06 sheets. Check all edges and actual metadata fields
+including the separate overview before accepting any change.
 
 **P1, active, owner decision 26 Dec.** Remove generated island descriptions
 from Discovery and verification. Find islands, locate both boxes and classify
@@ -5768,6 +5804,14 @@ V0/допущениями, не принятыми нормами. Подгот�
 
 ### Повторная проверка навигации и сбор отчётов GitHub
 
+[verified, P2 pending] Detection 14.10 run 52613241123. Calculation
+job 162808732867 observed 16 px for all three amounts. The unchanged
+local group and job 162812180640 passed. The gate downloaded failed
+artifact 18183192965 instead of the successful same-name artifact
+18182939614. Reproduced the stale report problem. Verify attempt
+selection and the original intermittent font failure independently.
+Clean candidate run 52615552247 and staging 52616828040 passed.
+
 **P2, pending, related CI observation, 28 Dec 2026.** In [job 161670222650](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52277738311/job/161670222650), the price button was initially disabled after a controlled save failure at objects_v2.mjs:539. Navigation passed unchanged on its next attempt. Objects V2 passed twice locally. Cause unknown. Inspect button readiness after a failed save if this recurs. No UI or contract changes approved.
 
 **pending, P2, наблюдения по 11.17, изменения не согласованы.** [verified] На `c6627461` после переименования и Save Prices при активном этапе 3 кнопка Save Project ещё была недоступна (`objects_v2.mjs:775`). Два повтора навигации прошли без изменения кода. Причина первого сбоя неизвестна. Проверить согласованность момента подтверждения цен и готовности кнопки.
@@ -5789,6 +5833,9 @@ Preserve the assertion. No change to auth or the gate is approved.
 **pending, P2, предложение агента, не утверждённое изменение UI.** В Labor7.2.6 первая CI Navigation упала в checkLateProjectNaming на немедленном inputValue после Last Estimate: пусто вместо Object1. Сохранённые screenshot/state уже показывают правильное имя; clean local полный gate и один неизменённый CI retry прошли. [likely] Assertion/render race, product root cause ещё не доказана. Outcome предложения: синхронизировать проверку с существующим завершением перехода, сохранив строгую проверку имени, фокуса, цены и one terminal read; без произвольных sleep, ослабления deadlines или mask real UI latency. Повторять текущий релиз ради этого не требуется. Исходная ошибка и hash artifact сохранены в [протоколе7.2.6](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md).
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+[verified] Detection 14.10 check 162821025762 failed on 165cf7d7.
+Cloudflare Pages and Railway QA deployed the verified release.
 
 **deferred, P2.** Причина unknown, отдельная интеграция вне утверждённого scope.
 [Verified, Detection 14.9] Workers checks 162513263965 and 162521830525

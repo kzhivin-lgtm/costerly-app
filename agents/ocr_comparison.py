@@ -59,6 +59,8 @@ class OCRComparison:
         self.key = get_secret("GOOGLE_VISION_API_KEY")
         self.inputs = {}
         self.vector_pages = {}
+        # 7.1 consumes these after rereading has released the OCR mark index.
+        self.dimension_pages = {}
         self.fusion = None
         self.primary_rows = None
         self.primary_ready = False
@@ -225,6 +227,7 @@ class OCRComparison:
                               error_type=type(exc).__name__)
 
     def enrich(self, package, groups, base_facts):
+        refreshed = None
         if self.fusion is None:
             from agents.ocr_pair_fusion import merge_readings
 
@@ -232,6 +235,7 @@ class OCRComparison:
             rows = []
             # Freeze a snapshot only after the primary providers are ready.
             # Use Detection's page frames, including local renders for missing Mistral pages.
+            prepared_late = self.primary_rows is None
             self.prepare_primary(package)
             self._finish(
                 package.get("pages", []),
@@ -241,14 +245,17 @@ class OCRComparison:
                 rows,
                 page_dimensions=ocr_page_dimensions(package),
             )
-            if (package.get("evidence") or {}).get("page_comparison"):
-                from agents.anthropic_adapter import build_detection_page_evidence_inventory
+            evidence = package.get("evidence") or {}
+            if prepared_late or any("recovered_box" in d for d in evidence.get("reread_decisions", ())):
+                from agents.anthropic_adapter import _primary_page_inventory
 
-                base_facts = build_detection_page_evidence_inventory(package, include_paired=False)
+                refreshed = _primary_page_inventory(evidence)
+                base_facts = refreshed.primary
             from agents.detection_selection import selected_rows
 
             self.fusion = merge_readings(selected_rows(package.get("evidence") or {},rows), base_facts)
         package.setdefault("evidence", {})["paired_ocr"] = self.fusion
+        return refreshed
 
     def finish(self, package, usage_events):
         if self.fusion is not None:

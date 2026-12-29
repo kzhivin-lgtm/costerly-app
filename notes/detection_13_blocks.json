@@ -1,12 +1,12 @@
 {
-  "detection": "14.10",
+  "detection": "14.11",
   "status": "release",
   "count": 42,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.27",
+      "revision": "1.28",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select Detection 14.10 on isolated QA with Labor 14.3. Synchronize Core and wrapper.",
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "sha256": "7284979dc2fd7d64a44f736070b67006fa3c44fa468fbb5cb87b3cbb2a9b0c9e"
+      "note": "Select 14.11 with Labor 14.3 on QA. Release remaining geometry after Detection.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "2002571c2dc9dd97c0b93dbae78fee5fe11a1eb4dd7b9ae1c823e611b80184a6"
     },
     "1.2": {
       "name": "Original",
@@ -44,7 +44,7 @@
     },
     "1.3": {
       "name": "Render",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/ocr_rendering.py",
         "use_cases/rfq_processing.py#_run_optional_ocr",
@@ -55,13 +55,13 @@
         "1.5",
         "2.1"
       ],
-      "note": "Retire the passive background estimate. Keep 200 DPI PNGs, rotated page frames and header-only fallback.",
-      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
-      "sha256": "b3679545d90589b9764a175953cc4133f73f1c1b1376b4806b4dd839af76dc3f"
+      "note": "Forward the dimension path buffer to the parallel native reader.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "cfcb9f3afea809976cd5dfd09f896005b4ff3bd6cee449e96991bcc7bd34daf8"
     },
     "1.4": {
       "name": "PDF text",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/pdf_page_inspection.py#_native_text_blocks_for_page",
         "agents/ocr_adapter.py#build_ocr_evidence",
@@ -78,19 +78,20 @@
         "2.9",
         "2.7"
       ],
-      "note": "Transfer native spans with their physical page and retain finished sheets through one interrupted read.",
-      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
-      "sha256": "eed1c7506e7e0abe0b879e582d32c5812c40cd0087a54e293fda0cfc707d2311"
+      "note": "Retain text and page order during the shared native transport.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "fefda5dda452e999a953fdc2413ff41b899dbb48e5292abe675c78335b5124f4"
     },
     "1.5": {
       "name": "PDF graphics",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/pdf_page_inspection.py",
         "agents/detection_vectors.py",
         "agents/detection_pdf_marks.py",
         "tests/test_pdf_page_inspection.py",
-        "tests/test_detection147.py"
+        "tests/test_detection147.py",
+        "agents/dimension_paths.py"
       ],
       "consumers": [
         "2.6",
@@ -98,15 +99,16 @@
         "2.9",
         "2.5",
         "2.7",
-        "5.3"
+        "5.3",
+        "7.1"
       ],
-      "note": "Stream finished native pages over the existing pipe. Bound stalls and retry only missing sheets once in the shared budget.",
-      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
-      "sha256": "cba02838f4145e2ff27b1fed7d3fc1835e7092f34d8992bd993cc896159dfbff"
+      "note": "Reuse compact paths from the original PDF traversal in a private buffer.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "b5f6ca981a18961a921293ce5aad5c6d148b9281efa551088c33c027b651a3c6"
     },
     "2.1": {
       "name": "Dispatch",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/ocr_rendering.py#run_mistral_document_evidence_ocr",
         "agents/ocr_comparison.py#OCRComparison"
@@ -116,9 +118,9 @@
         "2.3",
         "2.4"
       ],
-      "note": "Collect native packets alongside unchanged provider dispatch. Record primary timings and delivery before Membership.",
-      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
-      "sha256": "39b5f002706e5edd353d46dee2e08a1cd0111461f9270318c4ca470d7b419e6f"
+      "note": "Pass private PDF geometry through dispatch. Preserve provider scheduling.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "918b241dd18490d2d213522953c42d65ff0726d6d0b7fa3839e337ad1ff391ce"
     },
     "2.2": {
       "name": "Mistral",
@@ -248,27 +250,30 @@
     },
     "2.8": {
       "name": "Reconciliation",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/detection_page_fusion.py",
         "agents/ocr_pair_fusion.py",
         "agents/anthropic_adapter.py#build_detection_page_evidence_inventory",
         "agents/detection_observations.py",
         "agents/detection_selection.py",
-        "agents/detection_dimensions.py"
+        "agents/detection_dimensions.py",
+        "agents/anthropic_adapter.py#_primary_page_inventory",
+        "agents/anthropic_adapter.py#_PageInventory",
+        "agents/anthropic_adapter.py#_add_source_fact"
       ],
       "consumers": [
         "2.9",
         "5.1",
         "5.3"
       ],
-      "note": "Keep standalone punctuation separate from same-paragraph words before clustering. Preserve numeric and technical alternatives.",
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "sha256": "b1e9fa9e23efa6ffa048210efcdf3dd2b408fa9285b4b60fd4f6e0f586e9f38f"
+      "note": "Reserve source IDs before filtering and preserve deduplication across pairing.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "98092a0f02a2eafe09fef588adb10390f3b6bcdd4389c5c2922977f393230eb9"
     },
     "2.9": {
       "name": "Coverage and transfer",
-      "revision": "1.11",
+      "revision": "1.12",
       "components": [
         "agents/detection_coverage.py",
         "agents/ocr_comparison.py",
@@ -288,13 +293,13 @@
         "3.1",
         "3.2"
       ],
-      "note": "Store compact stage timings, individual readiness and missing pages independently of the final registry.",
-      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
-      "sha256": "146997ffdfde204ca39ae964ee7f4cdda1db7ba3325e8eb1227fd7fad666fcec"
+      "note": "Reuse primary facts for pairing. Reissue on late selection or recovered coordinates.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "7c71a6439b6297dbf10d8d764389f3ea12c565ad3622ead36c8e0696aa0512c5"
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.17",
+      "revision": "1.18",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -315,9 +320,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "note": "Keep Discovery prompt selection independent of the downstream document vote. Cache dimensions with the verified RFQ inventory.",
-      "sha256": "3d90972d07973b8eb6d7f0098b3c6b179c14d809e906452a12ab476a64e0d765"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Reuse primary facts for explicit units and Discovery and pass a shared reader to Membership.",
+      "sha256": "f0d7a9e251c183b2c0d51e927a79a794089c5b4f683d49a4211841893d5bcfce"
     },
     "3.2": {
       "name": "Page inputs",
@@ -343,7 +348,7 @@
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.19",
+      "revision": "1.20",
       "components": [
         "agents/island_discovery.py",
         "agents/island_layout.py#page_outlines",
@@ -355,13 +360,13 @@
         "3.8",
         "3.9"
       ],
-      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
-      "note": "Shared discovery code emits local timings. The model, budgets and retry decisions are unchanged.",
-      "sha256": "a8306947dbdf80f5766674320deca202a4dbc66552f0d729e33f8f2e4b9abbdf"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Plan using the single Discovery contract without the optional unit switch.",
+      "sha256": "b10ade519a34115e8f094300b475de745497f218da614883b3ef43dfcdd92c28"
     },
     "3.4": {
       "name": "Discovery prompt",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/prompts/detection_discovery.md",
         "agents/island_inventory.py#contract"
@@ -372,9 +377,9 @@
         "3.7",
         "4.5"
       ],
-      "approval": "Owner, Detection 13.4.1 island and verification update, 2026-12-26",
-      "note": "Find depictions independently of PDF and OCR proposals. Check independent end views, thin projections, image edges and all cells of the title block.",
-      "sha256": "3158deb5dcd1d3d8670b26bc5909bf23594d4f38522fadb0510aa594bbb0bd5c"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Remove the document unit question and preserve Discovery rules A through G.",
+      "sha256": "7befa07e3e7a984de19efaab57efb6817c9aad645a95b8e8c499d86dcd0999e1"
     },
     "3.5": {
       "name": "Island geometry",
@@ -413,7 +418,7 @@
     },
     "3.6": {
       "name": "Type and role",
-      "revision": "1.13",
+      "revision": "1.14",
       "components": [
         "agents/island_inventory.py",
         "agents/dimension_selection.py#apply_stamp_corrections"
@@ -422,13 +427,13 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "note": "Propagate the confirmed nested stamp Role to Membership.",
-      "sha256": "31e04877ff67eee5c6bbd91d7db78506acdfd90d401ef959f013d0ff1228cf83"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Preserve Type and Role in the common inventory without the unit branch.",
+      "sha256": "d4c0f1022b0f537856ea270247c26bf52cff837d16edd6ae76617a5d5ebca87e"
     },
     "3.7": {
       "name": "Discovery contract",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/schemas/island_discovery.json",
         "agents/island_inventory.py#contract",
@@ -437,7 +442,6 @@
         "tools/check_detection_gate.py#ISLAND_RULES",
         "tools/check_detection_gate.py#island_contract_errors",
         "agents/island_inventory.py#reply_sheet",
-        "agents/document_scale.py#finish_profile",
         "tests/test_detection1331.py",
         "agents/island_inventory.py#response_schema",
         "agents/island_inventory.py#bind_response"
@@ -447,13 +451,13 @@
         "4.1",
         "4.5"
       ],
-      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
-      "note": "Keep named Ownership links in the compact transport. Preserve the original Discovery contract.",
-      "sha256": "ad0a4c05cb7af6b369c0a520179b527f7199cf7ba3747c85d11996c454a56581"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Remove the dimension_unit field and unused responses. Keep normalization in 7.2.",
+      "sha256": "ff18e5c665908ed7e7e898f3b5a3c1ae2a7006d36a288983fc14ab2905cbc580"
     },
     "3.8": {
       "name": "Island IDs and handoff",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/island_inventory.py#issue_ids",
         "agents/island_inventory.py#registry_projection",
@@ -462,7 +466,6 @@
         "agents/anthropic_adapter.py#_visual_map_from_registry_groups",
         "agents/anthropic_adapter.py#_build_detection_view_crops",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
-        "agents/anthropic_adapter.py#build_detection_v5_membership_page_context_images",
         "agents/detection_pixel_outlines.py#measure_view_outlines",
         "agents/detection_membership_text.py#_image_keys",
         "agents/detection_ordinary_membership.py#improve_local_crops",
@@ -482,13 +485,13 @@
         "5.1",
         "6.1"
       ],
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "note": "Synchronize the nested stamp Type and Role without reissuing island IDs.",
-      "sha256": "b43c9457dadc28fa8dea76be0603f715c700b1d535e4a4df42e220693612b8ee"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Retire the uncalled page thumbnail builder. Check overlays and bounds on the actual page context renderer.",
+      "sha256": "4ba67124c93090ca319e3380ec2d2bb7eb63169228fd6ffd61653805dc32f36e"
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.12",
+      "revision": "1.13",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -506,13 +509,13 @@
         "3.8",
         "5.1"
       ],
-      "note": "Use corroborated field, grid and parent evidence for nested stamps. Preserve technical views with projection evidence.",
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "sha256": "c26b28354aa9b0fd957aa23b5b097a9805b3204d87cf8663c1aa1df1bf6fe690"
+      "note": "Retain the separate classification pass when using the simplified Discovery contract.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "02c483f3899940755d0cc9c0ea9cf8b36bdeaa876b01d7b26c2bcd68d3ddda9b"
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.18",
+      "revision": "1.19",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
@@ -532,9 +535,9 @@
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "note": "Supply final page validation results to the no_mistake audit without changing acceptance.",
-      "sha256": "0e4b693cb464ffe6a8123207c8abad2d275435643b4e18fc09d4d6f2d370eed1"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Preserve validation against the shared sheet contract after removing the unit flag.",
+      "sha256": "87b2e9b040b7eff34a29e1594b39c755f205dbb6e9c3ae2d19f5be7dced890f7"
     },
     "4.2": {
       "name": "Visual conflicts",
@@ -554,7 +557,7 @@
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.16",
+      "revision": "1.17",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
@@ -569,13 +572,13 @@
         "4.5",
         "4.6"
       ],
-      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
-      "note": "Capture page verification timings before Classification and include them in the independent OCR manifest.",
-      "sha256": "aaaaa267f1745002e492dcf195934bd349b323f6ef87032c2ae988f024820b78"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Remove the unused argument from verification requests without changing their selection.",
+      "sha256": "41b516494585487f8d0d1af863155cbbdea8209920942a93621746fac490f53f"
     },
     "4.4": {
       "name": "Verification prompt",
-      "revision": "1.11",
+      "revision": "1.12",
       "components": [
         "agents/prompts/detection_island_verification.md",
         "agents/prompts/detection_discovery.md"
@@ -583,13 +586,13 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, Detection 13.4.3 island envelopes and verification, 2026-12-27",
-      "note": "Describe the visible gutter, full caption groups, distinct cores and the one-based local owner used only for an annotation correction.",
-      "sha256": "1f1898922004e7b020613d0739a52f211ce7fcb9c6a7f19c46bfe91b73e9d1ea"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Keep the same island rules for verification after retiring Discovery section H.",
+      "sha256": "dd4307b7bcf1caebeba0d28df39c491841b83bebb6754f9c6a009b3acc7c4764"
     },
     "4.5": {
       "name": "Verification contract",
-      "revision": "1.11",
+      "revision": "1.12",
       "components": [
         "agents/schemas/island_verification.json",
         "agents/schemas/island_discovery.json",
@@ -604,13 +607,13 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner, 2026-12-27. Approved Detection 13.4.9 for staging, including cleanup, versioning, island recovery and edge tolerance.",
-      "note": "Repair minor core underflow on the copied correction before strict local validation. Keep the wire schema.",
-      "sha256": "1984691d27a2f8e35780521f7c62a6bf139db0fb0708ad48f408c94b0cac4c68"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Keep verification scoped to checks with the simplified request signature.",
+      "sha256": "f214b2d84d4f81e9091fdaee11ea27d0bdeac52b748202368c714b2cd05a41b4"
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.20",
+      "revision": "1.21",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -631,13 +634,13 @@
         "5.1",
         "3.9"
       ],
-      "approval": "Owner approved the three tested Classification changes in Detection 14.9 and deployment to isolated staging. Retain the existing model prompts and schema.",
-      "note": "The shared issue_ids handoff mirrors modifier removal onto corrected sheets. Local Verification criteria and geometry are unchanged.",
-      "sha256": "d04cc5adcaa857a3cd538d5818a562d6b133aa17623209aa6cce1c5b534800f4"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Preserve correction geometry and retries with the revised request signature.",
+      "sha256": "57d605e4421e341f229ae438d08b81c2618ebf4565430040c9c512047d6fc4e9"
     },
     "5.1": {
       "name": "Reread reasons",
-      "revision": "1.12",
+      "revision": "1.13",
       "components": [
         "agents/ocr_reread.py#reread_regions",
         "agents/ocr_reread.py#repeated_regions",
@@ -649,9 +652,9 @@
       "consumers": [
         "5.2"
       ],
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "note": "Shared review code records remaining evidence. Preserve reread criteria for genuine conflicts.",
-      "sha256": "f58576cb78947685442bb159cc84c418fb8a1854e871953e78996d0f9843146d"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Share primary evidence without changing reread triggers.",
+      "sha256": "91224bbc504a2f20529c6a936701275b69669164a74298427bf5559e12d001dc"
     },
     "5.2": {
       "name": "Reread exclusions",
@@ -672,7 +675,7 @@
     },
     "5.3": {
       "name": "Reread execution",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/ocr_comparison.py#OCRComparison",
         "agents/ocr_reread.py#crop_window",
@@ -693,32 +696,35 @@
       "consumers": [
         "5.4"
       ],
-      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
-      "note": "Persist validation timings and primary readiness with the comparison receipt. Preserve conflict routing.",
-      "sha256": "38fa342fcb287f1e0429f406cfca9d0e3ad4e72b6a362baf20866c344cc9b15c"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Separate the private path buffer from the temporary OCR mark index.",
+      "sha256": "3babd9898223786311fafc84c3d5ef90f2b503e8ca6d77b97bb620afd2928794"
     },
     "5.4": {
       "name": "Reread results",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/ocr_reread.py",
         "agents/ocr_pair_fusion.py#merge_readings",
         "agents/anthropic_adapter.py#build_detection_page_evidence_inventory",
         "agents/ocr_conflicts.py",
         "agents/ocr_dimension_chain.py",
-        "tests/test_detection1345.py"
+        "tests/test_detection1345.py",
+        "agents/anthropic_adapter.py#_primary_page_inventory",
+        "agents/anthropic_adapter.py#_PageInventory",
+        "agents/anthropic_adapter.py#_add_source_fact"
       ],
       "consumers": [
         "6.1",
         "6.3"
       ],
-      "approval": "Owner approved the Membership input work and selective Page Context for the 14.4 staging release. No production approval.",
-      "note": "Expose the selected reread results directly to 6.3. The accepted and rejected reading decisions stay unchanged.",
-      "sha256": "8c69343cfca3181138f3f9b5d870a379e37f330f7424171dd19c6f264d7d1bcf"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Append new paired readings only and reconcile all selected facts after rereading.",
+      "sha256": "75df4df52cb9502bfd54affc8e8a48721977e0ff17162049a2d17070a9776520"
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -775,13 +781,13 @@
         "6.7",
         "7.1"
       ],
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "note": "Validate the corrected inventory before crops and hand off eligible views to selection.",
-      "sha256": "fff43a5434bf660bdbb8eb48be0d0a3c8ac1a61e27e2a8f574521b291c3c604a"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Validate the full corrected inventory before sheet-local refresh.",
+      "sha256": "aea4e4b2b102fe82a1c675bc954364533d88dfc3b911c51b58cd85e3b58b5f3a"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -794,13 +800,13 @@
         "6.4",
         "6.7"
       ],
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "note": "Prepare the existing crop inventory after the final stamp check. Pixel limits are unchanged.",
-      "sha256": "97e81b46eb57435db6d207a96e059318688483aa561b42e38db0cc2c35ce3048"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Retain the current crop inventory after the affected sheets have been refreshed.",
+      "sha256": "627a3516ae98c9f06fe1ac594627f640259caf5292fa625a8bfab34d634f1d11"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -816,20 +822,23 @@
         "agents/detection_ordinary_membership.py#PAIR_RULE",
         "agents/prompts/detection_v5_review_prompt.md",
         "agents/compact_json.py#layout",
-        "agents/detection_membership_coverage.py#add_contract"
+        "agents/detection_membership_coverage.py#add_contract",
+        "agents/anthropic_adapter.py#_primary_page_inventory",
+        "agents/anthropic_adapter.py#_PageInventory",
+        "agents/anthropic_adapter.py#_add_source_fact"
       ],
       "consumers": [
         "6.5",
         "6.7",
         "7.1"
       ],
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "note": "Classify source readings before dimensional selection. Preserve the complete original spatial links.",
-      "sha256": "002220cbbd1d8d86490b4d8ecfdf202344d730f29c03526b1b4671d7920d6852"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Refresh all islands on corrected sheets only. Retain item marks, ordering and vector indices.",
+      "sha256": "2bcbbd9609fe5666f3286ab93d52e19652728c073d5459c6415a8b756fd9611d"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -845,9 +854,9 @@
         "6.5",
         "6.7"
       ],
-      "note": "Shared adapter wiring now reuses source dimensions. Page context behavior is unchanged.",
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "sha256": "79a865eba29cfeafd1cb822ce1f6fcadc724f23660f1371f3608b164d42acec2"
+      "note": "Consume the same page facts after corrected-sheet refresh.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "29b3cea7fcef743801dbe6c6a545b0b5593b7d8ae021c576ecbe5602a2721990"
     },
     "6.5": {
       "name": "Document Context",
@@ -861,14 +870,14 @@
       "consumers": [
         "6.7"
       ],
-      "revision": "1.3",
-      "sha256": "b34f6190e99e08755509abcec67463b2c7c8b839ffce495f26c5db22746b9f29",
-      "note": "Shared adapter wiring now reuses source dimensions. Document context behavior is unchanged.",
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation."
+      "revision": "1.4",
+      "sha256": "88cb2158797f3a93ae5a69092d29c0279cc10fa7cf3c0748f8fa72aa1901a018",
+      "note": "Keep document context independent of the frequency index.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -902,32 +911,33 @@
         "agents/detection_shared_sources.py#add_link_schema"
       ],
       "consumers": [],
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "note": "Measure the final Membership request with comparisons from the frozen dimensional inventory. Limits are unchanged.",
-      "sha256": "a73ffb8da365cefc67e59486a83b1e07cc2411ea77803397e68b0840b3c03a65"
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "note": "Measure requests built with the calibrated comparisons. Preserve request limits.",
+      "sha256": "5f921937f6d34097f3d32bc12e614e4ba20bbba1a72332c858cfaafd72bea719"
     },
     "7.1": {
       "name": "Dimension Selection",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/dimension_selection.py",
         "agents/dimension_geometry.py",
         "agents/detection_dimension_chains.py",
         "agents/anthropic_adapter.py#build_detection_view_evidence_packages",
         "agents/anthropic_adapter.py#_DIMENSION_HALO_TEXT_RE",
-        "agents/detection_dimensions.py#_scale"
+        "agents/detection_dimensions.py#_scale",
+        "agents/dimension_paths.py"
       ],
       "consumers": [
         "7.2",
         "7.3"
       ],
-      "note": "Use core overlap, 6.3 links, section evidence, adaptive spans and supported exclusions. Retain approximate labels.",
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "sha256": "5c264d9457d8f0b4a8e75179f8cfa05b906653e41b1133f4b90c62591308236d"
+      "note": "Interpret private paths once per requested sheet. Fall back per sheet if needed.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "0da1335260e03290f154fddf20e8bb933bed1210b8a496e00aeda3f9ff7f4a35"
     },
     "7.2": {
       "name": "Dimension Normalization",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/dimension_normalization.py",
         "agents/document_scale.py",
@@ -937,24 +947,27 @@
       "consumers": [
         "7.3"
       ],
-      "note": "Resolve local labels and one document unit from corroborated lengths and sheet votes. Preserve exact mm and unknowns.",
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "sha256": "6dfc46002c2b7dafed9e4a8b8796f4ebbb936b803bd1e58c3dbd6e1453d0fe06"
+      "note": "Keep explicit markers, suffixes and the whole-document vote after retiring the Discovery unit hint.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "10af6a0bf1ff46bb691e9ea6b7fbcb05fa6ff54b8a74c078eba03e9116047e8c"
     },
     "7.3": {
       "name": "Dimensional Fingerprint",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/dimension_fingerprint.py",
         "use_cases/cycle_facts/references.py#dimension_token",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "notes/detection_14_dimensions.md",
-        "tests/test_dimension_fingerprint.py"
+        "tests/test_dimension_fingerprint.py",
+        "agents/detection_cross_sheet.py#cross_sheet_pairs",
+        "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph",
+        "tests/test_detection1411.py"
       ],
       "consumers": [],
-      "note": "Reuse one source fingerprint per eligible island across Membership. Keep position alternatives and verified source references.",
-      "approval": "Owner accepted 7.1 through 7.3 offline and authorized integration, Detection Gate and isolated staging validation.",
-      "sha256": "dc22975c712a7e449fd9469f5e21982698d48cecb5fb180cd576aca344b876f8"
+      "note": "Fold historical 7.4 into the fingerprint. Reuse one document frequency table for scores, totals and nominations.",
+      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
+      "sha256": "cd562a2591e02306ac5fe6ba36bca5b7d22d0248d59e6f8c5e75ad9f27a39969"
     }
   },
   "removed": {}

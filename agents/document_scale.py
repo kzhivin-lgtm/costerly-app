@@ -1,4 +1,4 @@
-"""Resolve drawing units once on page evidence, before any crop or batch."""
+"""Read explicit length declarations and aliases for document normalization."""
 import logging
 import re
 from functools import lru_cache
@@ -63,30 +63,3 @@ def printed_reading(text, vocabulary):
     if match:
         return match["number"], vocabulary[match["unit"]]
     return None
-
-
-def page_profile(profile, facts, vocabulary, infer):
-    if profile["status"] != "no_explicit_document_unit":
-        return profile
-    readings = []
-    for f in facts:
-        value = printed_reading(f.get("text", ""), vocabulary)
-        if not value or value[1] or not f.get('bbox') or f.get('coordinate_basis') == 'unlocalized':
-            continue
-        readings.append({**f, "text":value[0]})
-    unit, reason = infer([{"source_facts": readings}], document_unit="unknown")
-    return dict(profile, unit=unit, status="page_statistics" if unit != "unknown" else profile["status"],
-                reason=reason)
-
-
-def request_scale(profile):
-    return profile["unit"] == "unknown" and not profile.get("explicit_units")
-
-
-def finish_profile(profile, votes):
-    if not request_scale(profile):
-        return profile
-    valid = {v for v in votes if v in LENGTH_FACTORS}
-    if len(valid) == 1:
-        return dict(profile, unit=valid.pop(), status="discovery_context", reason="discovery_context")
-    return dict(profile, reason="conflicting_discovery_scales" if valid else "unknown")

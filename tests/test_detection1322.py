@@ -410,8 +410,6 @@ def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
         if "sheets" in fields:
             assert decode(req["messages"][0]["content"][0])["size"] == [400, 300]
             result = {"sheets": [sheet(card(b=(40, 60, 260, 240)))]}
-            if "dimension_unit" in fields:
-                result["dimension_unit"] = "mm"
         elif "rows" in fields:
             meta = json.loads(req["messages"][0]["content"][0]["text"])
             assert meta == {"n": 1, "sheet": 1, "crop_size": [220, 180], "core_in_crop": [0, 0, 220, 180]}

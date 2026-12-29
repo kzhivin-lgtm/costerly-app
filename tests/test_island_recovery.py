@@ -97,7 +97,7 @@ def test_only_complete_recovery_skips_the_single_page_retry(monkeypatch, complet
     if not complete:
         page["ev"].pop()
     pages = {1: page, 2: dict(page, p=2, cr={}, ev=[], vectors=[])}
-    report = dict(calls=[], delivery_errors=[], candidate_issues=[], votes=[])
+    report = dict(calls=[], delivery_errors=[], candidate_issues=[])
     retries = []
 
     def deliver(batches, *args):
@@ -111,7 +111,7 @@ def test_only_complete_recovery_skips_the_single_page_retry(monkeypatch, complet
     monkeypatch.setattr(discovery, "page_outlines", lambda pg, _: layout["outlines"] if pg["p"] == 1 else [])
     monkeypatch.setattr(discovery, "request_batches", deliver)
     monkeypatch.setattr(discovery, "send", repeat)
-    result = discovery.read_sheets(pages, [image, image], None, report, False, None)
+    result = discovery.read_sheets(pages, [image, image], None, report, None)
     audit = report["layout_checks"][1]
     assert not report["delivery_errors"]
     assert audit["local_recovery"]["applied"] == complete

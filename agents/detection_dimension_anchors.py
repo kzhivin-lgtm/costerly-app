@@ -4,10 +4,10 @@ from collections import Counter
 from decimal import Decimal
 from itertools import groupby, pairwise, product
 
-from agents.schemas.detection_registry_schema import _V5_COMMON_DIMENSIONS_MM
+# This independent structural check only applies to verified same-sheet anchors.
+_COMMON_DIMENSIONS_MM = frozenset({300, 400, 450, 500, 600, 800, 900, 1000, 1200})
 
-# Reuse the Fingerprint's scoring bands for small and large spans. A common
-# large span needs a separately printed and matching measurement sequence.
+# A common large span needs a separately printed and matching measurement sequence.
 SMALL_SPAN_MM = 100
 LARGE_SPAN_MM = 1200
 
@@ -59,7 +59,7 @@ def neighbor_spans(occurrences, exclude_values):
         for first, second in pairwise(_slots(line)):
             for left, right in product(first, second):
                 a, b = left[3], right[3]
-                if a == b or {a, b} <= _V5_COMMON_DIMENSIONS_MM or left[4] & right[4]:
+                if a == b or {a, b} <= _COMMON_DIMENSIONS_MM or left[4] & right[4]:
                     continue
                 pairs.setdefault((a, b), []).append(left[4] | right[4])
     return pairs
@@ -81,7 +81,7 @@ def _repeated_span_chains(occurrences, rare_totals):
                 active.setdefault(value, []).append(row)
         runs.extend(active.items())
         for value, labels in runs:
-            if len(labels) < 3 or value in _V5_COMMON_DIMENSIONS_MM:
+            if len(labels) < 3 or value in _COMMON_DIMENSIONS_MM:
                 continue
             sources = [label[4] for label in labels]
             all_sources = frozenset().union(*sources)

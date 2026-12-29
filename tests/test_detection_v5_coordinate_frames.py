@@ -6,7 +6,6 @@ from agents.anthropic_adapter import (
     build_detection_v5_membership_view_crops,
     build_detection_v5_review_coordinate_frames,
     build_detection_v5_review_page_context_images,
-    format_detection_v5_coordinate_frame_context,
 )
 
 
@@ -46,9 +45,7 @@ def test_v510_review_maps_fusion_bbox_to_smaller_page_image_frame():
     assert frame_audit[0]["fusion_dimensions"] == {"width": 3308, "height": 2339}
     assert frame_audit[0]["review_dimensions"] == {"width": 1588, "height": 1123}
     assert frame_audit[0]["source"] == "mistral_page_dimensions"
-    assert "P1|FUSION=3308x2339|IMAGE=1588x1123" in (
-        format_detection_v5_coordinate_frame_context(frames)
-    )
+    assert frames[1]["fusion_dimensions"] == frame_audit[0]["fusion_dimensions"]
 
     crops, crop_audit = build_detection_v5_membership_view_crops(
         page_images=[_page_image()], visual_groups=[_group()], coordinate_frames=frames,

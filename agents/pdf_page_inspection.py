@@ -27,7 +27,10 @@ _TEXT_LAYER_SPARSE_MAX_SPANS = 3
 # ``get_cdrawings()`` materializes every path item. Large construction sheets
 # can contain hundreds of thousands of them, so detail extraction is bounded
 # by the uncompressed page content stream, not by an after-the-fact list size.
-_VECTOR_DETAIL_CONTENT_BYTES_LIMIT = (8000000)
+if __package__:
+    from agents.dimension_paths import Capture, MAX_PAGE_CONTENT_BYTES as _VECTOR_DETAIL_CONTENT_BYTES_LIMIT
+else:
+    from dimension_paths import Capture, MAX_PAGE_CONTENT_BYTES as _VECTOR_DETAIL_CONTENT_BYTES_LIMIT
 _VECTOR_PATH_START_RE = re.compile(rb"(?<![A-Za-z])(?:m|re)(?![A-Za-z])")
 _PROFILE_KEYS = (
     "page_number",
@@ -257,46 +260,6 @@ def _native_image_regions_for_page(page: Any, *, page_number: int, dpi: int) -> 
     return regions
 
 
-def _vector_line_segments_for_page(
-    drawings: list[dict[str, Any]], *, page: Any, page_number: int, dpi: int,
-) -> list[dict[str, Any]]:
-    """Return bounded native straight-line candidates, not drawing semantics.
-
-    TU Wien's reconstruction work begins by associating numbers, dimension
-    lines and views.  The inspection layer only preserves the first source
-    ingredient. It deliberately does not decide that a line is a dimension
-    line, infer an axis, or assign it to an object.
-    """
-    scale = dpi / 72
-    from pymupdf import Point
-    result: list[dict[str, Any]] = []
-    for drawing in drawings:
-        for item in drawing.get("items") or []:
-            if not isinstance(item, (tuple, list)) or len(item) < 3 or item[0] != "l":
-                continue
-            first, second = item[1], item[2]
-            try:
-                first, second = Point(first), Point(second)
-                first_point = first * page.rotation_matrix
-                second_point = second * page.rotation_matrix
-                x1, y1 = float(first_point.x) * scale, float(first_point.y) * scale
-                x2, y2 = float(second_point.x) * scale, float(second_point.y) * scale
-            except (AttributeError, TypeError, ValueError):
-                continue
-            dx, dy = abs(x2 - x1), abs(y2 - y1)
-            if max(dx, dy) < 8 or (dx > 2 and dy > 2):
-                continue
-            result.append({
-                "segment_id": f"vector:p{page_number}:l{len(result) + 1:05d}",
-                "page_number": page_number,
-                "orientation": "horizontal" if dx >= dy else "vertical",
-                "start": {"x": round(x1, 3), "y": round(y1, 3)},
-                "end": {"x": round(x2, 3), "y": round(y2, 3)},
-                "coordinate_basis": "native_pdf_vector_rendered_pixels",
-            })
-    return result
-
-
 def _form_xobject_inventory(raw_xobjects: list[Any]) -> tuple[list[dict[str, Any]], int]:
     """Return the inventory of Form XObject placements, not objects."""
     inventory: list[dict[str, Any]] = []
@@ -317,7 +280,7 @@ def _form_xobject_inventory(raw_xobjects: list[Any]) -> tuple[list[dict[str, Any
     return inventory, max(0, len(raw_xobjects) - len(inventory))
 
 
-def _assemble_native_pages(pages):
+def _assemble_native_pages(pages, dimension_pages=None):
     """Rebuild the public arrays in physical order, even after a resumed read."""
     result = {"contract_version": PDF_PAGE_INSPECTION_CONTRACT_VERSION, "page_profiles": [],
               "text_blocks": [], "graphic_regions": [], "vector_line_segments": []}
@@ -326,6 +289,8 @@ def _assemble_native_pages(pages):
         result["page_profiles"].append(page["profile"])
         for key in ("text_blocks", "graphic_regions", "vector_line_segments"):
             result[key].extend(page[key])
+        if dimension_pages is not None and "dimension_paths" in page:
+            dimension_pages[number] = page["dimension_paths"]
         if page["marks"] is not None:
             result.setdefault("_vector_pages", {})[number] = page["marks"]
     return result
@@ -481,13 +446,15 @@ def inspect_native_pdf_pages(
             else:
                 from detection_vectors import read_vectors
             from array import array
+            oversized = content_bytes > _VECTOR_DETAIL_CONTENT_BYTES_LIMIT
+            capture = Capture(page) if ocr_marks and page_sink is not None and not (oversized or vector_stream_error) else None
             lines = []
             marks = None
             strokes = array("f") if ocr_marks and dpi == 200 else None
             fills = {} if strokes is not None else None
             try:
                 (vector_path_count,vector_item_count,lines,area,
-                 cluster_count,cluster_status) = read_vectors(page, page_index, dpi, strokes=strokes, fills=fills)
+                 cluster_count,cluster_status) = read_vectors(page, page_index, dpi, strokes=strokes, fills=fills, capture=capture)
                 vector_status = "exact"
             except Exception as exc:
                 vector_stream_error = f"{type(exc).__name__}: {exc}"
@@ -557,6 +524,11 @@ def inspect_native_pdf_pages(
             }
             packet = dict(profile=profile, text_blocks=page_text_blocks, graphic_regions=page_graphics,
                           vector_line_segments=lines, marks=marks)
+            if ocr_marks and oversized:
+                packet["dimension_paths"] = None
+            elif capture is not None and vector_status == "exact":
+                if (paths := capture.finish()) is not None:
+                    packet["dimension_paths"] = paths
             if page_sink is None:
                 pages[page_index] = packet
             else:
@@ -721,7 +693,7 @@ class NativePdfPageInspectionJob:
         }
         return meta, audit
 
-    def collect(self, *, timeout_seconds: float = 45.0, total_seconds: float = 90.0) -> dict[str, Any]:
+    def collect(self, *, timeout_seconds: float = 45.0, total_seconds: float = 90.0, dimension_pages=None) -> dict[str, Any]:
         """One inactivity budget per page and one total budget across both processes."""
         deadline = self.started + total_seconds
         pages = {}
@@ -748,7 +720,7 @@ class NativePdfPageInspectionJob:
         elapsed = round(time.perf_counter() - self.started, 6)
         complete = bool(count) and len(pages) == count
         missing = [n for n in range(1, count + 1) if n not in pages]
-        result = _assemble_native_pages(pages)
+        result = _assemble_native_pages(pages, dimension_pages)
         totals = {}
         for profile in result["page_profiles"]:
             for key, info in profile["sources"].items():

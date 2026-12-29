@@ -78,7 +78,7 @@ def group_count(boxes):
     return len(groups)
 
 
-def read_vectors(page, number, dpi, *, strokes=None, fills=None):
+def read_vectors(page, number, dpi, *, strokes=None, fills=None, capture=None):
     """Keep the original page as the lossless path source and index every path."""
     scale = dpi / 72
     a,b,c,d,e,f = page.rotation_matrix
@@ -92,7 +92,10 @@ def read_vectors(page, number, dpi, *, strokes=None, fills=None):
     def consume(path):
         nonlocal count, primitives, area, previous_fill
         items = path['items']
-        if previous_fill is not None and path['type']=='s' and previous_fill==items:
+        merged = previous_fill is not None and path['type']=='s' and previous_fill==items
+        if capture is not None:
+            capture.record(path, merged)
+        if merged:
             # get_cdrawings() list mode merges a fill followed by the same stroke.
             previous_fill = None
             return

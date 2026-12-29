@@ -16,8 +16,6 @@ def test_handoff(monkeypatch):
         calls.append((req["model"], list(fields)))
         if "sheets" in fields:
             result = {"sheets": [sheet(card())]}
-            if "dimension_unit" in fields:
-                result["dimension_unit"] = "mm"
         elif "object_hypotheses" in fields:
             result = {k: [] for k in fields}
         else:
@@ -67,9 +65,8 @@ def test_duplicate_receives_one_conditional_check(monkeypatch):
 
 
 @pytest.mark.parametrize("verify", [False, True])
-@pytest.mark.parametrize("units", [False, True])
-def test_discovery_and_verification_share_three_tasks_without_prose(verify, units):
-    prompt, schema, _ = contract(verify, units)
+def test_discovery_and_verification_share_three_tasks_without_prose(verify):
+    prompt, schema, _ = contract(verify)
     assert all(part in prompt for part in ("[B] FIND ISLANDS", "[C] DETERMINE BOUNDARIES", "[D] CLASSIFY ISLANDS"))
     assert "[F] EXCLUSIONS" in prompt and "[E] MODIFIERS" in prompt
     assert "visual_description" not in prompt + json.dumps(schema)
@@ -106,10 +103,7 @@ def test_failed_delivery_identifies_both_attempts_without_recording_the_reply(mo
     answers = iter([card(ev=["private-id"]), card(core_bbox=[0, 1, 2])])
 
     def respond(client, **req):
-        fields = req["output_config"]["format"]["schema"]["properties"]
         result = dict(sheets=[sheet(next(answers))])
-        if "dimension_unit" in fields:
-            result["dimension_unit"] = "unknown"
         return mock_response(result, req["model"])
 
     monkeypatch.setattr(aa, "get_anthropic_client", lambda: object())

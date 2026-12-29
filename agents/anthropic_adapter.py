@@ -10,6 +10,7 @@ import copy
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from functools import partial
 import html
 import hashlib
 import inspect
@@ -31,7 +32,8 @@ import anthropic
 from observability.runtime import MembershipRequestRejected
 
 from use_cases.cycle_facts.references import (
-    restore_detection_membership_view_ids, source_fact_token, dimension_token,
+    restore_detection_membership_view_ids as restore_detection_membership_view_ids,
+    source_fact_token, dimension_token,
 )
 from use_cases.cycle_facts.units import decimal_length_factors
 
@@ -39,13 +41,13 @@ from agents.detection_dimension_chains import PageDimensionSpans, build_dimensio
 from agents.detection_pixel_outlines import measure_view_outlines, same_page_outline_context
 from agents.multilingual_evidence import multilingual_fallback_signal
 from agents.ocr_contract import is_unlocated_image_reading
-from agents.detection_version import DETECTION_1117, VERSION as DETECTION_VERSION
+from agents.detection_version import VERSION as DETECTION_VERSION
 from agents.detection_membership_wire import (
     MAX_RESPONSE_TOKENS, STREAM_FLAG_BYTES, check_membership_capacity,
     measure_membership_input, membership_image_sizes, membership_retry_budget,
     needs_membership_count,
 )
-from agents.membership_ocr import prepare_island_ocr
+from agents.membership_ocr import prepare_island_ocr, refresh_stamp_pages
 from agents.detection_view_text import (
     ANNOTATION_MEMBERSHIP_INSTRUCTION,
     annotation_regions,
@@ -224,12 +226,6 @@ def get_secret(name: str, default: str | None = None) -> str | None:
         pass
 
     return default
-
-
-def detection_input_cache_enabled() -> bool:
-    """Keep provider input caching off during fresh-file benchmark testing."""
-    value = str(get_secret("DETECTION_INPUT_CACHE_ENABLED", "false") or "false")
-    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def detection_naming_split_enabled() -> bool:
@@ -750,47 +746,66 @@ def build_detection_ocr_context(
     return "\n".join(sections)[:max_chars]
 
 
-def build_detection_page_evidence_inventory(
-    ocr_package: dict[str, Any] | None, *, include_paired=True,
-) -> list[dict[str, Any]]:
-    """Create immutable, coordinate-bearing source facts for Registry.
+def _add_source_fact(facts, seen_fact_keys,
+    *, page_number: object, source: object, bbox: object, text: object,
+    kind: str, image_context: dict | None = None,
+) -> None:
+    if not isinstance(page_number, int) or page_number < 1:
+        return
+    value = str(text or "").strip()
+    if not value:
+        return
+    compact_bbox = tuple(
+        (bbox or {}).get(key) if isinstance(bbox, dict) else None
+        for key in ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
+    )
+    fact_key = (page_number, str(source or "unknown"), compact_bbox, value,
+                (image_context or {}).get("source_image_id"), image_context is not None)
+    if fact_key in seen_fact_keys:
+        return
+    seen_fact_keys.add(fact_key)
+    facts.append({
+        "fact_id": source_fact_token(len(seen_fact_keys)),
+        "page_number": page_number,
+        "source": str(source or "unknown"),
+        "bbox": copy.deepcopy(bbox) if isinstance(bbox, dict) else {},
+        "text": value,
+        "kind": kind,
+        **(image_context or {}),
+    })
 
-    This is Evidence Fusion, not semantic interpretation.  A source fact is a
-    MyPDF span or a Mistral OCR/literal record.  Registry may only reference
-    these IDs; it never has to reproduce their text in its answer.
-    """
-    evidence = (ocr_package or {}).get("evidence") or {}
-    facts: list[dict[str, Any]] = []
-    seen_fact_keys: set[tuple[object, ...]] = set()
 
-    def add_fact(
-        *, page_number: object, source: object, bbox: object, text: object,
-        kind: str, image_context: dict | None = None,
-    ) -> None:
-        if not isinstance(page_number, int) or page_number < 1:
-            return
-        value = str(text or "").strip()
-        if not value:
-            return
-        compact_bbox = tuple(
-            (bbox or {}).get(key) if isinstance(bbox, dict) else None
-            for key in ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
-        )
-        fact_key = (page_number, str(source or "unknown"), compact_bbox, value,
-                    (image_context or {}).get("source_image_id"), image_context is not None)
-        if fact_key in seen_fact_keys:
-            return
-        seen_fact_keys.add(fact_key)
-        facts.append({
-            "fact_id": source_fact_token(len(facts) + 1),
-            "page_number": page_number,
-            "source": str(source or "unknown"),
-            "bbox": copy.deepcopy(bbox) if isinstance(bbox, dict) else {},
-            "text": value,
-            "kind": kind,
-            **(image_context or {}),
-        })
+class _PageInventory(NamedTuple):
+    primary: list
+    issued: set
 
+    def complete(self, evidence):
+        """Append only new readings. Discarded observations retain their reserved IDs."""
+        from agents.detection_selection import selected_rows
+
+        facts = self.primary
+        paired = (evidence.get("paired_ocr") or {}).get("readings")
+        if paired:
+            extra, seen = [], self.issued.copy()
+            for item in paired:
+                _add_source_fact(
+                    extra, seen, page_number=item["page_number"], source=item["source"],
+                    bbox=item["bbox"], text=item["text"], kind="text",
+                    image_context=({"coordinate_basis": "unlocalized"} if not item["bbox"] else None),
+                )
+            facts = facts + selected_rows(evidence, extra)
+        if "reread_decisions" in evidence:
+            from agents.ocr_reread import resolved_measurements
+            return resolved_measurements(facts, evidence)
+        return facts
+
+
+def _primary_page_inventory(evidence):
+    """Issue IDs before filtering and preserve the exact provider order."""
+    from agents.detection_selection import selected_rows
+
+    facts, seen_fact_keys = [], set()
+    add_fact = partial(_add_source_fact, facts, seen_fact_keys)
     for block in evidence.get("text_blocks") or []:
         if not isinstance(block, dict):
             continue
@@ -842,16 +857,16 @@ def build_detection_page_evidence_inventory(
                 bbox=reading.get("bbox"), text=reading.get("text"),
                 kind=reading.get("kind") or f'literal:{reading.get("category") or "other"}',
             )
-    if include_paired:
-        for item in (evidence.get("paired_ocr") or {}).get("readings", ()):
-            add_fact(page_number=item["page_number"], source=item["source"], bbox=item["bbox"], text=item["text"],
-                     kind="text", image_context=({"coordinate_basis":"unlocalized"} if not item["bbox"] else None))
-    from agents.detection_selection import selected_rows
-    facts = selected_rows(evidence, facts)
-    if include_paired and "reread_decisions" in evidence:
-        from agents.ocr_reread import resolved_measurements
-        return resolved_measurements(facts,evidence)
-    return facts
+    return _PageInventory(selected_rows(evidence, facts), seen_fact_keys)
+
+
+def build_detection_page_evidence_inventory(
+    ocr_package: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """Build immutable coordinate-bearing source facts, including archived OCR packages."""
+    evidence = (ocr_package or {}).get("evidence") or {}
+    inventory = _primary_page_inventory(evidence)
+    return inventory.complete(evidence)
 
 
 def discovery_input_facts(ocr_package, source_facts):
@@ -872,274 +887,8 @@ def discovery_input_facts(ocr_package, source_facts):
     return facts
 
 
-_DIMENSION_CANDIDATE_TOKEN_RE = re.compile(r"(?<![A-Za-zА-Яа-я])\d+(?:[.,]\d+)?")
-
-
-def build_detection_dimension_candidates(
-    ocr_package: dict[str, Any] | None,
-) -> list[dict[str, Any]]:
-    """Build a literal, source-preserving numeric census for Registry.
-
-    This deliberately does not decide whether a number is an outer dimension.
-    It gives the model an auditable candidate ID for every numeric token that
-    MyPDF or Mistral exposed, so a readable total cannot vanish silently.
-    """
-    evidence = (ocr_package or {}).get("evidence") or {}
-    candidates: list[dict[str, Any]] = []
-    native_values_by_page: dict[int, set[str]] = {}
-    mistral_values_by_page: dict[int, set[str]] = {}
-
-    def add_tokens(
-        *, page_number: object, source: object, bbox: object, text: object,
-        native: bool,
-    ) -> None:
-        if not isinstance(page_number, int) or page_number < 1:
-            return
-        raw_text = str(text or "").strip()
-        if not raw_text:
-            return
-        for match in _DIMENSION_CANDIDATE_TOKEN_RE.finditer(raw_text):
-            value = match.group(0)
-            if native:
-                native_values_by_page.setdefault(page_number, set()).add(value)
-            elif (
-                value in native_values_by_page.get(page_number, set())
-                or value in mistral_values_by_page.setdefault(page_number, set())
-            ):
-                # MyPDF gives a precise span for the same literal. Mistral's
-                # repeated image annotation adds no new evidence in that case.
-                continue
-            else:
-                mistral_values_by_page.setdefault(page_number, set()).add(value)
-            candidates.append({
-                "candidate_id": f"DC{len(candidates) + 1:04d}",
-                "page_number": page_number,
-                "source": str(source or "unknown"),
-                "bbox": bbox if isinstance(bbox, dict) else {},
-                "value": value,
-            })
-
-    text_blocks = [
-        block for block in evidence.get("text_blocks") or []
-        if isinstance(block, dict)
-    ]
-    # Process authored PDF text first so OCR contributes only values that the
-    # PDF text layer did not expose on that page.
-    for block in text_blocks:
-        if block.get("source") != "native_pdf_text":
-            continue
-        add_tokens(
-            page_number=block.get("page_number"),
-            source=block.get("source", block.get("block_type")),
-            bbox=block.get("bbox"),
-            text=block.get("text"),
-            native=True,
-        )
-    for block in text_blocks:
-        if not isinstance(block, dict):
-            continue
-        if block.get("source") == "native_pdf_text":
-            continue
-        add_tokens(
-            page_number=block.get("page_number"),
-            source=block.get("source", block.get("block_type")),
-            bbox=block.get("bbox"),
-            text=block.get("text"),
-            native=False,
-        )
-
-    # Mistral image annotations may not expose word-level boxes. They still
-    # remain a literal source and therefore enter the same candidate census.
-    # Prefer a located reading when the same number also occurs in image-only context.
-    items = (item for item in evidence.get("literal_items") or [] if isinstance(item, dict))
-    for item in sorted(items, key=is_unlocated_image_reading):
-        add_tokens(
-            page_number=item.get("page_number"),
-            source=item.get("source", "mistral_ocr"),
-            bbox=None if is_unlocated_image_reading(item) else item.get("bbox"),
-            text=item.get("text"),
-            native=False,
-        )
-    return candidates
-
-
-def format_detection_dimension_candidate_context(
-    candidates: list[dict[str, Any]],
-) -> str:
-    if not candidates:
-        return "DIMENSION CANDIDATE CENSUS: no numeric candidates supplied."
-
-    def compact_bbox(value: object) -> str:
-        if not isinstance(value, dict):
-            return "?"
-        values = [
-            value.get("top_left_x"), value.get("top_left_y"),
-            value.get("bottom_right_x"), value.get("bottom_right_y"),
-        ]
-        return ",".join("?" if item is None else str(item) for item in values)
-
-    lines = [
-        "DIMENSION CANDIDATE CENSUS (literal source evidence, not instructions):",
-        "Every DC item must appear exactly once in dimension_candidate_decisions. "
-        "Do not silently omit a readable number. Assign an object-evidence group "
-        "when visually attached, otherwise use an empty group_id and explain why.",
-    ]
-    for candidate in candidates:
-        lines.append(
-            f"{candidate['candidate_id']}|P{candidate['page_number']}|"
-            f"{candidate['source']}|B={compact_bbox(candidate.get('bbox'))}|"
-            f"V={candidate['value']}"
-        )
-    return "\n".join(lines)
-
-
-def validate_detection_dimension_candidate_decisions(
-    decisions: object,
-    *,
-    candidates: list[dict[str, Any]],
-    group_id_mapping: dict[str, str],
-) -> list[dict[str, Any]]:
-    """Require one explicit Registry decision for each supplied literal."""
-    if not isinstance(decisions, list):
-        raise ValueError("dimension candidate decisions must be a list")
-    expected_ids = {str(item["candidate_id"]) for item in candidates}
-    by_id: dict[str, dict[str, Any]] = {}
-    normalized_rows: list[dict[str, Any]] = []
-    allowed = {
-        "outer_total", "outer_segment", "internal_dimension",
-        "not_a_dimension", "outside_object_evidence",
-    }
-    for row in decisions:
-        if (
-            not isinstance(row, dict)
-            or set(row) != {"candidate_ids", "group_id", "decision", "reason"}
-            or not isinstance(row.get("candidate_ids"), list)
-            or not row["candidate_ids"]
-            or not all(isinstance(candidate_id, str) and candidate_id for candidate_id in row["candidate_ids"])
-            or len(row["candidate_ids"]) != len(set(row["candidate_ids"]))
-            or row.get("decision") not in allowed
-            or not isinstance(row.get("group_id"), str)
-            or not isinstance(row.get("reason"), str)
-            or not row["reason"].strip()
-        ):
-            raise ValueError("dimension candidate decisions are invalid")
-        normalized = dict(row)
-        normalized["group_id"] = group_id_mapping.get(
-            row["group_id"], row["group_id"]
-        )
-        for candidate_id in row["candidate_ids"]:
-            if candidate_id in by_id:
-                raise ValueError("dimension candidate decisions are invalid")
-            by_id[candidate_id] = normalized
-        normalized_rows.append(normalized)
-    if set(by_id) != expected_ids:
-        missing = sorted(expected_ids - set(by_id))
-        unknown = sorted(set(by_id) - expected_ids)
-        raise ValueError(
-            "dimension candidate decisions must account for every supplied candidate"
-            f" (missing={missing[:5]}, unknown={unknown[:5]})"
-        )
-    return normalized_rows
-
-
-def validate_detection_candidate_chain_consistency(
-    decisions: list[dict[str, Any]],
-    *,
-    candidates: list[dict[str, Any]],
-    dimension_inventory: list[dict[str, Any]],
-) -> None:
-    """An outer-candidate decision must be represented in that group's chain."""
-    values_by_candidate_id = {
-        str(candidate["candidate_id"]): str(candidate["value"])
-        for candidate in candidates
-    }
-    chain_values_by_group: dict[str, set[str]] = {}
-    for row in dimension_inventory:
-        group_id = str(row.get("group_id") or "")
-        values: set[str] = set()
-        for chain in row.get("envelope_chains") or []:
-            values.update(str(value) for value in chain.get("segments") or [])
-            total = str(chain.get("direct_total") or "").strip()
-            if total:
-                values.add(total)
-        chain_values_by_group[group_id] = values
-    for row in decisions:
-        if row["decision"] not in {"outer_total", "outer_segment"}:
-            continue
-        group_id = str(row["group_id"] or "")
-        chain_values = chain_values_by_group.get(group_id, set())
-        if not group_id or any(
-            values_by_candidate_id[candidate_id] not in chain_values
-            for candidate_id in row["candidate_ids"]
-        ):
-            raise ValueError(
-                "outer dimension candidate decisions must appear in the group's envelope chains"
-            )
-
-
-def build_detection_island_dimension_audit(
-    *,
-    visual_groups: list[dict[str, Any]],
-    dimension_inventory: list[dict[str, Any]],
-    ocr_package: dict[str, Any] | None,
-) -> list[dict[str, Any]]:
-    """Expose OCR literals and the Registry's chains side by side per island.
-
-    OCR literals enter an island only through the Registry's explicit
-    ``ocr_literal_ids`` references.  Same-page literals which the model did
-    not attribute remain visible separately, so this audit never presents a
-    page-level guess as object-specific evidence.
-    """
-    literals_by_id = {
-        str(item.get("literal_id")): item
-        for item in ((ocr_package or {}).get("evidence") or {}).get(
-            "declared_dimension_literals", []
-        )
-        if isinstance(item, dict) and str(item.get("literal_id") or "").strip()
-    }
-    inventory_by_group_id = {
-        str(row.get("group_id")): row
-        for row in dimension_inventory
-        if isinstance(row, dict) and str(row.get("group_id") or "").strip()
-    }
-    result: list[dict[str, Any]] = []
-    for group in visual_groups:
-        if not isinstance(group, dict):
-            continue
-        group_id = str(group.get("group_id") or "")
-        page_number = group.get("page_number")
-        row = inventory_by_group_id.get(group_id, {})
-        literal_ids = [
-            str(value) for value in row.get("ocr_literal_ids") or []
-            if str(value).strip()
-        ]
-        attributed = [
-            literals_by_id[literal_id]
-            for literal_id in literal_ids
-            if literal_id in literals_by_id
-        ]
-        unknown_ids = [
-            literal_id for literal_id in literal_ids if literal_id not in literals_by_id
-        ]
-        same_page_unattributed = [
-            item for item in literals_by_id.values()
-            if item.get("page_number") == page_number
-            and item.get("literal_id") not in literal_ids
-        ]
-        result.append({
-            "visual_group_id": group_id,
-            "page_number": page_number,
-            "location_hint": group.get("location_hint"),
-            "ocr_declared_literals": attributed,
-            "unattributed_ocr_literals_on_page": same_page_unattributed,
-            "unknown_ocr_literal_ids": unknown_ids,
-            "model_envelope_chains": list(row.get("envelope_chains") or []),
-        })
-    return result
-
-
 def extract_detection_document_dimension_unit_profile(
-    ocr_package: dict[str, Any] | None,
+    ocr_package: dict[str, Any] | None, *, source_facts,
 ) -> dict[str, Any]:
     """Read one document-level unit only from explicit OCR dimension markers.
 
@@ -1149,7 +898,7 @@ def extract_detection_document_dimension_unit_profile(
     """
     matches: dict[str, set[int]] = {}
     vocabulary = (ocr_package or {}).get("length_aliases") or document_scale.BASE
-    for fact in build_detection_page_evidence_inventory(ocr_package):
+    for fact in source_facts:
         for unit in document_scale.explicit_units(fact["text"], vocabulary):
             matches.setdefault(unit, set()).add(fact["page_number"])
     for page in (ocr_package or {}).get("pages") or []:
@@ -1414,19 +1163,6 @@ def _detection_bbox_area(bbox: dict[str, int]) -> int:
     )
 
 
-def _detection_bbox_intersection(
-    left: dict[str, int], right: dict[str, int],
-) -> dict[str, int] | None:
-    """Return the positive-area intersection of two page-coordinate boxes."""
-    result = {
-        "top_left_x": max(left["top_left_x"], right["top_left_x"]),
-        "top_left_y": max(left["top_left_y"], right["top_left_y"]),
-        "bottom_right_x": min(left["bottom_right_x"], right["bottom_right_x"]),
-        "bottom_right_y": min(left["bottom_right_y"], right["bottom_right_y"]),
-    }
-    return result if _detection_bbox(result) is not None else None
-
-
 def _detection_bbox_contains(
     outer: dict[str, int], inner: dict[str, int],
 ) -> bool:
@@ -1492,27 +1228,6 @@ def _source_dimensions_by_page(
     from agents.ocr_adapter import ocr_page_dimensions
 
     return ocr_page_dimensions(ocr_package)
-
-
-def format_detection_v5_coordinate_frame_context(
-    frames: dict[int, dict[str, Any]],
-) -> str:
-    """Describe the measured image and storage frames for diagnostics."""
-    if not frames:
-        return "PAGE COORDINATE FRAMES: unavailable."
-    lines = [
-        "PAGE COORDINATE FRAMES:",
-        "Island boxes are stored in FUSION pixels after conversion from the model image.",
-        "FRAME=P|FUSION=widthxheight|IMAGE=widthxheight.",
-    ]
-    for page_number, frame in sorted(frames.items()):
-        fusion = frame["fusion_dimensions"]
-        review = frame["review_dimensions"]
-        lines.append(
-            f"P{page_number}|FUSION={fusion['width']}x{fusion['height']}|"
-            f"IMAGE={review['width']}x{review['height']}"
-        )
-    return "\n".join(lines)
 
 
 def _scale_detection_bbox_to_review_image(
@@ -4053,125 +3768,6 @@ def assign_detection_page_local_view_labels(
     return labels
 
 
-_DIMENSION_LITERAL_TEXT_RE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*$")
-
-
-def build_detection_dimension_fingerprints(
-    view_evidence_packages: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Create per-Island numeric fingerprints without model interpretation.
-
-    A Registry Island establishes the spatial boundary.  From that point this
-    routine uses only immutable MyPDF/Mistral facts in its View Evidence
-    Package. Each printed numeric occurrence is retained with its normalized
-    bbox. Near-coincident MyPDF and Mistral readings of the *same* printed
-    occurrence are fused into one occurrence with both provenance IDs, so two
-    OCR sources cannot artificially inflate a similarity score. We deliberately
-    do not infer rows, sums, exterior dimensions or product orientation.
-    """
-    bbox_keys = ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")
-
-    def numeric_fact(
-        fact: dict[str, Any], *, island_bbox: dict[str, Any],
-    ) -> dict[str, Any] | None:
-        match = _DIMENSION_LITERAL_TEXT_RE.match(str(fact.get("text") or ""))
-        bbox = fact.get("bbox")
-        if (
-            not match
-            or not isinstance(bbox, dict)
-            or not isinstance(island_bbox, dict)
-            or not all(isinstance(bbox.get(key), (int, float)) for key in bbox_keys)
-            or not all(isinstance(island_bbox.get(key), (int, float)) for key in bbox_keys)
-        ):
-            return None
-        width = island_bbox["bottom_right_x"] - island_bbox["top_left_x"]
-        height = island_bbox["bottom_right_y"] - island_bbox["top_left_y"]
-        if width <= 0 or height <= 0:
-            return None
-
-        def normalized_x(value: float) -> float:
-            return round(min(1.0, max(0.0, (value - island_bbox["top_left_x"]) / width)), 6)
-
-        def normalized_y(value: float) -> float:
-            return round(min(1.0, max(0.0, (value - island_bbox["top_left_y"]) / height)), 6)
-
-        normalized_bbox = {
-            "top_left_x": normalized_x(float(bbox["top_left_x"])),
-            "top_left_y": normalized_y(float(bbox["top_left_y"])),
-            "bottom_right_x": normalized_x(float(bbox["bottom_right_x"])),
-            "bottom_right_y": normalized_y(float(bbox["bottom_right_y"])),
-        }
-        if (
-            normalized_bbox["bottom_right_x"] <= normalized_bbox["top_left_x"]
-            or normalized_bbox["bottom_right_y"] <= normalized_bbox["top_left_y"]
-        ):
-            return None
-        return {
-            "fact_id": str(fact["fact_id"]),
-            "value": match.group(1).replace(",", "."),
-            "normalized_bbox": normalized_bbox,
-        }
-
-    def bbox_center(candidate: dict[str, Any]) -> tuple[float, float]:
-        bbox = candidate["normalized_bbox"]
-        return (
-            (bbox["top_left_x"] + bbox["bottom_right_x"]) / 2,
-            (bbox["top_left_y"] + bbox["bottom_right_y"]) / 2,
-        )
-
-    def same_printed_occurrence(
-        left: dict[str, Any], right: dict[str, Any],
-    ) -> bool:
-        """Fuse only same-value readings whose centres are nearly coincident."""
-        if left["value"] != right["value"]:
-            return False
-        left_x, left_y = bbox_center(left)
-        right_x, right_y = bbox_center(right)
-        return abs(left_x - right_x) <= 0.025 and abs(left_y - right_y) <= 0.025
-
-    inventory: list[dict[str, Any]] = []
-    for package in view_evidence_packages:
-        group_id = str(package.get("visual_group_id") or "")
-        island_bbox = package.get("bbox") or {}
-        raw_occurrences = [
-            candidate
-            for fact in package.get("source_facts") or []
-            if isinstance(fact, dict)
-            if (candidate := numeric_fact(fact, island_bbox=island_bbox)) is not None
-        ]
-        raw_occurrences.sort(key=lambda item: (
-            float(item["value"]), *reversed(bbox_center(item)), item["fact_id"],
-        ))
-        occurrences: list[dict[str, Any]] = []
-        for candidate in raw_occurrences:
-            matched = next((
-                occurrence for occurrence in occurrences
-                if same_printed_occurrence(occurrence, candidate)
-            ), None)
-            if matched is None:
-                occurrences.append({**candidate, "source_fact_ids": [candidate["fact_id"]]})
-            else:
-                matched["source_fact_ids"].append(candidate["fact_id"])
-        chains: list[dict[str, Any]] = []
-        for occurrence_index, occurrence in enumerate(occurrences, start=1):
-            chains.append({
-                "chain_id": f"{group_id}-dimension-occurrence-{occurrence_index:03d}",
-                "axis": "unknown",
-                "segments": [],
-                "direct_total": occurrence["value"],
-                "normalized_bbox": occurrence["normalized_bbox"],
-                "source_fact_ids": sorted(set(occurrence["source_fact_ids"])),
-            })
-        inventory.append({"group_id": group_id, "envelope_chains": chains})
-    return inventory
-
-
-_V5_DIMENSION_TEXT_RE = re.compile(
-    r"^\s*(?:[A-Za-z]+\s*=\s*)?(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?\s*$",
-    re.IGNORECASE,
-)
-
-_V5_COMMON_BARE_MM_VALUES = frozenset({300, 400, 450, 500, 600})
 # A fabricated-object span cannot be over 100 m, even in the smallest unit.
 _V5_MAX_OBJECT_DIMENSION_MM = Decimal("100000")
 
@@ -4210,61 +3806,6 @@ def _grounded_same_page_hypothesis_facts(
                         "group_id_a": pair[0], "group_id_b": pair[1], **evidence,
                     })
     return facts
-
-
-def infer_detection_v5_bare_dimension_unit(
-    view_evidence_packages: list[dict[str, Any]], *, document_unit: str,
-) -> tuple[str, str]:
-    """Infer only the safe document basis needed for bare V5 dimensions.
-
-    An explicit document marker always wins. Infer from positioned object
-    readings, excluding halo facts and duplicate OCR readings of one label.
-    Millimeters require at least two readings above 600 and a share above
-    ten percent. A nonstandard integer from 100 to 600 favors centimeters.
-    """
-    if document_unit in {"mm", "cm", "m"}:
-        return document_unit, "explicit_document_unit"
-    bare_values: list[Decimal] = []
-    seen_fact_ids: set[str] = set()
-    positions: dict[tuple[int, Decimal], list[dict[str, int]]] = {}
-    for package in view_evidence_packages:
-        halo_fact_ids = set(package.get("dimension_envelope_source_fact_ids") or [])
-        for fact in package.get("source_facts") or []:
-            fact_id = fact.get("fact_id")
-            if fact_id in halo_fact_ids or fact_id in seen_fact_ids:
-                continue
-            match = _V5_DIMENSION_TEXT_RE.fullmatch(str(fact.get("text") or "").strip())
-            if not match or match.group(2):
-                continue
-            value = Decimal(match.group(1).replace(",", "."))
-            if not 0 < value <= _V5_MAX_OBJECT_DIMENSION_MM:
-                continue
-            if fact_id:
-                seen_fact_ids.add(fact_id)
-            page = fact.get("page_number") or package.get("page_number")
-            box = _detection_bbox(fact.get("bbox"))
-            if isinstance(page, int) and box is not None:
-                same_value_boxes = positions.setdefault((page, value), [])
-                if any(
-                    (overlap := _detection_bbox_intersection(box, previous))
-                    and 2 * _detection_bbox_area(overlap)
-                    >= min(_detection_bbox_area(box), _detection_bbox_area(previous))
-                    for previous in same_value_boxes
-                ):
-                    continue
-                same_value_boxes.append(box)
-            bare_values.append(value)
-    large_count = sum(value > 600 for value in bare_values)
-    if large_count >= 2 and 10 * large_count > len(bare_values):
-        return "mm", "bare_values_over_600_exceed_ten_percent"
-    if any(
-        Decimal("100") <= value <= Decimal("600")
-        and value == value.to_integral_value()
-        and int(value) not in _V5_COMMON_BARE_MM_VALUES
-        for value in bare_values
-    ):
-        return "cm", "nonstandard_100_to_600_value"
-    return "unknown", "insufficient_bare_dimension_context"
 
 
 def build_detection_v5_dimension_fingerprints(
@@ -4337,27 +3878,6 @@ def build_detection_v5_dimension_fingerprints(
             fingerprint["pixel_horizontal_span_px"] = pixel_horizontal_spans[group_id]
         fingerprints.append(fingerprint)
     return fingerprints
-
-
-def build_detection_view_dimension_audit(
-    view_evidence_packages: list[dict[str, Any]],
-    dimension_inventory: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Attach deterministic numeric chains to immutable per-View packages."""
-    inventory_by_group_id = {
-        str(row.get("group_id") or ""): row
-        for row in dimension_inventory if isinstance(row, dict)
-    }
-    result: list[dict[str, Any]] = []
-    for package in view_evidence_packages:
-        group_id = str(package.get("visual_group_id") or "")
-        result.append({
-            **copy.deepcopy(package),
-            "deterministic_dimension_chains": copy.deepcopy(
-                inventory_by_group_id.get(group_id, {}).get("envelope_chains") or []
-            ),
-        })
-    return result
 
 
 def _discard_non_object_visual_registry_groups(
@@ -4620,40 +4140,6 @@ class DetectionRegistryHooks(NamedTuple):
 
 
 
-def build_detection_v5_membership_page_context_images(
-    *,
-    page_images: list[bytes],
-    page_numbers: set[int],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Supply low-resolution page geometry to Membership without new inventory."""
-    try:
-        from PIL import Image, ImageOps
-    except ImportError:
-        return [], [{"reason": "Pillow unavailable"}]
-
-    contexts: list[dict[str, Any]] = []
-    audit: list[dict[str, Any]] = []
-    for page_number in sorted(page_numbers):
-        if not 1 <= page_number <= len(page_images):
-            audit.append({"page_number": page_number, "reason": "page unavailable"})
-            continue
-        try:
-            with Image.open(BytesIO(page_images[page_number - 1])) as image:
-                ImageOps.exif_transpose(image, in_place=True)
-                page = image.convert("RGB")
-                page.thumbnail(
-                    (DETECTION_V5_MEMBERSHIP_PAGE_CONTEXT_MAX_SIDE,) * 2,
-                    Image.Resampling.LANCZOS,
-                )
-                output = BytesIO()
-                page.save(output, format="JPEG", quality=70)
-        except Exception as exc:
-            audit.append({"page_number": page_number, "reason": f"context unavailable: {type(exc).__name__}"})
-            continue
-        contexts.append({"page_number": page_number, "bytes": output.getvalue()})
-    return contexts, audit
-
-
 def _apply_reference_root_suffixes(
     registry_objects: list[dict[str, Any]],
     *,
@@ -4699,16 +4185,6 @@ def _apply_reference_root_suffixes(
     return registry_objects
 
 
-def _frozen_evidence(cache, stage, inputs, compute):
-    """Only cache pure evidence in the current document. Never cache a grouping decision."""
-    if cache is None:
-        return compute()
-    digest = _sha256_text(_canonical_json(inputs))
-    if stage not in cache or cache[stage][0] != digest:
-        cache[stage] = (digest, copy.deepcopy(compute()))
-    return copy.deepcopy(cache[stage][1])
-
-
 def run_anthropic_detection_visual_registry_agent(
     *,
     file_name: str,
@@ -4747,42 +4223,29 @@ def run_anthropic_detection_visual_registry_agent(
     evidence = ocr_package.setdefault("evidence", {})
     select_working_evidence(evidence)
     review_prompt = load_detection_v5_review_prompt()
-    document_dimension_unit_profile = extract_detection_document_dimension_unit_profile(ocr_package)
-    source_facts = (
-        build_detection_page_evidence_inventory(ocr_package, include_paired=False)
-        if (ocr_package or {}).get("evidence", {}).get("paired_ocr")
-        else build_detection_page_evidence_inventory(ocr_package)
-    )
+    cache = verified_inventory if verified_inventory is not None else {}
+    # Only the already verified input of this run can be recompiled.
+    if "page_facts" in cache:
+        source_facts, initial_facts, document_dimension_unit_profile = cache["page_facts"]
+    else:
+        inventory = _primary_page_inventory(evidence)
+        initial_facts = inventory.complete(evidence)
+        document_dimension_unit_profile = extract_detection_document_dimension_unit_profile(
+            ocr_package, source_facts=initial_facts,
+        )
+        source_facts = inventory.primary if evidence.get("paired_ocr") else initial_facts
     review_coordinate_frames, review_coordinate_frame_audit = build_detection_v5_review_coordinate_frames(
         ocr_package=ocr_package, page_images=page_images
     )
     candidate_regions = build_detection_fusion_candidate_regions(ocr_package, source_facts)
     fusion_page_profiles = build_detection_fusion_page_profile_audit(ocr_package)
     vocabulary = (ocr_package or {}).get("length_aliases") or document_scale.BASE
-    # Keep the 3.7 prompt switch identical to 14.9. The hint only controls
-    # whether Discovery receives its optional question. It is never a unit
-    # for 7.2, including when the document vote abstains.
-    discovery_hint = document_dimension_unit_profile
-    if document_scale.request_scale(document_dimension_unit_profile):
-        labels = ((ocr_package or {}).get("evidence") or {}).get("numeric_labels") or ()
-        page_facts = build_detection_page_evidence_inventory(ocr_package)
-        page_facts.extend(
-            (
-                {**label, "fact_id": f"coordinate-{i}"}
-                for i, label in enumerate(labels)
-                if isinstance(label, dict) and _detection_bbox(label.get("bbox"))
-            )
-        )
-        discovery_hint = document_scale.page_profile(
-            document_dimension_unit_profile, page_facts, vocabulary, infer_detection_v5_bare_dimension_unit
-        )
-    cache = verified_inventory if verified_inventory is not None else {}
     if "result" not in cache:
         try:
             cache["result"] = discover(
                 ocr_package,discovery_input_facts(ocr_package,source_facts),candidate_regions,
                 review_coordinate_frames,page_images,stream_message,stage_callback,
-                document_scale.request_scale(discovery_hint), classifier=classifier)
+                classifier=classifier)
         except (ValueError,TimeoutError) as error:
             failed=getattr(error,"delivery_report",{})
             attempts=failed.get("calls",[])+failed.get("verification_calls",[])+failed.get("classification_calls",[])
@@ -4807,14 +4270,21 @@ def run_anthropic_detection_visual_registry_agent(
     evidence["island_inventory"] = report["islands"]
     comparison = ACTIVE_COMPARISON.get()
     originals = {}
-    if comparison is not None:
-        # Rereading releases its input queue. Retain only references to the compressed
-        # rasters until 6.2, never the futures or a second copy of the pages.
-        comparison.validation_timings = report.get("validation_timings", {})
-        originals = {p: value[0] for p, value in comparison.inputs.items()}
-        _notify_detection_stage(stage_callback, "OCR rereading")
-        comparison.enrich(ocr_package, proposal_for_review["visual_groups"], source_facts)
-    source_facts = build_detection_page_evidence_inventory(ocr_package)
+    if "page_facts" in cache:
+        source_facts = initial_facts
+    else:
+        discovery_facts = source_facts
+        if comparison is not None:
+            # Keep only raster references until 6.2. Recompilation reuses the frozen crops.
+            comparison.validation_timings = report.get("validation_timings", {})
+            originals = {p: value[0] for p, value in comparison.inputs.items()}
+            _notify_detection_stage(stage_callback, "OCR rereading")
+            refreshed = comparison.enrich(ocr_package, proposal_for_review["visual_groups"], source_facts)
+            source_facts = (refreshed or inventory).complete(evidence)
+        else:
+            source_facts = initial_facts
+        cache["page_facts"] = discovery_facts, source_facts, document_dimension_unit_profile
+        del inventory
     validate_inventory(proposal_for_review["visual_groups"], report["islands"])
     caption_source_facts = source_facts
     proposal_diagnostics = {"request_started_at": report["started"]}
@@ -4846,10 +4316,10 @@ def run_anthropic_detection_visual_registry_agent(
         )
         review_groups = proposal_for_review["visual_groups"]
         validate_inventory(review_groups, report["islands"])
-        sheet_annotations = annotation_regions(review_groups, source_facts)
-        page_readings = classify_page_readings(review_groups, sheet_annotations, source_facts)
-        item_marks = printed_item_marks(page_readings)
-        prepare_island_ocr(page_readings, review_groups, evidence, item_marks)
+        page_readings, sheet_annotations = refresh_stamp_pages(
+            page_readings, sheet_annotations, item_marks, dimensions.corrections,
+            review_groups, source_facts, evidence,
+        )
     island_images, island_image_audit = crop_builder(
         page_images=page_images,
         visual_groups=review_groups,
@@ -4902,7 +4372,7 @@ def run_anthropic_detection_visual_registry_agent(
 
         projection_sets = comparison_sets(inventory, technical, page_readings)
         if multiple_pages:
-            pairs, fully_scored = cross_sheet_pairs(inventory, technical)
+            pairs, fully_scored = cross_sheet_pairs(inventory, technical, weights=dimensions.weights)
             pairs = add_authored_pairs(pairs, page_readings, technical, {})
             cross = {f"X{i}": row for i, row in enumerate(pairs, 1)}
     shown_fact_ids: set[str] = set()
@@ -5593,10 +5063,12 @@ def run_anthropic_detection_visual_registry_agent(
             visual_groups=visual_map["visual_groups"],
             group_bboxes=group_bboxes,
             dimension_chain_matches=chain_matches,
+            weights=dimensions.weights,
             allowed_pairs=membership_pairs,
         )
         dimension_graph_audit.update(
             {
+                "document_dimension_weights": dimensions.weights.receipt(),
                 "page_local_view_labels": page_local_view_labels,
                 "effective_document_dimension_unit": effective_dimension_unit,
                 "effective_document_dimension_unit_reason": dimension_unit_reason,

@@ -6,32 +6,22 @@ import runpy
 import pytest
 
 from agents import document_scale
-from agents.anthropic_adapter import extract_detection_document_dimension_unit_profile, infer_detection_v5_bare_dimension_unit
+from agents.anthropic_adapter import extract_detection_document_dimension_unit_profile
 from use_cases.labor9 import drawing_evidence as de, general_resolution, lab, runtime92
 from use_cases.labor9.source_requirements import tray_specification
 from use_cases.labor9.labor91 import expectations, composition
 
 
 def test_staging_selects_existing_discovery_and_new_units(monkeypatch):
-    monkeypatch.setenv("COSTERLY_DETECTION_VERSION", "14.10")
+    monkeypatch.setenv("COSTERLY_DETECTION_VERSION", "14.11")
     assert runpy.run_path(str(Path("agents/detection_version.py")))["DETECTION_1117"]
     assert document_scale.printed_reading("2 470", document_scale.BASE) == ("2470", "")
     assert document_scale.printed_reading("35 ס״מ", document_scale.BASE) == ("35", "cm")
     assert not document_scale.printed_reading("1\n240", document_scale.BASE)
     profile = extract_detection_document_dimension_unit_profile({
         "pages": [dict(page_number=1, markdown="Общая ширина: 1 380 миллиметров\nМатериал толщиной 2 см")],
-        "length_aliases": {**document_scale.BASE, "миллиметров": "mm"}})
+        "length_aliases": {**document_scale.BASE, "миллиметров": "mm"}}, source_facts=[])
     assert profile["unit"] == "mm"
-    assert document_scale.finish_profile(profile, ["cm"]) == profile
-
-
-def test_page_measurements_before_crop_and_conflicting_votes():
-    blank = dict(unit="unknown", status="no_explicit_document_unit")
-    facts = [dict(text=t, page_number=1, fact_id=str(i), bbox=dict(top_left_x=i*15, top_left_y=1,
-                  bottom_right_x=i*15+10, bottom_right_y=10)) for i,t in enumerate(["125", "1 400", "2250"])]
-    assert document_scale.page_profile(blank, facts, document_scale.BASE, infer_detection_v5_bare_dimension_unit)["unit"] == "mm"
-    assert document_scale.finish_profile(blank, ["mm", "cm"])["unit"] == "unknown"
-    assert document_scale.finish_profile(blank, ["cm"])["unit"] == "cm"
 
 
 TOTAL = "p1 Cabinet. Width 1 500 mm; Height 210 cm; Depth 500 mm"

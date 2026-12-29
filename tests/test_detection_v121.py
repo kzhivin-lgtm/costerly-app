@@ -1,23 +1,5 @@
-from agents import anthropic_adapter as adapter
 from agents.detection_local_context import local_lines
 from agents.detection_membership_coverage import recovery_plan
-
-
-def test_frozen_stage_is_local_and_isolated():
-    cache, calls = {}, []
-
-    def run(value, store=cache):
-        def compute():
-            calls.append(value)
-            return [value]
-        return adapter._frozen_evidence(store, "test", value, compute)
-
-    run(1).append(2)
-    assert run(1) == [1]
-    assert run(2) == [2]
-    assert run(2, {}) == [2]
-    assert run(2, None) == [2]
-    assert calls == [1, 2, 2, 2]
 
 
 def test_isolated_uncertain_view_can_extend_but_not_connect_owners():

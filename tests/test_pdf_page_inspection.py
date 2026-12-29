@@ -158,7 +158,7 @@ assert result['worker_telemetry']['worker_exit_code'] == 0
     subprocess.run([sys.executable, "-c", control], input=_sample_pdf(), check=True, timeout=10)
 
 
-def _start_worker_with_stall(monkeypatch, setup):
+def _start_worker_with_stall(monkeypatch, setup, *, ocr_marks=False):
     worker = """
 from multiprocessing.connection import Connection
 import sys
@@ -177,7 +177,7 @@ pdf_page_inspection._isolated_native_page_inspection_worker(
         return popen([command[0], "-c", worker, *command[2:]], **options)
 
     monkeypatch.setattr(pdf_page_inspection.subprocess, "Popen", launch)
-    return pdf_page_inspection.start_native_pdf_pages_isolated(_sample_pdf(), dpi=200)
+    return pdf_page_inspection.start_native_pdf_pages_isolated(_sample_pdf(), dpi=200, ocr_marks=ocr_marks)
 
 
 def test_native_inspection_timeout_retains_the_page_and_source_in_progress(monkeypatch):

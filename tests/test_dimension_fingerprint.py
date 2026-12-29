@@ -280,3 +280,116 @@ def test_vector_binding_records_the_interval_only_when_present():
     )
     assert inv.ledger["SF00001"]["span"]["kind"] == "tick"
     assert "span" not in candidate([reading(1, "900")]).ledger["SF00001"]
+
+
+def test_document_counts_bare_context_without_giving_it_an_owner():
+    rows = [
+        reading(1, "≈18"),
+        reading(2, "18", source="second"),
+        reading(3, "6300", 120),
+        reading(4, "18", 50, ids=(), y=510),
+        reading(5, "6300", 120, ids=(), y=510),
+        reading(6, "6300", 220, ids=(), y=510),
+        reading(7, "220", 340, ids=(), y=510),
+        reading(8, "221", 340, ids=(), y=510, source="second"),
+    ]
+    item = candidate(rows, groups=[group(box=rectangle((0, 0, 400, 300)))])
+    assert set(item.ledger) == {"SF00001", "SF00002", "SF00003"}
+    assert item.weights.frequency == {18: 2, 6300: 3}
+    assert item.weights.total == 5
+    assert item.weights.audit["disputed_positions"] == 1
+    assert item.weights.pair(18, 18) > item.weights.pair(6300, 6300)
+    assert item.weights.pair(18, 6300) == item.weights.weight[6300]
+    assert item.weights.pair(18, 220) == 0
+    assert (
+        candidate(rows[::-1], groups=[group(box=rectangle((0, 0, 400, 300)))]).weights
+        == item.weights
+    )
+
+
+def test_rare_small_length_outranks_a_large_common_one_in_both_consumers(monkeypatch):
+    from agents import detection_cross_sheet as cross
+    from agents.schemas.detection_registry_schema import (
+        compile_detection_v5_dimension_graph,
+    )
+
+    rows = [
+        reading(
+            i + 1,
+            "6300" if i >= 2 else "18",
+            x=20 + (i % 10) * 80,
+            y=20 + (i // 10) * 80,
+        )
+        for i in range(50)
+    ]
+    weights = candidate(rows).weights
+    assert weights.frequency == {18: 2, 6300: 48}
+    inventory = [
+        {
+            "group_id": g,
+            "occurrences": [
+                {
+                    "occurrence_id": g + str(n),
+                    "value_mm": str(n),
+                    "source_fact_ids": [g + str(n)],
+                }
+                for n in (18, 6300)
+            ],
+        }
+        for g in ("a", "b")
+    ]
+    groups = [{"group_id": "a", "page_number": 1}, {"group_id": "b", "page_number": 2}]
+
+    def recount(*args):
+        pytest.fail("Document weights were already supplied")
+
+    monkeypatch.setattr(
+        "agents.dimension_fingerprint.DimensionWeights.from_positions", recount
+    )
+    _, audit = compile_detection_v5_dimension_graph(
+        inventory, visual_groups=groups, weights=weights, allowed_pairs={("a", "b")}
+    )
+    (row,) = audit["dimension_similarity_candidates"]
+    points = {int(f["left_mm"]): f["points"] for f in row["features"]}
+    assert round(points[18], 2) == 18.31 and round(points[6300], 2) == 4.01
+    assert cross.cross_sheet_pairs(inventory, groups, weights=weights) == ([], 1)
+
+
+@pytest.mark.parametrize("other, expected", [(980, True), (979, False), (1000, True)])
+def test_direct_match_keeps_original_two_percent_boundary(other, expected):
+    from agents.schemas.detection_registry_schema import (
+        compile_detection_v5_dimension_graph,
+    )
+
+    groups = [
+        group(A, box=rectangle((0, 0, 390, 300))),
+        group(B, box=rectangle((410, 0, 900, 300))),
+    ]
+    rows = [reading(1, "1000"), reading(2, str(other), 500, ids=(B,))]
+    inventory = candidate(rows, groups=groups)
+    _, audit = compile_detection_v5_dimension_graph(
+        inventory.views,
+        weights=inventory.weights,
+        visual_groups=groups,
+        allowed_pairs={(A, B)},
+    )
+    (match,) = audit["dimension_similarity_candidates"]
+    assert bool(match["features"]) is expected
+
+
+def test_dimension_counts_exclude_service_values_and_do_not_invent_segment_totals():
+    rows = [
+        reading(1, "220 mm"),
+        reading(2, "880 mm", 140),
+        reading(3, "0", 260),
+        reading(4, "99999999999", 350),
+        reading(5, "1:20", 480),
+        reading(6, "A12", 510),
+    ]
+    result = candidate(rows)
+    assert result.weights.frequency == {220: 1, 880: 1}
+    assert result.weights.total == 2
+    assert set(result.ledger) == {"SF00001", "SF00002"}
+    assert [r["reason"] for r in result.views[0]["excluded"]] == [
+        "implausible_object_span"
+    ]

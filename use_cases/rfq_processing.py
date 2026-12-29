@@ -303,7 +303,8 @@ def _run_optional_ocr(
             bounded_delivery=True,
             expected_page_count=expected_page_count,
             **({"on_rendered_page": comparison.submit_page,
-                "vector_pages": getattr(comparison, "vector_pages", None)} if comparison else {}),
+                "vector_pages": getattr(comparison, "vector_pages", None),
+                "dimension_pages": getattr(comparison, "dimension_pages", None)} if comparison else {}),
         )
     except Exception as exc:
         finished_at = datetime.now(UTC).isoformat()
@@ -838,6 +839,9 @@ def process_uploaded_rfq(
         raise
     finally:
         ACTIVE_COMPARISON.reset(comparison_token)
+        # Some pages have no labels. Release their unused path packets as well.
+        if comparison is not None:
+            getattr(comparison, "dimension_pages", {}).clear()
     detection_seconds = round(time.perf_counter() - detection_started, 3)
     load_samples["detection_end"] = _runtime_load()
     naming_annotated_pages = detection_result.pop("_naming_annotated_pages", None)

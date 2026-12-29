@@ -773,6 +773,7 @@ def run_detection_agent(
     try:
         from agents.ocr_comparison import ACTIVE_COMPARISON
         comparison = ACTIVE_COMPARISON.get()
+        dimension_pages = getattr(comparison, "dimension_pages", None)
         if comparison is not None and ocr_package is not None:
             for number,image in enumerate(registry_images,1):
                 comparison.submit_page(number,image)
@@ -785,7 +786,9 @@ def run_detection_agent(
             page_images=registry_images,regions=[],ocr_package=ocr_package,
             verified_inventory={},
             classifier=classify_islands,
-            read_dimension_spans=(native_dimension_span_reader(file_bytes) if file_name.lower().endswith(".pdf") else None))
+            read_dimension_spans=(native_dimension_span_reader(
+                file_bytes, packets=dimension_pages
+            ) if file_name.lower().endswith(".pdf") else None))
         _visual_map,registry,visual_registry_usage=run_ordinary_membership(
             run_registry,file_bytes=file_bytes,ocr_package=ocr_package,stage_callback=stage_callback)
     except DetectionVisualRegistryValidationError as exc:

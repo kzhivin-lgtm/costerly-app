@@ -31,7 +31,7 @@ def exercise(monkeypatch, reply, *, calls, count=2, stages=None):
 
     _, _, report = discovery.discover(
         {}, [], [], {p["p"]: dict(width=400, height=300) for p in pages},
-        [image()] * count, stream, None if stages is None else stages.append, False,
+        [image()] * count, stream, None if stages is None else stages.append,
         classifier=classify_islands,
     )
     return report
@@ -213,7 +213,7 @@ def test_detection_counts_classification_once_including_fallback(monkeypatch):
             kind = kind_of(request)
             calls.append(kind)
             payload = {
-                "discovery": {"sheets": [sheet(card())], "dimension_unit": "unknown"},
+                "discovery": {"sheets": [sheet(card())]},
                 "island_classification": {"rows": labels},
                 "membership": {"object_hypotheses": [], "presentation_render_decisions": []},
             }[kind]

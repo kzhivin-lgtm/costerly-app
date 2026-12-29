@@ -32,22 +32,16 @@ def pack(obj):
 
 
 @lru_cache
-def contract(verification=False, units=False):
+def contract(verification=False):
     name = "island_verification" if verification else "island_discovery"
     schema = json.loads((ROOT / "schemas" / (name + ".json")).read_text())
     approved = (ROOT / "prompts" / "detection_discovery.md").read_text().strip()
-    prompt, unit_rule = approved.split("[H] DOCUMENT UNIT")
-    approved = prompt.strip()
     if verification:
         schema["$defs"] = contract()[1]["$defs"]
         # Keep geometry, type and exclusion rules. The response is a decision per zone.
         rules = approved[approved.index("[B] FIND ISLANDS"):approved.index("[G] FINAL CHECK")]
         approved = (ROOT / "prompts" / "detection_island_verification.md").read_text().strip()
         approved += "\n\n## Island rules for the supplied zones\n\n" + rules.strip()
-    elif units:
-        schema["properties"]["dimension_unit"] = {"type": "string", "enum": ["mm", "cm", "m", "unknown"]}
-        schema["required"].append("dimension_unit")
-        approved += "\n\n[H] DOCUMENT UNIT" + unit_rule
     Draft202012Validator.check_schema(schema)
     return approved, schema, Draft202012Validator(schema)
 
@@ -57,9 +51,9 @@ def dimensions(frame):
     return int(f["width"]), int(f["height"])
 
 
-def response_schema(batch, *, verify=False, units=False):
+def response_schema(batch, *, verify=False):
     """Bind IDs supplied by Python once per page or zone."""
-    schema = deepcopy(contract(verify, units)[1])
+    schema = deepcopy(contract(verify)[1])
     sheet = schema["$defs"]["sheet"]
     sheet["required"].remove("p")
     del sheet["properties"]["p"]

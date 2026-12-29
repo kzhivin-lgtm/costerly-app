@@ -217,14 +217,14 @@ def unique_fields(pairs):
 
 
 @model_calls.operation("discovery")
-def send(batch, stream, report, *, verify=False, units=False, attempt=1):
+def send(batch, stream, report, *, verify=False, attempt=1):
     from agents import anthropic_adapter as adapter
 
     model_calls.bind(stage="island_verification" if verify else "discovery",
                      pages=sorted({row["p"] for row in batch}), attempt=attempt,
                      zones=[row["z"] for row in batch] if verify else [])
-    prompt = contract(verify, units)[0]
-    schema = response_schema(batch, verify=verify, units=units)
+    prompt = contract(verify)[0]
+    schema = response_schema(batch, verify=verify)
     content = []
     shown = set()
     image_sizes = []
@@ -301,7 +301,7 @@ def page_inputs(pages, images, maps):
         )
 
 
-def request_batches(batches, stream, units, report, stage=None, *, verify=False, attempt=1):
+def request_batches(batches, stream, report, stage=None, *, verify=False, attempt=1):
     """Send independent requests in pairs. Only the coordinator accepts results."""
     from concurrent.futures import ThreadPoolExecutor
 
@@ -321,7 +321,7 @@ def request_batches(batches, stream, units, report, stage=None, *, verify=False,
                 local = {receipts: []}
                 future = pool.submit(
                     model_calls.inherit(send), batch, stream, local,
-                    units=units, verify=verify, attempt=attempt,
+                    verify=verify, attempt=attempt,
                 )
                 pending.append((batch, future, local))
             completed = []
@@ -343,8 +343,8 @@ def request_batches(batches, stream, units, report, stage=None, *, verify=False,
             yield from completed
 
 
-def read_sheets(pages, images, stream, report, units, stage):
-    prompt, schema, validator = contract(False, units)
+def read_sheets(pages, images, stream, report, stage):
+    prompt, schema, validator = contract(False)
     maps = model_frames(pages, images, report, verify=False)
     rows = list(page_inputs(pages, images, maps))
     batches = list(plan(rows, len(prompt) + len(pack(schema))))
@@ -359,7 +359,7 @@ def read_sheets(pages, images, stream, report, units, stage):
             if isinstance(received, Exception):
                 raise received
             data = received if received is not None else send(
-                batch, stream, report, units=units, attempt=attempt
+                batch, stream, report, attempt=attempt
             )
             candidate_issues = defaultdict(list)
             if isinstance(data, dict) and isinstance(data.get("sheets"), list):
@@ -404,8 +404,6 @@ def read_sheets(pages, images, stream, report, units, stage):
                 sheets[s["p"]].append(s)
             if not set(sheets) <= set(requested):
                 raise ValueError("foreign sheet")
-            if not recovery and not invalid and "dimension_unit" in data:
-                report["votes"].append(data["dimension_unit"])
         except (ValueError, ValidationError) as exc:
             from agents.anthropic_adapter import ClaudeEmptyTextResponseError
 
@@ -466,7 +464,7 @@ def read_sheets(pages, images, stream, report, units, stage):
             discovery_batches_estimated_tokens=costs, discovery_workers=2,
             full_estimated_input_tokens=sum(costs),
         ))
-    for batch, response in request_batches(batches, stream, units, report, stage):
+    for batch, response in request_batches(batches, stream, report, stage):
         request(batch, received=response)
     # A standalone repeat can reveal a view suppressed by a crowded batch.
     # The local inspection also uses these observations on singleton pages.
@@ -653,7 +651,7 @@ def review(sheets, pages, images, stream, report, stage):
             break
         failures = []
         batches = list(plan(pending, len(prompt) + len(pack(schema))))
-        for batch, reply in request_batches(batches, stream, False, report, verify=True, attempt=attempt):
+        for batch, reply in request_batches(batches, stream, report, verify=True, attempt=attempt):
             if isinstance(reply, (anthropic.APIError, OSError, ValueError, RuntimeError)):
                 failures.extend(dict(p=j["p"], z=j["z"], reason=type(reply).__name__) for j in batch)
                 continue
@@ -767,7 +765,7 @@ def review(sheets, pages, images, stream, report, stage):
     return final
 
 
-def discover(package, facts, candidates, frames, images, stream, stage, units, *, classifier=None):
+def discover(package, facts, candidates, frames, images, stream, stage, *, classifier=None):
     if set(frames) != set(range(1, len(images) + 1)):
         raise ValueError("Every supplied sheet requires a page frame")
     pages = build_pages(package, facts, candidates, frames, images=images)
@@ -780,14 +778,13 @@ def discover(package, facts, candidates, frames, images, stream, stage, units, *
         candidate_issues=[],
         delivery_errors=[],
         repairs=[],
-        votes=[],
         missing_readings=[],
         unassigned_candidates={},
         checks=[],
         targets=[],
     )
     try:
-        sheets = read_sheets(pages, images, stream, report, units, stage)
+        sheets = read_sheets(pages, images, stream, report, stage)
         sheets = review(sheets, pages, images, stream, report, stage)
     except (ValueError, TimeoutError) as exc:
         exc.delivery_report = report

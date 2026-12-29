@@ -2,15 +2,20 @@
 
 import itertools
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
-from math import hypot
+from decimal import Decimal
+from math import hypot, log1p
 
 from agents.detection_page_fusion import center, inside, rectangle, same, valid
 from agents.dimension_geometry import bind_labels
 from agents.dimension_normalization import coverage, millimetres, parse
 from agents.dimension_normalization import resolve as resolve_unit
-from agents.dimension_selection import select_labels, stamp_corrections
+from agents.dimension_selection import (
+    compatible_anchors,
+    select_labels,
+    stamp_corrections,
+)
 from agents.island_inventory import intersection
 from use_cases.cycle_facts.references import dimension_token
 from use_cases.cycle_facts.units import LENGTH_FACTORS
@@ -343,6 +348,189 @@ def read_positions(packs, unit, parsed, anchors):
 
 
 @dataclass(frozen=True)
+class DimensionWeights:
+    """One vote per unambiguous printed position, including document context."""
+
+    frequency: Counter
+    total: int
+    weight: dict
+    audit: dict
+
+    @classmethod
+    def from_positions(cls, positions, audit):
+        frequency = Counter()
+        for values in positions:
+            if len(values) == 1:
+                frequency[Decimal(next(iter(values)))] += 1
+            else:
+                audit["disputed_positions"] += 1
+        total = sum(frequency.values())
+        weights = {v: log1p(total / n) / log1p(total) for v, n in frequency.items()}
+        return cls(frequency, total, weights, dict(audit))
+
+    def pair(self, left, right):
+        return min(self.weight.get(left, 0.0), self.weight.get(right, 0.0))
+
+    def points(self, left, right):
+        # Median of the three per-run contribution ratios before bonuses or caps.
+        return 8.838187493290917 * self.pair(left, right)
+
+    def receipt(self):
+        return {
+            **self.audit,
+            "total": self.total,
+            "values": [
+                {"mm": str(v), "count": n, "weight": self.weight[v]}
+                for v, n in sorted(self.frequency.items())
+            ],
+        }
+
+
+def document_weights(
+    views, known, blocked, rows, islands, parsed, anchors, clean, sizes, unit
+):
+    """Count positions across the document without changing any view or owner."""
+    byid = {f["fact_id"]: f for f in rows}
+    existing = {
+        sid for g in views for o in g["occurrences"] for sid in o["source_fact_ids"]
+    }
+    excluded = {x["fact_id"] for g in views for x in g.get("excluded", [])}
+    stats = Counter()
+    external = defaultdict(list)
+    # Keep the 7.1 selection. Only resolve as yet unassigned readings.
+    # A bare token in a document number field is not sufficient proof of a length.
+    # Bare digits in an isolated text block can be a title or floor number.
+    # Local dimensional prose with an explicit measurement is evidence.
+    dimensional_notes = {
+        gid
+        for sid, (_, u) in parsed.items()
+        if u and sid not in blocked
+        for gid in byid[sid]["island_ids"]
+    }
+    for sid, (_, local_unit) in sorted(parsed.items()):
+        if sid in known or sid in excluded:
+            continue
+        r = byid[sid]
+        p = r["page_number"]
+        if sid in blocked:
+            stats["service_or_level"] += 1
+            continue
+        if not valid(r.get("bbox")):
+            stats["unlocated"] += 1
+            continue
+        kinds = {islands[i]["t"] for i in r["island_ids"] if i in islands}
+        positive = (
+            local_unit
+            or r.get("dimension_chain")
+            or anchors.get(sid)
+            or "=" in r["text"]
+        )
+        context = kinds & {
+            "title_block",
+            "specification_table",
+            "cover",
+            "legend",
+            "sheet_index",
+        }
+        if (
+            kinds
+            and kinds <= {"text_notes", "heading"}
+            and not dimensional_notes.intersection(r["island_ids"])
+        ):
+            context = True
+        if not positive and (context or r.get("ocr_kind") != "dimensions"):
+            stats["context_or_untyped"] += 1
+            continue
+        context_id = r["island_ids"][0] if len(r["island_ids"]) == 1 else ""
+        external[p, context_id].append(r)
+    # Reuse the same spatial and vector consistency rules. This grouping
+    # is a coordinate frame and never assigns an owner to an annotation.
+    bundles = []
+    for (p, g), fs in sorted(external.items()):
+        frame = islands[g]["bbox"] if g in islands else (0, 0, *sizes.get(p, (0, 0)))
+        if isinstance(frame, dict):
+            frame = valid(frame)
+        if not frame or frame[2] <= frame[0] or frame[3] <= frame[1]:
+            stats["unlocated"] += len(fs)
+            continue
+        bundles.append(
+            {
+                "visual_group_id": f"page-{p}-context-{g}",
+                "bbox": rectangle(frame),
+                "source_facts": fs,
+            }
+        )
+    anchors = compatible_anchors(bundles, anchors, parsed)
+    extra, _ = read_positions(bundles, unit, parsed, anchors)
+    stats["external_excluded"] = sum(len(g["excluded"]) for g in extra)
+    slots = {}
+    physical = defaultdict(set)
+    bypage = defaultdict(list)
+
+    def key(sid):
+        f = byid[sid]
+        p = f["page_number"]
+        b = valid(f["bbox"])
+        anchor = (clean if sid in known else anchors).get(sid)
+        return (p, anchor[1] if anchor else None, b)
+
+    def add(sid, value, position):
+        p, a, b = key(sid)
+        slots[position].add(value)
+        physical[p, "box", b].add(position)
+        if a:
+            physical[p, "anchor", a].add(position)
+        bypage[p].append((sid, position, a, b, value))
+
+    def sample(box, value):
+        return {"box": box, "pos": center(box), "obs": {"value_mm": value}}
+
+    def consume(group, extra_mode):
+        entries = defaultdict(list)
+        for row in group["occurrences"]:
+            entries[row["ambiguity_key"]].extend(
+                (i, row["value_mm"]) for i in row["source_fact_ids"]
+            )
+        for proposed, refs in sorted(entries.items()):
+            targets = set()
+            for i, val in refs:
+                p, a, b = key(i)
+                if a:
+                    targets.update(physical[p, "anchor", a])
+                targets.update(physical[p, "box", b])
+            # Test only residual-to-existing strong overlaps, never recluster the technical fingerprint.
+            if extra_mode and not targets:
+                for i, val in refs:
+                    p, a, b = key(i)
+                    for j, t, c, h, w in bypage[p]:
+                        if j not in existing or a and c and a != c:
+                            continue
+                        if h[0] >= b[2] or h[2] <= b[0] or h[1] >= b[3] or h[3] <= b[1]:
+                            continue
+                        e = box_link(sample(b, val), sample(h, w), 0)
+                        if e and e[0] >= 2:
+                            targets.add(t)
+            if len(targets) > 1:
+                stats["unresolved_overlap"] += 1
+                continue
+            position = next(iter(targets), proposed)
+            if position != proposed:
+                stats["linked_to_existing_position"] += 1
+            slots.setdefault(position, set())
+            for i, v in refs:
+                add(i, v, position)
+
+    for g in sorted(views, key=lambda g: g["group_id"]):
+        consume(g, False)
+    stats["fingerprint_positions"] = len(slots)
+    for g in extra:
+        consume(g, True)
+    stats["added_positions"] = len(slots) - stats["fingerprint_positions"]
+    stats["physical_positions"] = len(slots)
+    return DimensionWeights.from_positions(slots.values(), stats)
+
+
+@dataclass(frozen=True)
 class DimensionInventory:
     views: list
     locations: dict
@@ -350,6 +538,7 @@ class DimensionInventory:
     profile: dict
     corrections: dict
     exclusions: dict
+    weights: DimensionWeights
 
     def project(self, frames, outlines, widths):
         result = []
@@ -423,4 +612,16 @@ def prepare_dimensions(
         profile,
         corrections,
         blocked,
+        document_weights(
+            views,
+            ledger,
+            blocked,
+            facts,
+            islands,
+            parsed,
+            anchors,
+            clean,
+            sizes,
+            profile["unit"],
+        ),
     )

@@ -3,8 +3,9 @@ from decimal import Decimal
 import pymupdf
 import pytest
 
+from dimension_fixture import score_fixture
 from agents.detection_dimension_chains import build_dimension_chain_matches, native_dimension_span_reader
-from agents.schemas.detection_registry_schema import compile_detection_v5_dimension_graph, compile_detection_v5_merge_edges
+from agents.schemas.detection_registry_schema import compile_detection_v5_merge_edges
 
 
 def drawing_fixture(*, layout="continuous", wrong_axis=False, total_is_segment=False, competing=False, rotation=0):
@@ -95,18 +96,26 @@ def test_chain_of_native_spans_becomes_dimension_graph_evidence(layout, rotation
     assert [part.value_mm for part in match.chain] == [Decimal(220), Decimal(880)]
     assert match.chain[0].span.end == match.chain[1].span.start == shared_tick
     views = [{"group_id": p["visual_group_id"], "page_number": 1} for p in packages]
-    edges, audit = compile_detection_v5_dimension_graph(
+    edges, audit = score_fixture(
         fingerprints, visual_groups=views, allowed_pairs=set(), dimension_chain_matches=matches,
     )
-    assert edges[0]["relationship"] == "supporting_relation"
-    assert edges[0]["dimension_similarity_score"] == 35
-    merge_edges, _ = compile_detection_v5_merge_edges(edges, [], visual_groups=views)
-    assert merge_edges[0]["relationship"] == "supporting_relation"
-    fact, = edges[0]["evidence_facts"]
-    assert fact["source_fact_ids"] == ["s110", "s22", "s88"]
+    # The printed total is a single exact match, below the 25-point threshold.
+    assert not edges
     candidate, = audit["dimension_similarity_candidates"]
     assert candidate["dimension_chain_match"]["total_mm"] == "1100"
     assert candidate["features"] == []
+    assert candidate["dimension_similarity_score"] == 22.095
+    assert candidate["dimension_chain_match"]["source_fact_ids"] == ["s110", "s22", "s88"]
+    for row in fingerprints:
+        name = row["group_id"] + "-extra"
+        row["occurrences"].append(dict(value_mm="700", occurrence_id=name, source_fact_ids=[name]))
+    edges, _ = score_fixture(
+        fingerprints, visual_groups=views, allowed_pairs=set(), dimension_chain_matches=matches,
+    )
+    assert edges[0]["relationship"] == "supporting_relation"
+    assert edges[0]["evidence_facts"][-1]["source_fact_ids"] == ["s110", "s22", "s88"]
+    merge_edges, _ = compile_detection_v5_merge_edges(edges, [], visual_groups=views)
+    assert merge_edges[0]["relationship"] == "supporting_relation"
 
 
 @pytest.mark.parametrize("drawing", [
@@ -126,7 +135,7 @@ def test_chain_cannot_count_a_reading_already_used_by_fingerprint():
         "value_mm": "220", "occurrence_id": "printed22", "source_fact_ids": ["printed22"],
     })
     views = [{"group_id": p["visual_group_id"], "page_number": 1} for p in packages]
-    _, audit = compile_detection_v5_dimension_graph(
+    _, audit = score_fixture(
         fingerprints, visual_groups=views, allowed_pairs=set(), dimension_chain_matches=matches,
     )
     candidate, = audit["dimension_similarity_candidates"]

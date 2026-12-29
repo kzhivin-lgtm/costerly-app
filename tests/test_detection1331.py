@@ -6,7 +6,6 @@ from copy import deepcopy
 import pytest
 from island_fixture import card, run, sheet
 
-from agents import document_scale
 from agents.detection_page_fusion import rectangle
 from agents.island_inventory import contract, locate, reply_sheet, role
 from agents.ocr_reread import reread_regions
@@ -74,20 +73,15 @@ def test_types():
 
 
 def test_unit(monkeypatch):
-    for verify, need in ((False, False), (False, True), (True, False), (True, True)):
-        prompt, schema, _ = contract(verify, need)
-        enabled = need and not verify
-        assert ("[H]" in prompt) == ("dimension_unit" in schema["required"]) == enabled
-        assert ("dimension_unit" in schema["properties"]) == enabled
+    for verify in (False, True):
+        prompt, schema, _ = contract(verify)
+        assert "[H]" not in prompt
+        assert "dimension_unit" not in schema["properties"]
     plain = dict(sheets=[sheet()])
-    assert not contract(False, True)[2].is_valid(plain)
+    assert contract()[2].is_valid(plain)
     assert not contract()[2].is_valid(dict(plain, dimension_unit="cm"))
-    assert not contract(False, True)[2].is_valid(dict(plain, dimension_unit="1:10"))
-    _, _, report = run(monkeypatch, [dict(plain, dimension_unit="cm")], units=True)
-    assert (
-        document_scale.finish_profile(dict(unit="unknown"), report["votes"])["unit"]
-        == "cm"
-    )
+    _, _, report = run(monkeypatch, [plain])
+    assert "votes" not in report
 
 
 def test_exclusions(monkeypatch):

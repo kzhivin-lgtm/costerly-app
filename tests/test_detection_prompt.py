@@ -6,13 +6,12 @@ from island_fixture import sheet,card
 
 
 @pytest.mark.parametrize("verify", [True,False])
-@pytest.mark.parametrize("units", [True, False])
-def test_shared_prompt_and_schema(verify,units):
-    prompt,schema,_=contract(verify,units)
+def test_shared_prompt_and_schema(verify):
+    prompt,schema,_=contract(verify)
     for t in schema["$defs"]["island"]["properties"]["t"]["enum"]:
         assert t in prompt
     assert all(word in prompt for word in ("island","core_bbox","bbox","region_id","unknown","excluded"))
-    assert set(schema["properties"])==({"checks"} if verify else ({"sheets","dimension_unit"} if units else {"sheets"}))
+    assert set(schema["properties"])==({"checks"} if verify else {"sheets"})
     Draft202012Validator.check_schema(strip_schema_for_claude(schema))
 
 

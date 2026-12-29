@@ -68,7 +68,7 @@ def mock_response(value, model, reason="end_turn"):
 
 
 def run(
-    monkeypatch, answers, *, n=1, regions=(), facts=(), frames=None, package=None, images=None, calls=None, units=False
+    monkeypatch, answers, *, n=1, regions=(), facts=(), frames=None, package=None, images=None, calls=None
 ):
     answers = iter(answers)
     monkeypatch.setattr(aa, "get_anthropic_client", lambda: object())
@@ -89,5 +89,4 @@ def run(
         images or [image()] * n,
         provider,
         None,
-        units,
     )

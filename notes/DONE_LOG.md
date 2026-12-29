@@ -11,9 +11,13 @@
 старой задачи не считается выполнением. Старые номера работ сохранены, новая
 нумерация для миграции не вводится.
 
-## Detection 14.10 · 29 December 2026 · local integration
+## Detection 14.11 · 29 December 2026 · offline integration
 
-[verified] The owner accepted the offline 7.1–7.3 behavior. Integrated and checked the [dimension handoff](detection_14_dimensions.md) on three frozen inputs. QA validation remains separate.
+[verified] Integrated the approved four simplifications and merged fingerprint through 7.4. Retired the unused 1.5 line reader identified on 27 December along with the superseded census, independent dimension graph, unit branch and unused context helpers. Replayed five saved inputs with unchanged measurements and calibrated scores. See the [benchmark](DETECTION_BENCHMARK.md). Fresh model evaluation and owner acceptance are pending.
+
+## Detection 14.10 · 29 December 2026 · 7.1 through 7.3 accepted on staging
+
+[verified] The owner accepted Dimension Selection, Dimension Normalization and the unified Dimensional Fingerprint on QA after Floor 06 a1d50e5b and TV Unit f709ab2e. Both fresh datasets were frozen and replayed for 7.4. The [dimension handoff](detection_14_dimensions.md) also passed on three previous inputs. Both gates and the [QA deployment](RELEASE_HISTORY.md) passed at 165cf7d7. See the [benchmark](DETECTION_BENCHMARK.md) for the separate live evaluation.
 
 ## Принято владельцем
 

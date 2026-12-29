@@ -1,17 +1,16 @@
 """Bounded, deterministic cross-sheet nominations on frozen Membership views."""
 from bisect import bisect_left, bisect_right
-from collections import Counter, defaultdict
+from collections import defaultdict
 from decimal import Decimal
 
 from agents.schemas.detection_registry_schema import compile_detection_v5_dimension_graph
 
 
-def cross_sheet_pairs(inventory, groups):
+def cross_sheet_pairs(inventory, groups, *, weights):
     pages = {group["group_id"]: group["page_number"] for group in groups}
     values = {row["group_id"]: {Decimal(str(m["value_mm"])) for m in row["occurrences"]
                                 if m.get("value_mm") is not None and Decimal(str(m["value_mm"])) > 0}
               for row in inventory if row["group_id"] in pages}
-    frequency = Counter(v for dimensions in values.values() for v in dimensions)
     index = defaultdict(lambda: defaultdict(set))
     for view, dimensions in values.items():
         for value in dimensions:
@@ -37,14 +36,14 @@ def cross_sheet_pairs(inventory, groups):
                     if a not in left and b not in right:
                         left.add(a)
                         right.add(b)
-                        rarity += 1 / max(frequency[a], frequency[b])
+                        rarity += weights.pair(a, b)
                 if len(left) >= 2:
                     rank.append((distance, -len(left), -rarity, other))
         nominations[view] = [other for _, _, _, other in sorted(rank)[:6]]
     eligible = {tuple(sorted((view, other))) for view, others in nominations.items() for other in others}
     if not eligible:
         return [], 0
-    _, audit = compile_detection_v5_dimension_graph(inventory, visual_groups=groups, allowed_pairs=eligible)
+    _, audit = compile_detection_v5_dimension_graph(inventory, visual_groups=groups, allowed_pairs=eligible, weights=weights)
     scores = {tuple(sorted((row["group_id_a"], row["group_id_b"]))): row
               for row in audit["dimension_similarity_candidates"]}
     selected = set()
