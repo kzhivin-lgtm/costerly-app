@@ -139,7 +139,7 @@ def test_detection_13_offline():
             "tests/test_detection_11_7.py",
             "tests/test_detection_11_9.py",
         ],
-        env={**os.environ, "COSTERLY_DETECTION_VERSION": "14.7"},
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "14.8"},
         check=True,
         cwd=Path(__file__).resolve().parents[1],
         timeout=120,

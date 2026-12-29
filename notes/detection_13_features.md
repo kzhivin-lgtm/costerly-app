@@ -1,4 +1,4 @@
-# Detection feature catalog · 14.7
+# Detection feature catalog · 14.8
 
 The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. Membership input preparation includes 6.1 through 6.5 and 6.7. Keep all repeated context with its original sheet. See the [release history](RELEASE_HISTORY.md) for the decision on 6.6.
 
@@ -18,7 +18,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.24
+### 1.1 Intake · 1.25-rc.0793106605e6
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -215,12 +215,15 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.9 Island classification · 1.9
+### 3.9 Island classification · 1.10-rc.0eb86b48bd68
 
 - Classify the verified crops in one request when they fit. Print a Python-assigned number on each crop. Send short local `margin_text` cues within the outer box when justified.
-- Use the decision tree for visual type. A section needs evidence of a cut. Prefer `side_elevation` when only those two types remain plausible. A room plan requires visible spatial context.
+- Keep the provisional Type in Python. Classification compares visible faces and dimensions on the same sheet. Each crop has its own scale. A room plan requires spatial context. A marked item on an overall layout does not make it a local plan.
+- Require evidence that the product itself is cut, including for horizontal sections. Otherwise continue through the projection axes. A narrow profile alone does not establish an end view.
 - Read `[number, type]` pairs. Apply unique valid rows and preserve provisional types for missing, duplicate or invalid numbers. Protect a provisional `title_block` from a competing type when at least two distinct field labels lie fully inside its BBox. Keep an audit of retained IDs.
-- On valid rows use [local evidence](../agents/island_classification_evidence.py) for measured projections, cut captions and corroborated side views. Reuse the original PDF strokes, crop and local OCR. Record affected IDs and reasons.
+- On valid rows use [local evidence](../agents/island_classification_evidence.py) for measured projections, cut captions and corroborated side views. A direct local cut can override even two matching predictions.
+- For a proposed section, compare all five provisional flat projections with local titles, measurements and aligned views in page coordinates. Do not reject an unlabelled cut merely for lacking a title.
+- When a horizontal projection is disputed, check for its measured width on an aligned face and its depth on the corresponding end. Reuse existing PDF strokes, OCR and crop pixels. Record each corrected ID and reason without another model call.
 - Update the type and recompute the role without moving the boxes or changing IDs.
 
 [detection_13_island_classification.md](detection_13_island_classification.md) · [detection_island_classification.md](../agents/prompts/detection_island_classification.md) · [island_classification.json](../agents/schemas/island_classification.json)

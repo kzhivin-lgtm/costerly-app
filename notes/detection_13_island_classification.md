@@ -1,11 +1,11 @@
 # Island classification
 
-Detection 14.6 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
+Detection 14.8 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
 
 Use one branch for each verified island. A decision ends at one value of
 [`t`](../agents/schemas/island_discovery.json). A missing cue does not establish
-the opposite view. When the only remaining choices are `section` and
-`side_elevation`, prefer `side_elevation` unless the cut is established.
+the opposite view. Without evidence of a cut through the product,
+continue to the projection axes. Use measured dimensions across crops.
 If the rules leave other choices indistinguishable, keep the island as `unknown`.
 
 A dimensioned flat projection uses the drawing branch even when shaded.
@@ -38,14 +38,12 @@ flowchart TD
     cut -->|Yes| sc["section"]
     cut -->|Unclear or no| designation{"Does a local section title or paired cut ID name this profile and match its geometry?"}
     designation -->|Yes| sc
-    designation -->|No| tie{"Only section and side_elevation still plausible?"}
-    tie -->|Yes| se["side_elevation"]
-    tie -->|No| horizontal{"Footprint, depth edges or worktop openings seen in a horizontal projection?"}
+    designation -->|No| horizontal{"Footprint, depth edges or worktop openings seen in a horizontal projection?"}
     horizontal -->|Yes| above{"Viewed from above?"}
     above -->|Yes| tv["top_view"]
     above -->|No| bv["bottom_view"]
     horizontal -->|No| profile{"End profile showing height and depth, possibly alongside a wider face of the same height?"}
-    profile -->|Yes| se
+    profile -->|Yes| se["side_elevation"]
     profile -->|No| facing{"Width and height viewed from the front?"}
     facing -->|Yes| fe["front_elevation"]
     facing -->|No| re["rear_elevation"]
@@ -86,8 +84,8 @@ Supporting Evidence. Both preserve `t` and leave Document Context unchanged.
 
 ## Application
 
-Discovery and Island Verification retain their 13.4.4 instructions and provisional
-types. Changing their shared prompt moved boundaries on Floor 06. Apply the tree
+Discovery and Island Verification retain the 14.7 shared instructions and provisional
+types. Two shared-prompt trials did not preserve coverage. Apply the tree
 once to the corrected inventory, including any islands created by splitting.
 
 1. Python issues the final IDs and keeps them local. Render each BBox once.
@@ -127,10 +125,20 @@ once to the corrected inventory, including any islands created by splitting.
    - For flat views and plans, one measured axis plus a unique peripheral
      paired cut caption supports section if the caption names a cut or
      the provisional type agrees. Reject competing titles and interior references.
-   - For a section answer on an unmodified provisional elevation, require
-     a wider aligned elevation on the same sheet, no cut label and either
-     a direct side caption or an elevation caption with three distinct
-     dimensions matched across three projections before choosing side_elevation.
+   - For an unmodified flat view called a section, retain cut designations.
+     A side title and wider aligned face can corroborate an end, as can a
+     generic elevation title and three consistent axes. If the original
+     end already has a direct side title, a wider face sharing its baseline
+     suffices. An elevation title can preserve a measured face alongside
+     a narrower vertically aligned projection.
+   - A local plan or bottom title and a measured width shared with a
+     vertically separated, aligned face can identify a horizontal view.
+     When a provisional top or bottom view is called a face or a section,
+     also check for two distinct dimensions. The width must match a face
+     and the depth must match that face's aligned end on the same page.
+     Use exact measured values. A missing title alone cannot veto a cut.
+     Skip that comparison for modified views. Preserve the earlier direct
+     local cut rule even when the two predicted labels agree.
    - Record each changed ID, the before and after Type, reason and local
      duration. A failed evidence check preserves the decoded labels.
 6. Recompute role from type and existing modifiers. Preserve page, coordinates,
@@ -148,7 +156,8 @@ Return exactly {count} rows, one per image in the supplied order, from image 1 t
 Each row is a two-element array [n, type name]. Use the input number n as an integer, once.
 The target is core_in_crop [left, top, right, bottom] in pixels
 from the top left. The crop also includes nearby annotations.
-Use other views on the same sheet to interpret orientation.
+Compare shapes and dimensions on the same sheet.
+Crops are scaled separately. Ignore their relative pixel sizes.
 Choose drawing types from visible geometry.
 A flat projection with dimension lines is a drawing
 even with realistic shading and textures. Choose its
@@ -174,7 +183,8 @@ Check these questions in order. Stop at a match.
 1. Is the subject a space or a symbolic relationship?
 
 floor_plan
-An entire floor or several rooms with circulation.
+An entire floor or several rooms linked by circulation.
+An item marked on an overall layout does not make it local.
 
 architectural_plan
 Local plan showing placement relative to room
@@ -219,19 +229,19 @@ can establish a cut even on a wide drawing.
 Exposed shelves, heavy edges and a narrow end
 profile alone do not establish a cut.
 
-If only section and side_elevation remain
-plausible, choose side_elevation.
+Without evidence of a cut, continue to question 5.
+Classify the product, even when a wall or floor is cut.
 
 5. Otherwise which axes and surfaces are visible?
-Compare nearby projections of the same shape.
+Compare shared dimensions across projections of the same shape.
 A generic elevation caption can name any face.
 Distinguish the end from the front by geometry.
 
 top_view
 Width and depth from above. Look for the item
 footprint, worktop openings, or front and back
-edges separated by depth. Compare with the height
-of companion views. A long rectangle can be a
+edges separated by depth. Its width can match a
+front view and its depth an end view. A long rectangle can be a
 top view even when it contains internal divisions.
 
 bottom_view
@@ -241,8 +251,8 @@ or bottom supports.
 side_elevation
 End profile showing height and depth,
 with the front and back seen edge-on.
-Look for the narrower companion to a wider face
-of the same height, without a proven cut.
+Look for the same height as the front and the depth
+of the footprint. Narrowness alone is insufficient.
 
 front_elevation
 Width and height. Front faces seen straight on,

@@ -2812,10 +2812,64 @@ Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
   inactivity limit. Recovery, late failure, ordering, retained marks
   and missing-page status passed offline. Preserve a single archive.
   Independent timing receipts require staging verification.
-  [P1 owner retest] Compare TV Unit and Floor 06 against 14.6 and
-  complete controls. Confirm full OCR, geometry, Type, Role, all crops
-  and selective overviews plus separate per-stage timings. Accept a
-  checkpoint only after owner review. No production release approved.
+  [14.7, P1 staging retest, partial] Floor 06 192bfedf on 8a3b8b7f
+  reached the File Review server marker in 216.58 s. All sources on
+  15 pages, 162/162 held-out dimensions, 91/91 crops, 13 overviews,
+  9,790 mapped OCR rows. Native PDF succeeded on the first attempt.
+  Render 27.78 s, PDF 22.54 s, RapidOCR wait 11.61 s. Retest latency
+  variability. No live retry. The combined_review route did not test
+  standalone Ownership in that run. See owner benchmark
+  benchmarks/detection/floor-06/192bfedf/comparison-14.7.json.
+  [14.7, verified retest] Floor 06 ae7d891b and TV Unit 63d799aa
+  reached the File Review server marker in 229.51 s and 40.48 s.
+  Full OCR diagnostics, 162/162 and 21/21 control dimensions,
+  89/89 and 13/13 crops, 13 and 1 overviews. Both standalone Ownership
+  calls returned successfully on technical_groups. This verifies the
+  call path, not the semantic accuracy of the assignments.
+  [P1 pending, Verification and Classification] Matched 62/66 views.
+  Review p7 duplicate, p8 merged section and false no_mistake, p13
+  three rejected zones and five preliminary Product Views changed to
+  section. The 78 matched sites shared with 14.5 scored 61 correct
+  Types in both runs. Preserve complete input separately from quality.
+  [14.7, owner requested review, verified] Retain the distinction
+  between provisional Type after Verification and Classification on
+  frozen boxes. The repeat improved from 51/79 to 64/79 on Type and
+  59/69 to 67/69 on Role. TV Unit stayed at 13/13 and 12/12. Both
+  Floor 06 runs accepted no_mistake for the same merged p8 image.
+  [14.7, verified prompt comparison] Both Type vocabularies match.
+  On frozen boxes pre-Classification, Haiku and local results scored
+  59/47/63 of 80, 51/63/64 of 79 and 13/12/13 of 13. Local checks
+  recovered 14 title blocks, three sections and one measured elevation.
+  On benchmark-matched views the two Floor runs had six correct and
+  seven incorrect Product View to section changes. See the owner
+  benchmark benchmarks/detection/classification-14.7/prompts.md.
+  [14.8 local candidate, P1 pending owner review] Both Type decisions
+  remain. Classification receives no provisional label. Use the existing
+  Python check on the same post-Verification ID. Preserve positive cut
+  evidence even on agreement and require affirmative evidence to recover
+  a projection. No extra call. A prior caption-only replay improved 16
+  Role outcomes on two PDFs but cannot protect all uncaptioned cuts.
+  [Verified locally] Fresh paired Classification on frozen crops scored
+  125 to 135 correct Types of 159 and 134 to 137 Roles of 139 across the
+  two Floor 06 inputs. TV Unit stayed at 13/13 and 12/12. No change
+  to any of 193 IDs, boxes or evidence links at Membership Input.
+  On the saved Floor 06 outputs Python alone recovered five of seven
+  false sections. The 14-run replay covers only these two documents.
+  Local Detection Gate and unit suite passed. No staging deployment.
+  [Missed the goal, discarded] Two shared Discovery and Verification
+  prompt changes, including the isolated detail clarification, failed
+  to protect geometry. Keep the 14.7 prompts and modifier behavior.
+  [P1 pending] Protect full elevations from detail without losing local
+  features. Six of seven detail occurrences affected Role, four with
+  identical Types. Compare p4 paired elevations and p3 local detail
+  separately from unambiguous Role metrics. Retest uncaptioned cuts
+  on new documents, top_view vs plans on pp2/9 and false sections on
+  pp13-15. Two Verification attempts on 29 conflicts returned HTTP 400.
+  Inspect the rejected request and provider error before changing limits.
+  See benchmarks/detection/classification-14.7/check-scope.json,
+  benchmarks/detection/Detection-14.8.md and
+  benchmarks/detection/classification-14.8/results.json.
+  Accept a checkpoint only after owner review. No production release approved.
 [Verified 14.5 staging, partial] Floor 06 1fe1613e vs 14.4 4956bceb
 and TV Unit 712779d3 preserved all issued IDs, types, roles, Fixed 1536
 crop windows and selected OCR positions. All 162 and 21 reference

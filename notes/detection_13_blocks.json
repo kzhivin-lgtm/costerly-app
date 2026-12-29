@@ -1,12 +1,12 @@
 {
-  "detection": "14.7",
-  "status": "release",
+  "detection": "14.8",
+  "status": "candidate",
   "count": 39,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.24",
+      "revision": "1.25-rc.0793106605e6",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select 14.7 for the isolated staging build. Preserve the server and wrapper pairing.",
-      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
-      "sha256": "635e4376380664812991117fe846d7b960f1aa745290711881b1c86ab5a5d702"
+      "note": "Select 14.8 in the isolated candidate. Pair the runtime and wrapper build with Labor 14.3.",
+      "approval": "Owner approved building and testing Detection 14.8 locally. Retain both Type passes and independent Classification. No deployment.",
+      "sha256": "0793106605e69e5601f4d1c9252da5f143bcb27d5b445f3dc1cc74febf2c4569"
     },
     "1.2": {
       "name": "Original",
@@ -486,7 +486,7 @@
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.9",
+      "revision": "1.10-rc.0eb86b48bd68",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -503,9 +503,9 @@
         "3.8",
         "5.1"
       ],
-      "note": "Apply measured projection, cut and side evidence after decoding. Keep provisional Types local, reuse strokes and log changes.",
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "sha256": "ff1eefaea9ea6d7f5db5659b743e7ddbf99233152c4bd786a6c6e1d1d355cc22"
+      "note": "Keep provisional types out of Classification. Check projection axes after unproven cuts, distinguish floor and local plans, and use measured projection relationships and titles inside the existing local check.",
+      "approval": "Owner approved building and testing Detection 14.8 locally. Retain both Type passes and independent Classification. No deployment.",
+      "sha256": "0eb86b48bd68f99b215c0a41f8306e21e757d82e18af36a2def251dedca57b48"
     },
     "4.1": {
       "name": "Validation",
