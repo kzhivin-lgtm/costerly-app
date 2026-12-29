@@ -792,6 +792,8 @@ def discover(package, facts, candidates, frames, images, stream, stage, units, *
     except (ValueError, TimeoutError) as exc:
         exc.delivery_report = report
         raise
+    finally:
+        model_calls.event("island_validation_timings", timings=report.get("validation_timings", {}))
     for sh in sheets:
         locate(sh["islands"], pages[sh["p"]], final=True)
     def assign_types(indexed):

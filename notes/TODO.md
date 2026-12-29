@@ -2110,6 +2110,10 @@ The local rendering and inspection paths processed TV Unit and Floor
   timing diagnostics in 14.6. Retest on staging. Compare CPU
   quota, throttling, run queue and overlapping work by stage on the
   same deployment before changing workers. Keep the raster identical.
+  [14.7, owner approved, P1 staging retest] Removed the passive
+  background histogram retained by 14.2. Read actual frame sizes from
+  PyMuPDF or an encoded header. Local QA retained 16/16 original PNGs.
+  Compare first and last dispatch and CPU pressure on the new staging run.
 - 2.4 RapidOCR, P1 active. The owner approved server preload and a
   concurrency trial. Two workers with two inference threads each
   had less tail wait than 2 x 1 or 1 x 2 on Floor 06. Keep 2 x 2.
@@ -2120,6 +2124,16 @@ The local rendering and inspection paths processed TV Unit and Floor
   last_finish_vs_collect_seconds, join_seconds and collection_seconds.
   Timed out runs have no final finish delta. Do not sum cgroup counters
   for overlapping stages.
+  [14.7, P1 staging retest] Keep warm 2 x 2 threads.
+  In 14 offline trials baseline median was 24.58 s, no-spin 24.47 s,
+  dynamic scheduling 24.63 s, one then two workers 26.04 s, deferring
+  both until Render 27.36 s. Identical image and reading digests. No
+  demonstrated speed gain. The two isolated warm processes recovered
+  a stalled worker twice (3.27 and 3.29 s with an injected 250 ms limit).
+  Both files retained all reading digests. Floor 06 averaged 18.83 s
+  vs 18.12 s for threads. Summed peak RSS was about 1,617 vs 1,080 MiB
+  (upper bounds, not simultaneous memory). Do not adopt the experiment.
+  Revisit if staging reports persistent workers_busy despite healthy CPU.
   [Verified locally] Blocked outbound connections, warmed both workers
   with pinned assets and reused them for two successive numeric jobs.
   Reused the two prewarmed engines on first use, rerun, page reload and
@@ -2751,6 +2765,57 @@ island geometry, Type and Role from input completeness and timings.
 Require one primary crop for every issued ID, independent overview
 selection, all selected readings and recorded context. Defer product
 grouping to Membership work. Checkpoint requires owner acceptance.
+[14.6, P1 blocked, 29 Dec 2026] Floor 06 630216f7, same source as
+1fe1613e. Browser stopped at 67%. Server failed 465.5 s after the OCR
+stage began. No File Review, full registry or document_ocr receipt.
+Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
+- [P1 staging retest, Ownership boundary] The primary request returned normally
+  with 96 images in 7.18 s. Ownership returned HTTP 200 and end_turn in
+  2.94 s with 25 images. compact_json.expand raised ValueError on line
+  71. Reproduced on the current Ownership prompt with the matching prompt
+  fingerprint. Only source_links uses a positional string row. The wire
+  schema admits both 3 and 5 entries, while strict zip requires exactly
+  source, anchor, mark and witness. Actual bad length unknown.
+  [14.7] Approved minimal fix uses required named fields. Empty lists
+  remain valid. Malformed rows are counted separately from valid links
+  and notes. Verify the live response on both files.
+  The decoder predates 14.6. The new non-object crops also reach Ownership
+  through its negative Object View filter. Confirm intended scope before
+  changing it. No causal attribution to the larger input.
+- [P1 pending, latency and receipts] Last Discovery answer to Island
+  verification took 200.89 s vs 11.57 s in 14.5. Local layout, inspection
+  and input preparation share this interval. Persist validation_timings
+  before downstream failure to distinguish the cause. Verification calls
+  accepted five of six zones in two attempts. p9z1 remained rejected.
+  Classification applied 83 labels. Browser progress is forecast-based.
+  Check terminal error delivery and keep server events distinct from
+  progress estimates. No new progress timer proposed.
+- [P1 pending, incomplete OCR] Primary OCR lasted 124.88 s vs 104.19 s.
+  Manifest failed with all 15 page and 90 crop Google/Mistral receipts
+  present for 48 reread windows. The manifest reports 22.03 s for crops.
+  Determine which primary readiness check failed and preserve per-page
+  readiness on failure. This did not stop the primary Membership call.
+  [14.7, owner approved for isolated staging, P1 retest] Scope ends at Membership
+  input except the minimal Ownership contract fix above. Keep complete
+  crop delivery, selective page overviews and punctuation separation.
+  Retest Classification, Island Verification, rereads and token estimates
+  on full inputs. Do not attribute the 14.6 failure to a proven timeout.
+  [Native PDF] The same 45 s document deadline succeeded on all four
+  stored 13.4.6 to 13.4.9 controls and seven 14 to 14.5 controls, with
+  a 41.43 s high. With versus without the private OCR marks on the same
+  current extractor, two offline runs each, mean 9.77 vs 8.63 s and
+  21.00 vs 6.15 MB. Keep the marks. Local IPC only, eight transfers per
+  format, identical reconstructed payloads: 107 ms whole vs 86 ms for
+  per-page messages plus 5 ms partitioning. No staging speed claim.
+  [14.7 verified offline] Stream complete pages into parent memory.
+  Retry outstanding pages once within a shared 90 s total and 45 s
+  inactivity limit. Recovery, late failure, ordering, retained marks
+  and missing-page status passed offline. Preserve a single archive.
+  Independent timing receipts require staging verification.
+  [P1 owner retest] Compare TV Unit and Floor 06 against 14.6 and
+  complete controls. Confirm full OCR, geometry, Type, Role, all crops
+  and selective overviews plus separate per-stage timings. Accept a
+  checkpoint only after owner review. No production release approved.
 [Verified 14.5 staging, partial] Floor 06 1fe1613e vs 14.4 4956bceb
 and TV Unit 712779d3 preserved all issued IDs, types, roles, Fixed 1536
 crop windows and selected OCR positions. All 162 and 21 reference

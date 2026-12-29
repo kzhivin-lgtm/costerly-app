@@ -1,12 +1,12 @@
 {
-  "detection": "14.6",
+  "detection": "14.7",
   "status": "release",
   "count": 39,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.23",
+      "revision": "1.24",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Identify the 14.6 staging candidate through Membership preparation. Labor stays at 14.3.",
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "sha256": "bf162d93393acc4df39e94c422bd581544940024da5fcf1f56383ab725f9d05a"
+      "note": "Select 14.7 for the isolated staging build. Preserve the server and wrapper pairing.",
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "sha256": "635e4376380664812991117fe846d7b960f1aa745290711881b1c86ab5a5d702"
     },
     "1.2": {
       "name": "Original",
@@ -44,11 +44,10 @@
     },
     "1.3": {
       "name": "Render",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/ocr_rendering.py",
         "use_cases/rfq_processing.py#_run_optional_ocr",
-        "agents/pdf_page_inspection.py#measure_rendered_page_visual_coverage",
         "agents/detection_cpu.py"
       ],
       "consumers": [
@@ -56,19 +55,21 @@
         "1.5",
         "2.1"
       ],
-      "note": "Measure worker and cgroup CPU and overlap with local OCR. Preserve raster settings and worker counts.",
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "sha256": "2c85a5fcfaea5775a72cd65c2890b85cf733cdf15db969068c2490cd8a1169f5"
+      "note": "Retire the passive background estimate. Keep 200 DPI PNGs, rotated page frames and header-only fallback.",
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "sha256": "b3679545d90589b9764a175953cc4133f73f1c1b1376b4806b4dd839af76dc3f"
     },
     "1.4": {
       "name": "PDF text",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/pdf_page_inspection.py#_native_text_blocks_for_page",
         "agents/ocr_adapter.py#build_ocr_evidence",
         "agents/detection_pdf_marks.py",
         "agents/detection_dimensions.py#Run",
-        "agents/detection_dimensions.py#DimensionPage"
+        "agents/detection_dimensions.py#DimensionPage",
+        "agents/pdf_page_inspection.py#_assemble_native_pages",
+        "agents/pdf_page_inspection.py#inspect_native_pdf_pages"
       ],
       "consumers": [
         "2.5",
@@ -77,17 +78,19 @@
         "2.9",
         "2.7"
       ],
-      "note": "Respect every PDF text step when locating adjacent marks. Preserve glyphs, rotations and native text.",
-      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
-      "sha256": "7a5467b9aee7682a2975d7d6010816e883c86853e4600b17e79db40ccff9ebfc"
+      "note": "Transfer native spans with their physical page and retain finished sheets through one interrupted read.",
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "sha256": "eed1c7506e7e0abe0b879e582d32c5812c40cd0087a54e293fda0cfc707d2311"
     },
     "1.5": {
       "name": "PDF graphics",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/pdf_page_inspection.py",
         "agents/detection_vectors.py",
-        "agents/detection_pdf_marks.py"
+        "agents/detection_pdf_marks.py",
+        "tests/test_pdf_page_inspection.py",
+        "tests/test_detection147.py"
       ],
       "consumers": [
         "2.6",
@@ -97,13 +100,13 @@
         "2.7",
         "5.3"
       ],
-      "note": "Collect fill positions during the existing PDF drawing pass. Read the complete paint log if sequence data is ambiguous.",
-      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
-      "sha256": "ae9f1eb534c1f3127422655d45900c67f0e00deac758ce5fe86359c5a115e03c"
+      "note": "Stream finished native pages over the existing pipe. Bound stalls and retry only missing sheets once in the shared budget.",
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "sha256": "cba02838f4145e2ff27b1fed7d3fc1835e7092f34d8992bd993cc896159dfbff"
     },
     "2.1": {
       "name": "Dispatch",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/ocr_rendering.py#run_mistral_document_evidence_ocr",
         "agents/ocr_comparison.py#OCRComparison"
@@ -113,13 +116,13 @@
         "2.3",
         "2.4"
       ],
-      "note": "Dispatch keeps its scheduling and stores the additional worker diagnostics.",
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "sha256": "ddaeed34193550207f755768e5fc95dcf89bc9850bab141e4bab486a07861400"
+      "note": "Collect native packets alongside unchanged provider dispatch. Record primary timings and delivery before Membership.",
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "sha256": "39b5f002706e5edd353d46dee2e08a1cd0111461f9270318c4ca470d7b419e6f"
     },
     "2.2": {
       "name": "Mistral",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/ocr_contract.py",
         "agents/ocr_adapter.py",
@@ -135,9 +138,9 @@
         "2.6",
         "2.9"
       ],
-      "note": "Shared compact schema compiler recognizes the Membership-only view_ids description. OCR model instructions, field names and grammar are unchanged.",
-      "approval": "Owner approved the Membership input work and selective Page Context for the 14.4 staging release. No production approval.",
-      "sha256": "9cf22daf849054b82c665d102118f1d35ab5b9fcb1a5a87c66dbaf4ca49d7be1"
+      "note": "Shared schema layout preserves named source links. Mistral fields and annotation requests are unchanged.",
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "sha256": "614fc511dfb42c6f435eda9abb1908b37f2e72833d96e353d811c51a2193ba76"
     },
     "2.3": {
       "name": "Vision",
@@ -265,7 +268,7 @@
     },
     "2.9": {
       "name": "Coverage and transfer",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/detection_coverage.py",
         "agents/ocr_comparison.py",
@@ -285,13 +288,13 @@
         "3.1",
         "3.2"
       ],
-      "note": "Wire page-specific geometry into primary comparison. Record its decisions and actual local read count.",
-      "approval": "Owner, 2026-12-28. Approved Detection 14 vectorization, versioning and staging deployment.",
-      "sha256": "5809b0b03cc4de2041e184500f90379323c251c4b571b16f76864e8d26fc881d"
+      "note": "Store compact stage timings, individual readiness and missing pages independently of the final registry.",
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "sha256": "146997ffdfde204ca39ae964ee7f4cdda1db7ba3325e8eb1227fd7fad666fcec"
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.15",
+      "revision": "1.16",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -312,9 +315,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "note": "Shared workflow retains the Discovery inputs and records final verification evidence before Classification.",
-      "sha256": "292a26f0248f875b6f011619ccb9700140a88ce06c201e6a75a3c1d4bd922b90"
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "note": "Report validation timings before Classification and before a downstream error can lose the measurements.",
+      "sha256": "81fae2433a8885e478850aee169a4ef43d941aab2d2cde2064833267547134df"
     },
     "3.2": {
       "name": "Page inputs",
@@ -340,7 +343,7 @@
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.18",
+      "revision": "1.19",
       "components": [
         "agents/island_discovery.py",
         "agents/island_layout.py#page_outlines",
@@ -352,9 +355,9 @@
         "3.8",
         "3.9"
       ],
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "note": "Shared review code now records accepted residual evidence. Request limits and retries stay fixed.",
-      "sha256": "e1717e050b0eda7c8cbd3ea0140ddb2c837b33831ad0ff09c13f4ca8ad28275a"
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "note": "Shared discovery code emits local timings. The model, budgets and retry decisions are unchanged.",
+      "sha256": "a8306947dbdf80f5766674320deca202a4dbc66552f0d729e33f8f2e4b9abbdf"
     },
     "3.4": {
       "name": "Discovery prompt",
@@ -424,7 +427,7 @@
     },
     "3.7": {
       "name": "Discovery contract",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/schemas/island_discovery.json",
         "agents/island_inventory.py#contract",
@@ -443,9 +446,9 @@
         "4.1",
         "4.5"
       ],
-      "approval": "Owner approved the Membership input work and selective Page Context for the 14.4 staging release. No production approval.",
-      "note": "Shared compact schema compiler preserves the Membership-only view_ids description. Island response fields and expansion are unchanged.",
-      "sha256": "a607050f4c14e4b3d685eeb43235394f0d39a7075bc353954c2a2316bc2ce0c4"
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "note": "Keep named Ownership links in the compact transport. Preserve the original Discovery contract.",
+      "sha256": "ad0a4c05cb7af6b369c0a520179b527f7199cf7ba3747c85d11996c454a56581"
     },
     "3.8": {
       "name": "Island IDs and handoff",
@@ -548,23 +551,24 @@
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.15",
+      "revision": "1.16",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
         "agents/island_discovery.py#send",
         "agents/island_discovery.py#request_batches",
         "agents/island_discovery.py#plan",
-        "agents/island_discovery.py#no_mistake_evidence"
+        "agents/island_discovery.py#no_mistake_evidence",
+        "agents/island_discovery.py#discover"
       ],
       "consumers": [
         "4.4",
         "4.5",
         "4.6"
       ],
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "note": "Record unresolved physical evidence for accepted no_mistake decisions without further calls.",
-      "sha256": "b9be2da9707c0ee8d1714b7dc6d9d05db1190d8a26ad85028aadf78b7d837dcf"
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "note": "Capture page verification timings before Classification and include them in the independent OCR manifest.",
+      "sha256": "aaaaa267f1745002e492dcf195934bd349b323f6ef87032c2ae988f024820b78"
     },
     "4.4": {
       "name": "Verification prompt",
@@ -665,7 +669,7 @@
     },
     "5.3": {
       "name": "Reread execution",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/ocr_comparison.py#OCRComparison",
         "agents/ocr_reread.py#crop_window",
@@ -686,9 +690,9 @@
       "consumers": [
         "5.4"
       ],
-      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
-      "note": "Before a crop, confirm a different drawing scale only on one continuous, independently read, fully marked chain. Keep the page scale unchanged.",
-      "sha256": "91d1922c40aaaa4472ab94c68cb7b0ea0042751658f073c130cf758a3a3e7f8f"
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "note": "Persist validation timings and primary readiness with the comparison receipt. Preserve conflict routing.",
+      "sha256": "38fa342fcb287f1e0429f406cfca9d0e3ad4e72b6a362baf20866c344cc9b15c"
     },
     "5.4": {
       "name": "Reread results",
@@ -711,7 +715,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -767,13 +771,13 @@
         "6.5",
         "6.7"
       ],
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "note": "Keep image delivery independent of technical view eligibility, retaining Python IDs and three Roles.",
-      "sha256": "2adaaef9e5cde9b5a79d17320a2872c584bef588b362dbe9dc5393f41540e4a5"
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "note": "Shared registry now passes validation timings into the receipt. Inventory and role eligibility remain unchanged.",
+      "sha256": "411adb4f1572c110dd6c4e48b3945b23ad2bd2ede3546f6962c7ee15211b71f2"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -786,13 +790,13 @@
         "6.4",
         "6.7"
       ],
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "note": "Send one Fixed 1536 BBox crop per issued island to the primary request. Keep solver and attachment permissions.",
-      "sha256": "500d0242c626a79a948ade3837ae4d1aa9595c626a267ce27278ebf15f8c42f4"
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "note": "Retain delivery of every BBox crop. The common registry hands off page timings before rereading.",
+      "sha256": "9764cc5795ff5c3940d00026475312b94eb00144ce99b93476ce76793bf138ac"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -814,13 +818,13 @@
         "6.5",
         "6.7"
       ],
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "note": "The shared input builder now labels every image. Keep selected OCR, dimensions and Python references.",
-      "sha256": "970ad0d515ce5a3b5ac4e0f50cc7c63ab71d5baf76ec35e3edd18f7a64ded1aa"
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "note": "Keep selected readings, dimensions and scoped IDs. Shared transport keeps the four source link fields named.",
+      "sha256": "e78f2d1e8099bc786fba0be44a9fd570a7a1f2662590da60c53bc71d02b5ed11"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -836,9 +840,9 @@
         "6.5",
         "6.7"
       ],
-      "note": "Attach every crop independently of the existing selective page overviews.",
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "sha256": "d0fe5fb72c51d3eb9674c3105f2b604effd4db2dc7f8df9383f545d1c3b1ec51"
+      "note": "Keep selective page overviews. Shared registry now records validation timings separately.",
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "sha256": "89e0ca1e760d073cebfd5e9dde5a517cf0217463a332783ab5414e33ecda6384"
     },
     "6.5": {
       "name": "Document Context",
@@ -852,14 +856,14 @@
       "consumers": [
         "6.7"
       ],
-      "revision": "1.1",
-      "sha256": "4e12df373adc2169b95ab74255e286cc48ce9f8d7fd48ee40cc243a71f920c39",
-      "note": "Shared request preparation now carries the remaining context crops. Document indexing stays unchanged.",
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending."
+      "revision": "1.2",
+      "sha256": "2fc2f1ba679aeec7962c9f8a9125e3eec858bf2456739aabde9dac85683da42c",
+      "note": "Keep ordered document context. Shared registry now preserves early-stage timings.",
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -888,12 +892,14 @@
         "agents/anthropic_adapter.py#_prepare_claude_request",
         "agents/detection_ordinary_membership.py#primary_request",
         "agents/detection_ordinary_membership.py#is_technical_request",
-        "agents/detection_ordinary_membership.py#run_ordinary_membership"
+        "agents/detection_ordinary_membership.py#run_ordinary_membership",
+        "agents/detection_membership_v11.py#collect_ownership",
+        "agents/detection_shared_sources.py#add_link_schema"
       ],
       "consumers": [],
-      "approval": "Owner approved 14.6 for isolated staging to validate blocks 1 through 6. Checkpoint and production remain pending.",
-      "note": "Measure all images, report calibrated input and retain the conservative byte-based count trigger.",
-      "sha256": "aad16b6e90de57e23f5fbe8211d2f44c55296b09e4e99633293be3053143dfef"
+      "approval": "Owner approved Detection 14.7 for isolated staging. Preserve the 14.3 checkpoint and defer the Membership redesign.",
+      "note": "Preserve a named source_links object on the wire and valid siblings at the Ownership boundary. Keep request budgets.",
+      "sha256": "44cd9a31422afe6d1ff85f47675fa5a89ad53a27ad6141505eff55c70dc2f422"
     }
   },
   "removed": {}

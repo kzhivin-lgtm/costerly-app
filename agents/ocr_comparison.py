@@ -62,6 +62,8 @@ class OCRComparison:
         self.fusion = None
         self.primary_rows = None
         self.primary_ready = False
+        self.primary_receipt = None
+        self.validation_timings = {}
 
     def _event(self, operation, model, metadata, status, cost=None):
         event = {
@@ -185,6 +187,42 @@ class OCRComparison:
 
             self.primary_rows = primary_inputs(self, package)
             self.primary_ready = package["primary_ocr"]["ready_to_save"]
+            if self.client is not None:
+                self.primary_receipt = CROP_WRITES.submit(
+                    self._write_primary_receipt, self._primary_diagnostics(package), self.primary_ready,
+                )
+
+    @staticmethod
+    def _primary_diagnostics(package):
+        """One independent receipt without source text, images, boxes or provider responses."""
+        primary = package["primary_ocr"]
+        rapid = package.get("coordinate_ocr") or {}
+        native = package.get("native_pdf_inspection") or {}
+        return {
+            "detection_version": primary.get("detection_version"),
+            "ready_to_save": primary["ready_to_save"],
+            "pages": [
+                {k: status[k] for k in ("page_number", "sources", "compared", "ready_to_save") if k in status}
+                for status in primary.get("pages", ())
+            ],
+            "timings": dict(package.get("timings") or {}),
+            "rendering": package.get("rendering", {}),
+            "native_pdf_inspection": {k: native[k] for k in (
+                "status", "profile_count", "extraction_seconds", "timings_seconds", "worker_telemetry"
+            ) if k in native},
+            "coordinate_ocr": {k: rapid[k] for k in (
+                "status", "engine", "pages_completed", "pages_unavailable", "timeouts", "page_timings",
+                "join_seconds", "last_finish_vs_collect_seconds", "collection_seconds", "wait_seconds"
+            ) if k in rapid},
+        }
+
+    def _write_primary_receipt(self, diagnostics, ready):
+        try:
+            self._event("ocr_primary_diagnostics", "local", diagnostics, "succeeded" if ready else "failed")
+        except Exception as exc:
+            # A missing receipt must not invalidate successful readings.
+            model_calls.event("ocr_primary_diagnostics_failed", error=True, rfq_run_id=self.run_id,
+                              error_type=type(exc).__name__)
 
     def enrich(self, package, groups, base_facts):
         if self.fusion is None:
@@ -241,6 +279,8 @@ class OCRComparison:
         summary = {
             "expected_pages": self.page_count,
             "rendered_pages": sorted(self.inputs),
+            "primary_ready": self.primary_ready,
+            "validation_timings": self.validation_timings,
             "mistral_delivery_outcome": delivery.get("outcome"),
             "pages": [],
             "rereads": [],

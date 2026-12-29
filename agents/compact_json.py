@@ -51,7 +51,12 @@ def layout(schema, *, nested=False):
     inverse = {}
     letters = (c for c in ascii_letters if c not in columns)
     for name, field in columns.items():
-        child, decode = layout(field, nested=True)
+        # Keep Ownership links as named objects. A variable-length string array
+        # cannot enforce the four required properties during structured decoding.
+        if name == "source_links":
+            child, decode = field, None
+        else:
+            child, decode = layout(field, nested=True)
         section = not nested and field.get("type") in ("array", "object")
         key = name if section or len(name) <= 1 else next(letters, name)
         aliases[name] = key

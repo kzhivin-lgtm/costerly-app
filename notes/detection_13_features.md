@@ -1,4 +1,4 @@
-# Detection feature catalog · 14.6
+# Detection feature catalog · 14.7
 
 The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. Membership input preparation includes 6.1 through 6.5 and 6.7. Keep all repeated context with its original sheet. See the [release history](RELEASE_HISTORY.md) for the decision on 6.6.
 
@@ -18,7 +18,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.23
+### 1.1 Intake · 1.24
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -32,27 +32,30 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [rfq_processing.py](../use_cases/rfq_processing.py)
 
-### 1.3 Render · 1.6
+### 1.3 Render · 1.7
 
 - Render multi-page PDFs with up to two independent PyMuPDF processes. Render a single page inline. Record elapsed and thread CPU time for rasterization and PNG encoding per page.
 - Sample CPU limits, throttling and host runnable counts at page boundaries where available. Report simultaneous Render and RapidOCR wall time once across parallel workers.
-- Read frame dimensions directly from PyMuPDF. Estimate visual coverage from the same pixels in the render worker. Encoded-only renderers retain the PNG path.
+- Read frame dimensions from the original PyMuPDF raster. For an encoded-only renderer, read dimensions from the image header.
 - Render PDF pages at 200 DPI. Preserve page numbers, displayed rotation, raster sizes and rendering timings.
 - Stream ready pages into OCR. For an uploaded image, apply EXIF orientation and use its own dimensions.
 
 [ocr_rendering.py](../agents/ocr_rendering.py)
 
-### 1.4 PDF text · 1.3
+### 1.4 PDF text · 1.4
 
 - Use all text positions in the PDF paint order to stop a search for dimension ticks at intervening text.
 - Locate printed numbers from individual PDF glyphs and their writing direction. Retain the original spans and preserve the raster path when glyphs are unavailable.
 - Extract native PDF text spans, their positions and writing direction independently of OCR.
+- Keep native text from each delivered sheet independently of the final worker acknowledgement.
 - Record the text layer status per sheet. A scan can continue with no native text.
 
 [pdf_page_inspection.py](../agents/pdf_page_inspection.py) · [detection_pdf_marks.py](../agents/detection_pdf_marks.py)
 
-### 1.5 PDF graphics · 1.4
+### 1.5 PDF graphics · 1.5
 
+- Send each complete PDF page with its text, images, lines, profile and private OCR marks over the local pipe. Assemble by physical page number in memory.
+- Allow 45 seconds without a new complete page and 90 seconds total across both attempts. Retry unfinished pages once within that budget, processing the interrupted sheet last. Expose missing pages and both worker outcomes.
 - Collect filled paths and their drawing order in the existing vector pass. Fall back to the full paint log if the order is unavailable or ambiguous.
 - Read short strokes, ticks and line endpoints into a temporary page index for OCR. Keep these extra primitives out of the Discovery input.
 - Inspect placed images, page structure, vector paths and graphic groups. Retain page coordinates for image placements.
@@ -63,14 +66,14 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 2. OCR and evidence
 
-### 2.1 Dispatch · 1.9
+### 2.1 Dispatch · 1.10
 
 - Dispatch each available page to Mistral, Google Vision and RapidOCR with overlapping execution. Native PDF inspection can run alongside them.
 - Track each provider and sheet independently. Retain usable results when another provider fails.
 
 [ocr_rendering.py](../agents/ocr_rendering.py)
 
-### 2.2 Mistral · 1.5
+### 2.2 Mistral · 1.6
 
 - Request page text, headers, footers, HTML tables, graphic regions and block confidence. Ask for literal text and local pixel boxes inside extracted images, including an option for an unknown box.
 - Keep the annotation schema on delivery retries. Record missing, empty, malformed and populated annotations separately. Validate the positions of individual labels.
@@ -133,8 +136,9 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [detection_selection.py](../agents/detection_selection.py) · [detection_dimensions.py](../agents/detection_dimensions.py)
 
-### 2.9 Coverage and transfer · 1.10
+### 2.9 Coverage and transfer · 1.11
 
+- Queue one independent primary diagnostics event with frame and worker times, source readiness, RapidOCR queue and timeout reasons per sheet. Preserve one final document archive.
 - Record the geometry decisions and local read reuse per sheet. Release the temporary page index after rereading.
 - Record the five source states on each page, comparison status, unresolved readings and storage outcome. A source can be absent or inapplicable. OCR completion requires successful storage.
 - Archive the full OCR package as gzip in private storage. Store the reference and checksum, support verified reads and older inline records.
@@ -144,7 +148,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 3. Discovery and Island Classification
 
-### 3.1 Discovery entry · 1.15
+### 3.1 Discovery entry · 1.16
 
 - Use a single Haiku route for Discovery, Island Verification and Island Classification. Preserve the verified inventory for reuse within the run.
 - Keep document grouping, order quantities and construction analysis outside Discovery.
@@ -159,7 +163,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.3 Request planning · 1.18
+### 3.3 Request planning · 1.19
 
 - Plan batches by page workload, estimated context and reply size, image count and encoded bytes. A page remains whole. The planning targets of 20 regions and 800 readings split batches without deleting evidence.
 - Process up to two independent batches concurrently. Keep valid pages and retry a missing, ambiguous or invalid page individually. Incomplete delivery after retry is an error.
@@ -196,7 +200,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.7 Discovery contract · 1.7
+### 3.7 Discovery contract · 1.8
 
 - Bind one response to each requested `pN`. Store the page number and the `islands` and `excluded` lists. Each island requires `t`, `core_bbox` and `bbox`. Only `mods` is optional on the island.
 - An exclusion has `region_id` and `why`. Ask for `dimension_unit` only when needed, using `mm`, `cm`, `m` or `unknown`. Keep the prompt and schema under version control.
@@ -242,8 +246,9 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_checks.py](../agents/island_checks.py)
 
-### 4.3 Conditional verification · 1.15
+### 4.3 Conditional verification · 1.16
 
+- Emit local validation times before Classification. Retain them in the comparison manifest even if the later Membership stage fails.
 - Call Haiku only for remaining zones. Send the full page once per batch and sheet, with local crops and evidence. Reserve input headroom and run at most two batches concurrently.
 - Record residual evidence after each accepted no_mistake, including uncovered zones, unassigned candidates and outlines still sharing a core across a gutter. This audit cannot change the verdict or trigger another request.
 - Preserve accepted decisions. Request a second attempt only for missing or rejected answers.
@@ -289,7 +294,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [ocr_conflicts.py](../agents/ocr_conflicts.py)
 
-### 5.3 Reread execution · 1.9
+### 5.3 Reread execution · 1.10
 
 - If the sheet scale gives no match, check a local scale only for adjacent printed values. Require distinct painted end marks, ticks, extension lines, an intact rail, matching ratios and the same digits from another OCR source at that location. Keep the original text and page scale.
 - Before sending a disputed crop, use the extra PDF strokes and marked intervals to test dimension sequences. Leave unsupported or ambiguous cases on the usual reread path.
@@ -309,7 +314,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 6. Membership Input Preparation
 
-### 6.1 Island Inventory · 1.5
+### 6.1 Island Inventory · 1.6
 
 - Reuse the ID issued in 3.8 for every island. Keep it on image labels, OCR references, source and owner links, pair endpoints and replies. Retained Registry views keep their original IDs even when the sequence has gaps.
 - Check every ID, page, Type, Role, modifier and both source boxes against the verified inventory after OCR rereading. Reject missing or duplicated islands and inconsistent handoffs before requesting Membership.
@@ -320,7 +325,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [membership_inventory.py](../agents/membership_inventory.py) · [detection_shared_sources.py](../agents/detection_shared_sources.py) · [handoff checks](../tests/test_membership_inventory.py)
 
-### 6.2 Island Images · 1.4
+### 6.2 Island Images · 1.5
 
 - Crop the entire BBox for each issued ID, across all three roles. Keep overlapping content in each crop. Leave CoreBBox and page coordinates intact. Do not add margins, draw labels over pixels or enlarge small crops.
 - Reuse the full oriented OCR page at the inventory dimensions. Keep references to its compressed bytes through reread cleanup. If unavailable, convert the BBox to the oriented review raster and round outward. Record which raster and pixel window were used.
@@ -329,7 +334,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [membership_images.py](../agents/membership_images.py) · [image checks](../tests/test_membership_images.py)
 
-### 6.3 Island OCR & Dimensions · 1.3
+### 6.3 Island OCR & Dimensions · 1.4
 
 - Retain each selected 5.4 source ID, literal, page and location in Python. Pass the full text to Membership and Ownership without per-view, character or annotation cutoffs. Rejected OCR alternatives stay out.
 - Include each reading in the scope of every same-page BBox containing its center and at least half its area. Shared scopes remain ambiguous. Keep other readings at page level and flag unlocated text as context only. No object assignment follows from containment.
@@ -340,7 +345,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [membership_ocr.py](../agents/membership_ocr.py) · [drawing text](../agents/detection_view_text.py) · [handoff checks](../tests/test_membership_ocr.py)
 
-### 6.4 Page Context · 1.2
+### 6.4 Page Context · 1.3
 
 - Include one full-page overview for each sheet with at least one Product View or an eligible non-reference render or photograph. Every other island still supplies its own crop without triggering a page overview.
 - Render the oriented page at up to 1024 pixels on the long side. Overlay the original Python island IDs and their BBoxes once. Keep ordered page context next to its crops, and preserve the global inventory.
@@ -348,7 +353,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [Page rendering](../agents/anthropic_adapter.py) · [Eligibility](../agents/membership_inventory.py) · [Coordinate transforms](../agents/detection_coordinates.py) · [Checks](../tests/test_membership_images.py)
 
-### 6.5 Document Context · 1.1
+### 6.5 Document Context · 1.2
 
 - Index every sheet in source order, including sheets with no island or Product View. Preserve island IDs, Type and Role counts and the presence of a 6.4 overview. Reference covers, indexes, plans, schedules and other context by existing IDs. A sheet without a Product View keeps all its islands in the context index with their original Roles.
 - Decode native PDF PageLabels. Compare a sheet mark with complete OCR literals in the same sheet's title_block. Preserve unmatched labels internally and all matches when multiple stamp boxes overlap.
@@ -361,8 +366,9 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [Document Context](../agents/membership_context.py) · [Provenance](../agents/document_provenance.py) · [Context tests](../tests/test_membership_context.py) · [Signed test assets](../tests/test_document_provenance.py)
 
-### 6.7 Input Volume & Request Planning · 1.2
+### 6.7 Input Volume & Request Planning · 1.3
 
+- Keep each Ownership source link as an object with required string fields `source`, `anchor`, `mark` and `witness`. Allow an empty list. Report malformed links independently and retain valid links and annotation assignments.
 - Keep all selected island crops, reference plans, page overviews and evidence in the same primary Membership request. Discovery batches do not partition the comparison. Separate Ownership and existing targeted reviews retain their own calls.
 - Finalize the technical or combined prompt, image sequence, Document Context and compact response schema before deciding on a count. Check the direct Haiku 5.5 limits of 600 images and 128 MB including the SDK stream flag. Reject a known overflow before the external count or generation. Preserve all evidence.
 - Report the local input estimate as 0.45 times UTF-8 envelope bytes excluding Base64, rounded up, plus one token per rounded 28 × 28 pixel patch. Reuse the crop and overview dimensions. A local estimate alone cannot reject a request.

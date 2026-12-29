@@ -141,27 +141,28 @@ def test_page_result_includes_storage_and_ledger_receipts(monkeypatch):
     assert events[-1]["operation"] == "ocr_comparison_manifest"
 
 
-def test_coverage_is_measured_after_page_ocr_submission(monkeypatch):
+def test_encoded_only_page_uses_dimensions_without_decoding_pixels(monkeypatch):
+    from io import BytesIO
+    from PIL import Image
     from agents import ocr_rendering as render
 
     order = []
-    original = render.measure_rendered_page_visual_coverage
-
-    def measure(page):
-        order.append("coverage")
-        return original(page)
+    buf = BytesIO()
+    Image.new("RGB", (78, 41)).save(buf, format="PNG")
+    def read_header_only(*args, **kwargs):
+        raise AssertionError("must not decode pixels")
 
     def read(**kwargs):
         order.append("ocr")
         return dict(model="mistral-ocr-4-1", pages=[dict(page_number=1, source_page_index=0,
                     markdown="", blocks=[], images=[])], raw_response={})
 
-    monkeypatch.setattr(render, "measure_rendered_page_visual_coverage", measure)
+    monkeypatch.setattr(Image.Image, "convert", read_header_only)
     monkeypatch.setenv("DETECTION_COORDINATE_OCR_ENABLED", "0")
     package = render.run_mistral_document_evidence_ocr(
         file_name="test.pdf", file_bytes=b"test", page_ocr=read,
-        page_streamer=lambda *args, **kw: [(0, b"test")])
-    assert order == ["ocr", "coverage"]
+        page_streamer=lambda *args, **kw: [(0, buf.getvalue())])
+    assert order == ["ocr"]
     timing = package["rendering"]["page_timings"][1]
     assert timing["submitted_at_seconds"] >= timing["delivered_at_seconds"]
-    assert timing["coverage_seconds"] >= 0
+    assert "coverage_seconds" not in timing and timing["pixels"] == [78, 41]

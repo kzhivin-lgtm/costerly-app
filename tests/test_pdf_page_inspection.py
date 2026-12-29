@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 import fitz
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from agents.detection_fusion_candidate_regions import (
     build_detection_fusion_page_profile_audit,
@@ -14,9 +14,7 @@ from agents import pdf_page_inspection
 from agents.ocr_adapter import build_ocr_evidence
 from agents.ocr_rendering import run_mistral_document_evidence_ocr
 from agents.pdf_page_inspection import (
-    attach_rendered_page_measurements,
     inspect_native_pdf_pages,
-    measure_rendered_page_visual_coverage,
 )
 
 
@@ -53,21 +51,12 @@ def test_native_pdf_page_inspection_classifies_each_page_without_object_claims()
     assert "native_anchor_recall" in profiles[1]["eligible_mechanisms"]
 
 
-def test_rendered_coverage_uses_existing_pixels_and_fusion_keeps_profile_passive():
-    image = Image.new("RGB", (100, 100), "#f4f0e9")
-    ImageDraw.Draw(image).rectangle((20, 20, 80, 80), fill="black")
-    encoded = BytesIO()
-    image.save(encoded, format="PNG")
-    measurement = measure_rendered_page_visual_coverage(encoded.getvalue())
-
-    assert measurement["status"] == "succeeded"
-    assert measurement["occupied_area_ratio"] > 0.3
-
-    profiles = attach_rendered_page_measurements(
-        [{"page_number": 1, "representation": "vector"}], {1: encoded.getvalue()},
-    )
+def test_native_audit_needs_no_background_estimate():
+    profiles = inspect_native_pdf_pages(_sample_pdf(), dpi=200)["page_profiles"]
+    assert all("rendered_page" not in p for p in profiles)
     evidence = build_ocr_evidence([], page_profiles=profiles)
-    assert build_detection_fusion_page_profile_audit({"evidence": evidence}) == profiles
+    audit = build_detection_fusion_page_profile_audit({"evidence": evidence})
+    assert audit == [{k: v for k, v in profile.items() if k != "pdf_to_page"} for profile in profiles]
 
 
 def test_fusion_page_profile_handoff_is_complete_but_never_an_object_claim():
@@ -136,10 +125,9 @@ def test_default_ocr_path_attaches_profile_without_changing_ocr_provider_contrac
     assert transfer["stage"] == "result_received"
     assert transfer["sending_result_after_seconds"] <= transfer["result_received_after_seconds"]
     assert len(package["evidence"]["page_profiles"]) == 2
-    assert all(
-        profile["rendered_page"]["status"] == "succeeded"
-        for profile in package["evidence"]["page_profiles"]
-    )
+    assert all("rendered_page" not in p for p in package["evidence"]["page_profiles"])
+    assert len(package["rendered_page_frames"]) == 2
+    assert telemetry["completed_pages"] == [1, 2] and not telemetry["missing_pages"]
 
 
 
@@ -178,9 +166,9 @@ import time
 
 from agents import pdf_page_inspection
 """ + setup + """
-dpi, result_fd, ocr_marks = map(int, sys.argv[1:])
+dpi, result_fd, ocr_marks, *resume = map(int, sys.argv[1:])
 pdf_page_inspection._isolated_native_page_inspection_worker(
-    sys.stdin.buffer, dpi, Connection(result_fd, readable=False), ocr_marks=bool(ocr_marks),
+    sys.stdin.buffer, dpi, Connection(result_fd, readable=False), ocr_marks=bool(ocr_marks), resume_at=resume[0] if resume else 0,
 )
 """
     popen = subprocess.Popen
@@ -203,7 +191,7 @@ def stall_second_page(page, *, page_number, dpi, **options):
 
 pdf_page_inspection._native_text_blocks_for_page = stall_second_page
 """)
-    result = job.collect(timeout_seconds=2)
+    result = job.collect(timeout_seconds=2, total_seconds=2)
 
     assert result["sources"]["error"] == "inspection timeout"
     telemetry = result["worker_telemetry"]
@@ -213,6 +201,9 @@ pdf_page_inspection._native_text_blocks_for_page = stall_second_page
     read = telemetry["marks"]["read"]
     assert (read["stage"], read["page_number"], read["last_completed_page"]) == ("native_text", 2, 1)
     assert read["text_span_count"] == 1
+    assert result["sources"]["status"] == "partial"
+    assert len(result["text_blocks"]) == 1
+    assert telemetry["missing_pages"] == [2]
     assert telemetry["marks"]["transfer"]["stage"] == "pending"
 
 
@@ -225,7 +216,7 @@ class StalledResult(dict):
 
 pdf_page_inspection.inspect_native_pdf_pages = lambda *args, **kwargs: StalledResult()
 """)
-    result = job.collect(timeout_seconds=2)
+    result = job.collect(timeout_seconds=2, total_seconds=2)
 
     assert result["sources"]["error"] == "inspection timeout"
     assert result["worker_telemetry"]["last_phase"] == "transfer"

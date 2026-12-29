@@ -4803,6 +4803,7 @@ def run_anthropic_detection_visual_registry_agent(
     if comparison is not None:
         # Rereading releases its input queue. Retain only references to the compressed
         # rasters until 6.2, never the futures or a second copy of the pages.
+        comparison.validation_timings = report.get("validation_timings", {})
         originals = {p: value[0] for p, value in comparison.inputs.items()}
         _notify_detection_stage(stage_callback, "OCR rereading")
         comparison.enrich(ocr_package, proposal_for_review["visual_groups"], source_facts)

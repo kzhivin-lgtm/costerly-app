@@ -14,21 +14,7 @@ from agents import detection_coordinate_ocr as rapid
 from agents import ocr_rendering as render
 
 
-def test_coverage_uses_first_dominant_colour_on_ties_and_strict_distance():
-    image = Image.new("RGB", (4, 1))
-    image.putdata([(250, 250, 250), (8, 8, 8), (8, 8, 8), (250, 250, 250)])
-    buf = BytesIO()
-    image.save(buf, format="PNG")
-    profile = render.measure_rendered_page_visual_coverage(buf.getvalue())
-    assert profile["dominant_background_rgb"] == [248, 248, 248]
-    assert profile["occupied_area_ratio"] == .5
-    image.putdata([(8, 8, 8), (8, 8, 8), (56, 8, 8), (57, 8, 8)])
-    buf = BytesIO()
-    image.save(buf, format="PNG")
-    assert render.measure_rendered_page_visual_coverage(buf.getvalue())["occupied_area_ratio"] == .25
-
-
-def test_render_frames_survive_a_failed_coverage_measurement(monkeypatch):
+def test_rotated_frame_survives_without_raster_audit(monkeypatch):
     monkeypatch.setenv("DETECTION_COORDINATE_OCR_ENABLED", "0")
     monkeypatch.setattr(render, "warm_mistral_http_client_async", lambda: None)
     monkeypatch.setattr(render, "wait_for_mistral_http_warmup", lambda: None)
@@ -38,24 +24,16 @@ def test_render_frames_survive_a_failed_coverage_measurement(monkeypatch):
         raw = doc.tobytes()
         pm = page.get_pixmap(dpi=200, alpha=False)
         size = dict(width=pm.width, height=pm.height)
-    seen = []
-
-    def fail(*, pixmap):
-        seen.append((pixmap.width, pixmap.height))
-        return dict(status="failed", error="test")
-
     def provider(**kwargs):
         return dict(model="fake", pages=[dict(page_number=1, source_page_index=0,
                     markdown="", blocks=[], images=[])], raw_response={})
 
-    monkeypatch.setattr(render, "measure_rendered_page_visual_coverage", fail)
     result = render.run_mistral_document_evidence_ocr(file_name="rotation.pdf", file_bytes=raw, page_ocr=provider)
-    assert seen == [(pm.width, pm.height)]
     assert result["rendered_page_frames"] == [dict(page_number=1, dimensions=size)]
-    assert result["evidence"]["page_profiles"][0]["rendered_page"]["status"] == "failed"
+    assert "rendered_page" not in result["evidence"]["page_profiles"][0]
     timings = result["rendering"]["page_timings"][1]
     assert "coverage" not in timings and timings["pixels"] == list(size.values())
-    assert all(timings[k] >= 0 for k in ("coverage_seconds", "raster_cpu_seconds", "png_cpu_seconds"))
+    assert all(timings[k] >= 0 for k in ("raster_cpu_seconds", "png_cpu_seconds"))
 
 
 @pytest.fixture

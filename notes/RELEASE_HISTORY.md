@@ -5,6 +5,16 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 14.7 · staging candidate
+
+[Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)
+
+- Remove the passive histogram of background pixels from Render. Keep frame dimensions, rotation, real pixel analysis and 200 DPI PNGs.
+- Transfer complete native PDF pages in memory. Keep accepted pages on interruption and retry outstanding pages once under an inactivity and total budget.
+- Record per-source status and timing before downstream work can interrupt persistence. Keep the existing warm RapidOCR threads after the isolated process experiment.
+- Keep the four Ownership source fields named through structured decoding. Preserve independent assignments on a malformed row. Grouping logic stays outside this change.
+- Retain 14.6 punctuation separation, every BBox crop, selective page overviews and the calibrated input estimate. The owner approved staging only. Keep the accepted 14.3 checkpoint until live verification.
+
 ## Detection 14.6 · staging candidate
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json) · [Classification application](detection_13_island_classification.md)

@@ -28,7 +28,6 @@ from agents.mistral_ocr_delivery import MistralOCRStage
 from agents.pdf_page_inspection import (
     PDF_PAGE_INSPECTION_CONTRACT_VERSION,
     inspect_native_pdf_pages_isolated,
-    measure_rendered_page_visual_coverage,
     start_native_pdf_pages_isolated,
 )
 
@@ -243,9 +242,6 @@ def _render_page(document, index, dpi, *, measure=False):
         "pixels": [pixels.width, pixels.height],
     }
     if measure:
-        started = time.perf_counter()
-        metrics["coverage"] = measure_rendered_page_visual_coverage(pixmap=pixels)
-        metrics["coverage_seconds"] = round(time.perf_counter() - started, 4)
         metrics["cpu"] = detection_cpu.interval(counters)
     return index, png, metrics
 
@@ -528,11 +524,6 @@ def run_mistral_document_evidence_ocr(
     if not bounded_delivery:
         warm_mistral_http_client_async()
     render_started = time.perf_counter()
-    # A page render can be much larger than its final OCR request. Measure it
-    # while that one buffer is already live, rather than decoding several full
-    # page PNGs in a second concurrent pool. This keeps density analysis
-    # bounded for large multi-page construction sets.
-    rendered_page_measurements: dict[int, dict[str, Any]] = {}
     render_metrics = {}
     cpu_start = time.process_time()
 
@@ -599,15 +590,16 @@ def run_mistral_document_evidence_ocr(
                 else:
                     ocr_futures.append(executor.submit(recognize, (page_index, page_bytes)))
                 metric["submitted_at_seconds"] = round(time.perf_counter() - render_started, 4)
-                coverage = metric.pop("coverage", None)
-                if coverage is None:
-                    # Injected renderers and pdftoppm provide only the encoded page.
-                    coverage_started = time.perf_counter()
-                    coverage = measure_rendered_page_visual_coverage(page_bytes)
-                    metric["coverage_seconds"] = round(time.perf_counter() - coverage_started, 4)
-                    if coverage["status"] == "succeeded":
-                        metric["pixels"] = [coverage["raster_width"], coverage["raster_height"]]
-                rendered_page_measurements[number] = coverage
+                if not metric.get("pixels"):
+                    # Encoded-only renderers supply no frame. Read just the header.
+                    from io import BytesIO
+                    from PIL import Image, UnidentifiedImageError
+
+                    try:
+                        with Image.open(BytesIO(page_bytes)) as header:
+                            metric["pixels"] = list(header.size)
+                    except (UnidentifiedImageError, OSError, ValueError):
+                        metric["frame_status"] = "unavailable"
             if use_pipeline:
                 render_seconds = time.perf_counter() - render_started
                 start_native_extraction_after_render()
@@ -709,17 +701,9 @@ def run_mistral_document_evidence_ocr(
         if native_inspection_executor is not None:
             native_inspection_executor.shutdown(wait=True)
     native_join_seconds = time.perf_counter() - native_join_start
-    page_profiles = []
-    for page_profile in native_inspection.get("page_profiles") or []:
-        if not isinstance(page_profile, dict):
-            continue
-        profile_with_render = dict(page_profile)
-        page_number = profile_with_render.get("page_number")
-        profile_with_render["rendered_page"] = rendered_page_measurements.get(
-            page_number, {"status": "unavailable"},
-        )
-        page_profiles.append(profile_with_render)
-
+    page_profiles = [
+        p for p in native_inspection.get("page_profiles", []) if isinstance(p, dict)
+    ]
     rendered_frames = [
         {"page_number": page_number, "dimensions": {
             "width": metric["pixels"][0], "height": metric["pixels"][1],
@@ -794,13 +778,13 @@ def run_mistral_document_evidence_ocr(
             "source_doc_size_bytes": len(file_bytes),
         },
         "native_pdf_text": {
-            "status": "failed" if native_text_error else "succeeded",
+            "status": ("partial" if native_text_blocks else "failed") if native_text_error else "succeeded",
             "span_count": len(native_text_blocks),
             "extraction_seconds": round(native_text_seconds, 3),
             "error": native_text_error,
         },
         "native_pdf_graphics": {
-            "status": "failed" if native_graphic_error else "succeeded",
+            "status": ("partial" if native_graphic_regions else "failed") if native_graphic_error else "succeeded",
             "region_count": len(native_graphic_regions),
             "extraction_seconds": round(native_graphic_seconds, 3),
             "error": native_graphic_error,

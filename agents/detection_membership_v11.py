@@ -496,7 +496,18 @@ def collect_ownership(request, *, stream, client):
         return {}, {**audit, "status": "invalid_json"}
     assignments = {}
     for key in request["output_config"]["format"]["schema"]["required"]:
-        if (key in {"source_links", "annotation_assignments"} and isinstance(payload, dict)
+        if key == "source_links" and isinstance(payload, dict) and isinstance(payload.get(key), list):
+            # Preserve independent, well-formed links and notes. The existing
+            # freeze_source_links step validates IDs, marks and drawing evidence.
+            fields = {"source", "anchor", "mark", "witness"}
+            assignments[key] = [
+                row for row in payload[key] if isinstance(row, dict)
+                and row.keys() == fields and all(isinstance(v, str) for v in row.values())
+            ]
+            rejected = len(payload[key]) - len(assignments[key])
+            if rejected:
+                audit.update(status="incomplete", invalid_source_links=rejected)
+        elif (key == "annotation_assignments" and isinstance(payload, dict)
                 and isinstance(payload.get(key), list) and all(isinstance(x, dict) for x in payload[key])):
             assignments[key] = payload[key]
         else:

@@ -1,4 +1,4 @@
-"""Passive per-page inspection of native PDF structure and rendered coverage.
+"""Per-page inspection of native PDF structure.
 
 The inspection is deliberately evidence-only.  It exposes what the PDF makes
 available before Detection decides what a drawing depicts.  In particular, a
@@ -11,7 +11,8 @@ from collections import Counter
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
-from io import BytesIO
+import threading
+from itertools import chain
 from multiprocessing.connection import Connection, Pipe
 from pathlib import Path
 import re
@@ -20,12 +21,6 @@ import sys
 from tempfile import TemporaryFile
 import time
 from typing import Any, BinaryIO
-
-if __package__:
-    pass
-else:  # Executed by absolute path in the isolated PDF worker.
-    pass
-
 
 PDF_PAGE_INSPECTION_CONTRACT_VERSION = "pdf_page_inspection_v1"
 _TEXT_LAYER_SPARSE_MAX_SPANS = 3
@@ -322,11 +317,27 @@ def _form_xobject_inventory(raw_xobjects: list[Any]) -> tuple[list[dict[str, Any
     return inventory, max(0, len(raw_xobjects) - len(inventory))
 
 
+def _assemble_native_pages(pages):
+    """Rebuild the public arrays in physical order, even after a resumed read."""
+    result = {"contract_version": PDF_PAGE_INSPECTION_CONTRACT_VERSION, "page_profiles": [],
+              "text_blocks": [], "graphic_regions": [], "vector_line_segments": []}
+    for number in sorted(pages):
+        page = pages[number]
+        result["page_profiles"].append(page["profile"])
+        for key in ("text_blocks", "graphic_regions", "vector_line_segments"):
+            result[key].extend(page[key])
+        if page["marks"] is not None:
+            result.setdefault("_vector_pages", {})[number] = page["marks"]
+    return result
+
+
 def inspect_native_pdf_pages(
     file_bytes: bytes,
     *,
     dpi: int,
     progress: Callable[..., None] | None = None,
+    page_sink: Callable[[dict[str, Any]], None] | None = None,
+    resume_at: int = 0,
     ocr_marks: bool = False,
 ) -> dict[str, Any]:
     """Inspect every PDF page once and return only compact structural facts."""
@@ -348,11 +359,8 @@ def inspect_native_pdf_pages(
 
     started = time.perf_counter()
     source_seconds = {"native_text": 0.0, "image_xobjects": 0.0, "form_xobjects": 0.0, "vector_summary": 0.0}
-    text_blocks: list[dict[str, Any]] = []
-    graphic_regions: list[dict[str, Any]] = []
-    vector_line_segments: list[dict[str, Any]] = []
-    vector_pages = {}
-    profiles: list[dict[str, Any]] = []
+    pages = {}
+    span_count = 0
     mark("launch", "opening_pdf")
     try:
         document = fitz.open(stream=file_bytes, filetype="pdf")
@@ -371,7 +379,10 @@ def inspect_native_pdf_pages(
     try:
         page_count = len(document)
         mark("launch", "pdf_opened", page_count=page_count)
-        for page_index in range(1, page_count + 1):
+        order = range(1, page_count + 1)
+        if resume_at:
+            order = chain(range(resume_at + 1, page_count + 1), [resume_at])
+        for page_index in order:
             mark("read", "loading_page", page_number=page_index)
             page = document[page_index - 1]
             page_rect = page.rect
@@ -398,7 +409,7 @@ def inspect_native_pdf_pages(
 
             mark(
                 "read", "image_xobjects", page_number=page_index,
-                text_span_count=len(text_blocks) + len(page_text_blocks),
+                text_span_count=span_count + len(page_text_blocks),
             )
             started_source = time.perf_counter()
             try:
@@ -470,12 +481,13 @@ def inspect_native_pdf_pages(
             else:
                 from detection_vectors import read_vectors
             from array import array
+            lines = []
+            marks = None
             strokes = array("f") if ocr_marks and dpi == 200 else None
             fills = {} if strokes is not None else None
             try:
                 (vector_path_count,vector_item_count,lines,area,
                  cluster_count,cluster_status) = read_vectors(page, page_index, dpi, strokes=strokes, fills=fills)
-                vector_line_segments.extend(lines)
                 vector_status = "exact"
             except Exception as exc:
                 vector_stream_error = f"{type(exc).__name__}: {exc}"
@@ -487,10 +499,10 @@ def inspect_native_pdf_pages(
                         from agents.detection_pdf_marks import page_marks
                     else:
                         from detection_pdf_marks import page_marks
-                    vector_pages[page_index] = page_marks(page, dpi, strokes, fills=fills)
+                    marks = page_marks(page, dpi, strokes, fills=fills)
                 except Exception as exc:
                     # A malformed font or trace cannot invalidate the original transcript.
-                    vector_pages[page_index] = {"error": type(exc).__name__}
+                    marks = {"error": type(exc).__name__}
             vector_seconds = time.perf_counter() - started_source
             source_seconds["vector_summary"] += vector_seconds
             page_sources["vector_summary"] = {
@@ -506,7 +518,7 @@ def inspect_native_pdf_pages(
                 form_xobject_count=len(raw_xobjects),
                 has_vector=bool(vector_path_count or approximate_path_count),
             )
-            profiles.append({
+            profile = {
                 "page_number": page_index,
                 "representation": representation,
                 "text_layer": _text_layer(len(page_text_blocks)),
@@ -517,7 +529,6 @@ def inspect_native_pdf_pages(
                     "width": round(page_width, 6), "height": round(page_height, 6),
                 },
                 **(({'pdf_to_page': [v * dpi / 72 for v in page.rotation_matrix]})),
-                "rendered_page": {"status": "pending"},
                 "raw_metrics": {
                     "native_text_span_count": len(page_text_blocks),
                     "image_xobject_placement_count": len(page_graphics),
@@ -543,88 +554,30 @@ def inspect_native_pdf_pages(
                     ),
                 },
                 "sources": page_sources,
-            })
-            text_blocks.extend(page_text_blocks)
-            graphic_regions.extend(page_graphics)
+            }
+            packet = dict(profile=profile, text_blocks=page_text_blocks, graphic_regions=page_graphics,
+                          vector_line_segments=lines, marks=marks)
+            if page_sink is None:
+                pages[page_index] = packet
+            else:
+                page_sink(packet)
+            span_count += len(page_text_blocks)
             mark(
                 "read", "page_completed", page_number=page_index,
-                last_completed_page=page_index, text_span_count=len(text_blocks),
+                last_completed_page=page_index, text_span_count=span_count,
             )
         mark("read", "closing_pdf", page_number=page_count)
     finally:
         document.close()
 
     return {
-        "contract_version": PDF_PAGE_INSPECTION_CONTRACT_VERSION,
-        "text_blocks": text_blocks,
-        "graphic_regions": graphic_regions,
-        "vector_line_segments": vector_line_segments,
-        **({"_vector_pages": vector_pages} if vector_pages else {}),
-        "page_profiles": profiles,
+        **_assemble_native_pages(pages),
         "sources": {
             "status": "succeeded",
             "extraction_seconds": round(time.perf_counter() - started, 6),
             "timings_seconds": {key: round(value, 6) for key, value in source_seconds.items()},
         },
     }
-
-
-def measure_rendered_page_visual_coverage(page_bytes: bytes | None = None, *, pixmap=None) -> dict[str, Any]:
-    """Measure the existing raster, using encoded bytes only for external renderers."""
-    try:
-        from PIL import Image
-        import numpy as np
-
-        if pixmap is None:
-            with Image.open(BytesIO(page_bytes)) as source:
-                image = source.convert("RGB")
-        else:
-            image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples_mv)
-        raster_width, raster_height = image.size
-        image.thumbnail((512, 512))
-        pixels = np.asarray(image, dtype=np.int16).reshape(-1, 3)
-        if not len(pixels):
-            raise ValueError("empty rendered image")
-        red, green, blue = (pixels >> 4).T
-        buckets = (red << 8) | (green << 4) | blue
-        counts = np.bincount(buckets)
-        # As with Counter.most_common, the first pixel wins a tie.
-        first = (counts[buckets] == counts.max()).argmax()
-        background = ((pixels[first] & 240) + 8).tolist()
-        occupied = int(np.count_nonzero(np.abs(pixels - background).sum(axis=1) > 48))
-        return {
-            "status": "succeeded",
-            "width": image.width,
-            "height": image.height,
-            "raster_width": raster_width,
-            "raster_height": raster_height,
-            "sample_pixel_count": len(pixels),
-            "dominant_background_rgb": list(background),
-            "occupied_area_ratio": round(occupied / len(pixels), 6),
-        }
-    except Exception as exc:
-        return {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
-
-
-def attach_rendered_page_measurements(
-    page_profiles: list[dict[str, Any]],
-    rendered_pages: dict[int, bytes],
-) -> list[dict[str, Any]]:
-    """Attach visual measurements by physical page number, without rerendering."""
-    attached: list[dict[str, Any]] = []
-    for profile in page_profiles:
-        if not isinstance(profile, dict):
-            continue
-        result = deepcopy(profile)
-        page_number = result.get("page_number")
-        if isinstance(page_number, int) and page_number in rendered_pages:
-            result["rendered_page"] = measure_rendered_page_visual_coverage(
-                rendered_pages[page_number]
-            )
-        else:
-            result["rendered_page"] = {"status": "unavailable"}
-        attached.append(result)
-    return attached
 
 
 def compact_page_profile_audit(ocr_package: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -644,7 +597,7 @@ def compact_page_profile_audit(ocr_package: dict[str, Any] | None) -> list[dict[
 
 
 def _isolated_native_page_inspection_worker(
-    source: BinaryIO, dpi: int, connection: Connection, *, ocr_marks=False,
+    source: BinaryIO, dpi: int, connection: Connection, *, ocr_marks=False, resume_at=0,
 ) -> None:
     started = time.perf_counter()
     cpu_started = time.process_time()
@@ -659,7 +612,10 @@ def _isolated_native_page_inspection_worker(
 
     try:
         progress("launch", "worker_ready")
-        result = inspect_native_pdf_pages(source.read(), dpi=dpi, progress=progress, ocr_marks=ocr_marks)
+        result = inspect_native_pdf_pages(
+            source.read(), dpi=dpi, progress=progress, ocr_marks=ocr_marks, resume_at=resume_at,
+            page_sink=lambda page: connection.send(("page", page)),
+        )
         progress("transfer", "sending_result")
         connection.send(("ok", result))
     except BrokenPipeError:
@@ -672,50 +628,56 @@ def _isolated_native_page_inspection_worker(
         connection.close()
 
 
-def _failed_isolated_inspection(error: str) -> dict[str, Any]:
-    return {
-        "sources": {"status": "failed", "error": error},
-        "text_blocks": [], "graphic_regions": [], "page_profiles": [],
-    }
-
-
 @dataclass
 class NativePdfPageInspectionJob:
-    """An already-started isolated PDF traversal.
+    """One isolated native reader. Completed pages belong to the parent."""
 
-    The child owns PyMuPDF's vector traversal. The parent can render and send
-    pages to OCR while this work is in flight, then collect one bounded result.
-    """
-
+    source: bytes = field(repr=False)
+    dpi: int
+    ocr_marks: bool
     process: subprocess.Popen
     receive: Connection
     started: float = field(default_factory=time.perf_counter)
     launch_seconds: float = 0.0
 
-    def collect(self, *, timeout_seconds: float = 45.0) -> dict[str, Any]:
-        deadline = time.perf_counter() + timeout_seconds
-        marks: dict[str, dict[str, Any]] = {
+    def _read_attempt(self, pages, idle_seconds, deadline):
+        """Accept whole page messages only. A stalled partial pipe read must also time out."""
+        marks = {
             "launch": {"stage": "parent_started", "launch_seconds": self.launch_seconds},
             "read": {"stage": "pending", "last_completed_page": 0, "text_span_count": 0},
             "transfer": {"stage": "pending"},
         }
         last_phase = "launch"
-        timed_out = False
+        idle_deadline = time.perf_counter() + idle_seconds
+        finished = threading.Event()
+        expired = None
+
+        def stop_if_stalled():
+            nonlocal expired
+            # poll() alone cannot bound recv() if only a message header arrived.
+            while not finished.is_set():
+                remaining = min(deadline, idle_deadline) - time.perf_counter()
+                if remaining > 0:
+                    finished.wait(remaining)
+                    continue
+                expired = "total_limit" if deadline <= idle_deadline else "no_page_progress"
+                self.process.kill()
+                return
+
+        watcher = threading.Thread(target=stop_if_stalled, name="pdf-inspection-timeout", daemon=True)
+        watcher.start()
+        before = len(pages)
+        meta = {}
+        error = None
         try:
             while True:
-                remaining = deadline - time.perf_counter()
-                if remaining <= 0 or not self.receive.poll(remaining):
-                    timed_out = True
-                    result = _failed_isolated_inspection("inspection timeout")
-                    break
                 try:
                     status, payload = self.receive.recv()
                 except (EOFError, OSError):
-                    result = _failed_isolated_inspection(
-                        "inspection worker exited without a result",
-                    )
+                    error = "inspection worker exited without a result"
                     break
-                elapsed = round(time.perf_counter() - self.started, 6)
+                now = time.perf_counter()
+                elapsed = round(now - self.started, 6)
                 if status == "progress":
                     last_phase, details = payload
                     mark = marks[last_phase]
@@ -723,32 +685,92 @@ class NativePdfPageInspectionJob:
                     if last_phase in {"launch", "transfer"}:
                         mark[f"{details['stage']}_after_seconds"] = elapsed
                     continue
+                if status == "page":
+                    number = payload["profile"]["page_number"]
+                    if number in pages or not 1 <= number <= marks["launch"].get("page_count", 0):
+                        error = "invalid PDF page delivery"
+                        break
+                    pages[number] = payload
+                    idle_deadline = now + idle_seconds
+                    continue
                 last_phase = "transfer"
                 marks[last_phase].update(stage="result_received", result_received_after_seconds=elapsed)
-                result = payload if status == "ok" else _failed_isolated_inspection(str(payload))
+                if status == "ok":
+                    meta = payload.get("sources", {})
+                    if meta.get("status") != "succeeded":
+                        error = meta.get("error") or "native PDF unavailable"
+                else:
+                    error = str(payload)
                 break
         finally:
+            finished.set()
+            watcher.join()
             self.receive.close()
-            if timed_out:
-                self.process.kill()
             try:
-                self.process.wait(timeout=2)
+                self.process.wait(timeout=max(0, min(2, deadline - time.perf_counter())))
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait()
-        result["worker_telemetry"] = {
-            "worker_pid": self.process.pid,
-            "worker_exit_code": self.process.returncode,
-            "timeout_seconds": timeout_seconds,
+        if expired:
+            error = "inspection timeout"
+        audit = {
+            "worker_pid": self.process.pid, "worker_exit_code": self.process.returncode,
             "elapsed_seconds": round(time.perf_counter() - self.started, 6),
-            "last_phase": last_phase,
-            "marks": marks,
+            "last_phase": last_phase, "marks": marks, "received_pages": len(pages) - before,
+            "timeout_reason": expired, "error": error,
+        }
+        return meta, audit
+
+    def collect(self, *, timeout_seconds: float = 45.0, total_seconds: float = 90.0) -> dict[str, Any]:
+        """One inactivity budget per page and one total budget across both processes."""
+        deadline = self.started + total_seconds
+        pages = {}
+        attempts = []
+        job = self
+        count = 0
+        for attempt in range(2):
+            meta, audit = job._read_attempt(pages, timeout_seconds, deadline)
+            attempts.append(audit)
+            count = count or audit["marks"]["launch"].get("page_count", 0)
+            if (attempt or time.perf_counter() >= deadline or (count and len(pages) == count)
+                    or (not count and meta.get("status") in {"failed", "unavailable"})):
+                break
+            # Initial reads are in ascending order. Put the interrupted page last
+            # so one bad sheet cannot starve every later sheet on the retry.
+            try:
+                job = start_native_pdf_pages_isolated(
+                    self.source, dpi=self.dpi, ocr_marks=self.ocr_marks, resume_at=len(pages) + 1 if count else 0,
+                )
+            except OSError as exc:
+                audit["restart_error"] = type(exc).__name__
+                break
+
+        elapsed = round(time.perf_counter() - self.started, 6)
+        complete = bool(count) and len(pages) == count
+        missing = [n for n in range(1, count + 1) if n not in pages]
+        result = _assemble_native_pages(pages)
+        totals = {}
+        for profile in result["page_profiles"]:
+            for key, info in profile["sources"].items():
+                if "seconds" in info:
+                    totals[key] = round(totals.get(key, 0) + info["seconds"], 6)
+        result["sources"] = {
+            "status": "succeeded" if complete else "partial" if pages else "failed",
+            "extraction_seconds": meta.get("extraction_seconds", elapsed) if len(attempts) == 1 else elapsed,
+            "timings_seconds": meta.get("timings_seconds", totals) if len(attempts) == 1 else totals,
+        }
+        if not complete:
+            result["sources"]["error"] = audit["error"] or "incomplete PDF page delivery"
+        result["worker_telemetry"] = {
+            **audit, "elapsed_seconds": elapsed, "timeout_seconds": timeout_seconds,
+            "total_limit_seconds": total_seconds, "completed_pages": sorted(pages),
+            "missing_pages": missing, "attempts": attempts,
         }
         return result
 
 
 def start_native_pdf_pages_isolated(
-    file_bytes: bytes, *, dpi: int, ocr_marks: bool = False,
+    file_bytes: bytes, *, dpi: int, ocr_marks: bool = False, resume_at: int = 0,
 ) -> NativePdfPageInspectionJob:
     """Start a fresh interpreter without copying the application's threads and locks."""
     receive, send = Pipe(duplex=False)
@@ -759,7 +781,8 @@ def start_native_pdf_pages_isolated(
             source.seek(0)
             result_fd = send.fileno()
             process = subprocess.Popen(
-                [sys.executable, str(Path(__file__).resolve()), str(dpi), str(result_fd), str(int(ocr_marks))],
+                [sys.executable, str(Path(__file__).resolve()), str(dpi), str(result_fd), str(int(ocr_marks)),
+                 *([str(resume_at)] if resume_at else [])],
                 stdin=source,
                 stdout=subprocess.DEVNULL,
                 pass_fds=(result_fd,),
@@ -770,7 +793,7 @@ def start_native_pdf_pages_isolated(
     finally:
         send.close()
     return NativePdfPageInspectionJob(
-        process=process, receive=receive, started=started,
+        process=process, receive=receive, started=started, source=file_bytes, dpi=dpi, ocr_marks=ocr_marks,
         launch_seconds=round(time.perf_counter() - started, 6),
     )
 
@@ -783,7 +806,8 @@ def inspect_native_pdf_pages_isolated(
 
 
 if __name__ == "__main__":
-    dpi_arg, result_fd_arg, marks_arg = sys.argv[1:]
+    dpi_arg, result_fd_arg, marks_arg, *resume = sys.argv[1:]
     _isolated_native_page_inspection_worker(
         sys.stdin.buffer, int(dpi_arg), Connection(int(result_fd_arg), readable=False), ocr_marks=marks_arg == "1",
+        resume_at=int(resume[0]) if resume else 0,
     )
