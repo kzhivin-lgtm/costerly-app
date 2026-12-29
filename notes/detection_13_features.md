@@ -18,7 +18,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.25-rc.0793106605e6
+### 1.1 Intake · 1.25
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -215,7 +215,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.9 Island classification · 1.10-rc.0eb86b48bd68
+### 3.9 Island classification · 1.10
 
 - Classify the verified crops in one request when they fit. Print a Python-assigned number on each crop. Send short local `margin_text` cues within the outer box when justified.
 - Keep the provisional Type in Python. Classification compares visible faces and dimensions on the same sheet. Each crop has its own scale. A room plan requires spatial context. A marked item on an overall layout does not make it a local plan.

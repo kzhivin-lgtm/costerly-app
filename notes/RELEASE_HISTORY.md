@@ -5,6 +5,15 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 14.8 · staging candidate
+
+[Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json) · [Classification](detection_13_island_classification.md)
+
+- Retain the 14.7 Discovery and Island Verification prompts after two trials lost reference matches. Keep provisional types in Python.
+- Revise independent Classification and its existing evidence check. Use projected axes, measured spans and aligned views on the same sheet when the predicted type conflicts with the drawing. Preserve the response schema and call count.
+- Paired Classification on two frozen Floor 06 inventories improved Type from 125/159 to 135/159 and Role from 134/139 to 137/139. TV Unit stayed at 13/13 and 12/12. Two new top view errors need a fresh comparison.
+- Owner approved isolated staging only. Check OCR, geometry, provisional and final types, roles and timings on both documents. Retain 14.3 as the accepted checkpoint.
+
 ## Detection 14.7 · staging candidate
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json)

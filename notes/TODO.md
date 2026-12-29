@@ -2843,7 +2843,7 @@ Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
   On benchmark-matched views the two Floor runs had six correct and
   seven incorrect Product View to section changes. See the owner
   benchmark benchmarks/detection/classification-14.7/prompts.md.
-  [14.8 local candidate, P1 pending owner review] Both Type decisions
+  [14.8 approved for staging, P1 pending live runs] Both Type decisions
   remain. Classification receives no provisional label. Use the existing
   Python check on the same post-Verification ID. Preserve positive cut
   evidence even on agreement and require affirmative evidence to recover
@@ -2855,7 +2855,9 @@ Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
   to any of 193 IDs, boxes or evidence links at Membership Input.
   On the saved Floor 06 outputs Python alone recovered five of seven
   false sections. The 14-run replay covers only these two documents.
-  Local Detection Gate and unit suite passed. No staging deployment.
+  Local Detection Gate and unit suite passed. Compare owner runs of TV
+  Unit and Floor 06 against 14.7 on OCR, boundaries, Type, Role and
+  stage timings. Separate changed geometry from Classification errors.
   [Missed the goal, discarded] Two shared Discovery and Verification
   prompt changes, including the isolated detail clarification, failed
   to protect geometry. Keep the 14.7 prompts and modifier behavior.

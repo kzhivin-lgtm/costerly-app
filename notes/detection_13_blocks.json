@@ -1,12 +1,12 @@
 {
   "detection": "14.8",
-  "status": "candidate",
+  "status": "release",
   "count": 39,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.25-rc.0793106605e6",
+      "revision": "1.25",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,8 +23,8 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select 14.8 in the isolated candidate. Pair the runtime and wrapper build with Labor 14.3.",
-      "approval": "Owner approved building and testing Detection 14.8 locally. Retain both Type passes and independent Classification. No deployment.",
+      "note": "Select Detection 14.8 on isolated staging. Keep Labor 14.3 and pair the runtime with the wrapper build.",
+      "approval": "Owner approved Detection 14.8 for isolated staging. Retain independent Classification and the 14.7 Discovery and Island Verification prompts.",
       "sha256": "0793106605e69e5601f4d1c9252da5f143bcb27d5b445f3dc1cc74febf2c4569"
     },
     "1.2": {
@@ -486,7 +486,7 @@
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.10-rc.0eb86b48bd68",
+      "revision": "1.10",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -504,7 +504,7 @@
         "5.1"
       ],
       "note": "Keep provisional types out of Classification. Check projection axes after unproven cuts, distinguish floor and local plans, and use measured projection relationships and titles inside the existing local check.",
-      "approval": "Owner approved building and testing Detection 14.8 locally. Retain both Type passes and independent Classification. No deployment.",
+      "approval": "Owner approved Detection 14.8 for isolated staging. Retain independent Classification and the 14.7 Discovery and Island Verification prompts.",
       "sha256": "0eb86b48bd68f99b215c0a41f8306e21e757d82e18af36a2def251dedca57b48"
     },
     "4.1": {
