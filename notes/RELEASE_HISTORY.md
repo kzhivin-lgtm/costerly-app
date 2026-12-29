@@ -5,6 +5,14 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 14.10 · 29 December 2026 · isolated staging candidate
+
+[Feature catalog](detection_13_features.md) · [Dimension contract](detection_14_dimensions.md)
+
+- Carry the accepted selection, document normalization and source fingerprint through Membership. Keep independent printed positions, source boxes, local units and section evidence.
+- Protect nested stamp fields, retain the 3.7 request format and keep existing pair weights. No additional model calls, prompt revisions or changes to Labor 14.3.
+- The three verified fixtures reproduce 2,056 positions and 3,625 source IDs. Fresh QA evidence and owner acceptance are separate.
+
 ## Detection 14.9 · 29 December 2026 · staging
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json) · [Classification](detection_13_island_classification.md)

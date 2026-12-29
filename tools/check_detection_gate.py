@@ -56,7 +56,7 @@ def component(spec):
 
 
 INVENTORY = {
-    f"{s}.{n}" for s, count in ((1, 5), (2, 9), (3, 9), (4, 6), (5, 4), (6, 5)) for n in range(1, count + 1)
+    f"{s}.{n}" for s, count in ((1, 5), (2, 9), (3, 9), (4, 6), (5, 4), (6, 5), (7, 3)) for n in range(1, count + 1)
 } | {"6.7"}  # 6.6 Context Deduplication was declined.
 LINKS = {
     "agents/detection_agent.py#run_detection_agent": {
@@ -75,6 +75,9 @@ LINKS = {
         "build_island_images",
         "classify_page_readings",
         "prepare_island_ocr",
+        "prepare_dimensions",
+        "apply_stamp_corrections",
+        "project",
         "build_document_context",
         "format_document_context",
         "format_detection_v5_review_handoff",
@@ -90,6 +93,12 @@ LINKS = {
         "inventory_line",
         "source_catalog",
     },
+    "agents/dimension_fingerprint.py#prepare_dimensions": {
+        "select_labels", "stamp_corrections", "bind_labels", "resolve_unit", "read_positions"
+    },
+    "agents/dimension_fingerprint.py#read_positions": {"millimetres", "resolve", "suspects", "dimension_token"},
+    "agents/dimension_selection.py#select_labels": {"levels", "service", "compatible_anchors", "package_builder"},
+    "agents/dimension_normalization.py#select": {"calibrated", "document", "traced_to_lengths"},
     "agents/membership_context.py#build_document_context": {"_source", "_sheet_marks", "_repetitions"},
     "agents/anthropic_adapter.py#plan_membership_request": {
         "_prepare_stream_request", "prepare", "measure_membership_input",
@@ -293,7 +302,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "14.9"
+        current.get("detection") != "14.10"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

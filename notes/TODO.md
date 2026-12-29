@@ -2498,6 +2498,17 @@ The local rendering and inspection paths processed TV Unit and Floor
   layouts and fresh crops. Review the six excess assignments on cover,
   samples and information blocks. Track section (11/13 to 10/13), plan
   confusion on p4, p8 and p14 and the p13 headings on fixed inputs.
+  [P2, integrated nested-stamp safeguard, broader review deferred] Test whether
+  strong letter predominance identifies non-product text regions. In
+  6b9a0e02 the actual p9 title_block survived. Classification promoted
+  a nested text_notes to front_elevation. Its core was entirely inside
+  the stamp and all 69 ev references were shared with it. Letters as a
+  fraction of letters plus digits in distinct ev boxes/text after stripping
+  table tags were 94.8% vs up to 78.3% at 33 matched single-role Product
+  View sites in five Floor 06 runs. One document cannot set a universal
+  cutoff. Compare text alone with containment, repeated stamp evidence
+  and independent drawing geometry. Include heavily annotated views.
+  Keep the narrower confirmed nested stamp correction from 7.1.
   Keep flexible elevation scoring as a separate deferred experiment. Global
   structural hints remain rejected. Keep exact Type and Role.
 - 5.1–5.4, P1 pending, value of external rereading. [verified locally] 14.3 preserves all 17
@@ -3369,16 +3380,29 @@ transmission of OCR and BBox
 coordinates to the model. Retain every source coordinate in Python.
 Test both complete and flawed inventories.
 
-**P1, pending, block 7. Dimensional Fingerprint and Candidate Pair Queue.**
-Owner requested a new conversation for this work. Start with the map of
-the existing computation and its consumers. The owner workspace contains
+**P1, active staging validation of 7.1 through 7.3, block 7. Dimensional Fingerprint & Similarity.**
+Owner requested a proposal and sequential review of 7.1 through 7.10
+(Candidate Pair Queue), starting with 7.1 Dimension Selection. These are
+functional labels only. The owner accepted 7.1, the main 7.2 variant
+and the unified 7.3 fingerprint offline for the next deployment.
+[Verified locally] Integrated in Detection 14.10. The owner authorized
+isolated staging and fresh Floor 06 and TV Unit runs. Preserve 14.9 weights.
+The 42-entry Detection Gate and 977 offline checks passed locally.
+See the current [handoff](detection_14_dimensions.md) and benchmark.
+Earlier experiment status lines below describe their original scope.
+[Owner decision, Detection evaluation] Assess the current subblock and
+protect accepted behaviour upstream. Track later effects separately as
+diagnostics. Queue volume, membership and scores under legacy logic do
+not determine acceptance of 7.1. Assess pair quality in 7.8–7.10.
+The owner workspace contains
 DETECTION_14_9_BLOCK_7_HANDOFF_2026_12_29.md and the local frozen input
 index in benchmarks/detection/checkpoint-14.9/frozen-index.json. Treat
 6b9a0e02 and 4a7b1025 as separate fixed inputs. TV Unit bda63860 is a
 14.8 control. No new runtime or deployment is part of the checkpoint.
-Owner wants one computation before Membership. Preserve and benchmark size,
-precision, rarity, independent matching positions, short-view coverage,
-chains and complementary projections. Compare all islands on the same
+Owner confirmed one reusable Dimensional Fingerprint per island before
+Membership, spatial compatibility across projections and separation of
+evidence from the right to start a product. Preserve precision, independent
+matching positions, short-view coverage and chains. Compare all islands on the same
 sheet using applicable evidence. Rank across sheets with distance as a
 soft signal. Keep explicit distant links and shared plan references.
 In the offline 6.7 probe, both sheets 1 and 22 reached the same request.
@@ -3387,6 +3411,414 @@ A shared unique item mark yielded one. The current size search restricts
 distance to one or two sheets and caps nominations at six. In block 7,
 test distant dimension matches independently of captions. This measures
 candidate nomination only, not the model's grouping decision.
+Use the existing RegistryReplayError follow-up before assessing final
+grouping. It does not block measuring nomination on frozen inputs.
+
+[Verified offline, 14.9, 7.1 baseline] The pre-Membership path reproduced
+all 33 and 30 X pairs and scores on the two Floor 06 inputs. Of 162
+position controls, 159 and 162 had island links. All 117 and 97 with a
+Product View link reached that view's fingerprint. Another 5 and 2 had
+only section links but entered neighboring Product Views through the
+dimension halo. On page 3, SF00452 and SF01829 record one printed 365 in
+section B-B (view 9). It contributed 62.5 of 67.5 points comparing view
+10 to page 4 view 4 in both runs. This tests attribution, not whether
+the items belong together. On page 9 of 6b9a0e02, revision row numbers
+1 through 10 became 10 through 100 mm in an overlapping Product View.
+TV Unit 14.8 has two approximate 350 readings in Product Views skipped by
+printed_reading. Keep approximation distinct from a missing observation.
+
+[7.1, owner direction, accepted offline] Use 6.3 as the source of spatial
+links. Remove independent reassignment and automatic capture of a
+neighbor's dimensions. Include section as technical evidence for
+comparison without allowing it to start an item. Retain original Type
+and Role. Approximate dimensions count at full weight. Preserve the
+qualifier and use the same numeric value and frequency as an exact
+reading in 7.2–7.4. Review overlapping boxes and non-dimensional numbers.
+[7.1, verified offline, first experiment complete, keep as candidate]
+Block a single numeric halo assignment if 6.3 links the reading to one
+different island. No other gate, geometry, Type, Role or score change.
+Baseline Q and X, archived scores and post-Membership inventories matched.
+The two Floor 06 replays prevented 28 and 18 foreign source references
+(14 and 9 printed section positions). The primary occurrence totals went
+876 to 863 and 688 to 680. Two adjacent 140 labels were already merged
+in the first run. Two separate 70 labels on page 11 in the second run
+stopped collapsing when the expanded box shrank. Test position matching
+in source coordinates independently of envelope size in 7.1.
+No loss among previously matched Product View controls (117, 97, 12).
+Technical Q lists stayed at 61, 47 and 3. X went 33 to 30, 30 to 28,
+0 to 0 with no new pairs. Two surviving scores rose by 17.5 in each
+floor run because the existing rarity band changed. In the separate
+fixed-response check, page 3 views 10 and 12 stayed in Q but their
+score fell from 100 to 16. Views 10 and 11 kept 94.5 and 100.
+TV Unit kept both approximate 350 omissions. Its render lost stamp
+numbers 117 and 21 only in the fixed-response check. Eight repetitions
+per branch and input matched. The fixtures lack a real unassigned
+exterior halo match. That path is covered synthetically only.
+See owner workspace benchmarks/detection/dimension-selection-7.1/
+(index.html, results.json, run.py). Group correctness remains unknown.
+
+[7.1, P1, completed and accepted offline]
+Tested 16 combinations of the four changes, eight repeats on each input
+per variant. Compared with first experiment B. See the owner workspace
+benchmarks/detection/dimension-selection-7.1/experiment-7.1.html and
+aligned.json. The initial adaptive version split shifted copies even
+though the coverage checks passed. Retain those results for comparison.
+The final variant pairs same-value observations across sources before
+assigning alternative values to one position. It recovered all six and
+five inspected shifts, including the 26 next to a 2. These examples were
+used in development. The final result is a candidate, not a new release.
+
+[7.1, sections, keep for comparison] Added 13/15/3 section fingerprints,
+preserving Supporting Evidence and the original item start restrictions.
+All 14/9 target labels are independent on their source sections, including
+both 140s. Both 70s survived in the eligible view and 365 kept both IDs.
+Inputs with represented controls rose from 117/97/12 to 149/151/13
+of 162/162/21. Existing Product View coverage was preserved. TV still
+misses two approximate 350s and has two empty sections. Original B to
+final occurrences: 863/680/12 to 1097/1054/13. Technical Q: 61/47/3
+to 102/93/15. X: 30/28/0 to 47/48/0. No model grouping was tested.
+
+[7.1, typing, keep as candidate] 3.9 check of text-dominant islands used
+stamp fields, layout, corroborated stamp overlap and projection evidence.
+Only Floor 06 run 1 page 9 view 5 changed from front_elevation to
+title_block. 3.6 returned Document Context. The ID stayed fixed, 13
+numeric entries and 3 Q pairs left the technical set. Retest standalone
+stamps and genuine text-heavy drawings independently. No fresh 3.8 run.
+
+[7.1, adaptive placement, retest] Under a 2% window alone with section
+and stamp changes, 13/21 disjoint native pairs were merged (28/29 at
+2.5%). None with adaptive placement. Slot membership survived changed
+bounds and rotated coordinates. With adaptive placement the 2% vs 2.5%
+choice had no observed effect. The earlier percentage probe remains in
+position-probe.json. Owner requires adaptive support for dots, circles,
+ticks, arrows and missing marks. Real bound intervals here were ticks
+and one extension case. Other styles have synthetic coverage only.
+Test on independent raster and mixed-scale drawings. Use cached or
+selective geometry if needed: full native extraction cost 6.91 s on
+Floor 06. With vectors off for placement only, Q and X were identical,
+with one extra occurrence per floor run.
+
+[7.1, P1, next Detection deployment candidate, runtime integration pending]
+Owner confirmed that approximate lengths must be retained with the
+same numerical value and weight. Keep the original qualifier and source.
+The durable owner workspace is benchmarks/detection/dimension-selection-7.1/.
+Carry forward the 6.3 exclusive-link guard (run.py), confirmed stamp
+correction and Role (3.9/3.6, retain IDs in 3.8), independent section
+fingerprints without item creation, 2% search window, adaptive geometry,
+same-value OCR alignment before conflicting interpretations, and the
+approximation rule. Reproduce with study71.py, geometry71.py, refine71.py,
+align71.py and approx71.py. The approved 14.9 runtime is unchanged.
+Integrate into the owning code and validate contracts, affected revisions
+and Detection Gate before proposing staging. No deployment approved.
+
+[7.1, verified offline] approx71.py / approximate.json reproduced all
+three aligned baselines then tested the candidate eight times per input.
+The two TV Unit readings of ≈350 each count once. SF00038 enters view 8,
+SF00044 enters view 3 and retains both original links (3, 9). Compared
+with the corresponding exact 350 inputs, values, source assignments
+and scores match. Product View controls 12 to 14 of 14; total represented
+controls 13 to 15 of 21. Neither floor input changed. This does not test
+fresh recognition or accept the final object ownership of overlapping views.
+
+[7.1, P1, focused experiment completed and accepted offline]
+The pre-Membership call supplies envelopes only. Pass the existing
+core_bbox to the same resolver for competing Product Views. Respect 6.3
+links, keep one owner only for a unique result, leave equal distances
+unresolved. On sheet 8 of Floor 06 run 2, SF00766–68 (25, 45, 70 cm)
+now enter 8.4 once each. In run 1 these stay in 8.3. Geometry alone also
+admits SF06262, the 01 in VEN-01, already present in run 1. Use the
+overlapping source line to exclude mark fragments, captions and scales
+from length selection. Preserve the original readings, levels and links.
+The vector level symbol distinguishes datum values from decimal lengths.
+Do not gate small dimensions, approximate values or single OCR sources.
+
+The four variants in finish71.py / finish71.json reproduced the previous
+approximate.json baseline and were each repeated eight times on each
+frozen input. Baseline occurrences 1097/1054/15. Core alone 1097/1058/15.
+Filter alone 1047/1008/15. Both 1047/1011/15. After core resolution both
+floor inputs lost 36 non-length occurrences each (including eight level
+readings), plus 14/11 all-zero occurrences. Product View controls stayed
+117/117, 97/97, 14/14. Overall representation stayed 149/162, 151/162,
+15/21, without control merges or splits. Both TV Unit ≈350s survived.
+See verify_finish71.py, level71.py and experiment-7.1.html in the same
+owner workspace. Keep core attribution and contextual selection for
+integration. Retest ambiguous notes and shifted level labels on other
+projects. Runtime integration and Detection Gate remain open.
+
+[7.1, P2, retest before enabling the optional symbol filter] The two
+floor inputs repeat the same false OCR digits at an outlet (SF03790)
+and a drawn component (SF08753). symbols71.py / symbols71.json tested
+excluding readings on repeated vector shapes without local text, raster,
+a dimension span or independent corroboration. Only those two locations
+per floor input were flagged. The real SF07341 2 survived. Eight replays
+gave 1045/1009/15 with unchanged controls. Both failures are from one
+drawing used to develop the check. Retest on independent PDFs including
+outlined text, symbols near real labels and raster content. Reuse geometry
+and measure cost before enabling. Avoid a separate full PDF pass at runtime.
+
+[7.2, P1, first experiment completed offline, exact normalization retained]
+The current builder converts with Decimal, using an explicit local unit
+before the document profile. Scale statistics operate upstream. Both
+Floor 06 inputs infer cm and TV Unit declares mm. One same-box probe
+using 350 mm, 35 cm, 35.0 cm and 0.35 m produced three occurrences
+because formatted value_mm strings disagree. Unknown units without a
+local marker are excluded as unresolved_unit.
+The first offline candidate uses one exact decimal spelling in mm before
+grouping and retains the original, qualifier, unit basis and location per
+reading. Unresolved units remain traceable outside physical comparison.
+Reproduced the 7.1 finish71.json OF signatures, keeping geometry, source
+links and document unit profiles fixed. Eight repeats per variant and
+input. Unmodified inputs retained all 3627 source assignments and
+1047/1011/15 occurrences. Controls unchanged at 149/162, 151/162, 15/21
+and 117/117, 97/97, 14/14 with Product View links. Both approximate 350s
+retained. Only SF08412 changed spelling in both floor runs (131.30 to
+131.3). All 12 synthetic cases passed. Artificial equivalent spellings
+on unchanged boxes produced 1820/1770/15 occurrences in the old variant
+and 1047/1011/15 in the candidate. These are stress tests. No duplicates
+due to decimal formatting were observed on the original two PDFs.
+Removing span bindings after selection changed zero conversions but
+added one grouped occurrence per floor input. Keep exact keys for the
+next integration candidate. No pair evaluation, runtime edits or deploy.
+Owner workspace benchmarks/detection/dimension-normalization-7.2/
+contains normalize72.py, results.json, report72.py and experiment-7.2.html.
+
+[7.2, P1, second experiment completed offline, vector confirmation retained]
+Floor 06 sheet 13 has two 13 cm labels (SF01365/66 and SF02657/58).
+Both the bbox and vector variants removed the spurious SF08412 131.3 mm
+alternative from numeric comparison, retaining the OCR evidence and both
+130 mm positions. No other reading changed. Eight repeats per input
+gave 1046/1010/15 occurrences with 1038/1003/15 independent positions
+and unchanged controls. The incremental benefit of requiring adjacent
+vector spans appeared in controlled conflicts only. Box and text alone
+removed 19/19 joins but also 3/8 true decimals. Requiring adjoining spans
+plus two providers for each separate label removed 18/19 joins and 0/8
+true decimals. Sixteen positives are four mark styles and four rotations.
+Keep an unconfirmed no-vector reading pending stronger evidence. Retest
+on unrelated PDFs before release. See glue72.py and vector.json.
+
+[7.2, P1, unit sensitivity test completed offline, retest on new inputs]
+Rebuilt page evidence from archived OCR, verified all frozen page rows,
+and included numeric labels for the statistical branch. Both floor runs
+gave 39 of 1681 values above 600 (2.32%, 169 needed). All tested cutoffs
+from 200 to 2000 kept cm. TV Unit explicitly declares mm. The 1:25 scale
+in the sheet 13 view independently supports cm, with the 166 span
+measuring 1659.8 mm. The test never inferred values from pixels.
+Of 15 deliberate synthetic scenarios, 9/13 with labelled units resolved
+correctly, 4/13 incorrectly, and 2 indeterminate cases stayed unknown.
+This is a stress test, not a population accuracy estimate. The owner
+rejected keeping 600 as a fallback. Preserve the old rule for comparison
+only in the next experiment. The 14.9 runtime has not changed.
+See threshold72.py, threshold.json and experiment-7.2-second.html.
+
+[7.2, P1, third experiment completed offline, superseded by document voting]
+Owner direction for the candidate. Replace the 600
+cutoff and count-based inference with plausibility of full-size furniture
+under mm, cm and m. Preserve explicit local units, document declarations
+and all source dimensions. Do not impose a minimum size on details.
+The approved experiment validates local drawing scale using independent
+spans, then uses the longest supported overall length per Product View
+as a soft signal when no decisive unit evidence exists. Compare median
+scores across views. Trial score for a positive length L in mm is
+100 * 2^(-(log_base_3(L / 1500))^2). Half score at 500 and 4500 mm.
+These are initial hypotheses, not accepted dimensions or standards.
+Keep the result unresolved if the leading score is less than twice the
+runner-up or reliable overall lengths are absent. Calibrate on projects
+with confirmed units and evaluate separately on held-out documents.
+Avoid circular inference: preserve raw positions before conversion and
+do not require completed Membership. Compare the old rule, plausibility
+alone and with local vector scale on masked unit controls, mixed scales,
+resized drawings, missing vectors and explicit conflicts. Measure wrong
+unit choices and abstentions separately. No runtime change approved.
+
+Eight repetitions per input compared the current statistical rule with
+the size score and with the combined method before any Discovery fallback.
+Used the largest corroborated non-conflicting label as a proxy for overall
+length per Product View. Geometry only votes with a local scale and at
+least two independent spans within 5%. Same real decisions at 2% and 10%.
+Old and combined methods gave cm/cm/mm. Size alone abstained for both
+floor inputs (cm lead 1.89x/1.86x). All three gave mm on TV Unit after
+masking the explicit suffixes. Independent neutral PDF rebinding confirmed
+40/40 and 34/35 views. Two bindings for late 7.1 overlap recoveries were
+absent in the earlier geometry cache, restored without changing decisions.
+
+Controlled matrix of six objects written in mm, cm and m, with correct
+scale labels and vector marks. Right/wrong/undecided out of 18: current
+7/3/8, size 14/1/3, combined 18/0/0. Removing the spans reduced combined
+to 14/1/3. A 7200 mm run written in cm was classified as mm by size.
+Keep the combined candidate for retest only. No release. See units72.py,
+units-final.json, check_units72.py, units-verified.json and
+experiment-7.2-third.html in the same owner workspace.
+
+[7.2, P1, fourth experiment completed offline, refined by final trial]
+Owner direction. Estimate one document
+unit for bare lengths using evidence across the entire file. Treat mixed
+units as an exception. Ambiguous sheets inherit the document conclusion.
+Explicit local length labels retain their own unit. Different drawing
+scales can coexist without implying different measurement units.
+Trial 3 already took median plausibility across all Product Views, but
+one opposing confirmed vector vote could veto all others. In both Floor
+06 inputs, evaluating pages 3, 6 and 9 alone places mm ahead by size
+without the required lead. All 13 sheets with verified spans support cm.
+Trial 4 uses one vote per sheet from confirmed vectors or, if absent,
+twofold size support. Require twice the opposing sheet votes. A lone
+size-only vote needs corroboration in multipage files. Multiple units
+independently supported by both size and scale remain unresolved.
+Consistent treatment of size votes avoided an initial anomaly where
+removing the last misleading vector vote lost an otherwise correct unit.
+These are experimental conditions, not runtime requirements.
+
+Compared with trial 3, eight replays kept cm/cm/mm, including unchanged
+source values and positions. Masked TV Unit stayed mm. With all vector
+votes disabled the two floor inputs moved from unknown to cm based on
+six confident sheets and seven abstentions each. Controlled mismatches
+after binding, changing one or two sheet lengths by a factor of ten:
+91 patterns on each of two runs of one floor PDF. All 182 previously
+undecided cases now correct. With one bad scale on three-sheet synthetic
+inputs, 54 abstentions became 52 correct and two abstentions. The 18
+clean controls stayed correct. Without vectors, the synthetic result
+stayed 14 correct, one error and three abstentions. Repeating views on
+one dense sheet no longer overturned two independent sheets. See
+document72.py, document.json and experiment-7.2-fourth.html. Retain
+the document vote for further testing. No application edits or release.
+
+[7.2, P1, local unit experiment completed offline, keep for integration]
+The initial profile
+extractor can make a local 18 mm label the document default before
+the vote. Keep the local reading intact. In local_marker72.py and
+local-marker.json, treating a localized suffix separately when two
+other sheets independently agree by scale and size corrected three
+constructed examples. Without confirmed spans the error persisted.
+This diagnostic is separate from trial 4. In the final trial, local labels
+kept their own units. Treat a prior hint as local only if all indicated
+units and pages have localized measurements. Preserve general declarations
+and unresolved conflicts. This protected two prior guards lost in the
+initial prototype. All 11 trial 4 guards now reproduce their earlier
+answers, including the remaining whole-document scale failure.
+Trial 4 to final, deliberately different single measurement suffix with
+valid geometry: 0 to 18 of 18 correct document units. Without geometry:
+14 correct, 1 wrong and 3 unresolved in the final candidate. The 18 mm
+note on both floor inputs and the 1.8 cm TV Unit note converted to 18 mm
+without changing the surrounding cm/cm/mm. All 3625 original source
+values and 182 prior one- and two-page stress results were preserved.
+
+[7.2, P1, final experiment completed offline, retest common scale errors on new drawings]
+Of 11 extra checks a
+10x PDF reduction retaining the original scale made the vector vote
+choose mm instead of cm. Multiple ticks on one resized page do not
+independently validate paper scale. Test independent sheet references,
+wrong scale labels, missing and invalid vectors and withholding a choice
+where evidence conflicts. Include unseen projects and long furniture.
+Keep incorrect decisions and unknowns separate. No change to production
+or to the accepted upstream stages. Under a common factor-of-ten error,
+both floor inputs changed from wrong mm to unknown. TV Unit has no
+matching scaled spans. In controlled cases with two independently
+labelled lengths per view, compute mm per point only in that view and
+verify against two different bare spans. This restored 18/18 correct
+unit decisions under wrong geometry or a wrong scale caption. Without
+references, trial 4 made 18 wrong decisions and the final candidate
+made 4 wrong decisions with 14 abstentions. Strict size corroboration
+prevented errors by withholding all 18, but withheld 4 of 18 clean
+controls too. Retest on unrelated drawings. Do not force a physical
+size or silently lose bare labels. Live acceptance remains untested.
+See final72.py, final72-verified.json, final_report72.py and
+experiment-7.2-final.html under the 7.2 owner workspace. No release.
+
+[7.2, P1, completed offline, owner accepted main variant for next deployment]
+Keep exact mm values, provenance and local qualifiers, and suppress a
+suspected joined reading only with independent and geometric support.
+Use final72.py select with the combined defaults (scope, guard and
+calibrate enabled, strict disabled). Do not restore the 600 cutoff. A single
+outlier must not overturn a well-supported document unit. Judge routine
+use separately from systematic scale corruption across every sheet.
+Retain the main final candidate with local unit scope,
+independent span checks and one vote per sheet. Prefer the existing
+twofold document lead to unanimity. Preserve genuine declarations,
+single-sheet support and unresolved evidence. Withdraw the proposed
+extra model call. Do not enable the stricter diagnostic mode. Keep
+common-scale errors as a known limitation for validation on new
+documents. Integration, Detection Gate and deployment remain pending.
+
+[7.3, P1, completed offline, owner accepted for next deployment]
+At 14.9, anthropic_adapter.py conditionally computes technical view
+fingerprints before Membership and rebuilds dimension_inventory over
+registry groups with core boxes and a different vertical halo (80 vs
+96 px). Replayed both floor inputs and TV Unit, matching archived
+request rows and full registry inventories. Occurrences changed from
+876/688/12 to 884/701/15. Added photos and renders account for 8/9/3.
+Common technical views had zero removed or reassigned readings. Core
+boxes added four on Floor 06 run 2, sheet 8 view 4. Accepted 7.1 already
+keeps 250, 450 and 700 mm once and excludes the false 10 mm from VEN-01.
+The halo difference had no incremental effect. Retain photo and render
+source evidence outside the technical matching inventory.
+
+[Verified offline, 7.3] Keep one immutable fingerprint per eligible view
+from 7.2, including sections and empty views. Order source references
+and issue existing D tokens by upstream SF number. Reproject from page
+coordinates in the requested box and add pixel hints without reassigning
+readings. All 53/50/6 views, 1038/1003/15 positions, 1046/1010/15 readings,
+1830/1780/15 references and 1233/1246/0 anchored sources preserved.
+For 78 Product Views use actual registry envelopes, for 31 sections
+retain source frames as the old registry has no section rows. 117 local
+boxes changed, with no change in page pixels. Enlarging the frames by
+10 percent per side also kept every position and all 29/26/0 input
+chain matches. With shuffled evidence and fixed SF IDs, 7.2 preserved
+grouping but 1929 to 1990 occurrence IDs changed across the three
+inputs per permutation. All 24 candidate digests matched their own
+reference. No fresh recognition, runtime integration or release.
+Owner workspace benchmarks/detection/dimensional-fingerprint-7.3/
+contains baseline73.py, fingerprint73.py, experiment73.py, verify73.py,
+chain_audit73.py, experiment-7.3.html and the serialized fingerprints.
+
+[7.5, P1, deferred proposal for geometric comparison] Revisit uniqueness
+of dimension chain matches with section evidence. Comparing the legacy
+view pool to the accepted 7.1 and 7.2 inputs, 16 of 36 old witnesses
+became ambiguous. In 12 cases multiple views supply a chain and in four
+multiple views supply the total. All constituent lengths remain bound.
+This predates the 7.3 adapter. Test against known relationships before
+changing uniqueness rules. See chain-audit.json. No pair quality verdict.
+
+[7.8–7.10, P1, deferred until pair selection] Compare candidate pairs
+against labelled links. Of 6/5 displaced X rows, 4/0 lost
+rank, 1/5 fell below 25 and 1/0 did not reach scoring. Test separate
+section nomination budgets while preserving justified product pairs.
+On TV, 10 of 12 extra Q rows lack dimension support. These changes
+alone establish neither a regression nor an improvement.
+
+[7.4, P1, pending staging validation, owner confirmed scope] Use continuous document
+frequency of normalized dimensions instead of magnitude bands in the
+matching weight. Count independent printed dimensions in the entire
+document regardless of technical-view eligibility. Exclude unrelated
+numbers, extra OCR sources and multiple island links to one position. Keep the
+old score as a comparison. On a synthetic single exact match across
+sheets the current scorer awarded 40 points to 6300 mm present in 48
+views and 8.75 to 18 mm present in two. Expect higher weight for the
+rarer measurement under otherwise equal conditions. A unique value has
+no independent exact match by itself.
+
+[7.4, proposed first experiment, pending owner approval] The current
+graph counts views per value with three rarity bands, five size bands
+and a fixed list of nine common values. Cross-sheet nomination uses a
+separate reciprocal view count. Test one document coefficient for both
+and for printed chain totals, w = log(1 + N/n) / log(1 + N), where N
+counts independent printed dimension positions and n counts those
+showing this canonical length. Keep conflicts separate from confirmed
+lengths and preserve approximate labels. Do not count derived totals
+as additional physical labels. Freeze 7.3. Compare the legacy baseline,
+document counts alone and continuous rarity without magnitude or list
+discounts on three snapshots and synthetic frequency, duplicate OCR,
+overlap and ambiguous cases. Check monotonicity, equal weight at equal
+counts, source stability and independence of view eligibility. Hold
+precision, repeated matches and coverage fixed. Diagnose effects on score
+thresholds and short-view support separately. No queue verdict.
+
+[P1, owner authorized staging before 7.4] Integrate accepted
+7.1 through 7.3 and run the Detection Gate before staging. Keep active
+weighting unchanged for this checkpoint. Verify fresh Floor 06 and TV
+Unit against 14.9 and the offline invariants. Reuse saved page evidence
+and fingerprints to evaluate 7.4 without another OCR pass. New weights
+can affect nomination, 25-point edges and 40-point batch support, so
+measure them separately. Freeze verified staging inputs for 7.4. No production release.
+
 Review each existing rule before replacement. A score is not a calibrated
 probability. [Owner idea, deferred] Revisit DINOv2 only as a separate
 visual comparison experiment if needed. Before `1923454` it ranked native

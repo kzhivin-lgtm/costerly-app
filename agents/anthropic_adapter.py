@@ -3384,7 +3384,7 @@ def finalize_detection_same_page_membership_queue(
 
 
 _DIMENSION_HALO_TEXT_RE = re.compile(
-    r"^\s*(?:[A-Za-z]+\s*=\s*)?(?P<value>\d+(?:[.,]\d+)?)\s*(?:mm|cm|m)?\s*$",
+    r"^\s*(?:[A-Za-z]+\s*=\s*)?(?:[≈~∼]\s*)?(?P<value>\d+(?:[.,]\d+)?)\s*(?:mm|cm|m)?\s*$",
     re.IGNORECASE,
 )
 _DIMENSION_HALO_MIN_VALUE = Decimal("20")
@@ -3573,7 +3573,10 @@ def build_detection_view_evidence_packages(
                     is not None and contains(halo, point)
                 )
             ]
-            if len(halo_candidates) == 1:
+            if len(halo_candidates) == 1 and not (
+                len(fact.get("island_ids", ())) == 1
+                and fact["island_ids"][0] != halo_candidates[0]["group_id"]
+            ):
                 owner = halo_candidates[0]
                 halo_owner = True
         if owner is None and extract_detection_explicit_quantity_candidates(fact.get("text")):
@@ -4756,6 +4759,10 @@ def run_anthropic_detection_visual_registry_agent(
     candidate_regions = build_detection_fusion_candidate_regions(ocr_package, source_facts)
     fusion_page_profiles = build_detection_fusion_page_profile_audit(ocr_package)
     vocabulary = (ocr_package or {}).get("length_aliases") or document_scale.BASE
+    # Keep the 3.7 prompt switch identical to 14.9. The hint only controls
+    # whether Discovery receives its optional question. It is never a unit
+    # for 7.2, including when the document vote abstains.
+    discovery_hint = document_dimension_unit_profile
     if document_scale.request_scale(document_dimension_unit_profile):
         labels = ((ocr_package or {}).get("evidence") or {}).get("numeric_labels") or ()
         page_facts = build_detection_page_evidence_inventory(ocr_package)
@@ -4766,7 +4773,7 @@ def run_anthropic_detection_visual_registry_agent(
                 if isinstance(label, dict) and _detection_bbox(label.get("bbox"))
             )
         )
-        document_dimension_unit_profile = document_scale.page_profile(
+        discovery_hint = document_scale.page_profile(
             document_dimension_unit_profile, page_facts, vocabulary, infer_detection_v5_bare_dimension_unit
         )
     cache = verified_inventory if verified_inventory is not None else {}
@@ -4775,7 +4782,7 @@ def run_anthropic_detection_visual_registry_agent(
             cache["result"] = discover(
                 ocr_package,discovery_input_facts(ocr_package,source_facts),candidate_regions,
                 review_coordinate_frames,page_images,stream_message,stage_callback,
-                document_scale.request_scale(document_dimension_unit_profile), classifier=classifier)
+                document_scale.request_scale(discovery_hint), classifier=classifier)
         except (ValueError,TimeoutError) as error:
             failed=getattr(error,"delivery_report",{})
             attempts=failed.get("calls",[])+failed.get("verification_calls",[])+failed.get("classification_calls",[])
@@ -4811,9 +4818,38 @@ def run_anthropic_detection_visual_registry_agent(
     validate_inventory(proposal_for_review["visual_groups"], report["islands"])
     caption_source_facts = source_facts
     proposal_diagnostics = {"request_started_at": report["started"]}
-    scale_votes = report["votes"]
+    from agents.dimension_fingerprint import prepare_dimensions
+    from agents.dimension_selection import apply_stamp_corrections
+
     crop_builder = hooks.view_crop_builder or build_island_images
     review_groups = proposal_for_review["visual_groups"]
+    sheet_annotations = annotation_regions(review_groups, source_facts)
+    page_readings = classify_page_readings(review_groups, sheet_annotations, source_facts)
+    from agents.detection_cross_sheet import printed_item_marks
+
+    item_marks = printed_item_marks(page_readings)
+    prepare_island_ocr(page_readings, review_groups, evidence, item_marks)
+    if "dimensions" not in cache:
+        headers = (str(page.get(field) or "") for page in ocr_package.get("pages", ())
+                   for field in ("header", "footer", "markdown"))
+        cache["dimensions"] = prepare_dimensions(
+            review_groups, page_readings, report["islands"], evidence, document_dimension_unit_profile,
+            vocabulary, headers, _source_dimensions_by_page(ocr_package), read_dimension_spans,
+            build_detection_view_evidence_packages,
+        )
+    dimensions = cache["dimensions"]
+    document_dimension_unit_profile = dimensions.profile
+    if dimensions.corrections:
+        apply_stamp_corrections(dimensions.corrections, proposal_discovery_payload, report)
+        proposal_for_review, _ = _validate_and_apply_visual_registry_classifications(
+            proposal_discovery_payload, page_frames=review_coordinate_frames
+        )
+        review_groups = proposal_for_review["visual_groups"]
+        validate_inventory(review_groups, report["islands"])
+        sheet_annotations = annotation_regions(review_groups, source_facts)
+        page_readings = classify_page_readings(review_groups, sheet_annotations, source_facts)
+        item_marks = printed_item_marks(page_readings)
+        prepare_island_ocr(page_readings, review_groups, evidence, item_marks)
     island_images, island_image_audit = crop_builder(
         page_images=page_images,
         visual_groups=review_groups,
@@ -4826,19 +4862,12 @@ def run_anthropic_detection_visual_registry_agent(
     view_ids = {row["group_id"] for row in object_views}
     membership_crops = [crop for crop in island_images if crop["group_id"] in view_ids]
     membership_crop_audit = [row for row in island_image_audit if row["group_id"] in view_ids]
-    sheet_annotations = annotation_regions(proposal_for_review["visual_groups"], source_facts)
-    page_readings = classify_page_readings(
-        proposal_for_review["visual_groups"], sheet_annotations, source_facts
-    )
     page_annotation_receipts = summarize_page_annotation_receipts(ocr_package)
     registry_visual_sources = build_detection_v5_registry_visual_sources(
         proposal_for_review["visual_groups"]
     )
     prompt_version = DETECTION_PROMPT_VERSION
     ordinary_groups = hooks.membership_inventory is not None
-    document_dimension_unit_profile = document_scale.finish_profile(
-        document_dimension_unit_profile, scale_votes
-    )
     required_same_page_pairs, review_same_page_queue_audit = finalize_detection_same_page_membership_queue(
         visual_groups=review_groups
     )
@@ -4857,7 +4886,7 @@ def run_anthropic_detection_visual_registry_agent(
         is_context_plan,
         LINK_INSTRUCTION,
     )
-    from agents.detection_cross_sheet import cross_sheet_pairs, add_authored_pairs, printed_item_marks
+    from agents.detection_cross_sheet import cross_sheet_pairs, add_authored_pairs
 
     zone_sources = source_catalog(review_groups)
     cross, fully_scored = ({}, 0)
@@ -4867,15 +4896,8 @@ def run_anthropic_detection_visual_registry_agent(
                  and not requires_technical_attachment(row.get("representation_kind"))]
     technical_ids = [row["group_id"] for row in technical]
     if multiple_pages or len(object_views) >= 3:
-        packages = build_detection_view_evidence_packages(
-            visual_groups=technical,
-            source_facts=source_facts,
-            group_bboxes={row["group_id"]: row["bbox"] for row in technical},
-        )
-        unit = document_dimension_unit_profile["unit"]
-        inventory = build_detection_v5_dimension_fingerprints(
-            packages, document_unit=unit, inventory_namespace="source", vocabulary=vocabulary
-        )
+        # Retain sections in the source inventory. The existing queue only accepts Product View IDs.
+        inventory = [row for row in dimensions.views if row["group_id"] in technical_ids]
         from agents.detection_projections import comparison_sets
 
         projection_sets = comparison_sets(inventory, technical, page_readings)
@@ -4883,8 +4905,6 @@ def run_anthropic_detection_visual_registry_agent(
             pairs, fully_scored = cross_sheet_pairs(inventory, technical)
             pairs = add_authored_pairs(pairs, page_readings, technical, {})
             cross = {f"X{i}": row for i, row in enumerate(pairs, 1)}
-    item_marks = printed_item_marks(page_readings)
-    prepare_island_ocr(page_readings, review_groups, evidence, item_marks)
     shown_fact_ids: set[str] = set()
     review_handoff = format_detection_v5_review_handoff(
         visual_groups=review_groups,
@@ -5552,22 +5572,7 @@ def run_anthropic_detection_visual_registry_agent(
         dimension_unit_reason = document_dimension_unit_profile.get(
             "reason", document_dimension_unit_profile["status"]
         )
-        payload["dimension_inventory"] = build_detection_v5_dimension_fingerprints(
-            view_evidence_packages,
-            document_unit=effective_dimension_unit,
-            vocabulary=vocabulary,
-            inventory_namespace="source",
-            pixel_outlines={
-                group_id_mapping[group_id]: outline
-                for group_id, outline in pixel_outlines.items()
-                if group_id in group_id_mapping
-            },
-            pixel_horizontal_spans={
-                group_id_mapping[group_id]: width
-                for group_id, width in pixel_horizontal_spans.items()
-                if group_id in group_id_mapping
-            },
-        )
+        payload["dimension_inventory"] = dimensions.project(group_bboxes, pixel_outlines, pixel_horizontal_spans)
         dimension_inventory_audit = payload["dimension_inventory"]
         dimension_inventory_valid = True
         island_dimension_comparison_audit = []
@@ -6122,6 +6127,9 @@ def run_anthropic_detection_visual_registry_agent(
             "empty_envelope_chain_group_ids": empty_envelope_chain_group_ids,
             "document_dimension_unit_profile": document_dimension_unit_profile,
             "dimension_inventory_group_count": len(dimension_inventory_audit),
+            "dimension_source_ledger": dimensions.ledger,
+            "dimension_source_exclusions": dimensions.exclusions,
+            "dimension_source_frames": dimensions.locations,
             "dimension_conflicts": dimension_conflicts,
             "dimension_graph_audit": dimension_graph_audit,
             "semantic_ledger_audit": semantic_ledger_audit,

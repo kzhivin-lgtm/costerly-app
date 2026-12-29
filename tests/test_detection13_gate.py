@@ -35,6 +35,10 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         "island_geometry.py",
         "island_envelopes.py",
         "island_layout.py",
+        "dimension_fingerprint.py",
+        "dimension_geometry.py",
+        "dimension_normalization.py",
+        "dimension_selection.py",
     ):
 
         def changed(spec, contract=contract):
@@ -43,7 +47,7 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         assert any("content or wiring" in err for err in gate.verify(baseline, read=changed))
     assert list(gate.missing_links(lambda spec: gate.component(spec).replace("reconcile_crop", "unwired")))
     assert list(gate.missing_links(lambda spec: gate.component(spec).replace("project_sheet", "unwired")))
-    for name in ("select_working_evidence", "_drawing_core", "refine", "trace_edges", "layout_gaps", "improved_sheet"):
+    for name in ("select_working_evidence", "_drawing_core", "refine", "trace_edges", "layout_gaps", "improved_sheet", "prepare_dimensions", "resolve_unit", "bind_labels"):
         assert list(gate.missing_links(lambda spec, name=name: gate.component(spec).replace(name, "unwired")))
     edited = deepcopy(baseline)
     del edited["blocks"]["2.3"]
@@ -83,6 +87,8 @@ def test_detection_13_offline():
             "-q",
             "--tb=short",
             "tests/detection13_offline.py",
+            "tests/test_dimension_fingerprint.py",
+            "tests/test_detection_dimension_chains.py",
             "tests/test_island_recovery.py",
             "tests/test_detection132.py",
             "tests/test_detection1321.py",
@@ -139,7 +145,7 @@ def test_detection_13_offline():
             "tests/test_detection_11_7.py",
             "tests/test_detection_11_9.py",
         ],
-        env={**os.environ, "COSTERLY_DETECTION_VERSION": "14.9"},
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "14.10"},
         check=True,
         cwd=Path(__file__).resolve().parents[1],
         timeout=120,

@@ -11,6 +11,10 @@
 старой задачи не считается выполнением. Старые номера работ сохранены, новая
 нумерация для миграции не вводится.
 
+## Detection 14.10 · 29 December 2026 · local integration
+
+[verified] The owner accepted the offline 7.1–7.3 behavior. Integrated and checked the [dimension handoff](detection_14_dimensions.md) on three frozen inputs. QA validation remains separate.
+
 ## Принято владельцем
 
 ### Detection 14.9, 29 December 2026

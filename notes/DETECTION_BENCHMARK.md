@@ -1,5 +1,9 @@
 # Detection Agent benchmark
 
+## 29 December 2026, Detection 14.10 frozen regression
+
+[verified] Reconstructed page evidence and source geometry from the two 14.9 Floor 06 inputs and the 14.8 TV Unit control. The integrated path reproduced 1,038 / 1,003 / 15 positions, 1,046 / 1,010 / 15 readings and 1,830 / 1,780 / 15 source links with the same owners, mm, occurrence and ambiguity IDs as the accepted experiments. Units were cm, cm and mm. All 2,479 anchored sources retained their binding. One nested stamp was corrected in the first floor input. A preliminary replay had three extra readings because it used the labels before 6.3 enrichment. The released path consumes the enriched rows. Live acceptance is pending.
+
 ## 29 December 2026, accepted staging baseline through Membership Input
 
 [verified] [Detection 14.9](DETECTION_V14_9_STAGING_CHECKPOINT_2026_12_29.md) on Floor 06. Both runs read all 162 dimension controls and matched 78/85 regions. On the same 73 locations across the three 14.8 and two 14.9 runs, final Type scored 56, 55, 61 and 63, 61. With modifiers, Role on the 66 single-role locations scored 65, 65, 63 and 64, 64. Keep the strict reference. The one-axis TV Unit fix has frozen evidence only.

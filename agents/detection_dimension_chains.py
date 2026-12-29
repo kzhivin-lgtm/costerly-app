@@ -31,6 +31,8 @@ class PageDimensionSpans:
     width: float
     height: float
     spans: tuple[DimensionSpan, ...]
+    endpoints: tuple[tuple[DimensionSpan, str], ...] = ()
+    levels: tuple[tuple[int, float, float, float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -133,8 +135,12 @@ def native_dimension_span_reader(file_bytes: bytes) -> Callable[[int], PageDimen
                     x, y = point
                     return a * x + c * y + e, b * x + d * y + f
 
-                spans = _native_dimension_spans(page.get_cdrawings(), transform)
-                return PageDimensionSpans(page.rect.width, page.rect.height, spans)
+                from agents.dimension_geometry import auxiliary_geometry
+
+                drawings = page.get_cdrawings()
+                spans = _native_dimension_spans(drawings, transform)
+                endpoints, levels = auxiliary_geometry(drawings, transform, spans)
+                return PageDimensionSpans(page.rect.width, page.rect.height, spans, endpoints, levels)
         except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return None
 
