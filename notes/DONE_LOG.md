@@ -13,6 +13,10 @@
 
 ## Принято владельцем
 
+### Detection 14.9, 29 December 2026
+
+The owner accepted the [staging checkpoint](DETECTION_V14_9_STAGING_CHECKPOINT_2026_12_29.md) at `d47f3fcc` through Membership Input. All 179 issued island IDs across two Floor 06 runs reached the primary inventory with their final Type, Role and crop. Keep grouping evaluation separate. Block 7 starts in a new conversation.
+
 ### Detection 14.3, 28 December 2026
 
 The owner accepted the [staging checkpoint](DETECTION_V14_3_STAGING_CHECKPOINT_2026_12_28.md) at `2919ef9` through OCR rereading. Membership design resumes from this baseline.

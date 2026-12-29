@@ -1,5 +1,9 @@
 # Detection Agent benchmark
 
+## 29 December 2026, accepted staging baseline through Membership Input
+
+[verified] [Detection 14.9](DETECTION_V14_9_STAGING_CHECKPOINT_2026_12_29.md) on Floor 06. Both runs read all 162 dimension controls and matched 78/85 regions. On the same 73 locations across the three 14.8 and two 14.9 runs, final Type scored 56, 55, 61 and 63, 61. With modifiers, Role on the 66 single-role locations scored 65, 65, 63 and 64, 64. Keep the strict reference. The one-axis TV Unit fix has frozen evidence only.
+
 ## 28 December 2026, accepted staging baseline through OCR rereading
 
 [verified] [Detection 14.3](DETECTION_V14_3_STAGING_CHECKPOINT_2026_12_28.md) on Floor 06 matched 82/85 regions, enclosed all 162 dimension controls and accepted 64/79 types at locations shared with 14.2. Membership requires a separate ownership benchmark.

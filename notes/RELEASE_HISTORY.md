@@ -5,13 +5,14 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
-## Detection 14.9 · staging candidate
+## Detection 14.9 · 29 December 2026 · staging
 
 [Feature catalog](detection_13_features.md) · [Block map](detection_13_blocks.json) · [Classification](detection_13_island_classification.md)
 
 - Recheck projections on a fixed page inventory, including matching predictions. Require a shared overall width for a titled plan. Clear a lone detail modifier only with whole-view evidence.
 - Recover a measured flat view labelled render on a single dimension only when the endpoints and core geometry agree. Preserve both-axis support. Keep prompts, schemas, geometry, model calls and OCR unchanged.
-- On seven saved inputs the local check improved Floor 06 Type from 321 to 334 of 402 and Role from 353 to 361 of 367 against 14.8 Python. TV Unit recovered one front elevation. Fresh recognition and the single-axis rule on a dimensioned render remain to be verified.
+- On seven saved inputs the local check improved Floor 06 Type from 321 to 334 of 402 and Role from 353 to 361 of 367 against 14.8 Python. TV Unit recovered one front elevation. Retest that case live and separately test a dimensioned render.
+- [verified] The owner accepted the [staging checkpoint](DETECTION_V14_9_STAGING_CHECKPOINT_2026_12_29.md) after two live Floor 06 runs. It covers Preparation through Membership Input. No production rollout.
 
 ## Detection 14.8 · staging
 

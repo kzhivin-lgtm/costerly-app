@@ -1234,8 +1234,8 @@ The offline replay below used a different Discovery response.
       UI release gates 52085464763 and 52086909652 passed. Candidate
       auth_resume.mjs:63 first observed a stale user marker alongside
       the sign-in button. The unmodified profile group passed again
-      locally and on the GitHub retry. Cause unverified. Revisit if
-      repeated, without relaxing the assertion. Both Pages checks and
+      locally and on the GitHub retry. Cause unverified. See the
+      repeated 14.9 observation below. Both Pages checks and
       Railway QA 8878318664 succeeded. Manifest, shell and Core revision
       confirmed. Isolated QA browser reached Sign in without an error.
       No new RFQ, no production release. Main confirmed at fb86692b.
@@ -2756,19 +2756,18 @@ five windows explain the other ten windows. Do not add these savings to
 earlier individual estimates. This is one development drawing.
 Evidence in benchmarks/detection/floor-06/cbd6eec1/reconciliation-2-8.csv.
 
-**P1, active validation, 6. Membership Input Preparation.** Detection 14.3
-is the accepted checkpoint through OCR rereading. The owner approved the
-14.5 staging release with 6.1 through 6.5 and 6.7. Keep 6.6 off.
-[Owner, P1, 14.6 closing candidate for blocks 1 through 6] Check the
-next TV Unit and Floor 06 runs against 14.5. Separate fresh OCR,
-island geometry, Type and Role from input completeness and timings.
-Require one primary crop for every issued ID, independent overview
-selection, all selected readings and recorded context. Defer product
-grouping to Membership work. Checkpoint requires owner acceptance.
+**P1, completed, 6. Membership Input Preparation.** The owner accepted
+the [14.9 staging checkpoint](DETECTION_V14_9_STAGING_CHECKPOINT_2026_12_29.md)
+on 29 December through blocks 1 to 6. Keep 6.6 off. The 14.3 checkpoint
+remains available through rereading. Floor 06 delivered 92/92 and 87/87
+crops with all three roles, 13 independent page overviews per run,
+9,790 selected positions and the 15-page context in both. This accepts
+the boundary. Open upstream cases, the TV Unit retest and product
+grouping remain separate. Entries below retain the evaluation history.
 [14.6, P1 blocked, 29 Dec 2026] Floor 06 630216f7, same source as
 1fe1613e. Browser stopped at 67%. Server failed 465.5 s after the OCR
 stage began. No File Review, full registry or document_ocr receipt.
-Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
+14.3 was retained at that point. The 14.7 repair and 14.9 acceptance follow.
 - [P1 staging retest, Ownership boundary] The primary request returned normally
   with 96 images in 7.18 s. Ownership returned HTTP 200 and end_turn in
   2.94 s with 25 images. compact_json.expand raised ValueError on line
@@ -2928,7 +2927,7 @@ Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
   on a negative control. Requiring matching largest measured widths
   passed 36 controls with the same real-data scores. See owner report
   benchmarks/detection/classification-14.8/detail-trial/report.md.
-  [14.9 approved for isolated staging, P1 retest] Integrated the
+  [14.9 on isolated staging, P1 retest] Integrated the
   whole-view modifier check, projection Type checks with the overall
   width safeguard and the strict one-axis render rule. No change to
   the model contract. The actual Classification and Membership Input
@@ -2936,8 +2935,30 @@ Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
   including both true detail flags and 34 previously correct render
   labels. No ID, geometry or evidence changes. Compare fresh TV Unit
   and Floor 06 runs to 14.8, separating geometry from Type and Role.
-  See benchmarks/detection/classification-14.9/report.md in the owner
-  workspace. [Proposed] Retest independent enlarged details with two
+  [Verified deployment] d47f3fcc on Pages QA and Railway qa. Staging
+  Detection Gate 52530269697 and UI gate 52530269640 passed. Health
+  recovered after a transition 502. Verified the guest login.
+  [14.9 Floor 06, verified, partial] Staging 6b9a0e02 and 4a7b1025
+  read 162/162 controls with 159 and 162 linked. Both matched 78/85
+  vs 81/85 in all three 14.8 runs. On the 73 shared regions Type was
+  63 and 61 vs 56, 55, 61. Role including modifiers was 64/66 in both
+  vs 65, 65, 63. Replay reproduced all 179 final classifications.
+  Same Haiku answers with 14.8 vs 14.9 checks gave 65 to 68 and
+  64 to 65 correct Types. The first run cleared false detail on both
+  p13 tops and p15 top. Both runs restored Product View on p9 left and
+  both p13 tops. P7 top and p11 lower left still had false detail in
+  the first run. Both fresh Discovery runs missed the p3 detail flag.
+  [P1 pending] Retest TV Unit. Neither Floor run exercised the single
+  axis correction. See benchmarks/detection/classification-14.9/
+  staging-comparison.md in the owner workspace.
+  [P1 proposed, Verification] Re-evaluate unused retry cores when
+  independent gaps are later confirmed. The first p11 retry had a
+  0.898 IoU lower-right elevation filtered as unrelated. The accepted
+  correction covered only 18.6 percent of the site. In the second run
+  p13 lost two side views with 0.905 and 0.939 overlap to that filter.
+  Test merged A and incorrect section on B without accepting entire
+  retries. Profile p3 inspection separately (2.60 to 8.53 s mean).
+  [Proposed] Retest independent enlarged details with two
   measured axes and a labelled face.
   Compare actual Membership Input roles on single-role sites with
   and without modifiers. In the initial comparison six of seven
@@ -2950,7 +2971,7 @@ Keep 14.3 as the checkpoint. Retest both inputs before acceptance.
   See benchmarks/detection/classification-14.7/check-scope.json,
   benchmarks/detection/Detection-14.8.md and
   benchmarks/detection/classification-14.8/results.json.
-  Accept a checkpoint only after owner review. No production release approved.
+  Owner accepted the staging boundary on 14.9. No production release approved.
 [Verified 14.5 staging, partial] Floor 06 1fe1613e vs 14.4 4956bceb
 and TV Unit 712779d3 preserved all issued IDs, types, roles, Fixed 1536
 crop windows and selected OCR positions. All 162 and 21 reference
@@ -3348,7 +3369,13 @@ transmission of OCR and BBox
 coordinates to the model. Retain every source coordinate in Python.
 Test both complete and flawed inventories.
 
-**P1, pending, Dimensional Fingerprint and Candidate Pair Queue.**
+**P1, pending, block 7. Dimensional Fingerprint and Candidate Pair Queue.**
+Owner requested a new conversation for this work. Start with the map of
+the existing computation and its consumers. The owner workspace contains
+DETECTION_14_9_BLOCK_7_HANDOFF_2026_12_29.md and the local frozen input
+index in benchmarks/detection/checkpoint-14.9/frozen-index.json. Treat
+6b9a0e02 and 4a7b1025 as separate fixed inputs. TV Unit bda63860 is a
+14.8 control. No new runtime or deployment is part of the checkpoint.
 Owner wants one computation before Membership. Preserve and benchmark size,
 precision, rarity, independent matching positions, short-view coverage,
 chains and complementary projections. Compare all islands on the same
@@ -5314,6 +5341,17 @@ V0/допущениями, не принятыми нормами. Подгот�
 **pending, P2, наблюдения по 11.17, изменения не согласованы.** [verified] На `c6627461` после переименования и Save Prices при активном этапе 3 кнопка Save Project ещё была недоступна (`objects_v2.mjs:775`). Два повтора навигации прошли без изменения кода. Причина первого сбоя неизвестна. Проверить согласованность момента подтверждения цен и готовности кнопки.
 **pending, P2, предложение агента.** Проверить выбор отчёта актуальной попытки при повторе отдельных задач. [Повтор](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/49388502288/job/152014458856) загрузил успешный отчёт 16807244243, но [сборщик](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/49388502288/job/152017824074) получил предыдущий 16807992168. [Отдельный полный запуск](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/49392117292/job/152023513578) прошёл, однако GitHub отклонил продвижение SHA с двумя разными результатами обязательной проверки (GH013). Защита main сохраняется.
 
+### Revoked session in auth_resume
+
+**P2 pending, diagnosis only.** First observed in 13.4.3. GitHub job
+162513140797 on 14.9 saw one data-auth-user marker alongside the
+sign-in button after revocation at auth_resume.mjs:63. Test output
+showed only the login text. The unchanged local test and GitHub job
+162517546812 passed. In a local observation the marker disappeared
+4 ms before the button mounted. Cause unknown. On recurrence, retain
+a trace of marker visibility and session rejection in the failed run.
+Preserve the assertion. No change to auth or the gate is approved.
+
 ### Устойчивость initial name assertion в CI
 
 **pending, P2, предложение агента, не утверждённое изменение UI.** В Labor7.2.6 первая CI Navigation упала в checkLateProjectNaming на немедленном inputValue после Last Estimate: пусто вместо Object1. Сохранённые screenshot/state уже показывают правильное имя; clean local полный gate и один неизменённый CI retry прошли. [likely] Assertion/render race, product root cause ещё не доказана. Outcome предложения: синхронизировать проверку с существующим завершением перехода, сохранив строгую проверку имени, фокуса, цены и one terminal read; без произвольных sleep, ослабления deadlines или mask real UI latency. Повторять текущий релиз ради этого не требуется. Исходная ошибка и hash artifact сохранены в [протоколе7.2.6](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md).
@@ -5321,6 +5359,9 @@ V0/допущениями, не принятыми нормами. Подгот�
 ### Разобрать отдельную legacy Workers Builds интеграцию
 
 **deferred, P2.** Причина unknown, отдельная интеграция вне утверждённого scope.
+[Verified, Detection 14.9] Workers checks 162513263965 and 162521830525
+failed. GitHub linked build 59330ad1-b3ec-4eff-9523-12b1e42d8218 with no
+annotations. Pages QA 162523085891 and Railway QA 8931779024 succeeded.
 [Verified, Detection 14.1] Workers Builds check 161726353654 failed on
 45766b6. GitHub reported zero annotations and a link to build
 6cb72909-6da8-455e-947e-ca50e002b192. The separate Cloudflare Pages check
